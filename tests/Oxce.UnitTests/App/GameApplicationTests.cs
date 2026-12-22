@@ -954,6 +954,9 @@ public sealed class GameApplicationTests : IDisposable
         var game = Open();
         RunToMenu();
         Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        var tags = game.Session!.Campaign.ScriptTags;
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Assert.Same(tags, game.Session!.Campaign.ScriptTags);
         var session = game.Session!;
         game.Restart();
         Assert.Null(game.Session);
@@ -961,6 +964,7 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Null(game.App.HostStep);
         RunToMenu();
         Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Assert.NotSame(tags, game.Session!.Campaign.ScriptTags);
     }
 
     [Fact]
@@ -1395,6 +1399,9 @@ public sealed class GameApplicationTests : IDisposable
         Place(game);
         Settle();
         var started = game.Session!.Campaign;
+        // The scripts' tag table is the loaded content's: a load and another campaign have the same one, a restart makes another (ADR 0055).
+        var tags = game.Content!.ScriptTags;
+        Assert.Same(tags, started.ScriptTags);
         Pause();
         Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Save);
         Settle();
@@ -1425,6 +1432,7 @@ public sealed class GameApplicationTests : IDisposable
         LoadFromMenu(menu, "flow");
         var loaded = game.Session!.Campaign;
         Assert.NotSame(started, loaded);
+        Assert.Same(tags, loaded.ScriptTags);
         Assert.Equal(("flow", "Alpha"), (loaded.Identity.Name, loaded.QueryOverview().Bases[0].Name));
         Assert.Equal(!funds, loaded.UserOptions!.GetBool("showFundsOnGeoscape"));
 

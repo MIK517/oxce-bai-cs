@@ -5,8 +5,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -29,7 +28,7 @@ public sealed class BattleCombatGroundworkTests
 
     private static string WithSuit(string extra) => Replaced(Rules, SuitText, SuitText + "\n    " + extra);
 
-    private static RuntimeRuleCatalog Open(string rules) => BattleMovementGroundworkTests.Open(rules).Rules;
+    private static RuntimeRuleCatalog Open(string rules) => BattleScenario.Open(rules).Rules;
 
     private static RuntimeItemRule Strategic(RuntimeRuleCatalog rules, string item) =>
         rules.Items.TryGet(item, out var handle) ? rules.Items[handle].Value : throw new InvalidOperationException(item);

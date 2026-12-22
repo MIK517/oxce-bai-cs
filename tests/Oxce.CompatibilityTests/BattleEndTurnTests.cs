@@ -3,9 +3,8 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
 using static Oxce.CompatibilityTests.BattlePanicTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -564,9 +563,9 @@ public sealed class BattleEndTurnTests
         End(arena, arena.Alien);
         Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
         var snapshot = arena.Campaign.Capture();
-        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
+        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
         Assert.Equivalent(BattleSaveUnitTests.SightFree(BattleSaveUnitTests.Loaded(snapshot.Battle!)), BattleSaveUnitTests.SightFree(restored.Capture().Battle!), strict: true);
-        Assert.Equal((BattleFaction.Player, 2), (BattleStartTests.Battle(restored).Side, BattleStartTests.Battle(restored).Turn));
+        Assert.Equal((BattleFaction.Player, 2), (BattleScenario.Battle(restored).Side, BattleScenario.Battle(restored).Turn));
     }
 
     [Fact]
@@ -580,18 +579,18 @@ public sealed class BattleEndTurnTests
         arena.Soldier.Morale = 20;
         arena.Soldier.TimeUnits = 40;
         var snapshot = arena.Campaign.Capture();
-        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var soldier = BattleStartTests.Battle(restored).Units.Single(static unit => unit.Faction == BattleFaction.Player);
+        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var soldier = BattleScenario.Battle(restored).Units.Single(static unit => unit.Faction == BattleFaction.Player);
         Assert.Equal((BattleUnitStatus.Standing, 0, 35), (soldier.Status, soldier.TimeUnits, soldier.Morale));
         // A battle still at its first turn is not touched: the first turn's own start is the client's.
         var first = Hosted();
         first.Soldier.Status = BattleUnitStatus.Berserk;
-        var again = CampaignState.Restore(first.Campaign.Capture(), first.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        Assert.Equal(BattleUnitStatus.Berserk, BattleStartTests.Battle(again).Units.Single(static unit => unit.Faction == BattleFaction.Player).Status);
+        var again = CampaignState.Restore(first.Campaign.Capture(), first.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        Assert.Equal(BattleUnitStatus.Berserk, BattleScenario.Battle(again).Units.Single(static unit => unit.Faction == BattleFaction.Player).Status);
     }
 
     private static CampaignState Reload(Arena arena, ulong seed = 3) =>
-        CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(seed), BattleStartTests.TerrainFiles(Terrain));
+        CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(seed), BattleScenario.TerrainFiles(Terrain));
 
     [Fact]
     public void ALoadsPanicsRunAsACommandSoTheKneelOfAFlightLeavesNoCommandActor()
@@ -607,7 +606,7 @@ public sealed class BattleEndTurnTests
             arena.Battle.Turn = 2;
             arena.Soldier.Status = BattleUnitStatus.Panicking;
             arena.Soldier.Kneeled = true;
-            var battle = BattleStartTests.Battle(Reload(arena, seed));
+            var battle = BattleScenario.Battle(Reload(arena, seed));
             var soldier = battle.Units.Single(static unit => unit.Faction == BattleFaction.Player);
             Assert.Null(field.GetValue(battle));
             if (soldier.RequiredPosition != At(10, 10)) fled++;
@@ -820,8 +819,8 @@ public sealed class BattleEndTurnTests
     {
         foreach (var option in new[] { "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
         {
-            var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
-            BattleStartTests.Started(campaign);
+            var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
+            BattleScenario.Started(campaign);
             Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
             var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
             Assert.Equal(BattleFlowReasons.FixedOptionUnsupported.Text, blocked.Reason);
@@ -844,8 +843,8 @@ public sealed class BattleEndTurnTests
     {
         // The player's AI-controlled units are not ported (Phase 8): the first turn is refused before anything changes, as the turn end is.
         const string Fixed = "\nfixedUserOptions:\n  autoCombat: true\n";
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + Fixed, "UFO_SUITED");
-        BattleStartTests.Started(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + Fixed, "UFO_SUITED");
+        BattleScenario.Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
         Assert.Equal(BattleFlowReasons.AutoCombatUnsupported.Text, blocked.Reason);
@@ -861,7 +860,7 @@ public sealed class BattleEndTurnTests
     /// </summary>
     private static void AssertTurnEndRefused(CampaignState campaign, CampaignReason reason)
     {
-        var battle = BattleStartTests.Battle(campaign);
+        var battle = BattleScenario.Battle(campaign);
         battle.Phase = BattlePhase.InProgress;
         battle.Turn = 1;
         var soldier = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
@@ -877,12 +876,12 @@ public sealed class BattleEndTurnTests
     public void ALoadedBattleUnderAModThatFixesAnUnplayedOptionTakesNoCommand(string option, string code)
     {
         // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the visibility script's test makes it)
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
-        BattleStartTests.Started(campaign);
-        var held = BattleStartTests.Battle(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
+        BattleScenario.Started(campaign);
+        var held = BattleScenario.Battle(campaign);
         held.Phase = BattlePhase.InProgress;
         held.Turn = 1;
-        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
+        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
         foreach (var each in new[] { campaign, restored })
             foreach (var command in new IBattleCommand[] { new SelectNextUnit(held.Units[0].Id, false, false), new EndTurn(held.Units[0].Id) })
             {
@@ -1005,16 +1004,16 @@ public sealed class BattleEndTurnTests
         // The load's panics are gated like a command: a mod that fixes the autoCombat option under the save is refused, so the soldier's flight waits, and every command is
         // refused until the battle can play it.
         // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the test of the unplayed options makes it)
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
-        BattleStartTests.Started(campaign);
-        var held = BattleStartTests.Battle(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
+        BattleScenario.Started(campaign);
+        var held = BattleScenario.Battle(campaign);
         held.Phase = BattlePhase.InProgress;
         held.Turn = 2;
         var panicking = held.Units.First(static unit => unit.Faction == BattleFaction.Player);
         panicking.Status = BattleUnitStatus.Panicking;
         panicking.TimeUnits = 40;
-        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var battle = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var battle = BattleScenario.Battle(restored);
         var soldier = battle.Units.Single(unit => unit.Id == panicking.Id);
         Assert.True(battle.PanicsPending);
         Assert.Equal((BattleUnitStatus.Panicking, 40), (soldier.Status, soldier.TimeUnits));

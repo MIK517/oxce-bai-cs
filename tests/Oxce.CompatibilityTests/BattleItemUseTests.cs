@@ -4,8 +4,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -663,8 +662,8 @@ public sealed class BattleItemUseTests
         var (control, kit, _) = Use(soldierExtra: HealScript("add health_recovery 10; add wound_recovery 1;" + HealReturn), buddyIsSoldier: false);
         control.Soldier.FatalWounds[BattleUnit.BodyPartHead] = 3;
         control.Soldier.Health = 50;
-        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(BattleSightTests.Terrain));
-        var loaded = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(BattleScenario.Terrain));
+        var loaded = BattleScenario.Battle(restored);
         Assert.IsType<BattleScriptHooks>(loaded.Hooks);
         var reloaded = control with { Campaign = restored, Battle = loaded, Soldier = loaded.Units.Single(unit => unit.Id == control.Soldier.Id) };
         static (int Health, int Wounds, int Uses) Heal(Arena arena, int kitId)

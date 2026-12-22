@@ -11,8 +11,7 @@ using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleClientMovementTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 

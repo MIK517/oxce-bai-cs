@@ -333,7 +333,7 @@ public sealed class PrivateBattleGenerationTests
         var actual = BattleSaveUnitTests.SightFree(reloaded.Capture().Battle!);
         Assert.Equivalent(expected, actual, strict: true);
         Assert.Equal(BattleSaveRootTests.Emit(OxceBattleSave.Write(expected)), BattleSaveRootTests.Emit(OxceBattleSave.Write(actual)));
-        var restored = BattleStartTests.Battle(reloaded);
+        var restored = BattleScenario.Battle(reloaded);
         Assert.Equal(battle.DeploymentId, restored.DeploymentId);
         foreach (var faction in Enum.GetValues<BattleFaction>())
         {
@@ -415,7 +415,7 @@ public sealed class PrivateBattleGenerationTests
         BattleSaveConformance.CheckSave(text);
         var reloaded = OxceSaveAdapter.Load(text, "battle.sav", loaded.Content, new SplitMix64RandomSource(17),
             loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign;
-        var restored = BattleStartTests.Battle(reloaded);
+        var restored = BattleScenario.Battle(reloaded);
         Assert.Equal((BattlePhase.InProgress, 1), (restored.Phase, restored.Turn));
         var again = Context(reloaded);
         Assert.True(again.Open());
@@ -478,7 +478,7 @@ public sealed class PrivateBattleGenerationTests
             (header.ReadString("mission", ""), header.ReadString("target", ""), header.ReadString("craftOrBase", "")));
         var reloaded = OxceSaveAdapter.Load(text, "battle.sav", loaded.Content, new SplitMix64RandomSource(17),
             loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign;
-        Assert.Equal(BattlePhase.Briefing, BattleStartTests.Battle(reloaded).Phase);
+        Assert.Equal(BattlePhase.Briefing, BattleScenario.Battle(reloaded).Phase);
         var again = Context(reloaded);
         Assert.True(again.Open("Target", "Craft"));
         ScreenHarness.LayerTop<BriefingState>(again.Screens);

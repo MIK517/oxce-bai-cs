@@ -321,8 +321,8 @@ public sealed class BattleOracleSaveTests(BattleOracleSaveTests.MaskUse use) : I
         var (content, loadOptions) = BattleOracleTests.PrivateContent(family);
         var userOptions = BattleOracleRecord.UserOptionsOf(scenario, content);
         var loaded = OxceSaveAdapter.LoadFile(BattleOracleTests.SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
-        BattleOracleRecord.BuildFov(BattleStartTests.Battle(loaded.Campaign));
-        var before = JsonDocument.Parse(BattleOracleRecord.Build(BattleStartTests.Battle(loaded.Campaign))).RootElement.Clone();
+        BattleOracleRecord.BuildFov(BattleScenario.Battle(loaded.Campaign));
+        var before = JsonDocument.Parse(BattleOracleRecord.Build(BattleScenario.Battle(loaded.Campaign))).RootElement.Clone();
         using var actual = JsonDocument.Parse(BattleOracleRecord.BuildTransitions(loaded.Campaign, scenario.Steps, loaded.Source));
         var reference = expected.RootElement.GetProperty("transitions");
         var panicked = BattleOracleTests.LoadPanics(expected.RootElement);

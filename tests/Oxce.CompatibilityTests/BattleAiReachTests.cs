@@ -3,9 +3,8 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
 namespace Oxce.CompatibilityTests;
@@ -57,7 +56,7 @@ public sealed class BattleAiReachTests
         arena.Alien.Energy = 60;
         arena.Battle.ResetVisibilityCache();
         // The first turn's sight has spotted both sides; start from nothing known.
-        foreach (var unit in arena.Battle.Units) Array.Fill(unit.TileLastSpottedBy, -1);
+        foreach (var unit in arena.Battle.Units) unit.TileLastSpottedBy.Fill(-1);
         return arena;
     }
 
@@ -82,7 +81,7 @@ public sealed class BattleAiReachTests
         arena.Battle.AddUnit(unit);
         arena.Battle.SetTile(unit, At(x, y));
         unit.SetDirection(6);
-        Array.Fill(unit.TurnsSinceSpotted, (byte)255);
+        unit.TurnsSinceSpotted.Fill(255);
         return unit;
     }
 

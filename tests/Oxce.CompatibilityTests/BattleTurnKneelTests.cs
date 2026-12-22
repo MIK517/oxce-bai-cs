@@ -3,7 +3,7 @@ using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -432,14 +432,14 @@ public sealed class BattleTurnKneelTests
         melee.Alien.SetDirection(2);
         melee.Alien.Ai = null;
         melee.Forget();
-        melee.Alien.MeleeAttackedBy.Add(melee.Soldier.Id);
+        melee.Alien.AddMeleeAttacker(melee.Soldier.Id);
         Spot(melee);
         Assert.Equal([melee.Soldier.Id], melee.Alien.VisibleUnits);
         var plain = Make();
         plain.Alien.SetDirection(2);
         plain.Alien.Ai = null;
         plain.Forget();
-        plain.Alien.MeleeAttackedBy.Add(plain.Soldier.Id);
+        plain.Alien.AddMeleeAttacker(plain.Soldier.Id);
         Spot(plain);
         Assert.Empty(plain.Alien.VisibleUnits);
     }

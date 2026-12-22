@@ -119,6 +119,9 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
   canonicalizes both sides, so failures print the difference; never compare raw JSON text.
 - Strategic save checks use `StrategicWorldTestSupport.Reload`, `ReloadRepeatedly` and
   `AssertContinuesLike` (a reloaded campaign advances like a never-saved control).
+- Battle tests build their battle with `BattleScenario` (`using static`, in `tests/Oxce.CompatibilityTests`): `Requested`
+  and `Started` (a landing's battle over `Rules` and `TerrainFiles`), `Open` (past its first turn), `Flat` (a cleared
+  arena) and `Duel` (the same with round numbers for damage). Do not take builders from another test class.
 - Iterate oracle arrays through `TestFixtures.Rows(...)`, which fails on an
   empty array.
 - A unit test class that asserts exactly zero bytes from

@@ -83,7 +83,7 @@ public sealed class BattleSaveMapTests
 
     private static BattleState Restore(BattleSnapshot snapshot, Action<Dictionary<string, byte[]>>? files = null) =>
         BattleState.Restore(snapshot, SharedContent.Value, new BattleTerrainLoader(SharedContent.Value.RuntimeRules.Battle,
-            BattleStartTests.TerrainFiles(files)));
+            BattleScenario.TerrainFiles(files)));
 
     private static string Failure(Action action) => Assert.Throws<InvalidDataException>(action).Message;
 
@@ -414,9 +414,9 @@ public sealed class BattleSaveMapTests
     [Fact]
     public void MapDataSetsLoadWithTheirMcdPatches()
     {
-        var content = Generated(BattleStartTests.Rules + "\nMCDPatches:\n  - type: TESTSET\n    data: [{MCDIndex: 0, TUWalk: 9}]\n").Campaign.Content;
+        var content = Generated(BattleScenario.Rules + "\nMCDPatches:\n  - type: TESTSET\n    data: [{MCDIndex: 0, TUWalk: 9}]\n").Campaign.Content;
         var snapshot = new BattleSnapshot(1, 1, 1, "M") { MapDataSets = ["TESTSET"], Tiles = [new BattleTileSnapshot(0) { FloorId = 0, FloorSet = 0 }] };
-        var battle = BattleState.Restore(snapshot, content, new BattleTerrainLoader(content.RuntimeRules.Battle, BattleStartTests.TerrainFiles()));
+        var battle = BattleState.Restore(snapshot, content, new BattleTerrainLoader(content.RuntimeRules.Battle, BattleScenario.TerrainFiles()));
         Assert.Equal(9, battle.Map.MapData(0, BattleTilePart.Floor)!.TimeUnitsWalk);
     }
 

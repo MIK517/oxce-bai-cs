@@ -4,7 +4,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -595,7 +595,7 @@ public sealed class BattleEventFilterTests
     [Fact]
     public void AnAlwaysVisibleArmorIsSeenByThePlayerAndANeutralViewerSeesOnlySpottedUnits()
     {
-        var arena = BattleSightTests.Flat(edit: static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    alwaysVisible: true\n"));
+        var arena = BattleScenario.Flat(edit: static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    alwaysVisible: true\n"));
         var alien = arena.Alien;
         arena.Forget();
         Assert.False(alien.IsSpottedBy(BattleFaction.Player));
@@ -639,7 +639,7 @@ public sealed class BattleEventFilterTests
     [Fact]
     public void AnUnseenWalkersStepsReachNeitherTheOtherFactionsClientNorItsQuery()
     {
-        var arena = BattleSightTests.Flat(distance: 12);
+        var arena = BattleScenario.Flat(distance: 12);
         var (soldier, alien) = (arena.Soldier, arena.Alien);
         alien.Controller = BattleController.Human(1);
         arena.Forget();

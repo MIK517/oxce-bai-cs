@@ -4,8 +4,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -81,7 +80,7 @@ public sealed class BattleAiMovesTests
         arena.Battle.AddUnit(unit);
         arena.Battle.SetTile(unit, At(x, y));
         unit.SetDirection(6);
-        Array.Fill(unit.TurnsSinceSpotted, (byte)255);
+        unit.TurnsSinceSpotted.Fill(255);
         return unit;
     }
 

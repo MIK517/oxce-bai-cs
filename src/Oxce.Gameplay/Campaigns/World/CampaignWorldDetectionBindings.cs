@@ -68,8 +68,8 @@ internal sealed partial class CampaignWorld
     /// <summary>What an offset binding answers for an index and the mod its second argument names, from the content's resources as the battle scripts read them.</summary>
     internal static int ResourceOffset(RuntimeContent content, string name, int index, int mod)
     {
-        var tags = ScriptTagTable.For(content);
-        return BattleScriptBindings.OffsetOf(name[8..], tags.Catalog, tags.Resources.SharedSoundCounts, tags.Resources.SharedSpriteCounts, tags.Resources.ModOffsets, index, mod);
+        var resources = content.Resources;
+        return BattleScriptBindings.OffsetOf(name[8..], content.Tags, resources.SharedSoundCounts, resources.SharedSpriteCounts, resources.ModOffsets, index, mod);
     }
 
     /// <summary>The reference converts a float or double that does not fit an int as x86 does: to the lowest int.</summary>

@@ -213,7 +213,7 @@ internal static class BattleAcceptanceFinish
         var now = after.Bases.SelectMany(static owner => owner.Soldiers).Concat(after.Bases.SelectMany(static owner => owner.Transfers).Where(static transfer => transfer.Soldier is not null).Select(static transfer => transfer.Soldier!))
             .ToDictionary(static soldier => soldier.Id);
         var replenish = campaign.Content.RuntimeRules.Campaign.Debriefing.ReplenishHealthAfterMission;
-        var scripted = BattleScriptHooks.For(campaign.Content) is not null;
+        var scripted = BattleScriptHooks.For(campaign.ScriptTags) is not null;
         var growths = report.SoldierStats.GroupBy(static stats => stats.Name).ToDictionary(static group => group.Key, static group => group.ToArray());
         foreach (var id in fought.Where(now.ContainsKey))
         {

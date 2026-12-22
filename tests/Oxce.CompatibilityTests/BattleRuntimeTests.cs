@@ -6,8 +6,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 
@@ -96,9 +95,9 @@ public sealed class BattleRuntimeTests
     [Fact]
     public void ABattleTheCampaignStartsAndConfirmsDrawsFromTheCampaignsStreamWithItsLinkWithoutAnyAssignmentPerCommand()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SCOUT");
-        BattleStartTests.Started(campaign);
-        var battle = BattleStartTests.Battle(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SCOUT");
+        BattleScenario.Started(campaign);
+        var battle = BattleScenario.Battle(campaign);
         Assert.Same(campaign.Random, battle.Random);
         Assert.Equal((int)campaign.Difficulty, battle.CampaignLink!.Difficulty);
         foreach (var command in new ICampaignCommand[] { new BeginBriefing("", ""), new ConfirmBriefing(), new StartFirstTurn() })
@@ -517,13 +516,13 @@ public sealed class BattleRuntimeTests
     [Fact]
     public void AnExceptionInTheFirstTurnFaultsTheBattleInsteadOfThrowing()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SCOUT");
-        BattleStartTests.Started(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SCOUT");
+        BattleScenario.Started(campaign);
         Assert.DoesNotContain(campaign.Execute(new BeginBriefing("", "")).Events, static item => item is CampaignActionBlocked);
         Assert.DoesNotContain(campaign.Execute(new ConfirmBriefing()).Events, static item => item is CampaignActionBlocked);
         // A defect: a unit that stands outside the map, which the first turn puts on its tile.
-        var stray = new BattleUnit(990, BattleFaction.Hostile, BattleController.Ai) { ArmorId = BattleStartTests.Battle(campaign).Units[0].ArmorId, ArmorSize = 1, UnitType = "ALIEN", Health = 10 };
-        BattleStartTests.Battle(campaign).AddUnit(stray);
+        var stray = new BattleUnit(990, BattleFaction.Hostile, BattleController.Ai) { ArmorId = BattleScenario.Battle(campaign).Units[0].ArmorId, ArmorSize = 1, UnitType = "ALIEN", Health = 10 };
+        BattleScenario.Battle(campaign).AddUnit(stray);
         stray.Position = new BattlePosition(999, 999, 0);
         var result = campaign.Execute(new StartFirstTurn());
         Assert.Equal(BattleHostReasons.Faulted.Code, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Code);
@@ -538,19 +537,19 @@ public sealed class BattleRuntimeTests
         var arena = Duel();
         Assert.Equal(BattleHostReasons.UnknownCommand.Code, Assert.Single(arena.Campaign.Execute(new Stray()).Events.OfType<CampaignActionBlocked>()).Code);
         Assert.Null(RuntimeOf(arena.Campaign).Fault);
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SCOUT");
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SCOUT");
         Assert.Equal(BattleHostReasons.UnknownCommand.Code, Assert.Single(campaign.Execute(new Stray()).Events.OfType<CampaignActionBlocked>()).Code);
     }
 
     [Fact]
     public void ARestoredBattleDrawsFromTheCampaignsStreamFromTheRestoreOn()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SCOUT");
-        BattleStartTests.Started(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SCOUT");
+        BattleScenario.Started(campaign);
         var snapshot = campaign.Capture();
         // The restored battle's stream is the campaign's before any command ran (the restore's own stream would be the battle's otherwise).
-        var restored = CampaignState.Restore(snapshot, campaign.Content, new SplitMix64RandomSource(23), BattleStartTests.TerrainFiles());
-        var battle = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(snapshot, campaign.Content, new SplitMix64RandomSource(23), BattleScenario.TerrainFiles());
+        var battle = BattleScenario.Battle(restored);
         Assert.Same(restored.Random, battle.Random);
         Assert.Equal((int)restored.Difficulty, battle.CampaignLink!.Difficulty);
         Assert.Same(restored.Random, RuntimeOf(restored).Random);
@@ -616,9 +615,9 @@ public sealed class BattleRuntimeTests
     [Fact]
     public void TheBriefingAndTheFirstTurnAreOneBumpOfTheRevisionEach()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SCOUT");
-        BattleStartTests.Started(campaign);
-        var battle = BattleStartTests.Battle(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SCOUT");
+        BattleScenario.Started(campaign);
+        var battle = BattleScenario.Battle(campaign);
         var revision = battle.Revision;
         Assert.DoesNotContain(campaign.Execute(new ConfirmBriefing()).Events, static item => item is CampaignActionBlocked);
         Assert.Equal(revision + 1, battle.Revision);
@@ -654,6 +653,188 @@ public sealed class BattleRuntimeTests
         Assert.Equal(revision, arena.Battle.Revision);
         Assert.Equal((at, timeUnits), (arena.Soldier.Position, arena.Soldier.TimeUnits));
         Assert.Null(runtime.Fault);
+    }
+
+    [Fact]
+    public void EveryMarkOfACommandMovesTheChangeCounterAndTheRevisionMovesOnce()
+    {
+        var arena = Duel();
+        var runtime = RuntimeOf(arena);
+        var (revision, changes) = (arena.Battle.Revision, arena.Battle.Changes);
+        runtime.Guard(() =>
+        {
+            for (var mark = 1; mark <= 3; mark++)
+            {
+                arena.Battle.MarkChanged();
+                Assert.Equal((revision + 1, changes + mark), (arena.Battle.Revision, arena.Battle.Changes));
+            }
+            return new CampaignCommandResult([]);
+        });
+        Assert.Null(runtime.Fault);
+        Assert.Equal((revision + 1, changes + 3), (arena.Battle.Revision, arena.Battle.Changes));
+    }
+
+    [Fact]
+    public void ARefusalAfterAChangeNobodyMarkedStopsTheBattle()
+    {
+        // The rule that forgot MarkChanged leaves the revision where it was; the change counter tells that the refusal came too late (audit BA6).
+        var arena = Duel();
+        var runtime = RuntimeOf(arena);
+        var revision = arena.Battle.Revision;
+        var refusal = new CampaignReason("battle.test", "Test.");
+        var same = runtime.Guard(() => runtime.RunOnLiveBattle(_ =>
+        {
+            arena.Soldier.TimeUnits = arena.Soldier.TimeUnits;
+            return refusal;
+        }));
+        Assert.Equal("battle.test", Assert.IsType<CampaignActionBlocked>(Assert.Single(same.Events)).Code);
+        Assert.Null(runtime.Fault);
+        var late = runtime.Guard(() => runtime.RunOnLiveBattle(_ =>
+        {
+            arena.Soldier.TimeUnits--;
+            return refusal;
+        }));
+        Assert.Equal(revision, arena.Battle.Revision);
+        Assert.Equal("battle.faulted", Assert.IsType<CampaignActionBlocked>(Assert.Single(late.Events)).Code);
+        Assert.Contains("'battle.test' after it had changed", runtime.Fault, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("turn", "battle.turn-not-enough-time-units")]
+    [InlineData("walk", "battle.walk-not-enough-time-units")]
+    [InlineData("throw", "battle.attack-refused")]
+    [InlineData("shot", "battle.attack-refused")]
+    [InlineData("hit", "battle.attack-refused")]
+    public void AnActionWhoseTurnCannotBePaidIsRefusedAndTheBattleGoesOn(string action, string code)
+    {
+        // A throw and a shot start the turn (STATUS_TURNING) before spendTimeUnits fails and abortTurn puts the status back: nothing of the battle changed. The turn, the walk and
+        // the hit are refused before the unit turns; the click of a skill's aim, which turns too, is in BattleSkillTests.
+        var arena = Duel(gun: "costSnap: {time: 20}\naccuracySnap: 100\ncostMelee: {time: 20}\naccuracyMelee: 100");
+        var runtime = RuntimeOf(arena);
+        var soldier = arena.Soldier;
+        var gun = arena.Battle.Items.First(item => item.OwnerUnitId == soldier.Id && item.Rule.BattleType == RuntimeBattleItem.FirearmBattleType);
+        var at = soldier.Position!.Value;
+        soldier.Direction = 2;
+        soldier.TimeUnits = 0;
+        var behind = at with { X = at.X - 3 };
+        var status = soldier.Status;
+        IBattleCommand command = action switch
+        {
+            "turn" => new TurnUnit(soldier.Id, behind),
+            "walk" => new WalkUnit(soldier.Id, behind),
+            "throw" => new Attack(soldier.Id, gun.Id, BattleAimKind.Throw, Target: behind),
+            "shot" => new Attack(soldier.Id, gun.Id, BattleAimKind.SnapShot, Target: behind),
+            _ => new Attack(soldier.Id, gun.Id, BattleAimKind.Hit, Target: behind),
+        };
+        var before = arena.Battle.Changes;
+        var refused = Assert.IsType<CampaignActionBlocked>(Assert.Single(runtime.Execute(command).Events));
+        Assert.Null(runtime.Fault);
+        Assert.Equal(code, refused.Code);
+        Assert.Equal((before, 2, status), (arena.Battle.Changes, soldier.Direction, soldier.Status));
+    }
+
+    [Fact]
+    public void AValueOfTheBattleItsMapItsUnitsAndItsItemsCountsWhenItIsReplacedByAnotherOne()
+    {
+        var arena = Duel();
+        var (battle, map, unit) = (arena.Battle, arena.Map, arena.Soldier);
+        var item = battle.AddItemOnTile(new BattleItem(battle.TakeItemId(), "GRENADE"), new BattlePosition(20, 20, 0));
+        var joined = Victim(arena, 100);
+        var tile = arena.Tile(3, 3);
+        Action[] writes =
+        [
+            () => unit.TimeUnits = 41,
+            () => unit.Energy = 42,
+            () => unit.Health = 43,
+            () => unit.Morale = 44,
+            () => unit.StunLevel = 5,
+            () => unit.Fire = 2,
+            () => unit.Status = BattleUnitStatus.Panicking,
+            () => unit.Faction = BattleFaction.Neutral,
+            () => unit.Direction = 5,
+            () => unit.DirectionTurret = 5,
+            () => unit.Kneeled = true,
+            () => unit.Position = new BattlePosition(9, 9, 0),
+            () => unit.SetFatalWounds(BattleUnit.BodyPartTorso, 3),
+            () => unit.SetCurrentArmor(BattleUnit.SideRear, 77),
+            () => unit.SetSpottedBy(BattleFaction.Neutral, true),
+            () => unit.TurnsSinceSpotted[1] = 9,
+            () => unit.TurnsLeftSpottedForSnipers[1] = 9,
+            () => unit.TurnsSinceSeenBy[1] = 9,
+            () => unit.TileLastSpottedBy[1] = 9,
+            () => unit.TileLastSpottedForBlindShotBy[1] = 9,
+            () => unit.NotificationShown = 1,
+            () => unit.AiMedikitUsed = true,
+            () => unit.ResummonedFakeCivilian = true,
+            () => unit.PreviousOwnerId = 970,
+            () => joined.Mana = 6,
+            () => item.Tile = null,
+            () => item.OwnerUnitId = unit.Id,
+            () => item.Slot = "STR_BELT",
+            () => item.FuseTimer = 4,
+            () => item.FuseEnabled = true,
+            () => item.AmmoQuantity = 9,
+            () => item.HealQuantity = 9,
+            () => item.ItemType = "CLIP",
+            () => item.SetAmmoSlot(1, 12),
+            () => map.SetSmoke(tile, 7),
+            () => map.SetFire(tile, 3),
+            () => map.SetDoorFrame(tile, BattleTilePart.WestWall, true),
+            () => map.SetDiscovered(tile, BattleTilePart.Floor, true),
+            () => map.SetDiscovered(tile, BattleTilePart.Floor, true, BattleFaction.Neutral),
+            () => map.SetUnitAt(tile, 970),
+            () => map.SetDangerous(tile, true),
+            () => map.SetLastExplored(tile, BattleFaction.Hostile, 9),
+            () => battle.SelectedUnitId = 970,
+            () => battle.TimeUnitsReserved = 3,
+            () => battle.KneelReserved = true,
+            () => battle.Side = BattleFaction.Neutral,
+            () => battle.Turn = 8,
+            () => battle.IsCheating = true,
+        ];
+        var revision = battle.Revision;
+        for (var index = 0; index < writes.Length; index++)
+        {
+            var changes = battle.Changes;
+            writes[index]();
+            Assert.True(battle.Changes == changes + 1, $"Write {index} moved the counter by {battle.Changes - changes}.");
+            writes[index]();
+            Assert.True(battle.Changes == changes + 1, $"Write {index} counted the value that was there.");
+        }
+        // Each of these writes two values: the object and its set, the power and its type.
+        var before = battle.Changes;
+        arena.Put(3, 3, 0, BattleTilePart.ObjectPart, Crate);
+        map.SetExplosive(tile, 20, 3);
+        Assert.Equal(before + 4, battle.Changes);
+        Assert.Equal(revision, battle.Revision);
+        // Each melee attacker counts, and so does forgetting them, once.
+        before = battle.Changes;
+        unit.AddMeleeAttacker(970);
+        Assert.Equal(before + 1, battle.Changes);
+        unit.ClearMeleeAttackers();
+        unit.ClearMeleeAttackers();
+        Assert.Equal(before + 2, battle.Changes);
+        // The next stage's map takes the battle's counter.
+        battle.ReplaceMap(new BattleMap(5, 5, 1));
+        before = battle.Changes;
+        battle.Map.SetSmoke(0, 3);
+        Assert.Equal(before + 1, battle.Changes);
+    }
+
+    [Fact]
+    public void ASightOfAUnitThatWasSpottedAlreadyCountsWhatTheSpottingRenews()
+    {
+        // calculateUnitsInFOV: the soldier was seen before, so only the turns and the tile of the last sight change.
+        var arena = Duel();
+        var (battle, soldier, alien) = (arena.Battle, arena.Soldier, arena.Alien);
+        soldier.SetDirection(2);
+        battle.Sight().CalculateFov(alien);
+        Assert.Equal(0, soldier.TurnsSinceSeenBy[(int)BattleFaction.Hostile]);
+        soldier.TurnsSinceSeenBy[(int)BattleFaction.Hostile] = 4;
+        var before = battle.Changes;
+        battle.Sight().CalculateFov(alien);
+        Assert.Equal(0, soldier.TurnsSinceSeenBy[(int)BattleFaction.Hostile]);
+        Assert.True(battle.Changes > before);
     }
 
     private sealed class ViewerRecorder(List<BattleUnit> viewers) : IBattleHooks

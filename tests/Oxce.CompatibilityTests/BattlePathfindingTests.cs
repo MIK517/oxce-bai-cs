@@ -3,8 +3,7 @@ using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -893,7 +892,7 @@ public sealed class BattlePathfindingTests
         var other = new BattleUnit(id, faction, BattleController.Ai) { ArmorId = "SUIT", UnitType = "VEHICLE", Stats = arena.Soldier.Stats, Health = 50 };
         arena.Battle.AddUnit(other);
         arena.Stand(other, x, y, 0);
-        Array.Fill(other.TurnsSinceSpotted, turnsSinceSpotted);
+        other.TurnsSinceSpotted.Fill(turnsSinceSpotted);
         return other;
     }
 
@@ -1045,7 +1044,7 @@ public sealed class BattlePathfindingTests
             Position = At(8, 6),
         };
         arena.Battle.AddUnit(poking);
-        Array.Fill(poking.TurnsSinceSpotted, (byte)255);
+        poking.TurnsSinceSpotted.Fill(255);
         // It is known to the alien by sight this turn, but not by the turns the intelligence remembers: only the overlap check can stop the step.
         alien.UnitsSpottedThisTurn.Add(poking.Id);
         Assert.False(finder.GetTuCost(At(7, 6, 1), 2, alien, BattleActionMove.Normal).IsValid);

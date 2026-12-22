@@ -162,16 +162,16 @@ public sealed class UserOptionFirstLoadTests
     public void ACampaignThatPlaysUnderTheAppliedOptionsOfAModPackRefusesItsBattleAsAFixedOptionWould()
     {
         // A mod pack that recommends oxceEnableOffCentreShooting and instantPrime: its first load turns them on, and the battle that does not model instantPrime is refused.
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         campaign.UserOptions = ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(("oxceEnableOffCentreShooting", "true"), ("instantPrime", "true")), Map());
-        BattleStartTests.Started(campaign);
+        BattleScenario.Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
         Assert.Equal(BattleFlowReasons.FixedOptionUnsupported.Text, blocked.Reason);
         // the same battle under the defaults plays
-        var (plain, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
+        var (plain, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         plain.UserOptions = UserOptions.Defaults;
-        BattleStartTests.Started(plain);
+        BattleScenario.Started(plain);
         Assert.IsType<BriefingOpened>(Assert.Single(plain.Execute(new BeginBriefing("T", "C")).Events));
         Assert.IsNotType<CampaignActionBlocked>(Assert.Single(plain.Execute(new ConfirmBriefing()).Events));
     }
@@ -199,8 +199,8 @@ public sealed class UserOptionFirstLoadTests
 
     private static (BattleState Battle, BattleUnit Soldier) InPlay(CampaignState campaign)
     {
-        BattleStartTests.Started(campaign);
-        var battle = BattleStartTests.Battle(campaign);
+        BattleScenario.Started(campaign);
+        var battle = BattleScenario.Battle(campaign);
         battle.Phase = BattlePhase.InProgress;
         battle.Turn = 1;
         return (battle, battle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut));
@@ -209,20 +209,20 @@ public sealed class UserOptionFirstLoadTests
     [Fact]
     public void AnAppliedAutoCombatRefusesTheBriefingTheCommandGateAndTheTurnEnd()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         campaign.UserOptions = Applied(("autoCombat", "true"));
-        BattleStartTests.Started(campaign);
+        BattleScenario.Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         Assert.Equal(BattleFlowReasons.AutoCombatUnsupported.Text, Blocked(campaign, new ConfirmBriefing()).Reason);
         // the battle in play (as a save the options changed under): the gate refuses a command other than the turn end, and the turn end's own check refuses too
-        var battle = BattleStartTests.Battle(campaign);
+        var battle = BattleScenario.Battle(campaign);
         battle.Phase = BattlePhase.InProgress;
         battle.Turn = 1;
         var soldier = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
         Assert.Equal(BattleFlowReasons.AutoCombatUnsupported.Text, Blocked(campaign, new UnprimeItem(soldier.Id, 1)).Reason);
         Assert.Equal(BattleFlowReasons.AutoCombatUnsupported, battle.EndTurnRefusal(soldier.Id, campaign.Content, BattleRestoreCampaign.From(campaign)));
         // under the defaults the same command is refused for what it is, and the turn end is not refused
-        var (plain, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
+        var (plain, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         plain.UserOptions = UserOptions.Defaults;
         var (open, other) = InPlay(plain);
         Assert.NotEqual(BattleFlowReasons.AutoCombatUnsupported.Text, Blocked(plain, new UnprimeItem(other.Id, 1)).Reason);
@@ -232,7 +232,7 @@ public sealed class UserOptionFirstLoadTests
     [Fact]
     public void AnAppliedFixedOptionRefusesTheTurnEnd()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         campaign.UserOptions = Applied(("instantPrime", "true"));
         var (battle, soldier) = InPlay(campaign);
         Assert.Equal(BattleFlowReasons.FixedOptionUnsupported, battle.EndTurnRefusal(soldier.Id, campaign.Content, BattleRestoreCampaign.From(campaign)));
@@ -242,7 +242,7 @@ public sealed class UserOptionFirstLoadTests
     [Fact]
     public void ALoadedBattleHoldsItsPanicsAndTakesNoCommandWhileTheAppliedOptionsRefuseIt()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         var (held, _) = InPlay(campaign);
         held.Turn = 2;
         var panicking = held.Units.First(static unit => unit.Faction == BattleFaction.Player);
@@ -250,7 +250,7 @@ public sealed class UserOptionFirstLoadTests
         panicking.TimeUnits = 40;
         var snapshot = campaign.Capture();
         var restored = CampaignState.Restore(snapshot, campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), campaign.BattleTerrainFiles, Applied(("autoCombat", "true")));
-        var battle = BattleStartTests.Battle(restored);
+        var battle = BattleScenario.Battle(restored);
         var soldier = battle.Units.Single(unit => unit.Id == panicking.Id);
         Assert.True(battle.Options.AutoCombat);
         Assert.True(battle.PanicsPending);
@@ -258,38 +258,38 @@ public sealed class UserOptionFirstLoadTests
         Assert.Equal(BattleFlowReasons.AutoCombatUnsupported.Text, Blocked(restored, new UnprimeItem(soldier.Id, 1)).Reason);
         // the same save loaded under the defaults plays its panics out
         var plain = CampaignState.Restore(snapshot, campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), campaign.BattleTerrainFiles, UserOptions.Defaults);
-        Assert.False(BattleStartTests.Battle(plain).Options.AutoCombat);
+        Assert.False(BattleScenario.Battle(plain).Options.AutoCombat);
         Assert.NotEqual(BattleFlowReasons.AutoCombatUnsupported.Text, Blocked(plain, new UnprimeItem(soldier.Id, 1)).Reason);
-        Assert.False(BattleStartTests.Battle(plain).PanicsPending);
+        Assert.False(BattleScenario.Battle(plain).PanicsPending);
     }
 
     [Fact]
     public void ABattleRestoredFromASavePlaysWithTheOptionsTheHostGaveTheLoad()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         var (battle, _) = InPlay(campaign);
         battle.Turn = 2;
         var snapshot = campaign.Capture();
         var applied = Applied(("strafe", "true"), ("battleExplosionHeight", "2"));
         var restored = CampaignState.Restore(snapshot, campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), campaign.BattleTerrainFiles, applied);
         Assert.Same(applied, restored.UserOptions);
-        var options = BattleStartTests.Battle(restored).Options;
+        var options = BattleScenario.Battle(restored).Options;
         Assert.True(options.Strafe);
         Assert.Equal(2, options.ExplosionHeight);
         // with none given the restored battle reads the defaults
-        Assert.False(BattleStartTests.Battle(CampaignState.Restore(snapshot, campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), campaign.BattleTerrainFiles)).Options.Strafe);
+        Assert.False(BattleScenario.Battle(CampaignState.Restore(snapshot, campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), campaign.BattleTerrainFiles)).Options.Strafe);
     }
 
     [Fact]
     public void ARestoredBattleTakesItsPersonalLightFromTheAppliedToggleType()
     {
         // TileEngine::TileEngine: under oxceTogglePersonalLightType 2 the campaign's saved toggle (off here) decides, under any other value above 1 the light is on.
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         campaign.TogglePersonalLight = false;
         var (battle, _) = InPlay(campaign);
         battle.Turn = 2;
         var snapshot = campaign.Capture();
-        bool LightUnder(string type) => BattleStartTests.Battle(CampaignState.Restore(snapshot, campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3),
+        bool LightUnder(string type) => BattleScenario.Battle(CampaignState.Restore(snapshot, campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3),
             campaign.BattleTerrainFiles, Applied(("oxceTogglePersonalLightType", type)))).PersonalLighting;
         Assert.False(LightUnder("2"));
         Assert.True(LightUnder("3"));
@@ -298,15 +298,15 @@ public sealed class UserOptionFirstLoadTests
     [Fact]
     public void ABattleGeneratedForACampaignPlaysWithTheOptionsTheHostGaveIt()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         campaign.UserOptions = ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(("strafe", "true"), ("battleExplosionHeight", "2")), Map());
-        BattleStartTests.Started(campaign);
-        var options = BattleStartTests.Battle(campaign).Options;
+        BattleScenario.Started(campaign);
+        var options = BattleScenario.Battle(campaign).Options;
         Assert.True(options.Strafe);
         Assert.Equal(2, options.ExplosionHeight);
         // with no options given the battle reads the defaults
-        var (plain, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
-        BattleStartTests.Started(plain);
-        Assert.False(BattleStartTests.Battle(plain).Options.Strafe);
+        var (plain, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
+        BattleScenario.Started(plain);
+        Assert.False(BattleScenario.Battle(plain).Options.Strafe);
     }
 }

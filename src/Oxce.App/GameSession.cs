@@ -71,7 +71,8 @@ internal sealed class GameSession : IDisposable
             new NewCampaignRequest(new CampaignId(Guid.NewGuid()), name, content.MasterId, content.ActiveMods, difficulty, Ironman: ironman)
             { Options = CampaignOptions.FromUserOptions(content.Options) },
             new SplitMix64RandomSource(seed),
-            SystemCampaignClock.Instance);
+            SystemCampaignClock.Instance,
+            content.ScriptTags);
         campaign.BattleTerrainFiles = content.BattleFiles;
         campaign.UserOptions = content.Options;
         return campaign;
@@ -95,6 +96,7 @@ internal sealed class GameSession : IDisposable
         {
             BattleTerrainFiles = content.BattleFiles,
             UserOptions = content.Options,
+            ScriptTags = content.ScriptTags,
             CampaignMods = anyMods ? content.ActiveMods : null,
         });
         CampaignSdlCommand.PrintWarnings(diagnostics, log);

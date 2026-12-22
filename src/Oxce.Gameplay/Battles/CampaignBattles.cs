@@ -88,7 +88,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     /// The visibility hooks a battle runs: the ones a load already installed, or the content's.
     /// </summary>
     private IBattleHooks? ScriptHooksOf(BattleState battle) =>
-        battle.Hooks as BattleScriptHooks ?? BattleScriptHooks.For(campaign.Content);
+        battle.Hooks as BattleScriptHooks ?? BattleScriptHooks.For(campaign.ScriptTags);
 
     /// <summary>Hands a battle command to the battle's runtime; with no battle it is refused with <paramref name="unavailable"/>.</summary>
     private CampaignCommandResult Forward(IBattleCommand command, CampaignReason unavailable) =>

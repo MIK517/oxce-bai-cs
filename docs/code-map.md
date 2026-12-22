@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 348 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 349 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 113 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 455 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 458 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 170 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -528,7 +528,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 348 files.
+`src/Oxce.Gameplay` - 349 files.
 
 ### `Oxce.Gameplay`
 
@@ -757,6 +757,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `MonthlySatisfaction` (enum) [MonthlyCycle.cs](../src/Oxce.Gameplay/Campaigns/MonthlyCycle.cs) - Country::Satisfaction, with the reference's script values.
 - `ProductionProgress` (class) [ProductionProgress.cs](../src/Oxce.Gameplay/Campaigns/ProductionProgress.cs) - Production::getAmountProduced and the completion count at Production::step.
 - `ResearchItemLifecycle` (class) [ResearchItemLifecycle.cs](../src/Oxce.Gameplay/Campaigns/ResearchItemLifecycle.cs) - Needed-item return at Base::removeResearch, before corpse recovery.
+- `ScriptTagTable` (class) [ScriptTagTable.cs](../src/Oxce.Gameplay/Campaigns/ScriptTagTable.cs) - What a `getTag` binding reads that is not an object's own values: the tag a script's tag index names (the content's tag catalog), the ini...
 - `SoldierKill` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - BattleUnitKills: one entry of a soldier's kill list.
 - `SoldierDiaryState` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - SoldierDiary's counters, kill list and mission IDs, which commendations read.
 - `MissionStatisticSnapshot` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - MissionStatistics: one finished battle in the save's `missionStatistics`.
@@ -1696,7 +1697,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 455 files.
+`tests/Oxce.CompatibilityTests` - 458 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1709,6 +1710,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `DebriefStage` (internal enum) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - The last part of the debriefing a test runs (the parts before it run too).
 - `BattleOutcomeTestSupport` (internal class) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - Helpers the branch 7 outcome tests (the debriefing, finishing, containment and next stage) share: rule text, snapshot edits, a debriefing...
 - `BattleSaveConformance` (internal class) [BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs) - The conformance reader (Phase 7 plan, branch 2 decisions): applies the reading rules of the reference's `SavedBattleGame::load` (`src/Sav...
+- `BattleScenario` (internal class) [BattleScenario.cs](../tests/Oxce.CompatibilityTests/BattleScenario.cs) - The battles the tests share (audit TD3), for a `using static`.
+- `BattleScenario` (internal class) [BattleScenarioRules.cs](../tests/Oxce.CompatibilityTests/BattleScenarioRules.cs) - The rules and the files of the battles a landing starts.
+- `BattleScenario` (internal class) [BattleScenarioTerrain.cs](../tests/Oxce.CompatibilityTests/BattleScenarioTerrain.cs) - The arena's terrain: the parts by their MAP IDs in TESTSET, and the file with their records.
 - `BattleTestSupport` (internal class) [BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs) - Helpers the battle tests share: rule text edits, command results, a runtime over an arena, the walk's last event and a loaded gun.
 - `BattleTestTerrain` (internal class) [BattleTestTerrain.cs](../tests/Oxce.CompatibilityTests/BattleTestTerrain.cs) - Synthetic terrain files for battle tests: MCD records, MAP blocks and an in-memory file port.
 - `ContentStateDump` (internal class) [ContentStateDump.cs](../tests/Oxce.CompatibilityTests/ContentStateDump.cs) - Deterministic dump of every instance field reachable from an object graph.
@@ -2457,6 +2461,22 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 
 - `BattleSaveConformance` (class) - The conformance reader (Phase 7 plan, branch 2 decisions): applies the reading rules of the reference's `SavedBattleGame::load` (`src/Sav...
 - members: `CheckSave`, `Check`
+
+### [tests/Oxce.CompatibilityTests/BattleScenario.cs](../tests/Oxce.CompatibilityTests/BattleScenario.cs)
+
+- `BattleScenario` (class) - The battles the tests share (audit TD3), for a `using static`.
+- `BattleScenario.Arena` (record)
+- members: `Requested`, `Started`, `Battle`, `Open`, `Set`, `Place`, `East`, `SightRules`, `Map`, `Tile`, `Put`, `Clear`, `Stand`, `Relight`, `Forget`, `See`, `Sees`, `Flat`, `Plain`, `Duel`, `Shot`, `Hurt`
+
+### [tests/Oxce.CompatibilityTests/BattleScenarioRules.cs](../tests/Oxce.CompatibilityTests/BattleScenarioRules.cs)
+
+- `BattleScenario` (class) - The rules and the files of the battles a landing starts.
+- members: `Rules`, `TerrainFiles`
+
+### [tests/Oxce.CompatibilityTests/BattleScenarioTerrain.cs](../tests/Oxce.CompatibilityTests/BattleScenarioTerrain.cs)
+
+- `BattleScenario` (class) - The arena's terrain: the parts by their MAP IDs in TESTSET, and the file with their records.
+- members: `Floor`, `Wall`, `LowWall`, `SlabNorth`, `SlabSouth`, `Post`, `GravLift`, `UfoDoor`, `Terrain`, `StairFloor`, `SwingDoorCost`, `OpenDoorPart`, `UfoDoorCost`, `SwingDoorFree`, `CostlyOpenDoor`, `SwingDoorSameWall`, `PlainWestWall`, `SwingDoorNowhere`, `RampLow`, `DeathTrapFloor`, `RampHigh`, `BurnFloor`, `BrittleFloor`, `Crate`, `Rubble`, `Barrel`, `Objective`, `Sturdy`, `Brick`, `Chaff`, `BaseModule`, `PowderFloor`, `Fuse`, `Dud`, `BlastWall`, `BlastDoor`, `ThinWall`, `DiagWall`, `Powder`, `SolidWall`, `DoorWall`, `BigNorth`, `BigEast`, `BigSouth`, `BigWest`, `BigWestNorth`, `BigNesw`, `BigNwse`, `BigEastSouth`
 
 ### [tests/Oxce.CompatibilityTests/BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs)
 

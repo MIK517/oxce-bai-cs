@@ -8,7 +8,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 

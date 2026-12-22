@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Oxce.Core.Random;
-using Oxce.Mods.Rulesets.Content;
 
 namespace Oxce.Gameplay.Campaigns;
 
@@ -16,15 +15,15 @@ internal static class StagingVerification
 {
     private static readonly JsonSerializerOptions Options = new() { IncludeFields = false, MaxDepth = 256 };
 
-    public static string Canonical(CampaignSnapshot snapshot, RuntimeContent content)
+    public static string Canonical(CampaignSnapshot snapshot, ScriptTagTable tags)
     {
-        var restored = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState)).Capture();
+        var restored = CampaignState.Restore(snapshot, tags.Content, new SplitMix64RandomSource(snapshot.RandomState), scriptTags: tags).Capture();
         return Sort(JsonSerializer.SerializeToNode(restored, Options))?.ToJsonString() ?? "null";
     }
 
-    public static void AssertSame(string expected, CampaignSnapshot actual, RuntimeContent content, string what)
+    public static void AssertSame(string expected, CampaignSnapshot actual, ScriptTagTable tags, string what)
     {
-        var actualJson = Canonical(actual, content);
+        var actualJson = Canonical(actual, tags);
         if (expected == actualJson) return;
         var index = 0;
         while (index < expected.Length && index < actualJson.Length && expected[index] == actualJson[index]) index++;

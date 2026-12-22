@@ -7,7 +7,7 @@ using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -616,7 +616,7 @@ public sealed class BattleFirstTurnTests
         soldier.AiMedikitUsed = true;
         soldier.MotionPoints = 7;
         soldier.IsSurrendering = true;
-        soldier.MeleeAttackedBy.Add(99);
+        soldier.AddMeleeAttacker(99);
         soldier.Kneeled = true;
         soldier.TurnsSinceStunned = 4;
         soldier.TimeUnits = 10;

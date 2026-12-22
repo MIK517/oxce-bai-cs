@@ -58,7 +58,7 @@ public sealed class BattleDebriefOracleTests
     /// </summary>
     internal static byte[] Build(CampaignState campaign, string kind, OxceSaveDocument? source = null)
     {
-        var battle = BattleStartTests.Battle(campaign);
+        var battle = BattleScenario.Battle(campaign);
         var record = new Dictionary<string, object> { ["kind"] = kind };
         if (kind == "abort")
         {
@@ -112,7 +112,7 @@ public sealed class BattleDebriefOracleTests
             Assert.True(context.Open("Target", "Craft"));
             PrivateBattleGenerationTests.Press(context.Screens, 13);
             PrivateBattleGenerationTests.Press(context.Screens, 27);
-            var stage = BattleStartTests.Battle(campaign);
+            var stage = BattleScenario.Battle(campaign);
             Assert.Equal((BattlePhase.InProgress, 1), (stage.Phase, stage.Turn));
             if (stage.ObjectiveType == BattleState.MustDestroyObjective)
                 for (var count = 0; !stage.AllObjectivesDestroyed; ++count)

@@ -5,9 +5,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -468,7 +466,7 @@ public sealed class BattleAbortTests
             var arena = Duel(terrain: WithAreas, more: static rules => WithDeployments(Replaced(rules, "    script: CRAFTED\n    enviroEffects: ENV_SUIT", "    script: BASIC\n    enviroEffects: ENV_SUIT")));
             var snapshot = arena.Campaign.Capture();
             snapshot = snapshot with { Battle = snapshot.Battle! with { MapScriptId = scriptId, MissionType = "ABORT_PLAIN" } };
-            return BattleStartTests.Battle(CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(WithAreas)));
+            return BattleScenario.Battle(CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(WithAreas)));
         }
         static BattleAbortView? Abort(BattleState battle) => battle.AbortView(BattleViewer.LocalPlayer);
         // No recorded script: the deployment's own (BASIC, which has no addCraft) labels the entrance.

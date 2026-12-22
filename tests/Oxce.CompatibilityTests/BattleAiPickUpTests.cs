@@ -4,8 +4,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -1058,8 +1057,8 @@ public sealed class BattleAiPickUpTests
     {
         var arena = Far();
         var original = LoadedGun(arena, 27, 29);
-        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var battle = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var battle = BattleScenario.Battle(restored);
         battle.Options = new BattleOptions { Pathing = new BattlePathingOptions { BrutalAi = false } };
         var alien = battle.Units.Single(static unit => unit.Faction == BattleFaction.Hostile);
         var soldier = battle.Units.Single(static unit => unit.Faction == BattleFaction.Player);

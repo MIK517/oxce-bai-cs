@@ -3,7 +3,7 @@ using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -162,8 +162,8 @@ public sealed class BattleDoorTests
         arena.See();
         Assert.False(Arena.Sees(soldier, alien));
         var units = soldier.TimeUnits;
-        Array.Fill(soldier.TileLastSpottedBy, -1);
-        Array.Fill(soldier.TurnsSinceSeenBy, 255);
+        soldier.TileLastSpottedBy.Fill(-1);
+        soldier.TurnsSinceSeenBy.Fill(255);
         var turned = TurnEast(arena);
         // Starting at y = 10: three doors to the south, one to the north, so the net offset is 2 and the centre one tile south.
         Assert.Equal(new UnitTurned(soldier.Id, 2, 0, UfoCost(soldier), BattleTurnStop.NoTurn, BattleDoorResult.UfoDoorOpened, 5, At(11, 11)), turned);
@@ -179,7 +179,7 @@ public sealed class BattleDoorTests
         Assert.Equal((-1, 255), (soldier.TileLastSpottedBy[(int)BattleFaction.Player], soldier.TurnsSinceSeenBy[(int)BattleFaction.Player]));
         // Under a mod's fixed updateTurnsSinceSeenByClue off a clue tells the tile but leaves the turns since seen.
         arena.Battle.Options = arena.Battle.Options.WithFixedUserOptions(new Dictionary<string, string> { ["updateTurnsSinceSeenByClue"] = "false" });
-        Array.Fill(soldier.TurnsSinceSeenBy, 255);
+        soldier.TurnsSinceSeenBy.Fill(255);
         soldier.UpdateEnemyKnowledge(arena.Tile(10, 11));
         Assert.Equal((arena.Tile(10, 11), 255), (soldier.TileLastSpottedBy[(int)BattleFaction.Hostile], soldier.TurnsSinceSeenBy[(int)BattleFaction.Hostile]));
     }

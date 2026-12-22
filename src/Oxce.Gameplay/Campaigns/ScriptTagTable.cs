@@ -12,28 +12,22 @@ internal sealed record ScriptTagName(string Qualified, string Bare, string Owner
 /// What a <c>getTag</c> binding reads that is not an object's own values: the tag a script's tag index names (the content's tag catalog), the
 /// initial values the rules give each owner (<c>tags:</c> of an item, an armor, a soldier, a skill, a research topic, a craft, a UFO, a country) and the
 /// mod's globals (<c>extended: globals</c>), read from the content once. The strategic detection scripts and the battle's scripts share it.
+/// <para>
+/// The reference keeps a script's writes to <c>RuleMod</c> and <c>RuleSkill</c> tags in the <c>Mod</c>, which lives until the mod list changes. So a host makes one table with
+/// its loaded content and gives it to every campaign it creates or loads over that content (ADR 0055): a write survives the next battle, a load and a new campaign, and two
+/// hosts with a table each do not see each other's. A campaign that is given none has its own.
+/// </para>
 /// </summary>
-internal sealed class ScriptTagTable
+public sealed class ScriptTagTable
 {
     private readonly Dictionary<(ushort Owner, int Index), ScriptTagName> _names = [];
     private readonly Dictionary<object, Dictionary<string, int>> _ruleTags = new(new OwnerComparer());
     private readonly Dictionary<string, int> _modTags = new(StringComparer.Ordinal);
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RuntimeContent, ScriptTagTable> Shared = [];
-
-    /// <summary>
-    /// The one table of a loaded content: the reference keeps a script's writes to <c>RuleMod</c> and <c>RuleSkill</c> tags in the <c>Mod</c>, which lives until the mod list
-    /// changes (a load with the same mods does not rebuild it), so every battle, load and strategic script of the content shares the table and its writes.
-    /// </summary>
-    public static ScriptTagTable For(RuntimeContent content)
-    {
-        ArgumentNullException.ThrowIfNull(content);
-        lock (Shared) return Shared.GetValue(content, static key => new ScriptTagTable(key));
-    }
-
     public ScriptTagTable(RuntimeContent content)
     {
         ArgumentNullException.ThrowIfNull(content);
+        Content = content;
         Catalog = content.Tags;
         Resources = content.Resources;
         var types = content.Tags.Types.ToDictionary(static type => type.Id, static type => type.Name);
@@ -73,34 +67,37 @@ internal sealed class ScriptTagTable
         }
     }
 
+    /// <summary>The content the table was read from; its rules' tags are kept by the rule objects of this content.</summary>
+    internal RuntimeContent Content { get; }
+
     /// <summary>The content's tag catalog, from which a script's first write to an object's tags creates its values.</summary>
-    public ScriptTagCatalog Catalog { get; }
+    internal ScriptTagCatalog Catalog { get; }
 
     /// <summary>The tag a script's tag value names, for the tag type of the binding's third parameter; null for an index no tag has.</summary>
-    public ScriptTagName? NameOf(ushort ownerType, int index) => _names.GetValueOrDefault((ownerType, index));
+    internal ScriptTagName? NameOf(ushort ownerType, int index) => _names.GetValueOrDefault((ownerType, index));
 
     /// <summary>The initial value a rule gives a tag (0 for a rule that does not): <paramref name="owner"/> is the rule's runtime object (a research topic's is its ID).</summary>
-    public int RuleValue(object owner, string qualified) =>
+    internal int RuleValue(object owner, string qualified) =>
         _ruleTags.TryGetValue(owner, out var values) ? values.GetValueOrDefault(qualified) : 0;
 
     /// <summary>The mod's global value of a tag (<c>RuleMod::getTag</c>).</summary>
-    public int ModValue(string qualified) => _modTags.GetValueOrDefault(qualified);
+    internal int ModValue(string qualified) => _modTags.GetValueOrDefault(qualified);
 
     /// <summary>
-    /// A script's write to a rule's tag (<c>RuleSkill.setTag</c>): the table keeps it for as long as the table lives (see <see cref="For"/>: the reference's values live in the
+    /// A script's write to a rule's tag (<c>RuleSkill.setTag</c>): the table keeps it for as long as the table lives (the reference's values live in the
     /// <c>Mod</c>, are never saved and are not reloaded with a game), and every reader of the table sees it.
     /// </summary>
-    public void SetRuleValue(object owner, string qualified, int value)
+    internal void SetRuleValue(object owner, string qualified, int value)
     {
         if (!_ruleTags.TryGetValue(owner, out var values)) _ruleTags.Add(owner, values = new(StringComparer.Ordinal));
         values[qualified] = value;
     }
 
     /// <summary>A script's write to the mod's global tag (<c>RuleMod.setTag</c>), kept as <see cref="SetRuleValue"/> keeps a rule's.</summary>
-    public void SetModValue(string qualified, int value) => _modTags[qualified] = value;
+    internal void SetModValue(string qualified, int value) => _modTags[qualified] = value;
 
     /// <summary>The content's resources, which the mod's sprite and sound offsets read (<c>RuleMod.getSpriteOffset*</c>).</summary>
-    public ResolvedResourceCatalog Resources { get; }
+    internal ResolvedResourceCatalog Resources { get; }
 
     /// <summary>Rule objects are the same object wherever they are read, so they compare by reference; a research topic is its ID, which compares by value.</summary>
     private sealed class OwnerComparer : IEqualityComparer<object>

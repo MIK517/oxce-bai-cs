@@ -11,7 +11,7 @@ using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleClientMovementTests;
 using static Oxce.CompatibilityTests.BattlePanicTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 
@@ -401,7 +401,7 @@ public sealed class BattleClientTurnTests
     [Fact]
     public void TheNextTurnScreenShowsTheEnviroEffectsMapColourAndTheMastersVersion()
     {
-        var arena = BattleDamageTests.Duel(more: static rules => BattleTestSupport.Replaced(rules, "    armorTransformations: {ARMOR: SUIT}\n",
+        var arena = BattleScenario.Duel(more: static rules => BattleTestSupport.Replaced(rules, "    armorTransformations: {ARMOR: SUIT}\n",
             "    armorTransformations: {ARMOR: SUIT}\n    mapBackgroundColor: 33\n"));
         arena.Battle.EnviroEffectsId = "ENV_SUIT";
         var (handle, context, screen) = Attached(arena);

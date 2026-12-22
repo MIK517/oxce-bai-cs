@@ -3,7 +3,7 @@ using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAiBrutalAttackTests;
 using static Oxce.CompatibilityTests.BattleAiBrutalTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -827,7 +827,7 @@ public sealed class BattleAiBrutalMoveScoreTests
         var target = At(11, 10);
         Assert.False(arena.Battle.IsPathSafeForProxies(arena.Alien, target, Nodes(arena)));
         // A wall between (12, 10) and (13, 10): the step to (12, 10) sees no tile of the one before it (a closed door, as the reference reads it), and the path is safe up to there.
-        arena.Put(13, 10, 0, BattleTilePart.WestWall, BattleSightTests.Wall);
+        arena.Put(13, 10, 0, BattleTilePart.WestWall, BattleScenario.Wall);
         Relit(arena);
         Assert.False(Sees(arena, At(12, 10), At(13, 10)));
         Assert.True(arena.Battle.IsPathSafeForProxies(arena.Alien, target, Nodes(arena)));

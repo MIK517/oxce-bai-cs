@@ -151,7 +151,7 @@ internal static class BattleGenerator
                 // They draw from the battle's stream, which is the stream the map is drawn from (the base's own for a base defense, the campaign's else).
                 made.Random = mapRandom;
                 // The lighting and the junk explosions read stat bonuses (a flare's glow, a grenade's power), which run the content's scripts: the hooks come first.
-                if (BattleScriptHooks.For(campaign.Content) is { } scripts) made.Hooks = scripts;
+                if (BattleScriptHooks.For(campaign.ScriptTags) is { } scripts) made.Hooks = scripts;
                 return new MapItemSink(made, rules, mapRandom);
             });
         var state = made!;

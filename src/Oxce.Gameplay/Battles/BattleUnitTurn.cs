@@ -29,7 +29,7 @@ internal sealed partial class BattleState
         if (unit.Status == BattleUnitStatus.IgnoreMe) return;
         unit.IsSurrendering = false;
         unit.UnitsSpottedThisTurn.Clear();
-        unit.MeleeAttackedBy.Clear();
+        unit.ClearMeleeAttackers();
         unit.HitByFire = false;
         unit.DontReselect = false;
         unit.AiMedikitUsed = false;

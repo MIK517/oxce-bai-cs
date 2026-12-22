@@ -17,7 +17,7 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleSaveRootTests
 {
-    private static readonly string Rules = BattleStartTests.Rules + """
+    private static readonly string Rules = BattleScenario.Rules + """
 
         extended:
           tags:
@@ -28,13 +28,13 @@ public sealed class BattleSaveRootTests
 
     internal static (Oxce.Gameplay.Campaigns.CampaignState Campaign, BattleState Battle) Generated(string? rules = null)
     {
-        var (campaign, _) = BattleStartTests.Requested(rules ?? Rules);
-        BattleStartTests.Started(campaign);
-        return (campaign, BattleStartTests.Battle(campaign));
+        var (campaign, _) = BattleScenario.Requested(rules ?? Rules);
+        BattleScenario.Started(campaign);
+        return (campaign, BattleScenario.Battle(campaign));
     }
 
     /// <summary>The test terrain's files (BattleStartTests), through a fresh loader.</summary>
-    internal static BattleTerrainLoader Terrain() => new(SharedContent.Value.RuntimeRules.Battle, BattleStartTests.TerrainFiles());
+    internal static BattleTerrainLoader Terrain() => new(SharedContent.Value.RuntimeRules.Battle, BattleScenario.TerrainFiles());
 
     internal static YamlMappingNode Parse(string yaml) =>
         (YamlMappingNode)YamlCompatibilityReader.Parse(yaml, "battle.yaml").Documents[0].Root;

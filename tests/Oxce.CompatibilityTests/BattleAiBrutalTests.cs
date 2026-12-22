@@ -3,8 +3,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -59,8 +58,8 @@ public sealed class BattleAiBrutalTests
         arena.Battle.Random = new ScriptedDraws();
         // Nothing is seen or known: the first turn's sight spotted both sides.
         arena.Forget();
-        foreach (var unit in arena.Battle.Units) Array.Fill(unit.TileLastSpottedBy, -1);
-        foreach (var unit in arena.Battle.Units) Array.Fill(unit.TileLastSpottedForBlindShotBy, -1);
+        foreach (var unit in arena.Battle.Units) unit.TileLastSpottedBy.Fill(-1);
+        foreach (var unit in arena.Battle.Units) unit.TileLastSpottedForBlindShotBy.Fill(-1);
         if (armed) GunFor(arena.Battle, arena.Alien);
         return arena;
     }
@@ -95,7 +94,7 @@ public sealed class BattleAiBrutalTests
         arena.Battle.AddUnit(unit);
         arena.Battle.SetTile(unit, At(x, y));
         unit.SetDirection(6);
-        Array.Fill(unit.TurnsSinceSpotted, (byte)255);
+        unit.TurnsSinceSpotted.Fill(255);
         return unit;
     }
 

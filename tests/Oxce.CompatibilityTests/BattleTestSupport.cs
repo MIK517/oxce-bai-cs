@@ -24,7 +24,7 @@ internal static class BattleTestSupport
     public static string Refusal(CampaignState campaign, ICampaignCommand command) => Refusal(campaign.Execute(command));
 
     /// <summary>A runtime over the arena's battle whose every draw is 0, with the given campaign link (none by default).</summary>
-    public static BattleRuntime RuntimeOf(BattleSightTests.Arena arena, IBattleCampaignLink? link = null) =>
+    public static BattleRuntime RuntimeOf(BattleScenario.Arena arena, IBattleCampaignLink? link = null) =>
         new(arena.Battle, arena.Rules, new ScriptedDraws(0), link);
 
     /// <summary>The events of a command that was not refused.</summary>

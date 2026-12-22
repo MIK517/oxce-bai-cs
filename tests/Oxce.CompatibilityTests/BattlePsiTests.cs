@@ -6,8 +6,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -456,12 +455,12 @@ public sealed class BattlePsiTests
     public void AMindControlRecalculatesTheSightOfTheControlledUnitAndOfItsNewSideAndRewiresAConvertedUnit()
     {
         var (arena, amp) = Psi();
-        Assert.True(BattleSightTests.Arena.Sees(arena.Alien, arena.Soldier));
-        Assert.True(BattleSightTests.Arena.Sees(arena.Soldier, arena.Alien));
+        Assert.True(BattleScenario.Arena.Sees(arena.Alien, arena.Soldier));
+        Assert.True(BattleScenario.Arena.Sees(arena.Soldier, arena.Alien));
         Assert.Null(Act(arena, amp, BattleAimKind.MindControl));
         // The two are of one side now: neither sees the other as an enemy.
-        Assert.False(BattleSightTests.Arena.Sees(arena.Alien, arena.Soldier));
-        Assert.False(BattleSightTests.Arena.Sees(arena.Soldier, arena.Alien));
+        Assert.False(BattleScenario.Arena.Sees(arena.Alien, arena.Soldier));
+        Assert.False(BattleScenario.Arena.Sees(arena.Soldier, arena.Alien));
 
         // A converted unit turns on the hostiles, whatever its AI aimed at before.
         var (civilian, civilianAmp) = Psi(amp: Amp + "\n    convertToCivilian: true");

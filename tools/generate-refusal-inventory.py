@@ -141,6 +141,7 @@ OVERRIDES = {
     'Research diary date requires three unsigned values.': 'input',
     'Campaign creation requires runtime-linked content.': 'input',
     'Campaign restoration requires runtime-linked content.': 'input',
+    'The script tag table was made for other content.': 'invariant',
     'Unsupported extension manifest schema {manifest.SchemaVersion}.': 'input',
     "Unsupported extension-state JSON kind '{element.ValueKind}'.": 'input',
     'Unsupported extension-state document schema.': 'input',

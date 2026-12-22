@@ -201,6 +201,7 @@ internal sealed partial class BattleState
     {
         ArgumentNullException.ThrowIfNull(map);
         Map = map;
+        map.Changes = _changes;
         // The craft's pile was on the old map; the reference recomputes it after the new map is generated (S8b).
         CraftInventoryTile = null;
         map.TerrainSquishyness = Options.TerrainSquishyness;

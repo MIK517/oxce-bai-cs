@@ -5,7 +5,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -29,19 +29,6 @@ public sealed class BattleMovementGroundworkTests
     private static string WithGun(string extra) => Replaced(Rules, GunText, GunText + "\n    " + extra);
 
     private static string WithSuit(string extra) => Replaced(Rules, SuitText, SuitText + "\n    " + extra);
-
-    internal static (CampaignState Campaign, BattleState Battle, BattleUnit Soldier, RuntimeRuleCatalog Rules) Open(string? rules = null,
-        Action<Dictionary<string, byte[]>>? terrain = null, string ufo = "UFO_SUITED", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
-    {
-        var (campaign, _) = Requested(rules ?? Rules, ufo, adjust: adjust);
-        if (terrain is not null) campaign.BattleTerrainFiles = TerrainFiles(terrain);
-        Started(campaign);
-        Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
-        Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-        Assert.IsType<BattleFirstTurnStarted>(Assert.Single(campaign.Execute(new StartFirstTurn()).Events));
-        var battle = Battle(campaign);
-        return (campaign, battle, battle.Units.Single(static unit => unit.Faction == BattleFaction.Player), campaign.Content.RuntimeRules);
-    }
 
     private static BattleItem Gun(BattleState battle, BattleUnit unit) =>
         battle.InventoryOf(unit).Single(static item => item.ItemType == "GUN" && item.Slot == "STR_RIGHT_HAND");
@@ -519,13 +506,6 @@ public sealed class BattleMovementGroundworkTests
     /// <summary>TESTSET's records 3 and 4 (MAP IDs 5 and 6) are a hole (no floor) and a ladder (a grav lift object).</summary>
     private static void HoleAndLadder(Dictionary<string, byte[]> files) =>
         files["TERRAIN/TESTSET.MCD"] = Mcd(Record((42, 2)), Record((42, 3)), Record((42, 4), (59, 2)), Record((32, 1)), Record((34, 1)));
-
-    internal static int Set(BattleState battle, string name) => battle.Map.DataSets.ToList().FindIndex(set => set.Name == name);
-
-    internal static void Place(BattleState battle, BattlePosition position, BattleTilePart part, int id) =>
-        battle.Map.SetPart(battle.Map.TileIndex(position), part, id, Set(battle, "TESTSET"));
-
-    internal static BattlePosition East(BattlePosition position, int distance = 1) => position with { X = position.X + distance };
 
     [Fact]
     public void AWholeStepMovesTheUnitsTileSetsItsFacingAndGainsMotionPoints()

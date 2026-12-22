@@ -61,7 +61,7 @@ internal sealed class BattleRuntime
         copy.Random = Random;
         copy.CampaignLink = TrialLinkOf(Link);
         copy.Hooks = State.Hooks;
-        // The copy's script host (made by the hooks its restore installed) is dropped: the live hooks make the copy its own (the content's one tag table is shared, so the copy's mod and skill tag writes are not kept).
+        // The copy's script host (made by the hooks its restore installed) is dropped: the live hooks make the copy its own (the campaign's one tag table is shared, so the copy's mod and skill tag writes are not kept).
         copy.ScriptHost = null;
         copy.Options = State.Options;
         copy.IsTrialCopy = true;
@@ -466,14 +466,14 @@ internal sealed class BattleRuntime
     /// A command that runs a state of the list (<c>UnitWalkBState</c>, <c>MeleeAttackBState</c>): run on the battle, with the events the rules raised. A refusal comes
     /// before the first change (S11 retired the trial copy that used to run each of these first: no state refuses after it has changed something any more).
     /// </summary>
-    private CampaignCommandResult RunOnLiveBattle(Func<BattleState, CampaignReason?> move)
+    internal CampaignCommandResult RunOnLiveBattle(Func<BattleState, CampaignReason?> move)
     {
         Events.Clear();
-        var before = State.Revision;
+        var before = State.Changes;
         if (move(State) is { } refusal)
         {
             // With no copy to fall back on, a refusal after a change would leave the battle changed and the command's events lost: a rule that does it is a defect.
-            if (State.Revision != before) throw new InvalidOperationException($"The command was refused with '{refusal.Code}' after it had changed the battle.");
+            if (State.Changes != before) throw new InvalidOperationException($"The command was refused with '{refusal.Code}' after it had changed the battle.");
             return Blocked(refusal);
         }
         return new CampaignCommandResult(Events.Drain());

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Battles.Generation;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
@@ -24,19 +25,19 @@ internal sealed partial class BattleState
     public int AnimFrame { get; internal set; }
 
     /// <summary>SavedBattleGame::getUndoUnit's ID, or null.</summary>
-    public int? UndoUnitId { get; internal set; }
+    public int? UndoUnitId { get; internal set => Set(ref field, value); }
 
     /// <summary>
     /// SavedBattleGame's <c>_lastSelectedUnit</c>'s ID, or null: the X-COM unit selected when its side's turn ended, selected again when the next
     /// turn starts. Runtime state (the reference does not save it).
     /// </summary>
-    public int? LastSelectedUnitId { get; internal set; }
+    public int? LastSelectedUnitId { get; internal set => Set(ref field, value); }
 
     /// <summary>
     /// SavedBattleGame's <c>_cheating</c>: from the turn the aliens have been given up on (a turn past <see cref="BattleState.CheatTurn"/>, or past
     /// half of it with at most two aliens left) the AI knows where X-COM's units are. Runtime state (not saved; a load starts at false).
     /// </summary>
-    public bool IsCheating { get; internal set; }
+    public bool IsCheating { get; internal set => Set(ref field, value); }
 
     private readonly SortedDictionary<string, int> _reinforcementsMemory = new(StringComparer.Ordinal);
 
@@ -44,19 +45,19 @@ internal sealed partial class BattleState
     public IReadOnlyDictionary<string, int> ReinforcementsMemory => _reinforcementsMemory;
 
     /// <summary>SavedBattleGame's VIP counters (<c>_vipsSaved</c> to <c>_vipsWaitingOutsideScore</c>).</summary>
-    public int VipsSaved { get; internal set; }
-    public int VipsLost { get; internal set; }
-    public int VipsWaitingOutside { get; internal set; }
+    public int VipsSaved { get; internal set => Set(ref field, value); }
+    public int VipsLost { get; internal set => Set(ref field, value); }
+    public int VipsWaitingOutside { get; internal set => Set(ref field, value); }
     public int VipsSavedScore { get; internal set; }
     public int VipsLostScore { get; internal set; }
     public int VipsWaitingOutsideScore { get; internal set; }
 
     /// <summary>SavedBattleGame::getObjectivesDestroyed.</summary>
-    public int ObjectivesDestroyed { get; internal set; }
+    public int ObjectivesDestroyed { get; internal set => Set(ref field, value); }
 
     /// <summary>SavedBattleGame::getTUReserved (a BattleActionType, BA_NONE = 0) and getKneelReserved.</summary>
-    public int TimeUnitsReserved { get; internal set; }
-    public bool KneelReserved { get; internal set; }
+    public int TimeUnitsReserved { get; internal set => Set(ref field, value); }
+    public bool KneelReserved { get; internal set => Set(ref field, value); }
 
     /// <summary>
     /// SavedBattleGame's ambience: the terrain's looping sound (-1 for none) and volume, its random sounds and their delay
@@ -70,7 +71,7 @@ internal sealed partial class BattleState
     public int CurrentAmbienceDelay { get; internal set; }
 
     /// <summary>SavedBattleGame's <c>_togglePersonalLight</c>, <c>_toggleNightVision</c> and <c>_toggleBrightness</c>.</summary>
-    public bool TogglePersonalLight { get; internal set; } = true;
+    public bool TogglePersonalLight { get; internal set => Set(ref field, value); } = true;
     public bool ToggleNightVision { get; internal set; }
     public int ToggleBrightness { get; internal set; }
 
@@ -319,13 +320,14 @@ internal sealed partial class BattleState
         battle.ToggleNightVision = snapshot.ToggleNightVision;
         battle.ToggleBrightness = snapshot.ToggleBrightness;
         battle.ScriptValues = RestoreScriptValues(content, snapshot.ScriptValues);
+        var tags = campaign?.ScriptTags ?? new ScriptTagTable(content);
         try
         {
             // The units (S3), with the selected and undo units resolved against them, the items (S4) with the units'
             // special built-in items, then the restored battle's checks.
             battle.RestoreUnits(snapshot, content, campaign);
             // The special weapons a unit lacks are made as the load's second pass makes them (setSpecialWeapon), with the items' creation scripts, which read the campaign.
-            if (BattleScriptHooks.For(content) is { } creators) battle.Hooks = creators;
+            if (BattleScriptHooks.For(tags) is { } creators) battle.Hooks = creators;
             battle.CampaignLink = link;
             battle.RestoreItems(snapshot, content);
             battle.Validate(placement: false);
@@ -346,7 +348,7 @@ internal sealed partial class BattleState
             battle.Options = loadOptions;
             battle.StartPersonalLighting(loadOptions.TogglePersonalLightType, campaign?.TogglePersonalLight);
             // The lighting reads stat bonuses (a flare's glow), which run the content's scripts, so the hooks are installed before it.
-            if (BattleScriptHooks.For(content) is { } scripts) battle.Hooks = scripts;
+            if (BattleScriptHooks.For(tags) is { } scripts) battle.Hooks = scripts;
             battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
             if (sees) battle.RecalculateFov();
         }

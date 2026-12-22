@@ -271,7 +271,7 @@ public static partial class OxceSaveAdapter
                 ? ReadOptions(RequireMap(optionsNode!, "oxcePortOptions"))
                 : ReadReferenceOptions(body),
         };
-        var campaign = CampaignState.Restore(missing.LeaveOut(snapshot, random), content, random, options.BattleTerrainFiles, options.UserOptions);
+        var campaign = CampaignState.Restore(missing.LeaveOut(snapshot, random), content, random, options.BattleTerrainFiles, options.UserOptions, options.ScriptTags);
         // Reported only after a successful load, as the encoding is.
         if (missingMods.Length != 0)
             options.Diagnostics?.Report(new DiagnosticEvent(InactiveModsCode, DiagnosticSeverity.Warning,

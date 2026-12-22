@@ -95,6 +95,24 @@ public sealed partial class StrategicProductionPriceMetadataTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void AWrittenModOrSkillTagIsReadFromTheHostsTable(bool global)
+    {
+        // Mod::ScriptRegister's tags are one set for the battle and the geoscape: what a battle script wrote, the price script reads (ADR 0055).
+        var content = Load(global, "var ptr RuleSkill skill; var int mod; var int value; rules.getRuleSkill skill \"PRICE_SKILL\"; " +
+            "skill.getTag value Tag.PRICE_SKILL_TAG; rules.getTag mod Tag.PRICE_MOD; add value mod; return value;",
+            extraRules: "skills: [{type: PRICE_SKILL, tags: {PRICE_SKILL_TAG: 3}}]",
+            extraExtended: "tags:\n  RuleMod: {PRICE_MOD: int}\n  RuleSkill: {PRICE_SKILL_TAG: int}\nglobals: {PRICE_MOD: 4}");
+        AssertPrice(content);
+        var campaign = Create(content);
+        campaign.ScriptTags.SetModValue("Tag.PRICE_MOD", 40);
+        campaign.ScriptTags.SetRuleValue(content.RuntimeRules.Skills[content.RuntimeRules.Skills.GetRequired("PRICE_SKILL")].Value, "Tag.PRICE_SKILL_TAG", 30);
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(70, campaign.Capture().Funds[^1]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ModSettingsAndSmokePreserveNativeSignedArithmetic(bool global)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-detection-scripts");

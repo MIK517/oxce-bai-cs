@@ -8,7 +8,7 @@ using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleClientMovementTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -227,11 +227,11 @@ public sealed class BattleClientCombatTests
     [Fact]
     public void TheSpecialButtonWhileALaunchIsAimedTakesBackOnlyTheLastWaypointAndWithAMenuOpenItClosesTheMenuFirst()
     {
-        var arena = BattleDamageTests.Duel(gun: "costAimed: {time: 30}\naccuracyAimed: 100\nwaypoints: 3", clip: "power: 40\ndamageType: 2\ndamageAlter: {RandomType: 3}", more: FistRules());
+        var arena = BattleScenario.Duel(gun: "costAimed: {time: 30}\naccuracyAimed: 100\nwaypoints: 3", clip: "power: 40\ndamageType: 2\ndamageAlter: {RandomType: 3}", more: FistRules());
         arena.Stand(arena.Alien, 15, 10, 6);
         arena.Soldier.Stats = arena.Soldier.Stats with { TimeUnits = 100, Firing = 100 };
         arena.Soldier.TimeUnits = 100;
-        BattleDamageTests.Shot(arena).Clip.AmmoQuantity = 3;
+        BattleScenario.Shot(arena).Clip.AmmoQuantity = 3;
         var fist = AddFist(arena);
         arena.See();
         arena.Battle.Random = new ScriptedDraws(0);
@@ -766,7 +766,7 @@ public sealed class BattleClientCombatTests
     public void TheReserveButtonsKeepAnAimInProgressAndALaunchsWaypoints()
     {
         // btnReserveClick only sets the reserve (and refreshes a previewed path): the targeting and its waypoints stay.
-        var arena = BattleDamageTests.Duel(gun: "costAimed: {time: 30}\naccuracyAimed: 100\nwaypoints: 3", clip: "power: 40\ndamageType: 2\ndamageAlter: {RandomType: 3}");
+        var arena = BattleScenario.Duel(gun: "costAimed: {time: 30}\naccuracyAimed: 100\nwaypoints: 3", clip: "power: 40\ndamageType: 2\ndamageAlter: {RandomType: 3}");
         arena.Stand(arena.Alien, 15, 10, 6);
         arena.Soldier.Stats = arena.Soldier.Stats with { TimeUnits = 100, Firing = 100 };
         arena.Soldier.TimeUnits = 100;

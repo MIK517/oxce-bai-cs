@@ -312,7 +312,7 @@ internal sealed partial class BattleState
     private static void HealBodyPart(BattleUnit unit, int part, int woundAmount, int healthAmount)
     {
         if ((uint)part >= BodyParts || unit.FatalWounds[part] == 0) return;
-        unit.FatalWounds[part] = Bound(unit.FatalWounds[part] - woundAmount, 0, BaseStatLimit);
+        unit.SetFatalWounds(part, Bound(unit.FatalWounds[part] - woundAmount, 0, BaseStatLimit));
         unit.Health = Bound(unit.Health + healthAmount, Math.Min(unit.Health, 1), unit.Stats.Health);
     }
 

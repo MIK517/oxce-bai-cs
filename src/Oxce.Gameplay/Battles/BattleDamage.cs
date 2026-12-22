@@ -233,10 +233,10 @@ internal sealed partial class BattleState
             unit.Energy = Bound(unit.Energy - toEnergy, 0, unit.Stats.Stamina);
             if (IsWoundable(armor, unit, Options.AlienBleeding))
             {
-                unit.FatalWounds[bodyPart] = Bound(unit.FatalWounds[bodyPart] + toWound, 0, BaseStatLimit);
+                unit.SetFatalWounds(bodyPart, Bound(unit.FatalWounds[bodyPart] + toWound, 0, BaseStatLimit));
                 MoraleChange(armor, unit, -toWound);
             }
-            unit.CurrentArmor[side] = Bound(unit.CurrentArmor[side] - toArmor, 0, unit.MaxArmor[side]);
+            unit.SetCurrentArmor(side, Bound(unit.CurrentArmor[side] - toArmor, 0, unit.MaxArmor[side]));
             unit.FatalShotSide = side;
             unit.FatalShotBodyPart = bodyPart;
             damage = toHealth;

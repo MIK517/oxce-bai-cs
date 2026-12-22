@@ -74,7 +74,7 @@ internal sealed partial class BattleState
         if (terrainMeleeTilePart > 0) return true;
         if (attack.Type != BattleActionType.CloseQuarters && victim is not null && RequiredRules.Campaign.ExtendedMeleeReactions == 2 &&
             attack.Attacker is { } attacker && !victim.MeleeAttackedBy.Contains(attacker.Id))
-            victim.MeleeAttackedBy.Add(attacker.Id);
+            victim.AddMeleeAttacker(attacker.Id);
         return MeleeAttackCalculate(attack, victim) > 0;
     }
 
@@ -354,7 +354,7 @@ internal sealed partial class BattleState
         ammo.IsAmmo = false;
         if (ammo == weapon) return;
         for (var slot = 0; slot < BattleItem.AmmoSlotCount; slot++)
-            if (weapon.AmmoSlots[slot] == ammo.Id) weapon.AmmoSlots[slot] = null;
+            if (weapon.AmmoSlots[slot] == ammo.Id) weapon.SetAmmoSlot(slot, null);
     }
 
     /// <summary>

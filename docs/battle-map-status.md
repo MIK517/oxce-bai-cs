@@ -12,7 +12,7 @@ rules.
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-22): the slices, ADR 0055, this record |
-| S1 shared battle builders, the change counter, script tags given to the host (TD3, BA6, BA8) | Not started |
+| S1 shared battle builders, the change counter, script tags given to the host (TD3, BA6, BA8) | Done, audited (2026-12-22) |
 | S2 the map and sight component (BA1) | Not started |
 | S3 the map's events | Not started |
 | S4 the items' events, event delivery (UI8) | Not started |
@@ -71,8 +71,6 @@ script. S17 needs S15 and S16. S19 to S21 need S5, S6 and S17.
   the field of view, the doors and the fire are still parts of `BattleState` (S2).
 - `BattleSessionFeed.OnEvents` drops every batch that has a command, and a battle command clears the stamps of the
   events before it (`BattleEvents`), so an event filtered later loses its audience (S4).
-- `BattleRuntime`'s "refused after it changed the battle" guard and `BattleSkills` read `Revision`, which only a marked
-  change moves (S1).
 - `RuntimeSurfaces.BattlescapeSurfaces` refuses `TAC01.SCR`, `DETBORD.PCK`, `DETBORD2.PCK`, `ICONS.PCK`, `MEDIBORD.PCK`,
   `SCANBORD.PCK` and `UNIBORD.PCK`; the surface sets other than the globe's are refused too. The codecs exist (S7).
 - The item and armor rules parse the sprite, sound and animation keys, but the runtime projection leaves most of them
@@ -99,11 +97,50 @@ script. S17 needs S15 and S16. S19 to S21 need S5, S6 and S17.
 S3 to S4b, and whether they need joining; whether the map must be drawn in parts to stay in the frame budget on Rosigma
 (S11 measures it, S23 brings it into budget).
 
+## S1 — Ground work (2026-12-22)
+
+**TD3.** `BattleScenario` (`tests/Oxce.CompatibilityTests`, three files: the battles, the terrain, the rules) holds what
+other classes took from four test classes: `Arena`, `Flat`, `SightRules` and the TESTSET parts (`BattleSightTests`),
+`Duel`, `Shot`, `Hurt` and `Plain` (`BattleDamageTests`), `Rules`, `TerrainFiles`, `Requested`, `Started` and `Battle`
+(`BattleStartTests`), `Open`, `Place`, `Set` and `East` (`BattleMovementGroundworkTests`). They were moved as they were, so
+no test's setup changed; their users' `using static` lines and qualified names follow. The builders that a few files take
+from other test classes (`BattleAbortTests`, `BattleNextStageTests`, `BattleSkillTests` and so on) stay there.
+
+**BA6.** `BattleState.Changes` reads a `BattleChangeCounter` that the battle hands to its map, units and items. It moves
+with each `MarkChanged` and with each setter that replaces a value by another one: the saved and shown values of units
+and items, the map's parts, doors, smoke, fire, explosives, units and discovery, and the battle's own selection, side,
+turn, reserves and tallies; what each side last saw of a unit (`BattleCountedValues`) and its melee attackers count too.
+Left out: what no save and no client sees (a search's results, the sight's visibility counts and lists), the state of a
+unit's AI module (saved, but written only by the AI's thinking and by a hit, whose attack marks), values only the creation or a
+load sets, and the contents of lists and script values, whose writers mark the battle.
+- The runtime's guard now faults a battle whose rule changed a value without marking it and then refused.
+- `BattleSkills` sees a script's write also when the command had marked the battle before the script ran; `Revision`
+  does not move a second time then.
+- A throw sent with a skill arms the grenade and puts the fuse back when it is refused. That is no change:
+  `BattleItem.SetTrialFuse` does not count.
+- A turn that cannot be paid sets the unit's status and puts it back before its command is refused (found by
+  `PrivateBattleOutcomeAcceptanceTests`): going between standing, walking, flying, turning and aiming does not count.
+
+**BA8.** `ScriptTagTable` is public and made by `GameContent` with the loaded content. `GameSession.CreateCampaign` and
+`Read` give it to the campaign (`CampaignFactory.Create`, `CampaignState.Restore`, `OxceSaveLoadOptions.ScriptTags`);
+`CampaignState.ScriptTags` is what the battle's hooks and the detection scripts use, and what a shadow, a trial copy and
+the staged ticks' comparison take. A campaign given none makes its own when a script first needs it, and a table of other
+content is refused. `Shared` and `For` are gone. The price and country scripts, which read the rules' initial values from
+a copy of their own (`CampaignPriceTags`), read the table now, so a battle script's write to a `RuleMod` or `RuleSkill`
+tag reaches them as it does in the reference.
+
+**Audit (2026-12-22).** No High, two Medium, three Low findings, all closed: the saved values that did not count (what
+each side last saw of a unit, the notification shown, the melee attackers, the cheating AI) count now, a test shows
+that the detection scripts read a written tag, and a test covers the skill click whose turn cannot be paid.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
 own](menus-saves-options-status.md#left-to-build-on)):
 
+- **S1:** `BattleScenario` for a battle test's setup; `BattleState.Changes` to ask whether anything was written between two
+  points (S2's map keeps its `Changes` when it moves; S4b's values' event can start from the same setters);
+  `CampaignState.ScriptTags` for the tag values in the views (S8, S12).
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
 - **Until S9 replaces it:** `LayerScreenClient`, `LegacyClientState`.
@@ -124,30 +161,20 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S1 — the ground work**, about 1,300 lines, mostly moves. Its scope is in the
-[plan](phase-8-plan.md#branch-3--the-battle-map). Three parts, in this order:
+**S2 — the map and sight component (BA1)**, about 1,300 lines, mostly moves; no behaviour change. Its scope is in the
+[plan](phase-8-plan.md#branch-3--the-battle-map), the decision in [ADR 0055](decisions/0055-battle-map.md) ("The sight
+and the map are a component").
 
-1. TD3: `BattleScenario` in `tests/Oxce.CompatibilityTests` with the arena and flat map of `BattleSightTests`, the
-   builders other files take from `BattleDamageTests` and `BattleStartTests`, and those of
-   `BattleMovementGroundworkTests` that they call (`Open`, `Place`); the `using static` lines of the 88 files that name
-   these four classes moved to it. Not in `tests/Shared`: `Oxce.UnitTests` compiles that folder too and has none of the
-   helpers. `BattleTestSupport` and `BattleTestTerrain` stay as they are. No test's setup changes. The other classes
-   that files take by `using static` stay, unless the move is trivial.
-2. BA6: a counter that only goes up, moved by `MarkChanged` and by the setters whose change can go unmarked today, read
-   by `BattleRuntime`'s "refused after it changed" guard and `BattleSkills`' write check. `Revision` keeps its meaning
-   for clients (one step for a committed change).
-3. BA8: `ScriptTagTable` made by the application with the loaded content (`GameContent`) and given to each campaign it
-   creates or loads (`CampaignFactory.Create`, `CampaignState.Restore`, `OxceSaveLoadOptions`; a shadow takes its
-   campaign's), which passes it to `BattleScriptRunner`, `CampaignWorldDetectionBindings` and
-   `CampaignWorldDetectionTags`; `ScriptTagTable.Shared` and `For` removed. A write still survives a load and a new
-   campaign (ADR 0045, ADR 0055), so
-   `BattleScriptGameWriteBindingTests.TheGameTheBattleTheCountryAndTheRulesTagsAreWrittenWhereTheyLive` keeps its
-   assertions with the first campaign's table given to the restored one. New tests: two hosts with a table each over one
-   content share no write; a load and a new campaign through `GameSession` keep one, and a restart does not.
+- `BattleMap` and `BattleSight` are classes already. Still parts of `BattleState`: `BattleDoors`, `BattleFieldOfView`
+  (`Sight`, `RecalculateFov`, `OverlappingUnit`), `BattleLighting` and the tile bookkeeping (`SetTile` and
+  `UpdateTileFloorState` in `BattleMovement`). They move into one runtime-owned class.
+- Its input is the units' places, its output what changed for each side. S3 raises the map's events there, so every
+  `SetPart`, `SetDoorFrame`, `SetSmoke` and `SetFire` after the generation should go through it, `BattleFire`'s and
+  `BattleExplosions`' among them.
+- `BattleState.ReplaceMap` (the next stage) gives the new map the battle's `Changes` counter: the component keeps that.
+- A sight or light change is checked by the reference battle oracle (one deployment or two) and `PrivateBattleSaveTests`.
 
-If the three do not fit in one part, BA6 and BA8 go to a second one.
-
-Then S2, the map and sight component.
+Then S3, the map's events.
 
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists
 them (S10 A6 with S9 or S23, which touch the smoke runs).
@@ -155,4 +182,4 @@ them (S10 A6 with S9 or S23, which touch the smoke runs).
 Open for the maintainer: ADR 0055 keeps a walk that cannot be stopped half-way (ADR 0037), where the reference's right
 click stops the unit at the next tile and saves its time units.
 
-Uses from "Left to build on": none for S1.
+Uses from "Left to build on": S1's entry.

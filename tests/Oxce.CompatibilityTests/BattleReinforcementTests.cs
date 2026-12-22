@@ -5,7 +5,7 @@ using Oxce.TestSupport;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
 using static Oxce.CompatibilityTests.BattlePanicTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -204,8 +204,8 @@ public sealed class BattleReinforcementTests
         int[] first = [10, 0, 0, 1, 0, 2, 2, 5, 0];
         Run(control, first);
         Assert.Equal((1, 0), (control.Battle.ReinforcementsMemory["W"], control.Battle.ReinforcementsMemory["Z"]));
-        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var reloaded = control with { Campaign = restored, Battle = BattleStartTests.Battle(restored) };
+        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var reloaded = control with { Campaign = restored, Battle = BattleScenario.Battle(restored) };
         Assert.Equal(control.Battle.ReinforcementsMemory, reloaded.Battle.ReinforcementsMemory);
         var (controlBefore, reloadedBefore) = (control.Battle.Units.Count, reloaded.Battle.Units.Count);
         Assert.Equal(controlBefore, reloadedBefore);

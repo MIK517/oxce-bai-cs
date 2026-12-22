@@ -6,7 +6,7 @@ using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -828,7 +828,7 @@ public sealed class BattleDebriefingTests
         // Before the first month (a month of -1 cannot start a battle, so the campaign is restored with it afterwards) there is no retaliation.
         var early = Landed(rules: WithRetaliation, adjust: UnforecastableLoss());
         var restored = CampaignState.Restore(early.Campaign.Capture() with { MonthsPassed = -1 }, early.Campaign.Content, new SplitMix64RandomSource(3),
-            BattleStartTests.TerrainFiles(WithAreas));
+            BattleScenario.TerrainFiles(WithAreas));
         Assert.Null(BattleDebriefing.Refusal(restored, early.Battle));
         var crashed = Landed(rules: WithRetaliation, adjust: snapshot => UnforecastableLoss()(snapshot) with
         {
@@ -843,8 +843,8 @@ public sealed class BattleDebriefingTests
         // A month of -1 cannot start a battle, so the campaign is restored with it afterwards (DebriefingState.cpp:1341-1358: the race and the retaliation need a month).
         var early = Landed(rules: WithRetaliation);
         var restored = CampaignState.Restore(early.Campaign.Capture() with { MonthsPassed = -1 }, early.Campaign.Content, new SplitMix64RandomSource(3),
-            BattleStartTests.TerrainFiles(WithAreas));
-        var battle = BattleStartTests.Battle(restored);
+            BattleScenario.TerrainFiles(WithAreas));
+        var battle = BattleScenario.Battle(restored);
         Assert.Null(BattleDebriefing.Refusal(restored, battle));
         var start = restored.Capture().RandomState;
         var debriefing = BattleDebriefing.PrepareToUnits(restored, battle);
@@ -901,7 +901,7 @@ public sealed class BattleDebriefingTests
         Assert.Empty(arena.Campaign.Capture().World.Ufos);
         // The battle's own block aside (S7 ends the battle), the world's tick goes on with the crashed UFO gone.
         var restored = CampaignState.Restore(arena.Campaign.Capture() with { Battle = null }, arena.Campaign.Content, new SplitMix64RandomSource(3),
-            BattleStartTests.TerrainFiles(WithAreas));
+            BattleScenario.TerrainFiles(WithAreas));
         StrategicWorldTestSupport.AdvanceUnblocked(restored, 1);
     }
 
@@ -914,10 +914,10 @@ public sealed class BattleDebriefingTests
         var snapshot = arena.Campaign.Capture();
         snapshot = snapshot.WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { InBattlescape = false } });
         var content = arena.Campaign.Content;
-        var ordinary = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(WithAreas));
+        var ordinary = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(3), BattleScenario.TerrainFiles(WithAreas));
         Assert.Null(BattleDebriefing.Refusal(ordinary, arena.Battle));
         var ironman = CampaignState.Restore(snapshot with { Identity = snapshot.Identity with { Ironman = true } }, content, new SplitMix64RandomSource(3),
-            BattleStartTests.TerrainFiles(WithAreas));
+            BattleScenario.TerrainFiles(WithAreas));
         var reason = BattleDebriefing.Refusal(ironman, arena.Battle);
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, reason!.Code);
         Assert.Contains("no base or craft", reason.Text, StringComparison.Ordinal);
@@ -935,7 +935,7 @@ public sealed class BattleDebriefingTests
             Bases = [snapshot.Bases[0] with { InBattlescape = true }, .. snapshot.Bases.Skip(1)],
             World = snapshot.World with { Ufos = [ufo, hunter] },
         };
-        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(WithAreas));
+        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new SplitMix64RandomSource(3), BattleScenario.TerrainFiles(WithAreas));
         // stopHuntingXcomCrafts runs for every defended base, so the reference throws on a base that holds as well as on one that is lost.
         var reason = BattleDebriefing.Refusal(restored, arena.Battle);
         Assert.Equal(BattleDebriefing.DebriefingRefusalCode, reason!.Code);

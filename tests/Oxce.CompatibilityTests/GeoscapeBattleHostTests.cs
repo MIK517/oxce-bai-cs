@@ -15,7 +15,7 @@ using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 

@@ -26,10 +26,19 @@ internal sealed record BattleRestoreCampaign(Func<int, BattleSoldier?> Soldiers,
     /// <summary>The campaign's options, whose psi strength option its battles play with (<see cref="BattleOptions.For(Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog, Oxce.Core.Options.UserOptions?, Campaigns.CampaignOptions?)"/>).</summary>
     public Campaigns.CampaignOptions? Options { get; init; }
 
+    /// <summary>The campaign's tag table (<see cref="CampaignState.ScriptTags"/>); a battle restored without one has its own.</summary>
+    public ScriptTagTable? ScriptTags { get; init; }
+
     public static BattleRestoreCampaign From(CampaignState campaign)
     {
         ArgumentNullException.ThrowIfNull(campaign);
-        return new(campaign.BattleSoldier, (int)campaign.Difficulty) { TogglePersonalLight = campaign.TogglePersonalLight, UserOptions = campaign.UserOptions, Options = campaign.Options };
+        return new(campaign.BattleSoldier, (int)campaign.Difficulty)
+        {
+            TogglePersonalLight = campaign.TogglePersonalLight,
+            UserOptions = campaign.UserOptions,
+            Options = campaign.Options,
+            ScriptTags = campaign.ScriptTags,
+        };
     }
 }
 
@@ -119,7 +128,7 @@ internal sealed partial class BattleState
     /// <summary>The battle's script host (the object model its scripts read), made by the hooks that run a script; null until one runs.</summary>
     internal BattleScriptHost? ScriptHost { get; set; }
 
-    /// <summary>Whether this is a trial copy of a live battle (<see cref="BattleRuntime.Adopt"/>): what a script writes to the content's shared tag table (a mod or a skill tag) is not kept.</summary>
+    /// <summary>Whether this is a trial copy of a live battle (<see cref="BattleRuntime.Adopt"/>): what a script writes to the campaign's tag table (a mod or a skill tag) is not kept.</summary>
     internal bool IsTrialCopy { get; set; }
 
     /// <summary>BattleUnit::deriveHostileRank: the alien ranks whose index is a hostile unit's unified rank.</summary>
@@ -604,8 +613,8 @@ internal sealed partial class BattleState
             saved.MoveCosts.Climb ?? costs.Climb, saved.MoveCosts.Normal ?? costs.Normal);
         unit.IsVip = saved.Vip ?? unit.IsVip;
         unit.BannedInNextStage = saved.BannedInNextStage;
-        unit.MeleeAttackedBy.Clear();
-        unit.MeleeAttackedBy.AddRange(saved.MeleeAttackedBy);
+        unit.ClearMeleeAttackers();
+        foreach (var attacker in saved.MeleeAttackedBy) unit.AddMeleeAttacker(attacker);
         unit.AllowAutoCombat = saved.AllowAutoCombat ?? unit.AllowAutoCombat;
         unit.Aggression = saved.Aggression ?? unit.Aggression;
         unit.HasPanickedLastTurn = saved.HasPanickedLastTurn;

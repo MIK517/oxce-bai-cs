@@ -3,8 +3,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -237,8 +236,8 @@ public sealed class BattleAutoEndTests
         // The battlescape's constructor checks the casualties (the alien dies, battleAutoEnd asks for the end of the turn) and the turn ends once the states ran dry, before any command.
         var (arena, _) = Armed(global: "fixedUserOptions:\n  battleAutoEnd: true");
         arena.Alien.Health = 0;
-        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var battle = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var battle = BattleScenario.Battle(restored);
         Assert.True(battle.Options.AutoEnd);
         Assert.Equal(BattleUnitStatus.Dead, battle.Units.First(static unit => unit.OriginalFaction == BattleFaction.Hostile).Status);
         Assert.Equal(new BattleOutcome(false, false, 1), battle.PendingOutcome);
@@ -290,7 +289,7 @@ public sealed class BattleAutoEndTests
         {
             if (unit.Position != At(11, 10)) return;
             arena.Alien.Health = 0;
-            arena.Battle.RunDeaths([arena.Battle.BeginDeath(arena.Alien, BattleDamageTests.Plain, false), arena.Battle.BeginDeath(ghost, BattleDamageTests.Plain, false)]);
+            arena.Battle.RunDeaths([arena.Battle.BeginDeath(arena.Alien, BattleScenario.Plain, false), arena.Battle.BeginDeath(ghost, BattleScenario.Plain, false)]);
         };
         Assert.DoesNotContain(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, At(13, 10))).Events, static raised => raised is CampaignActionBlocked);
         Assert.Equal(At(13, 10), arena.Soldier.Position);

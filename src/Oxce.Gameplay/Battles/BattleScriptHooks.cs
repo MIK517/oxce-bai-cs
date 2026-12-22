@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Scripting.Runtime;
 
@@ -46,11 +47,11 @@ internal sealed partial class BattleScriptHooks : IBattleHooks
         _bonusEvents = [.. BonusFamilies.Select(family => runner.Plan(family.Parser) is not null)];
     }
 
-    /// <summary>The hooks that run the content's visibility scripts, or null when it has none.</summary>
-    public static BattleScriptHooks? For(RuntimeContent content)
+    /// <summary>The hooks that run the scripts of the table's content, or null when it has none; <paramref name="tags"/> is the campaign's table.</summary>
+    public static BattleScriptHooks? For(ScriptTagTable tags)
     {
-        ArgumentNullException.ThrowIfNull(content);
-        var runner = new BattleScriptRunner(content);
+        ArgumentNullException.ThrowIfNull(tags);
+        var runner = new BattleScriptRunner(tags);
         return Binds(runner, Parser, "armors") || CombatFamilies.Any(family => Binds(runner, family.Parser, family.Section)) || BindsStatBonus(runner) ? new BattleScriptHooks(runner) : null;
     }
 

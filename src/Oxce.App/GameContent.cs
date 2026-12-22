@@ -5,6 +5,7 @@ using Oxce.Core.Options;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Files;
 using Oxce.Mods.Rulesets.Content;
@@ -24,6 +25,9 @@ internal sealed record GameContent(RuntimeContent Content, CampaignUiAssets Asse
     public string VersionDisplay { get; init; } = "";
 
     public VirtualBattleTerrainFiles? BattleFiles { get; init; }
+
+    /// <summary>The scripts' tag table, given to every campaign opened over this content, so that a script's write to a rule's tag outlives the campaign (ADR 0055).</summary>
+    public ScriptTagTable ScriptTags { get; init; } = new(Content);
 
     /// <summary>The layered files, for what is read of them after the load.</summary>
     public VirtualFileCatalog? Files { get; init; }

@@ -14,7 +14,7 @@ namespace Oxce.Gameplay.Battles;
 /// A family keeps one <see cref="BattleScript"/> per owner (programs are built once, so a run allocates nothing), fills <see cref="BattleScript.Inputs"/> by
 /// <see cref="InputIndex"/> and <see cref="BattleScript.Outputs"/> by the parser's output order, and reads the outputs after <see cref="BattleScript.Run"/>.
 /// </summary>
-internal sealed class BattleScriptRunner(RuntimeContent content)
+internal sealed class BattleScriptRunner(ScriptTagTable tags)
 {
     /// <summary>
     /// What a battle script run does on an error. The reference's worker logs an invalid operation (a zero divisor) and returns with the registers as they stand, so
@@ -23,13 +23,12 @@ internal sealed class BattleScriptRunner(RuntimeContent content)
     /// </summary>
     internal static readonly ScriptExecutionOptions Options = new() { ContinueOnRuntimeError = true };
 
-    private ScriptTagTable? _tags;
     private readonly Dictionary<string, ScriptProgram> _identities = [];
 
-    public RuntimeContent Content { get; } = content ?? throw new ArgumentNullException(nameof(content));
+    /// <summary>The tag names and values the <c>getTag</c> getters read and the rules' <c>setTag</c> writes: the campaign's table.</summary>
+    public ScriptTagTable Tags { get; } = tags ?? throw new ArgumentNullException(nameof(tags));
 
-    /// <summary>The content's tag names and initial values the <c>getTag</c> getters read, built when the first script runs.</summary>
-    public ScriptTagTable Tags => _tags ??= ScriptTagTable.For(Content);
+    public RuntimeContent Content => Tags.Content;
 
     /// <summary>The position of a parser's input in <see cref="BattleScript.Inputs"/> (the catalog's order), by the name the script sees it under.</summary>
     public static int InputIndex(string parser, string name)

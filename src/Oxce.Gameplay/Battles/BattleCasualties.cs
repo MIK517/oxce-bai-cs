@@ -586,8 +586,8 @@ internal sealed partial class BattleState
         var size = unit.ArmorSize;
         int? convertedTo = null;
         if (unit.Status == BattleUnitStatus.Unconscious && !IsCapturable(unit)) unit.InstaKill();
-        Array.Fill(unit.TurnsSinceSpotted, byte.MaxValue);
-        Array.Fill(unit.TurnsLeftSpottedForSnipers, (byte)0);
+        unit.TurnsSinceSpotted.Fill(byte.MaxValue);
+        unit.TurnsLeftSpottedForSnipers.Fill(0);
         for (var faction = 0; faction < unit.TurnsSinceSeenBy.Length; faction++)
         {
             if (unit.TurnsSinceSeenBy[faction] < 255) unit.TurnsSinceSeenBy[faction] = 255;
@@ -754,7 +754,7 @@ internal sealed partial class BattleState
                 {
                     if (item.AmmoSlots[slot] is { } ammoId && ammoId != item.Id && FindItem(ammoId) is { } ammo)
                     {
-                        item.AmmoSlots[slot] = null;
+                        item.SetAmmoSlot(slot, null);
                         ammo.IsAmmo = false;
                         ItemDrop(tile, ammo, updateLight: false);
                     }

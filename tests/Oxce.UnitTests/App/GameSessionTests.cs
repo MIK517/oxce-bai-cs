@@ -81,7 +81,8 @@ public sealed class GameSessionTests : IDisposable
     [InlineData("{}", 0, 0)]
     public void ANewCampaignLooksBelowABaseWhoseSiteTheRulesGive(string startingBase, double longitude, double latitude)
     {
-        var content = _content with { Content = GeoscapeClientTests.FixedBaseContent(startingBase) };
+        var rules = GeoscapeClientTests.FixedBaseContent(startingBase);
+        var content = _content with { Content = rules, ScriptTags = new ScriptTagTable(rules) };
         using var session = GameSession.Open(content, _extensions, _log, GameSession.CreateCampaign(content, "", 1), save: null);
         var view = session.Client.CurrentView;
         Assert.Equal((longitude, latitude, 0), (view.Longitude, Math.Round(view.Latitude, 12), view.Zoom));
@@ -327,6 +328,8 @@ public sealed class GameSessionTests : IDisposable
         Assert.NotSame(campaign, session.Campaign);
         Assert.NotSame(host, session.Host);
         Assert.Equal(saved, Time(session));
+        Assert.Same(_content.ScriptTags, campaign.ScriptTags);
+        Assert.Same(_content.ScriptTags, session.Campaign.ScriptTags);
         var left = campaign.QueryOverview().Time;
         Run(app);
         Assert.NotEqual(saved, Time(session));

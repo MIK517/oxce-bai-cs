@@ -108,14 +108,14 @@ the port holds it differently:
   constant gets the same runtime index as the reference. A raw integer that a script computed itself and that is also a mod's index (0 to the mod
   count minus one) is read as that mod, where the reference adds it: the two cannot be told apart once `RuleList` is an index. A set with no shared
   count in the content (an installation without its TAB; the reference fails the load there) shares nothing, so every index of it moves.
-- **Rule and mod tag writes.** `RuleMod.setTag` and `RuleSkill.setTag` write into the content's one `ScriptTagTable` (`ScriptTagTable.For`; from
-  Phase 8 branch 3 S1 the table that the application gives to each campaign over the content, [ADR 0055](0055-battle-map.md)), which
-  every battle, load and strategic script of that content reads. The reference keeps these values in the `Mod`, which `Game::loadMods` builds once at
+- **Rule and mod tag writes.** `RuleMod.setTag` and `RuleSkill.setTag` write into the one `ScriptTagTable` that the application makes
+  with the loaded content and gives to each campaign over it ([ADR 0055](0055-battle-map.md); until Phase 8 branch 3 S1 a static keyed by the content),
+  which every battle, load and strategic script of the host reads. The reference keeps these values in the `Mod`, which `Game::loadMods` builds once at
   start-up and when the mod list changes, and never saves them: a write survives the next battle and a load until the game restarts. The port does the
-  same for as long as the content object lives (a load with the same mods keeps it) and does not put them into a save.
+  same for as long as the application keeps the content (a load and a new campaign keep it, a restart does not) and does not put them into a save.
 - **Trial copies.** The briefing's spawn check and the other trial copies run scripts on a copy of the battle whose campaign link takes a write to the
   geoscape soldier, the geoscape game or a country without effect (as it takes a death), and which drops a `RuleMod` or `RuleSkill` tag write (the
-  content's table is shared with the live battle): a script run there changes the copy's own battle values only. The reference has no trial copy.
+  campaign's table is shared with the live battle): a script run there changes the copy's own battle values only. The reference has no trial copy.
 - **Soldier tags the content lacks.** A soldier's saved `tags` entry the content does not declare is dropped on load, as `ScriptValuesBase::loadBase`
   does. The other owners' (game, country, craft, UFO) still refuse such a save.
 - **Random draws.** Every `randomChance`, `randomRange` and `randomRangeSymmetric` of the battle game and of a `RandomState` draws from the one

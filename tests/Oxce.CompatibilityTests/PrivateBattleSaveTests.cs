@@ -5,6 +5,7 @@ using Oxce.Engine.Battlescape;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Rulesets.Content;
@@ -83,7 +84,7 @@ public sealed class PrivateBattleSaveTests
         Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
         var (content, _, options) = Load(installation, "40k", "40k_ROSIGMA_edits");
         var path = Directory.EnumerateFiles(saves).Where(static file => file.EndsWith(".sav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).First();
-        var battle = BattleStartTests.Battle(OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options).Campaign);
+        var battle = BattleScenario.Battle(OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options).Campaign);
         var hooks = Assert.IsType<BattleScriptHooks>(battle.Hooks);
         var units = battle.Units.Where(static unit => !unit.IsOut && unit.Position is not null).ToArray();
         var soldiers = units.Where(static unit => unit.Faction == BattleFaction.Player && unit.SoldierId is not null).ToArray();
@@ -148,7 +149,7 @@ public sealed class PrivateBattleSaveTests
         Assert.NotEmpty(skills);
         var path = Directory.EnumerateFiles(saves).Where(static file => file.EndsWith(".sav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).First();
         var loaded = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
-        var battle = BattleStartTests.Battle(loaded.Campaign);
+        var battle = BattleScenario.Battle(loaded.Campaign);
         var hooks = Assert.IsType<BattleScriptHooks>(battle.Hooks);
         var actor = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && unit.Status == BattleUnitStatus.Standing);
         foreach (var rule in skills)
@@ -179,9 +180,9 @@ public sealed class PrivateBattleSaveTests
         Assert.NotEqual("", battle.DeploymentId);
         // S5: the campaign's load restores the same battle (its deployment from the UFO in the battlescape), which the
         // campaign may save (past its first turn), and its rewrite holds the battle as the module writes it.
-        var held = BattleStartTests.Battle(loaded.Campaign);
+        var held = BattleScenario.Battle(loaded.Campaign);
         // Phase 7 branch 6 S8: the content's visibility scripts run in the load's sight.
-        var runsScripts = BattleScriptHooks.For(content) is not null;
+        var runsScripts = BattleScriptHooks.For(new ScriptTagTable(content)) is not null;
         Assert.Equal(runsScripts, held.Hooks is BattleScriptHooks);
         // Rosigma binds visibilityUnit scripts and events, so its battles run them on the load.
         if (rosigma) Assert.True(runsScripts, name);
@@ -254,7 +255,7 @@ public sealed class PrivateBattleSaveTests
         var name = Path.GetFileName(path);
         var loadedFile = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
         var campaign = loadedFile.Campaign;
-        var battle = BattleStartTests.Battle(campaign);
+        var battle = BattleScenario.Battle(campaign);
         var context = PrivateBattleGenerationTests.Context(campaign);
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);

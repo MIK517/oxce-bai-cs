@@ -5,7 +5,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.TestSupport;
 using Oxce.Gameplay.Contracts;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 
@@ -52,14 +52,14 @@ public sealed class BattleOffCentreSightTests
         Assert.Equal(plain, sight.SightOriginVoxel(arena.Soldier, -1, BattleActionOrigin.Left));
     }
 
-    private static BattleSightTests.Arena OffCentre(bool both = true)
+    private static BattleScenario.Arena OffCentre(bool both = true)
     {
         var arena = Flat(distance: 4);
         if (both) arena.Battle.Options = arena.Battle.Options with { RealisticAccuracy = true, OffCentreShooting = true };
         return arena;
     }
 
-    private static BattlePosition Look(BattleSightTests.Arena arena, out bool seen)
+    private static BattlePosition Look(BattleScenario.Arena arena, out bool seen)
     {
         seen = arena.Battle.Sight().LookAtUnit(arena.Soldier, arena.Tile(14, 10), out var origin, out _);
         return origin;
@@ -154,11 +154,11 @@ public sealed class BattleOffCentreSightTests
     private static UserOptions Applied(params (string Key, string Value)[] recommended) =>
         ModUserOptions.Apply(new InMemoryUserOptionsStore(), recommended.ToDictionary(static e => e.Key, static e => e.Value, StringComparer.Ordinal), new Dictionary<string, string>());
 
-    private static BattleState Restored(BattleSightTests.Arena arena, UserOptions options)
+    private static BattleState Restored(BattleScenario.Arena arena, UserOptions options)
     {
         arena.Forget();
-        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain), options);
-        return BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain), options);
+        return BattleScenario.Battle(restored);
     }
 
     [Fact]

@@ -130,7 +130,7 @@ public sealed class BattleOracleTests
         Assert.True(referenceOptions.Length > 150, "The oracle records too few options.");
         Assert.Empty(referenceOptions.Where(option => userOptions.Get(option.Name) != option.Value.GetString()).Select(option => $"{option.Name}: reference {option.Value.GetString()}, port {userOptions.Get(option.Name)}"));
         var loaded = OxceSaveAdapter.LoadFile(SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
-        var battle = BattleStartTests.Battle(loaded.Campaign);
+        var battle = BattleScenario.Battle(loaded.Campaign);
         // The loaded battle plays with them: ten battle options, which the snapshots mostly set to other than their defaults.
         var battleOptions = battle.Options;
         static string Text(bool value) => value ? "true" : "false";
@@ -157,7 +157,7 @@ public sealed class BattleOracleTests
         var (content, loadOptions) = PrivateContent(family);
         var userOptions = BattleOracleRecord.UserOptionsOf(scenario, content);
         var loaded = OxceSaveAdapter.LoadFile(SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
-        var battle = BattleStartTests.Battle(loaded.Campaign);
+        var battle = BattleScenario.Battle(loaded.Campaign);
         using var actual = JsonDocument.Parse(BattleOracleRecord.BuildLegal(battle));
         var reference = expected.RootElement.GetProperty("legal");
         Assert.True(reference.GetArrayLength() > 1, "The oracle records no legal actions.");
@@ -180,8 +180,8 @@ public sealed class BattleOracleTests
         var userOptions = BattleOracleRecord.UserOptionsOf(scenario, content);
         var loaded = OxceSaveAdapter.LoadFile(SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
         // The reference recalculates every unit's view before the steps (fovRecord: the full view at the unit's own tile, and the tiles only from the sampled ones), and so does the port.
-        BattleOracleRecord.BuildFov(BattleStartTests.Battle(loaded.Campaign));
-        var before = JsonDocument.Parse(BattleOracleRecord.Build(BattleStartTests.Battle(loaded.Campaign))).RootElement.Clone();
+        BattleOracleRecord.BuildFov(BattleScenario.Battle(loaded.Campaign));
+        var before = JsonDocument.Parse(BattleOracleRecord.Build(BattleScenario.Battle(loaded.Campaign))).RootElement.Clone();
         using var actual = JsonDocument.Parse(BattleOracleRecord.BuildTransitions(loaded.Campaign, scenario.Steps));
         var reference = expected.RootElement.GetProperty("transitions");
         // A battle that ended on an earlier step stops both records there: a different count is named by DifferingTransitions.
@@ -203,7 +203,7 @@ public sealed class BattleOracleTests
         var (content, loadOptions) = PrivateContent(family);
         var userOptions = BattleOracleRecord.UserOptionsOf(scenario, content);
         var loaded = OxceSaveAdapter.LoadFile(SavePath(family, save), content, new SplitMix64RandomSource(1), loadOptions with { UserOptions = userOptions });
-        using var actual = JsonDocument.Parse(BattleOracleRecord.BuildFov(BattleStartTests.Battle(loaded.Campaign)));
+        using var actual = JsonDocument.Parse(BattleOracleRecord.BuildFov(BattleScenario.Battle(loaded.Campaign)));
         var reference = expected.RootElement.GetProperty("fov");
         Assert.True(reference.GetProperty("units").GetArrayLength() > 1, "The oracle records no field of view.");
         AssertOnlyKnownDifferences(oracle, DifferingFov(reference, actual.RootElement, LoadPanics(expected.RootElement)), KnownDisagreements, "fov");

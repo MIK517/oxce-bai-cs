@@ -105,7 +105,7 @@ internal static class BattleAcceptanceTurns
                 Assert.Null(campaign.QuerySaveRefusal());
                 ForgetWhatTheSaveDrops(battle);
                 clone = reload(campaign);
-                cloneBattle = BattleStartTests.Battle(clone);
+                cloneBattle = BattleScenario.Battle(clone);
                 Assert.Equal((BattleFaction.Player, battle.Turn, BattlePhase.InProgress), (cloneBattle.Side, cloneBattle.Turn, cloneBattle.Phase));
                 cloneBattle.Validate(placement: false);
                 BattleAcceptanceDriver.AssertSameSight(campaign, clone, cloneBattle, mayDiscoverMore: true, where: $"{label}, turn {turn} (battle turn {battle.Turn}): ");
@@ -115,7 +115,7 @@ internal static class BattleAcceptanceTurns
                 if (secondSlot && turn == 0)
                 {
                     var fork = reload(campaign);
-                    second = SecondSlot(BattleStartTests.Battle(fork), fork);
+                    second = SecondSlot(BattleScenario.Battle(fork), fork);
                 }
                 // The reloaded battle plays the same turn first (its events and its state are compared below, with the live battle's).
                 var cloneSoldier = cloneBattle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut && unit.Controller.Kind == BattleControllerKind.Player);

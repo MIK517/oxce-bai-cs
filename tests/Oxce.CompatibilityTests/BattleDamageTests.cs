@@ -5,7 +5,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -19,62 +19,14 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleDamageTests
 {
-    private const string GunText = "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP]\n    weight: 1";
-    private const string ClipText = "- type: CLIP\n    battleType: 2\n    clipSize: 12\n    weight: 1";
     private const string GrenadeText = "- type: GRENADE\n    battleType: 4\n    weight: 1";
 
     private static readonly BattlePosition Front = new(-6, 0, 10);
-
-    /// <summary>The base armor piercing type: health from the damage, a quarter to stun, a tenth to armor, no random stun or wounds.</summary>
-    internal static RuntimeItemDamageRule Plain { get; } = RuntimeItemDamageRule.Predefined(1) with
-    {
-        RandomStun = false,
-        RandomWound = false,
-        IgnoreOverKill = true,
-        Conversions = RuntimeItemDamageRule.Predefined(1).Conversions with { Wound = 0 },
-    };
 
     private static RuntimeItemDamageRule With(Func<RuntimeItemDamageRule, RuntimeItemDamageRule> change) => change(Plain);
 
     private static RuntimeItemDamageRule WithConversions(Func<RuntimeDamageConversions, RuntimeDamageConversions> change) =>
         Plain with { Conversions = change(Plain.Conversions) };
-
-    internal static Arena Duel(string gun = "", string clip = "", string grenade = "", string global = "", string alienExtra = "", string soldierExtra = "",
-        string unitExtra = "", Func<string, string>? more = null, Action<Dictionary<string, byte[]>>? terrain = null, Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
-    {
-        var arena = Flat(alienExtra: alienExtra, soldierExtra: soldierExtra, unitExtra: unitExtra.Length == 0 ? null : unitExtra, terrain: terrain, adjust: adjust, edit: rules =>
-        {
-            if (gun.Length > 0) rules = Replaced(rules, GunText, GunText + "\n    " + gun.Replace("\n", "\n    ", StringComparison.Ordinal));
-            if (clip.Length > 0) rules = Replaced(rules, ClipText, ClipText + "\n    " + clip.Replace("\n", "\n    ", StringComparison.Ordinal));
-            if (grenade.Length > 0) rules = Replaced(rules, GrenadeText, GrenadeText + "\n    " + grenade.Replace("\n", "\n    ", StringComparison.Ordinal));
-            rules = global.Length > 0 ? rules + "\n" + global + "\n" : rules;
-            return more is null ? rules : more(rules);
-        });
-        arena.Alien.Stats = arena.Alien.Stats with { Health = 100, Bravery = 0 };
-        arena.Alien.Health = 100;
-        arena.Soldier.Stats = arena.Soldier.Stats with { Health = 100, Bravery = 40 };
-        arena.Soldier.Health = 100;
-        // The first turn's sight spotted both; start from nothing.
-        foreach (var unit in arena.Battle.Units)
-        {
-            Array.Fill(unit.TurnsSinceSpotted, (byte)255);
-            Array.Fill(unit.TurnsLeftSpottedForSnipers, (byte)0);
-        }
-        return arena;
-    }
-
-    internal static (BattleAttack Attack, BattleItem Gun, BattleItem Clip) Shot(Arena arena, BattleUnit? attacker = null, BattleActionType type = BattleActionType.AimedShot)
-    {
-        var owner = attacker ?? arena.Soldier;
-        foreach (var item in arena.Battle.InventoryOf(owner).ToList()) arena.Battle.RemoveItem(item);
-        var gun = GunFor(arena.Battle, owner);
-        var clip = arena.Battle.Items.First(item => item.Id == gun.AmmoSlots[0]);
-        return (new BattleAttack(type, owner, gun, clip), gun, clip);
-    }
-
-    internal static BattleDamageResult Hurt(Arena arena, int damage, RuntimeItemDamageRule type, BattlePosition? relative = null, BattleAttack? attack = null,
-        BattleUnit? victim = null, int side = -1, int part = -1) =>
-        arena.Battle.DamageUnit(victim ?? arena.Alien, relative ?? Front, damage, type, attack ?? new BattleAttack(BattleActionType.None), side, part);
 
     // ---- the side and the body part ----
 

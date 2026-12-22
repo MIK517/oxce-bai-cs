@@ -35,8 +35,8 @@ internal sealed partial class BattleState
             {
                 soldiersTotal++;
                 unit.TurnsSinceStunned = byte.MaxValue;
-                Array.Fill(unit.TurnsSinceSpotted, byte.MaxValue);
-                Array.Fill(unit.TurnsLeftSpottedForSnipers, (byte)0);
+                unit.TurnsSinceSpotted.Fill(byte.MaxValue);
+                unit.TurnsLeftSpottedForSnipers.Fill(0);
                 if (!selectedFirstSoldier && unit.SoldierId is not null)
                 {
                     SelectedUnitId = unit.Id;

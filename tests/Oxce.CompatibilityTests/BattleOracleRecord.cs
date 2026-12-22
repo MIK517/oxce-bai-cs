@@ -165,7 +165,7 @@ internal static class BattleOracleRecord
         var records = new List<object>();
         foreach (var step in steps)
         {
-            var battle = BattleStartTests.Battle(campaign);
+            var battle = BattleScenario.Battle(campaign);
             var players = battle.Units.Where(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id).ToArray();
             var hostile = battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut && unit.Position is not null).OrderBy(static unit => unit.Id).FirstOrDefault();
             BattleUnit? actor = null;
@@ -239,7 +239,7 @@ internal static class BattleOracleRecord
                 // A refusal of an unported feature is a failure that names its code, not a record that differs.
                 if (refused is not null && (refused.Code is "battle.faulted" || refused.Code.EndsWith("-unsupported", StringComparison.Ordinal))) throw new InvalidOperationException($"{step} was refused: {refused.Code}.");
             }
-            var after = BattleStartTests.Battle(campaign);
+            var after = BattleScenario.Battle(campaign);
             // A step that ended the battle (the end of the turn that wins or loses it) records "ended" and nothing else: the outcome is S19d's.
             if (after.PendingOutcome is not null || after.Phase != BattlePhase.InProgress)
             {

@@ -96,9 +96,13 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         IEnumerable<CountryState> countries,
         IEnumerable<RegionState> regions,
         IEnumerable<BaseState> bases,
-        ScriptValueState? scriptValues)
+        ScriptValueState? scriptValues,
+        ScriptTagTable? scriptTags)
     {
+        if (scriptTags is not null && !ReferenceEquals(scriptTags.Content, content))
+            throw new ArgumentException("The script tag table was made for other content.", nameof(scriptTags));
         _content = content;
+        _scriptTags = scriptTags;
         _random = random;
         Identity = ValidateIdentity(identity);
         Difficulty = ValidateDifficulty(difficulty);
@@ -119,6 +123,11 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         _handlers = BuildHandlers();
         ValidateState();
     }
+
+    private ScriptTagTable? _scriptTags;
+
+    /// <summary>The tag table the campaign's scripts read and write: the host's, or the campaign's own when the host gave none.</summary>
+    internal ScriptTagTable ScriptTags => _scriptTags ??= new ScriptTagTable(_content);
 
     public CampaignIdentity Identity { get; private set; }
 
@@ -414,13 +423,15 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// <summary>
     /// Restores a captured campaign. <paramref name="battleTerrainFiles"/> are the installation's terrain files (attached
     /// as <see cref="BattleTerrainFiles"/>); a snapshot with a battle needs them, since the battle's map loads its data sets.
+    /// <paramref name="scriptTags"/> is the host's tag table of the content, whose writes a load keeps; without one the campaign has its own.
     /// </summary>
     public static CampaignState Restore(
         CampaignSnapshot snapshot,
         RuntimeContent content,
         IStatefulRandomSource random,
         Battles.Terrain.IBattleTerrainFiles? battleTerrainFiles = null,
-        Oxce.Core.Options.UserOptions? userOptions = null)
+        Oxce.Core.Options.UserOptions? userOptions = null,
+        ScriptTagTable? scriptTags = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(snapshot.Options);
@@ -485,7 +496,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 countries,
                 regions,
                 bases,
-                RestoreScriptValues(content, "GeoscapeGame", snapshot.ScriptValues))
+                RestoreScriptValues(content, "GeoscapeGame", snapshot.ScriptValues),
+                scriptTags)
             {
                 _battleTerrainFiles = battleTerrainFiles,
                 // Set before the handlers restore the saved battle, which plays with them (BattleOptions.For).
@@ -670,8 +682,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 StagedTicksOnThisThread++;
                 if (VerifyStagedSnapshots)
                 {
-                    StagingVerification.AssertSame(StagingVerification.Canonical(campaign.Capture(), campaign._content), shadow.Capture(),
-                        campaign._content, "a new shadow copy");
+                    StagingVerification.AssertSame(StagingVerification.Canonical(campaign.Capture(), campaign.ScriptTags), shadow.Capture(),
+                        campaign.ScriptTags, "a new shadow copy");
                     _stagedSnapshots = new();
                 }
                 var effects = new TimeEffects(shadow, SelectedSpeed);
@@ -686,7 +698,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                     catch (UnsupportedTickException error) { return error.Reason; }
                     catch (Exception error) when (error is InvalidDataException or OverflowException) { return error.Message; }
                     if ((stagePoints & (1 << trigger)) == 0) continue;
-                    _stagedSnapshots?.Enqueue(StagingVerification.Canonical(shadow.Capture(), campaign._content));
+                    _stagedSnapshots?.Enqueue(StagingVerification.Canonical(shadow.Capture(), campaign.ScriptTags));
                     if (effects.Preflight(nextTime, (CampaignTimeTrigger)(trigger - 1)) is { } reason) return reason;
                     // A restriction that only marks, found after the levels above ran, would leave the real tick running
                     // a case that was never proven: refuse it, as the restriction did before it could mark. This holds
@@ -714,7 +726,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         public void Restage(CampaignTime current, CampaignTimeTrigger remainingHighestTrigger)
         {
             if (_stagedSnapshots is { Count: > 0 } snapshots)
-                StagingVerification.AssertSame(snapshots.Dequeue(), campaign.Capture(), campaign._content, "its shadow copy at a stage point");
+                StagingVerification.AssertSame(snapshots.Dequeue(), campaign.Capture(), campaign.ScriptTags, "its shadow copy at a stage point");
             var reason = Preflight(current, remainingHighestTrigger);
             // A mark on the shadow of a promoted tick is expected; on the real tick it is a case the staged preflight missed.
             // A budget past its lifted ceiling on the promoted shadow left the pass incomplete: the tick is refused (S1-H1).
@@ -769,7 +781,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         TestCapabilities.Value = _testCapabilities;
         try
         {
-            var shadow = Restore(withoutBattle ? Capture() with { Battle = null } : Capture(), _content, _random, _battleTerrainFiles, UserOptions);
+            var shadow = Restore(withoutBattle ? Capture() with { Battle = null } : Capture(), _content, _random, _battleTerrainFiles, UserOptions, ScriptTags);
             _handlers.CopyTransientTo(shadow._handlers);
             return shadow;
         }

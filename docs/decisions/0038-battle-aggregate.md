@@ -62,6 +62,9 @@ nothing. Clients refresh from viewer-scoped queries and the battle revision.
   reachable state is a validation gap to close, not a reason for a forecast.
 - An exception during resolution is a defect. It faults the battle: the battle refuses every later command and the
   host offers the last save, as a determinism mismatch does for staged ticks.
+- A command that is refused after something was written is such a defect. `BattleRuntime.RunOnLiveBattle` finds it with
+  `BattleState.Changes`, a counter that moves with every mark and with every value a setter replaces, whether or not the
+  rule marked it, but for the few values that `BattleChangeCounter` names (BA6); `Revision` stays the clients' number, one step for a committed command.
 - Battles have no preflight, no forecast and no per-action copy.
 - Since the 2026-12-13 audit: the battle's views (the aim's sight runs the visibility scripts) fault the battle the
   same way when they throw, and answer null (BA10); the next stage's port exceptions fault the battle instead of

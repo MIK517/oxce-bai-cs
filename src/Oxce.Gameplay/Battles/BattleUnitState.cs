@@ -43,22 +43,37 @@ internal sealed partial class BattleUnit
     }
 
     /// <summary>BattleUnit::getOriginalFaction: the faction the unit was created for (mind control changes the faction only).</summary>
-    public BattleFaction OriginalFaction { get; set; }
+    public BattleFaction OriginalFaction { get; set => Set(ref field, value); }
 
-    public BattleUnitStatus Status { get; set; }
+    /// <summary>
+    /// BattleUnit::_status. A turn, a step or a shot sets its status while it runs and puts the unit back to standing, also when it is refused (a turn that cannot be paid):
+    /// going between those is no change of the battle, whose time units, direction and place are counted by themselves.
+    /// </summary>
+    public BattleUnitStatus Status
+    {
+        get;
+        set
+        {
+            if (InAction(field) && InAction(value)) field = value;
+            else Set(ref field, value);
+        }
+    }
+
+    private static bool InAction(BattleUnitStatus status) =>
+        status is BattleUnitStatus.Standing or BattleUnitStatus.Walking or BattleUnitStatus.Flying or BattleUnitStatus.Turning or BattleUnitStatus.Aiming;
 
     /// <summary>BattleUnit::isOut: dead, unconscious or removed from the game.</summary>
     public bool IsOut => Status is BattleUnitStatus.Dead or BattleUnitStatus.Unconscious or BattleUnitStatus.IgnoreMe;
 
-    public bool WantsToSurrender { get; set; }
-    public bool IsSurrendering { get; set; }
+    public bool WantsToSurrender { get; set => Set(ref field, value); }
+    public bool IsSurrendering { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit::getPosition while the unit stands on no tile (an out unit keeps where it fell; else (0, 0, 0)).</summary>
-    public BattlePosition SavedPosition { get; set; }
+    public BattlePosition SavedPosition { get; set => Set(ref field, value); }
 
-    public int DirectionTurret { get; set; }
-    public bool Kneeled { get; set; }
-    public bool Floating { get; set; }
+    public int DirectionTurret { get; set => Set(ref field, value); }
+    public bool Kneeled { get; set => Set(ref field, value); }
+    public bool Floating { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit's <c>_currentArmor</c> per UnitSide; the four diagonal sides are kept as saved and 0 otherwise.</summary>
     public int[] CurrentArmor { get; } = new int[ArmorSides];
@@ -87,10 +102,10 @@ internal sealed partial class BattleUnit
     public bool SkillMenuCheck { get; set; }
 
     public int[] FatalWounds { get; } = new int[BodyParts];
-    public int Fire { get; set; }
+    public int Fire { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit::getExpStats (the eight saved fields).</summary>
-    public BattleUnitStats Experience { get; set; }
+    public BattleUnitStats Experience { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit::_expTmp: the experience <see cref="RememberExperience"/> took (runtime state, not saved).</summary>
     private BattleUnitStats _rememberedExperience;
@@ -109,25 +124,25 @@ internal sealed partial class BattleUnit
             Cut(Experience.PsiSkill, kept.PsiSkill), Cut(Experience.Melee, kept.Melee), Cut(Experience.Mana, kept.Mana));
     }
 
-    public byte[] TurnsSinceSpotted { get; } = [255, 255, 255];
-    public byte[] TurnsLeftSpottedForSnipers { get; } = [0, 0, 0];
-    public byte TurnsSinceStunned { get; set; } = 255;
-    public int[] TurnsSinceSeenBy { get; } = [255, 255, 255];
-    public int[] TileLastSpottedBy { get; } = [-1, -1, -1];
-    public int[] TileLastSpottedForBlindShotBy { get; } = [-1, -1, -1];
+    public BattleCountedValues<byte> TurnsSinceSpotted { get; } = new(255);
+    public BattleCountedValues<byte> TurnsLeftSpottedForSnipers { get; } = new(0);
+    public byte TurnsSinceStunned { get; set => Set(ref field, value); } = 255;
+    public BattleCountedValues<int> TurnsSinceSeenBy { get; } = new(255);
+    public BattleCountedValues<int> TileLastSpottedBy { get; } = new(-1);
+    public BattleCountedValues<int> TileLastSpottedForBlindShotBy { get; } = new(-1);
 
     /// <summary>BattleUnit::getRankIntUnified: the rank on the unified scale (a soldier's rank, an alien rank string's index).</summary>
     public int RankIntUnified { get; set; }
 
-    public int MoraleRestored { get; set; }
-    public int NotificationShown { get; set; }
+    public int MoraleRestored { get; set => Set(ref field, value); }
+    public int NotificationShown { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit::killedBy (a UnitFaction value): the constructor's faction.</summary>
-    public int KilledBy { get; set; }
+    public int KilledBy { get; set => Set(ref field, value); }
 
-    public int Kills { get; set; }
-    public bool DontReselect { get; set; }
-    public bool AiMedikitUsed { get; set; }
+    public int Kills { get; set => Set(ref field, value); }
+    public bool DontReselect { get; set => Set(ref field, value); }
+    public bool AiMedikitUsed { get; set => Set(ref field, value); }
 
     /// <summary><c>BattleUnit::isHiding</c> (<c>_hidingForTurn</c>): the AI's escape put the unit out of sight for the turn; <c>handleAI</c> clears it at the unit's first think. Not saved.</summary>
     public bool IsHiding { get; set; }
@@ -138,39 +153,39 @@ internal sealed partial class BattleUnit
     public bool IsCheatOnMovement { get; set; }
 
     /// <summary>BattleUnit::getSpawnUnit ("" for none), isRespawn and getSpawnUnitFaction.</summary>
-    public string SpawnUnit { get; set; } = "";
-    public bool Respawn { get; set; }
-    public int SpawnUnitFaction { get; set; } = (int)BattleFaction.Hostile;
+    public string SpawnUnit { get; set => Set(ref field, value); } = "";
+    public bool Respawn { get; set => Set(ref field, value); }
+    public int SpawnUnitFaction { get; set => Set(ref field, value); } = (int)BattleFaction.Hostile;
 
-    public int MotionPoints { get; set; }
-    public int CustomMarker { get; set; }
-    public bool AlreadyRespawned { get; set; }
-    public string ActiveHand { get; set; } = "STR_RIGHT_HAND";
-    public string PreferredHandForReactions { get; set; } = "";
-    public bool ReactionsDisabledForLeftHand { get; set; }
-    public bool ReactionsDisabledForRightHand { get; set; }
+    public int MotionPoints { get; set => Set(ref field, value); }
+    public int CustomMarker { get; set => Set(ref field, value); }
+    public bool AlreadyRespawned { get; set => Set(ref field, value); }
+    public string ActiveHand { get; set => Set(ref field, value); } = "STR_RIGHT_HAND";
+    public string PreferredHandForReactions { get; set => Set(ref field, value); } = "";
+    public bool ReactionsDisabledForLeftHand { get; set => Set(ref field, value); }
+    public bool ReactionsDisabledForRightHand { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit::getStatistics.</summary>
-    public BattleUnitStatisticsSnapshot Statistics { get; set; } = BattleUnitStatisticsSnapshot.Empty;
+    public BattleUnitStatisticsSnapshot Statistics { get; set => Set(ref field, value); } = BattleUnitStatisticsSnapshot.Empty;
 
-    public int MurdererId { get; set; }
-    public int FatalShotSide { get; set; }
-    public int FatalShotBodyPart { get; set; }
-    public string MurdererWeapon { get; set; } = "";
-    public string MurdererWeaponAmmo { get; set; } = "";
+    public int MurdererId { get; set => Set(ref field, value); }
+    public int FatalShotSide { get; set => Set(ref field, value); }
+    public int FatalShotBodyPart { get; set => Set(ref field, value); }
+    public string MurdererWeapon { get; set => Set(ref field, value); } = "";
+    public string MurdererWeaponAmmo { get; set => Set(ref field, value); } = "";
 
     /// <summary>BattleUnit::getRecolor.</summary>
     public List<BattleRecolor> Recolor { get; } = [];
 
-    public int MindControllerId { get; set; }
+    public int MindControllerId { get; set => Set(ref field, value); }
 
     /// <summary>
     /// The controller a mind controlled unit had before it changed sides (a psi attack gives it the attacker's), which <c>prepareNewTurn</c> gives back with its faction; null
     /// while none is held (a unit that returns then takes its original faction's default). Saved in the port block with the controller.
     /// </summary>
-    public BattleController? HomeController { get; set; }
+    public BattleController? HomeController { get; set => Set(ref field, value); }
 
-    public bool ResummonedFakeCivilian { get; set; }
+    public bool ResummonedFakeCivilian { get; set => Set(ref field, value); }
     public bool PickUpWeaponsMoreActively { get; set; }
     public bool DisableIndicators { get; set; }
 
@@ -178,11 +193,28 @@ internal sealed partial class BattleUnit
     public int OriginalMovementType { get; set; }
 
     /// <summary>BattleUnit's move cost bases, and the armor's (the save writes those that differ).</summary>
-    public RuntimeArmorMoveCosts MoveCosts { get; set; } = RuntimeArmorMoveCosts.Default;
+    public RuntimeArmorMoveCosts MoveCosts { get; set => Set(ref field, value); } = RuntimeArmorMoveCosts.Default;
     public RuntimeArmorMoveCosts ArmorMoveCosts { get; set; } = RuntimeArmorMoveCosts.Default;
 
     public bool BannedInNextStage { get; set; }
-    public List<int> MeleeAttackedBy { get; } = [];
+    private readonly List<int> _meleeAttackedBy = [];
+
+    /// <summary>The units whose melee attacks the unit had since its last turn began, in the order they came.</summary>
+    public IReadOnlyList<int> MeleeAttackedBy => _meleeAttackedBy;
+
+    internal void AddMeleeAttacker(int unitId)
+    {
+        _meleeAttackedBy.Add(unitId);
+        Changes?.Count();
+    }
+
+    internal void ClearMeleeAttackers()
+    {
+        if (_meleeAttackedBy.Count == 0) return;
+        _meleeAttackedBy.Clear();
+        Changes?.Count();
+    }
+
     public bool AllowAutoCombat { get; set; } = true;
 
     /// <summary>
@@ -191,7 +223,7 @@ internal sealed partial class BattleUnit
     /// </summary>
     public int EnergyRegeneration { get; set; }
     public int Aggression { get; set; }
-    public bool HasPanickedLastTurn { get; set; }
+    public bool HasPanickedLastTurn { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit::getCharging (<c>_charging</c>, never saved): the unit a melee attacker walks to. <c>meleeAction</c> sets it; the walk, the think and the mode evaluation read it (S20).</summary>
     public BattleUnit? Charging { get; set; }
@@ -221,7 +253,7 @@ internal sealed partial class BattleUnit
     }
 
     /// <summary>BattleUnit::getPreviousOwner's ID, or null.</summary>
-    public int? PreviousOwnerId { get; set; }
+    public int? PreviousOwnerId { get; set => Set(ref field, value); }
 
     /// <summary>The unit's script values (owner <c>BattleUnit</c>); null for a battle built without content.</summary>
     public ScriptValueState? ScriptValues { get; set; }

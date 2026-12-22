@@ -10,7 +10,7 @@ using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleNextStageTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -116,7 +116,7 @@ public sealed class BattleMultiStageAcceptanceTests
         Assert.True(Stored(arena, "GUN") > before);
         Assert.Null(arena.Campaign.Capture().Battle);
         // The campaign validates, saves and advances like one that was never saved.
-        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(WithAreas));
+        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), BattleScenario.TerrainFiles(WithAreas));
         Assert.Equivalent(arena.Campaign.Capture(), restored.Capture(), strict: true);
         StrategicWorldTestSupport.AssertContinuesLike(arena.Campaign, restored, 1);
     }
@@ -142,7 +142,7 @@ public sealed class BattleMultiStageAcceptanceTests
         PlayFirstTurn(arena);
 
         var snapshot = arena.Campaign.Capture();
-        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(WithAreas));
+        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new SplitMix64RandomSource(3), BattleScenario.TerrainFiles(WithAreas));
         var live = Live(arena);
         var reloaded = (CampaignBattles)restored.GetQuery<IBattleQuery>()!;
         Assert.Equivalent(BattleSaveUnitTests.SightFree(BattleSaveUnitTests.Loaded(snapshot.Battle!)), BattleSaveUnitTests.SightFree(restored.Capture().Battle!), strict: true);

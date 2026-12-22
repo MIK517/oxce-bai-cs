@@ -3,7 +3,7 @@ using System.Text;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Contracts;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 
@@ -17,7 +17,7 @@ public sealed class BattleRealisticCursorTests
     private const string Gun = "accuracyAimed: 100\ntuAimed: 30";
     private const string Sniper = "accuracyAimed: 250\ntuAimed: 30";
 
-    private static BattleItem Realistic(BattleSightTests.Arena arena, bool offCentre = false, int cover = 3, bool improvedAimed = true, bool improvedLof = false)
+    private static BattleItem Realistic(BattleScenario.Arena arena, bool offCentre = false, int cover = 3, bool improvedAimed = true, bool improvedLof = false)
     {
         arena.Battle.Options = arena.Battle.Options with
         {
@@ -31,10 +31,10 @@ public sealed class BattleRealisticCursorTests
         return arena.Battle.InventoryOf(arena.Soldier).First(item => item.ItemType == "GUN");
     }
 
-    private static BattleAimView Aim(BattleSightTests.Arena arena, BattleItem weapon, BattleAimKind kind = BattleAimKind.AimedShot, int x = 15, int y = 10) =>
+    private static BattleAimView Aim(BattleScenario.Arena arena, BattleItem weapon, BattleAimKind kind = BattleAimKind.AimedShot, int x = 15, int y = 10) =>
         arena.Battle.AimAt(BattleResearchGate.Everything, arena.Soldier, weapon, kind, new BattlePosition(x, y, 0), false);
 
-    private static BattleItem GunOf(BattleSightTests.Arena arena) => arena.Battle.InventoryOf(arena.Soldier).First(item => item.ItemType == "GUN");
+    private static BattleItem GunOf(BattleScenario.Arena arena) => arena.Battle.InventoryOf(arena.Soldier).First(item => item.ItemType == "GUN");
 
     private static int Round(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
 
@@ -438,7 +438,7 @@ public sealed class BattleRealisticCursorTests
         // is aimed at as the empty tile (16, 11) (S19f2: the Cyberdisc of ufo-alien-base). A post on that tile makes the voxel differ from the floor of (15, 10).
         var (arena, _, _) = BattleLineOfFireTests.Armed(gun: "accuracyAimed: 100\ntuAimed: 30\ndropoff: 10\naimRange: 3", more: BigAlien());
         arena.Battle.Options = arena.Battle.Options with { RealisticAccuracy = true, RealisticCoverEfficiency = 3 };
-        arena.Put(16, 11, 0, BattleTilePart.ObjectPart, BattleSightTests.Post);
+        arena.Put(16, 11, 0, BattleTilePart.ObjectPart, BattleScenario.Post);
         arena.Forget();
         var gun = GunOf(arena);
         Assert.False(arena.Alien.IsVisibleToPlayer(arena.Rules));
@@ -482,7 +482,7 @@ public sealed class BattleRealisticCursorTests
     {
         // Map::drawTerrain: disableRA is a shotgun's, an arcing shot's or a spray's (action->sprayTargeting).
         var (arena, _, _) = BattleLineOfFireTests.Armed(gun: Sniper);
-        arena.Put(13, 10, 0, BattleTilePart.ObjectPart, BattleSightTests.Post);
+        arena.Put(13, 10, 0, BattleTilePart.ObjectPart, BattleScenario.Post);
         var gun = Realistic(arena);
         var normal = Aim(arena, gun);
         var spray = arena.Battle.AimAt(BattleResearchGate.Everything, arena.Soldier, gun, BattleAimKind.AimedShot, new BattlePosition(15, 10, 0), false, sprayTargeting: true);

@@ -6,7 +6,7 @@ using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAiBrutalAttackTests;
 using static Oxce.CompatibilityTests.BattleAiBrutalTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -210,8 +210,8 @@ public sealed class BattleAiBrutalMoveTests
         // has no attack from its tile.)
         var arena = Build(armed: false);
         arena.Alien.TimeUnits = 20;
-        var restored = BattleStartTests.Battle(CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3),
-            BattleStartTests.TerrainFiles(WithStartFloor)));
+        var restored = BattleScenario.Battle(CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3),
+            BattleScenario.TerrainFiles(WithStartFloor)));
         var alien = restored.Units.Single(unit => unit.Id == arena.Alien.Id);
         Assert.Equal(20, alien.Ai!.TimeUnitsWhenChecking);
         restored.Options = arena.Battle.Options;
@@ -238,8 +238,8 @@ public sealed class BattleAiBrutalMoveTests
         arena.Alien.Ai ??= new BattleAiState(arena.Alien.OriginalFaction, arena.Alien.TimeUnits);
         arena.Alien.Ai.WasHitBy.Add(arena.Soldier.Id);
         arena.Alien.Faction = BattleFaction.Player;
-        var restored = BattleStartTests.Battle(CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3),
-            BattleStartTests.TerrainFiles(WithStartFloor)));
+        var restored = BattleScenario.Battle(CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3),
+            BattleScenario.TerrainFiles(WithStartFloor)));
         Assert.Null(restored.Units.Single(unit => unit.Id == arena.Alien.Id).Ai);
         BattleAcceptanceTurns.ForgetWhatTheSaveDrops(arena.Battle);
         Assert.Null(arena.Alien.Ai);

@@ -5,8 +5,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -432,7 +431,7 @@ public sealed class BattleShootingTests
     {
         var (arena, gun, _) = Load();
         arena.Alien.UnitsSpottedThisTurn.Clear();
-        Array.Fill(arena.Soldier.TurnsSinceSpotted, (byte)255);
+        arena.Soldier.TurnsSinceSpotted.Fill(255);
         Assert.Null(Fire(arena, gun));
         Assert.True(arena.Soldier.TurnsSinceSpotted[(int)BattleFaction.Hostile] <= 1);
     }

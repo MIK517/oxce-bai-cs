@@ -5,7 +5,7 @@ using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleDebriefingTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -388,7 +388,7 @@ public sealed class BattleDebriefingStatisticsTests
         var snapshot = arena.Campaign.Capture();
         snapshot = snapshot with { Options = snapshot.Options with { AutomaticPromotions = promotions } };
         var campaign = CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), arena.Campaign.BattleTerrainFiles);
-        return (campaign, BattleStartTests.Battle(campaign));
+        return (campaign, BattleScenario.Battle(campaign));
     }
 
     [Fact]

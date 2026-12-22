@@ -260,10 +260,10 @@ internal sealed partial class BattleState
 
         // From here the reference's action is the skill's (btnActionMenuItemClick set its type, weapon and skill before skillUse).
         replaced = true;
-        var revision = Revision;
+        var before = Changes;
         var values = Hooks.SkillUseUnit(this, unit, weapon, skill, type, haveTimeUnits, new BattleSkillUseValues(true, false));
         // A script that wrote the battle (a tag, the time units, a flashed message) or paid has changed it: whatever refusal is left is an answer in the event instead, as the reference's writes stand.
-        var answered = values.SpendCost || Revision != revision;
+        var answered = values.SpendCost || Changes != before;
         if (values.SpendCost)
         {
             unit.SpendCost(cost);
@@ -335,9 +335,9 @@ internal sealed partial class BattleState
             if (!aiming)
             {
                 // The choice's event comes before the use's; a use that ends with a result is the refusal, or once a script paid the choice's message.
-                var before = Events.Count;
+                var place = Events.Count;
                 var done = RunSkillAction(unit, skill, () => UseItemAction(research, unit.Id, weapon.Id, default));
-                if (done is null) Events.Insert(before, new SkillUsed(unit.Id, skill.Id, null, -1, values.SpendCost));
+                if (done is null) Events.Insert(place, new SkillUsed(unit.Id, skill.Id, null, -1, values.SpendCost));
                 return done is { TextKey.Length: > 0 } stopped && answered ? Done(stopped.TextKey) : done;
             }
             // With an aim in progress targeting is still set: the screen opens (handleAction uses the item) and the aim goes on as one of the use kind, whose click only turns the unit. A use that
@@ -454,9 +454,10 @@ internal sealed partial class BattleState
         // The click that chose the skill armed an instant grenade, and the throw is only reached through it: a throw sent without the choice arms it itself, and puts it back if the throw is refused.
         if (kind != BattleAimKind.Throw || weapon.Rule.BattleType != RuntimeBattleItem.GrenadeBattleType) return RunSkillAction(unit, skill, attack, waive);
         var (timer, enabled) = (weapon.FuseTimer, weapon.FuseEnabled);
-        ArmInstantGrenade(weapon);
+        // Not counted as a change while the throw may still be refused; one that is done marks the battle.
+        weapon.SetTrialFuse(0, true);
         var reason = RunSkillAction(unit, skill, attack, waive);
-        if (reason is not null) (weapon.FuseTimer, weapon.FuseEnabled) = (timer, enabled);
+        if (reason is not null) weapon.SetTrialFuse(timer, enabled);
         return reason;
     }
 

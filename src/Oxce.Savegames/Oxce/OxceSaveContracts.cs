@@ -23,6 +23,12 @@ public sealed record OxceSaveLoadOptions(
     public global::Oxce.Core.Options.UserOptions? UserOptions { get; init; }
 
     /// <summary>
+    /// The host's tag table of the content, which becomes the loaded campaign's: the scripts' writes to the mod's and the skills' tags are in no save and outlive a load.
+    /// Without one the campaign has its own.
+    /// </summary>
+    public ScriptTagTable? ScriptTags { get; init; }
+
+    /// <summary>
     /// The campaign's mods from now on, in the list's order, as <c>SavedGame::save</c> writes the active ones. With them a save whose
     /// mods are not all active is loaded with a warning, as the reference does (the menu has asked the player); without them it is
     /// refused, and a loaded campaign keeps the save's list.
