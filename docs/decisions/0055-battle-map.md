@@ -1,0 +1,155 @@
+# ADR 0055: The battle map: what the events and views carry, and where the battle runs
+
+Status: accepted for Phase 8 (branch 3 planning slice, 2026-12-22). Implemented by Phase 8 branch 3 ([Phase 8
+plan](../phase-8-plan.md#branch-3--the-battle-map)), which records what it changes. Refines [ADR
+0050](0050-battle-presentation.md) (the event list, the payload fields, the scripts' views) and [ADR
+0045](0045-battle-script-intentional-differences.md) (who owns the tag table); builds on [ADR
+0037](0037-host-authoritative-session.md), [ADR 0038](0038-battle-aggregate.md), [ADR
+0049](0049-presentation-layer.md), [ADR 0051](0051-input-actions-and-display.md) and [ADR
+0054](0054-menus-saves-and-options.md).
+
+## Context
+
+ADR 0050 decided that the battle is drawn from a client model advanced by events, and left the event list and the
+payload fields to this branch. Reading the reference's drawing against the port's contracts shows what is missing:
+
+- `Map::drawTerrain` reads more than tiles, units and items. It asks the tile engine for the ground under a projectile
+  and whether a voxel is visible (`castedShade`, `isVoxelVisible`), and those read terrain and units the viewer may not
+  know.
+- The events say what a unit did, not what the viewer's side sees after it: discovered parts, visible tiles and shade
+  change with every step (`calculateFOV`, `calculateLighting`), and only the next view shows them.
+- `BattleUnitView` has no armor, facing or walk phase; `BattleTileView` has no last explored turn, which the fog of war
+  shades by.
+- The corpus's presentation scripts do not read only scalars. They go from an item to its owner and its ammunition, from
+  a unit to its armor and its tile, and from the tile to the unit on it; some read whether a research is done.
+- The battle's client is a 640x400 screen in the geoscape's own navigator. A layer screen there is drawn at 320x200 and
+  doubled (`LayerScreenClient`), so `battlescapeScale` could not work.
+
+## Decision
+
+**The battle runs on the application's stack.** Opening a battle puts its screens on `ScreenApp`'s compositor above the
+geoscape's `LegacyLoopState`, which they cover. `BattlescapeState` is a layer screen whose base resolution is the
+battlescape's (`Display.UpdateBattlescapeScale`, `BattlescapeState::resize`). The 640x400 battle screens that branch 4
+rebuilds run above it, each in a `LegacyLoopState`. The headless tests may keep a navigator until the legacy client
+goes.
+
+**The event list.** Beside the present events the battle raises:
+
+| Event | Raised at | Audience |
+|---|---|---|
+| A tile part changed (destroyed, or replaced by its `Die_MCD`) | every `SetPart` after the generation | who has discovered the part |
+| A door opened or closed (swinging and UFO doors) | `BattleDoors` | who has discovered the part |
+| Smoke or fire changed on a tile | `BattleFire`, the turn's end | who has discovered the tile's floor |
+| An item placed on a tile, removed from it or landed | the sites that create, drop, throw, pick up, spend or destroy one | who has discovered the tile's floor |
+| A unit spawned on the map | the zombie conversion, a summoned unit, reinforcements seen at once | who sees the unit |
+| An unconscious unit back on its feet, with its position (perhaps a neighbouring tile) and direction; its body item goes with the event of a removed item | `ReviveUnconsciousUnits` (`reviveUnconsciousUnits`): after a blast or hit, at every new turn, after a medikit | who sees the unit |
+| The shown values of a unit or item changed | with the event that changed them (a step, a shot, a hit, a medikit, a script), and at a new turn's recovery, bleeding and stun loss | who sees the unit or item, with the fields its view gives that viewer |
+| A unit's free turn towards its target (a reaction, a panicking unit's shot), as `UnitTurned` | `BattleReactionFire`, `BattlePanic`'s `FreeTurnState` | who sees the unit |
+| What the side sees changed: discovered parts, visible tiles, shade, units shown or hidden | after each sight or lighting pass that changed something for that side | that side |
+
+"Discovered" is the view's own test (`BattleState.LevelView`): the part or floor discovered, or for a side other than
+X-COM's the tile explored, whether it is in sight now or not, as `Map::drawTerrain` draws smoke, fire and the top item
+wherever `isDiscovered(O_FLOOR)`. `TileIgnited` takes the same test: its stamp's exception for the side on turn
+(`FactionsKnowing`) names a tile that the view and the reference leave out. "Sees the unit" is one test for events and
+views too: `IsVisibleToPlayer` for X-COM's viewers, which counts an `alwaysVisible` armor.
+
+A unit's shown values are its time units, energy, health, stun, morale, fatal wounds, fire, armor and the items in its
+hands; an item's are its ammunition and fuse; both have the fields that the linked presentation scripts read. The events
+that name a cause (`UnitHit`, `UnitStepped`) keep their fields. So the panel's bars move with each step of a
+replay, as the reference's do, and ADR 0050's rule needs no exception for them.
+
+The event of what a side sees carries the changed tiles' new views, collected from the tiles the pass touched and not by
+comparing the map. It is what makes ADR 0050's rule (revision N plus the events is what is drawn at N+1) hold in the
+middle of a walk. It is computed only for the sides that a player controls.
+
+**Payload fields.** Resolved by the host at the moment the reference reads them:
+
+- *A shot or throw:* the bullet or item sprite, speed, vapour colour, density and probability, the fire sound, the
+  trajectory (masked per viewer, as today) with, for each voxel, the height its shadow falls on (`castedShade`) and two
+  flags from `isVoxelVisible`: whether the shadow's voxel and whether the bullet's own voxel is uncovered. That function
+  knows no side: it is false only when an object part above the voxel, in the same tile, covers it. The side's sight is
+  the trajectory's mask (`_projectileInFOV`), which the port has. Also whether the camera follows the shot
+  (`followProjectiles` of the weapon's action; Alt held is the client's own); the extra pellets' ends and hits, which
+  have no trajectory of their own; the realistic rolls, only while an option may show them.
+- *An explosion or hit:* its kind, first sprite, frames, frame delay and sound after the reference's chain of choices
+  (`ExplosionBState::init`, `explode`), hit or miss, and the power for the number of sprites. The random offsets of a
+  blast's sprites are the client's own.
+- *A melee or psi attack:* the same for its hit, miss or psi animation.
+- *A death or collapse:* the sound drawn by the host, the frames of the armor, whether it is instant.
+- *A walk step:* the move sound's inputs (ADR 0050).
+- *A shot or throw without a line of fire:* the tile parts and units that stopped it (`Tile::setObstacle`), which `Map`
+  pulses for 2.5 seconds. `UnitAttackStopped` carries them, for the unit's own side. An attack refused before it changed
+  anything raises no event, so the client reads them from the aim query (`BattleAimView`), which finds the same ones:
+  the battle is unchanged and the search draws no random number. Both leave out a part that the viewer's view does not
+  show and a unit the viewer does not see. The reference draws neither a hidden unit nor a tile whose floor is
+  undiscovered (it is black); it would pulse an undiscovered wall on a discovered floor, which the port's view leaves
+  out of the drawing altogether.
+
+The hit log and the diary lines stay out: they are text of branch 4's windows.
+
+**Views.** The level view's tiles gain what the drawing reads and the viewer may know: the last explored and last seen
+turn, the terrain level and the tile's animation offset. A unit view carries the armor, facing, turret, kneeling,
+floating, walk phase at rest, hands' items, rank, recolour values and indicators; an item view its rule, ammunition,
+owner, fuse and wounds. The overview carries whether the personal light is on. Everything is immutable and per viewer.
+
+**The motion-scanner arrows** (`Map.cpp:1998-2056`, with Alt held on the player's turn) have a query of their own, for
+X-COM's viewers only: for every living unit of another side, a mark at the tile where X-COM last spotted it, when that
+was at most one turn ago (with its size, height and kneeling), and a mark at its present column when a scanner showed it
+this turn (size and kneeling, no height). A mark has no unit ID. These are the only places that a view gives of a unit
+its viewer does not see, and they are what the reference shows. The marks are read when they are drawn; they are not
+part of the client's model or its comparison with the view.
+
+**Presentation scripts.** One runner in `Oxce.Gameplay` runs the seven kinds of program over views. The Engine sees it
+as an interface that `Oxce.App` implements, because the Engine may reference neither scripting nor the battle's
+internals.
+
+- At content linking the programs are scanned for the bindings they call. The views carry the values of those bindings
+  only, by name; a reference (owner, ammunition, tile, unit) is an ID that the runner follows inside the viewer's
+  views, and one that is not shown reads as null.
+- What an animation changes (walking, direction, aiming, collapsing, position) is answered from the client's
+  presentation model, not from the view.
+- What only the client knows is answered by the client: the battle's `isAltPressed`, `isCtrlPressed`, `isShiftPressed`,
+  `getDebugVisionMode`, `isNightVisionEnabled`, `getNightVisionColor` and `getSelectedUnit`
+  (`SavedBattleGame::ScriptRegisterUnitAnimations`). `isPersonalLightEnabled` beside them is the host's, from the view.
+- Rule getters read the content. Script tags read the values of the campaign's table, in the view.
+- A program with a binding the runner does not have is not run: its default is used, and a diagnostic names it once.
+- A recolour program that does not read `old_pixel` gives one table of 256 colours for the same unit or item, part,
+  frame, shade and burn, kept until one of its inputs changes; the client-answered values and the view's fields that it
+  reads are inputs too. One that reads it runs per pixel, as in the reference.
+
+**Script tag tables are given to the host.** The content-keyed static goes (BA8). The application makes one
+`ScriptTagTable` with the loaded content and gives it to each campaign that it creates or loads over that content; the
+campaign passes it to what reads or writes tags. A script's write to a `RuleMod` or `RuleSkill` tag therefore still
+survives the next battle, a load and a new campaign until the restart that loads the content again, as it does in the
+reference's `Mod` (ADR 0045, "Rule and mod tag writes", whose behaviour stays). Two hosts that run at once are given a
+table each, and a campaign made without one has its own.
+
+**The sight and the map are a component.** The map, its doors, light, field of view and the sight queries move from
+`BattleState` into one runtime-owned class with a stated input (the units' places) and output (what changed for each
+side), which is also where the map events are raised (BA1).
+
+**The client owns how it looks.** The camera, the view level, the cursor, the selection box, the path preview, the fog
+of war's shading, night vision and brightness are client state. The saved toggles (`toggleNightVision`,
+`toggleBrightness`) are written through a host action when `oxceToggleNightVisionType` or `oxceToggleBrightnessType`
+keeps them.
+
+**A walk is not cancelled.** A command resolves fully (ADR 0037), so the reference's right click that stops a walking
+unit at the next tile is an intentional difference. During a replay a click ends the animation and nothing else;
+`battle.cancel-walk-unsupported` goes with the old client (S23), and the Phase 7 records that list it as permanent get a
+note.
+
+**Drawing.** The order of `drawTerrain` is ported, as are its offsets, shades and masks. The port draws a frame from the
+model at that moment; it keeps no reference to the host's state.
+
+## Consequences
+
+- A blast on a large map raises hundreds of map events in a batch. They are small records, but the cost of a turn is
+  measured before and after (S3 to S4b), on the private battles.
+- The visible-change event makes a side's knowledge explicit, so the audience tests must show that no event names a tile
+  or unit its side does not know.
+- The values' event makes every change of a unit's numbers a raise site; the comparison of the model with the next view
+  finds the ones that were missed.
+- Script-driven sprites that depend on hidden objects read null where the reference reads the object. The reference
+  draws only what the player sees, so the difference is in a script that looks beyond it.
+- The battle's screens leave the geoscape's navigator before branch 7 rebuilds the geoscape.
+- An added binding in a mod's presentation script needs a view field in the port, not only a script binding.

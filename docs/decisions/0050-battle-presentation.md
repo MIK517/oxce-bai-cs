@@ -1,7 +1,8 @@
 # ADR 0050: Battle presentation from events
 
 Status: accepted for Phase 8 (planning slice, 2026-12-13). Implemented by Phase 8 branch 3
-([Phase 8 plan](../phase-8-plan.md)); its S0 refines the event list and the payload fields.
+([Phase 8 plan](../phase-8-plan.md)); its S0 refined the event list, the payload fields and the scripts' views in [ADR
+0055](0055-battle-map.md).
 
 ## Context
 

@@ -108,7 +108,8 @@ the port holds it differently:
   constant gets the same runtime index as the reference. A raw integer that a script computed itself and that is also a mod's index (0 to the mod
   count minus one) is read as that mod, where the reference adds it: the two cannot be told apart once `RuleList` is an index. A set with no shared
   count in the content (an installation without its TAB; the reference fails the load there) shares nothing, so every index of it moves.
-- **Rule and mod tag writes.** `RuleMod.setTag` and `RuleSkill.setTag` write into the content's one `ScriptTagTable` (`ScriptTagTable.For`), which
+- **Rule and mod tag writes.** `RuleMod.setTag` and `RuleSkill.setTag` write into the content's one `ScriptTagTable` (`ScriptTagTable.For`; from
+  Phase 8 branch 3 S1 the table that the application gives to each campaign over the content, [ADR 0055](0055-battle-map.md)), which
   every battle, load and strategic script of that content reads. The reference keeps these values in the `Mod`, which `Game::loadMods` builds once at
   start-up and when the mod list changes, and never saves them: a write survives the next battle and a load until the game restarts. The port does the
   same for as long as the content object lives (a load with the same mods keeps it) and does not put them into a save.
