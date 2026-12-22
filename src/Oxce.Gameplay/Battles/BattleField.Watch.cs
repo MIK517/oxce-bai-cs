@@ -31,8 +31,8 @@ internal sealed partial class BattleField
     internal void ForgetNoted() => _watch?.Forget();
 
     /// <summary>
-    /// Tells what changed since the last call: a <see cref="TilePartChanged"/> for each part, a <see cref="TileSmokeChanged"/> for each tile whose smoke or fire differs, and then
-    /// each side's changed tiles (<see cref="IBattleFieldOutput.SightChanged"/>).
+    /// Tells what changed since the last call: a <see cref="TilePartChanged"/> for each part, a <see cref="TileSmokeChanged"/> for each tile whose smoke or fire differs, the
+    /// tiles' items (<see cref="IBattleFieldOutput.TellItems"/>), and then each side's changed tiles (<see cref="IBattleFieldOutput.SightChanged"/>).
     /// </summary>
     internal void Settle()
     {
@@ -49,6 +49,7 @@ internal sealed partial class BattleField
                         _output.Raise(new TilePartChanged(position, part, now.Id < 0 ? null : new BattleTilePartView(part, Map.DataSets[now.Set].Name, now.Id)));
                 if (Map.Smoke(tile) != before.Smoke || Map.Fire(tile) != before.Fire) _output.Raise(new TileSmokeChanged(position, Map.Smoke(tile), Map.Fire(tile)));
             }
+            var filled = _output.TellItems();
             var shades = watch.Shade.TakeChanged();
             foreach (var side in watch.Sides)
             {
@@ -59,6 +60,9 @@ internal sealed partial class BattleField
                 // A tile that had nothing to show is in no view, so the side does not have its shade: it is told whole.
                 foreach (var (tile, before) in content)
                     if (WasBare(side.Faction, tile, before)) changed.Add(tile);
+                // The same for its first item, on a tile with nothing else to show (a tile whose last part went as the item came is one: what is there now counts).
+                foreach (var tile in filled)
+                    if (Knows(side.Faction, tile, BattleTilePart.Floor) && WasBare(side.Faction, tile, ContentOf(Map, tile))) changed.Add(tile);
                 _output.SightChanged(side.Faction, changed);
             }
         }
@@ -165,6 +169,9 @@ internal sealed partial class BattleField
         };
     }
 
+    private static TileContent ContentOf(BattleMap map, int tile) => new(map.Part(tile, BattleTilePart.Floor), map.Part(tile, BattleTilePart.WestWall),
+        map.Part(tile, BattleTilePart.NorthWall), map.Part(tile, BattleTilePart.ObjectPart), map.Smoke(tile), map.Fire(tile));
+
     /// <summary>What a side knows of a tile: the discovered parts, whether a unit of it sees the tile, the turn it last explored it.</summary>
     private readonly record struct SideTile(int Discovered, bool Visible, int LastExplored);
 
@@ -207,8 +214,7 @@ internal sealed partial class BattleField
         public Watching(BattleField field, IReadOnlyCollection<BattleFaction> sides)
         {
             var map = Map = field.Map;
-            Content = new(map.TileCount, tile => new TileContent(map.Part(tile, BattleTilePart.Floor), map.Part(tile, BattleTilePart.WestWall),
-                map.Part(tile, BattleTilePart.NorthWall), map.Part(tile, BattleTilePart.ObjectPart), map.Smoke(tile), map.Fire(tile)));
+            Content = new(map.TileCount, tile => ContentOf(map, tile));
             Shade = new(map.TileCount, map.Shade);
             Sides = [.. sides.Select(side => (side, new Noted<SideTile>(map.TileCount,
                 tile => new SideTile(map.DiscoveredFlags(tile, side), field.SeesTile(side, tile), map.LastExplored(tile, side)))))];

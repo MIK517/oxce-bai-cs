@@ -341,7 +341,7 @@ public sealed class BattleAiPsiTests
         "    healthRecovery: 5\n    stunRecovery: 10\n    energyRecovery: 20";
 
     /// <summary>The alien holding a medikit (of the rule given, with three heals and two stimulants) with 100 health and 60 time units and energy, the first turn.</summary>
-    private static (Arena Arena, BattleItem Kit) Healer(string kit = Med, string extra = "")
+    internal static (Arena Arena, BattleItem Kit) Healer(string kit = Med, string extra = "")
     {
         var arena = Duel(more: rules => Replaced(rules, GunText, (kit + (extra.Length == 0 ? "" : "\n    " + extra.Replace("\n", "\n    ", StringComparison.Ordinal))) + "\n  " + GunText));
         foreach (var item in arena.Battle.InventoryOf(arena.Alien).ToList()) arena.Battle.RemoveItem(item);

@@ -93,6 +93,14 @@ public readonly record struct BattleTilePartView(BattleTilePart Part, string Dat
 public readonly record struct BattleTileItemView(int ItemId, string ItemType);
 
 /// <summary>
+/// An item a viewer is shown, with its values: one that lies on a tile whose floor the viewer's side knows (the ground of the inventory shows its ammunition and its primed fuse, whoever set it),
+/// one that a unit of the side carries, or the ammunition loaded in either. <see cref="AmmoItemIds"/> has the item in each ammunition slot (<c>getAmmoForSlot</c>): the item's own ID where it needs none,
+/// -1 for an empty slot. The fuse is -1 for an item that is not primed (<c>getFuseTimer</c>, <c>isFuseEnabled</c>).
+/// </summary>
+public sealed record BattleItemView(int ItemId, string ItemType, int? OwnerUnitId, int AmmoQuantity, int FuseTimer, bool FuseEnabled, int HealQuantity, int PainKillerQuantity,
+    int StimulantQuantity, IReadOnlyList<int> AmmoItemIds);
+
+/// <summary>
 /// A tile as a viewer sees it: only its discovered parts (with the tile's shade, 0 full light to 15 dark: <c>Tile::getShade</c>), the smoke and fire when the floor is discovered, the items on it and the
 /// unit standing on it when the viewer sees that unit, whether a unit of the viewer's side sees the tile now (<c>Tile::getVisible</c>) and the turn the side last explored it
 /// (<c>getLastExplored</c>, 0 for never). A tile with nothing to show is not listed.
@@ -197,6 +205,9 @@ public interface IBattleViewQuery
 
     /// <summary>One level of the map, or null when there is no battle or the level is outside the map.</summary>
     BattleLevelView? QueryLevel(BattleViewer viewer, int level);
+
+    /// <summary>The items the viewer's side is shown, in the battle's order (<see cref="BattleItemView"/>), or null when there is no battle.</summary>
+    IReadOnlyList<BattleItemView>? QueryItems(BattleViewer viewer);
 
     /// <summary>The unit's soldier info, or null for a unit that is not the viewer's side's, is out, or when there is no battle.</summary>
     BattleUnitInfo? QueryUnitInfo(BattleViewer viewer, int unitId);

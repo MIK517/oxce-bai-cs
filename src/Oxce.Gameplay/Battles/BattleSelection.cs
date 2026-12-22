@@ -28,14 +28,14 @@ internal sealed partial class BattleState
         unit.Faction == side && !unit.IsOut && (!checkReselect || !unit.DontReselect) && (!checkInventory || HasInventory(unit));
 
     /// <summary>
-    /// The slot whose selection is the saved one (ADR 0039): the lowest human slot among the units that fight for the side on turn
-    /// (X-COM's in single player), or -1 when no human controls one.
+    /// The slot whose selection is the saved one (ADR 0039): the lowest human slot among the units that are on the side on turn now
+    /// (X-COM's in single player; a unit another side holds counts for its holder's side, as in <see cref="IsHumanSide"/>), or -1 when no human controls one.
     /// </summary>
     internal int WritingSlot()
     {
         var slot = -1;
         foreach (var unit in _units)
-            if (unit.OriginalFaction == Side && unit.Controller.Kind == BattleControllerKind.Player && (slot < 0 || unit.Controller.PlayerSlot < slot))
+            if (unit.Faction == Side && unit.Controller.Kind == BattleControllerKind.Player && (slot < 0 || unit.Controller.PlayerSlot < slot))
                 slot = unit.Controller.PlayerSlot;
         return slot;
     }

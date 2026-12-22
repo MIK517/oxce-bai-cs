@@ -165,9 +165,11 @@ internal sealed partial class BattleState
         private bool _areaOfEffect;
         private bool _hit;
         private readonly int _terrainMeleeTilePart;
+        // Where a hit's event goes among the raised ones: before the ammunition its state spent (ADR 0055); null for where the hit is worked out.
+        private readonly int? _place;
 
         public ExplosionState(BattleState battle, RuntimeRuleCatalog ruleCatalog, BattleAttack attack, BattlePosition center, BattlePosition before, int? tile,
-            bool lowerWeapon, int range, int explosionCounter, int terrainMeleeTilePart = 0)
+            bool lowerWeapon, int range, int explosionCounter, int terrainMeleeTilePart = 0, int? place = null)
         {
             _battle = battle;
             _rules = ruleCatalog;
@@ -179,6 +181,7 @@ internal sealed partial class BattleState
             _range = range;
             _explosionCounter = explosionCounter;
             _terrainMeleeTilePart = terrainMeleeTilePart;
+            _place = place;
         }
 
         /// <summary>ExplosionBState::init.</summary>
@@ -238,13 +241,14 @@ internal sealed partial class BattleState
                 }
                 else if (type == RuntimeBattleItem.MeleeBattleType || hit)
                 {
+                    var place = _place ?? _battle.Events.Count;
                     var success = _battle.MeleeAttack(_attack, struck, _terrainMeleeTilePart);
                     if (!success)
                     {
                         _power = 0;
                         miss = true;
                     }
-                    _battle.Events.Add(new UnitMeleeAttacked(_attack.Attacker?.Id ?? -1, _attack.Weapon?.Id ?? -1, struck?.Id ?? -1, _center,
+                    _battle.Events.Insert(place, new UnitMeleeAttacked(_attack.Attacker?.Id ?? -1, _attack.Weapon?.Id ?? -1, struck?.Id ?? -1, _center,
                         _terrainMeleeTilePart, success));
                 }
                 else if (type == RuntimeBattleItem.FirearmBattleType && _power <= 0)

@@ -4,6 +4,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleScenario;
+using static Oxce.CompatibilityTests.BattleSideFollower;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -14,50 +15,9 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleMapEventTests
 {
-    private sealed record Rule(Action<BattleState> Run) : IBattleCommand;
-
     private sealed record RefusedRule(Action<BattleState> Run) : IBattleCommand;
 
     private static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
-
-    /// <summary>Gives the alien to a second player and lets the battle's runtime run a rule as a command.</summary>
-    private static Arena Shared(Arena arena)
-    {
-        arena.Alien.Controller = BattleController.Human(1);
-        Runtime(arena).Register<Rule>(command =>
-        {
-            command.Run(arena.Battle);
-            return new CampaignCommandResult([]);
-        });
-        return arena;
-    }
-
-    /// <summary>An arena at night whose soldier carries a light; both sides are played by people.</summary>
-    private static Arena Night(int distance = 5)
-    {
-        var arena = Flat(shade: 12, personalLight: true, distance: distance);
-        return Shared(arena);
-    }
-
-    private static BattleRuntime Runtime(Arena arena) => ((CampaignBattles)arena.Campaign.GetQuery<IBattleQuery>()!).Runtime!;
-
-    /// <summary>Plays a command, follows it for both sides and returns its events.</summary>
-    private static IReadOnlyList<ICampaignEvent> Follow(Arena arena, Func<CampaignCommandResult> play)
-    {
-        BattleSideModel[] models = [new(arena.Battle, BattleFaction.Player), new(arena.Battle, BattleFaction.Hostile)];
-        var events = Events(play());
-        foreach (var model in models)
-        {
-            model.Apply(arena.Campaign, events);
-            model.AssertIsTheView();
-        }
-        return events;
-    }
-
-    private static IReadOnlyList<ICampaignEvent> Follow(Arena arena, ICampaignCommand command) => Follow(arena, () => arena.Campaign.Execute(command));
-
-    /// <summary>Runs a rule as a command of the battle's runtime.</summary>
-    private static IReadOnlyList<ICampaignEvent> Follow(Arena arena, Action<BattleState> rule) => Follow(arena, () => Runtime(arena).Execute(new Rule(rule)));
 
     [Fact]
     public void AWalkAtNightTellsWhatAStepShowsAfterItAndBeforeTheNextOne()
@@ -237,10 +197,13 @@ public sealed class BattleMapEventTests
         Assert.Contains(lost, static sight => sight.Tiles.Any(static tile => tile.Position == new BattlePosition(12, 10, 0) && !tile.Visible));
         Assert.DoesNotContain(control.TakeWhile(static raised => raised is not UnitMindControlled), static raised => raised is BattleSightChanged);
 
-        // It is X-COM's until X-COM's next turn starts, after the aliens' turn. (A player whose only alien is held has no unit to send that turn's end with, so the rule runs as a command here.)
-        Follow(arena, new EndTurn(arena.Soldier.Id));
-        Assert.Equal((BattleFaction.Hostile, BattleFaction.Player), (arena.Battle.Side, alien.Faction));
-        var end = other is not null ? Follow(arena, new EndTurn(other.Id)) : Follow(arena, battle => battle.RunEndTurn(BattleRestoreCampaign.From(arena.Campaign)));
+        // It is X-COM's until X-COM's next turn starts, after the aliens' turn, which passes in the same command when the player's only alien is held.
+        var end = Follow(arena, new EndTurn(arena.Soldier.Id));
+        if (other is not null)
+        {
+            Assert.Equal((BattleFaction.Hostile, BattleFaction.Player), (arena.Battle.Side, alien.Faction));
+            end = Follow(arena, new EndTurn(other.Id));
+        }
         Assert.Equal((BattleFaction.Player, BattleFaction.Hostile, BattleController.Human(1)), (arena.Battle.Side, alien.Faction, alien.Controller));
         Assert.Contains(end.OfType<BattleSightChanged>(), static sight => sight.Side == BattleFaction.Hostile && sight.Tiles.Any(static tile => tile.Visible));
     }
@@ -273,11 +236,11 @@ public sealed class BattleMapEventTests
         Assert.Equal((BattleFaction.Player, new BattleOutcome(false, false, 1)), (arena.Alien.Faction, arena.Battle.PendingOutcome));
     }
 
-    /// <summary>The kinds of the events in order, a run of one kind named once.</summary>
+    /// <summary>The kinds of the events in order, a run of one kind named once; the items found with the tiles are <see cref="BattleItemEventTests"/>'.</summary>
     private static string Order(IReadOnlyList<ICampaignEvent> events)
     {
         var names = new List<string>();
-        foreach (var raised in events)
+        foreach (var raised in events.Where(static raised => raised is not BattleItemsChanged))
             if (names.Count == 0 || names[^1] != raised.GetType().Name) names.Add(raised.GetType().Name);
         return string.Join(' ', names);
     }

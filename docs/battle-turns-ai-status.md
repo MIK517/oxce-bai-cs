@@ -206,7 +206,8 @@ Port structure, no reference function. Plan row: [S2](phase-7-plan.md#branch-6--
   (`BattleState.FactionsKnowing`: the side on turn, the player through a discovered floor, the others through a discovered or
   explored one; a blast has no stamp and reaches every viewer, and a shot shows only the voxels over the tiles the viewer's side
   sees: changed by the second branch audit, see "Follow-up: blasts and fires per viewer"). A command's own result events (`UnitSelected`, the inventory and reserve events and the like) are
-  stamped in `BattleRuntime.Guard` when the result is assembled. The stamps live until the next command empties the sink.
+  stamped in `BattleRuntime.Guard` when the result is assembled. The stamps lived until the next command emptied the sink;
+  since [Phase 8 branch 3 S4](battle-map-status.md#s4--the-items-events-and-their-delivery-2026-12-22) one lives as long as its event.
 - **One table, `BattleEventAudience`.** Per event type: the unit IDs it names, whether only the unit's own faction hears it,
   and what a viewer who does not see them gets. A test requires every battle `ICampaignEvent` (in `Oxce.Gameplay.Contracts` since S4) to be in
   the table, the place table or `UnitLess`, so a branch 6 event cannot be added unfiltered. A battle event with a rule and no

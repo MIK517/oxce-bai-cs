@@ -301,12 +301,13 @@ internal sealed partial class BattleState
             {
                 if (aiming) return AimGoesOn(unit, skill, kind, weapon, false, message, useResult: false);
                 if (type is BattleActionType.Launch or BattleActionType.Hit or BattleActionType.Prime or BattleActionType.Unprime) return answered ? Done(message) : BattleAttackReasons.ForMessage(message);
+                var armedAt = Events.Count;
                 if (instantGrenade)
                 {
                     ArmInstantGrenade(weapon);
                     MarkChanged();
                 }
-                Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false, "", CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints));
+                Events.Insert(armedAt, new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, false, "", CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints));
                 return null;
             }
         }
@@ -367,12 +368,13 @@ internal sealed partial class BattleState
             return null;
         }
         // An instant grenade (<c>BA_THROW</c> of a grenade) is armed by the choice itself (<c>setFuseTimer(0)</c>, <c>setFuseEnabled(true)</c>).
+        var chosenAt = Events.Count;
         if (instantGrenade)
         {
             ArmInstantGrenade(weapon);
             MarkChanged();
         }
-        Events.Add(new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, "", CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints));
+        Events.Insert(chosenAt, new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, "", CurrentWaypoints(weapon), weapon.BattleRule.Combat.SprayWaypoints));
         return null;
     }
 
@@ -394,13 +396,15 @@ internal sealed partial class BattleState
         if (cost.Shortfall() is var shortfall && shortfall != BattleActionShortfall.None)
             return changedBattle ? Done(ShortfallMessage(shortfall)) : BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
         unit.SpendCost(cost);
+        // The skill and the priming come before the fuse and the light they changed (ADR 0055).
+        var place = Events.Count;
         weapon.SetFuseTimer(prime ? fuse : -1, weapon.BattleRule);
         var position = unit.RequiredPosition;
         Field.CalculateLighting(BattleLightLayer.Units, position);
         Sight().CalculateFov(position, VisibilityUpdateRange(weapon), updateTiles: false);
         MarkChanged();
-        Done();
-        Events.Add(prime ? new ItemPrimed(unit.Id, weapon.Id, fuse) : new ItemUnprimed(unit.Id, weapon.Id));
+        Events.Insert(place, new SkillUsed(unit.Id, skill.Id, null, -1, spentByScript, ""));
+        Events.Insert(place + 1, prime ? new ItemPrimed(unit.Id, weapon.Id, fuse) : new ItemUnprimed(unit.Id, weapon.Id));
         return null;
     }
 

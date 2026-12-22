@@ -5,8 +5,8 @@ namespace Oxce.Engine.Battlescape;
 
 /// <summary>
 /// The player's event stream for the battle client (<see cref="ISessionPort.TakeEvents"/>, ADR 0053), read at each <see cref="Take"/> as a remote client will: it keeps the events
-/// that no command of this client caused (another player's command, with the viewer's filter applied), so the battlescape can replay them as it replays its own. The events of
-/// this client's own commands come back in their results and are not kept twice.
+/// that no command of this client caused (another player's command, or a battle command of the host or an extension, with the viewer's filter applied), so the battlescape can
+/// replay them as it replays its own. The events of this client's own commands come back in their results and are not kept twice.
 /// </summary>
 /// <remarks>The port keeps the stream until it is taken, so the geoscape takes and drops it while there is no battle.</remarks>
 public sealed class BattleSessionFeed
@@ -27,8 +27,9 @@ public sealed class BattleSessionFeed
     public void OnEvents(SessionEvents batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        // The session hands a command to the sender and to everyone for a host command, and only the events to the other players.
-        if (batch.Command is not null) return;
+        if (batch.Actor == _port.Player) return;
+        // The host's own steps that are no battle command (the clock, an extension's change of the campaign) have nothing to replay here.
+        if (batch.Actor == PlayerId.Host && batch.Command is not IBattleCommand) return;
         lock (_gate) _heard.AddRange(batch.Events);
     }
 

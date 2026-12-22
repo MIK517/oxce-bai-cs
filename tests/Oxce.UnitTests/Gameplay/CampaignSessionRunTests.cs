@@ -37,7 +37,14 @@ public sealed class CampaignSessionRunTests
     {
         public List<SessionEvents> Batches { get; } = [];
 
-        public void OnEvents(SessionEvents batch) => Batches.Add(batch);
+        /// <summary>The thread of the last call.</summary>
+        public int ThreadId { get; private set; }
+
+        public void OnEvents(SessionEvents batch)
+        {
+            ThreadId = Environment.CurrentManagedThreadId;
+            Batches.Add(batch);
+        }
     }
 
     private sealed class NoQueries : ICampaignQuery
@@ -320,6 +327,8 @@ public sealed class CampaignSessionRunTests
         Assert.Null(session.WaitForRun());
 
         Assert.NotEqual(Environment.CurrentManagedThreadId, target.ThreadId);
+        // The clients hear it on the thread that completes the run, not on the worker's (ISessionClient).
+        Assert.Equal(Environment.CurrentManagedThreadId, heard.ThreadId);
         Assert.False(session.Busy);
         Assert.Single(heard.Batches);
         Assert.True(run.TryTake(out _));

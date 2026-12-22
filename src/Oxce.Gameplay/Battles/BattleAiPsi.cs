@@ -221,9 +221,10 @@ internal sealed partial class BattleState
                     break;
                 }
             }
+            var place = Events.Count;
             MedikitUse(self, medikit, self, action, part, out var healing);
             MedikitRemoveIfEmpty(medikit);
-            Events.Add(new MedikitUsed(self.Id, medikit.Id, self.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, false, true));
+            Events.Insert(place, new MedikitUsed(self.Id, medikit.Id, self.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, false, true));
             MarkChanged();
             // Only one use per attempt.
             return true;

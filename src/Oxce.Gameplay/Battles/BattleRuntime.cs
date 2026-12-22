@@ -460,8 +460,10 @@ internal sealed class BattleRuntime
     private CampaignReason? PrimeItem(BattleState battle, int unitId, int itemId, bool prime, int turns)
     {
         var research = State.ResearchGate;
+        var place = battle.Events.Count;
         if (battle.PrimeAction(research, unitId, itemId, prime, turns, out var fuse) is { } refusal) return refusal;
-        battle.Events.Add(prime ? new ItemPrimed(unitId, itemId, fuse) : new ItemUnprimed(unitId, itemId));
+        // The priming comes before the fuse and the light it changed (ADR 0055).
+        battle.Events.Insert(place, prime ? new ItemPrimed(unitId, itemId, fuse) : new ItemUnprimed(unitId, itemId));
         return null;
     }
 

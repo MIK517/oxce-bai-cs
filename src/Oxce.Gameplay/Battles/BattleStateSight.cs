@@ -23,12 +23,14 @@ internal sealed partial class BattleState
         }
         _shownUnits = sides.ToDictionary(static side => side, side => _units.Where(unit => IsShownTo(side, unit)).Select(static unit => unit.Id).ToHashSet());
         Field.Watch(sides);
+        WatchItems(sides);
     }
 
     /// <summary>The command is over.</summary>
     internal void UnwatchSight()
     {
         _shownUnits = null;
+        _itemWatch = null;
         Field.Unwatch();
     }
 
@@ -51,13 +53,19 @@ internal sealed partial class BattleState
         int[] hidden = [.. shown.Where(id => !seen.Contains(id)).Order()];
         _shownUnits[side] = seen;
         var views = new List<BattleTileView>();
+        var showsItems = false;
         if (tiles.Count != 0)
         {
             var withItems = PlacesWithItems();
             foreach (var tile in tiles)
-                if (TileViewOf(side, tile, withItems) is { } view) views.Add(view);
+                if (TileViewOf(side, tile, withItems) is { } view)
+                {
+                    views.Add(view);
+                    showsItems |= view.Items.Count != 0;
+                }
         }
         if (views.Count != 0 || appeared.Count != 0 || hidden.Length != 0) Events.Add(new BattleSightChanged(side, views.AsReadOnly(), appeared.AsReadOnly(), hidden));
+        TellItemValues(side, showsItems);
     }
 
     /// <summary>The unit changes sides with what it sees: its old side stops seeing its tiles and its new one sees them, which both are told.</summary>
@@ -66,6 +74,8 @@ internal sealed partial class BattleState
         Field.NoteSightOf(unit, unit.Faction);
         Field.NoteSightOf(unit, faction);
         unit.Faction = faction;
+        // What it carries is shown to its new side and no longer to its old one.
+        _changes.NoteItem();
     }
 
     /// <summary>The unit as a side that sees it is shown it.</summary>
@@ -81,7 +91,7 @@ internal sealed partial class BattleState
     {
         var places = new HashSet<BattlePosition>();
         foreach (var item in _items)
-            if (item.Tile is { } at && item.Slot == GroundSlot && item.OwnerUnitId is null) places.Add(at);
+            if (LiesAt(item) is { } at) places.Add(at);
         return places;
     }
 

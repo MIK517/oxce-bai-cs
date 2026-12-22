@@ -180,6 +180,7 @@ internal sealed partial class BattleState
         // Rebuild the items with only those that stay active in battle for the next stage.
         _items.Clear();
         _items.AddRange(carry);
+        _changes.NoteItem();
         MarkChanged();
         return takeToNextStage;
     }

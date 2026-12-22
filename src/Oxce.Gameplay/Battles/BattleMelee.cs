@@ -462,6 +462,7 @@ internal sealed partial class BattleState
         private void PerformMeleeAttack(int part)
         {
             unit.Status = BattleUnitStatus.Aiming;
+            var place = battle.Events.Count;
             battle.SpendAmmoForHit(weapon);
             // offset the damage voxel ever so slightly so that the target knows which side the attack came from; large units may cause it to offset too much, so the sides are clamped
             var from = unit.RequiredPosition;
@@ -469,7 +470,7 @@ internal sealed partial class BattleState
             Performed = true;
             _reaction = true;
             battle.PushFront(new ExplosionState(battle, battle.RequiredRules, new BattleAttack(BattleActionType.Hit, unit, weapon, _ammo), damage, damage, null,
-                lowerWeapon: true, range: 0, explosionCounter: 0, terrainMeleeTilePart: part));
+                lowerWeapon: true, range: 0, explosionCounter: 0, terrainMeleeTilePart: part, place));
         }
 
         public override void Think()

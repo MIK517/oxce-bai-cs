@@ -40,10 +40,10 @@ goes.
 | A tile part changed (destroyed, or replaced by its `Die_MCD`) | every `SetPart` after the generation | who has discovered the part |
 | A door opened or closed (swinging and UFO doors) | `BattleDoors` | who has discovered the part |
 | Smoke or fire changed on a tile | `BattleFire`, the turn's end | who has discovered the tile's floor |
-| An item placed on a tile, removed from it or landed | the sites that create, drop, throw, pick up, spend or destroy one | who has discovered the tile's floor |
+| An item placed on a tile, removed from it or landed (S4: `TileItemsChanged`, the tile's items in their order) | the sites that create, drop, throw, pick up, spend or destroy one | who has discovered the tile's floor |
 | A unit spawned on the map | the zombie conversion, a summoned unit, reinforcements seen at once | who sees the unit |
 | An unconscious unit back on its feet, with its position (perhaps a neighbouring tile) and direction; its body item goes with the event of a removed item | `ReviveUnconsciousUnits` (`reviveUnconsciousUnits`): after a blast or hit, at every new turn, after a medikit | who sees the unit |
-| The shown values of a unit or item changed | with the event that changed them (a step, a shot, a hit, a medikit, a script), and at a new turn's recovery, bleeding and stun loss | who sees the unit or item, with the fields its view gives that viewer |
+| The shown values of a unit or item changed (items, S4: `BattleItemsChanged`, for each side the items it is shown that changed or appeared, and those no longer shown) | with the event that changed them (a step, a shot, a hit, a medikit, a script), and at a new turn's recovery, bleeding and stun loss | who sees the unit or item, with the fields its view gives that viewer |
 | A unit's free turn towards its target (a reaction, a panicking unit's shot), as `UnitTurned` | `BattleReactionFire`, `BattlePanic`'s `FreeTurnState` | who sees the unit |
 | What the side sees changed: discovered parts, visible tiles, shade, units shown or hidden | after each sight or lighting pass that changed something for that side | that side |
 
@@ -61,11 +61,23 @@ replay, as the reference's do, and ADR 0050's rule needs no exception for them.
 The event of what a side sees carries the changed tiles' new views, collected from the tiles the pass touched and not by
 comparing the map. It is what makes ADR 0050's rule (revision N plus the events is what is drawn at N+1) hold in the
 middle of a walk. It is computed only for the sides that a player controls. The map's events (parts, smoke, fire and
-sight) are joined until the battle's next event: each tile is told once, with its last value (S3).
+sight) are joined until the battle's next event: each tile is told once, with its last value (S3). The items' events are
+joined the same way, after the map's and around the sight: the tiles' items, then for each side what it sees and the
+values of the items it is shown (S4). They are found by comparing the battle's items with what was told last, and only
+when an item was written or a side came to know a tile with items: the items are few, and their writers many.
 
-**The order of an action and what it shows.** What a unit does is told first, then what that changed of the map and of a
-side's sight, whoever made it (a command, the walk, the turn before an attack, the AI): a turn, a walk's turn, a kneel, a
-door opened in a walk, a step and a mind control (S3). The reference reveals while the unit turns or steps
+A side is shown the items on the floors it knows, those that its own units carry and the ammunition in either
+(`QueryItems`). What a seen unit of another side holds is not among them yet: S4b and S8 decide which of its values a
+viewer gets. S8 also decides which values of an item on a floor stay: the reference's screens show there only whether it
+is primed and enabled (`Inventory.cpp:407-409`, `MiniMapView.cpp:138-160`), and only a sprite script reads the number of
+turns.
+
+**The order of an action and what it shows.** What a unit does is told first, then what that changed of the map, of a
+side's sight and of the items, whoever made it (a command, the walk, the turn before an attack, the AI): a turn, a walk's
+turn, a kneel, a door opened in a walk, a step and a mind control (S3), a shot, a throw, a melee attack, a medikit's use,
+a priming and a skill's (S4). So a side still holds the grenade, the clip or the medikit that such an event names, and is
+told after it that the item changed or is gone. What a script writes while the rules still decide on a skill or a psi
+attack is told before that event, where it was written. The reference reveals while the unit turns or steps
 (`UnitTurnBState::think` calls `turn`, then `calculateFOV`), so S19 shows the changes that follow such an event with its
 animation, at the turn's last eighth or the step's end. The events that sum up (`UnitFell`, `UnitConverted`,
 `UnitWalkEnded`, `BattleSideChanged`) follow what led to them. A turn or kneel's event may therefore precede the one that

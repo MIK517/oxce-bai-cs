@@ -196,7 +196,7 @@ public sealed class BattleMeleeTests
 
     // ---- the ammunition ----
 
-    private static Arena Rod(int spendPerShot = 1, string gunExtra = "", string clipExtra = "") => Arm(gun: "", more: rules =>
+    internal static Arena Rod(int spendPerShot = 1, string gunExtra = "", string clipExtra = "") => Arm(gun: "", more: rules =>
     {
         rules = Replaced(rules, "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP]",
             $"- type: GUN\n    battleType: 3\n    compatibleAmmo: [CLIP]\n    confMelee: {{ammoSlot: 0, spendPerShot: {spendPerShot}}}\n    costMelee: {{time: 20}}\n    accuracyMelee: 100\n{gunExtra}");

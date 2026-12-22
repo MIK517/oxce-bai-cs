@@ -285,7 +285,7 @@ public sealed class BattleThrowingTests
         var (arena, grenade) = Load();
         var runtime = RuntimeOf(arena);
         var result = runtime.Execute(new Attack(arena.Soldier.Id, grenade.Id, BattleAimKind.Throw, Target: new BattlePosition(15, 10, 0)));
-        Assert.IsType<UnitFired>(Assert.Single(Events(result)));
+        Assert.IsType<UnitFired>(Assert.Single(Actions(Events(result))));
         Assert.True(runtime.Revision > 0);
         var revision = runtime.Revision;
         Assert.Equal("battle.attack-weapon-unavailable", Refusal(runtime.Execute(new Attack(arena.Soldier.Id, grenade.Id, BattleAimKind.Throw, Target: new BattlePosition(15, 10, 0)))));
@@ -302,7 +302,7 @@ public sealed class BattleThrowingTests
         var (arena, grenade) = Load();
         var runtime = RuntimeOf(arena);
         var result = runtime.Execute(new PrimeItem(arena.Soldier.Id, grenade.Id, 3));
-        Assert.Equal(new ItemPrimed(arena.Soldier.Id, grenade.Id, 3), Assert.Single(Events(result)));
+        Assert.Equal(new ItemPrimed(arena.Soldier.Id, grenade.Id, 3), Assert.Single(Actions(Events(result))));
         Assert.Equal((3, 90), (grenade.FuseTimer, arena.Soldier.TimeUnits));
         Assert.True(grenade.FuseEnabled);
         Assert.True(runtime.Revision > 0);
@@ -324,7 +324,7 @@ public sealed class BattleThrowingTests
     public void AFixedFuseIgnoresTheTurnsAndTheTurnsOfASettableOneAreChecked()
     {
         var (fixedFuse, grenade) = Load("fuseType: 2");
-        Assert.IsType<ItemPrimed>(Assert.Single(Events(RuntimeOf(fixedFuse).Execute(new PrimeItem(fixedFuse.Soldier.Id, grenade.Id, 9)))));
+        Assert.IsType<ItemPrimed>(Assert.Single(Actions(Events(RuntimeOf(fixedFuse).Execute(new PrimeItem(fixedFuse.Soldier.Id, grenade.Id, 9))))));
         Assert.Equal(2, grenade.FuseTimer);
 
         var (instant, instantGrenade) = Load("fuseType: -2");
@@ -336,7 +336,7 @@ public sealed class BattleThrowingTests
         Assert.Equal("battle.prime-turns-invalid", Refusal(runtime.Execute(new PrimeItem(settable.Soldier.Id, set.Id, 24))));
         Assert.Equal("battle.prime-turns-invalid", Refusal(runtime.Execute(new PrimeItem(settable.Soldier.Id, set.Id, -1))));
         Assert.Equal((-1, 100), (set.FuseTimer, settable.Soldier.TimeUnits));
-        Assert.IsType<ItemPrimed>(Assert.Single(Events(runtime.Execute(new PrimeItem(settable.Soldier.Id, set.Id, 23)))));
+        Assert.IsType<ItemPrimed>(Assert.Single(Actions(Events(runtime.Execute(new PrimeItem(settable.Soldier.Id, set.Id, 23))))));
         Assert.Equal(23, set.FuseTimer);
     }
 
@@ -350,7 +350,7 @@ public sealed class BattleThrowingTests
         // A primed item offers no priming again.
         Assert.Equal("battle.prime-action-not-offered", Refusal(runtime.Execute(new PrimeItem(arena.Soldier.Id, grenade.Id, 2))));
         var result = runtime.Execute(new UnprimeItem(arena.Soldier.Id, grenade.Id));
-        Assert.Equal(new ItemUnprimed(arena.Soldier.Id, grenade.Id), Assert.Single(Events(result)));
+        Assert.Equal(new ItemUnprimed(arena.Soldier.Id, grenade.Id), Assert.Single(Actions(Events(result))));
         Assert.Equal((-1, 85, false), (grenade.FuseTimer, arena.Soldier.TimeUnits, grenade.FuseEnabled));
 
         var (nameless, plain) = Load(blast: Blast.Replace("\nunprimeActionName: STR_UNPRIME_GRENADE", "", StringComparison.Ordinal));
@@ -405,7 +405,7 @@ public sealed class BattleThrowingTests
     {
         var (arena, grenade) = Load("fuseType: 30");
         var result = RuntimeOf(arena).Execute(new PrimeItem(arena.Soldier.Id, grenade.Id, 5));
-        Assert.Equal(new ItemPrimed(arena.Soldier.Id, grenade.Id, 30), Assert.Single(Events(result)));
+        Assert.Equal(new ItemPrimed(arena.Soldier.Id, grenade.Id, 30), Assert.Single(Actions(Events(result))));
         Assert.Equal((30, 90), (grenade.FuseTimer, arena.Soldier.TimeUnits));
 
         // A fuse type past 63 is read as -1 by the reference: nothing is paid and nothing is primed.
@@ -481,7 +481,7 @@ public sealed class BattleThrowingTests
         Assert.Equal("battle.prime-action-not-offered", Refusal(RuntimeOf(psi).Execute(new PrimeItem(psi.Soldier.Id, psiGrenade.Id, 3))));
         Assert.DoesNotContain(psi.Battle.AimMenu(BattleResearchGate.Everything, Player, psi.Soldier.Id, psiGrenade.Id)!.Items, static item => item.Kind == BattleAimKind.Prime);
         psi.Soldier.Stats = psi.Soldier.Stats with { PsiSkill = 20 };
-        Assert.IsType<ItemPrimed>(Assert.Single(Events(RuntimeOf(psi).Execute(new PrimeItem(psi.Soldier.Id, psiGrenade.Id, 3)))));
+        Assert.IsType<ItemPrimed>(Assert.Single(Actions(Events(RuntimeOf(psi).Execute(new PrimeItem(psi.Soldier.Id, psiGrenade.Id, 3))))));
 
         // The mana feature is off by default.
         var (mana, manaGrenade) = Load("manaRequired: true");

@@ -519,6 +519,7 @@ public sealed class BattleEventFilterTests
         [
             new TileSmokeChanged(at, 3, 0), new TilePartChanged(at, BattleTilePart.WestWall, null), new TilePartChanged(at, BattleTilePart.NorthWall, null),
             new TilePartChanged(at, BattleTilePart.ObjectPart, null), new TileDoorChanged(at, BattleTilePart.WestWall, true, true), new TileDoorChanged(at, BattleTilePart.NorthWall, true, false),
+            new TileItemsChanged(at, []),
         ];
         foreach (var change in changes) battle.Events.Add(change);
         (player, hostile) = Shown(campaign, changes);
@@ -602,6 +603,16 @@ public sealed class BattleEventFilterTests
         var (player, hostile) = Shown(campaign, unstamped, fire);
         Assert.Empty(player);
         Assert.Empty(hostile);
+        // A stamp outlives the commands after it: what a viewer saw then is what it gets later, though it sees more now.
+        var kept = new UnitDied(alien.Id, -1);
+        battle.Events.Add(kept);
+        battle.Events.Clear();
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        var later = new UnitDied(alien.Id, FirstVehicle);
+        battle.Events.Add(later);
+        var (keptPlayer, keptHostile) = Shown(campaign, kept, later);
+        Assert.Equal(later, Assert.Single(keptPlayer));
+        Assert.Equal<ICampaignEvent>([kept, later with { KillerId = -1 }], keptHostile);
         // With no battle in play nothing of the battle's is delivered, the rest still is.
         var (empty, _) = Requested(Rules, "UFO_CRAFTED", [new("VEHICLE", 0)]);
         var host = ((ICampaignQueryProvider)empty).GetQuery<IBattleHostQueries>()!;

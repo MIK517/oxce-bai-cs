@@ -209,4 +209,20 @@ public sealed class SessionPortTests
         Assert.Empty(feed.Take());
         Assert.Empty(one.TakeEvents());
     }
+
+    private sealed record HostBattle : IBattleCommand;
+
+    [Fact]
+    public void TheBattleFeedKeepsTheHostsBattleCommandsAndDropsItsOtherSteps()
+    {
+        var session = new CampaignSession(new Target(), new Overview());
+        using var one = session.Attach(First);
+        var feed = new BattleSessionFeed(one);
+        // The client did not send it, so nothing else tells it: a host's or an extension's battle command is replayed like another player's.
+        session.ExecuteAsHost(new HostBattle());
+        Assert.Equal(PlayerId.Host.Value, Assert.IsType<UfoContactLost>(Assert.Single(feed.Take())).UniqueId);
+        session.ExecuteAsHost(new Plain());
+        one.Execute(new HostBattle());
+        Assert.Empty(feed.Take());
+    }
 }

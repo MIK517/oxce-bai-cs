@@ -42,6 +42,8 @@ public sealed class BattleFieldTests
         public void CheckForReactivation(BattleUnit unit) { }
         public void Raise(ICampaignEvent battleEvent) => Raised.Add(battleEvent);
         public void SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles) => Told.Add((side, [.. tiles]));
+        public IReadOnlyCollection<int> TellItems() => Filled;
+        public int[] Filled { get; set; } = [];
         public List<(BattleFaction Side, int[] Tiles)> Told { get; } = [];
         public void MarkChanged() { }
 
@@ -102,6 +104,19 @@ public sealed class BattleFieldTests
         field.Occupy(soldier);
         Assert.False(soldier.HaveNoFloorBelow);
         Assert.All(Enumerable.Range(0, field.Map.TileCount), tile => Assert.Null(field.UnitOnTile(tile)));
+    }
+
+    [Fact]
+    public void ATileWithItsFirstItemIsToldWholeOnlyWhereNothingElseShowsIt()
+    {
+        var (field, world) = Create();
+        var (bare, floored, unknown) = (Tile(field, 2, 2), Tile(field, 3, 2), Tile(field, 4, 2));
+        field.Map.SetPart(floored, BattleTilePart.Floor, 0, 0);
+        foreach (var tile in new[] { bare, floored }) field.Map.SetDiscovered(tile, BattleTilePart.Floor, true);
+        field.Watch([BattleFaction.Player]);
+        world.Filled = [bare, floored, unknown];
+        field.Settle();
+        Assert.Equal([bare], Assert.Single(world.Told).Tiles);
     }
 
     [Fact]

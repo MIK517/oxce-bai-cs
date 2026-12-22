@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 
@@ -14,7 +15,8 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
     Func<BattlePosition, byte>? factionsSeeingTile = null, Action? settle = null, Action? forget = null)
 {
     private readonly List<ICampaignEvent> _events = [];
-    private readonly Dictionary<ICampaignEvent, BattleEventStamp> _stamps = new(ReferenceEqualityComparer.Instance);
+    // A stamp lives as long as its event, by the event's identity: a batch can be filtered after later commands (a recording, a late join, a command answered within another).
+    private readonly ConditionalWeakTable<ICampaignEvent, BattleEventStamp> _stamps = [];
 
     /// <summary>Raises <paramref name="battleEvent"/> after what was raised before it, stamped with who sees the units it names.</summary>
     public void Add(ICampaignEvent battleEvent)
@@ -36,14 +38,16 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
 
     /// <summary>
     /// Stamps an event this sink did not raise (a command's own result event) with who sees its units now, unless it is stamped or
-    /// names no unit. The stamps live until the next command empties the sink, so the session can filter what the command returned.
+    /// names no unit. A stamp stays with its event for as long as the event is kept and the battle is held, however many commands
+    /// follow; what a filter returned in another form (<see cref="ShownTo"/>) is not stamped, so a kept event is filtered from its
+    /// original.
     /// </summary>
     public void Stamp(ICampaignEvent battleEvent)
     {
-        if (factionsSeeing is null || _stamps.ContainsKey(battleEvent)) return;
+        if (factionsSeeing is null || _stamps.TryGetValue(battleEvent, out _)) return;
         if (BattleEventAudience.PlaceOf(battleEvent) is var (place, part))
         {
-            _stamps[battleEvent] = new BattleEventStamp(new Dictionary<int, byte>(), new Dictionary<int, byte>(), factionsKnowing?.Invoke(place, part) ?? 0);
+            _stamps.Add(battleEvent, new BattleEventStamp(new Dictionary<int, byte>(), new Dictionary<int, byte>(), factionsKnowing?.Invoke(place, part) ?? 0));
             return;
         }
         if (BattleEventAudience.Named(battleEvent) is not { } named) return;
@@ -55,7 +59,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
             masks[id] = factionsSeeing(id, named.Own);
             owners[id] = factionsSeeing(id, true);
         }
-        _stamps[battleEvent] = new BattleEventStamp(masks, owners, path: PathMasks(battleEvent));
+        _stamps.Add(battleEvent, new BattleEventStamp(masks, owners, path: PathMasks(battleEvent)));
     }
 
     /// <summary>For a shot, the factions that see the tile of each voxel of its path now (a run of voxels in one tile is asked once); null for any other event.</summary>
@@ -79,7 +83,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
     }
 
     /// <summary>The stamp an event got when it was raised or stamped (who saw the units it names then), or null for none.</summary>
-    internal BattleEventStamp? StampOf(ICampaignEvent battleEvent) => _stamps.GetValueOrDefault(battleEvent);
+    internal BattleEventStamp? StampOf(ICampaignEvent battleEvent) => _stamps.TryGetValue(battleEvent, out var stamp) ? stamp : null;
 
     /// <summary>Stamps the events of a command's result.</summary>
     public void Stamp(IEnumerable<ICampaignEvent> battleEvents)
@@ -134,12 +138,11 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
         return _events;
     }
 
-    /// <summary>Forgets what was raised (a command starts with an empty sink).</summary>
+    /// <summary>Forgets what was raised (a command starts with an empty sink); the stamps of events that somebody keeps stay.</summary>
     public void Clear()
     {
         forget?.Invoke();
         _events.Clear();
-        _stamps.Clear();
     }
 
     /// <summary>Takes the raised events and empties the sink.</summary>

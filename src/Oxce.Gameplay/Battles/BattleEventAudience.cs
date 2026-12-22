@@ -14,7 +14,7 @@ namespace Oxce.Gameplay.Battles;
 /// seen unit of another side has in hand stays hidden: its health, the time units and energy it spent and why it stopped (the
 /// reference shows these for the selected own unit only) are blanked, and an event about a unit's own state (selection, reserves,
 /// hands, the inventory, a primed item, what a walker spotted, why an attack stopped) reaches the unit's own faction only. A change of
-/// the map (a fire, smoke, a part, a door) reaches the factions that know the tile's floor or the part, as the views show it (<c>Map::draw</c> draws them over a tile X-COM discovered),
+/// the map (a fire, smoke, a part, a door, the items on a tile) reaches the factions that know the tile's floor or the part, as the views show it (<c>Map::draw</c> draws them over a tile X-COM discovered),
 /// and what a side sees changed reaches that side only. A blast
 /// (an area explosion: the reference's big explosion, which <c>Map::draw</c> shows wherever it is; OXCE draws no screen flash) reaches every
 /// viewer, as do the briefing and the battle's start; so does every event this filter has no stamp for and no rule (the campaign's). A battle event with a rule and no stamp
@@ -68,6 +68,7 @@ internal static class BattleEventAudience
     {
         [typeof(TileIgnited)] = static e => (((TileIgnited)e).Position, BattleTilePart.Floor),
         [typeof(TileSmokeChanged)] = static e => (((TileSmokeChanged)e).Position, BattleTilePart.Floor),
+        [typeof(TileItemsChanged)] = static e => (((TileItemsChanged)e).Position, BattleTilePart.Floor),
         [typeof(TilePartChanged)] = static e => (((TilePartChanged)e).Position, ((TilePartChanged)e).Part),
         [typeof(TileDoorChanged)] = static e => (((TileDoorChanged)e).Position, ((TileDoorChanged)e).Part),
     };
@@ -149,6 +150,8 @@ internal static class BattleEventAudience
         Add<BattleMessageFlashed>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
         // What a side sees is its own; the units in it are that side's view, so none is named here.
         Add<BattleSightChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
+        // So are the items it is shown, whose values the other sides are not.
+        Add<BattleItemsChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
         Add<UnitFell>(e => [e.UnitId]);
         Add<UnitWalkEnded>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
             : v.Owns(e.UnitId) ? e : e with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0 });

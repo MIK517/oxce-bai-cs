@@ -53,6 +53,12 @@ internal interface IBattleFieldOutput
     /// <summary>An event of the map, raised where the change happens.</summary>
     void Raise(ICampaignEvent battleEvent);
 
+    /// <summary>
+    /// Tells what changed of the items lying on tiles (<see cref="TileItemsChanged"/>), after the map's own changes and before what each side sees. The tiles that had none and have some now,
+    /// which a side may not have in its view yet.
+    /// </summary>
+    IReadOnlyCollection<int> TellItems();
+
     /// <summary>What a watched side knows of these tiles changed (in index order, none when only its units may have).</summary>
     void SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles);
 

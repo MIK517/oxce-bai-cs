@@ -55,6 +55,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleLevelView? QueryLevel(int level) => Live is { } viewer ? _host.QueryLevel(viewer, level) : null;
 
+    public IReadOnlyList<BattleItemView>? QueryItems() => Live is { } viewer ? _host.QueryItems(viewer) : null;
+
     public BattleUnitInfo? QueryUnitInfo(int unitId) => Live is { } viewer ? _host.QueryUnitInfo(viewer, unitId) : null;
 
     public BattleLegalActions? QueryLegalActions(int unitId) => Live is { } viewer ? _host.QueryLegalActions(viewer, unitId) : null;

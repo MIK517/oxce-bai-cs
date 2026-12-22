@@ -231,6 +231,8 @@ internal sealed partial class BattleState
         // Restore the order before the save (std::sort by ID).
         foreach (var list in new[] { _items, _conditionalRecovered, _guaranteedRecovered })
             list.Sort(static (left, right) => left.Id.CompareTo(right.Id));
+        // From here on a write of a loaded item counts as one of a created item does (AddItem).
+        foreach (var item in index.Values) item.Changes = _changes;
     }
 
     /// <summary>

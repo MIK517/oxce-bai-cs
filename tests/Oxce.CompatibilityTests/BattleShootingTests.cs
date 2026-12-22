@@ -455,9 +455,10 @@ public sealed class BattleShootingTests
         var (arena, gun, clip) = Load();
         var runtime = RuntimeOf(arena);
         var result = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: new BattlePosition(15, 10, 0)));
-        Assert.IsType<UnitFired>(result.Events[0]);
-        Assert.IsType<UnitHit>(result.Events[1]);
-        Assert.Equal(2, result.Events.Count);
+        var done = Actions(result.Events);
+        Assert.IsType<UnitFired>(done[0]);
+        Assert.IsType<UnitHit>(done[1]);
+        Assert.Equal(2, done.Count);
         Assert.Equal((70, 11), (arena.Soldier.TimeUnits, clip.AmmoQuantity));
         Assert.True(runtime.Revision > 0);
 

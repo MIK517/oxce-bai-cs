@@ -553,13 +553,15 @@ internal sealed partial class BattleState
             // set the soldier in an aiming position, and we have a lift-off
             _unit.Status = BattleUnitStatus.Aiming;
             // (A launch spends its ammunition at the last impact, and is no shot for the statistics.)
+            var place = battle.Events.Count;
             if (action.Type != BattleActionType.Launch)
             {
                 battle.SpendAmmoForAction(weapon, ConfigIndex);
                 _unit.Statistics = _unit.Statistics with { ShotsFiredCounter = _unit.Statistics.ShotsFiredCounter + 1 };
             }
             Fired = true;
-            battle.Events.Add(new UnitFired(_unit.Id, weapon.Id, _ammo!.Id, KindOf(action.Type), [.. projectile.Trajectory], (int)impact));
+            // The shot comes before the round it spent (ADR 0055).
+            battle.Events.Insert(place, new UnitFired(_unit.Id, weapon.Id, _ammo!.Id, KindOf(action.Type), [.. projectile.Trajectory], (int)impact));
             return true;
         }
 
@@ -581,6 +583,7 @@ internal sealed partial class BattleState
                 return false;
             }
 
+            var place = battle.Events.Count;
             var equipment = weapon.BattleRule;
             if (_unit.Faction != BattleFaction.Player && weapon.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)
                 weapon.SetFuseTimer(BattleState.FuseTimerDefault(equipment), equipment);
@@ -596,7 +599,8 @@ internal sealed partial class BattleState
             _projectile = projectile;
             _impact = impact;
             Fired = true;
-            battle.Events.Add(new UnitFired(_unit.Id, weapon.Id, weapon.Id, BattleAimKind.Throw, [.. projectile.Trajectory], (int)impact));
+            // The throw comes before the item that left the hand and the light that went with it (ADR 0055).
+            battle.Events.Insert(place, new UnitFired(_unit.Id, weapon.Id, weapon.Id, BattleAimKind.Throw, [.. projectile.Trajectory], (int)impact));
             return true;
         }
 

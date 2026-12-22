@@ -19,7 +19,7 @@ internal sealed class BattleItem(int id, string itemType)
         {
             if (value == _itemType) return;
             _itemType = value;
-            Changes?.Count();
+            Counted();
             _rule = null;
         }
     }
@@ -30,7 +30,18 @@ internal sealed class BattleItem(int id, string itemType)
     /// <summary>The counter of the battle that holds the item, null before it is added to one.</summary>
     internal BattleChangeCounter? Changes { get; set; }
 
-    private void Set<T>(ref T field, T value) => BattleChangeCounter.Set(Changes, ref field, value);
+    private void Set<T>(ref T field, T value)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        Counted();
+    }
+
+    private void Counted()
+    {
+        Changes?.Count();
+        Changes?.NoteItem();
+    }
 
     /// <summary>
     /// The item rule object (<c>BattleItem::_rules</c>), resolved by <see cref="BindRule"/> when the item is created or restored and
@@ -118,7 +129,12 @@ internal sealed class BattleItem(int id, string itemType)
     private int _fuseTimer = -1;
 
     /// <summary>The fuse a throw is tried with, which a refused one puts back: neither is counted as a change of the battle.</summary>
-    internal void SetTrialFuse(int timer, bool enabled) => (_fuseTimer, _fuseEnabled) = (timer, enabled);
+    internal void SetTrialFuse(int timer, bool enabled)
+    {
+        (_fuseTimer, _fuseEnabled) = (timer, enabled);
+        // An attack that goes on tells its new fuse; a refused one drops its events.
+        Changes?.NoteItem();
+    }
 
     /// <summary>BattleItem::getXCOMProperty: recovered as X-COM's own equipment after the battle.</summary>
     public bool XcomProperty { get; set => Set(ref field, value); }

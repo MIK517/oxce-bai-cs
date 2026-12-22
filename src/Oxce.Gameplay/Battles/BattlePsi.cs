@@ -140,7 +140,7 @@ internal sealed partial class BattleState
         {
             CreditPsi(attacker, victim, kill with { Status = (int)BattleUnitStatus.Turning });
             victim.MindControllerId = attacker.Id;
-            // The unit is commanded through the attacker's controller until its own side's turn gives it back.
+            // The unit is commanded through the attacker's controller until its holder's next turn starts, which gives it back (SavedBattleGame::endTurn, PrepareNewTurn).
             if (victim.HomeController is null && victim.Faction == victim.OriginalFaction) victim.HomeController = victim.Controller;
             var place = Events.Count;
             var converted = combat.ConvertToCivilian && victim.OriginalFaction == BattleFaction.Hostile;

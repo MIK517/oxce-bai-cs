@@ -48,6 +48,18 @@ public sealed record TileDoorChanged(BattlePosition Position, BattleTilePart Par
 /// </summary>
 public sealed record BattleSightChanged(BattleFaction Side, IReadOnlyList<BattleTileView> Tiles, IReadOnlyList<BattleUnitView> ShownUnits, IReadOnlyList<int> HiddenUnitIds) : ICampaignEvent;
 
+/// <summary>
+/// The items lying on a tile changed (<c>Tile::addItem</c>, <c>removeItem</c>: a drop, a throw that landed, a pick-up, a corpse, a spawned or destroyed item, the body of a unit that woke up):
+/// what lies there now, in the tile's order, none for a tile emptied. An item that comes to lie on several tiles within one action (it falls to a floor) is told where it ends.
+/// </summary>
+public sealed record TileItemsChanged(BattlePosition Position, IReadOnlyList<BattleTileItemView> Items) : ICampaignEvent;
+
+/// <summary>
+/// The items a side is shown (<see cref="IBattleViewQuery.QueryItems"/>) changed since the event before: those with another value (ammunition, fuse, charges, who carries it) and those shown from now on,
+/// each as the view has it now, and those no longer shown (destroyed, spent, or in the hands of another side). For that side's viewers only, and raised only for a side that a player controls.
+/// </summary>
+public sealed record BattleItemsChanged(BattleFaction Side, IReadOnlyList<BattleItemView> Items, IReadOnlyList<int> HiddenItemIds) : ICampaignEvent;
+
 /// <summary>A unit started burning (<c>BattleUnit::damage</c> set its fire): the turns it burns for.</summary>
 public sealed record UnitIgnited(int UnitId, int Turns) : ICampaignEvent;
 
@@ -87,5 +99,5 @@ public sealed record UnitMeleeAttacked(int UnitId, int ItemId, int TargetUnitId,
 /// </summary>
 public sealed record UnitPsiAttacked(int UnitId, int ItemId, int TargetUnitId, BattleAimKind Kind, bool Success) : ICampaignEvent;
 
-/// <summary>A mind control succeeded (<c>BA_MINDCONTROL</c>): the unit now fights for <see cref="Faction"/>, commanded through the controller's slot (-1 for the AI) until its own side's next turn.</summary>
+/// <summary>A mind control succeeded (<c>BA_MINDCONTROL</c>): the unit now fights for <see cref="Faction"/>, commanded through the controller's slot (-1 for the AI) until that faction's next turn starts (a hostile unit turned neutral: X-COM's).</summary>
 public sealed record UnitMindControlled(int UnitId, int ControllerUnitId, BattleFaction Faction, int ControllerSlot) : ICampaignEvent;

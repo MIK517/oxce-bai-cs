@@ -22,14 +22,14 @@ internal sealed partial class BattleState
     };
 
     /// <summary>
-    /// Whether a human plays the side: X-COM always, any other side while a player slot controls a unit that began on it and is not out (a side whose slot units are all dead or
-    /// down has nobody to send its end turn command, so the AI plays it).
+    /// Whether a human plays the side: X-COM always, any other side while a player slot controls a unit that is on it now and is not out (a side whose slot units are all dead, down or
+    /// held by another side has nobody to send its end turn command, so the AI plays it). <c>BattlescapeGame::think</c> gives every side but X-COM's to the AI, whoever holds its units.
     /// </summary>
     internal bool IsHumanSide(BattleFaction side)
     {
         if (side == BattleFaction.Player) return true;
         foreach (var unit in _units)
-            if (unit.OriginalFaction == side && !unit.IsOut && unit.Controller.Kind == BattleControllerKind.Player) return true;
+            if (unit.Faction == side && !unit.IsOut && unit.Controller.Kind == BattleControllerKind.Player) return true;
         return false;
     }
 

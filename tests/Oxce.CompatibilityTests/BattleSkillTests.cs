@@ -445,7 +445,7 @@ public sealed class BattleSkillTests
     {
         var (arena, gun) = Open(Prime);
         var runtime = RuntimeOf(arena);
-        Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, false), new ItemPrimed(arena.Soldier.Id, gun.Id, 7)], runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", 7)).Events);
+        Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, false), new ItemPrimed(arena.Soldier.Id, gun.Id, 7)], Actions(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", 7)).Events));
         Assert.Equal(7, gun.FuseTimer);
         Assert.Equal("battle.prime-turns-invalid", Refusal(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", -2))));
     }

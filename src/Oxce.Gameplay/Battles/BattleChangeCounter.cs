@@ -16,6 +16,15 @@ internal sealed class BattleChangeCounter
 
     public void Count() => Value++;
 
+    /// <summary>
+    /// Moves with every write of an item and of the battle's list of items, the trial fuse included: the item events look at the items again when it moved
+    /// (<see cref="BattleState"/>'s TellItems). It may move for a write that no client sees, never the other way round.
+    /// </summary>
+    public long ItemWrites { get; private set; }
+
+    /// <summary>An item was written, or the battle's items or who holds them changed, which is counted elsewhere or not at all.</summary>
+    public void NoteItem() => ItemWrites++;
+
     /// <summary>A property's setter: writes the value, and counts it when it is another one.</summary>
     public static void Set<T>(BattleChangeCounter? counter, ref T field, T value)
     {

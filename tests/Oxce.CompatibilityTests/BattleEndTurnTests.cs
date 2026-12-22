@@ -723,19 +723,86 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void EndTurnStopsAtAHostileSideAHumanPlaysWithAMindControlledAlienAndRunsNoRecoveryYet()
+    public void EndTurnGoesOnToXcomsNextTurnWhileItHoldsAMindControlledAlienWhichComesBackThen()
     {
-        // X-COM holds the alien at the end of its turn: its controller is X-COM's slot, so the hostile side looks human-played now and the run stops there.
+        // X-COM holds the alien at the end of its turn, through its own slot: the aliens' turn is the AI's all the same, and passes with nobody to play it.
         var arena = Make(soldierExtra: "    recovery: {mana: \"add bonus 7; return bonus;\"}\n");
         arena.Soldier.Stats = arena.Soldier.Stats with { Mana = 20 };
         arena.Soldier.Mana = 0;
-        arena.Alien.HomeController = BattleController.Ai;
-        arena.Alien.Faction = BattleFaction.Player;
-        arena.Alien.Controller = arena.Soldier.Controller;
-        Assert.True(arena.Battle.IsHumanSide(BattleFaction.Hostile));
+        // (Another alien fights on, so the battle does not end with every alien held.)
+        var other = Stray(arena, 900, BattleFaction.Hostile, 25, 25);
+        var idle = new Idle();
+        arena.Battle.AiDecider = idle;
+        Hold(arena, arena.Alien);
+        Assert.False(arena.Battle.IsHumanSide(BattleFaction.Hostile));
         AssertPlayed(End(arena, arena.Soldier), arena);
-        // The run stops at the hostile side, which a human plays: the soldier's turn does not start yet, so its scripted recovery has not run.
-        Assert.Equal((BattleFaction.Hostile, 0), (arena.Battle.Side, arena.Soldier.Mana));
+        Assert.Equal([other.Id], idle.Thinks.Distinct());
+        Assert.Equal((BattleFaction.Player, 2, 7), (arena.Battle.Side, arena.Battle.Turn, arena.Soldier.Mana));
+        // It came back when X-COM's turn started (SavedBattleGame::endTurn prepares the units that are the side's, BattleUnit::prepareNewTurn gives this one back).
+        Assert.Equal((BattleFaction.Hostile, BattleController.Ai, null), (arena.Alien.Faction, arena.Alien.Controller, arena.Alien.HomeController));
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal((BattleFaction.Player, 3), (arena.Battle.Side, arena.Battle.Turn));
+    }
+
+    /// <summary>X-COM's soldier holds the alien by mind control.</summary>
+    private static void Hold(Arena arena, BattleUnit alien)
+    {
+        alien.HomeController = alien.Controller;
+        alien.Faction = BattleFaction.Player;
+        alien.Controller = arena.Soldier.Controller;
+    }
+
+    [Fact]
+    public void ASecondPlayerWhoseOnlyAlienIsHeldMissesTheTurnAndHasItBackForTheNext()
+    {
+        var arena = Hosted();
+        var stray = Stray(arena, 900, BattleFaction.Hostile, 25, 25);
+        var idle = new Idle();
+        arena.Battle.AiDecider = idle;
+        Hold(arena, arena.Alien);
+        // Nobody of the player's is on the side now, so nobody could end its turn: the AI plays it, with the aliens no slot took.
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal([stray.Id], idle.Thinks.Distinct());
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        Assert.Equal((BattleFaction.Hostile, BattleController.Human(1)), (arena.Alien.Faction, arena.Alien.Controller));
+        // With its alien back the aliens' next turn is the player's again.
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal((BattleFaction.Hostile, 2), (arena.Battle.Side, arena.Battle.Turn));
+        AssertPlayed(End(arena, arena.Alien), arena);
+        Assert.Equal((BattleFaction.Player, 3), (arena.Battle.Side, arena.Battle.Turn));
+    }
+
+    [Fact]
+    public void AHeldUnitDoesNotCountForTheSavedSelectionOfTheSideItCameFrom()
+    {
+        // The aliens' player has another alien; X-COM's slot, the lower one, holds the first.
+        var arena = Hosted();
+        var other = Stray(arena, 900, BattleFaction.Hostile, 25, 25);
+        other.Controller = BattleController.Human(1);
+        Hold(arena, arena.Alien);
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal(BattleFaction.Hostile, arena.Battle.Side);
+        Assert.Equal(1, arena.Campaign.GetQuery<IBattleViewQuery>()!.QuerySelection(new BattleViewer(BattleFaction.Hostile))!.WritingSlot);
+    }
+
+    [Fact]
+    public void ASoldierHeldByTheAliensPlayerDoesNotTakeTheSavedSelectionAndTheReservesFromXcomsPlayer()
+    {
+        // On X-COM's turn: the aliens' player has the lower slot and holds a soldier, and X-COM's own player still writes the selection and the reserves.
+        var held = Hosted();
+        held.Soldier.Controller = BattleController.Human(1);
+        held.Alien.Controller = BattleController.Human(0);
+        var soldier = Stray(held, 901, BattleFaction.Player, 20, 20);
+        soldier.HomeController = BattleController.Human(1);
+        soldier.Faction = BattleFaction.Hostile;
+        soldier.Controller = held.Alien.Controller;
+        held.Battle.SelectedUnitId = null;
+        AssertPlayed(held.Campaign.Execute(new SelectUnit(held.Soldier.Id)), held);
+        Assert.Equal(held.Soldier.Id, held.Battle.SelectedUnitId);
+        AssertPlayed(held.Campaign.Execute(new SetTimeUnitReserve(held.Soldier.Id, BattleReserveKind.SnapShot)), held);
+        Assert.Equal(BattleReserveKind.SnapShot, held.Battle.ReserveKind);
+        AssertPlayed(held.Campaign.Execute(new ToggleKneelReserve(held.Soldier.Id)), held);
+        Assert.True(held.Battle.KneelReserved);
     }
 
     [Fact]

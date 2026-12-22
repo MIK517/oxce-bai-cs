@@ -262,6 +262,7 @@ internal sealed partial class BattleState
             item.FuseEnabled = false;
         }
         _items.RemoveAll(items.Contains);
+        _changes.NoteItem();
         _guaranteedRecovered.AddRange(items);
         _guaranteedRecovered.Sort(static (left, right) => left.Id.CompareTo(right.Id));
         MarkChanged();
@@ -295,6 +296,7 @@ internal sealed partial class BattleState
         if (Rules is { } itemRules && !item.HasRule) item.BindRule(itemRules);
         _items.Add(item);
         item.Changes = _changes;
+        _changes.NoteItem();
         MarkChanged();
     }
 

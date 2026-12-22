@@ -215,13 +215,15 @@ internal sealed partial class BattleState
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
         user.SpendCost(cost);
+        var place = Events.Count;
         var wasUnconscious = target.Status == BattleUnitStatus.Unconscious;
         var canContinue = MedikitUse(user, weapon, target, action, bodyPart, out var healing);
         // The screen of a normal medikit goes on with the same unit (one that woke stands beside the user now), until a use says it cannot.
         if (canContinue && weapon.BattleRule.Medikit.Type == RuntimeMedikit.Normal) SetMedikitScreen(user, weapon, target);
         else CloseMedikitScreen(user);
         MedikitRemoveIfEmpty(weapon);
-        Events.Add(new MedikitUsed(user.Id, weapon.Id, target.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, wasUnconscious && target.Status != BattleUnitStatus.Unconscious, canContinue,
+        // The use comes before what it changed: the charge, a unit that woke or died, a spent medikit (ADR 0055).
+        Events.Insert(place, new MedikitUsed(user.Id, weapon.Id, target.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, wasUnconscious && target.Status != BattleUnitStatus.Unconscious, canContinue,
             MedikitScreenView(weapon, target)));
         MarkChanged();
         ResolveFalls(out _);

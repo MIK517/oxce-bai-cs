@@ -580,6 +580,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public BattleLevelView? QueryLevel(BattleViewer viewer, int level) => ReadBattle(battle => battle.LevelView(viewer, level));
 
+    public IReadOnlyList<BattleItemView>? QueryItems(BattleViewer viewer) => ReadBattle(battle => battle.ItemViews(viewer));
+
     public BattleUnitInfo? QueryUnitInfo(BattleViewer viewer, int unitId) =>
         ReadBattle(battle => battle.UnitInfo(viewer, unitId));
 

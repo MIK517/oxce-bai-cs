@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 356 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 357 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 113 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 460 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 462 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 171 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -528,7 +528,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 356 files.
+`src/Oxce.Gameplay` - 357 files.
 
 ### `Oxce.Gameplay`
 
@@ -917,6 +917,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `TilePartChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A part of a tile was replaced (`Tile::destroy`'s destroyed form, scorched earth, a swinging door's other form) or removed: what is there...
 - `TileDoorChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A door opened or closed (`TileEngine::unitOpensDoor`, `checkAdjacentDoors`, `closeUfoDoors`), one event for each door part.
 - `BattleSightChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - What a side sees changed since the event before (`TileEngine::calculateFOV`, `calculateLighting`): the tiles it knows whose discovered pa...
+- `TileItemsChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - The items lying on a tile changed (`Tile::addItem`, `removeItem`: a drop, a throw that landed, a pick-up, a corpse, a spawned or destroye...
+- `BattleItemsChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - The items a side is shown (`IBattleViewQuery.QueryItems`) changed since the event before: those with another value (ammunition, fuse, cha...
 - `UnitIgnited` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit started burning (`BattleUnit::damage` set its fire): the turns it burns for.
 - `UnitFired` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A shot left the weapon (`ProjectileFlyBState::createNewProjectile`, after the ammunition was spent): the unit, the weapon, the ammunition...
 - `UnitAttackStopped` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - An attack that turned its unit stopped before it fired (`ProjectileFlyBState::init`'s checks, or the turn running out of time units): the...
@@ -926,7 +928,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UnitMindControlled` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A mind control succeeded (`BA_MINDCONTROL`): the unit now fights for `Faction`, commanded through the controller's slot (-1 for the AI) u...
 - `BattleUnitController` (record) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - A unit and the player slot that controls it (ADR 0038); `ControllerSlot` is -1 for the AI.
 - `IBattleControllerQuery` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's controller table, for every faction.
-- `IBattleEventAudience` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's per-viewer event filter (audit B2): what a viewer of a faction may see of the events the last battle command returned.
+- `IBattleEventAudience` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's per-viewer event filter (audit B2): what a viewer of a faction may see of the events its commands returned.
 - `IBattleHostQueries` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's host-side queries: the viewer-taking ones, the controller table and the event filter.
 - `MoveInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s drop: a unit's item goes to a position of an inventory section (a hand, a grid slot, or the ground of the unit'...
 - `AutoPlaceInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s Ctrl click: a ground item goes to the best section that holds it (the cheapest to reach a hand when `Smart`, th...
@@ -1009,6 +1011,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleSelectionView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - What the selection looks like to a viewer: the saved selection and undo unit (only when they are the viewer's side's), the units of the s...
 - `BattleTilePartView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A discovered part of a tile: the terrain object (data set name and index in it) and the part it occupies.
 - `BattleTileItemView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - An item lying on a visible tile floor.
+- `BattleItemView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - An item a viewer is shown, with its values: one that lies on a tile whose floor the viewer's side knows (the ground of the inventory show...
 - `BattleTileView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A tile as a viewer sees it: only its discovered parts (with the tile's shade, 0 full light to 15 dark: `Tile::getShade`), the smoke and f...
 - `BattleLevelView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - One level of the map for a viewer: the map size and the tiles it may see, in index order.
 - `BattlePsiButtonView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The psi button (`BattlescapeState::updateUiButton`, `BattlescapeGame::psiButtonAction`, Phase 7 branch 6 S27): the unit's psi amp special...
@@ -1701,7 +1704,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 460 files.
+`tests/Oxce.CompatibilityTests` - 462 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1717,6 +1720,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleScenario` (internal class) [BattleScenario.cs](../tests/Oxce.CompatibilityTests/BattleScenario.cs) - The battles the tests share (audit TD3), for a `using static`.
 - `BattleScenario` (internal class) [BattleScenarioRules.cs](../tests/Oxce.CompatibilityTests/BattleScenarioRules.cs) - The rules and the files of the battles a landing starts.
 - `BattleScenario` (internal class) [BattleScenarioTerrain.cs](../tests/Oxce.CompatibilityTests/BattleScenarioTerrain.cs) - The arena's terrain: the parts by their MAP IDs in TESTSET, and the file with their records.
+- `BattleSideFollower` (internal class) [BattleSideFollower.cs](../tests/Oxce.CompatibilityTests/BattleSideFollower.cs) - Plays commands and rules on an arena whose two sides are played by people, with a `BattleSideModel` of each that must equal its side's vi...
 - `BattleSideModel` (internal class) [BattleSideModel.cs](../tests/Oxce.CompatibilityTests/BattleSideModel.cs) - What a side's client knows of the map, set from its view and advanced by the events it is sent alone (ADR 0050's rule, ADR 0055's event l...
 - `BattleTestSupport` (internal class) [BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs) - Helpers the battle tests share: rule text edits, command results, a runtime over an arena, the walk's last event and a loaded gun.
 - `BattleTestTerrain` (internal class) [BattleTestTerrain.cs](../tests/Oxce.CompatibilityTests/BattleTestTerrain.cs) - Synthetic terrain files for battle tests: MCD records, MAP blocks and an in-memory file port.
@@ -1725,7 +1729,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>442 test classes</summary>
+<details><summary>443 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1776,6 +1780,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleHitScriptTests` ([BattleHitScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleHitScriptTests.cs))
 - `BattleInventoryAmmoTests` ([BattleInventoryAmmoTests.cs](../tests/Oxce.CompatibilityTests/BattleInventoryAmmoTests.cs))
 - `BattleInventoryTests` ([BattleInventoryTests.cs](../tests/Oxce.CompatibilityTests/BattleInventoryTests.cs))
+- `BattleItemEventTests` ([BattleItemEventTests.cs](../tests/Oxce.CompatibilityTests/BattleItemEventTests.cs))
 - `BattleItemUseTests` ([BattleItemUseTests.cs](../tests/Oxce.CompatibilityTests/BattleItemUseTests.cs))
 - `BattleLaunchTests` ([BattleLaunchTests.cs](../tests/Oxce.CompatibilityTests/BattleLaunchTests.cs))
 - `BattleLightingTests` ([BattleLightingTests.cs](../tests/Oxce.CompatibilityTests/BattleLightingTests.cs))
@@ -2484,6 +2489,12 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 
 - `BattleScenario` (class) - The arena's terrain: the parts by their MAP IDs in TESTSET, and the file with their records.
 - members: `Floor`, `Wall`, `LowWall`, `SlabNorth`, `SlabSouth`, `Post`, `GravLift`, `UfoDoor`, `Terrain`, `StairFloor`, `SwingDoorCost`, `OpenDoorPart`, `UfoDoorCost`, `SwingDoorFree`, `CostlyOpenDoor`, `SwingDoorSameWall`, `PlainWestWall`, `SwingDoorNowhere`, `RampLow`, `DeathTrapFloor`, `RampHigh`, `BurnFloor`, `BrittleFloor`, `Crate`, `Rubble`, `Barrel`, `Objective`, `Sturdy`, `Brick`, `Chaff`, `BaseModule`, `PowderFloor`, `Fuse`, `Dud`, `BlastWall`, `BlastDoor`, `ThinWall`, `DiagWall`, `Powder`, `SolidWall`, `DoorWall`, `BigNorth`, `BigEast`, `BigSouth`, `BigWest`, `BigWestNorth`, `BigNesw`, `BigNwse`, `BigEastSouth`
+
+### [tests/Oxce.CompatibilityTests/BattleSideFollower.cs](../tests/Oxce.CompatibilityTests/BattleSideFollower.cs)
+
+- `BattleSideFollower` (class) - Plays commands and rules on an arena whose two sides are played by people, with a `BattleSideModel` of each that must equal its side's vi...
+- `BattleSideFollower.Rule` (record)
+- members: `Shared`, `Night`, `Runtime`, `Follow`, `Follow`, `Follow`
 
 ### [tests/Oxce.CompatibilityTests/BattleSideModel.cs](../tests/Oxce.CompatibilityTests/BattleSideModel.cs)
 
