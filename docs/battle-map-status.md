@@ -15,6 +15,7 @@ rules.
 | S1 shared battle builders, the change counter, script tags given to the host (TD3, BA6, BA8) | Done, audited (2026-12-22) |
 | S2 the map and sight component (BA1) | Done, audited (2026-12-22) |
 | S3 the map's events | Done, audited (2026-12-22) |
+| S3b the turn after a mind control | Not started |
 | S4 the items' events, event delivery (UI8) | Not started |
 | S4b the units' events | Not started |
 | S5 shot and throw payloads | Not started |
@@ -31,6 +32,7 @@ rules.
 | S16 `BattlescapeState`'s panel | Not started |
 | S17 `BattlescapeState` takes the game over | Not started |
 | S18 the unit buttons, night vision and the remaining keys | Not started |
+| S18b the walk step by step, for a cancelled walk | Not started |
 | S19 the sequencer and the units' steps | Not started |
 | S20 projectiles | Not started |
 | S21 explosions and attacks | Not started |
@@ -57,6 +59,7 @@ the earlier branches' slices:
 | S6 | 1,150 | S14 | 1,250 | S22 | 1,000 |
 | S7 | 1,250 | S15 | 1,250 | S23 | 1,000 written, more deleted |
 | S8 | 1,300 | S16 | 1,300 | S24 | by its findings |
+| S3b | 200, with S4 | S18b | 600 | | |
 
 **Order.** S1 comes first because every later slice's tests use the builders. S2 comes before S3 so that the map events
 are raised in one place. S3 to S6 are headless and give S8 what its model applies; S4b is a slice of its own because the
@@ -268,7 +271,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**Open High, to close before S4** (older than this branch, found by S3's fixes): X-COM's end of turn stops at the aliens' turn while it
+**S3b — the turn after a mind control**, about 200 lines, first and in one part with S4. An open High (older than this branch, found by S3's fixes): X-COM's end of turn stops at the aliens' turn while it
 holds a mind controlled alien, and a single-player battle cannot go on (read from the code and seen in a test, not tried in the app).
 - Cause: `BattleState.IsHumanSide(Hostile)` is true, as the alien began on that side and has X-COM's controller; `RunSideChanges` then waits
   for a human, and `EndTurnRefusal` refuses the soldier that X-COM's client sends (`TurnEndUnitUnknown`: its faction is not the side on turn).
@@ -304,7 +307,7 @@ Then S4b, the units' events.
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists
 them (S10 A6 with S9 or S23, which touch the smoke runs).
 
-Open for the maintainer: ADR 0055 keeps a walk that cannot be stopped half-way (ADR 0037), where the reference's right
-click stops the unit at the next tile and saves its time units.
+Decided by the maintainer (2026-12-22): a walk can be cancelled with the right click, as in the reference. ADR 0055 has how; S18b
+builds the rules and S19 the client. No question is open.
 
 Uses from "Left to build on": S3's entry, "Events and queries".

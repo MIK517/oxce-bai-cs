@@ -143,8 +143,24 @@ of war's shading, night vision and brightness are client state. The saved toggle
 `toggleBrightness`) are written through a host action when `oxceToggleNightVisionType` or `oxceToggleBrightnessType`
 keeps them.
 
-**A walk is not cancelled.** A command resolves fully (ADR 0037), so the reference's right click that stops a walking
-unit at the next tile is an intentional difference. During a replay a click ends the animation and nothing else;
+**A walk is cancelled between its steps** (maintainer's decision, 2026-12-22, in place of the refusal: play stays close to
+the original where that costs little). The reference's right click drops the rest of the path (`UnitWalkBState::cancel`)
+and the unit finishes the tile it is on. A command still resolves fully (ADR 0037); the client walks one tile a command:
+
+- The route is planned once, by the first command, and told to the commanding player only. A later command carries the
+  rest of the route and does not plan again, as the reference's walk does not. The host trusts no route: every step
+  passes the walk's own checks (cost, reserve, blocked tile, doors).
+- A command with a step limit ends when its step has ended: a fall is finished first, and what the step draws (sight,
+  spotting, proximity explosions, reaction fire) resolves in it. Nothing is kept between two commands, so a save, a lost
+  connection or another command finds a unit that stands.
+- The client sends the next step when the last one's animation has ended and no right click came. Any reason that ends
+  the whole walk ends the sequence too. A walk step by step gives the same state, events and random draws as the
+  whole walk in one command; a test compares the two. The AI's walks and a panic's flight stay whole.
+- The turn before a step is in the step's command, so it can't be cancelled on its own. The reference refuses that before
+  the first step only (the turn would be free); that a turn later in the walk still takes its step is an intentional
+  difference.
+- During any other animation a click ends the animation and nothing else.
+
 `battle.cancel-walk-unsupported` goes with the old client (S23), and the Phase 7 records that list it as permanent get a
 note.
 
