@@ -195,10 +195,10 @@ public sealed class BattleRuntimeTests
     {
         var arena = Duel();
         arena.Put(20, 20, 0, Oxce.Gameplay.Contracts.BattleTilePart.Floor, BurnFloor);
-        var fuel = arena.Battle.Fuel(arena.Tile(20, 20));
+        var fuel = arena.Battle.Field.Fuel(arena.Tile(20, 20));
         Assert.True(fuel > 0);
         // A certain ignition (a power far over the flammability) sets the floor alight and says so.
-        arena.Battle.Ignite(arena.Tile(20, 20), 1000);
+        arena.Battle.Field.Ignite(arena.Tile(20, 20), 1000, arena.Battle.Random);
         var ignited = arena.Battle.Events.Of<TileIgnited>().Single();
         Assert.Equal((new BattlePosition(20, 20, 0), (int)arena.Map.Fire(arena.Tile(20, 20))), (ignited.Position, ignited.Turns));
         // A hit that sets a unit alight says so once, and a unit already burning does not say it again.

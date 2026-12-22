@@ -29,8 +29,7 @@ internal sealed partial class BattleState
         ArgumentNullException.ThrowIfNull(map);
         MissionType = missionType;
         DeploymentId = deploymentId;
-        Map = map;
-        map.Changes = _changes;
+        Field = new BattleField(map, this, this, _changes);
         TurnLimit = turnLimit;
         ChronoTrigger = chronoTrigger;
         CheatTurn = cheatTurn;
@@ -40,7 +39,6 @@ internal sealed partial class BattleState
     public string MissionType { get; internal set; }
 
     public string DeploymentId { get; internal set; }
-    public BattleMap Map { get; private set; }
     public int Width => Map.Width;
     public int Length => Map.Length;
     public int Height => Map.Height;
@@ -336,15 +334,13 @@ internal sealed partial class BattleState
                 if (Map.UnitAt(Map.TileIndex(covered)) is { } other && other != unit.Id)
                     throw new InvalidOperationException($"Battle unit {unit.Id} stands on unit {other}.");
             }
-            // BattleUnit::setTile: every tile under the unit's armor.
-            foreach (var covered in BattleMap.Footprint(position, unit.ArmorSize)) Map.SetUnitAt(Map.TileIndex(covered), unit.Id);
         }
         if (Rules is { } unitRules && !unit.RulesBound) unit.BindRules(unitRules);
         _units.Add(unit);
         unit.Options = _options;
         unit.Changes = _changes;
-        // setTile ends with updateTileFloorState (a unit on no tile has floor).
-        UpdateTileFloorState(unit);
+        // BattleUnit::setTile: every tile under the unit's armor, then updateTileFloorState (a unit on no tile has floor).
+        Field.Occupy(unit);
         MarkChanged();
     }
 

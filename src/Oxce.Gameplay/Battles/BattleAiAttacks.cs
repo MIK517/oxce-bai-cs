@@ -497,7 +497,7 @@ internal sealed partial class BattleState
                 attack.Waypoints.Add(lastPosition);
                 lastWayPoint = lastPosition;
             }
-            else if (hit == BattleVoxelType.Unit && Contains(current) && OverlappingUnit(Map.TileIndex(current)) == aggro)
+            else if (hit == BattleVoxelType.Unit && Contains(current) && Field.OverlappingUnit(Map.TileIndex(current)) == aggro)
             {
                 attack.Waypoints.Add(current);
                 lastWayPoint = current;

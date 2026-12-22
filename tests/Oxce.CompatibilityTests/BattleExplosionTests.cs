@@ -502,7 +502,7 @@ public sealed class BattleExplosionTests
         arena.Put(20, 20, 1, BattleTilePart.Floor, Floor);
         var standing = Extra(arena, 970, 20, 20);
         arena.Battle.SetTile(standing, At(20, 20, 1));
-        arena.Battle.UpdateTileFloorState(standing);
+        arena.Battle.Field.UpdateTileFloorState(standing);
         Assert.False(standing.HaveNoFloorBelow);
         // A blast is on the list when the walk ends; its think sets off the strength left on the tile below the unit, which breaks the floor under it.
         arena.Map.SetExplosive(arena.Tile(20, 20), 40, 0);
@@ -586,11 +586,11 @@ public sealed class BattleExplosionTests
     {
         var arena = Flat(shade: 15, edit: rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1",
             "- type: FLARE\n    battleType: 10\n    weight: 1\n    power: 9\n  - type: GRENADE\n    battleType: 4\n    weight: 1\n    spawnItem: FLARE\n    spawnItemChance: 100"));
-        arena.Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
         var grenade = Grenade(arena, At(22, 22));
-        var before = arena.Battle.TileShade(At(22, 22));
+        var before = arena.Battle.Field.TileShade(At(22, 22));
         Assert.True(arena.Battle.SpawnNewItem(new BattleAttack(BattleActionType.Throw, arena.Soldier, grenade, grenade), At(22, 22)));
-        Assert.True(arena.Battle.TileShade(At(22, 22)) < before);
+        Assert.True(arena.Battle.Field.TileShade(At(22, 22)) < before);
     }
 
     [Fact]

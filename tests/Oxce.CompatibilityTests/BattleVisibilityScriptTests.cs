@@ -299,7 +299,7 @@ public sealed class BattleVisibilityScriptTests
         var soldier = loaded.Units.Single(unit => unit.Id == arena.Soldier.Id);
         loaded.SetTile(alien, new BattlePosition(15, 10, 0));
         foreach (var unit in loaded.Units) unit.ClearVisibleUnits();
-        loaded.RecalculateFov();
+        loaded.Field.RecalculateFov();
         Assert.DoesNotContain(alien.Id, soldier.VisibleUnits);
     }
 

@@ -106,7 +106,7 @@ internal sealed partial class BattleState
         unit.SpendCost(cost);
         weapon.SetFuseTimer(prime ? fuse : -1, rule);
         var position = unit.RequiredPosition;
-        CalculateLighting(BattleLightLayer.Units, position);
+        Field.CalculateLighting(BattleLightLayer.Units, position);
         var sight = Sight();
         sight.CalculateFov(position, VisibilityUpdateRange(weapon), updateTiles: false);
         // handleNonTargetAction ends with updateSoldierInfo: the selected unit, on X-COM's turn, sees its tiles and units afresh; the priming unit of X-COM's faction stands in for the selection,

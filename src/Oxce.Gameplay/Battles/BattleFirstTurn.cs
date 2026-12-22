@@ -346,7 +346,7 @@ internal sealed partial class BattleState
     /// What stops <see cref="StartFirstTurn"/> before it changes anything: the user options the battle does not play (<see cref="UnplayedOptionRefusal"/>) and unusable line of fire data.
     /// </summary>
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign) =>
-        UnplayedOptionRefusal(content, Options) ?? (VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null);
+        UnplayedOptionRefusal(content, Options) ?? (Field.VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null);
 
     /// <summary>
     /// The options gate of the briefing, the first turn and a running battle's every command: <c>autoCombat</c> on (<see cref="AutoCombatRefusal"/>) or an option the
@@ -417,8 +417,8 @@ internal sealed partial class BattleState
     internal void CloseInventory()
     {
         ApplyGravity(SelectedUnitId is { } chosen ? UnitById(chosen)?.Position : null);
-        CalculateLighting(BattleLightLayer.Items);
-        RecalculateFov();
+        Field.CalculateLighting(BattleLightLayer.Items);
+        Field.RecalculateFov();
     }
 
     /// <summary>
@@ -441,12 +441,7 @@ internal sealed partial class BattleState
         foreach (var unit in _units)
         {
             unit.InventoryTile = null;
-            if (!unit.IsOut && unit.Position is { } position)
-            {
-                foreach (var covered in BattleMap.Footprint(position, unit.ArmorSize)) Map.SetUnitAt(Map.TileIndex(covered), unit.Id);
-                // setTile ends with updateTileFloorState.
-                UpdateTileFloorState(unit);
-            }
+            if (!unit.IsOut && unit.Position is not null) Field.Occupy(unit);
             if (unit.Faction == BattleFaction.Player) unit.SetSpottedBy(BattleFaction.Player, true);
         }
         IsBeforeGame = false;

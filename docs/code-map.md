@@ -18,7 +18,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 349 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 354 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 113 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 458 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 170 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 171 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -528,7 +528,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 349 files.
+`src/Oxce.Gameplay` - 354 files.
 
 ### `Oxce.Gameplay`
 
@@ -2178,7 +2178,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 170 files.
+`tests/Oxce.UnitTests` - 171 files.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2198,7 +2198,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>169 test classes</summary>
+<details><summary>170 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2285,6 +2285,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `YamlCompatibilityWriterTests` ([YamlCompatibilityWriterTests.cs](../tests/Oxce.UnitTests/Formats/YamlCompatibilityWriterTests.cs))
 - `AlienQuantitiesTests` ([AlienQuantitiesTests.cs](../tests/Oxce.UnitTests/Gameplay/AlienQuantitiesTests.cs))
 - `AlienRacesTests` ([AlienRacesTests.cs](../tests/Oxce.UnitTests/Gameplay/AlienRacesTests.cs))
+- `BattleFieldTests` ([BattleFieldTests.cs](../tests/Oxce.UnitTests/Gameplay/BattleFieldTests.cs))
 - `BattlePathingTests` ([BattlePathingTests.cs](../tests/Oxce.UnitTests/Gameplay/BattlePathingTests.cs))
 - `BattleStateTests` ([BattleStateTests.cs](../tests/Oxce.UnitTests/Gameplay/BattleStateTests.cs))
 - `BattleUnitStatsTests` ([BattleUnitStatsTests.cs](../tests/Oxce.UnitTests/Gameplay/BattleUnitStatsTests.cs))

@@ -194,9 +194,9 @@ public sealed class BattleSightTests
         // The soldier's flare-less personal light cannot reach 12 tiles; a lit tile (shade 9 or less) is not dark. The ambient layer of the
         // alien's tile carries a light source of 20 (TESTSET object 15 in the lighting tests, here a direct light).
         arena.Map.AddLight(arena.Tile(22, 10), 8, BattleLightLayer.Items);
-        Assert.Equal(7, arena.Battle.TileShade(new BattlePosition(22, 10, 0)));
+        Assert.Equal(7, arena.Battle.Field.TileShade(new BattlePosition(22, 10, 0)));
         arena.Forget();
-        arena.Battle.RecalculateFov();
+        arena.Battle.Field.RecalculateFov();
         Assert.True(Arena.Sees(arena.Soldier, arena.Alien));
     }
 
@@ -206,7 +206,7 @@ public sealed class BattleSightTests
         // A soldier who sees 6 tiles in the dark: the alien at 8 tiles is lit by the personal light (15 - 8 = 7 of light, shade 8) and seen
         // by the day view, and not seen once the light is off, which recalculates the field of view.
         var arena = Flat(15, 8, "    visibilityAtDark: 6\n", personalLight: true);
-        Assert.Equal(8, arena.Battle.TileShade(new BattlePosition(18, 10, 0)));
+        Assert.Equal(8, arena.Battle.Field.TileShade(new BattlePosition(18, 10, 0)));
         Assert.True(Arena.Sees(arena.Soldier, arena.Alien));
         arena.Battle.TogglePersonalLighting();
         Assert.False(arena.Battle.TogglePersonalLight);
@@ -357,12 +357,12 @@ public sealed class BattleSightTests
         var arena = Flat();
         Assert.Equal([arena.Alien.Id], arena.Soldier.UnitsSpottedThisTurn);
         // A second look adds no one to the spotted list.
-        arena.Battle.RecalculateFov();
+        arena.Battle.Field.RecalculateFov();
         Assert.Equal([arena.Alien.Id], arena.Soldier.UnitsSpottedThisTurn);
         // The wall now hides the alien: it leaves the visible list but stays spotted (the walk, S8, clears the flag).
         arena.Put(12, 10, 0, BattleTilePart.ObjectPart, Wall);
         arena.Relight();
-        arena.Battle.RecalculateFov();
+        arena.Battle.Field.RecalculateFov();
         Assert.Empty(arena.Soldier.VisibleUnits);
         Assert.Equal([arena.Alien.Id], arena.Soldier.UnitsSpottedThisTurn);
         Assert.True(arena.Alien.IsSpottedBy(BattleFaction.Player));
@@ -421,7 +421,7 @@ public sealed class BattleSightTests
         Assert.Equal(0, map.LastExplored(arena.Tile(10, 10), BattleFaction.Hostile));
         // A full recomputation takes one per tile away and adds two again: the reference's count grows by one each time. Clearing the tiles of
         // another faction's unit takes one away too, though it added none: (14, 10) is also in the alien's sight, so it stays at 2.
-        arena.Battle.RecalculateFov();
+        arena.Battle.Field.RecalculateFov();
         Assert.Equal(3, map.Visibility(arena.Tile(14, 8)));
         Assert.Equal(2, map.Visibility(arena.Tile(14, 10)));
     }

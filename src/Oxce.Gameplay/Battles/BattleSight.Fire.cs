@@ -49,14 +49,14 @@ internal sealed partial class BattleSight
         var arcing = action.Weapon is { } weapon && BattleState.ArcingShot(weapon, action.Type);
         var origin = OriginVoxel(action.Actor, action.Type, action.Target, action.RelativeOrigin, tilePosition, arcing);
         // The realistic origin looks at the target unit's centre, and the action keeps the tile (TileEngine::getOriginVoxel changes its target).
-        if (_battle.Options.RealisticAccuracy && !(arcing || action.Type == BattleActionType.Throw) && (action.Actor.RequiredPosition == (tilePosition ?? action.Actor.RequiredPosition) || action.Type != BattleActionType.Launch))
+        if (_input.Options.RealisticAccuracy && !(arcing || action.Type == BattleActionType.Throw) && (action.Actor.RequiredPosition == (tilePosition ?? action.Actor.RequiredPosition) || action.Type != BattleActionType.Launch))
             action.Target = RealisticTarget(action.Target);
         return origin;
     }
 
     /// <summary>The tile of the centre of the unit on the target tile (<c>getOriginVoxel</c>'s realistic branch aims the origin's direction at it), or the target itself.</summary>
     private BattlePosition RealisticTarget(BattlePosition target) =>
-        _map.TileAt(target.X, target.Y, target.Z) is var tile and >= 0 && _battle.UnitOnTile(tile) is { } unit
+        _map.TileAt(target.X, target.Y, target.Z) is var tile and >= 0 && _field.UnitOnTile(tile) is { } unit
             ? new BattlePosition(unit.RequiredPosition.X + unit.ArmorSize / 2, unit.RequiredPosition.Y + unit.ArmorSize / 2, unit.RequiredPosition.Z)
             : target;
 
@@ -73,10 +73,10 @@ internal sealed partial class BattleSight
         BattlePosition? tilePosition = null, bool arcing = false)
     {
         var unitSize = actor.ArmorSize;
-        var realistic = _battle.Options.RealisticAccuracy;
+        var realistic = _input.Options.RealisticAccuracy;
         arcing |= type == BattleActionType.Throw;
         var weaponShift = 4; // the original weapon position shift from the top of the unit's head
-        if (realistic && unitSize == 1 && (type == BattleActionType.AimedShot || actor.Kneeled || _battle.Options.RealisticImprovedLof)) weaponShift = 1; // the eyes level
+        if (realistic && unitSize == 1 && (type == BattleActionType.AimedShot || actor.Kneeled || _input.Options.RealisticImprovedLof)) weaponShift = 1; // the eyes level
         var origin = tilePosition ?? actor.RequiredPosition;
         var tile = _map.TileIndex(origin);
         var tileAbove = _map.TileAbove(tile);
@@ -385,7 +385,7 @@ internal sealed partial class BattleSight
         var realDistance = Math.Sqrt(realDistanceSq);
         const int offset = 2;
         var zd = originVoxel.Z - (action.Target.Z * TileZ + offset - _map.TerrainLevel(targetTile));
-        var weight = _battle.TotalWeight(action.Weapon);
+        var weight = _input.TotalWeight(action.Weapon);
         var maxDistance = (MaxThrowDistance(weight, actor.Stats.Strength, zd) + 8) / 16.0;
         var underwaterFactor = _rules.Campaign.Combat.ExtendedUnderwaterThrowFactor;
         if (depth > 0 && underwaterFactor > 0) maxDistance = maxDistance * underwaterFactor / 100.0;
@@ -423,7 +423,7 @@ internal sealed partial class BattleSight
         double curvature;
         if (action.Type == BattleActionType.Throw)
         {
-            var raw = 1.73 / Math.Sqrt(Math.Sqrt((double)actor.Stats.Strength / _battle.TotalWeight(action.Weapon))) + (actor.Kneeled ? 0.1 : 0.0);
+            var raw = 1.73 / Math.Sqrt(Math.Sqrt((double)actor.Stats.Strength / _input.TotalWeight(action.Weapon))) + (actor.Kneeled ? 0.1 : 0.0);
             // std::max(0.48, NaN) is 0.48 (a strength and a weight of 0); Math.Max would give NaN.
             curvature = double.IsNaN(raw) ? 0.48 : Math.Max(0.48, raw);
         }
@@ -499,7 +499,7 @@ internal sealed partial class BattleSight
         var originVoxel = OriginVoxel(temp);
         BattlePosition scan;
         var seen = false;
-        var forceFire = action.ForceFire && _battle.Side == BattleFaction.Player;
+        var forceFire = action.ForceFire && _input.Side == BattleFaction.Player;
         var corner = new BattlePosition(tilePosition.X * TileXy, tilePosition.Y * TileXy, tilePosition.Z * TileZ);
         BattlePosition Offset(int x, int y, int z) => new(corner.X + x, corner.Y + y, corner.Z + z);
 
@@ -530,7 +530,7 @@ internal sealed partial class BattleSight
                 // Let's assume we hit and double-check, as Projectile::calculateTrajectory does.
                 seen = true;
                 var hitPosition = BattleGeometry.TileOfVoxel(trajectory[0]);
-                if (test == BattleVoxelType.Unit && _map.TileAt(hitPosition.X, hitPosition.Y, hitPosition.Z) is var hitTile and >= 0 && _battle.UnitOnTile(hitTile) is null)
+                if (test == BattleVoxelType.Unit && _map.TileAt(hitPosition.X, hitPosition.Y, hitPosition.Z) is var hitTile and >= 0 && _field.UnitOnTile(hitTile) is null)
                     hitPosition = hitPosition with { Z = hitPosition.Z - 1 }; // no unit? must be lower
                 if (hitPosition != tilePosition)
                 {
@@ -539,8 +539,8 @@ internal sealed partial class BattleSight
                     else if (test == BattleVoxelType.Unit)
                     {
                         var hitUnitTile = _map.TileAt(hitPosition.X, hitPosition.Y, hitPosition.Z);
-                        var hitUnit = hitUnitTile >= 0 ? _battle.UnitOnTile(hitUnitTile) : null;
-                        var targetUnit = drawing ? _battle.UnitOnTile(tile) : _battle.OverlappingUnit(tile);
+                        var hitUnit = hitUnitTile >= 0 ? _field.UnitOnTile(hitUnitTile) : null;
+                        var targetUnit = drawing ? _field.UnitOnTile(tile) : _field.OverlappingUnit(tile);
                         seen = hitUnit == targetUnit;
                     }
                     else seen = false;
@@ -558,8 +558,7 @@ internal sealed partial class BattleSight
             var (distance, smoke, fire, smokeNear, fireNear) = TrajectoryData(actor, originVoxel, scan);
             var quality = unchecked(maxVoxel - distance -
                 ((smoke - smokeNear / 2) * smokeFactor + (fire - fireNear / 2) * fireFactor) * maxVoxel / (3 * 20 * 100 * 16));
-            var inputs = new BattleVisibilityInputs(_battle, actor, null, tile, distance, maxVoxel, unitMaxTile, smoke, fire, smokeNear, fireNear);
-            seen = 0 < _battle.Hooks.VisibilityUnit(inputs, quality);
+            seen = 0 < _input.VisibilityQuality(actor, null, tile, distance, maxVoxel, unitMaxTile, smoke, fire, smokeNear, fireNear, quality);
         }
         return seen;
     }

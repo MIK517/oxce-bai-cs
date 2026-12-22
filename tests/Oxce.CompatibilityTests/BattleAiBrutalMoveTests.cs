@@ -377,7 +377,7 @@ public sealed class BattleAiBrutalMoveTests
                 if (y == 8) arena.Map.SetFire(arena.Tile(x, y), 5);
                 else arena.Put(x, y, 0, BattleTilePart.ObjectPart, SolidWall);
             }
-        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Field.ResetVisibilityCache();
         arena.Battle.Options = arena.Battle.Options with { Strafe = true };
         arena.Alien.TimeUnits = 1;
         arena.Alien.Energy = 90;
@@ -406,7 +406,7 @@ public sealed class BattleAiBrutalMoveTests
                 if (y == 8) arena.Map.SetFire(arena.Tile(x, y), 5);
                 else arena.Put(x, y, 0, BattleTilePart.ObjectPart, SolidWall);
             }
-        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Field.ResetVisibilityCache();
         arena.Battle.Options = arena.Battle.Options with { Strafe = true };
         arena.Alien.TimeUnits = 1;
         arena.Alien.Energy = 90;

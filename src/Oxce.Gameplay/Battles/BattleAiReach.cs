@@ -249,7 +249,7 @@ internal sealed partial class BattleState
                         var otherPosition = other.Position ?? InvalidPosition;
                         for (var x2 = 0; x2 < other.ArmorSize; ++x2)
                             for (var y2 = 0; y2 < other.ArmorSize; ++y2)
-                                if (HasTileSight(unit, new BattlePosition(otherPosition.X + x2, otherPosition.Y + y2, otherPosition.Z), check)) return true;
+                                if (Field.HasTileSight(unit, new BattlePosition(otherPosition.X + x2, otherPosition.Y + y2, otherPosition.Z), check)) return true;
                         continue;
                     }
                     if (!Contains(check)) continue;

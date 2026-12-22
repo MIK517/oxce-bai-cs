@@ -396,7 +396,7 @@ internal sealed partial class BattleState
         unit.SpendCost(cost);
         weapon.SetFuseTimer(prime ? fuse : -1, weapon.BattleRule);
         var position = unit.RequiredPosition;
-        CalculateLighting(BattleLightLayer.Units, position);
+        Field.CalculateLighting(BattleLightLayer.Units, position);
         Sight().CalculateFov(position, VisibilityUpdateRange(weapon), updateTiles: false);
         MarkChanged();
         Done();

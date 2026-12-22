@@ -219,7 +219,7 @@ internal sealed partial class BattleState
                 // The unit a hit or a psi attack lands on: the one overlapping the tile of the voxel.
                 BattleUnit? struck = null;
                 if ((hit || type == RuntimeBattleItem.PsiAmpBattleType) && _battle.Contains(BattleGeometry.TileOfVoxel(_center)))
-                    struck = _battle.OverlappingUnit(_battle.Map.TileIndex(BattleGeometry.TileOfVoxel(_center)));
+                    struck = _battle.Field.OverlappingUnit(_battle.Map.TileIndex(BattleGeometry.TileOfVoxel(_center)));
 
                 var miss = false;
                 if (_attack.Type == BattleActionType.SelfDestruct)
@@ -468,7 +468,7 @@ internal sealed partial class BattleState
         var (created, landed) = PlaceSpawnedItem(rule, owner, position, new UnitEquipment(this, RequiredRules, Random));
         if (GlowRange(created) is { } range && (created.Tile ?? landed) is { } at)
         {
-            CalculateLighting(BattleLightLayer.Items, at);
+            Field.CalculateLighting(BattleLightLayer.Items, at);
             Sight().CalculateFov(at, range, updateTiles: false);
         }
         MarkChanged();
@@ -602,7 +602,7 @@ internal sealed partial class BattleState
                 if (Map.TileAt(position.X, position.Y, position.Z + 1) is var above and >= 0) ApplyGravity(Map.PositionOf(above));
             }
         }
-        CalculateLighting(BattleLightLayer.Ambient, centerTile, maxRadius + 1, true);
+        Field.CalculateLighting(BattleLightLayer.Ambient, centerTile, maxRadius + 1, true);
         var sight = Sight();
         sight.CalculateFov(centerTile, maxRadius + 1, true, true);
         if (attack.Attacker is { Position: { } attackerPosition } &&
@@ -620,7 +620,7 @@ internal sealed partial class BattleState
     {
         var damage = type.RandomDamage(rayPower, RequiredRules.Campaign.Interception, Random);
         var position = Map.PositionOf(dest);
-        var unit = OverlappingUnit(dest);
+        var unit = Field.OverlappingUnit(dest);
 
         toRemove.Clear();
         if (unit is not null)
@@ -728,8 +728,8 @@ internal sealed partial class BattleState
                 if (MissionType == BaseDefenseMissionType && data.IsBaseModule) CountModuleLost(pos);
                 // this trick is to follow transformed object parts (object can become a ground)
                 var next = currentPart;
-                if (data.DieMcd != 0 && DestroyedForm(tiles[i], currentPart, data) is { } dead) next = dead.ObjectType;
-                if (DestroyPart(tiles[i], currentPart, ObjectiveType)) objective = true;
+                if (data.DieMcd != 0 && Field.DestroyedForm(tiles[i], currentPart, data) is { } dead) next = dead.ObjectType;
+                if (Field.DestroyPart(tiles[i], currentPart, ObjectiveType)) objective = true;
                 currentPart = next;
                 if (Map.MapData(tiles[i], currentPart) is { } taken)
                 {
@@ -744,18 +744,18 @@ internal sealed partial class BattleState
             if (fireProof < remainingPower &&
                 (Map.MapData(tiles[i], BattleTilePart.Floor) is not null || Map.MapData(tiles[i], BattleTilePart.ObjectPart) is not null))
             {
-                SetTileAlight(tiles[i], fuel);
-                SetTileSmoke(tiles[i], Math.Clamp(15 - fireProof / 10, 1, 12));
+                Field.SetAlight(tiles[i], fuel);
+                Field.SetSmoke(tiles[i], Math.Clamp(15 - fireProof / 10, 1, 12));
             }
             // add some smoke if tile was destroyed and not set on fire
             if (destroyed)
             {
                 if (Map.Fire(tiles[i]) != 0 && Map.MapData(tiles[i], BattleTilePart.Floor) is null && Map.MapData(tiles[i], BattleTilePart.ObjectPart) is null)
-                    SetTileFire(tiles[i], 0); // if the object set the floor on fire, and the floor was subsequently destroyed, the fire needs to go out
+                    Field.SetFire(tiles[i], 0); // if the object set the floor on fire, and the floor was subsequently destroyed, the fire needs to go out
                 if (Map.Fire(tiles[i]) == 0)
                 {
                     var smoke = Random.NextInclusive(1, volume / 2 + 3) + volume / 2;
-                    if (smoke > Map.Smoke(tiles[i])) SetTileSmoke(tiles[i], Math.Clamp(smoke, 0, 15));
+                    if (smoke > Map.Smoke(tiles[i])) Field.SetSmoke(tiles[i], Math.Clamp(smoke, 0, 15));
                 }
             }
         }

@@ -198,7 +198,7 @@ internal static class BattleAcceptanceDriver
         }
         var timing = new Timing(label, $"{battle.Width}x{battle.Length}x{battle.Height}", battle.Width * battle.Length * battle.Height, battle.Units.Count,
             pathSteps, Median(() => view.QueryPath(viewer, unit.Value, target.Tile)), Median(() => view.QueryReachable(viewer, unit.Value)),
-            Median(battle.RecalculateFov), Median(() => view.QueryLevel(viewer, from?.Z ?? 0)));
+            Median(battle.Field.RecalculateFov), Median(() => view.QueryLevel(viewer, from?.Z ?? 0)));
         lock (Timings)
         {
             Timings.RemoveAll(existing => existing.Label == label);

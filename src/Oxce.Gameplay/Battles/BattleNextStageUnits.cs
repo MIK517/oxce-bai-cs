@@ -44,7 +44,7 @@ internal sealed partial class BattleState
         foreach (var unit in _units)
         {
             unit.ClearVisibleUnits();
-            unit.ClearVisibleTiles(Map);
+            Field.ClearVisibleTiles(unit);
             if (unit.Status != BattleUnitStatus.Dead &&
                 (unit.OriginalFaction == BattleFaction.Player && Aborted && !InNextStageExit(unit) || unit.OriginalFaction != BattleFaction.Player))
             {
@@ -199,12 +199,9 @@ internal sealed partial class BattleState
     /// </summary>
     internal void ReplaceMap(BattleMap map)
     {
-        ArgumentNullException.ThrowIfNull(map);
-        Map = map;
-        map.Changes = _changes;
+        Field.ReplaceMap(map);
         // The craft's pile was on the old map; the reference recomputes it after the new map is generated (S8b).
         CraftInventoryTile = null;
-        map.TerrainSquishyness = Options.TerrainSquishyness;
         _aiPathfinder = null;
         MarkChanged();
     }

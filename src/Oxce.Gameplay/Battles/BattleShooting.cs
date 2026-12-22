@@ -585,7 +585,7 @@ internal sealed partial class BattleState
             BattleState.MoveToOwner(weapon, null);
             if (battle.GlowRange(weapon) is { } glow)
             {
-                battle.CalculateLighting(BattleLightLayer.Units, _unit.RequiredPosition);
+                battle.Field.CalculateLighting(BattleLightLayer.Units, _unit.RequiredPosition);
                 battle.Sight().CalculateFov(_unit.RequiredPosition, glow, updateTiles: false);
             }
             // vanilla compatibility (throwing anything anywhere gives throwing experience)
@@ -801,7 +801,7 @@ internal sealed partial class BattleState
         /// </summary>
         private void ProjectileHitUnit(BattlePosition position)
         {
-            var victim = battle.OverlappingUnit(battle.Map.TileIndex(BattleGeometry.TileOfVoxel(position)));
+            var victim = battle.Field.OverlappingUnit(battle.Map.TileIndex(BattleGeometry.TileOfVoxel(position)));
             var targetVictim = battle.UnitOnTile(battle.Map.TileIndex(action.Target)); // who we were aiming at (not necessarily who we hit)
             if (victim is null || victim.IsOut) return;
             victim.Statistics = victim.Statistics with { HitCounter = victim.Statistics.HitCounter + 1 };

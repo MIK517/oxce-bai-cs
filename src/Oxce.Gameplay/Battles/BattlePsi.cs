@@ -161,7 +161,7 @@ internal sealed partial class BattleState
                 }
                 else victim.Controller = attacker.Controller;
                 var position = victim.RequiredPosition;
-                CalculateLighting(BattleLightLayer.Units, position);
+                Field.CalculateLighting(BattleLightLayer.Units, position);
                 // This happens fairly rarely, so do a full recalculation for the units in range to handle the units visible cache.
                 Sight().CalculateFov(position);
             }

@@ -103,7 +103,7 @@ internal static partial class BattleScenario
             unit.SetDirection(direction);
         }
 
-        public void Relight() => Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        public void Relight() => Battle.Field.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
 
         /// <summary>Forgets what the first turn's sight found: the spotting, the discovery and the visibility counts of every unit and tile.</summary>
         public void Forget()
@@ -114,7 +114,7 @@ internal static partial class BattleScenario
                     if (faction != unit.Faction) Battle.SetSpotted(unit, faction, false);
                 unit.UnitsSpottedThisTurn.Clear();
                 unit.ClearVisibleUnits();
-                unit.ClearVisibleTiles(Map);
+                Battle.Field.ClearVisibleTiles(unit);
                 unit.TurnsSinceSpotted.Fill(255);
                 unit.TurnsLeftSpottedForSnipers.Fill(0);
                 unit.TurnsSinceSeenBy.Fill(255);
@@ -134,7 +134,7 @@ internal static partial class BattleScenario
         {
             Relight();
             Forget();
-            Battle.RecalculateFov();
+            Battle.Field.RecalculateFov();
         }
 
         public static bool Sees(BattleUnit unit, BattleUnit other) => unit.VisibleUnits.Contains(other.Id);
@@ -162,7 +162,7 @@ internal static partial class BattleScenario
         battle.SetTile(alien, new BattlePosition(27, 0, 0)); // out of the way while the soldier moves
         arena.Stand(soldier, from, 10, 2);
         arena.Stand(alien, from + distance, 10, 6);
-        (battle.TogglePersonalLight, battle.PersonalLighting) = (personalLight, personalLight);
+        (battle.TogglePersonalLight, battle.Field.PersonalLighting) = (personalLight, personalLight);
         arena.See();
         return arena;
     }

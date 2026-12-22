@@ -598,14 +598,14 @@ public sealed class BattleWalkTests
         arena.Stand(arena.Alien, 24, 10, 6);
         arena.Relight();
         arena.See();
-        var (here, there) = (arena.Battle.TileShade(At(10, 10)), arena.Battle.TileShade(At(14, 10)));
+        var (here, there) = (arena.Battle.Field.TileShade(At(10, 10)), arena.Battle.Field.TileShade(At(14, 10)));
         // The personal light makes the soldier's own tile brighter than the dark tile four tiles on.
         Assert.True(here < there, $"{here} {there}");
         Assert.False(Arena.Sees(soldier, arena.Alien));
         var events = Events(arena.Campaign.Execute(new WalkUnit(soldier.Id, At(14, 10))));
         Assert.Equal(BattleWalkStop.Arrived, End(events).Stop);
         // The light is at the new place and gone from the old one: the two tiles trade shades on the flat map.
-        Assert.Equal((there, here), (arena.Battle.TileShade(At(10, 10)), arena.Battle.TileShade(At(14, 10))));
+        Assert.Equal((there, here), (arena.Battle.Field.TileShade(At(10, 10)), arena.Battle.Field.TileShade(At(14, 10))));
     }
 
     [Fact]

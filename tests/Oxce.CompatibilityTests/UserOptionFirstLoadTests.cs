@@ -290,7 +290,7 @@ public sealed class UserOptionFirstLoadTests
         battle.Turn = 2;
         var snapshot = campaign.Capture();
         bool LightUnder(string type) => BattleScenario.Battle(CampaignState.Restore(snapshot, campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3),
-            campaign.BattleTerrainFiles, Applied(("oxceTogglePersonalLightType", type)))).PersonalLighting;
+            campaign.BattleTerrainFiles, Applied(("oxceTogglePersonalLightType", type)))).Field.PersonalLighting;
         Assert.False(LightUnder("2"));
         Assert.True(LightUnder("3"));
     }

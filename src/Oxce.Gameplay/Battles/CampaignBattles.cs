@@ -261,7 +261,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private void RunLoadedPanics()
     {
         if (_runtime is not { } runtime || runtime.State is not { PanicsPending: true } battle) return;
-        if (BattleState.UnplayedOptionRefusal(campaign.Content, battle.Options) is not null || battle.VoxelDataFault() is not null) return;
+        if (BattleState.UnplayedOptionRefusal(campaign.Content, battle.Options) is not null || battle.Field.VoxelDataFault() is not null) return;
         battle.PanicsPending = false;
         runtime.Guard(() =>
         {

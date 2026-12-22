@@ -47,8 +47,7 @@ internal sealed partial class BattleState
                 if (node is not null && unit.Position is not null || node is null && placement.PlaceNearFriend(unit))
                 {
                     soldiersPlaced++;
-                    foreach (var covered in BattleMap.Footprint(unit.Position!.Value, unit.ArmorSize)) Map.SetUnitAt(Map.TileIndex(covered), unit.Id);
-                    UpdateTileFloorState(unit);
+                    Field.Occupy(unit);
                     CraftInventoryTile ??= unit.Position;
                     unit.InventoryTile = CraftInventoryTile;
                     // Reset the time units, regain energy and the like, but take no damage and go berserk at no time.

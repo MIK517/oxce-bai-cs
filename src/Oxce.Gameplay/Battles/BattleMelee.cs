@@ -482,7 +482,7 @@ internal sealed partial class BattleState
             }
 
             // if the unit burns floor tiles, burn floor tiles
-            if (battle.SpecialAbilityOf(unit) is 2 or 3) battle.Ignite(battle.Map.TileIndex(target), BurnFloorIgnitePower);
+            if (battle.SpecialAbilityOf(unit) is 2 or 3) battle.Field.Ignite(battle.Map.TileIndex(target), BurnFloorIgnitePower, battle.Random);
 
             if (_hitNumber > 0 &&
                 // not performing a reaction attack

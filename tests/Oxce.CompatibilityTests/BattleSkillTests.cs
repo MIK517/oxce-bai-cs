@@ -309,15 +309,15 @@ public sealed class BattleSkillTests
         const string skills = "  - type: SKILL_FLARE\n    targetMode: 4\n    battleType: 10\n    costUse: {time: 7}\n  - type: SKILL_FLARE_OFF\n    targetMode: 5\n    battleType: 10\n    costUse: {time: 7}\n";
         var (arena, _) = Open(skills, shade: 15);
         var flare = Carry(arena, "FLARE_SET", "STR_LEFT_HAND");
-        arena.Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
         var at = arena.Soldier.RequiredPosition;
-        var dark = arena.Battle.TileShade(at);
+        var dark = arena.Battle.Field.TileShade(at);
         Assert.True(dark > 8);
         Assert.Null(Choose(arena, "SKILL_FLARE", fuse: 3));
         Assert.Equal(3, flare.FuseTimer);
-        Assert.Equal(dark - 8, arena.Battle.TileShade(at));
+        Assert.Equal(dark - 8, arena.Battle.Field.TileShade(at));
         Assert.Null(Choose(arena, "SKILL_FLARE_OFF"));
-        Assert.Equal((-1, dark), (flare.FuseTimer, arena.Battle.TileShade(at)));
+        Assert.Equal((-1, dark), (flare.FuseTimer, arena.Battle.Field.TileShade(at)));
     }
 
     [Fact]
@@ -325,12 +325,12 @@ public sealed class BattleSkillTests
     {
         var (arena, _) = Open("  - type: SKILL_FLARE\n    targetMode: 4\n    battleType: 10\n    checkHandsOnly2: false\n    costUse: {time: 7}\n", shade: 15);
         var flare = Carry(arena, "FLARE_SET", "STR_BACK_PACK");
-        arena.Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
         var at = arena.Soldier.RequiredPosition;
-        var dark = arena.Battle.TileShade(at);
+        var dark = arena.Battle.Field.TileShade(at);
         Assert.Null(Choose(arena, "SKILL_FLARE", fuse: 4));
         Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_FLARE", null, -1, false), new ItemPrimed(arena.Soldier.Id, flare.Id, 4)], arena.Battle.Events.Drain());
-        Assert.Equal((4, dark), (flare.FuseTimer, arena.Battle.TileShade(at)));
+        Assert.Equal((4, dark), (flare.FuseTimer, arena.Battle.Field.TileShade(at)));
     }
 
     [Fact]

@@ -63,7 +63,7 @@ internal sealed partial class BattleProjectile
         var exposed = new List<BattlePosition>();
         var covered = new List<BattlePosition>();
 
-        var targetUnit = _battle.OverlappingUnit(targetTile);
+        var targetUnit = _battle.Field.OverlappingUnit(targetTile);
         if (targetUnit is not null && targetUnit == shooter)
         {
             // Trying to shoot yourself? Target the floor under the weapon with tiny variations.
@@ -190,7 +190,7 @@ internal sealed partial class BattleProjectile
             {
                 if (isSplashDamage) continue; // suicide protection
                 var tile = _map.TileAt(voxel.X / TileXy, voxel.Y / TileXy, voxel.Z / TileZ);
-                if (tile >= 0 && _battle.OverlappingUnit(tile) is { } victim && victim.Faction == faction) continue; // friendly fire protection
+                if (tile >= 0 && _battle.Field.OverlappingUnit(tile) is { } victim && victim.Faction == faction) continue; // friendly fire protection
                 unprotected.Add(voxel);
             }
         }

@@ -568,13 +568,13 @@ public sealed class BattleMovementGroundworkTests
         var upstairs = start with { Z = start.Z + 1 };
         Assert.True(battle.Map.HasNoFloor(upstairs));
         // A floating tile without a ladder has no floor; with a ladder object the unit stands on it.
-        battle.UpdateTileFloorState(soldier);
+        battle.Field.UpdateTileFloorState(soldier);
         Assert.False(soldier.HaveNoFloorBelow);
         battle.SetTile(soldier, upstairs);
         Assert.True(soldier.HaveNoFloorBelow);
         Place(battle, upstairs, BattleTilePart.ObjectPart, 4);
         Assert.True(battle.Map.HasLadder(battle.Map.TileIndex(upstairs)));
-        battle.UpdateTileFloorState(soldier);
+        battle.Field.UpdateTileFloorState(soldier);
         Assert.False(soldier.HaveNoFloorBelow);
         // A ladder on a wall counts too.
         Place(battle, upstairs, BattleTilePart.ObjectPart, 0);
@@ -596,18 +596,18 @@ public sealed class BattleMovementGroundworkTests
             Stats = soldier.Stats,
         };
         battle.AddUnit(vehicle);
-        battle.UpdateTileFloorState(vehicle);
+        battle.Field.UpdateTileFloorState(vehicle);
         Assert.False(vehicle.HaveNoFloorBelow);
         var tiles = BattleMap.Footprint(origin, 2).ToArray();
         foreach (var tile in tiles.Skip(1)) Place(battle, tile, BattleTilePart.Floor, 3);
-        battle.UpdateTileFloorState(vehicle);
+        battle.Field.UpdateTileFloorState(vehicle);
         Assert.False(vehicle.HaveNoFloorBelow);
         Place(battle, tiles[0], BattleTilePart.Floor, 3);
-        battle.UpdateTileFloorState(vehicle);
+        battle.Field.UpdateTileFloorState(vehicle);
         Assert.True(vehicle.HaveNoFloorBelow);
         // A unit on no tile has floor.
         var nowhere = new BattleUnit(902, BattleFaction.Player, BattleController.Human(0)) { HaveNoFloorBelow = true };
-        battle.UpdateTileFloorState(nowhere);
+        battle.Field.UpdateTileFloorState(nowhere);
         Assert.False(nowhere.HaveNoFloorBelow);
     }
 

@@ -80,7 +80,7 @@ internal sealed partial class BattleState
     {
         if (AutoCombatRefusal(content, Options) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content, Options) is { } fixedOption) return fixedOption;
-        if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
+        if (Field.VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         return EnvironmentalConditionRefusal();
     }
 
@@ -110,7 +110,7 @@ internal sealed partial class BattleState
         ArgumentNullException.ThrowIfNull(campaign);
         var casualties = new List<BattleCasualty>();
 
-        CloseUfoDoors();
+        Field.CloseUfoDoors();
 
         // The turn's grenades, and the items that expire, go off at the end of the side's turn (not the neutral side's).
         if (Side != BattleFaction.Neutral && ExplodeTimedItems()) casualties.AddRange(RunStates());
@@ -128,8 +128,8 @@ internal sealed partial class BattleState
         casualties.AddRange(CheckForCasualties(null, default));
 
         // Fires could have been started, stopped or smoke could reveal or conceal units.
-        CalculateLighting(BattleLightLayer.Fire, null, 0, true);
-        RecalculateFov();
+        Field.CalculateLighting(BattleLightLayer.Fire, null, 0, true);
+        Field.RecalculateFov();
 
         var tally = Tally();
         BattleOutcome? outcome = null;

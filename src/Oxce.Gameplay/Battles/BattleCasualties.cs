@@ -192,8 +192,7 @@ internal sealed partial class BattleState
     {
         if (unit.Position is { } position)
         {
-            foreach (var covered in BattleMap.Footprint(position, unit.ArmorSize))
-                if (Contains(covered) && Map.UnitAt(Map.TileIndex(covered)) == unit.Id) Map.SetUnitAt(Map.TileIndex(covered), null);
+            Field.Leave(unit);
             unit.SavedPosition = position;
             unit.Position = null;
         }
@@ -519,7 +518,7 @@ internal sealed partial class BattleState
                 death.Finished = true;
             }
         }
-        unit.ClearVisibleTiles(Map);
+        Field.ClearVisibleTiles(unit);
         unit.ClearVisibleUnits();
         // freePatrolTarget: the node the AI was walking to is free again.
         if (unit.Ai is { ToNode: >= 0 } ai && ai.ToNode < Map.Nodes.Count) Map.Nodes[ai.ToNode].Allocated = false;
@@ -607,7 +606,7 @@ internal sealed partial class BattleState
         // The last frames: the light of the items and everyone's sight of the place are updated, and the notices of X-COM's own are recorded.
         if (where is { } place)
         {
-            CalculateLighting(BattleLightLayer.Items, place, size);
+            Field.CalculateLighting(BattleLightLayer.Items, place, size);
             Sight().CalculateFov(place, size, updateTiles: false);
         }
         if (unit.OriginalFaction == BattleFaction.Player)
@@ -799,7 +798,7 @@ internal sealed partial class BattleState
         ApplyGravity(tile);
         if (updateLight)
         {
-            CalculateLighting(BattleLightLayer.Items, tile);
+            Field.CalculateLighting(BattleLightLayer.Items, tile);
             Sight().CalculateFov(tile, VisibilityUpdateRange(item), updateTiles: false);
         }
         MarkChanged();

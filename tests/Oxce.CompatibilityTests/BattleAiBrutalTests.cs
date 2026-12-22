@@ -53,7 +53,7 @@ public sealed class BattleAiBrutalTests
         ((List<BattleNode>)typeof(BattleMap).GetField("_nodes", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(arena.Map)!).Clear();
         arena.Alien.Ai = new BattleAiState(BattleFaction.Hostile, arena.Alien.TimeUnits);
         arena.Alien.Aggression = 1;
-        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Field.ResetVisibilityCache();
         // The damage types' draws are the lowest, so that a score is the same each time it is asked.
         arena.Battle.Random = new ScriptedDraws();
         // Nothing is seen or known: the first turn's sight spotted both sides.

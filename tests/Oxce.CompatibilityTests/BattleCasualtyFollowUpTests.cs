@@ -44,7 +44,7 @@ public sealed class BattleCasualtyFollowUpTests
         var (faller1, faller2) = (Extra(arena, 972, BattleFaction.Hostile, 12, 12, 1), Extra(arena, 973, BattleFaction.Hostile, 16, 12, 2));
         foreach (var faller in new[] { faller1, faller2 })
         {
-            arena.Battle.UpdateTileFloorState(faller);
+            arena.Battle.Field.UpdateTileFloorState(faller);
             arena.Battle.AddFallingUnit(faller);
         }
         arena.Battle.ResolveFalls();

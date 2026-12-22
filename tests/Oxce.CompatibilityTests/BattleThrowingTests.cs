@@ -431,13 +431,13 @@ public sealed class BattleThrowingTests
         var soldierTile = new BattlePosition(10, 10, 0);
         var landing = new BattlePosition(15, 10, 0);
         // In the hand the flare lights the unit's tile.
-        Assert.True(arena.Battle.TileShade(soldierTile) < 15);
-        Assert.Equal(7, arena.Battle.TileShade(soldierTile));
-        Assert.Equal(12, arena.Battle.TileShade(landing));
+        Assert.True(arena.Battle.Field.TileShade(soldierTile) < 15);
+        Assert.Equal(7, arena.Battle.Field.TileShade(soldierTile));
+        Assert.Equal(12, arena.Battle.Field.TileShade(landing));
         Assert.Null(Throw(arena, flare));
         // Only the landed flare lights now, five tiles from the thrower's tile.
-        Assert.Equal(12, arena.Battle.TileShade(soldierTile));
-        Assert.Equal(7, arena.Battle.TileShade(landing));
+        Assert.Equal(12, arena.Battle.Field.TileShade(soldierTile));
+        Assert.Equal(7, arena.Battle.Field.TileShade(landing));
         Assert.Equal(landing, flare.Tile);
     }
 

@@ -298,7 +298,7 @@ public sealed class BattleClientMovementTests
         Assert.NotEmpty(level.Tiles);
         foreach (var tile in level.Tiles)
         {
-            Assert.Equal(arena.Battle.TileShade(tile.Position), tile.Shade);
+            Assert.Equal(arena.Battle.Field.TileShade(tile.Position), tile.Shade);
             var index = arena.Tile(tile.Position.X, tile.Position.Y);
             Assert.All(tile.Parts, part => Assert.True(arena.Map.IsDiscovered(index, part.Part, BattleFaction.Player)));
         }

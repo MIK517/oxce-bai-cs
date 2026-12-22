@@ -333,8 +333,8 @@ internal sealed partial class BattleState
             battle.Validate(placement: false);
             // The line of fire templates sight reads; a template past the file's end is where the reference's vector::at throws.
             if (terrain.TryLoadVoxelData(out var voxels) is { } voxelReason) throw new InvalidDataException($"Battle save: {voxelReason}");
-            battle.VoxelData = voxels;
-            if (battle.VoxelDataFault() is { } voxelFault) throw new InvalidDataException($"Battle save: {voxelFault}");
+            battle.Field.VoxelData = voxels;
+            if (battle.Field.VoxelDataFault() is { } voxelFault) throw new InvalidDataException($"Battle save: {voxelFault}");
             // load's resetUnitTiles has put the units on their tiles. A save from before the first turn (which the reference cannot make)
             // waits for the first turn's sight, and a battle whose visibility script calls a binding the host lacks keeps its saved spotting
             // (its commands are refused); otherwise the scripts run in the recomputation, so the hooks are installed before it.
@@ -349,8 +349,8 @@ internal sealed partial class BattleState
             battle.StartPersonalLighting(loadOptions.TogglePersonalLightType, campaign?.TogglePersonalLight);
             // The lighting reads stat bonuses (a flare's glow), which run the content's scripts, so the hooks are installed before it.
             if (BattleScriptHooks.For(tags) is { } scripts) battle.Hooks = scripts;
-            battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
-            if (sees) battle.RecalculateFov();
+            battle.Field.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
+            if (sees) battle.Field.RecalculateFov();
         }
         catch (Exception failure) when (failure is InvalidOperationException or MapGenerationException)
         {

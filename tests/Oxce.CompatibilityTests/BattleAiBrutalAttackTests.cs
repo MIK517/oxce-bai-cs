@@ -636,7 +636,7 @@ public sealed class BattleAiBrutalAttackTests
             var (arena, memory) = Launcher(waypoints);
             for (var y = 0; y < arena.Map.Length; y++) arena.Put(12, y, 0, BattleTilePart.ObjectPart, Haze);
             arena.Relight();
-            arena.Battle.ResetVisibilityCache();
+            arena.Battle.Field.ResetVisibilityCache();
             return (arena, memory);
         }
 
@@ -664,7 +664,7 @@ public sealed class BattleAiBrutalAttackTests
             arena.Battle.SetTile(arena.Soldier, At(15, 3));
             for (var x = 0; x < arena.Map.Width; x++) arena.Put(x, 7, 0, BattleTilePart.ObjectPart, SolidWall);
             arena.Relight();
-            arena.Battle.ResetVisibilityCache();
+            arena.Battle.Field.ResetVisibilityCache();
             See(arena);
             return (arena, memory);
         }

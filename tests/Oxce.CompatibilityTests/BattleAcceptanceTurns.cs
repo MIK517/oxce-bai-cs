@@ -220,7 +220,7 @@ internal static class BattleAcceptanceTurns
         var live = new int[battle.Map.TileCount, layers.Length];
         for (var tile = 0; tile < battle.Map.TileCount; tile++)
             foreach (var layer in layers) live[tile, (int)layer] = battle.Map.Light(tile, layer);
-        battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        battle.Field.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
         for (var tile = 0; tile < battle.Map.TileCount; tile++)
             foreach (var layer in layers)
             {
@@ -228,7 +228,7 @@ internal static class BattleAcceptanceTurns
                 Assert.True(layer == BattleLightLayer.Ambient ? difference is 0 or 2 : difference == 0,
                     $"The live battle's {layer} light of tile {tile} differs from a recomputation by {difference}.");
             }
-        battle.ResetVisibilityCache();
+        battle.Field.ResetVisibilityCache();
         foreach (var unit in battle.Units)
         {
             unit.ReachablePositions = new(BattlePositionOrder.Instance);

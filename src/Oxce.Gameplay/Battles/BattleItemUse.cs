@@ -303,7 +303,7 @@ internal sealed partial class BattleState
         if (position is { } at)
         {
             // limit area of the following calls to the position
-            CalculateLighting(BattleLightLayer.Items, at, 2, true);
+            Field.CalculateLighting(BattleLightLayer.Items, at, 2, true);
             Sight().CalculateFov(at, 1, false);
         }
     }

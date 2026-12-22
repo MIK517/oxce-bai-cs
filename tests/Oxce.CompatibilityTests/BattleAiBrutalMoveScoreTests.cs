@@ -52,7 +52,7 @@ public sealed class BattleAiBrutalMoveScoreTests
     private static void Relit(Arena arena)
     {
         arena.Relight();
-        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Field.ResetVisibilityCache();
     }
 
     private static IReadOnlyList<BattleReachableNode> Nodes(Arena arena) =>
@@ -539,8 +539,8 @@ public sealed class BattleAiBrutalMoveScoreTests
     /// <summary>Whether a tile line between the two tiles is clear, asked afresh (the answers the think cached are dropped).</summary>
     private static bool Sees(Arena arena, BattlePosition from, BattlePosition to)
     {
-        arena.Battle.ResetVisibilityCache();
-        return arena.Battle.HasTileSight(arena.Alien, from, to);
+        arena.Battle.Field.ResetVisibilityCache();
+        return arena.Battle.Field.HasTileSight(arena.Alien, from, to);
     }
 
     /// <summary>A node of a hand-built list: the time units (and energy) to it and the node before it.</summary>

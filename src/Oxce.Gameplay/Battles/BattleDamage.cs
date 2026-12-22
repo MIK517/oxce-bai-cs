@@ -576,7 +576,7 @@ internal sealed partial class BattleState
             }
             return (false, 0);
         }
-        if (OverlappingUnit(tile) is { Health: > 0 } body)
+        if (Field.OverlappingUnit(tile) is { Health: > 0 } body)
         {
             // A unit that stands on the tile below is hit 24 voxels lower.
             var verticalOffset = body != UnitOnTile(tile) ? 24 : 0;

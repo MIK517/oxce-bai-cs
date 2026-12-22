@@ -496,7 +496,7 @@ public sealed class BattleDoorTests
         Open(12, 11, BattleTilePart.WestWall); // west is the tank's tile (11, 11): kept
         Open(11, 10, BattleTilePart.NorthWall); // north of it is empty: closed
         arena.Put(16, 10, 0, BattleTilePart.WestWall, SwingDoorCost);
-        Assert.Equal(2, arena.Battle.CloseUfoDoors());
+        Assert.Equal(2, arena.Battle.Field.CloseUfoDoors());
         Assert.False(arena.Map.IsUfoDoorOpen(arena.Tile(14, 10), BattleTilePart.WestWall));
         Assert.False(arena.Map.IsUfoDoorOpen(arena.Tile(14, 10), BattleTilePart.NorthWall));
         Assert.False(arena.Map.IsUfoDoorOpen(arena.Tile(11, 10), BattleTilePart.NorthWall));
@@ -506,8 +506,8 @@ public sealed class BattleDoorTests
         Assert.Equal(SwingDoorCost, arena.Map.Part(arena.Tile(16, 10), BattleTilePart.WestWall).Id);
         // Nothing left to close once the tank leaves.
         arena.Stand(tank, 20, 20, 6);
-        Assert.Equal(3, arena.Battle.CloseUfoDoors());
-        Assert.Equal(0, arena.Battle.CloseUfoDoors());
+        Assert.Equal(3, arena.Battle.Field.CloseUfoDoors());
+        Assert.Equal(0, arena.Battle.Field.CloseUfoDoors());
     }
 
     [Fact]
@@ -517,6 +517,6 @@ public sealed class BattleDoorTests
         arena.Put(11, 10, 0, BattleTilePart.NorthWall, UfoDoorCost);
         arena.Map.SetDoorFrame(arena.Tile(11, 10), BattleTilePart.NorthWall, true);
         arena.Stand(arena.Alien, 11, 9, 6);
-        Assert.Equal(1, arena.Battle.CloseUfoDoors());
+        Assert.Equal(1, arena.Battle.Field.CloseUfoDoors());
     }
 }

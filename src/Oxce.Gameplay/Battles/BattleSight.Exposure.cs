@@ -30,7 +30,7 @@ internal sealed partial class BattleSight
     /// The target an action keeps after <c>getOriginVoxel</c>: with the realistic accuracy a shot that does not arc aims at the tile of the centre of the unit on the target tile (the AI reads the changed
     /// target of its origin action afterwards).
     /// </summary>
-    internal BattlePosition OriginTarget(BattlePosition target, bool arcing) => _battle.Options.RealisticAccuracy && !arcing ? RealisticTarget(target) : target;
+    internal BattlePosition OriginTarget(BattlePosition target, bool arcing) => _input.Options.RealisticAccuracy && !arcing ? RealisticTarget(target) : target;
 
     /// <summary>BattleUnit::BIG_MAX_RADIUS.</summary>
     private const int BigMaxRadius = 15;
@@ -46,7 +46,7 @@ internal sealed partial class BattleSight
         List<BattlePosition>? coveredVoxels = null)
     {
         if (excludeUnit is not null && IsAiControlled(excludeUnit)) isSimpleMode = true;
-        var targetUnit = _battle.UnitOnTile(tile);
+        var targetUnit = _field.UnitOnTile(tile);
         if (targetUnit is null || targetUnit == excludeUnit) return 0; // no unit in this tile (even if it elevated and appearing in it), or self
         var targetPosition = targetUnit.RequiredPosition;
         var targetVoxel = new BattlePosition(targetPosition.X * TileXy, targetPosition.Y * TileXy, targetPosition.Z * TileZ);

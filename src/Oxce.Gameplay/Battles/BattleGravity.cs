@@ -50,7 +50,7 @@ internal sealed partial class BattleState
 
         if (occupant is not null)
         {
-            UpdateTileFloorState(occupant);
+            Field.UpdateTileFloorState(occupant);
             if (occupant.HaveNoFloorBelow && !occupant.IsOutThresholdExceeded)
             {
                 if (occupant.MovementType == MovementTypeFly)
@@ -263,7 +263,7 @@ internal sealed partial class BattleState
         if (BurnsFloor(unit)) BurnFloor(unit);
         var change = CheckForProximityGrenades(unit, explosions);
 
-        CalculateLighting(change != 0 ? BattleLightLayer.Items : BattleLightLayer.Units, position, 2);
+        Field.CalculateLighting(change != 0 ? BattleLightLayer.Items : BattleLightLayer.Units, position, 2);
         var sight = Sight();
         sight.CalculateFov(position, 2, updateTiles: false);
         sight.CalculateFov(unit, true, false);

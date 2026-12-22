@@ -52,7 +52,7 @@ public sealed class BattleRealisticAiTests
         if (gapped) arena.Put(11, 10, 0, BattleTilePart.ObjectPart, GappedBlocker);
         if (post) arena.Put(11, 10, 0, BattleTilePart.ObjectPart, Post);
         arena.Relight();
-        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Field.ResetVisibilityCache();
         See(arena);
         return arena;
     }
@@ -161,7 +161,7 @@ public sealed class BattleRealisticAiTests
                 for (var z = 0; z < arena.Map.Height; z++)
                     for (var y = 11; y < arena.Map.Length; y++) arena.Put(x, y, z, BattleTilePart.ObjectPart, SolidWall);
             arena.Relight();
-            arena.Battle.ResetVisibilityCache();
+            arena.Battle.Field.ResetVisibilityCache();
             var (memory, gun) = Armed(arena);
             memory.AggroTarget = big;
             memory.AttackAction.Type = BattleActionType.Rethink;
@@ -188,7 +188,7 @@ public sealed class BattleRealisticAiTests
             var big = Extra(arena, 90, BattleFaction.Player, 9, 10, size: 2, armor: "VEHICLE_ARMOR");
             arena.Put(10, 11, 0, BattleTilePart.ObjectPart, SolidWall);
             arena.Relight();
-            arena.Battle.ResetVisibilityCache();
+            arena.Battle.Field.ResetVisibilityCache();
             var (memory, _) = Armed(arena);
             Belt(arena, "GRENADE");
             memory.Grenade = true;
@@ -239,7 +239,7 @@ public sealed class BattleRealisticAiTests
                     if ((dx, dy) != (0, 0) && (dx, dy) != (1, 0)) arena.Put(10 + dx, 12 + dy, 0, BattleTilePart.ObjectPart, WalkWall);
             arena.Put(11, 12, 0, BattleTilePart.ObjectPart, GappedWall);
             arena.Relight();
-            arena.Battle.ResetVisibilityCache();
+            arena.Battle.Field.ResetVisibilityCache();
             arena.Soldier.Stats = arena.Soldier.Stats with { TimeUnits = 0 };
             arena.Soldier.TimeUnits = 0;
             return Think(arena, 10, 12, 18);
@@ -266,7 +266,7 @@ public sealed class BattleRealisticAiTests
             arena.Battle.Options = arena.Battle.Options with { RealisticAccuracy = true };
             arena.Put(15, 10, 0, BattleTilePart.ObjectPart, Pillar);
             arena.Relight();
-            arena.Battle.ResetVisibilityCache();
+            arena.Battle.Field.ResetVisibilityCache();
             arena.Soldier.TurnsSinceSpotted[(int)BattleFaction.Hostile] = 0;
             var (memory, _) = Armed(arena);
             memory.Rifle = true;
@@ -285,7 +285,7 @@ public sealed class BattleRealisticAiTests
             var arena = Arena(true, gun: gun);
             arena.Put(15, 10, 0, BattleTilePart.ObjectPart, Pillar);
             arena.Relight();
-            arena.Battle.ResetVisibilityCache();
+            arena.Battle.Field.ResetVisibilityCache();
             var (memory, weapon) = Armed(arena);
             var target = arena.Soldier.RequiredPosition;
             return arena.Battle.ScoreFiringMode(arena.Alien, memory, BattleActionType.SnapShot, weapon, arena.Soldier, true, ref target);
@@ -308,7 +308,7 @@ public sealed class BattleRealisticAiTests
             BattleAiBrutalAttackTests.Wall(arena, 12, 3);
             Belt(arena, "GRENADE", primed: true);
             arena.Relight();
-            arena.Battle.ResetVisibilityCache();
+            arena.Battle.Field.ResetVisibilityCache();
             arena.Alien.TimeUnits = 60;
             arena.Alien.Ai!.TimeUnitsWhenChecking = 60;
             big.TurnsSinceSeenBy[(int)BattleFaction.Hostile] = 0;

@@ -134,7 +134,7 @@ internal sealed partial class BattleProjectile
         if (_action.Type == BattleActionType.Throw) targets.Add(targetVoxel);
         else
         {
-            var unit = _battle.OverlappingUnit(targetTile);
+            var unit = _battle.Field.OverlappingUnit(targetTile);
             if (_action.ForceFire && _battle.Side == BattleFaction.Player)
             {
                 targets.Add(Offset(0, 0, 12));

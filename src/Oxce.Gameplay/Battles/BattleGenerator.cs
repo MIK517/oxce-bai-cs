@@ -46,13 +46,13 @@ internal static class BattleGenerator
         if (generated.GenerateFuel) FuelPowerSources(state, rules, random);
         if (PickMusic(random, battle, terrain) is { } music) state.Music = music;
         // The line of fire templates sight reads: a template past the file's end is where the reference's vector::at throws.
-        if (state.VoxelDataFault() is { } voxelFault) throw new MapGenerationException(voxelFault);
+        if (state.Field.VoxelDataFault() is { } voxelFault) throw new MapGenerationException(voxelFault);
         // The options the explosions read (the terrain's squishyness, the explosion height) are the mods' fixed ones there too; the runtime sets the whole set again.
         var options = BattleOptions.For(rules, campaign.UserOptions, campaign.Options);
         // The lighting of the finished map, with its units and items, and the personal light the new battle's tile engine starts with (the campaign's under
         // oxceTogglePersonalLightType 2).
         state.StartPersonalLighting(options.TogglePersonalLightType, campaign.TogglePersonalLight);
-        state.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
+        state.Field.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
         // run's last steps: a crashed UFO's power sources explode, then the grenades the map primed. The units they take out are the battlescape's
         // opening casualty check (OpenBattlescape).
         state.Options = options;
@@ -168,7 +168,7 @@ internal static class BattleGenerator
         state.SetAmbience(terrain, state.Seedless);
         // Mod::getVoxelData, which the tile engine sees by; a missing or unusable file is a failed generation, as every terrain file is.
         if (loader.TryLoadVoxelData(out var voxels) is { } voxelReason) throw new MapGenerationException(voxelReason);
-        state.VoxelData = voxels;
+        state.Field.VoxelData = voxels;
         return new(state, generated, inputs, terrain, id, deployment);
     }
 

@@ -171,7 +171,7 @@ public sealed class BattleEventFilterTests
     /// <summary>Every hostile unit forgets the tiles it saw, and <paramref name="watcher"/> sees <paramref name="tile"/> only.</summary>
     private static void HostileSeesOnly(BattleState battle, BattleUnit watcher, BattlePosition tile)
     {
-        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile)) unit.ClearVisibleTiles(battle.Map);
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile)) battle.Field.ClearVisibleTiles(unit);
         Assert.True(watcher.AddVisibleTile(battle.Map.TileIndex(tile)));
     }
 

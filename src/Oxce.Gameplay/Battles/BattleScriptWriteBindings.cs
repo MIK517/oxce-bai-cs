@@ -213,10 +213,10 @@ internal static partial class BattleScriptBindings
         Raw("Tile.makeDiscovered", (_, _, args) =>
         {
             if (args[0].Reference is not BattleScriptTile tile) return;
-            var map = tile.Battle.Map;
-            if ((args[1].Scalar & 1) != 0) map.SetDiscovered(tile.Index, BattleTilePart.Floor, true);
-            if ((args[1].Scalar & 2) != 0) map.SetDiscovered(tile.Index, BattleTilePart.WestWall, true);
-            if ((args[1].Scalar & 4) != 0) map.SetDiscovered(tile.Index, BattleTilePart.NorthWall, true);
+            var field = tile.Battle.Field;
+            if ((args[1].Scalar & 1) != 0) field.MakeDiscovered(tile.Index, BattleTilePart.Floor);
+            if ((args[1].Scalar & 2) != 0) field.MakeDiscovered(tile.Index, BattleTilePart.WestWall);
+            if ((args[1].Scalar & 4) != 0) field.MakeDiscovered(tile.Index, BattleTilePart.NorthWall);
             tile.Battle.MarkChanged();
         });
 }

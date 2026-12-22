@@ -22,8 +22,8 @@ internal enum BattleVoxelType
 /// <summary>
 /// The sight half of <c>TileEngine</c> (Phase 7 branch 4 S4): the voxel map (<c>voxelCheck</c>, <c>calculateLineVoxel</c>), the tile line
 /// (<c>calculateLineTile</c>), <c>canTargetUnit</c>, <c>getSightOriginVoxel</c>, <c>getOriginVoxel</c> for a snap shot, <c>visible</c>, and the
-/// field of view (<c>calculateTilesInFOV</c>, <c>calculateUnitsInFOV</c>, both <c>calculateFOV</c> forms and <c>recalculateFOV</c>). It reads the
-/// battle's map, units and light cache and changes the units' sight lists, spotting fields and the map's visibility and discovery. The user
+/// field of view (<c>calculateTilesInFOV</c>, <c>calculateUnitsInFOV</c>, both <c>calculateFOV</c> forms and <c>recalculateFOV</c>). It is part of
+/// <see cref="BattleField"/>, which makes it. It reads the map, units and light cache and changes the units' sight lists, spotting fields and the map's visibility and discovery. The user
 /// options it reads are <c>strafe</c> (a unit with a turret sees by the turret's direction; a mod can fix it on), <c>battleRealisticAccuracy</c> and
 /// <c>oxceEnableOffCentreShooting</c> (read here for the off-centre look of <c>visible</c>, and by the firing, aiming and AI code that follows them) and <c>aiCheatMode</c>. One instance serves one operation, as it keeps the event
 /// sector the reference keeps in the engine.
@@ -38,7 +38,9 @@ internal sealed partial class BattleSight
 
     private static readonly BattlePosition Invalid = new(-1, -1, -1);
 
-    private readonly BattleState _battle;
+    private readonly BattleField _field;
+    private readonly IBattleFieldInput _input;
+    private readonly IBattleFieldOutput _output;
     private readonly BattleMap _map;
     private readonly RuntimeRuleCatalog _rules;
     private readonly BattleVoxelData _voxels;
@@ -52,12 +54,14 @@ internal sealed partial class BattleSight
     private (int X, int Y) _sectorLeft;
     private (int X, int Y) _sectorRight;
 
-    public BattleSight(BattleState battle)
+    internal BattleSight(BattleField field, IBattleFieldInput input, IBattleFieldOutput output)
     {
-        _battle = battle ?? throw new ArgumentNullException(nameof(battle));
-        _map = battle.Map;
-        _rules = battle.Rules ?? throw new InvalidOperationException("The battle has no rules to see by.");
-        _voxels = battle.VoxelData ?? throw new InvalidOperationException("The battle has no line of fire templates (LOFTEMPS.DAT) to see by.");
+        _field = field;
+        _input = input;
+        _output = output;
+        _map = field.Map;
+        _rules = input.Rules ?? throw new InvalidOperationException("The battle has no rules to see by.");
+        _voxels = field.VoxelData ?? throw new InvalidOperationException("The battle has no line of fire templates (LOFTEMPS.DAT) to see by.");
         _maxViewDistance = _rules.Campaign.MaximumViewDistance;
         _maxViewDistanceSq = _maxViewDistance * _maxViewDistance;
         _maxVoxelViewDistance = _maxViewDistance * TileXy;
@@ -95,7 +99,7 @@ internal sealed partial class BattleSight
 
         if (!excludeAllUnits)
         {
-            var unit = _battle.OverlappingUnit(tile);
+            var unit = _field.OverlappingUnit(tile);
             if (unit is not null && !unit.IsOut && unit != excludeUnit && (excludeAllBut is null || unit == excludeAllBut) &&
                 (!onlyVisible || unit.IsVisibleToPlayer(_rules)) && unit.Position is { } unitPosition)
             {
@@ -138,7 +142,7 @@ internal sealed partial class BattleSight
     {
         var result = BattleVoxelType.Empty;
         // Units are not spotted before the pre-game inventory (a large unit on the craft inventory tile would crash).
-        var excludeAllUnits = _battle.IsBeforeGame;
+        var excludeAllUnits = _input.IsBeforeGame;
         bool Check(BattlePosition point)
         {
             result = VoxelCheck(point, excludeUnit, excludeAllUnits, onlyVisible, excludeAllBut);
@@ -212,7 +216,7 @@ internal sealed partial class BattleSight
         BattleUnit? targetUnit;
         if (potentialUnit is null)
         {
-            targetUnit = _battle.UnitOnTile(tile);
+            targetUnit = _field.UnitOnTile(tile);
             if (targetUnit is null) return false; // no unit in this tile, even if it elevated and appearing in it.
         }
         else targetUnit = potentialUnit;
@@ -400,11 +404,11 @@ internal sealed partial class BattleSight
     public BattlePosition SightOriginVoxel(BattleUnit unit, int tileTarget, BattleActionOrigin relativeOrigin)
     {
         var origin = SightOriginVoxel(unit);
-        if (!(_battle.Options.RealisticAccuracy && _battle.Options.OffCentreShooting) || tileTarget < 0) return origin;
+        if (!(_input.Options.RealisticAccuracy && _input.Options.OffCentreShooting) || tileTarget < 0) return origin;
         var position = unit.RequiredPosition;
         // Adjust the target tile to the centre of the unit.
         var adjusted = default(BattlePosition);
-        if (_battle.UnitOnTile(tileTarget) is { } targetUnit)
+        if (_field.UnitOnTile(tileTarget) is { } targetUnit)
         {
             var targetSize = targetUnit.ArmorSize;
             var targetPosition = targetUnit.RequiredPosition;
@@ -519,7 +523,7 @@ internal sealed partial class BattleSight
     public bool Visible(BattleUnit current, int tile)
     {
         // If there is no tile or no unit, we can't see it.
-        if (tile < 0 || _battle.UnitOnTile(tile) is not { } target) return false;
+        if (tile < 0 || _field.UnitOnTile(tile) is not { } target) return false;
         // Friendlies are always seen.
         if (current.Faction == target.Faction) return true;
         var from = current.RequiredPosition;
@@ -551,8 +555,7 @@ internal sealed partial class BattleSight
             // 16 the voxel scale; a larger maximum view distance from the ruleset keeps the smoke's effect.
             var quality = unchecked(maxVoxel - distance -
                 ((smoke - smokeNear / 2) * smokeFactor + (fire - fireNear / 2) * fireFactor) * maxVoxel / (3 * 20 * 100 * 16));
-            var inputs = new BattleVisibilityInputs(_battle, current, target, tile, distance, maxVoxel, unitMaxTile, smoke, fire, smokeNear, fireNear);
-            seen = 0 < _battle.Hooks.VisibilityUnit(inputs, quality);
+            seen = 0 < _input.VisibilityQuality(current, target, tile, distance, maxVoxel, unitMaxTile, smoke, fire, smokeNear, fireNear, quality);
         }
         return seen;
     }
@@ -566,7 +569,7 @@ internal sealed partial class BattleSight
     {
         origin = SightOriginVoxel(current);
         var seen = CanTargetUnit(origin, tile, out scan, current);
-        if (!seen && _battle.Options.RealisticAccuracy && _battle.Options.OffCentreShooting)
+        if (!seen && _input.Options.RealisticAccuracy && _input.Options.OffCentreShooting)
         {
             foreach (var relative in new[] { BattleActionOrigin.Left, BattleActionOrigin.Right })
             {
@@ -630,12 +633,12 @@ internal sealed partial class BattleSight
     {
         var eventAt = eventPosition ?? Invalid;
         // Options::strafe with a turret: the view cone follows the turret.
-        var useTurretDirection = _battle.Options.Strafe && unit.TurretType > -1;
+        var useTurretDirection = _input.Options.Strafe && unit.TurretType > -1;
         var direction = useTurretDirection ? unit.DirectionTurret : unit.Direction;
         if (eventRadius == 1 && !unit.CheckViewSector(eventAt, useTurretDirection)) return; // The event wasn't meant for us and/or visible for us.
         if (unit.IsOut)
         {
-            unit.ClearVisibleTiles(_map);
+            _field.ClearVisibleTiles(unit);
             return;
         }
         var self = unit.RequiredPosition;
@@ -643,7 +646,7 @@ internal sealed partial class BattleSight
         if (SetupEventVisibilitySector(self, eventAt, eventRadius))
         {
             // Asked to do a full check, or the unit is within the event: update all.
-            unit.ClearVisibleTiles(_map);
+            _field.ClearVisibleTiles(unit);
             skipNarrowArcTest = true;
         }
         // Only recalculate the lines to the tiles that are at the event or further away.
@@ -700,7 +703,7 @@ internal sealed partial class BattleSight
                                 // Add tiles to the visible list only once, but calculate the whole trajectory: this line's period might be
                                 // different from the one that originally revealed the tile.
                                 if (unit.HasVisibleTile(tile)) continue;
-                                _battle.AddToVisibleTiles(unit, tile);
+                                _field.AddToVisibleTiles(unit, tile);
                                 if (faction == BattleFaction.Player) _map.SetVisibility(tile, _map.Visibility(tile) + 1);
                                 _map.SetDiscovered(tile, BattleTilePart.Floor, true, faction);
                                 // Walls to the east or south of a visible tile are seen too.
@@ -723,7 +726,7 @@ internal sealed partial class BattleSight
         var eventAt = eventPosition ?? Invalid;
         var oldCount = unit.UnitsSpottedThisTurn.Count;
         // Options::strafe with a turret: the view cone follows the turret.
-        var useTurretDirection = _battle.Options.Strafe && unit.TurretType > -1;
+        var useTurretDirection = _input.Options.Strafe && unit.TurretType > -1;
         if (unit.IsOut) return false;
         var self = unit.RequiredPosition;
         if (SetupEventVisibilitySector(self, eventAt, eventRadius))
@@ -732,7 +735,7 @@ internal sealed partial class BattleSight
             unit.ClearVisibleUnits();
         }
         // Loop through all units and figure out which ones we can actually see.
-        foreach (var other in _battle.Units)
+        foreach (var other in _input.Units)
         {
             if (other.IsOut || unit.Id == other.Id || other.Position is not { } otherPosition) continue;
             var sizeOther = other.ArmorSize;
@@ -770,7 +773,7 @@ internal sealed partial class BattleSight
                 }
             if (notInViewSector == totalUnitTiles) unit.RemoveFromVisibleUnits(other.Id);
         }
-        if (unit.UnitsSpottedThisTurn.Count != oldCount) _battle.CheckForReactivation(unit);
+        if (unit.UnitsSpottedThisTurn.Count != oldCount) _output.CheckForReactivation(unit);
         // We only react when there are more units spotted than before and some are visible.
         return unit.UnitsSpottedThisTurn.Count > oldCount && unit.VisibleUnits.Count != 0;
     }
@@ -779,16 +782,16 @@ internal sealed partial class BattleSight
     private void MarkSpotted(BattleUnit unit, BattleUnit other)
     {
         var faction = unit.Faction;
-        if (faction == BattleFaction.Player) _battle.SetSpotted(other, BattleFaction.Player, true);
+        if (faction == BattleFaction.Player) _output.SetSpotted(other, BattleFaction.Player, true);
         if (other.Faction == BattleFaction.Hostile && faction != BattleFaction.Hostile ||
             other.Faction != BattleFaction.Hostile && faction == BattleFaction.Hostile && !unit.HasVisibleUnit(other))
         {
             unit.AddToVisibleUnits(other.Id);
             var otherTile = _map.TileIndex(other.Position!.Value);
-            _battle.AddToVisibleTiles(unit, otherTile);
+            _field.AddToVisibleTiles(unit, otherTile);
             unit.AddLofTile(otherTile);
             // The port's per-faction spotting (ADR 0039): the hostile and neutral factions spot the units their own units list.
-            if (faction != BattleFaction.Player) _battle.SetSpotted(other, faction, true);
+            if (faction != BattleFaction.Player) _output.SetSpotted(other, faction, true);
             other.TileLastSpottedBy[(int)faction] = otherTile;
             other.TileLastSpottedForBlindShotBy[(int)faction] = otherTile;
             other.TurnsSinceSeenBy[(int)faction] = 0;
@@ -829,14 +832,14 @@ internal sealed partial class BattleSight
             updateRadius = _maxViewDistance + (eventRadius > 0 ? eventRadius : 0);
             updateRadius *= updateRadius;
         }
-        foreach (var unit in _battle.Units)
+        foreach (var unit in _input.Units)
         {
             if (unit.Position is not { } at) continue;
             // Could this unit have observed the event?
             if (BattleGeometry.HorizontalDistanceSquared(position, at) > updateRadius) continue;
             if (updateTiles)
             {
-                if (!appendToTileVisibility) unit.ClearVisibleTiles(_map);
+                if (!appendToTileVisibility) _field.ClearVisibleTiles(unit);
                 CalculateTilesInFov(unit, position, eventRadius);
             }
             CalculateUnitsInFov(unit, position, eventRadius);
@@ -846,7 +849,7 @@ internal sealed partial class BattleSight
     /// <summary>TileEngine::recalculateFOV: every unit that has a tile.</summary>
     public void RecalculateFov()
     {
-        foreach (var unit in _battle.Units)
+        foreach (var unit in _input.Units)
             if (unit.Position is not null) CalculateFov(unit);
     }
 }

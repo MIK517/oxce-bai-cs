@@ -804,7 +804,7 @@ public sealed class BattleCasualtyTests
         arena.Put(15, 10, 2, BattleTilePart.Floor, Floor);
         arena.Battle.SetTile(arena.Alien, At(15, 10, 2));
         arena.Clear(15, 10, 2, BattleTilePart.Floor);
-        arena.Battle.UpdateTileFloorState(arena.Alien);
+        arena.Battle.Field.UpdateTileFloorState(arena.Alien);
         Assert.True(arena.Alien.HaveNoFloorBelow);
         Assert.Empty(arena.Battle.FallingUnits);
         Check(arena);
@@ -892,7 +892,7 @@ public sealed class BattleCasualtyTests
     {
         var arena = Flat(edit: rules => rules.Replace("    shade: 0\n    width: 30\n    length: 30\n    height: 2", "    shade: 0\n    width: 30\n    length: 30\n    height: 4", StringComparison.Ordinal));
         arena.Battle.SetTile(arena.Alien, At(15, 10, 2));
-        arena.Battle.UpdateTileFloorState(arena.Alien);
+        arena.Battle.Field.UpdateTileFloorState(arena.Alien);
         Assert.True(arena.Alien.HaveNoFloorBelow);
         var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
         var battle = BattleScenario.Battle(restored);

@@ -13,7 +13,7 @@ rules.
 |---|---|
 | S0 planning | Done (2026-12-22): the slices, ADR 0055, this record |
 | S1 shared battle builders, the change counter, script tags given to the host (TD3, BA6, BA8) | Done, audited (2026-12-22) |
-| S2 the map and sight component (BA1) | Not started |
+| S2 the map and sight component (BA1) | Done, audited (2026-12-22) |
 | S3 the map's events | Not started |
 | S4 the items' events, event delivery (UI8) | Not started |
 | S4b the units' events | Not started |
@@ -133,14 +133,59 @@ tag reaches them as it does in the reference.
 each side last saw of a unit, the notification shown, the melee attackers, the cheating AI) count now, a test shows
 that the detection scripts read a written tag, and a test covers the skill click whose turn cannot be paid.
 
+## S2 — The map and sight component (2026-12-22)
+
+`BattleField` (`BattleState.Field`) owns the battle's map and most of `TileEngine` and `Tile` that knows no command (what is left
+out is below). The ADR calls it runtime-owned with the units' places as its input; it is made and owned by the battle, not
+by `BattleRuntime`, so that a trial copy or a shadow has its own, and its input is wider:
+
+- `BattleField.cs`: the units' places (`Occupy`, `Leave`, `UnitOnTile`, `UpdateTileFloorState`) and `ReplaceMap`, which keeps
+  the battle's change counter.
+- `BattleField.Doors.cs`: what a part answers a unit (`AskDoor`), `OpenDoor`, `OpenAdjacentDoors`, `CloseUfoDoors`.
+- `BattleField.Lighting.cs`: the light passes, `PersonalLighting`, `TileShade`.
+- `BattleField.FieldOfView.cs`: `RecalculateFov`, `OverlappingUnit`, `AddToVisibleTiles`, the line of fire templates and the
+  AI's tile sight with its cache, `ClearVisibleTiles`. `Sight()` makes the `BattleSight` of one operation, which now works on the field.
+- `BattleField.Tiles.cs`: `Tile`'s changes (`Ignite`, `SetFire`, `SetSmoke`, `AddSmoke`, `DestroyPart`, `DamagePart` and so on).
+
+**Input and output.** The field knows no `BattleState`. It reads `IBattleFieldInput` (the units and where they stand, the
+items' light and weight, the side, turn, shade and options, whether the units are on their tiles yet, the visibility
+script) and answers through `IBattleFieldOutput` (a unit
+spotted by a side, a unit that saw new ones, an event, the change mark). Beside that it writes the units' sight lists,
+spotting fields and floor state, as `TileEngine` does. `BattleState` implements both (`BattleStateField.cs`);
+`BattleFieldTests` runs the field without a battle.
+
+**What stayed in the battle.** Rules of a unit or an item: a door's cost and reserve (`UnitOpensDoor`), the glow of an item
+and where the personal light's toggle is kept (`BattleLighting.cs`), the hits, the smoke's damage (`BattleFire.cs`), a
+unit's flying or walking after a step (`SetTile`). Rules of the map that also reach units and items, or run as part of a
+command: the spread of fire and `Tile::isVoid` (`TileIsVoid`, `BattleFire.cs`), the gravity (`BattleGravity.cs`), the blasts
+(`BattleExplosions.cs`). They change parts, fire and smoke through the field.
+
+**One writer.** `NamespaceLayeringTests.OnlyTheMapComponentWritesTheMapsTiles` reads the compiled code: only the field, its
+sight, the map generator and `BattleState.RestoreMap` call the map's setters for parts, door frames, smoke, fire, unit places,
+discovery, explored turns, light and visibility (how many of the player's units see a tile). `BattleField.ClearVisibleTiles`
+is therefore the one way a unit's seen tiles are forgotten; beside the sight passes a death (`BattleCasualties`) and the
+next stage (`BattleNextStageUnits`) call it. Not watched, as no client sees them, and written by the battle directly: a
+tile's virtual explosive, its overlaps and the AI's danger flag (`BattleExplosions`, `BattleFire`, `BattleTurns`, the AI).
+
+No rule changed. Two differences that no battle shows: a new stage's map starts with an empty tile sight cache, as the
+reference's new `TileEngine` does (the stage runs on a copy of the battle whose cache is empty already), and `Occupy` skips
+tiles outside the map in the first turn and the next stage too, where a validated battle has no unit.
+
+**Audit (2026-12-22).** One High, two Medium, five Low findings, all closed: in a run of UFO doors a neighbour that is a
+swinging door too swings again, uncounted, as `Tile::openDoor` does (no known content has such a part); a test for a burning
+body in either hand; the visibility and light setters watched by the layering test, with `ClearVisibleTiles` moved to the
+field; tests for the map's edge and for a new map's squishyness; this section's lists.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
 own](menus-saves-options-status.md#left-to-build-on)):
 
 - **S1:** `BattleScenario` for a battle test's setup; `BattleState.Changes` to ask whether anything was written between two
-  points (S2's map keeps its `Changes` when it moves; S4b's values' event can start from the same setters);
+  points (S4b's values' event can start from the same setters);
   `CampaignState.ScriptTags` for the tag values in the views (S8, S12).
+- **S2:** `BattleField` for every change of a tile and of what a side sees (S3), `IBattleFieldOutput.Raise` for its events;
+  `BattleFieldTests`' `World` for a field without a battle.
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
 - **Until S9 replaces it:** `LayerScreenClient`, `LegacyClientState`.
@@ -161,20 +206,24 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S2 — the map and sight component (BA1)**, about 1,300 lines, mostly moves; no behaviour change. Its scope is in the
-[plan](phase-8-plan.md#branch-3--the-battle-map), the decision in [ADR 0055](decisions/0055-battle-map.md) ("The sight
-and the map are a component").
+**S3 — the map's events**, about 1,250 lines. Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map), the
+events and their audiences in [ADR 0055](decisions/0055-battle-map.md) ("The event list").
 
-- `BattleMap` and `BattleSight` are classes already. Still parts of `BattleState`: `BattleDoors`, `BattleFieldOfView`
-  (`Sight`, `RecalculateFov`, `OverlappingUnit`), `BattleLighting` and the tile bookkeeping (`SetTile` and
-  `UpdateTileFloorState` in `BattleMovement`). They move into one runtime-owned class.
-- Its input is the units' places, its output what changed for each side. S3 raises the map's events there, so every
-  `SetPart`, `SetDoorFrame`, `SetSmoke` and `SetFire` after the generation should go through it, `BattleFire`'s and
-  `BattleExplosions`' among them.
-- `BattleState.ReplaceMap` (the next stage) gives the new map the battle's `Changes` counter: the component keeps that.
-- A sight or light change is checked by the reference battle oracle (one deployment or two) and `PrivateBattleSaveTests`.
+- Raise them in `BattleField` through `IBattleFieldOutput.Raise`: a part changed (`DestroyPart`), a door opened or closed
+  (`OpenDoor`, `CloseUfoDoors`), smoke and fire (`Ignite`, `SetFire`, `SetSmoke`, `SetAlight`, `AddSmoke`, `AverageSmoke`).
+  `SetFire` and `SetSmoke` are often called together, or several times for one tile in a turn's spread: decide what
+  joins into one event.
+- What a side sees changed comes from the passes of `BattleField` and `BattleSight`: `CalculateLighting`, `CalculateFov`
+  (both forms), `RecalculateFov`, `AddToVisibleTiles`, `SetDiscovered`, `ClearVisibleTiles` (a death calls it too), and
+  `IBattleFieldOutput.SetSpotted` for the units. Only for the sides that a player controls; collected from the tiles a
+  pass touched.
+- `TileIgnited` takes the audience of a discovered floor: `BattleState.FactionsKnowing` loses its exception for the
+  side on turn.
+- A script's `makeDiscovered` (`BattleField.MakeDiscovered`) also changes what the player's side sees.
+- Nothing may be raised for the generation, a load or a trial copy that a client could read.
+- The reference battle oracle (one deployment or two) and `BattleEventFilterTests`; the cost of a turn before and after.
 
-Then S3, the map's events.
+Then S4, the items' events.
 
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists
 them (S10 A6 with S9 or S23, which touch the smoke runs).
@@ -182,4 +231,4 @@ them (S10 A6 with S9 or S23, which touch the smoke runs).
 Open for the maintainer: ADR 0055 keeps a walk that cannot be stopped half-way (ADR 0037), where the reference's right
 click stops the unit at the next tile and saves its time units.
 
-Uses from "Left to build on": S1's entry.
+Uses from "Left to build on": S2's entry, "Events and queries".

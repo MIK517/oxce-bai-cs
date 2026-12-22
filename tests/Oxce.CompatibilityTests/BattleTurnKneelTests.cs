@@ -238,7 +238,7 @@ public sealed class BattleTurnKneelTests
         var visible = arena.Soldier.VisibleTiles.Count;
         Assert.True(visible > 0);
         arena.Soldier.ClearVisibleUnits();
-        arena.Soldier.ClearVisibleTiles(arena.Map);
+        arena.Battle.Field.ClearVisibleTiles(arena.Soldier);
         Event<UnitKneeled>(Run(arena, new KneelUnit(arena.Soldier.Id)));
         Assert.True(Arena.Sees(arena.Soldier, arena.Alien));
         Assert.Equal(visible, arena.Soldier.VisibleTiles.Count);

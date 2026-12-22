@@ -27,7 +27,7 @@ internal sealed partial class BattleUnit
     /// <summary>BattleUnit::getLastPosition: where the unit stood before its last step.</summary>
     public BattlePosition? LastPosition { get; set; }
 
-    /// <summary>BattleUnit::_haveNoFloorBelow (<see cref="BattleState.UpdateTileFloorState"/>).</summary>
+    /// <summary>BattleUnit::_haveNoFloorBelow (<see cref="BattleField.UpdateTileFloorState"/>).</summary>
     public bool HaveNoFloorBelow { get; set; }
 
     /// <summary>
@@ -244,36 +244,6 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// BattleUnit::updateTileFloorState: whether nothing holds the unit up. A big unit has floor when any of its tiles does; a small
-    /// one has none when its tile has none and no ladder. A unit on no tile has floor.
-    /// </summary>
-    internal void UpdateTileFloorState(BattleUnit unit)
-    {
-        ArgumentNullException.ThrowIfNull(unit);
-        if (unit.Position is not { } position)
-        {
-            unit.HaveNoFloorBelow = false;
-            return;
-        }
-        unit.HaveNoFloorBelow = true;
-        if (unit.IsBigUnit)
-        {
-            var last = unit.ArmorSize - 1;
-            for (var x = last; x >= 0; x--)
-                for (var y = last; y >= 0; y--)
-                {
-                    var covered = position with { X = position.X + x, Y = position.Y + y };
-                    if (Contains(covered) && !Map.HasNoFloor(covered))
-                    {
-                        unit.HaveNoFloorBelow = false;
-                        return;
-                    }
-                }
-        }
-        else unit.HaveNoFloorBelow &= Map.HasNoFloor(position) && !Map.HasLadder(Map.TileIndex(position));
-    }
-
-    /// <summary>
     /// BattleUnit::setTile: the unit moves to a tile. The tiles it leaves name it no more, the tiles under its armor size from the new
     /// one do (whoever stood there is replaced, as the reference does), the floor state is updated, and a unit mid-step takes to the air or
     /// lands as the floor requires. Nothing happens for the tile it is on.
@@ -286,13 +256,9 @@ internal sealed partial class BattleState
         if (!Contains(tile)) throw new InvalidOperationException($"Tile {tile} is outside the map.");
         if (unit.Position == tile) return;
 
-        if (unit.Position is { } previous)
-            foreach (var covered in BattleMap.Footprint(previous, unit.ArmorSize))
-                if (Contains(covered) && Map.UnitAt(Map.TileIndex(covered)) == unit.Id) Map.SetUnitAt(Map.TileIndex(covered), null);
+        Field.Leave(unit);
         unit.Position = tile;
-        UpdateTileFloorState(unit);
-        foreach (var covered in BattleMap.Footprint(tile, unit.ArmorSize))
-            if (Contains(covered)) Map.SetUnitAt(Map.TileIndex(covered), unit.Id);
+        Field.Occupy(unit);
 
         // The unit could have changed from flying to walking or the reverse.
         if (unit.Status == BattleUnitStatus.Walking && unit.HaveNoFloorBelow && unit.MovementType == MovementTypeFly)

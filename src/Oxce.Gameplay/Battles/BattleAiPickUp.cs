@@ -22,46 +22,13 @@ internal sealed partial class BattleState
     private const string BeltSlot = "STR_BELT";
     private const string BackPackSlot = "STR_BACK_PACK";
 
-    /// <summary><c>TileEngine::_visibilityCache</c>: the AI's tile sight between two tiles, not saved; reset when a door opens or closes and when terrain changes.</summary>
-    private readonly Dictionary<long, bool> _visibilityCache = [];
-
-    /// <summary>The trajectory of the tile line <see cref="HasTileSight"/> walks, kept to avoid one list per call.</summary>
-    private readonly List<BattlePosition> _tileSightLine = [];
-
     private readonly List<BattleItem> _pickUpCandidates = [];
     private readonly List<float> _pickUpScores = [];
     private UnitEquipment? _pickUpEquipment;
 
-    /// <summary><c>TileEngine::resetVisibilityCache</c>.</summary>
-    internal void ResetVisibilityCache() => _visibilityCache.Clear();
-
     /// <summary><c>BattleItem::canBeUsedInCurrentEnvironment</c>: water-only items need depth, land-only items need none.</summary>
     internal bool CanBeUsedInCurrentEnvironment(BattleItem item) =>
         Depth == 0 ? !item.Rule.WaterOnly : !item.BattleRule.Combat.LandOnly;
-
-    /// <summary>
-    /// <c>AIModule::hasTileSight</c>: whether a tile line from one tile to another is not stopped (an object that blocks less than ten light does not stop it), the
-    /// ends raised a level when the unit's height reaches over the terrain; the result and that of each tile on the line are kept until the cache is reset.
-    /// </summary>
-    internal bool HasTileSight(BattleUnit unit, BattlePosition start, BattlePosition to)
-    {
-        if (start == to) return true;
-        if (!Contains(start) || !Contains(to)) return false;
-        var key = (long)Map.TileIndex(start) * Map.TileCount + Map.TileIndex(to);
-        if (_visibilityCache.TryGetValue(key, out var known)) return known;
-        var height = unit.HeightOf(RequiredRules);
-        if (-Map.TerrainLevel(Map.TileIndex(start)) + height - 24 > 0) start = start with { Z = start.Z + 1 };
-        if (-Map.TerrainLevel(Map.TileIndex(to)) + height - 24 > 0) to = to with { Z = to.Z + 1 };
-        // A raised end above the top level reads past the reference's visibility array: no tile sight (ADR 0042).
-        if (!Contains(start) || !Contains(to)) return false;
-        _tileSightLine.Clear();
-        var result = Sight().CalculateLineTile(start, to, _tileSightLine, 10) <= 0;
-        var target = Map.TileIndex(to);
-        _visibilityCache.TryAdd((long)Map.TileIndex(start) * Map.TileCount + target, result);
-        if (result)
-            foreach (var position in _tileSightLine) _visibilityCache.TryAdd((long)Map.TileIndex(position) * Map.TileCount + target, true);
-        return result;
-    }
 
     /// <summary>
     /// <c>AIModule::tuCostToReachPosition</c>: the time units (or energy) to the node at the position, or to the nearest node (within 3 tiles, on its level, in tile sight of
@@ -84,7 +51,7 @@ internal sealed partial class BattleState
             if (!Map.HasNoFloorOnly(positionTile) && Map.HasNoFloorOnly(Map.TileIndex(node.Position)) && actor.MovementType != MovementTypeFly) continue;
             int dx = position.X - node.Position.X, dy = position.Y - node.Position.Y, dz = position.Z - node.Position.Z;
             var distance = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
-            if (distance < closest && HasTileSight(unit, node.Position, position))
+            if (distance < closest && Field.HasTileSight(unit, node.Position, position))
             {
                 closest = distance;
                 cost = energyInsteadOfTu ? node.Cost.Energy : node.Cost.Time;
@@ -164,7 +131,7 @@ internal sealed partial class BattleState
                 // In the stock rules only a flare glows and takeItem has no place for one, so the branch cannot run there (it can only for a mod's glowing item of a kind takeItem takes); it is ported as the reference has it and has no test of its own.
                 if (GlowRange(target) is not null)
                 {
-                    CalculateLighting(BattleLightLayer.Items, unit.RequiredPosition);
+                    Field.CalculateLighting(BattleLightLayer.Items, unit.RequiredPosition);
                     Sight().CalculateFov(unit.RequiredPosition, VisibilityUpdateRange(target), updateTiles: false);
                 }
                 return true;

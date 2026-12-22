@@ -9,19 +9,13 @@ namespace Oxce.Gameplay.Battles;
 /// sight, and the tile and spotting bookkeeping of <c>BattleUnit::addToVisibleTiles</c> and its siblings. The sight itself is
 /// <see cref="BattleSight"/>.
 /// </summary>
-internal sealed partial class BattleState
+internal sealed partial class BattleField
 {
     /// <summary>The line of fire templates (<c>Mod::getVoxelData</c>) the battle sees by; set when the battle is generated or restored.</summary>
     internal BattleVoxelData? VoxelData { get; set; }
 
-    /// <summary>
-    /// SavedBattleGame::isBeforeGame: true from generation until <c>resetUnitTiles</c> puts the units on their tiles (the first turn's start,
-    /// or a load), while every unit is excluded from voxel lines.
-    /// </summary>
-    internal bool IsBeforeGame { get; set; } = true;
-
     /// <summary>The sight of this battle, for one operation.</summary>
-    internal BattleSight Sight() => new(this);
+    internal BattleSight Sight() => new(this, _input, _output);
 
     /// <summary>TUO_IGNORE_SMALL: a unit below whose top pokes less than 2 voxels into the tile is not "in the way".</summary>
     internal const int OverlapIgnoreSmall = 26;
@@ -36,7 +30,7 @@ internal sealed partial class BattleState
         if (standing is null && Map.TileBelow(tile) is var below and >= 0 && Map.HasNoFloor(tile) && Map.MapData(tile, BattleTilePart.ObjectPart) is null)
         {
             standing = UnitOnTile(below);
-            if (standing is not null && standing.HeightOf(RequiredRules) + standing.FloatHeightOf(RequiredRules) - Map.TerrainLevel(below) <= range) standing = null;
+            if (standing is not null && standing.HeightOf(Rules) + standing.FloatHeightOf(Rules) - Map.TerrainLevel(below) <= range) standing = null;
         }
         return standing;
     }
@@ -45,7 +39,7 @@ internal sealed partial class BattleState
     internal void RecalculateFov()
     {
         Sight().RecalculateFov();
-        MarkChanged();
+        _output.MarkChanged();
     }
 
     /// <summary>
@@ -54,10 +48,50 @@ internal sealed partial class BattleState
     /// </summary>
     internal bool AddToVisibleTiles(BattleUnit unit, int tile)
     {
-        if (Side == unit.Faction) Map.SetLastExplored(tile, unit.Faction, Turn);
+        if (_input.Side == unit.Faction) Map.SetLastExplored(tile, unit.Faction, _input.Turn);
         if (!unit.AddVisibleTile(tile)) return false;
         if (unit.Faction == BattleFaction.Player) Map.SetVisibility(tile, Map.Visibility(tile) + 1);
         return true;
+    }
+
+    /// <summary>BattleUnit::clearVisibleTiles: every tile the unit saw loses one from its visibility count (the map's), and the line of fire tiles go.</summary>
+    internal void ClearVisibleTiles(BattleUnit unit)
+    {
+        foreach (var tile in unit.VisibleTiles) Map.SetVisibility(tile, Map.Visibility(tile) - 1);
+        unit.ForgetVisibleTiles();
+    }
+
+    /// <summary><c>TileEngine::_visibilityCache</c>: the AI's tile sight between two tiles, not saved; reset when a door opens or closes and when terrain changes.</summary>
+    private readonly Dictionary<long, bool> _visibilityCache = [];
+
+    /// <summary>The trajectory of the tile line <see cref="HasTileSight"/> walks, kept to avoid one list per call.</summary>
+    private readonly List<BattlePosition> _tileSightLine = [];
+
+    /// <summary><c>TileEngine::resetVisibilityCache</c>.</summary>
+    internal void ResetVisibilityCache() => _visibilityCache.Clear();
+
+    /// <summary>
+    /// <c>AIModule::hasTileSight</c>: whether a tile line from one tile to another is not stopped (an object that blocks less than ten light does not stop it), the
+    /// ends raised a level when the unit's height reaches over the terrain; the result and that of each tile on the line are kept until the cache is reset.
+    /// </summary>
+    internal bool HasTileSight(BattleUnit unit, BattlePosition start, BattlePosition to)
+    {
+        if (start == to) return true;
+        if (!Map.Contains(start) || !Map.Contains(to)) return false;
+        var key = (long)Map.TileIndex(start) * Map.TileCount + Map.TileIndex(to);
+        if (_visibilityCache.TryGetValue(key, out var known)) return known;
+        var height = unit.HeightOf(Rules);
+        if (-Map.TerrainLevel(Map.TileIndex(start)) + height - 24 > 0) start = start with { Z = start.Z + 1 };
+        if (-Map.TerrainLevel(Map.TileIndex(to)) + height - 24 > 0) to = to with { Z = to.Z + 1 };
+        // A raised end above the top level reads past the reference's visibility array: no tile sight (ADR 0042).
+        if (!Map.Contains(start) || !Map.Contains(to)) return false;
+        _tileSightLine.Clear();
+        var result = Sight().CalculateLineTile(start, to, _tileSightLine, 10) <= 0;
+        var target = Map.TileIndex(to);
+        _visibilityCache.TryAdd((long)Map.TileIndex(start) * Map.TileCount + target, result);
+        if (result)
+            foreach (var position in _tileSightLine) _visibilityCache.TryAdd((long)Map.TileIndex(position) * Map.TileCount + target, true);
+        return result;
     }
 
     /// <summary>
@@ -66,14 +100,14 @@ internal sealed partial class BattleState
     /// </summary>
     internal string? VoxelDataFault()
     {
-        var rules = RequiredRules;
+        var rules = Rules;
         if (VoxelData is not { } voxels) return $"The battle has no {BattleVoxelData.VirtualPath}.";
         foreach (var set in Map.DataSets)
             for (var index = 0; index < set.Objects.Count; index++)
                 for (var layer = 0; layer < BattleMapData.LoftLayers; layer++)
                     if (!voxels.Has(set.Objects[index].LoftId(layer)))
                         return $"Map data {set.Name} object {index} refers to line of fire template {set.Objects[index].LoftId(layer)}, which {BattleVoxelData.VirtualPath} lacks.";
-        foreach (var unit in _units)
+        foreach (var unit in _input.Units)
         {
             if (unit.Armor?.Battle is not { } armor) continue;
             foreach (var template in armor.Loftemps)
@@ -83,45 +117,5 @@ internal sealed partial class BattleState
                 return $"Armor {unit.ArmorId} has {armor.Loftemps.Count} line of fire templates for its {unit.ArmorSize * unit.ArmorSize} tiles.";
         }
         return null;
-    }
-}
-
-internal sealed partial class BattleUnit
-{
-    /// <summary>Unit::getSpotterDuration: how many turns sniper units can use this unit's sightings (a soldier has no unit rule: 0).</summary>
-    public int SpotterDuration(RuntimeRuleCatalog rules)
-    {
-        EnsureBound(rules);
-        return SoldierId is null && UnitRule is { } rule ? rule.SpotterDuration : 0;
-    }
-
-    /// <summary>
-    /// BattleUnit::checkViewSector: whether a tile lies in the half-plane quadrant the unit faces from any of its tiles (the body's direction, or the
-    /// turret's with <paramref name="useTurretDirection"/>, which the field of view sets when <c>strafe</c> is on and the unit has a turret).
-    /// </summary>
-    public bool CheckViewSector(BattlePosition position, bool useTurretDirection = false)
-    {
-        var self = RequiredPosition;
-        var facing = useTurretDirection ? DirectionTurret : Direction;
-        for (var x = 0; x < ArmorSize; ++x)
-            for (var y = 0; y < ArmorSize; ++y)
-            {
-                var deltaX = position.X - (self.X + x);
-                var deltaY = self.Y + y - position.Y;
-                var inside = facing switch
-                {
-                    0 => deltaX + deltaY >= 0 && deltaY - deltaX >= 0,
-                    1 => deltaX >= 0 && deltaY >= 0,
-                    2 => deltaX + deltaY >= 0 && deltaY - deltaX <= 0,
-                    3 => deltaY <= 0 && deltaX >= 0,
-                    4 => deltaX + deltaY <= 0 && deltaY - deltaX <= 0,
-                    5 => deltaX <= 0 && deltaY <= 0,
-                    6 => deltaX + deltaY <= 0 && deltaY - deltaX >= 0,
-                    7 => deltaY >= 0 && deltaX <= 0,
-                    _ => false,
-                };
-                if (inside) return true;
-            }
-        return false;
     }
 }

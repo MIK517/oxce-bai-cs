@@ -450,7 +450,7 @@ public sealed class BattleTurnEndTests
         }
 
         var (arena, _) = Load();
-        arena.Battle.VoxelData = new BattleVoxelData(new ushort[16]);
+        arena.Battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
         Assert.Equal("battle.line-of-fire-data-invalid",
             arena.Battle.TurnEndRefusal(arena.Campaign.Content, BattleRestoreCampaign.From(arena.Campaign))!.Code);
     }
@@ -803,10 +803,10 @@ public sealed class BattleTurnEndTests
         var (arena, _) = Load(more: static rules => Replaced(rules, "shade: 0\n    width: 30", "shade: 15\n    width: 30"));
         arena.Relight();
         var tile = At(22, 22);
-        var dark = arena.Battle.TileShade(tile);
+        var dark = arena.Battle.Field.TileShade(tile);
         arena.Map.SetFire(arena.Tile(22, 22), 3);
         End(arena, BattleFaction.Hostile);
-        Assert.True(arena.Battle.TileShade(tile) < dark);
+        Assert.True(arena.Battle.Field.TileShade(tile) < dark);
     }
 
     [Fact]

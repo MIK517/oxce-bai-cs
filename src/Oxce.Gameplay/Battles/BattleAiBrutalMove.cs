@@ -62,7 +62,7 @@ internal sealed partial class BattleState
         if (at < 0) return from;
         while (nodes[at].PreviousPosition is { } previous && previous != from)
         {
-            if (peakMode && HasTileSight(unit, from, previous)) return nodes[at].Position;
+            if (peakMode && Field.HasTileSight(unit, from, previous)) return nodes[at].Position;
             var before = NodeIndex(nodes, previous);
             if (before < 0) break;
             at = before;
@@ -152,7 +152,7 @@ internal sealed partial class BattleState
             }
             // If we can't see the previous node despite being on the same level, the only plausible reason is a closed door; it would pop open, so any proxies seen before would not be
             // triggered and the path is safe up until the door.
-            if (stepPosition.Z == previous.Z && !HasTileSight(unit, stepPosition, previous)) safe = true;
+            if (stepPosition.Z == previous.Z && !Field.HasTileSight(unit, stepPosition, previous)) safe = true;
             at = NodeIndex(nodes, previous);
             if (at < 0) break;
         }

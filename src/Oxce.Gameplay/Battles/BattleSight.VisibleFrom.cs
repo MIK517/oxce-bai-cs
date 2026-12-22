@@ -58,8 +58,8 @@ internal sealed partial class BattleSight
                             foreach (var visited in trajectory)
                             {
                                 var tile = _map.TileAt(visited.X, visited.Y, visited.Z);
-                                if (_battle.UnitOnTile(tile) is not null) continue;
-                                if (!onlyNew || _map.LastExplored(tile, faction) < _battle.Turn) visible.Add(tile);
+                                if (_field.UnitOnTile(tile) is not null) continue;
+                                if (!onlyNew || _map.LastExplored(tile, faction) < _input.Turn) visible.Add(tile);
                             }
                         }
                 }

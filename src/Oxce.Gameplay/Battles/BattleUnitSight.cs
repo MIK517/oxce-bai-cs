@@ -110,10 +110,9 @@ internal sealed partial class BattleUnit
         return true;
     }
 
-    /// <summary>BattleUnit::clearVisibleTiles: every tile the unit saw loses one from its visibility count (the map's), and the line of fire tiles go.</summary>
-    internal void ClearVisibleTiles(BattleMap map)
+    /// <summary>The unit's half of <see cref="BattleField.ClearVisibleTiles"/>, which alone calls it: the lists of the tiles seen and of the line of fire tiles are emptied.</summary>
+    internal void ForgetVisibleTiles()
     {
-        foreach (var tile in _visibleTiles) map.SetVisibility(tile, map.Visibility(tile) - 1);
         _visibleTilesLookup.Clear();
         _visibleTiles.Clear();
         _lofTilesLookup.Clear();
@@ -153,5 +152,42 @@ internal sealed partial class BattleUnit
             2 => BigMaximumRadius,
             _ => throw new InvalidOperationException($"Battle unit {Id} is of armor size {ArmorSize}; the reference supports sizes 1 and 2."),
         };
+    }
+
+    /// <summary>Unit::getSpotterDuration: how many turns sniper units can use this unit's sightings (a soldier has no unit rule: 0).</summary>
+    public int SpotterDuration(RuntimeRuleCatalog rules)
+    {
+        EnsureBound(rules);
+        return SoldierId is null && UnitRule is { } rule ? rule.SpotterDuration : 0;
+    }
+
+    /// <summary>
+    /// BattleUnit::checkViewSector: whether a tile lies in the half-plane quadrant the unit faces from any of its tiles (the body's direction, or the
+    /// turret's with <paramref name="useTurretDirection"/>, which the field of view sets when <c>strafe</c> is on and the unit has a turret).
+    /// </summary>
+    public bool CheckViewSector(BattlePosition position, bool useTurretDirection = false)
+    {
+        var self = RequiredPosition;
+        var facing = useTurretDirection ? DirectionTurret : Direction;
+        for (var x = 0; x < ArmorSize; ++x)
+            for (var y = 0; y < ArmorSize; ++y)
+            {
+                var deltaX = position.X - (self.X + x);
+                var deltaY = self.Y + y - position.Y;
+                var inside = facing switch
+                {
+                    0 => deltaX + deltaY >= 0 && deltaY - deltaX >= 0,
+                    1 => deltaX >= 0 && deltaY >= 0,
+                    2 => deltaX + deltaY >= 0 && deltaY - deltaX <= 0,
+                    3 => deltaY <= 0 && deltaX >= 0,
+                    4 => deltaX + deltaY <= 0 && deltaY - deltaX <= 0,
+                    5 => deltaX <= 0 && deltaY <= 0,
+                    6 => deltaX + deltaY <= 0 && deltaY - deltaX >= 0,
+                    7 => deltaY >= 0 && deltaX <= 0,
+                    _ => false,
+                };
+                if (inside) return true;
+            }
+        return false;
     }
 }

@@ -243,7 +243,7 @@ internal sealed partial class BattleState
                     if (faction != unit.Faction) SetSpotted(unit, faction, false);
                 var change = CheckForProximityGrenades(unit, proximity);
                 // Move our personal lighting with us, and update the unit visibility of everyone who can see the last and the present position.
-                CalculateLighting(change != 0 ? BattleLightLayer.Items : BattleLightLayer.Units, position, 2);
+                Field.CalculateLighting(change != 0 ? BattleLightLayer.Items : BattleLightLayer.Units, position, 2);
                 sight.CalculateFov(position, 2, updateTiles: false);
                 // If our friends have already passed, wake them up again (before the explosion ends the walk, as the reference's order is).
                 var spottedByStep = Spotted();
@@ -291,7 +291,7 @@ internal sealed partial class BattleState
                             }
                         }
                     }
-                    CalculateLighting(BattleLightLayer.Units, unit.Position);
+                    Field.CalculateLighting(BattleLightLayer.Units, unit.Position);
                     sight.CalculateFov(unit);
                     // If our friends have already passed, wake them up again.
                     if (Spotted()) ReactivateBrutalAllies(unit);
@@ -356,7 +356,7 @@ internal sealed partial class BattleState
                         var ahead = step.Position with { X = step.Position.X + x, Y = step.Position.Y + y };
                         if (!Contains(ahead)) continue;
                         // Can't walk into units in this tile, or on top of other units sticking their head into this tile.
-                        if (!falling && OverlappingUnit(Map.TileIndex(ahead), OverlapIgnoreSmall) is { } inTheWay && inTheWay != unit)
+                        if (!falling && Field.OverlappingUnit(Map.TileIndex(ahead), BattleField.OverlapIgnoreSmall) is { } inTheWay && inTheWay != unit)
                             return Cancel(BattleWalkStop.UnitInTheWay);
                     }
 

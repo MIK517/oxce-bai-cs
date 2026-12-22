@@ -224,6 +224,40 @@ public sealed class NamespaceLayeringTests
         }
     }
 
+    /// <summary>
+    /// ADR 0055: after a map is generated or loaded, its tiles are written by the map and sight component alone (<c>BattleField</c>, with <c>BattleSight</c> for what a
+    /// side discovers and sees), which is where the map's events are raised. The list is exact, so a writer that goes is taken off it.
+    /// </summary>
+    [Fact]
+    public void OnlyTheMapComponentWritesTheMapsTiles()
+    {
+        string[] written = ["SetPart", "SetDoorFrame", "SetSmoke", "SetFire", "SetUnitAt", "SetDiscovered", "SetLastExplored", "SetVisibility",
+            "AddLight", "ResetLightMulti", "SetLightCache"];
+        var map = typeof(Oxce.Gameplay.Battles.BattleMap);
+        foreach (var name in written) Assert.Contains(map.GetMethods(AllMembers), method => method.Name == name);
+        var writers = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var type in map.Assembly.GetTypes())
+        {
+            if (Outermost(type) == map) continue;
+            var typeArguments = type.IsGenericTypeDefinition ? type.GetGenericArguments() : null;
+            foreach (var method in type.GetMethods(AllMembers).Cast<MethodBase>().Concat(type.GetConstructors(AllMembers)))
+            {
+                if (method.GetMethodBody()?.GetILAsByteArray() is not { } il) continue;
+                var methodArguments = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+                foreach (var token in MemberTokens(il))
+                {
+                    MemberInfo? member;
+                    try { member = type.Module.ResolveMember(token, typeArguments, methodArguments); }
+                    catch (ArgumentException) { continue; }
+                    // A battle's own methods are named one by one: it also reads a saved map in.
+                    if (member is MethodInfo called && called.DeclaringType == map && written.Contains(called.Name))
+                        writers.Add(Outermost(type).Name + (Outermost(type).Name == "BattleState" ? "." + method.Name : ""));
+                }
+            }
+        }
+        Assert.Equal(["BattleField", "BattleMapGenerator", "BattleSight", "BattleState.RestoreMap"], writers);
+    }
+
     private static IEnumerable<string> Check(Assembly assembly, Rule rule, Assembly gameplay)
     {
         foreach (var type in assembly.GetTypes())

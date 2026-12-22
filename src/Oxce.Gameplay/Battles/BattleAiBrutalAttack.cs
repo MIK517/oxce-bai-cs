@@ -173,7 +173,7 @@ internal sealed partial class BattleState
             var position = nodes[at].Position;
             var direction = BattleGeometry.DirectionTo(position, previous);
             var zChange = position.Z != previous.Z;
-            var losBreak = !HasTileSight(unit, previous, lastWaypoint);
+            var losBreak = !Field.HasTileSight(unit, previous, lastWaypoint);
             if (direction != lastDirection || zChange || losBreak)
             {
                 ++directionChanges;
@@ -328,7 +328,7 @@ internal sealed partial class BattleState
                 if (Contains(above) && Map.MapData(Map.TileIndex(above), BattleTilePart.ObjectPart) is null && Map.HasNoFloorOnly(Map.TileIndex(above))) waypoint = above;
             }
             var zChange = waypoint.Z != previous.Z;
-            var losBreak = waypoints.Count != 0 && !HasTileSight(unit, previous, waypoints[^1]);
+            var losBreak = waypoints.Count != 0 && !Field.HasTileSight(unit, previous, waypoints[^1]);
             // If we have unlimited way-points for our blaster, we might as well put a way-point on every single node along the path
             if (unlimited || direction != lastDirection || zChange || losBreak) waypoints.Add(waypoint);
             lastDirection = direction;
