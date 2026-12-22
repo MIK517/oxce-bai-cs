@@ -272,8 +272,8 @@ public sealed class BattleThrowingTests
         arena.Soldier.TimeUnits = arena.Soldier.TurnCost(arena.Rules) * 2 + 20;
         var result = RuntimeOf(arena).Execute(new Attack(arena.Soldier.Id, grenade.Id, BattleAimKind.Throw, Target: new BattlePosition(10, 5, 0)));
         // The turn took its time units, and the throw (25) could not be paid: the action stops with the message.
-        Assert.Equal([typeof(UnitTurned), typeof(UnitAttackStopped)], Events(result).Select(static @event => @event.GetType()));
-        Assert.Equal(new UnitAttackStopped(arena.Soldier.Id, grenade.Id, BattleAimKind.Throw, "STR_NOT_ENOUGH_TIME_UNITS"), Events(result)[1]);
+        Assert.Equal([typeof(UnitTurned), typeof(UnitAttackStopped)], Actions(Events(result)).Select(static @event => @event.GetType()));
+        Assert.Equal(new UnitAttackStopped(arena.Soldier.Id, grenade.Id, BattleAimKind.Throw, "STR_NOT_ENOUGH_TIME_UNITS"), Actions(Events(result))[1]);
         Assert.Equal(arena.Soldier.Id, grenade.OwnerUnitId);
     }
 

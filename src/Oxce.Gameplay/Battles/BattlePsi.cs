@@ -142,17 +142,18 @@ internal sealed partial class BattleState
             victim.MindControllerId = attacker.Id;
             // The unit is commanded through the attacker's controller until its own side's turn gives it back.
             if (victim.HomeController is null && victim.Faction == victim.OriginalFaction) victim.HomeController = victim.Controller;
+            var place = Events.Count;
             var converted = combat.ConvertToCivilian && victim.OriginalFaction == BattleFaction.Hostile;
             if (converted)
             {
-                victim.Faction = BattleFaction.Neutral;
+                ChangeFaction(victim, BattleFaction.Neutral);
                 victim.Controller = BattleController.Ai;
                 // Rewire it to attack hostiles.
                 if (victim.Ai is { } ai) ai.TargetFaction = (int)BattleFaction.Hostile;
             }
             else
             {
-                victim.Faction = attacker.Faction;
+                ChangeFaction(victim, attacker.Faction);
                 // Back to its own side, it is commanded as it was; held by another side, by the attacker's controller.
                 if (victim.Faction == victim.OriginalFaction)
                 {
@@ -174,7 +175,8 @@ internal sealed partial class BattleState
             victim.AbortTurn();
             // If all units from either faction are mind controlled, auto-end the mission.
             if (Side == BattleFaction.Player && Options.AllowPsionicCapture) AutoEndBattle();
-            Events.Add(new UnitMindControlled(victim.Id, attacker.Id, victim.Faction, victim.Controller.Kind == BattleControllerKind.Player ? victim.Controller.PlayerSlot : -1));
+            // The conversion comes before what it changed of either side's sight (ADR 0055).
+            Events.Insert(place, new UnitMindControlled(victim.Id, attacker.Id, victim.Faction, victim.Controller.Kind == BattleControllerKind.Player ? victim.Controller.PlayerSlot : -1));
         }
         return true;
     }

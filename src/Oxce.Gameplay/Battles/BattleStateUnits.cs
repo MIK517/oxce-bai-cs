@@ -70,7 +70,7 @@ internal sealed partial class BattleState
     /// The ordered events the rules raise where an outcome happens (hits, deaths, blasts, fire, steps and falls). A battle in play has the
     /// <see cref="BattleRuntime"/>'s command empty it; every state, a trial copy included, has a sink of its own.
     /// </summary>
-    internal BattleEventSink Events => _events ??= new BattleEventSink(FactionsSeeing, FactionsKnowing, FactionsSeeingTile);
+    internal BattleEventSink Events => _events ??= new BattleEventSink(FactionsSeeing, FactionsKnowing, FactionsSeeingTile, Field.Settle, Field.ForgetNoted);
 
     private BattleEventSink? _events;
 
@@ -86,23 +86,20 @@ internal sealed partial class BattleState
         if (ownOnly) return (byte)(1 << (int)unit.Faction);
         byte mask = 0;
         foreach (var faction in Enum.GetValues<BattleFaction>())
-            if (faction == BattleFaction.Player && Rules is not null ? unit.IsVisibleToPlayer(Rules) : Sees(faction, unit)) mask |= (byte)(1 << (int)faction);
+            if (IsShownTo(faction, unit)) mask |= (byte)(1 << (int)faction);
         return mask;
     }
 
     /// <summary>
-    /// The factions that know a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a fire: the side on turn always (it
-    /// draws what happens), the player through a tile whose floor it discovered (<c>Map::draw</c> draws smoke and fire where
-    /// <c>isDiscovered(O_FLOOR)</c>), the others through a tile they have discovered or explored.
+    /// The factions that know a tile's part now, a bit per <see cref="BattleFaction"/>, for the stamp of a change of the map: the views' own test
+    /// (<see cref="BattleField.Knows"/>), whether the tile is in sight or not (<c>Map::draw</c> draws what <c>isDiscovered</c>).
     /// </summary>
-    private byte FactionsKnowing(BattlePosition tile)
+    private byte FactionsKnowing(BattlePosition tile, BattleTilePart part)
     {
-        var mask = (byte)(1 << (int)Side);
+        byte mask = 0;
         if (!Contains(tile)) return mask;
-        var index = Map.TileIndex(tile);
         foreach (var faction in Enum.GetValues<BattleFaction>())
-            if (faction == BattleFaction.Player ? Map.IsDiscovered(index, BattleTilePart.Floor, faction) : Map.LastExplored(index, faction) > 0 || Map.IsDiscovered(index, BattleTilePart.Floor, faction))
-                mask |= (byte)(1 << (int)faction);
+            if (Field.Knows(faction, Map.TileIndex(tile), part)) mask |= (byte)(1 << (int)faction);
         return mask;
     }
 

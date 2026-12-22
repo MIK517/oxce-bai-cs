@@ -21,7 +21,7 @@ public sealed class BattlePsiTests
 {
     private const string GunText = "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP]\n    weight: 1";
     private const string ClipText = "- type: CLIP\n    battleType: 2\n    clipSize: 12\n    weight: 1";
-    private const string Amp = "- type: GUN\n    battleType: 9\n    weight: 1\n    accuracyMindControl: 30\n    accuracyPanic: 30\n    accuracyUse: 30\n    costMindControl: {time: 25}\n    costPanic: {time: 20}";
+    internal const string Amp = "- type: GUN\n    battleType: 9\n    weight: 1\n    accuracyMindControl: 30\n    accuracyPanic: 30\n    accuracyUse: 30\n    costMindControl: {time: 25}\n    costPanic: {time: 20}";
     private static readonly BattleViewer Player = BattleViewer.LocalPlayer;
 
     /// <summary>The roll that succeeds at five tiles (30 + 10 - 30 - 5 is above 0); a roll of 0 fails.</summary>

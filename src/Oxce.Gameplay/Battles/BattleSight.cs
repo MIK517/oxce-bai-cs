@@ -661,7 +661,6 @@ internal sealed partial class BattleSight
             if (above >= 0 && _map.HasNoFloorOnly(above)) self = self with { Z = self.Z + 1 };
         }
         var trajectory = new List<BattlePosition>();
-        var faction = unit.Faction;
         // Test all tiles within the view cone for visibility.
         for (var x = 0; x <= _maxViewDistance; ++x)
         {
@@ -703,12 +702,7 @@ internal sealed partial class BattleSight
                                 // Add tiles to the visible list only once, but calculate the whole trajectory: this line's period might be
                                 // different from the one that originally revealed the tile.
                                 if (unit.HasVisibleTile(tile)) continue;
-                                _field.AddToVisibleTiles(unit, tile);
-                                if (faction == BattleFaction.Player) _map.SetVisibility(tile, _map.Visibility(tile) + 1);
-                                _map.SetDiscovered(tile, BattleTilePart.Floor, true, faction);
-                                // Walls to the east or south of a visible tile are seen too.
-                                if (_map.TileAt(visited.X + 1, visited.Y, visited.Z) is var east and >= 0) _map.SetDiscovered(east, BattleTilePart.WestWall, true, faction);
-                                if (_map.TileAt(visited.X, visited.Y + 1, visited.Z) is var south and >= 0) _map.SetDiscovered(south, BattleTilePart.NorthWall, true, faction);
+                                _field.Reveal(unit, tile);
                             }
                         }
                 }

@@ -500,7 +500,7 @@ public sealed class BattleClientMovementTests
         var (context, screen, model) = Client(arena);
         context.Screens.HandleInput(ClickTile(screen, 10, 12, 3));
         Assert.Equal(4, arena.Soldier.Direction);
-        var turned = Assert.IsType<UnitTurned>(Assert.Single(model.LastEvents));
+        var turned = Assert.IsType<UnitTurned>(Assert.Single(Actions(model.LastEvents)));
         Assert.Equal((4, BattleTurnStop.Arrived), (turned.Direction, turned.Stop));
         Assert.Single(screen.Replay);
         Assert.StartsWith("Turns to 4", screen.Replay[0].Text);
@@ -510,7 +510,7 @@ public sealed class BattleClientMovementTests
         doored.See();
         var (doorContext, doorScreen, doorModel) = Client(doored);
         doorContext.Screens.HandleInput(ClickTile(doorScreen, 12, 10, 3));
-        var opened = Assert.IsType<UnitTurned>(Assert.Single(doorModel.LastEvents));
+        var opened = Assert.IsType<UnitTurned>(Assert.Single(Actions(doorModel.LastEvents)));
         Assert.Equal((BattleTurnStop.NoTurn, BattleDoorResult.Opened), (opened.Stop, opened.Door));
         Assert.Contains("door Opened", doorScreen.Replay[0].Text);
         Assert.Equal(OpenDoorPart, doored.Map.Part(doored.Tile(11, 10), BattleTilePart.NorthWall).Id);

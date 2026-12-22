@@ -36,7 +36,7 @@ public sealed class BattleTurnKneelTests
 
     private static BattlePosition At(int x, int y) => new(x, y, 0);
 
-    private static T Event<T>(CampaignCommandResult result) where T : ICampaignEvent => Assert.IsType<T>(Assert.Single(result.Events));
+    private static T Event<T>(CampaignCommandResult result) where T : ICampaignEvent => Assert.IsType<T>(Assert.Single(Actions(result.Events)));
 
     private static CampaignCommandResult Run(Arena arena, ICampaignCommand command) => arena.Campaign.Execute(command);
 

@@ -18,14 +18,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 354 | Core, Mods, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 356 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 113 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 458 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 460 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 171 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -528,7 +528,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 354 files.
+`src/Oxce.Gameplay` - 356 files.
 
 ### `Oxce.Gameplay`
 
@@ -913,6 +913,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UnitKnockedOut` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit's stun reached its health and it fell unconscious.
 - `UnitConverted` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit turned into another (`convertUnit`): the one that died and the one that stands where it was.
 - `TileIgnited` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A tile caught fire (`Tile::ignite`): where, and for how many turns it burns.
+- `TileSmokeChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A tile's smoke or fire changed (`Tile::setSmoke`, `setFire`): what the tile has now.
+- `TilePartChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A part of a tile was replaced (`Tile::destroy`'s destroyed form, scorched earth, a swinging door's other form) or removed: what is there...
+- `TileDoorChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A door opened or closed (`TileEngine::unitOpensDoor`, `checkAdjacentDoors`, `closeUfoDoors`), one event for each door part.
+- `BattleSightChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - What a side sees changed since the event before (`TileEngine::calculateFOV`, `calculateLighting`): the tiles it knows whose discovered pa...
 - `UnitIgnited` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit started burning (`BattleUnit::damage` set its fire): the turns it burns for.
 - `UnitFired` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A shot left the weapon (`ProjectileFlyBState::createNewProjectile`, after the ammunition was spent): the unit, the weapon, the ammunition...
 - `UnitAttackStopped` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - An attack that turned its unit stopped before it fired (`ProjectileFlyBState::init`'s checks, or the turn running out of time units): the...
@@ -1697,7 +1701,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 458 files.
+`tests/Oxce.CompatibilityTests` - 460 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1713,6 +1717,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleScenario` (internal class) [BattleScenario.cs](../tests/Oxce.CompatibilityTests/BattleScenario.cs) - The battles the tests share (audit TD3), for a `using static`.
 - `BattleScenario` (internal class) [BattleScenarioRules.cs](../tests/Oxce.CompatibilityTests/BattleScenarioRules.cs) - The rules and the files of the battles a landing starts.
 - `BattleScenario` (internal class) [BattleScenarioTerrain.cs](../tests/Oxce.CompatibilityTests/BattleScenarioTerrain.cs) - The arena's terrain: the parts by their MAP IDs in TESTSET, and the file with their records.
+- `BattleSideModel` (internal class) [BattleSideModel.cs](../tests/Oxce.CompatibilityTests/BattleSideModel.cs) - What a side's client knows of the map, set from its view and advanced by the events it is sent alone (ADR 0050's rule, ADR 0055's event l...
 - `BattleTestSupport` (internal class) [BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs) - Helpers the battle tests share: rule text edits, command results, a runtime over an arena, the walk's last event and a loaded gun.
 - `BattleTestTerrain` (internal class) [BattleTestTerrain.cs](../tests/Oxce.CompatibilityTests/BattleTestTerrain.cs) - Synthetic terrain files for battle tests: MCD records, MAP blocks and an in-memory file port.
 - `ContentStateDump` (internal class) [ContentStateDump.cs](../tests/Oxce.CompatibilityTests/ContentStateDump.cs) - Deterministic dump of every instance field reachable from an object graph.
@@ -1720,7 +1725,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>441 test classes</summary>
+<details><summary>442 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1775,6 +1780,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleLaunchTests` ([BattleLaunchTests.cs](../tests/Oxce.CompatibilityTests/BattleLaunchTests.cs))
 - `BattleLightingTests` ([BattleLightingTests.cs](../tests/Oxce.CompatibilityTests/BattleLightingTests.cs))
 - `BattleLineOfFireTests` ([BattleLineOfFireTests.cs](../tests/Oxce.CompatibilityTests/BattleLineOfFireTests.cs))
+- `BattleMapEventTests` ([BattleMapEventTests.cs](../tests/Oxce.CompatibilityTests/BattleMapEventTests.cs))
 - `BattleMeleeTests` ([BattleMeleeTests.cs](../tests/Oxce.CompatibilityTests/BattleMeleeTests.cs))
 - `BattleMovementGroundworkTests` ([BattleMovementGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleMovementGroundworkTests.cs))
 - `BattleMultiStageAcceptanceTests` ([BattleMultiStageAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/BattleMultiStageAcceptanceTests.cs))
@@ -2479,10 +2485,16 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleScenario` (class) - The arena's terrain: the parts by their MAP IDs in TESTSET, and the file with their records.
 - members: `Floor`, `Wall`, `LowWall`, `SlabNorth`, `SlabSouth`, `Post`, `GravLift`, `UfoDoor`, `Terrain`, `StairFloor`, `SwingDoorCost`, `OpenDoorPart`, `UfoDoorCost`, `SwingDoorFree`, `CostlyOpenDoor`, `SwingDoorSameWall`, `PlainWestWall`, `SwingDoorNowhere`, `RampLow`, `DeathTrapFloor`, `RampHigh`, `BurnFloor`, `BrittleFloor`, `Crate`, `Rubble`, `Barrel`, `Objective`, `Sturdy`, `Brick`, `Chaff`, `BaseModule`, `PowderFloor`, `Fuse`, `Dud`, `BlastWall`, `BlastDoor`, `ThinWall`, `DiagWall`, `Powder`, `SolidWall`, `DoorWall`, `BigNorth`, `BigEast`, `BigSouth`, `BigWest`, `BigWestNorth`, `BigNesw`, `BigNwse`, `BigEastSouth`
 
+### [tests/Oxce.CompatibilityTests/BattleSideModel.cs](../tests/Oxce.CompatibilityTests/BattleSideModel.cs)
+
+- `BattleSideModel` (class) - What a side's client knows of the map, set from its view and advanced by the events it is sent alone (ADR 0050's rule, ADR 0055's event l...
+- `BattleSideModel.Tile` (record)
+- members: `IsBare`, `ToString`, `Apply`, `AssertIsTheView`
+
 ### [tests/Oxce.CompatibilityTests/BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs)
 
 - `BattleTestSupport` (class) - Helpers the battle tests share: rule text edits, command results, a runtime over an arena, the walk's last event and a loaded gun.
-- members: `Replaced`, `Refusal`, `Refusal`, `RuntimeOf`, `Events`, `End`, `GunFor`
+- members: `Replaced`, `Refusal`, `Refusal`, `RuntimeOf`, `Events`, `Actions`, `End`, `GunFor`
 
 ### [tests/Oxce.CompatibilityTests/BattleTestTerrain.cs](../tests/Oxce.CompatibilityTests/BattleTestTerrain.cs)
 

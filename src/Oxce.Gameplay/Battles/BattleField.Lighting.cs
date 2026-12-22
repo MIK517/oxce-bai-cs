@@ -119,9 +119,17 @@ internal sealed partial class BattleField
         }
         if (terrainChanged) RefreshBlockageCache(position is { } at ? BattleMapSubset.Around(at, eventRadius + 1) : whole);
         if (layer <= BattleLightLayer.Fire)
-            foreach (var tile in TilesIn(@static)) Map.ResetLightMulti(tile, layer);
+            foreach (var tile in TilesIn(@static))
+            {
+                NoteShade(tile);
+                Map.ResetLightMulti(tile, layer);
+            }
         var from = (BattleLightLayer)Math.Max((int)layer, (int)BattleLightLayer.Items);
-        foreach (var tile in TilesIn(dynamic)) Map.ResetLightMulti(tile, from);
+        foreach (var tile in TilesIn(dynamic))
+        {
+            NoteShade(tile);
+            Map.ResetLightMulti(tile, from);
+        }
         if (layer <= BattleLightLayer.Ambient) CalculateSunShading(@static);
         if (layer <= BattleLightLayer.Fire) CalculateTerrainBackground(@static);
         if (layer <= BattleLightLayer.Items) CalculateTerrainItems(dynamic);

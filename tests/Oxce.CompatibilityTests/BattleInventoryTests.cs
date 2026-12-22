@@ -53,7 +53,7 @@ public sealed class BattleInventoryTests
     {
         var events = campaign.Execute(command).Events;
         Assert.Equal("", events.OfType<CampaignActionBlocked>().SingleOrDefault()?.Reason ?? "");
-        return Assert.IsType<InventoryItemMoved>(Assert.Single(events));
+        return Assert.IsType<InventoryItemMoved>(Assert.Single(Actions(events)));
     }
 
     private static (string Slot, int X, int Y, int? Owner, BattlePosition? Tile) Where(BattleState battle, int item)

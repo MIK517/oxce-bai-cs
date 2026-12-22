@@ -481,8 +481,8 @@ public sealed class BattleShootingTests
         arena.Soldier.TimeUnits = arena.Soldier.TurnCost(arena.Rules);
         var runtime = RuntimeOf(arena);
         var result = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: new BattlePosition(10, 5, 0)));
-        Assert.Equal([typeof(UnitTurned), typeof(UnitAttackStopped)], Events(result).Select(static @event => @event.GetType()));
-        Assert.Equal(new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, "STR_NOT_ENOUGH_TIME_UNITS"), Events(result)[1]);
+        Assert.Equal([typeof(UnitTurned), typeof(UnitAttackStopped)], Actions(Events(result)).Select(static @event => @event.GetType()));
+        Assert.Equal(new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, "STR_NOT_ENOUGH_TIME_UNITS"), Actions(Events(result))[1]);
         Assert.Equal(1, arena.Soldier.Direction);
     }
 

@@ -394,6 +394,8 @@ internal sealed partial class BattleState
         var eighths = 0;
         var stop = BattleTurnStop.NoTurn;
         var door = BattleDoorAttempt.None;
+        // The turn's event comes before what the turn or its door changed and before the kneel (ADR 0055).
+        var place = Events.Count;
         if (!turns)
         {
             if (type == BattleActionType.None)
@@ -460,7 +462,7 @@ internal sealed partial class BattleState
             }
         }
         if (eighths != 0 || door.Changed)
-            Events.Add(new UnitTurned(unit.Id, unit.Direction, eighths, spent + door.TimeUnitsSpent, stop, door.Result, door.DoorsOpened, door.Centre));
+            Events.Insert(place, new UnitTurned(unit.Id, unit.Direction, eighths, spent + door.TimeUnitsSpent, stop, door.Result, door.DoorsOpened, door.Centre));
         RunStates();
         return new(changed, result);
     }

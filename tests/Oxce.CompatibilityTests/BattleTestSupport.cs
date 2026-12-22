@@ -34,6 +34,10 @@ internal static class BattleTestSupport
         return result.Events;
     }
 
+    /// <summary>The events of what was done, without those of the map and of what a side sees changed (<see cref="BattleMapEventTests"/> tests these).</summary>
+    public static IReadOnlyList<ICampaignEvent> Actions(IReadOnlyList<ICampaignEvent> events) =>
+        [.. events.Where(static raised => raised is not (TileSmokeChanged or TilePartChanged or TileDoorChanged or BattleSightChanged))];
+
     /// <summary>The <see cref="UnitWalkEnded"/> a walk's events end with.</summary>
     public static UnitWalkEnded End(IReadOnlyList<ICampaignEvent> events) => Assert.IsType<UnitWalkEnded>(events[^1]);
 

@@ -126,7 +126,7 @@ internal sealed partial class BattleState
         if (!AllEnemiesNeutralized) return;
         tally = tally with { LiveAliens = 0 };
         foreach (var unit in _units)
-            if (unit.OriginalFaction == BattleFaction.Hostile && !unit.IsOut) unit.Faction = BattleFaction.Player;
+            if (unit.OriginalFaction == BattleFaction.Hostile && !unit.IsOut) ChangeFaction(unit, BattleFaction.Player);
         AllEnemiesNeutralized = false;
     }
 }

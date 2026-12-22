@@ -41,6 +41,8 @@ public sealed class BattleFieldTests
         public void SetSpotted(BattleUnit unit, BattleFaction faction, bool spotted) => unit.SetSpottedBy(faction, spotted);
         public void CheckForReactivation(BattleUnit unit) { }
         public void Raise(ICampaignEvent battleEvent) => Raised.Add(battleEvent);
+        public void SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles) => Told.Add((side, [.. tiles]));
+        public List<(BattleFaction Side, int[] Tiles)> Told { get; } = [];
         public void MarkChanged() { }
 
         public BattleUnit Add(int id, BattlePosition at, int size = 1)
@@ -180,6 +182,79 @@ public sealed class BattleFieldTests
         field.SetAlight(tile, 2);
         Assert.Equal([new TileIgnited(new(2, 2, 0), 5)], world.Raised);
         Assert.Equal(2, field.Map.Fire(tile));
+    }
+
+    [Fact]
+    public void AWatchedFieldTellsWhatDiffersOnceAndInTheOrderOfTheMapsEvents()
+    {
+        var (field, world) = Create();
+        var (door, grass, still) = (Tile(field, 3, 3), Tile(field, 2, 2), Tile(field, 7, 7));
+        field.Map.SetPart(door, BattleTilePart.WestWall, Swing, 0);
+        field.Map.SetPart(grass, BattleTilePart.Floor, Grass, 0);
+        // Not watched: nothing is told.
+        field.SetSmoke(still, 3);
+        field.OpenDoor(door, BattleTilePart.WestWall);
+        field.Settle();
+        Assert.Empty(world.Raised);
+        Assert.Empty(world.Told);
+
+        field.Map.SetPart(door, BattleTilePart.WestWall, Swing, 0);
+        field.Map.SetPart(door, BattleTilePart.NorthWall, -1, -1);
+        field.Watch([BattleFaction.Player]);
+        field.SetSmoke(still, 9);
+        field.SetSmoke(still, 3);
+        field.SetSmoke(grass, 2);
+        field.SetSmoke(grass, 4);
+        field.SetFire(grass, 1);
+        field.DestroyPart(grass, BattleTilePart.Floor, -1);
+        field.OpenDoor(door, BattleTilePart.WestWall);
+        Assert.Equal([new TileDoorChanged(new(3, 3, 0), BattleTilePart.WestWall, true, true)], world.Raised);
+        field.Settle();
+        // The grass burned away to scorched earth (the first set's object 1); the tile written back to what it was is not told.
+        Assert.Equal(
+        [
+            new TilePartChanged(new(2, 2, 0), BattleTilePart.Floor, new BattleTilePartView(BattleTilePart.Floor, "TEST", 1)), new TileSmokeChanged(new(2, 2, 0), 4, 1),
+        ], world.Raised.Skip(1).Take(2));
+        Assert.Equal(3, world.Raised.Count(static raised => raised is TilePartChanged));
+        field.Settle();
+        Assert.Equal(5, world.Raised.Count);
+
+        // What was noted before the sink was emptied is dropped, and so is what a finished command left.
+        field.SetSmoke(still, 5);
+        field.ForgetNoted();
+        field.Settle();
+        field.SetSmoke(still, 6);
+        field.Unwatch();
+        field.Settle();
+        field.Watch([BattleFaction.Player]);
+        field.Settle();
+        Assert.Equal(5, world.Raised.Count);
+    }
+
+    [Fact]
+    public void AWatchedSideIsToldTheTilesItsUnitsSeeAndNoLongerSee()
+    {
+        var (field, world) = Create();
+        // (Another side than X-COM's, whose count grows by two for each tile seen and falls by one, as the reference's does.)
+        var alien = new BattleUnit(7, BattleFaction.Hostile, BattleController.Human(1)) { Position = new(2, 2, 0), ArmorSize = 1 };
+        world.All.Add(alien);
+        var (tile, east, south) = (Tile(field, 4, 4), Tile(field, 5, 4), Tile(field, 4, 5));
+        field.Map.SetPart(tile, BattleTilePart.Floor, 0, 0);
+        field.Watch([BattleFaction.Hostile]);
+        field.Reveal(alien, tile);
+        field.Settle();
+        // The walls on the east and the south belong to the tiles beside it.
+        Assert.Equal([tile, east, south], Assert.Single(world.Told).Tiles);
+        Assert.True(field.Map.IsDiscovered(east, BattleTilePart.WestWall, BattleFaction.Hostile) && field.Map.IsDiscovered(south, BattleTilePart.NorthWall, BattleFaction.Hostile));
+        Assert.False(field.Map.IsDiscovered(east, BattleTilePart.Floor, BattleFaction.Hostile));
+        // Cleared and seen again: nothing changed for the side.
+        field.ClearVisibleTiles(alien);
+        field.Reveal(alien, tile);
+        field.Settle();
+        Assert.Empty(world.Told[^1].Tiles);
+        field.ClearVisibleTiles(alien);
+        field.Settle();
+        Assert.Equal([tile], world.Told[^1].Tiles);
     }
 
     [Fact]

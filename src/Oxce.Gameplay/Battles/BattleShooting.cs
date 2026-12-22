@@ -218,6 +218,7 @@ internal sealed partial class BattleState
         private bool _turret;
         private int _eighths;
         private int _spent;
+        private int _place;
 
         /// <summary>Whether the unit paid or turned anything.</summary>
         public bool Changed { get; private set; }
@@ -241,6 +242,7 @@ internal sealed partial class BattleState
         public override void Think()
         {
             var sight = battle.Sight();
+            _place = battle.Events.Count;
             while (true)
             {
                 var timeUnits = _turret ? 1 : unit.TurnCost(battle.RequiredRules);
@@ -264,10 +266,10 @@ internal sealed partial class BattleState
             }
         }
 
-        /// <summary>The turn is over: what the unit turned and paid is reported when it did anything.</summary>
+        /// <summary>The turn is over: what the unit turned and paid is reported when it did anything, before what the turn showed (ADR 0055).</summary>
         private void Done(BattleTurnStop stop)
         {
-            if (_eighths != 0) battle.Events.Add(new UnitTurned(unit.Id, _turret ? unit.DirectionTurret : unit.Direction, _eighths, _spent, stop));
+            if (_eighths != 0) battle.Events.Insert(_place, new UnitTurned(unit.Id, _turret ? unit.DirectionTurret : unit.Direction, _eighths, _spent, stop));
             battle.PopState();
         }
     }

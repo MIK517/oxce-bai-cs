@@ -294,44 +294,16 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// One level as the viewer sees it. Tile parts show where the viewer's side has discovered them (the reference's flags for X-COM, the
-    /// port's for the other sides, which also see the tiles they have explored); items and smoke only on a tile whose floor shows; a unit
-    /// only when the viewer sees it.
+    /// One level as the viewer sees it (<see cref="TileViewOf"/>).
     /// </summary>
     internal BattleLevelView? LevelView(BattleViewer viewer, int level)
     {
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
         if (level < 0 || level >= Height) return null;
         var tiles = new List<BattleTileView>();
-        var itemsByTile = new Dictionary<BattlePosition, List<BattleTileItemView>>();
-        foreach (var item in _items)
-            if (item.Tile is { } at && at.Z == level && item.Slot == GroundSlot && item.OwnerUnitId is null)
-            {
-                if (!itemsByTile.TryGetValue(at, out var list)) itemsByTile[at] = list = [];
-            }
-        foreach (var position in itemsByTile.Keys.ToArray())
-            itemsByTile[position] = [.. ItemsOnTile(position).Select(static item => new BattleTileItemView(item.Id, item.ItemType))];
-        for (var y = 0; y < Length; y++)
-            for (var x = 0; x < Width; x++)
-            {
-                var position = new BattlePosition(x, y, level);
-                var tile = Map.TileIndex(position);
-                var explored = viewer.Faction != BattleFaction.Player && Map.LastExplored(tile, viewer.Faction) > 0;
-                var parts = new List<BattleTilePartView>();
-                foreach (var part in Enum.GetValues<BattleTilePart>())
-                {
-                    if (!(explored || Map.IsDiscovered(tile, part, viewer.Faction))) continue;
-                    var (id, set) = Map.Part(tile, part);
-                    if (id >= 0 && set >= 0) parts.Add(new BattleTilePartView(part, Map.DataSets[set].Name, id));
-                }
-                var floorShown = explored || Map.IsDiscovered(tile, BattleTilePart.Floor, viewer.Faction);
-                var items = floorShown && itemsByTile.TryGetValue(position, out var onTile) ? onTile : [];
-                int? standing = Map.UnitAt(tile) is { } unitId && UnitById(unitId) is { } unit && !unit.IsOut && Sees(viewer.Faction, unit) ? unitId : null;
-                var smoke = floorShown ? Map.Smoke(tile) : 0;
-                var fire = floorShown ? Map.Fire(tile) : 0;
-                if (parts.Count == 0 && items.Count == 0 && standing is null && smoke == 0 && fire == 0) continue;
-                tiles.Add(new BattleTileView(position, parts, smoke, fire, items, standing, Map.Shade(tile)));
-            }
+        var withItems = PlacesWithItems();
+        for (var tile = Map.TileIndex(new(0, 0, level)); tile < Map.TileIndex(new(0, 0, level + 1)); tile++)
+            if (TileViewOf(viewer.Faction, tile, withItems) is { } view) tiles.Add(view);
         return new BattleLevelView(level, Width, Length, Height, tiles, Revision);
     }
 }

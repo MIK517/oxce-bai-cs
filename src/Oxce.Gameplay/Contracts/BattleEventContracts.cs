@@ -26,6 +26,28 @@ public sealed record UnitConverted(int UnitId, int NewUnitId) : ICampaignEvent;
 /// <summary>A tile caught fire (<c>Tile::ignite</c>): where, and for how many turns it burns.</summary>
 public sealed record TileIgnited(BattlePosition Position, int Turns) : ICampaignEvent;
 
+/// <summary>
+/// A tile's smoke or fire changed (<c>Tile::setSmoke</c>, <c>setFire</c>): what the tile has now. A tile that a rule writes several times is told once, with what it has at the next event.
+/// A tile that catches fire raises <see cref="TileIgnited"/> after it.
+/// </summary>
+public sealed record TileSmokeChanged(BattlePosition Position, int Smoke, int Fire) : ICampaignEvent;
+
+/// <summary>A part of a tile was replaced (<c>Tile::destroy</c>'s destroyed form, scorched earth, a swinging door's other form) or removed: what is there now, null for nothing.</summary>
+public sealed record TilePartChanged(BattlePosition Position, BattleTilePart Part, BattleTilePartView? Now) : ICampaignEvent;
+
+/// <summary>
+/// A door opened or closed (<c>TileEngine::unitOpensDoor</c>, <c>checkAdjacentDoors</c>, <c>closeUfoDoors</c>), one event for each door part. An opened swinging door is another part:
+/// its <see cref="TilePartChanged"/> events follow; a UFO door keeps its part and shows its open frame.
+/// </summary>
+public sealed record TileDoorChanged(BattlePosition Position, BattleTilePart Part, bool Open, bool Swinging) : ICampaignEvent;
+
+/// <summary>
+/// What a side sees changed since the event before (<c>TileEngine::calculateFOV</c>, <c>calculateLighting</c>): the tiles it knows whose discovered parts, sight, last explored turn or
+/// shade differ, each as its level view shows it now (<see cref="IBattleViewQuery.QueryLevel"/>), the units it sees from now on and those it no longer sees. For that side's viewers only,
+/// and raised only for a side that a player controls.
+/// </summary>
+public sealed record BattleSightChanged(BattleFaction Side, IReadOnlyList<BattleTileView> Tiles, IReadOnlyList<BattleUnitView> ShownUnits, IReadOnlyList<int> HiddenUnitIds) : ICampaignEvent;
+
 /// <summary>A unit started burning (<c>BattleUnit::damage</c> set its fire): the turns it burns for.</summary>
 public sealed record UnitIgnited(int UnitId, int Turns) : ICampaignEvent;
 

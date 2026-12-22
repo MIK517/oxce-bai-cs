@@ -171,13 +171,12 @@ internal sealed partial class BattleState
         {
             if (unit.Kneeled)
             {
-                if (KneelUnit(unit.Id, out var kneeling, out var spentOnKneel) is { } kneelRefusal)
+                if (KneelUnit(unit.Id, out _, out var spentOnKneel, raise: true) is { } kneelRefusal)
                 {
                     pathfinder.AbortPath();
                     refusal = kneelRefusal;
                     return true;
                 }
-                events.Add(new UnitKneeled(unit.Id, kneeling, spentOnKneel));
                 timeUnitsSpent += spentOnKneel;
                 changed = true;
                 return false;
@@ -325,6 +324,7 @@ internal sealed partial class BattleState
                 // now open doors (if any)
                 if (direction < BattleUnit.DirectionUp)
                 {
+                    var place = events.Count;
                     if (UnitOpensDoor(unit, false, direction, out var door) is { } doorRefusal)
                     {
                         refusal = doorRefusal;
@@ -335,7 +335,8 @@ internal sealed partial class BattleState
                         MarkChanged();
                         changed = true;
                         timeUnitsSpent += door.TimeUnitsSpent;
-                        events.Add(new UnitWalkOpenedDoor(unit.Id, door.Result, door.DoorsOpened, door.Centre, door.TimeUnitsSpent));
+                        // (Before the door's own events and what it shows, ADR 0055.)
+                        events.Insert(place, new UnitWalkOpenedDoor(unit.Id, door.Result, door.DoorsOpened, door.Centre, door.TimeUnitsSpent));
                     }
                     // A UFO door: the reference waits for it to open (the port opens it at once), then thinks again; a brutal AI unit that opened one reconsiders, and the walk ends.
                     if (door.Result == BattleDoorResult.UfoDoorOpened)
@@ -398,8 +399,8 @@ internal sealed partial class BattleState
                 timeUnitsSpent += paid;
                 unit.Turn(false);
                 changed = true;
-                sight.CalculateFov(unit);
                 events.Add(new UnitWalkTurned(unit.Id, unit.Direction, paid));
+                sight.CalculateFov(unit);
                 if (Spotted())
                 {
                     ReactivateBrutalAllies(unit);

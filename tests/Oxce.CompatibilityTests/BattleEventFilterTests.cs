@@ -469,7 +469,7 @@ public sealed class BattleEventFilterTests
     }
 
     [Fact]
-    public void ABlastReachesEveryViewerAndAFireTheSideOnTurnAndTheFactionsThatKnowItsTile()
+    public void ABlastReachesEveryViewerAndAChangeOfTheMapTheSidesThatKnowItsPlace()
     {
         var (campaign, battle, _, _) = Playing();
         var tile = battle.Map.TileIndex(new BattlePosition(3, 3, 0));
@@ -483,8 +483,8 @@ public sealed class BattleEventFilterTests
         battle.Events.Add(blast);
         battle.Events.Add(fire);
         var (player, hostile) = Shown(campaign, blast, fire);
-        Assert.Equal<ICampaignEvent>([blast, fire], player);
-        // A blast on a tile the hostile side never knew still reaches it (Map::draw shows every big explosion); the fire does not.
+        // A blast on a tile neither side knows still reaches them (Map::draw shows every big explosion); the fire does not, on its own turn either (isDiscovered(O_FLOOR)).
+        Assert.Equal<ICampaignEvent>([blast], player);
         Assert.Equal<ICampaignEvent>([blast], hostile);
         // On the other side's turn the blast on a tile the player has not discovered still reaches the player; its fire does not.
         battle.Side = BattleFaction.Hostile;
@@ -494,7 +494,7 @@ public sealed class BattleEventFilterTests
         battle.Events.Add(nextFire);
         (player, hostile) = Shown(campaign, next, nextFire);
         Assert.Equal<ICampaignEvent>([next], player);
-        Assert.Equal<ICampaignEvent>([next, nextFire], hostile);
+        Assert.Equal<ICampaignEvent>([next], hostile);
         // A fire on a tile whose floor the player discovered reaches it although no soldier sees the tile now (Map::draw draws smoke
         // and fire where isDiscovered(O_FLOOR)); one the hostile side has discovered reaches it on the player's turn.
         battle.Map.SetDiscovered(tile, BattleTilePart.Floor, true, BattleFaction.Player);
@@ -506,6 +506,24 @@ public sealed class BattleEventFilterTests
         var discovered = new TileIgnited(new BattlePosition(3, 3, 0), 3);
         battle.Events.Add(discovered);
         Assert.Same(discovered, Single(Shown(campaign, discovered).Hostile));
+        // Smoke goes with the floor; a part and a door with the part itself. X-COM knows the west wall alone here, and the hostile side, which explored the tile, all of it.
+        foreach (var part in Enum.GetValues<BattleTilePart>())
+        {
+            battle.Map.SetDiscovered(tile, part, false, BattleFaction.Player);
+            battle.Map.SetDiscovered(tile, part, false, BattleFaction.Hostile);
+        }
+        battle.Map.SetDiscovered(tile, BattleTilePart.WestWall, true, BattleFaction.Player);
+        battle.Map.SetLastExplored(tile, BattleFaction.Hostile, 1);
+        var at = new BattlePosition(3, 3, 0);
+        ICampaignEvent[] changes =
+        [
+            new TileSmokeChanged(at, 3, 0), new TilePartChanged(at, BattleTilePart.WestWall, null), new TilePartChanged(at, BattleTilePart.NorthWall, null),
+            new TilePartChanged(at, BattleTilePart.ObjectPart, null), new TileDoorChanged(at, BattleTilePart.WestWall, true, true), new TileDoorChanged(at, BattleTilePart.NorthWall, true, false),
+        ];
+        foreach (var change in changes) battle.Events.Add(change);
+        (player, hostile) = Shown(campaign, changes);
+        Assert.Equal<ICampaignEvent>([changes[1], changes[4]], player);
+        Assert.Equal(changes, hostile);
     }
 
     [Fact]

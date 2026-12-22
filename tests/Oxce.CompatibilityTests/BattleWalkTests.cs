@@ -35,7 +35,7 @@ public sealed class BattleWalkTests
     internal static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
 
     private static IReadOnlyList<ICampaignEvent> Walk(Arena arena, BattlePosition target, BattleMoveType move = BattleMoveType.Normal, bool ignore = false) =>
-        Events(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, target, move, ignore)));
+        Actions(Events(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, target, move, ignore))));
 
     /// <summary>The state a refused walk must leave as it found it.</summary>
     private static string State(Arena arena) => string.Join('|', arena.Battle.Units.Select(unit =>

@@ -361,12 +361,7 @@ internal sealed partial class BattleState
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
         var units = new List<BattleUnitView>();
         foreach (var unit in _units)
-            if (Sees(viewer.Faction, unit)) units.Add(new BattleUnitView(unit.Id, unit.Faction, unit.Position)
-            {
-                ControllerSlot = unit.Controller.Kind == BattleControllerKind.Player ? unit.Controller.PlayerSlot : -1,
-                IsOut = unit.IsOut,
-                Whereabouts = unit.Position ?? RestingPosition(unit) ?? CarrierPosition(unit, viewer.Faction),
-            });
+            if (Sees(viewer.Faction, unit)) units.Add(ViewOf(viewer.Faction, unit));
         return new BattleOverview(MissionType, DeploymentId, Width, Length, Height, Turn, Side, TurnLimit, Revision,
             units.AsReadOnly())
         {

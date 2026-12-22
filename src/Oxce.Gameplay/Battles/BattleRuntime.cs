@@ -171,7 +171,7 @@ internal sealed class BattleRuntime
         {
             RunRequestedEndTurns(campaign.Content, link);
             return new CampaignCommandResult([]);
-        });
+        }, returnRaised: false);
     }
 
     /// <summary>
@@ -183,10 +183,12 @@ internal sealed class BattleRuntime
         if (Fault is not null) return Blocked(BattleHostReasons.Faulted);
         Events.Clear();
         State.BeginCommand();
+        // The changes of the map and of what the players' sides see are told only where a client gets them: not in the campaign's own steps (the pre-battle flow, the finish, a loaded battle's).
+        if (returnRaised) State.WatchSight();
         try
         {
             var result = run();
-            // The pre-battle flow's result is its own event alone (its hidden casualty check and falls are not shown to the client).
+            // The result of a step of the campaign's own is its own event alone (the pre-battle flow's hidden casualty check and falls are not shown to the client).
             if (!returnRaised)
             {
                 Events.Clear();
@@ -216,6 +218,7 @@ internal sealed class BattleRuntime
         }
         finally
         {
+            State.UnwatchSight();
             // One bump of the revision for the command, whatever it changed (a refusal that changed nothing leaves it).
             State.EndCommand();
         }

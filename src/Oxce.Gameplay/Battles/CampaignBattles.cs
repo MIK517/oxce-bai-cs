@@ -201,7 +201,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             // The battle is over: what its units raised along the way (the dropped equipment) is not for the screens.
             battle.Events.Clear();
             return new CampaignCommandResult(events);
-        });
+        }, returnRaised: false);
         if (runtime.Fault is null && !result.Events.Any(static raised => raised is CampaignActionBlocked)) SetBattle(next);
         return result;
     }
@@ -267,7 +267,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         {
             battle.HandlePanics(battle.Side);
             return new CampaignCommandResult([]);
-        });
+        }, returnRaised: false);
     }
 
     private BattleTerrainLoader Loader(IBattleTerrainFiles files)

@@ -130,7 +130,7 @@ public sealed class BattleSightCoverageTests
         Assert.True(Arena.Sees(arena.Soldier, arena.Alien));
         var item = arena.Battle.InventoryOf(arena.Soldier).First(static held => held.Slot == "STR_RIGHT_HAND");
         var result = arena.Campaign.Execute(new MoveInventoryItem(arena.Soldier.Id, item.Id, "STR_LEFT_HAND", 0, 0));
-        var moved = Assert.Single(result.Events); Assert.True(moved is InventoryItemMoved, (moved as CampaignActionBlocked)?.Reason);
+        var moved = Assert.Single(BattleTestSupport.Actions(result.Events)); Assert.True(moved is InventoryItemMoved, (moved as CampaignActionBlocked)?.Reason);
         Assert.False(Arena.Sees(arena.Soldier, arena.Alien));
     }
 

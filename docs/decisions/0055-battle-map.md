@@ -60,7 +60,16 @@ replay, as the reference's do, and ADR 0050's rule needs no exception for them.
 
 The event of what a side sees carries the changed tiles' new views, collected from the tiles the pass touched and not by
 comparing the map. It is what makes ADR 0050's rule (revision N plus the events is what is drawn at N+1) hold in the
-middle of a walk. It is computed only for the sides that a player controls.
+middle of a walk. It is computed only for the sides that a player controls. The map's events (parts, smoke, fire and
+sight) are joined until the battle's next event: each tile is told once, with its last value (S3).
+
+**The order of an action and what it shows.** What a unit does is told first, then what that changed of the map and of a
+side's sight, whoever made it (a command, the walk, the turn before an attack, the AI): a turn, a walk's turn, a kneel, a
+door opened in a walk, a step and a mind control (S3). The reference reveals while the unit turns or steps
+(`UnitTurnBState::think` calls `turn`, then `calculateFOV`), so S19 shows the changes that follow such an event with its
+animation, at the turn's last eighth or the step's end. The events that sum up (`UnitFell`, `UnitConverted`,
+`UnitWalkEnded`, `BattleSideChanged`) follow what led to them. A turn or kneel's event may therefore precede the one that
+shows its unit to a side: S8's model ignores a unit that it does not hold.
 
 **Payload fields.** Resolved by the host at the moment the reference reads them:
 
@@ -88,7 +97,8 @@ middle of a walk. It is computed only for the sides that a player controls.
 The hit log and the diary lines stay out: they are text of branch 4's windows.
 
 **Views.** The level view's tiles gain what the drawing reads and the viewer may know: the last explored and last seen
-turn, the terrain level and the tile's animation offset. A unit view carries the armor, facing, turret, kneeling,
+turn, the terrain level, the tile's animation offset and the frame of a UFO door that stands open (S8, whose model takes it
+from `TileDoorChanged`). A unit view carries the armor, facing, turret, kneeling,
 floating, walk phase at rest, hands' items, rank, recolour values and indicators; an item view its rule, ammunition,
 owner, fuse and wounds. The overview carries whether the personal light is on. Everything is immutable and per viewer.
 

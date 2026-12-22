@@ -8,9 +8,10 @@ namespace Oxce.Gameplay.Battles;
 /// sink when it starts and returns what it raised. Every state has a sink of its own: what a trial copy raises reaches nobody, and what is raised outside
 /// a runtime command (the generator's explosions, the battlescape's opening falls) stays in the sink until the next command empties it, so no
 /// command returns it. Where a handler's own event must follow the events of the rules it runs, it raises it through the sink.
+/// What the map's component noted and has not told yet (<see cref="BattleField.Settle"/>) is raised first by whatever adds to the sink or reads it, and dropped when it is emptied.
 /// </summary>
-internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = null, Func<BattlePosition, byte>? factionsKnowing = null,
-    Func<BattlePosition, byte>? factionsSeeingTile = null)
+internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = null, Func<BattlePosition, BattleTilePart, byte>? factionsKnowing = null,
+    Func<BattlePosition, byte>? factionsSeeingTile = null, Action? settle = null, Action? forget = null)
 {
     private readonly List<ICampaignEvent> _events = [];
     private readonly Dictionary<ICampaignEvent, BattleEventStamp> _stamps = new(ReferenceEqualityComparer.Instance);
@@ -19,6 +20,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
     public void Add(ICampaignEvent battleEvent)
     {
         ArgumentNullException.ThrowIfNull(battleEvent);
+        settle?.Invoke();
         _events.Add(battleEvent);
         Stamp(battleEvent);
     }
@@ -27,6 +29,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
     public void Insert(int index, ICampaignEvent battleEvent)
     {
         ArgumentNullException.ThrowIfNull(battleEvent);
+        settle?.Invoke();
         _events.Insert(index, battleEvent);
         Stamp(battleEvent);
     }
@@ -38,9 +41,9 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
     public void Stamp(ICampaignEvent battleEvent)
     {
         if (factionsSeeing is null || _stamps.ContainsKey(battleEvent)) return;
-        if (BattleEventAudience.PlaceOf(battleEvent) is { } place)
+        if (BattleEventAudience.PlaceOf(battleEvent) is var (place, part))
         {
-            _stamps[battleEvent] = new BattleEventStamp(new Dictionary<int, byte>(), new Dictionary<int, byte>(), factionsKnowing?.Invoke(place) ?? 0);
+            _stamps[battleEvent] = new BattleEventStamp(new Dictionary<int, byte>(), new Dictionary<int, byte>(), factionsKnowing?.Invoke(place, part) ?? 0);
             return;
         }
         if (BattleEventAudience.Named(battleEvent) is not { } named) return;
@@ -117,17 +120,24 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
         return shown ?? events;
     }
 
-    public int Count => _events.Count;
+    public int Count => Settled().Count;
 
     /// <summary>The events raised so far, in order.</summary>
-    public IReadOnlyList<ICampaignEvent> All => _events;
+    public IReadOnlyList<ICampaignEvent> All => Settled();
 
     /// <summary>The raised events of one type, in order.</summary>
-    public IReadOnlyList<T> Of<T>() where T : ICampaignEvent => [.. _events.OfType<T>()];
+    public IReadOnlyList<T> Of<T>() where T : ICampaignEvent => [.. Settled().OfType<T>()];
+
+    private List<ICampaignEvent> Settled()
+    {
+        settle?.Invoke();
+        return _events;
+    }
 
     /// <summary>Forgets what was raised (a command starts with an empty sink).</summary>
     public void Clear()
     {
+        forget?.Invoke();
         _events.Clear();
         _stamps.Clear();
     }
@@ -135,7 +145,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
     /// <summary>Takes the raised events and empties the sink.</summary>
     public IReadOnlyList<ICampaignEvent> Drain()
     {
-        var taken = _events.ToArray();
+        var taken = Settled().ToArray();
         _events.Clear();
         return taken;
     }

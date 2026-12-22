@@ -53,6 +53,9 @@ internal interface IBattleFieldOutput
     /// <summary>An event of the map, raised where the change happens.</summary>
     void Raise(ICampaignEvent battleEvent);
 
+    /// <summary>What a watched side knows of these tiles changed (in index order, none when only its units may have).</summary>
+    void SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles);
+
     void MarkChanged();
 }
 
@@ -89,6 +92,7 @@ internal sealed partial class BattleField
     internal void ReplaceMap(BattleMap map)
     {
         ArgumentNullException.ThrowIfNull(map);
+        (_watch, _lastWatch) = (null, null);
         Map = map;
         map.Changes = _changes;
         map.TerrainSquishyness = _input.Options.TerrainSquishyness;

@@ -48,6 +48,7 @@ internal sealed partial class BattleField
     /// </summary>
     internal bool AddToVisibleTiles(BattleUnit unit, int tile)
     {
+        NoteSide(unit.Faction, tile);
         if (_input.Side == unit.Faction) Map.SetLastExplored(tile, unit.Faction, _input.Turn);
         if (!unit.AddVisibleTile(tile)) return false;
         if (unit.Faction == BattleFaction.Player) Map.SetVisibility(tile, Map.Visibility(tile) + 1);
@@ -57,7 +58,13 @@ internal sealed partial class BattleField
     /// <summary>BattleUnit::clearVisibleTiles: every tile the unit saw loses one from its visibility count (the map's), and the line of fire tiles go.</summary>
     internal void ClearVisibleTiles(BattleUnit unit)
     {
-        foreach (var tile in unit.VisibleTiles) Map.SetVisibility(tile, Map.Visibility(tile) - 1);
+        NoteSightOf(unit, unit.Faction);
+        foreach (var tile in unit.VisibleTiles)
+        {
+            // (The count is X-COM's, whichever side the unit is on now.)
+            NoteSide(BattleFaction.Player, tile);
+            Map.SetVisibility(tile, Map.Visibility(tile) - 1);
+        }
         unit.ForgetVisibleTiles();
     }
 

@@ -167,7 +167,7 @@ public sealed class BattleRuntimeTests
         var events = runtime.Execute(new Detonate()).Events;
         // The stale event is gone; the blast goes off first, then the hit it deals, then the death the casualty check finds.
         Assert.DoesNotContain(events, static raised => raised is UnitKneeled);
-        Assert.Equal([typeof(BattleExploded), typeof(UnitHit), typeof(UnitDied)], events.Select(static raised => raised.GetType()));
+        Assert.Equal([typeof(BattleExploded), typeof(UnitHit), typeof(UnitDied)], BattleTestSupport.Actions(events).Select(static raised => raised.GetType()));
         var hit = events.OfType<UnitHit>().Single();
         Assert.Equal((victim.Id, arena.Soldier.Id), (hit.UnitId, hit.AttackerId));
         Assert.True(hit.HealthLost >= 50 && hit.Health <= 0);

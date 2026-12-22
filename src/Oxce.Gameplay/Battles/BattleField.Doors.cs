@@ -52,13 +52,15 @@ internal sealed partial class BattleField
         var data = Map.MapData(tile, part)!;
         if (!data.IsDoor)
         {
+            RaiseDoor(tile, part, open: true, swinging: false);
             Map.SetDoorFrame(tile, part, true);
             return;
         }
+        RaiseDoor(tile, part, open: true, swinging: true);
         // The alternative goes to the part its own object type names, and then this part is emptied, as the reference's two calls do.
         var set = Map.Part(tile, part).Set;
-        Map.SetPart(tile, Map.DataSets[set].Objects[data.AlternateMcd].ObjectType, data.AlternateMcd, set);
-        Map.SetPart(tile, part, -1, -1);
+        SetPart(tile, Map.DataSets[set].Objects[data.AlternateMcd].ObjectType, data.AlternateMcd, set);
+        SetPart(tile, part, -1, -1);
     }
 
     /// <summary>
@@ -113,6 +115,7 @@ internal sealed partial class BattleField
             foreach (var part in new[] { BattleTilePart.WestWall, BattleTilePart.NorthWall })
                 if (Map.IsUfoDoorOpen(tile, part))
                 {
+                    RaiseDoor(tile, part, open: false, swinging: false);
                     Map.SetDoorFrame(tile, part, false);
                     any = true;
                 }

@@ -124,6 +124,7 @@ internal static class BattleAcceptanceTurns
                 cloneRefusal = cloneResult.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code;
                 cloneEvents = cloneRefusal is null ? cloneResult.Events : null;
             }
+            var model = new BattleSideModel(battle, BattleFaction.Player);
             var start = Stopwatch.GetTimestamp();
             var result = campaign.Execute(new EndTurn(soldier.Id));
             var elapsed = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
@@ -145,6 +146,8 @@ internal static class BattleAcceptanceTurns
             battle.Validate(placement: false);
             PrivateBattleGenerationTests.AssertOtherSidesSeeOnlyTheirOwn(campaign, battle);
             AssertFiltered(battle, host, result.Events, seenBefore);
+            model.Apply(campaign, result.Events);
+            model.AssertIsTheView($"{label}, turn index {turn}: ");
             var plan = BattleTurnPlan.From(host.FilterEvents(result.Events, static () => BattleViewer.LocalPlayer));
             Assert.NotEmpty(plan);
             foreach (var raised in result.Events)
@@ -262,6 +265,10 @@ internal static class BattleAcceptanceTurns
     {
         Assert.Equal((live.Side, live.Turn, live.PendingOutcome is null), (reloaded.Side, reloaded.Turn, reloaded.PendingOutcome is null));
         reloaded.Validate(placement: false);
+        // What a side sees changed is left out: a load works the light and the sight out anew, where the live battle's may be older (the sun under a roof that burned away), so the
+        // same turn changes other tiles. Each is compared with its own battle's view (BattleSideModel).
+        liveEvents = [.. liveEvents.Where(static raised => raised is not BattleSightChanged)];
+        reloadedEvents = [.. reloadedEvents.Where(static raised => raised is not BattleSightChanged)];
         for (var index = 0; index < Math.Min(liveEvents.Count, reloadedEvents.Count); index++)
             Assert.True(Describe(liveEvents[index]) == Describe(reloadedEvents[index]),
                 $"{label}, turn index {turn}: the reload's event {index} is {Describe(reloadedEvents[index])}, the live battle's {Describe(liveEvents[index])}.");
@@ -353,12 +360,22 @@ internal static class BattleAcceptanceTurns
         foreach (var alien in aliens) alien.Controller = BattleController.Human(1);
         var at = aliens.ToDictionary(static unit => unit.Id, static unit => unit.Position);
         var turn = battle.Turn;
+        BattleSideModel[] models = [new(battle, BattleFaction.Player), new(battle, BattleFaction.Hostile)];
+        void Follow(CampaignCommandResult result)
+        {
+            foreach (var model in models)
+            {
+                model.Apply(campaign, result.Events);
+                model.AssertIsTheView("Second slot: ");
+            }
+        }
         var first = campaign.Execute(new EndTurn(soldier.Id));
         if (first.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
         {
             BattleAcceptanceDriver.RequireLaterBranch(blocked.Code);
             return blocked.Code;
         }
+        Follow(first);
         Assert.Null(battle.PendingOutcome);
         Assert.Equal((BattleFaction.Hostile, turn), (battle.Side, battle.Turn));
         Assert.All(aliens.Where(static unit => !unit.IsOut), unit => Assert.Equal(at[unit.Id], unit.Position));
@@ -370,6 +387,7 @@ internal static class BattleAcceptanceTurns
             BattleAcceptanceDriver.RequireLaterBranch(refused.Code);
             return refused.Code;
         }
+        Follow(second);
         Assert.True(battle.PendingOutcome is not null || (battle.Side, battle.Turn) == (BattleFaction.Player, turn + 1), $"The second slot's end turn passed to {battle.Side} {battle.Turn}.");
         return battle.PendingOutcome is null ? "handed over and back" : "handed over, outcome";
     }

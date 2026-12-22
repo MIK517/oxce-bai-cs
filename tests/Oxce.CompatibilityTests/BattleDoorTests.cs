@@ -23,7 +23,7 @@ public sealed class BattleDoorTests
     private static BattlePosition At(int x, int y) => new(x, y, 0);
 
     private static UnitTurned TurnEast(Arena arena) =>
-        Assert.IsType<UnitTurned>(Assert.Single(arena.Campaign.Execute(new TurnUnit(arena.Soldier.Id, At(15, 10))).Events));
+        Assert.IsType<UnitTurned>(Assert.Single(Actions(arena.Campaign.Execute(new TurnUnit(arena.Soldier.Id, At(15, 10))).Events)));
 
     private static int UfoCost(BattleUnit unit) => unit.MovementType switch { 0 => 6, 1 => 10, _ => 8 };
 
@@ -55,14 +55,14 @@ public sealed class BattleDoorTests
         var soldier = arena.Soldier;
         arena.Put(11, 10, 0, BattleTilePart.WestWall, SwingDoorCost);
         // Facing south the unit looks at the north wall of the tile south of it, so the east door is left alone and a real turn skips doors.
-        var turned = Assert.IsType<UnitTurned>(Assert.Single(arena.Campaign.Execute(new TurnUnit(soldier.Id, At(10, 15))).Events));
+        var turned = Assert.IsType<UnitTurned>(Assert.Single(Actions(arena.Campaign.Execute(new TurnUnit(soldier.Id, At(10, 15))).Events)));
         Assert.Equal(BattleTurnStop.Arrived, turned.Stop);
         Assert.Equal(BattleDoorResult.None, turned.Door);
         Assert.Equal(SwingDoorCost, arena.Map.Part(arena.Tile(11, 10), BattleTilePart.WestWall).Id);
         // Facing south already (no turn), the unit tries the door of the tile south of it.
         soldier.SetDirection(4);
         arena.Put(10, 11, 0, BattleTilePart.NorthWall, UfoDoorCost);
-        var south = Assert.IsType<UnitTurned>(Assert.Single(arena.Campaign.Execute(new TurnUnit(soldier.Id, At(10, 15))).Events));
+        var south = Assert.IsType<UnitTurned>(Assert.Single(Actions(arena.Campaign.Execute(new TurnUnit(soldier.Id, At(10, 15))).Events)));
         Assert.Equal((BattleDoorResult.UfoDoorOpened, At(10, 11)), (south.Door, south.DoorCentre!.Value));
     }
 
@@ -204,7 +204,7 @@ public sealed class BattleDoorTests
         for (var x = 8; x <= 12; x++) arena.Put(x, 11, 0, BattleTilePart.NorthWall, UfoDoorCost);
         arena.Relight();
         Assert.True(arena.Map.LightCache(arena.Tile(10, 10)).Blocks(4, 0));
-        var turned = Assert.IsType<UnitTurned>(Assert.Single(arena.Campaign.Execute(new TurnUnit(arena.Soldier.Id, At(10, 15))).Events));
+        var turned = Assert.IsType<UnitTurned>(Assert.Single(Actions(arena.Campaign.Execute(new TurnUnit(arena.Soldier.Id, At(10, 15))).Events)));
         // Two doors west and two east of x = 10: the centre stays at x = 10.
         Assert.Equal((BattleDoorResult.UfoDoorOpened, 5, At(10, 11)), (turned.Door, turned.DoorsOpened, turned.DoorCentre!.Value));
         // The blockage cache was refreshed through the doorway: an open door lets light and sight pass.

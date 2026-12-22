@@ -6,15 +6,16 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// The per-viewer filter of the battle's events (Phase 7 branch 6 S2, audit B2; ADR 0037 and the plan's "Hidden information").
 /// The sink stamps each event, when it is raised, with the factions that see each unit it names, the faction each owns and, for a
-/// fire, the factions that know its tile; the session asks for the form a viewer may see. An event about a unit the
+/// change of the map, the factions that know its place; the session asks for the form a viewer may see. An event about a unit the
 /// viewer has not spotted is dropped (but for a panic, which X-COM's viewers get with the unit's ID and flight left out, ADR 0042); a unit an event only mentions (a shooter, a killer, an attacker) the viewer has not spotted is
 /// blanked to -1, with its items, and a shot shows the voxels of its trajectory over the tiles the viewer's side saw at the stamp (a tile one of
 /// its units saw then, not one it explored before), all of them on the viewer's own turn (<c>Map::draw</c> draws the projectile while X-COM is on
 /// turn or its tile is visible), so the tile of a shooter no unit of the viewer's side sees stays hidden. What a
 /// seen unit of another side has in hand stays hidden: its health, the time units and energy it spent and why it stopped (the
 /// reference shows these for the selected own unit only) are blanked, and an event about a unit's own state (selection, reserves,
-/// hands, the inventory, a primed item, what a walker spotted, why an attack stopped) reaches the unit's own faction only. A fire
-/// reaches the side on turn and the factions that know its tile (<c>Map::draw</c> draws smoke and fire over a tile X-COM discovered). A blast
+/// hands, the inventory, a primed item, what a walker spotted, why an attack stopped) reaches the unit's own faction only. A change of
+/// the map (a fire, smoke, a part, a door) reaches the factions that know the tile's floor or the part, as the views show it (<c>Map::draw</c> draws them over a tile X-COM discovered),
+/// and what a side sees changed reaches that side only. A blast
 /// (an area explosion: the reference's big explosion, which <c>Map::draw</c> shows wherever it is; OXCE draws no screen flash) reaches every
 /// viewer, as do the briefing and the battle's start; so does every event this filter has no stamp for and no rule (the campaign's). A battle event with a rule and no stamp
 /// is dropped.
@@ -53,7 +54,7 @@ internal static class BattleEventAudience
         /// <summary>Whether the viewer's own faction owns the unit.</summary>
         public bool Owns(int unitId) => unitId >= 0 && owns(unitId);
 
-        /// <summary>Whether the viewer knows the tile of a fire.</summary>
+        /// <summary>Whether the viewer knows the place of a change of the map.</summary>
         public bool Place => place;
     }
 
@@ -62,10 +63,13 @@ internal static class BattleEventAudience
 
     private static readonly Dictionary<Type, Rule> Rules = [];
 
-    /// <summary>The events that happen at a tile a viewer must know to see them (a burning tile), the tile they happen at.</summary>
-    private static readonly Dictionary<Type, Func<ICampaignEvent, BattlePosition>> Places = new()
+    /// <summary>The events that happen at a place a viewer must know to see them: the tile and the part of it (smoke and fire are drawn with the floor).</summary>
+    private static readonly Dictionary<Type, Func<ICampaignEvent, (BattlePosition Tile, BattleTilePart Part)>> Places = new()
     {
-        [typeof(TileIgnited)] = e => ((TileIgnited)e).Position,
+        [typeof(TileIgnited)] = static e => (((TileIgnited)e).Position, BattleTilePart.Floor),
+        [typeof(TileSmokeChanged)] = static e => (((TileSmokeChanged)e).Position, BattleTilePart.Floor),
+        [typeof(TilePartChanged)] = static e => (((TilePartChanged)e).Position, ((TilePartChanged)e).Part),
+        [typeof(TileDoorChanged)] = static e => (((TileDoorChanged)e).Position, ((TileDoorChanged)e).Part),
     };
 
     /// <summary>
@@ -81,7 +85,7 @@ internal static class BattleEventAudience
     /// <summary>The event types with a rule (a unit-naming one).</summary>
     internal static IReadOnlyCollection<Type> Classified => Rules.Keys;
 
-    /// <summary>The event types with a place rule (a burning tile).</summary>
+    /// <summary>The event types with a place rule (the changes of the map).</summary>
     internal static IReadOnlyCollection<Type> Placed => Places.Keys;
 
     /// <summary>Whether the event type has a rule or a place rule (so an event of it must be stamped to be shown).</summary>
@@ -143,6 +147,8 @@ internal static class BattleEventAudience
         Add<UnitTurned>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived });
         // A message a script flashed is shown on X-COM's screen, the only one the reference has: it names no unit, and the viewers of the other sides never get it.
         Add<BattleMessageFlashed>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
+        // What a side sees is its own; the units in it are that side's view, so none is named here.
+        Add<BattleSightChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
         Add<UnitFell>(e => [e.UnitId]);
         Add<UnitWalkEnded>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
             : v.Owns(e.UnitId) ? e : e with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0 });
@@ -181,8 +187,8 @@ internal static class BattleEventAudience
     /// <summary>The voxels a projectile flew over (a shot's, a throw's or a launch leg's trajectory); null for an event with none.</summary>
     internal static IReadOnlyList<BattlePosition>? PathOf(ICampaignEvent battleEvent) => battleEvent is UnitFired fired ? fired.Trajectory : null;
 
-    /// <summary>The tile a fire happens at; null for an event with no place rule.</summary>
-    internal static BattlePosition? PlaceOf(ICampaignEvent battleEvent) =>
+    /// <summary>The place a change of the map happens at; null for an event with no place rule.</summary>
+    internal static (BattlePosition Tile, BattleTilePart Part)? PlaceOf(ICampaignEvent battleEvent) =>
         Places.TryGetValue(battleEvent.GetType(), out var place) ? place(battleEvent) : null;
 
     /// <summary>
@@ -199,7 +205,7 @@ internal static class BattleEventAudience
 
 /// <summary>
 /// What an event's stamp holds, taken when the event was raised: a bit per <see cref="BattleFaction"/> for the factions that see each
-/// unit the event names, the faction each of them belongs to, the factions that know the tile of a fire, and for a shot the factions that saw the tile of
+/// unit the event names, the faction each of them belongs to, the factions that know the place of a change of the map, and for a shot the factions that saw the tile of
 /// each voxel of its path.
 /// </summary>
 internal sealed class BattleEventStamp(IReadOnlyDictionary<int, byte> masks, IReadOnlyDictionary<int, byte> owners, byte place = 0, byte[]? path = null)

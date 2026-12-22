@@ -94,7 +94,8 @@ public readonly record struct BattleTileItemView(int ItemId, string ItemType);
 
 /// <summary>
 /// A tile as a viewer sees it: only its discovered parts (with the tile's shade, 0 full light to 15 dark: <c>Tile::getShade</c>), the smoke and fire when the floor is discovered, the items on it and the
-/// unit standing on it when the viewer sees that unit. A tile with nothing to show is not listed.
+/// unit standing on it when the viewer sees that unit, whether a unit of the viewer's side sees the tile now (<c>Tile::getVisible</c>) and the turn the side last explored it
+/// (<c>getLastExplored</c>, 0 for never). A tile with nothing to show is not listed.
 /// </summary>
 public sealed record BattleTileView(
     BattlePosition Position,
@@ -103,7 +104,9 @@ public sealed record BattleTileView(
     int Fire,
     IReadOnlyList<BattleTileItemView> Items,
     int? UnitId,
-    int Shade = 0);
+    int Shade = 0,
+    bool Visible = false,
+    int LastExplored = 0);
 
 /// <summary>One level of the map for a viewer: the map size and the tiles it may see, in index order.</summary>
 public sealed record BattleLevelView(int Level, int Width, int Length, int LevelCount, IReadOnlyList<BattleTileView> Tiles, long Revision);

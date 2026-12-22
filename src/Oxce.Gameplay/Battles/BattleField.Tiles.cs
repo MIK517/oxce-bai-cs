@@ -32,7 +32,7 @@ internal sealed partial class BattleField
     }
 
     /// <summary>Tile::setFire: the turns the tile burns, kept in 0 to 255.</summary>
-    internal void SetFire(int tile, int fire) => Map.SetFire(tile, Math.Clamp(fire, 0, 255));
+    internal void SetFire(int tile, int fire) => ChangeFire(tile, Math.Clamp(fire, 0, 255));
 
     /// <summary>
     /// Tile::setFire for a hit or a blast that sets the tile alight (<c>TileEngine::hitTile</c>, the fire part of <c>explode</c>): a tile that was not
@@ -46,7 +46,7 @@ internal sealed partial class BattleField
     }
 
     /// <summary>Tile::setSmoke: the turns the tile smokes, kept in 0 to 255.</summary>
-    internal void SetSmoke(int tile, int smoke) => Map.SetSmoke(tile, Math.Clamp(smoke, 0, 255));
+    internal void SetSmoke(int tile, int smoke) => ChangeSmoke(tile, Math.Clamp(smoke, 0, 255));
 
     /// <summary>
     /// Tile::ignite: a tile that can burn catches fire with the chance <c>power - flammability / 10 + 15</c> percent (the roll is drawn first) when it
@@ -60,9 +60,9 @@ internal sealed partial class BattleField
         power = Math.Max(power - flammability / 10 + 15, 0);
         if (!(RandomChance.Percent(random, power) && Fuel(tile) != 0)) return;
         if (Map.Fire(tile) != 0) return;
-        Map.SetSmoke(tile, 15 - Math.Clamp(flammability / 10, 1, 12));
+        ChangeSmoke(tile, 15 - Math.Clamp(flammability / 10, 1, 12));
         Map.SetOverlaps(tile, 1);
-        Map.SetFire(tile, unchecked((byte)(Fuel(tile) + 1)));
+        ChangeFire(tile, unchecked((byte)(Fuel(tile) + 1)));
         _output.Raise(new TileIgnited(Map.PositionOf(tile), Map.Fire(tile)));
     }
 
@@ -73,7 +73,7 @@ internal sealed partial class BattleField
     internal void AddSmoke(int tile, int smoke)
     {
         if (Map.Fire(tile) != 0) return;
-        Map.SetSmoke(tile, Map.Overlaps(tile) == 0 ? Math.Clamp(Map.Smoke(tile) + smoke, 1, 15) : unchecked((byte)(Map.Smoke(tile) + smoke)));
+        ChangeSmoke(tile, Map.Overlaps(tile) == 0 ? Math.Clamp(Map.Smoke(tile) + smoke, 1, 15) : unchecked((byte)(Map.Smoke(tile) + smoke)));
         Map.AddOverlap(tile);
     }
 
@@ -92,13 +92,13 @@ internal sealed partial class BattleField
             if (original.IsGravLift) return false;
             objective = original.SpecialType == objectiveType;
             var dead = DestroyedForm(tile, part, original);
-            Map.SetPart(tile, part, -1, -1);
-            if (dead is not null) Map.SetPart(tile, dead.ObjectType, original.DieMcd, set);
+            SetPart(tile, part, -1, -1);
+            if (dead is not null) SetPart(tile, dead.ObjectType, original.DieMcd, set);
             if (original.Explosive != 0) Map.SetExplosive(tile, original.Explosive, original.ExplosiveType);
         }
         if (part == BattleTilePart.Floor && Map.PositionOf(tile).Z == 0 && Map.MapData(tile, BattleTilePart.Floor) is null &&
             Map.DataSets.Count != 0 && Map.DataSets[0].Objects.Count > 1)
-            Map.SetPart(tile, BattleTilePart.Floor, 1, 0);
+            SetPart(tile, BattleTilePart.Floor, 1, 0);
         return objective;
     }
 
@@ -119,11 +119,11 @@ internal sealed partial class BattleField
     {
         var overlaps = Map.Overlaps(tile);
         if (overlaps != 0 && Map.Smoke(tile) != 0 && Map.Fire(tile) == 0)
-            Map.SetSmoke(tile, Math.Clamp(Map.Smoke(tile) / overlaps - 1, 0, 15));
+            ChangeSmoke(tile, Math.Clamp(Map.Smoke(tile) / overlaps - 1, 0, 15));
     }
 
     /// <summary>
     /// <c>Tile::setDiscovered</c> of a script (<c>makeDiscovered</c>): the player's side knows the part from now on, and with a floor both walls.
     /// </summary>
-    internal void MakeDiscovered(int tile, BattleTilePart part) => Map.SetDiscovered(tile, part, true);
+    internal void MakeDiscovered(int tile, BattleTilePart part) => Discover(tile, part, BattleFaction.Player);
 }

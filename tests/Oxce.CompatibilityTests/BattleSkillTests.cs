@@ -436,7 +436,7 @@ public sealed class BattleSkillTests
         var chosen = runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_TURN"));
         Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_TURN", BattleAimKind.Turn, gun.Id, false), Assert.Single(chosen.Events));
         var click = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Turn, Target: north, Skill: "SKILL_TURN"));
-        Assert.IsType<UnitTurned>(Assert.Single(click.Events));
+        Assert.IsType<UnitTurned>(Assert.Single(Actions(click.Events)));
         Assert.Equal(0, arena.Soldier.Direction);
     }
 
