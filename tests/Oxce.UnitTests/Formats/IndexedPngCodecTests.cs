@@ -74,6 +74,23 @@ public sealed class IndexedPngCodecTests
         Assert.Throws<InvalidDataException>(() => Decode(1, 1, 8, 4, "000102"));
     }
 
+    // IMG_LoadPNG_RW gives a 32-bit surface for them, which loadImage refuses; lodepng gives the indices of a whole 8-bit one.
+    [Theory]
+    [InlineData("FF00", true)]
+    [InlineData("FFFF", true)]
+    [InlineData("FF00FF00", false)]
+    [InlineData("FF80", false)]
+    public void AnIndexedImageLeftToTheLibraryHasOneWhollyTransparentColorAtMost(string transparency, bool taken)
+    {
+        // The second without its end.
+        foreach (var file in new[] { Png(3, 1, 4, 3, "002330", Colors, transparency), Png(3, 1, 8, 3, "00020303", Colors, transparency)[..^12] })
+        {
+            if (taken) Assert.Equal([2, 3, 3], IndexedPngCodec.Decode(new BinaryDataReader(file)).Pixels.ToArray());
+            else Assert.Throws<InvalidDataException>(() => IndexedPngCodec.Decode(new BinaryDataReader(file)));
+        }
+        Assert.Equal(3, Decode(3, 1, 8, 3, "00020202", Colors, transparency).Pixels.Length);
+    }
+
     [Theory]
     // 9 and 200 are beyond the four colours.
     [InlineData(8, "000109C8", "0109C8")]

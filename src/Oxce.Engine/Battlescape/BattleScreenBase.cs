@@ -36,6 +36,11 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
         if (Poll()) Changed();
     }
 
+    /// <summary>The screen asked to exit and its state has left the stack.</summary>
+    internal virtual void LeftStack()
+    {
+    }
+
     /// <summary>Handles one input; true when the screen needs drawing again.</summary>
     protected abstract bool Handle(in GameInputEvent input);
 
@@ -77,8 +82,7 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
     /// </summary>
     protected void FinishBattleOrShowRefusal()
     {
-        if (BattleEnding.Finish(Context, out var refusal) is { } next) Context.Screens.Replace(next);
-        else Message = refusal;
+        if (!BattleEnding.Finish(Context, out var refusal)) Message = refusal;
     }
 
     protected static string Code(CampaignCommandResult result) =>

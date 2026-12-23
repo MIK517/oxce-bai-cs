@@ -49,12 +49,14 @@ public sealed class BattleAfterScreenTests
         List<CampaignSaveKind> saves = [];
         List<string?> refusals = [];
         List<int> opened = [];
-        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize ?? (static id => id))
+        BattleUiContext? context = null;
+        context = new BattleUiContext(ui.Commands, ui.Battle!, ScreenHarness.BattleLayer(), localize: localize ?? (static id => id))
         {
-            Layer = ScreenHarness.BattleLayer(),
             SaveRequested = (kind, inBattle) =>
             {
                 Assert.False(inBattle);
+                // SaveGameState is pushed right above the geoscape: no window of the battle is left below it.
+                Assert.Equal(0, context!.Screens.Count);
                 saves.Add(kind);
                 refusals.Add(arena.Campaign.QuerySaveRefusal());
             },

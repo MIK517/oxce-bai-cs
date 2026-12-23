@@ -37,7 +37,7 @@ public sealed class BriefingState : ScreenState
         _confirmed = confirmed;
         _playCutscene = playCutscene;
         _playMusic = playMusic;
-        SetBaseResolution(static display => display.GeoscapeBase);
+        RequireDisplay().UseBase(static display => display.GeoscapeBase);
 
         Window = new Window(this, 320, 200);
         Ok = new TextButton(120, 18, 100, 164);
@@ -118,19 +118,13 @@ public sealed class BriefingState : ScreenState
     private void OkClick()
     {
         PopState();
-        SetBaseResolution(static display => display.BattlescapeBase);
+        RequireDisplay().UseBase(static display => display.BattlescapeBase);
         if (_infoOnly) return;
         _confirmed?.Invoke();
     }
 
-    /// <summary>Options::baseX/YResolution and Screen::resetDisplay(false).</summary>
-    private void SetBaseResolution(Func<Display, (int Width, int Height)> resolution)
-    {
-        var display = Context.Display ?? throw new InvalidOperationException(
-            "BriefingState changes the base resolution, which needs the screen context's display (ScreenApp's).");
-        (display.BaseWidth, display.BaseHeight) = resolution(display);
-        display.ResetDisplay();
-    }
+    private Display RequireDisplay() => Context.Display ?? throw new InvalidOperationException(
+        "BriefingState changes the base resolution, which needs the screen context's display (ScreenApp's).");
 }
 
 /// <summary>

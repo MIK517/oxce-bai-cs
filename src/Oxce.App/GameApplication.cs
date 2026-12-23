@@ -3,6 +3,8 @@ using Microsoft.Extensions.Logging;
 using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
+using Oxce.Engine.Battlescape;
+using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
@@ -340,10 +342,10 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         var session = Session ?? throw new InvalidOperationException("There is no campaign to show.");
         // OptionsBaseState::restart: the geoscape and its battle are in the options and the language in force.
         UseCampaignContent();
-        session.Show(App);
+        session.Reopen();
     }
 
-    // The session, its clients and their layer take the options and the language in force, if they changed: after an OK, and after a
+    // The session and its clients take the options and the language in force, if they changed: after an OK, and after a
     // Cancel that gave the campaign the saved options, which in the reference are the same variables everything reads.
     private void UseCampaignContent()
     {
@@ -602,7 +604,8 @@ internal static class GameCommand
     /// and answers the question after the OK with No, restarts from the mod list with its list as it was and measures the memory and
     /// whether the old content was released, opens a new campaign from the main menu by the mouse, places its base, saves it from the
     /// pause menu, changes a geoscape option over it, abandons it, loads its save from the main menu, then, when the master has a battle
-    /// save, abandons again and loads one of them (the folder's first, not the load screen's order), and ends one second after the last geoscape opened; a save of the command line is
+    /// save, abandons again and loads one of them (the folder's first, not the load screen's order), whose battle has to be on the stack at its own base resolution, aborts the battle and
+    /// closes the debriefing and the windows after it, and ends one second after the last geoscape opened; a save of the command line is
     /// loaded alone. It fails when a load, the campaign, its save or the restart's release did or it took too long.
     /// </param>
     public static int Run(GameStart start, bool smoke = false)
@@ -623,7 +626,8 @@ internal static class GameCommand
         using var open = game;
         uint? since = null;
         bool menu = false, pages = false, sized = false, reverted = false, mods = false, modsAccepted = false, restarted = false, geoscape = false, load = false, loaded = false, failed = false;
-        bool placed = false, saved = false, optionsChanged = false, battleLoad = false, battleLoaded = false, funds = false;
+        bool placed = false, saved = false, optionsChanged = false, battleLoad = false, battleLoaded = false, aborted = false, battleEnded = false, funds = false;
+        var battleWindows = 0;
         bool? released = null;
         int width = 0, chosenWidth = 0;
         long memoryBefore = 0, memoryAfter = 0;
@@ -641,11 +645,11 @@ internal static class GameCommand
         var result = Play(start, game, () => host.Run(), out var crashed);
         if (!smoke || crashed) return result;
         var run = host.LastRunDiagnostics;
-        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; mod list restart: {restarted}; new campaign reached: {geoscape}; saved: {saved}; options over it: {optionsChanged}; save loaded: {loaded}; battle save: {battleSave ?? "(none)"}, loaded: {battleLoaded}");
+        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; mod list restart: {restarted}; new campaign reached: {geoscape}; saved: {saved}; options over it: {optionsChanged}; save loaded: {loaded}; battle save: {battleSave ?? "(none)"}, loaded: {battleLoaded}, ended after {battleWindows} windows: {battleEnded}");
         if (released is { } free)
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Managed memory before the restart: {memoryBefore / 1048576.0:F1} MB; after it: {memoryAfter / 1048576.0:F1} MB; the old content released: {free}"));
         if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign, its save or a load failed; openxcom.log has the reason.");
-        return SmokeResult(result, failed, geoscape, load, loaded && battleLoad == battleLoaded);
+        return SmokeResult(result, failed, geoscape, load, loaded && battleLoad == battleEnded);
 
         bool SmokeEnded()
         {
@@ -665,6 +669,8 @@ internal static class GameCommand
                     menu = true;
                     if (!sized)
                     {
+                        // Scales with a base resolution each, so that the battle's checks tell the two apart (both are 320x200 by default).
+                        game.App.ChangeOptions(game.App.Options.With("geoscapeScale", "1").With("battlescapeScale", "2"), battle: false);
                         Click(main.Options);
                         return false;
                     }
@@ -785,6 +791,21 @@ internal static class GameCommand
                 case ConfirmLoadState confirm:
                     Click(confirm.Yes);
                     return false;
+                case LegacyLoopState { Client: BattlescapeClient } when battleLoad && !battleLoaded:
+                    // LoadGameState's battle: its own state above the geoscape's, with the battlescape's base resolution.
+                    if (game.Session!.Campaign.Capture().Battle is null || game.App.Display.GeoscapeBase == game.App.Display.BattlescapeBase || !HasBase(game.App.Display.BattlescapeBase)) return failed = true;
+                    battleLoaded = true;
+                    PressKey(BattlescapeClient.AbortKey);
+                    return false;
+                case AbortMissionState abort when battleLoaded && !aborted:
+                    aborted = true;
+                    Click(abort.Ok);
+                    return false;
+                case InfoboxState or InfoboxOKState or LegacyLoopState { Client: not GeoscapeClient } when aborted:
+                    // The infoboxes, the debriefing and the windows after it, a few for each battle.
+                    if (++battleWindows > 30) return failed = true;
+                    PressKey(ScreenApp.ReturnKey);
+                    return false;
                 case LegacyLoopState:
                     {
                         // A campaign no click of this run opened is the command line's save.
@@ -792,8 +813,9 @@ internal static class GameCommand
                         var session = game.Session!;
                         if (battleLoad)
                         {
-                            if (session.Campaign.Capture().Battle is null) return failed = true;
-                            return battleLoaded = true;
+                            // The battle's end is over: its state is gone, and the geoscape is the player's, at its own base resolution again.
+                            if (!aborted || session.Campaign.Capture().Battle is not null || !HasBase(game.App.Display.GeoscapeBase) || !session.Client.Idle) return failed = true;
+                            return battleEnded = true;
                         }
                         if (load)
                         {
@@ -835,6 +857,8 @@ internal static class GameCommand
             client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, ScreenApp.ReturnKey, InputKeyModifiers.None));
         }
 
+        bool HasBase((int Width, int Height) expected) => (game.App.Display.BaseWidth, game.App.Display.BaseHeight) == expected;
+
         // The options and the window itself, unless it is fullscreen.
         bool HasWidth(int expected) =>
             game.App.Options.GetInt("displayWidth") == expected && (game.App.WindowMode.Fullscreen || game.App.WindowSize!().Width == expected);
@@ -849,9 +873,12 @@ internal static class GameCommand
 
         void ClickAt(int logicalX, int logicalY)
         {
-            var display = game.App.Display;
-            var x = (float)Math.Ceiling(logicalX * display.ScaleX) + display.CursorLeftBlackBand;
-            var y = (float)Math.Ceiling(logicalY * display.ScaleY) + display.CursorTopBlackBand;
+            // The states over a 640x400 screen are doubled in its frame.
+            var (offsetX, offsetY) = game.App.Compositor.LegacyOffset;
+            if (game.App.Compositor.LegacyFrame) (logicalX, logicalY) = (2 * logicalX + offsetX, 2 * logicalY + offsetY);
+            var fit = game.App.Placement;
+            var x = (float)Math.Ceiling(logicalX * fit.ScaleX) + fit.CursorLeft;
+            var y = (float)Math.Ceiling(logicalY * fit.ScaleY) + fit.CursorTop;
             game.App.SendInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, 1, 1));
             game.App.SendInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, x, y, 1, 1));
         }

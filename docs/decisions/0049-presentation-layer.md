@@ -82,7 +82,7 @@ the input (S14) a `pauseMode` outside 0 to 3 (read past `kbFocusRun` and `stateR
 cursor, and among the battle's small screens (S16) a state popping itself without a compositor (`_game->popState()`) and (S16b) a briefing without the screen
 context's display (`_game->getScreen()->resetDisplay`), and in the screen base (S8) a standard palette of other than 256
 colours and a background block past `BACKPALS.DAT`'s (`setStandardPalette` reads past both), and in the battle client's
-route to the layer (S16c, port-only) a layer screen asked for without `BattleUiContext.Layer`, a battlescape interface
+route to the layer (S16c, port-only) a layer screen asked for without the application's stack or display (`BattleScreens`), a battlescape interface
 without the `icons` height (`Map::getMessageY`) and a briefing phase in which the battle answers no briefing;
 the mouse refresh at a new top (Game::run's `SDL_MOUSEMOTION` built with `state`, `xrel` and `yrel` left
 uninitialised, undefined behaviour) carries the held buttons and zero deltas, and when that refresh itself changes the
@@ -117,12 +117,8 @@ the 640x400 frame into the window by the same `keepAspectRatio` rule as the base
 aspect rather than the base resolution's, and maps the mouse back through those bands, the scale, and the logical
 states' centring and doubling.
 
-The inverse bridge, while the legacy `ScreenNavigator` is still the host's stack (the battle client, Phase 8 branch 1
-S16c): a legacy client opens a layer screen through a `LayerScreenClient` on that navigator, which owns a compositor of
-its own with the legacy client below as a `LegacyClientState`. A popup is drawn over it in the 640x400 legacy frame; a
-full screen's base frame is drawn doubled and centred in the 640x400 frame, cut at its edges. Every such compositor
-shares the one `ScreenContext` and rebinds its `Screens`, palette, cursor position and mod palette when it is built, so
-only the newest open layer client may push or pop; an older one revealed again after a newer one closed is not supported.
+The inverse bridge of branch 1 (a layer screen opened by a legacy client on its own navigator, with a compositor of its
+own) is gone since branch 3's S9: the battle's screens are on the application's stack ([ADR 0055](0055-battle-map.md)).
 The fatal wounds window opens once the run that asked for it has been shown rather than at once over the remaining
 states (`requestEndTurn`), since the rules have already run; it is presentation only.
 

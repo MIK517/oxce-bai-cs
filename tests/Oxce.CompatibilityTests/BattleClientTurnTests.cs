@@ -43,15 +43,16 @@ public sealed class BattleClientTurnTests
 
     /// <summary>The client of the local player through a session, with the feed it is attached with.</summary>
     private static (SessionHandle Handle, BattleUiContext Context, BattlescapeClient Screen) Attached(Arena arena, CampaignSession? existing = null, Func<string, string>? localize = null,
-        IReadOnlyDictionary<string, string>? strings = null)
+        IReadOnlyDictionary<string, string>? strings = null, ScreenContext? layer = null)
     {
         var session = existing ?? new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
         session.UseCampaign(arena.Campaign);
         var handle = session.Attach(PlayerId.Local);
         var feed = new BattleSessionFeed(handle);
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
-        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize) { Feed = feed, Layer = ScreenHarness.BattleLayer(strings) };
+        var context = new BattleUiContext(ui.Commands, ui.Battle!, layer ?? ScreenHarness.BattleLayer(strings), localize: localize) { Feed = feed };
         Assert.True(context.Open());
+        context.Screens.Cycle();
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Assert.True(screen.Model.Select(arena.Soldier.Id));
         screen.Model.Camera.SetViewLevel(0);
@@ -392,9 +393,12 @@ public sealed class BattleClientTurnTests
         // A mod without the list has TAC00.SCR, with no draw.
         var plain = ScreenHarness.RestyledContent;
         Assert.Empty(plain.HiddenMovementBackgrounds);
-        context.HiddenMovementBackgroundChangeFrequency = 1;
-        context.Layer = ScreenHarness.BattleLayer(content: plain);
-        Assert.Same(plain.GetSurface("TAC00.SCR"), Open(9, BattleFaction.Player).Window.Background);
+        var (other, bare, map) = Attached(Alive(), layer: ScreenHarness.BattleLayer(content: plain));
+        using var second = other;
+        bare.HiddenMovementBackgroundChangeFrequency = 1;
+        bare.Seedless = draws;
+        map.OpenNextTurn(new BattleTurnNotice(9, BattleFaction.Player, [], false));
+        Assert.Same(plain.GetSurface("TAC00.SCR"), ScreenHarness.LayerTop<NextTurnState>(bare.Screens).Window.Background);
         Assert.Equal(3, draws.Calls.Count);
     }
 
@@ -404,10 +408,9 @@ public sealed class BattleClientTurnTests
         var arena = BattleScenario.Duel(more: static rules => BattleTestSupport.Replaced(rules, "    armorTransformations: {ARMOR: SUIT}\n",
             "    armorTransformations: {ARMOR: SUIT}\n    mapBackgroundColor: 33\n"));
         arena.Battle.EnviroEffectsId = "ENV_SUIT";
-        var (handle, context, screen) = Attached(arena);
+        var (handle, context, screen) = Attached(arena, strings: new Dictionary<string, string> { ["STR_OPENXCOM"] = "OXCE {0}" });
         using var _ = handle;
         context.VersionDisplay = "7.5";
-        context.Layer = ScreenHarness.BattleLayer(new Dictionary<string, string> { ["STR_OPENXCOM"] = "OXCE {0}" });
         screen.OpenNextTurn(new BattleTurnNotice(2, BattleFaction.Player, [], false));
         var state = ScreenHarness.LayerTop<NextTurnState>(context.Screens);
         Assert.Equal((33, "OXCE 7.5"), ((int)state.Background.Buffer!.GetPixel(0, 0), state.Title.Content));
@@ -426,8 +429,10 @@ public sealed class BattleClientTurnTests
         {
             for (var guard = 0; guard < 10 && context.Screens.Top == screen; guard++) Tick(screen);
             Assert.Equal(deep, ScreenHarness.LayerTop<T>(context.Screens).Palette[15]);
-            // The legacy host shows the system's pointer, so the layer draws none, whatever the state asks.
-            Assert.False(Assert.IsType<LayerScreenClient>(context.Screens.Top).Compositor.Cursor.Visible);
+            // The window is a state above the battlescape's, drawn over its frame, and shows the game's cursor.
+            Assert.Same(screen, Assert.IsType<LegacyLoopState>(context.Layer.Screens!.States[^2]).Client);
+            context.Screens.Cycle();
+            Assert.Equal((typeof(T) != typeof(NextTurnState), true), (context.Layer.Screens.LegacyFrame, context.Layer.Screens.Cursor.Visible));
             context.Screens.HandleInput(Key(close));
             Assert.Same(screen, context.Screens.Top);
         }
@@ -458,8 +463,8 @@ public sealed class BattleClientTurnTests
 
             var own = Alive();
             var commanded = new BattleUiContext(new AddedEvents<KneelUnit>(own.Campaign, Unseen(false), Unseen(true)),
-                BattlePlayerQueries.ForViewer(own.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator())
-            { Layer = ScreenHarness.BattleLayer(), HideUnseenPanics = hide };
+                BattlePlayerQueries.ForViewer(own.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), ScreenHarness.BattleLayer())
+            { HideUnseenPanics = hide };
             Assert.True(commanded.Open());
             var battlescape = Assert.IsType<BattlescapeClient>(commanded.Screens.Top);
             Assert.True(battlescape.Model.Select(own.Soldier.Id));
@@ -498,7 +503,7 @@ public sealed class BattleClientTurnTests
         Assert.Equal(new BattlePosition(17, 9, 0), screen.Model.Camera.Center);
         // The panic's InfoboxState opens on the layer over the battlescape, with the line; a press closes it and the battlescape shows again.
         Assert.Equal("STR_SECTOID\npanics", ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content);
-        Assert.True(Assert.IsType<LayerScreenClient>(context.Screens.Top).Compositor.LegacyFrame);
+        Assert.True(context.Layer.Screens!.LegacyFrame);
         context.Screens.HandleInput(Key(' '));
         Assert.Same(screen, context.Screens.Top);
     }
@@ -602,16 +607,13 @@ public sealed class BattleClientTurnTests
     public void TheNextTurnScreenShowsTheTurnLimitTheMessagesAndTheReinforcementAlert()
     {
         var arena = Alive();
-        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator())
-        {
-            Layer = ScreenHarness.BattleLayer(),
-        };
+        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), ScreenHarness.BattleLayer());
         arena.Battle.TurnLimit = 20;
         Assert.True(context.Open());
         var battlescape = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         context.Model.Refresh();
         battlescape.OpenNextTurn(new BattleTurnNotice(7, BattleFaction.Hostile, [new(BattleFaction.Hostile, "STR_FIRE", 12), new(BattleFaction.Neutral, "", 3)], true));
-        var layer = Assert.IsType<LayerScreenClient>(context.Screens.Top);
+        var layer = context.Layer.Screens!;
         var screen = ScreenHarness.LayerTop<NextTurnState>(context.Screens);
         // NextTurnState over the battlescape: the alert comes first; a condition with no message adds no line; the limit follows the turn.
         Assert.Equal(["STR_REINFORCEMENTS_ALERT", "STR_OPENXCOM", "STR_TURN 7/20", "STR_SIDE STR_ALIENS", "STR_PRESS_BUTTON_TO_CONTINUE", "STR_FIRE"], ScreenHarness.NextTurnLines(screen));
@@ -621,21 +623,20 @@ public sealed class BattleClientTurnTests
         // The map's message y of the battlescape's 320x200 base: the window at the top.
         Assert.Equal(0, screen.Window.Y);
         // Map::getMessageY on a taller base: the 200-high message centred in the 400 - 56 above the interface's icons (the fixture's icons element).
-        (context.Layer!.Display!.BaseWidth, context.Layer.Display.BaseHeight) = (320, 400);
+        (context.Layer.Display!.BaseWidth, context.Layer.Display.BaseHeight) = (320, 400);
         context.Layer.Display.ResetDisplay();
         Assert.Equal(72, BattleUiContext.MessageY(context.Layer));
         Assert.Equal(50, BattleUiContext.MessageY(400, 100));
         (context.Layer.Display.BaseWidth, context.Layer.Display.BaseHeight) = (320, 200);
         context.Layer.Display.ResetDisplay();
-        // The layer's 320x200 frame fills the 640x400 frame doubled: the next turn screen is a full screen, the battlescape is not drawn.
-        Assert.False(layer.Compositor.LegacyFrame);
-        Assert.Equal((640, 400), (layer.Frame.Width, layer.Frame.Height));
-        Assert.Same(layer.Compositor.Palette, layer.Palette);
+        // The next turn screen is a full screen: the battlescape is not drawn, and the frame is the base resolution's.
+        Assert.False(layer.LegacyFrame);
+        Assert.Equal((320, 200), (context.Screens.Frame.Width, context.Screens.Frame.Height));
         // The release of the click that ended the turn does not close it, nor a key repeat; a press does, and the battlescape shows again.
         context.Screens.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, 5, 5, 1, 1));
-        Assert.Same(layer, context.Screens.Top);
+        Assert.Same(screen, context.Screens.Top);
         context.Screens.HandleInput(Key('x') with { IsRepeat = true });
-        Assert.Same(layer, context.Screens.Top);
+        Assert.Same(screen, context.Screens.Top);
         context.Screens.HandleInput(Click(5, 5));
         Assert.Same(battlescape, context.Screens.Top);
         // Within three turns of the limit the turn line takes the warning colour, the alert's (NextTurnState: turnLimit - turn <= 3).
@@ -648,19 +649,16 @@ public sealed class BattleClientTurnTests
     public void TheTellMeMoreButtonOfAWaveWithABriefingOpensItAndDoesNotCloseTheScreen()
     {
         var arena = Alive();
-        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator())
-        {
-            Layer = ScreenHarness.BattleLayer(),
-        };
+        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), ScreenHarness.BattleLayer());
         Assert.True(context.Open());
         var battlescape = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         context.Model.Refresh();
         battlescape.OpenNextTurn(new BattleTurnNotice(3, BattleFaction.Hostile, [], true, ScreenHarness.WaveBriefing));
-        var layer = Assert.IsType<LayerScreenClient>(context.Screens.Top);
+        var layer = context.Layer.Screens!;
         var screen = ScreenHarness.LayerTop<NextTurnState>(context.Screens);
         Assert.True(screen.BriefingButton.Visible);
         // A click on the button (in the 640x400 frame, mapped back to the layer) does not close the screen: the wave's briefing opens, custom and for information only.
-        var button = ScreenHarness.LayerClick(layer, screen.BriefingButton.X + 2, screen.BriefingButton.Y + 2);
+        var button = ScreenHarness.LayerPress(context.Layer, screen.BriefingButton.X + 2, screen.BriefingButton.Y + 2);
         context.Screens.HandleInput(button);
         context.Screens.HandleInput(button with { Kind = GameInputEventKind.PointerReleased });
         var briefing = ScreenHarness.LayerTop<BriefingState>(context.Screens);
@@ -668,7 +666,7 @@ public sealed class BattleClientTurnTests
             (briefing.Title.Content, briefing.Description.Content, briefing.Target.Content, briefing.Craft.Visible, briefing.DisablesCutsceneAndMusic));
         // Its OK returns to the screen and starts nothing; the next press closes the screen.
         context.Screens.HandleInput(Key(13));
-        Assert.Same(screen, layer.Compositor.Top);
+        Assert.Same(screen, layer.Top);
         context.Screens.HandleInput(Click(600, 380));
         Assert.Same(battlescape, context.Screens.Top);
         // A screen with no briefing has no such button: the same click closes it.
@@ -719,13 +717,24 @@ public sealed class BattleClientTurnTests
         arena.Battle.Turn = 4;
         var (handle, context, screen) = Attached(arena);
         using var _ = handle;
-        var saves = 0;
-        context.AutosaveRequested = () => saves++;
+        List<object?> tops = [];
+        context.AutosaveRequested = () => tops.Add(context.Screens.Top);
         context.Screens.HandleInput(Key('e'));
-        // Turn 5 is X-COM's start with the autosave frequency of 5.
-        Assert.Equal(1, saves);
+        // Turn 5 is X-COM's start with the autosave frequency of 5. The aliens' turn is shown first, and nothing is asked for yet.
         Assert.Equal((BattleFaction.Player, 5), (arena.Battle.Side, arena.Battle.Turn));
-        Assert.True(screen.TurnPlaying);
+        AssertNotice(Notice(context).Notice, 4, BattleFaction.Hostile, false);
+        Assert.Empty(tops);
+        context.Screens.HandleInput(Key(' '));
+        Play(screen);
+        Assert.Empty(tops);
+        Tick(screen);
+        // NextTurnState::close sets the save and BattlescapeState::init opens it: over the battlescape, below X-COM's screen.
+        AssertNotice(Notice(context).Notice, 5, BattleFaction.Player, false);
+        Assert.Same(screen, Assert.Single(tops));
+        context.Screens.HandleInput(Key(' '));
+        Tick(screen);
+        Assert.False(screen.TurnPlaying);
+        Assert.Single(tops);
     }
 
     [Fact]
@@ -910,7 +919,7 @@ public sealed class BattleClientTurnTests
         // Another player's turn heard on the geoscape (or in an earlier battle), before any battle screen.
         feed.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleSideChanged(3, BattleFaction.Player), new NextTurnScreenPushed(3, BattleFaction.Player)]));
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
-        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator()) { Feed = feed, Layer = ScreenHarness.BattleLayer() };
+        var context = new BattleUiContext(ui.Commands, ui.Battle!, ScreenHarness.BattleLayer()) { Feed = feed };
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Tick(screen);
@@ -973,7 +982,7 @@ public sealed class BattleClientTurnTests
     {
         var arena = Alive();
         arena.Battle.SelectedUnitId = null;
-        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator()) { Layer = ScreenHarness.BattleLayer() };
+        var context = new BattleUiContext(arena.Campaign, BattlePlayerQueries.ForViewer(arena.Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), ScreenHarness.BattleLayer());
         // No battlescape client is opened (its opening selects a unit): the model alone, with the rules' selection empty.
         context.Model.Refresh();
         Assert.Null(context.Model.SelectedUnitId);

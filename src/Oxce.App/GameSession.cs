@@ -132,7 +132,10 @@ internal sealed class GameSession : IDisposable
         return session.Start(session.LoadNow);
     }
 
-    /// <summary>Game::setState with the geoscape: the campaign's client becomes the application's only state and the application pumps the session.</summary>
+    /// <summary>
+    /// Game::setState with the geoscape: the campaign's client becomes the application's only state and the application pumps the session.
+    /// The screens of a battle that runs already are pushed over it at the battlescape's base resolution, as <c>LoadGameState</c> does.
+    /// </summary>
     /// <param name="wrap">What stands between the application and the client, for an unattended run.</param>
     public void Show(ScreenApp app, Func<IIndexedLoopClient, IIndexedLoopClient>? wrap = null)
     {
@@ -141,11 +144,39 @@ internal sealed class GameSession : IDisposable
         _app = app;
         // LoadGameState takes the geoscape's base and calls resetDisplay(false); a new game keeps the base GoToMainMenuState::init and
         // MainMenuState set by updateScale with the geoscape's scale. The base is the same.
+        app.Display.UpdateBattlescapeScale(change: false);
         app.Display.UpdateGeoscapeScale(change: true);
         app.Display.ResetDisplay();
-        _state = new LegacyLoopState(app.Context, wrap?.Invoke(Client) ?? Client);
+        _state = new LegacyLoopState(app.Context, wrap?.Invoke(Client) ?? Client)
+        {
+            // GeoscapeState::resize, which returns at once while there is a battle.
+            ResizedBase = display => HasBattle ? null : display.ResizedGeoscapeBase,
+        };
         app.Compositor.SetState(_state);
         app.HostStep = Step;
+        Client.ShowOn(app.Context);
+    }
+
+    // Only the AI's turn of a battle keeps the session busy, and nothing may read the campaign then (ADR 0043).
+    private bool HasBattle => Host.Busy || Campaign.GetQuery<IBattleQuery>()?.QueryBattle(BattleViewer.LocalPlayer) is not null;
+
+    /// <summary>
+    /// <c>OptionsBaseState::restart</c>: the menus over the geoscape or the battle are gone. The reference makes <c>GeoscapeState</c> and
+    /// <c>BattlescapeState</c> anew, whose state is the campaign's; the port's clients hold the options in force already
+    /// (<see cref="UseContent"/>) and what the player selected and has not seen yet, so they stay. Without a battle on the stack the geoscape
+    /// is shown again (<see cref="Show"/>), at its own base resolution.
+    /// </summary>
+    public void Reopen()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        var app = _app ?? throw new InvalidOperationException("The campaign is not shown.");
+        if (!app.Compositor.States.Any(state => state is LegacyLoopState && state != _state))
+        {
+            Show(app);
+            return;
+        }
+        while (app.Compositor.Top is not LegacyLoopState)
+            app.Compositor.Pop();
     }
 
     /// <summary>
@@ -184,6 +215,8 @@ internal sealed class GameSession : IDisposable
     {
         if (_closed) return;
         _closed = true;
+        // A battle left for the main menu or for another save goes without its end.
+        _content.BattleSprites.ReleaseTerrains();
         if (_app is not null) _app.HostStep = null;
         // The worker holds the extension session's lock: wait for it before disposing.
         Host?.WaitForRun();

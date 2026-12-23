@@ -54,22 +54,22 @@ internal static class CampaignComposition
         var (presentation, assets) = (content.Content.Presentation, content.Assets);
         return WithOptions(new(session, content.Content.RuntimeRules, content.Geoscape, assets.Font, assets.Localize)
         {
-            // ADR 0049's transition: the battle's briefing, next turn and message windows are the layer's, over its 640x400 screens.
-            Layer = LayerScreenClient.CreateContext(presentation, assets.Language, content.Options),
             VersionDisplay = content.VersionDisplay,
             CurrencySymbol = presentation.Constants.CurrencySymbol,
+            // ~SavedBattleGame: MapDataSet::unloadData of its terrains.
+            BattleEnded = content.BattleSprites.ReleaseTerrains,
         }, content);
     }
 
     /// <summary>
     /// The set-options action's end for the local player (ADR 0054, "The legacy clients get the new options and language"): the geoscape's and its battle's
-    /// client take the strings and the options of <paramref name="content"/>, and their layer's context its language, keys and interface options.
+    /// client take the strings and the options of <paramref name="content"/>. The language, the keys and the interface options of the application's screen
+    /// context, on whose stack both are, are the application's own (<see cref="ScreenApp.ApplyOptions"/>).
     /// </summary>
     public static void UseOptions(GeoscapeClient client, GameContent content)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(content);
-        if (client.Setup.Layer is { } layer) LayerScreenClient.UseOptions(layer, content.Assets.Language, content.Options);
         client.UseOptions(WithOptions(client.Setup, content));
     }
 

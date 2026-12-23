@@ -1,5 +1,6 @@
 using Oxce.Gameplay.Contracts;
 using Oxce.Engine.Battlescape;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 
@@ -8,16 +9,19 @@ namespace Oxce.Engine.Geoscape;
 
 /// <summary>
 /// The host loop's battle hand-over (Phase 7 branch 3 S6b): when the session has a battle, the screens of its phase
-/// (<see cref="BattleUiContext.Open"/>) go on the stack above the geoscape, which then covers the clock; and the turn-1
+/// (<see cref="BattleUiContext.Open"/>) go on the application's stack above the geoscape's state (ADR 0055), whose cover the
+/// application reports to the clock (<see cref="Cover"/>); and the turn-1
 /// save of <c>BattlescapeState::init</c> is requested when the first turn starts.
 /// </summary>
 public sealed partial class GeoscapeClient
 {
     private BattleUiContext? _battle;
     private bool _battleShown;
+    // A battle in which this player has no unit: no screen opens, but its end lets the world be entered all the same.
+    private bool _battleRefused;
     private (string Target, string CraftOrBase) _briefingNames = ("", "");
 
-    /// <summary>The screen stack the geoscape shares with the base and battle screens.</summary>
+    /// <summary>The geoscape's own screen stack, with its base screens.</summary>
     public ScreenNavigator Screens => _screens;
 
     /// <summary>The battle screens' shared context while a battle is open, for tests and the host.</summary>
@@ -31,37 +35,59 @@ public sealed partial class GeoscapeClient
     /// sets it in <c>NextTurnState::close</c>, so it does not depend on when a tick sees the phase (a battle loaded already
     /// running makes no save).
     /// </summary>
-    private void PollBattle()
+    /// <returns>Whether it opened the battle's screens, which are above the geoscape now.</returns>
+    private bool PollBattle()
     {
         // A busy session is not "no battle": the battle's client keeps its last view until the run is completed.
-        if (SessionBusy) return;
+        if (SessionBusy) return false;
         if (!CanHostBattle)
         {
             _session.BattleFeed?.Take();
-            return;
+            return false;
         }
         var overview = _session.Battle!.QueryBattle();
         if (overview is null)
         {
+            var over = _battle is not null || _battleRefused;
             _battleShown = false;
             _battle = null;
             // The port keeps the player's event stream until it is read, and only a battle replays it: what the geoscape hears is dropped.
             _session.BattleFeed?.Take();
             // A battle exists but this player controls none of its units (no slot): the session's refusal is the status, as no screen opens.
+            _battleRefused = _session.Battle!.Refusal is not null;
             if (_session.Battle!.Refusal is { } refusal) _status = refusal.Code;
-            return;
+            else if (over && _entryBlocked is not null)
+            {
+                // A campaign loaded into its battle was refused the world until now (GeoscapeState::init after the battle).
+                _status = "";
+                EnterWorld();
+                Refresh();
+                Redraw();
+            }
+            return false;
         }
-        SyncScreens();
-        if (_battleShown || ForeignScreens != 0) return;
+        if (_battleShown || ForeignScreens != 0) return false;
         OpenBattle();
+        return _battleShown;
     }
 
-    /// <summary>Pushes the screen of the battle's phase. The briefing names are the client's; this client has none yet.</summary>
+    /// <summary>
+    /// The application shows the geoscape: the battle's screens go on its stack from now on, and those of a battle that runs already, a
+    /// loaded campaign's, at once, as <c>LoadGameState</c> pushes the battlescape over the geoscape it has just set.
+    /// </summary>
+    public void ShowOn(ScreenContext layer)
+    {
+        _setup = _setup with { Layer = layer ?? throw new ArgumentNullException(nameof(layer)) };
+        PollBattle();
+    }
+
+    /// <summary>Pushes the screen of the battle's phase.</summary>
     private void OpenBattle()
     {
-        _battle = new BattleUiContext(_session.Commands, _session.Battle!, _screens, _setup.Font, _setup.Localize)
+        _battle = new BattleUiContext(_session.Commands, _session.Battle!,
+            _setup.Layer ?? throw new InvalidOperationException("The battle's screens need the application's stack: the host sets GeoscapeClientSetup.Layer or calls ShowOn."),
+            _setup.Font, _setup.Localize)
         {
-            Layer = _setup.Layer,
             SkipNextTurnScreen = _setup.SkipNextTurnScreen,
             HideUnseenPanics = _setup.HideUnseenPanics,
             HiddenMovementBackgroundChangeFrequency = _setup.HiddenMovementBackgroundChangeFrequency,
@@ -76,9 +102,10 @@ public sealed partial class GeoscapeClient
         };
         _battle.Menu = _setup.Menu is { } open ? (menu, battle) => open(menu, battle) : null;
         _battle.Feed = _session.BattleFeed;
+        _battle.Ended = _setup.BattleEnded;
         if (_session.Containment is { } containment && _session.EventWindows is { } windows)
         {
-            _battle.After = new(containment, windows, id => _session.Queries.QueryOverview().Bases.FirstOrDefault(entry => entry.Id == id)?.Name ?? "", id => OpenBases(id), _setup.Rules, () => _session.Queries.QueryOverview().Bases is { Count: > 0 } bases ? bases[0].Id : null);
+            _battle.After = new(containment, windows, id => _session.Queries.QueryOverview().Bases.FirstOrDefault(entry => entry.Id == id)?.Name ?? "", OpenBasesOverBattle, _setup.Rules, () => _session.Queries.QueryOverview().Bases is { Count: > 0 } bases ? bases[0].Id : null);
         }
         if (!_battle.Open(_briefingNames.Target, _briefingNames.CraftOrBase)) return;
         // The lines are the briefing's of this battle only: a battle loaded later is named by its save, not by these.
@@ -117,10 +144,13 @@ public sealed partial class GeoscapeClient
         if (_setup.SaveRequested is { } requested) Guard(() => requested(new CampaignSaveRequested(CampaignSaveKind.BattleTurnOne), true));
     }
 
+    /// <summary>The base screens over the battle's last windows, so on the application's stack, the globe's being covered.</summary>
+    private void OpenBasesOverBattle(int baseId) => _battle!.Screens.Push(NewBases(baseId), AfterBasesClosed);
+
     private void ForgetBattle()
     {
         _battle = null;
-        _battleShown = false;
+        _battleShown = _battleRefused = false;
         _briefingNames = ("", "");
     }
 }

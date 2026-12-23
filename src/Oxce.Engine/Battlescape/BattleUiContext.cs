@@ -22,12 +22,18 @@ public sealed record BattleAfterHooks(IContainmentQuery Containment, ICampaignEv
 /// </summary>
 public sealed class BattleUiContext
 {
-    public BattleUiContext(ICampaignCommandTarget commands, IBattlePlayerQueries queries, ScreenNavigator screens,
+    /// <param name="commands">The session's commands.</param>
+    /// <param name="queries">The queries for one viewer.</param>
+    /// <param name="layer">The application's screen context: the language, the options and the stack the battle's screens go on.</param>
+    /// <param name="font">The font of the 640x400 screens.</param>
+    /// <param name="localize">The strings of the 640x400 screens.</param>
+    /// <param name="sprites"><see cref="Sprites"/>.</param>
+    public BattleUiContext(ICampaignCommandTarget commands, IBattlePlayerQueries queries, ScreenContext layer,
         IndexedSpriteFont? font = null, Func<string, string>? localize = null, Func<string, int, IndexedSurface?>? sprites = null)
     {
         Commands = commands ?? throw new ArgumentNullException(nameof(commands));
         Queries = queries ?? throw new ArgumentNullException(nameof(queries));
-        Screens = screens ?? throw new ArgumentNullException(nameof(screens));
+        Screens = new BattleScreens(layer);
         Font = font ?? IndexedInterfaceFont.Create();
         Localize = localize ?? (static key => key);
         Sprites = sprites;
@@ -41,19 +47,24 @@ public sealed class BattleUiContext
 
     /// <summary>Whose view the queries answer for.</summary>
     public BattleViewer Viewer => Model.Viewer;
-    public ScreenNavigator Screens { get; }
+    /// <summary>The application's stack, on which the battle's screens are.</summary>
+    public BattleScreens Screens { get; }
+
+    /// <summary>The application's context, which the presentation layer's screens (ADR 0049) and the 640x400 ones are shown with.</summary>
+    public ScreenContext Layer => Screens.Layer;
+
     public IndexedSpriteFont Font { get; }
     /// <summary>The strings, which the options screens change over a running battle (<see cref="Geoscape.GeoscapeClient.UseOptions"/>).</summary>
     public Func<string, string> Localize { get; internal set; }
 
     /// <summary>
     /// The suffix of the plural form for a count (<c>LanguagePlurality::getSuffix</c>): the rules of the <see cref="Layer"/>'s
-    /// language, the one the host loaded; English's for a context without a layer.
+    /// language, the one the host loaded; English's before one is.
     /// </summary>
-    private string PluralSuffix(int count) => LanguagePlurality.GetSuffix(Layer?.Language?.Id ?? RuntimeLanguage.DefaultLanguage, unchecked((uint)count));
+    private string PluralSuffix(int count) => LanguagePlurality.GetSuffix(Layer.Language?.Id ?? RuntimeLanguage.DefaultLanguage, unchecked((uint)count));
 
-    /// <summary>The layer's strings with the language's line breaks, which its windows show; null without a layer.</summary>
-    public Func<string, string>? LayerText => Layer?.Language is { } language ? key => language.GetString(key).Text : null;
+    /// <summary>The layer's strings with the language's line breaks, which its windows show; null without a language.</summary>
+    public Func<string, string>? LayerText => Layer.Language is { } language ? key => language.GetString(key).Text : null;
 
     /// <summary>A faction's name, by the keys the reference's rules name the factions with.</summary>
     internal string FactionName(BattleFaction faction) => Localize(faction switch
@@ -106,6 +117,9 @@ public sealed class BattleUiContext
     /// <summary>The keys of the pause menu, the saves and the quick load, which the host's menus answer; null for a host without menus.</summary>
     public Action<CampaignMenu, BattleMenuState>? Menu { get; set; }
 
+    /// <summary>Called when the rules have finished a battle and the debriefing or the ending follows (<c>SavedGame::setBattleGame(0)</c>), so that what was loaded for it can go.</summary>
+    public Action? Ended { get; set; }
+
     /// <summary>What the windows after the debriefing read and open (<see cref="BattleAfterScreen"/>); null for a host that has none, which then closes the debriefing as before.</summary>
     public BattleAfterHooks? After { get; set; }
 
@@ -119,25 +133,17 @@ public sealed class BattleUiContext
     public SortedSet<string> Diagnostics { get; } = [];
 
     /// <summary>The screen for the battle's phase: the briefing, the pre-battle inventory or the battlescape (a loaded battle opens it directly).</summary>
-    public IIndexedLoopClient? CreateScreen(string targetName = "", string craftOrBaseName = "")
+    public ScreenState? CreateScreen(string targetName = "", string craftOrBaseName = "")
     {
         var overview = Queries.QueryBattle();
         if (overview is null) return null;
         return overview.Phase switch
         {
             BattlePhase.Briefing => CreateBriefing(targetName, craftOrBaseName),
-            BattlePhase.Inventory => new BattleInventoryScreen(this, preBattle: true),
-            _ => new BattlescapeClient(this),
+            BattlePhase.Inventory => Screens.State(new BattleInventoryScreen(this, preBattle: true)),
+            _ => Screens.State(new BattlescapeClient(this)),
         };
     }
-
-    /// <summary>
-    /// The context of the presentation layer's screens (ADR 0049) the battle opens over its 640x400 screens through a
-    /// <see cref="LayerScreenClient"/>: the briefing, the next turn screen, the abort and end of mission windows and the
-    /// infobox. The host's composition builds it with its language and display; a screen of the layer opened without it
-    /// throws <see cref="InvalidOperationException"/> (<see cref="RequireLayer"/>).
-    /// </summary>
-    public ScreenContext? Layer { get; set; }
 
     /// <summary>The option <c>skipNextTurnScreen</c>, which the host sets from the user options.</summary>
     public bool SkipNextTurnScreen { get; set; }
@@ -168,11 +174,7 @@ public sealed class BattleUiContext
 
     /// <summary><c>SavedBattleGame::setRandomHiddenMovementBackground</c>.</summary>
     private string RandomHiddenMovementBackground() =>
-        RequireLayer().Content.HiddenMovementBackgrounds is { Count: > 0 } backgrounds ? backgrounds[Seedless.NextExclusive(backgrounds.Count)] : "TAC00.SCR";
-
-    /// <summary>The layer's context, or the refusal of a layer screen opened by a host that built none.</summary>
-    public ScreenContext RequireLayer() => Layer ?? throw new InvalidOperationException(
-        "The battle's briefing, next turn and message windows are the presentation layer's (ADR 0049): the host sets BattleUiContext.Layer.");
+        Layer.Content.HiddenMovementBackgrounds is { Count: > 0 } backgrounds ? backgrounds[Seedless.NextExclusive(backgrounds.Count)] : "TAC00.SCR";
 
     /// <summary>
     /// The first turn's screen (<c>BriefingState::btnOkClick</c> pushes <c>NextTurnState</c> under the inventory): built from
@@ -203,9 +205,8 @@ public sealed class BattleUiContext
     /// <c>BriefingState</c> on the layer: <see cref="BeginBriefing"/> with the client's lines, then the rules' briefing; OK
     /// sends <see cref="ConfirmBriefing"/> (<see cref="Confirmed"/>).
     /// </summary>
-    internal IIndexedLoopClient? CreateBriefing(string targetName = "", string craftOrBaseName = "")
+    internal ScreenState? CreateBriefing(string targetName = "", string craftOrBaseName = "")
     {
-        var layer = RequireLayer();
         // The names are the client's composed lines; a second open of the briefing is refused by the rules and ignored.
         Commands.Execute(new BeginBriefing(targetName, craftOrBaseName));
         if (Queries.QueryBriefing() is not { } briefing)
@@ -214,43 +215,47 @@ public sealed class BattleUiContext
             if (Queries.QueryBattle()?.Phase == BattlePhase.Briefing) throw new InvalidOperationException("The battle in its briefing phase answers no briefing.");
             return CreateScreen();
         }
-        return new LayerScreenClient(layer, NewBriefing(layer, briefing));
+        return NewBriefing(briefing);
     }
 
-    private BriefingState NewBriefing(ScreenContext layer, BattleBriefing briefing) =>
-        new(layer, briefing, confirmed: () => Confirmed(layer, briefing));
+    private BriefingState NewBriefing(BattleBriefing briefing) => new(Layer, briefing, confirmed: () => Confirmed(briefing));
 
     /// <summary>
     /// <c>BriefingState::btnOkClick</c> after the pop: <see cref="ConfirmBriefing"/>, then the pre-battle inventory, or the
     /// aliens' crash window when no live alien is left after the spawns. A refusal of the rules (the reference has none)
     /// brings the briefing back with the code in an <see cref="InfoboxState"/>.
     /// </summary>
-    private void Confirmed(ScreenContext layer, BattleBriefing briefing)
+    private void Confirmed(BattleBriefing briefing)
     {
         var result = Commands.Execute(new ConfirmBriefing());
         if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
         {
-            var screens = layer.Screens!;
-            screens.Push(NewBriefing(layer, briefing));
-            screens.Push(new InfoboxState(layer, blocked.Code, Queries.QueryBattle()?.Depth ?? 0));
+            Screens.Push(NewBriefing(briefing));
+            Screens.Push(new InfoboxState(Layer, blocked.Code, Queries.QueryBattle()?.Depth ?? 0));
             return;
         }
         if (result.Events.OfType<BattleOutcomePending>().Any())
         {
-            Screens.Replace(new BattleCrashScreen(this));
+            Screens.UseGeoscapeBase();
+            Screens.Push(new BattleCrashScreen(this));
             return;
         }
         FirstTurnNotice = BattleTurnNotice.From(Queries.QueryBattle()?.Turn ?? 0, BattleFaction.Player, result.Events);
         var inventory = new BattleInventoryScreen(this, preBattle: true);
-        Screens.Replace(inventory);
+        Screens.Push(inventory);
         // InventoryState::init: when no unit has an inventory (a mission with just vehicles) the inventory closes at once.
         if (inventory.Inventory is null) inventory.CloseWhenNoUnitHasInventory();
     }
 
-    /// <summary>Pushes the screen of the battle's phase on the stack; false while there is no battle.</summary>
+    /// <summary>
+    /// Pushes the screen of the battle's phase on the stack; false while there is no battle. Past the briefing, which has the geoscape's
+    /// base resolution, the battle is a loaded one: <c>LoadGameState</c> gives it the battlescape's.
+    /// </summary>
     public bool Open(string targetName = "", string craftOrBaseName = "")
     {
         if (CreateScreen(targetName, craftOrBaseName) is not { } screen) return false;
+        if (screen is not BriefingState) Screens.UseBattlescapeBase();
+        if (screen is LegacyLoopState { Client: BattleInventoryScreen }) Screens.OpenInfoScreen();
         Screens.Push(screen);
         return true;
     }

@@ -4,6 +4,7 @@ using Oxce.Core.Options;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
+using Oxce.Engine.Widgets;
 using Oxce.Engine.Input;
 using Oxce.FixtureSupport;
 using Oxce.Gameplay.Campaigns;
@@ -71,7 +72,8 @@ public sealed class CampaignCompositionTests
 
         var setup = Setup(assets, content, out var local);
         using var _ = local;
-        Assert.Same(assets.Language, setup.Layer!.Language);
+        // The application shows it: no context, and so no stack, of the composition's own.
+        Assert.Null(setup.Layer);
         Assert.Equal("Basen", setup.Localize("STR_BASES"));
         Assert.Equal("€", setup.CurrencySymbol);
 
@@ -88,7 +90,7 @@ public sealed class CampaignCompositionTests
         var (assets, content, _) = Load("en-US");
         var setup = Setup(assets, content, out var local);
         using var _ = local;
-        var context = new BattleUiContext(setup.Session.Commands, setup.Session.Battle!, new ScreenNavigator(), setup.Font, setup.Localize) { Layer = setup.Layer };
+        var context = new BattleUiContext(setup.Session.Commands, setup.Session.Battle!, new ScreenContext(content.Presentation, assets.Language), setup.Font, setup.Localize);
         var frame = Assert.Single(BattleReplay.From([new UnitPanicked(7, false, false) { Name = "Bob" }], context.Localize, infobox: context.LayerText));
         Assert.Equal(("Bob\nhas \u0001Panicked", "Bob has Panicked"), (frame.InfoboxText, frame.Text));
     }

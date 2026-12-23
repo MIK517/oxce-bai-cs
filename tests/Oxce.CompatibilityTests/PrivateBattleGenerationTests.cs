@@ -494,11 +494,11 @@ public sealed class PrivateBattleGenerationTests
         var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         session.UseCampaign(campaign);
         var local = session.Attach(PlayerId.Local);
-        return new(local, local.Battle!, new ScreenNavigator()) { Layer = ScreenHarness.BattleLayer() };
+        return new(local, local.Battle!, ScreenHarness.BattleLayer());
     }
 
-    internal static void Press(ScreenNavigator screens, uint key) =>
-        Assert.True(screens.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None)));
+    internal static void Press(BattleScreens screens, uint key) =>
+        screens.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
 
     /// <summary>The battlescape draws the viewer's level, runs on ticks and answers the soldier buttons.</summary>
     private static void AssertShown(BattleUiContext context, BattlescapeClient screen, BattleState battle)

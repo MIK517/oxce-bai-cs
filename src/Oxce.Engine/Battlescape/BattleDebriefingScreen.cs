@@ -100,6 +100,12 @@ public sealed class BattleDebriefingScreen : BattleScreenBase
         else ExitRequested = true;
     }
 
+    /// <summary>No window followed: the save after the mission opens over the geoscape. A host without the windows' hooks has none.</summary>
+    internal override void LeftStack()
+    {
+        if (Context.After is not null) BattleAfterScreen.RequestSave(Context, Report);
+    }
+
     private static bool OnButton(in GameInputEvent input, int x, int width) => Inside(input, WindowX + x, WindowY + ButtonsY, width, ButtonHeight);
 
     /// <summary><c>btnStatsClick</c>: the next of the three pages.</summary>

@@ -41,6 +41,9 @@ public sealed record DisplaySettings
 
     public bool CursorInBlackBandsInBorderlessWindow { get; init; }
 
+    /// <summary>The battle's information screens (the inventory, the medikit) are shown at 320x200.</summary>
+    public bool MaximizeInfoScreens { get; init; }
+
     public int GeoscapeScale { get; init; }
 
     public int BattlescapeScale { get; init; }
@@ -60,6 +63,7 @@ public sealed record DisplaySettings
             CursorInBlackBandsInFullscreen = options.GetBool("cursorInBlackBandsInFullscreen"),
             CursorInBlackBandsInWindow = options.GetBool("cursorInBlackBandsInWindow"),
             CursorInBlackBandsInBorderlessWindow = options.GetBool("cursorInBlackBandsInBorderlessWindow"),
+            MaximizeInfoScreens = options.GetBool("maximizeInfoScreens"),
             GeoscapeScale = options.GetInt("geoscapeScale"),
             BattlescapeScale = options.GetInt("battlescapeScale"),
         };
@@ -147,6 +151,25 @@ public sealed class Display
 
     /// <summary><see cref="UpdateScale"/> of the battlescape's scale into <see cref="BattlescapeBase"/>.</summary>
     public void UpdateBattlescapeScale(bool change) => BattlescapeBase = UpdateScale(Settings.BattlescapeScale, change);
+
+    /// <summary><c>Options::baseXResolution</c> and <c>baseYResolution</c> set to one of the bases, then <c>resetDisplay(false)</c>.</summary>
+    public void UseBase(Func<Display, (int Width, int Height)> resolution)
+    {
+        ArgumentNullException.ThrowIfNull(resolution);
+        (BaseWidth, BaseHeight) = resolution(this);
+        ResetDisplay();
+    }
+
+    /// <summary>
+    /// <c>BattlescapeState::resize</c>'s base resolution, taken while the window is resized: the battlescape's when its scale divides
+    /// the screen; null for the fixed scales, which keep the base they have.
+    /// </summary>
+    public (int Width, int Height)? ResizedBattlescapeBase => DividesScreen(Settings.BattlescapeScale) ? BattlescapeBase : null;
+
+    /// <summary><c>GeoscapeState::resize</c>'s, by the same rule with the geoscape's scale; the state leaves the base alone while there is a battle.</summary>
+    public (int Width, int Height)? ResizedGeoscapeBase => DividesScreen(Settings.GeoscapeScale) ? GeoscapeBase : null;
+
+    private static bool DividesScreen(int scale) => (DisplayScaleType)scale is >= DisplayScaleType.ScreenDiv3 and <= DisplayScaleType.ScreenDiv10;
 
     /// <summary>Screen::updateScale's size, without the options.</summary>
     public static (int Width, int Height) ScaleSize(int type, int displayWidth, int displayHeight, bool nonSquarePixelRatio)

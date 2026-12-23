@@ -22,7 +22,7 @@ rules.
 | S6 the other payloads | Done, audited (2026-12-22): 0 High, 1 Medium, 6 Low, all closed |
 | S7 the battlescape's resources | Done, audited (2026-12-23) |
 | S8 the presentation views and the client model | Done, audited (2026-12-23): 4 High, 1 Medium, 2 Low, all closed |
-| S9 the battle on the application's stack | Not started |
+| S9 the battle on the application's stack | Done, audited (2026-12-23): 0 High, 7 Medium, 5 Low, all closed |
 | S10 `Camera` and the map widget's frame | Not started |
 | S11 the terrain drawn | Not started |
 | S12 the presentation scripts' runner | Not started |
@@ -84,7 +84,7 @@ script. S17 needs S15 and S16. S19 to S21 need S5, S6 and S17.
 - A scanner does not record the turn it showed a unit (S15). The 1.0 data check of `CHRYS.PCK` is not ported (S7).
 - `BattleUnitInfo` has `WoundedUnitIds` and `BurningUnitIds`, not the units passing out (S18). `CustomMarker` is saved
   and has no command; the personal light has its rule and no command (S18).
-- `LayerScreenClient.CreateContext` fixes the base resolution at 320x200 (S9).
+- The battle's layer screens have a context of their own, fixed at 320x200 (S9).
 - The campaign's `toggleNightVision` and `toggleBrightness` (option type 2) are kept as unknown keys; the battle's (type
   1) are typed and saved (`BattleSnapshot`). Neither has a write from a client (S18).
 - Twelve test files, 7,333 lines, name `BattlescapeClient`; S17 leaves them on the old client and S23 moves what they
@@ -444,6 +444,28 @@ The private battles found one case that the arenas lacked: a tile whose last par
 
 **Tests.** `BattlePresentationTests`, the extended event tests of S3 to S6, and the acceptance turns, which compare the model with the next view and a reloaded battle's views with the live one's. Undoing 34 lines one at a time (8 of them in the BMP codec) fails a test for each, and so does undoing 20 of those that the audit's fixes brought.
 
+## S9 — The battle on the application's stack (2026-12-23)
+
+**The stack.** The battle's screens are on `ScreenApp`'s compositor above the geoscape's `LegacyLoopState`: the layer's windows as they are, each 640x400 screen in a `LegacyLoopState` (`BattleScreens`). `LayerScreenClient` and `LegacyClientState` are gone, and with them the
+battle's own `ScreenContext`: the windows read the application's language, keys and options. [ADR 0055](decisions/0055-battle-map.md) has where the base resolution changes and the three differences that stay.
+
+**A load** goes straight into the battle: `GameSession.Show` gives the geoscape the application's context (`GeoscapeClient.ShowOn`), which pushes the battlescape at once. **The end** goes back to the geoscape with its base resolution and releases the terrains (`BattleEnded`; `GameSession.Dispose`
+for a battle left for the menu or another save). **A resize** changes the base as `BattlescapeState::resize` does, for the scales that divide the screen, and as `GeoscapeState::resize` does once there is no battle.
+**`maximizeInfoScreens`** gives the inventory, the medikit, the scanner and the mind probe's page 320x200 (`BattleScreens.OpenInfoScreen`).
+
+**Faults corrected.**
+
+- A campaign loaded into its battle was refused the world at the load ("a battle is in progress") and never asked again, so after the battle the geoscape's time stood still until a base screen had been opened. It now enters the world when the battle is over.
+- The turn-1 save and the ending's ironman save opened in the wrong order with the screen beside them: the first is now below the turn's screen, the second above the ending. The later turns' autosave is below X-COM's screen, not the aliens', and the one after the debriefing opens when the last window is gone, over the geoscape.
+- A player without a unit in a loaded battle never entered the world after it.
+- A 640x400 screen has its client's palette before its first init, which a save window opened in the same event takes; and no client ticks before it is initialised.
+
+**Taken along.** S10 A6 of branch 2: a test starts the program with both unattended runs and no user folder. An indexed PNG image that lodepng leaves to SDL_image, with several transparent colours or a half-transparent one, is refused as there (no supplied image is one).
+
+**The smoke run** (`--sdl-menu-smoke`) loads a battle save, checks the stack and the base resolution (it sets `battlescapeScale` and `geoscapeScale` to different ones), aborts the battle, closes the windows and checks that the geoscape is the player's again.
+
+**Tests.** `GeoscapeBattleHostTests`, `LegacyLoopStateTests`, `GameApplicationTests` (the options over a battle) and the battle's screen tests, which now go through a `ScreenApp`. `LayerScreenClientTests` went with its class; `ScreenCompositorTests`, `ScreenAppTests`, `LegacyLoopStateTests` and `ScreenInputTests` have the same rules for the application's stack.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -466,8 +488,10 @@ own](menus-saves-options-status.md#left-to-build-on)):
   (`RuntimeBodyMarks.Shocked` says only that there is one). For S12: the scripts' fields, and the ammunition of a weapon on a floor, which no view lists. For S13: a burnt body's overkill, a stranger's morale for the panic bubble, and the unit on the floor above.
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
-- **Until S9 replaces it:** `LayerScreenClient`, `LegacyClientState`.
-- **The battle's client (S9, S15 to S22):** `BattleUiContext` (`Layer`, `HiddenMovementBackground`, `MessageY`,
+- **S9:** `BattleUiContext.Screens` (`BattleScreens`): `Push` and `Replace` for a state or a 640x400 screen, `Top`, `UseBattlescapeBase`; `BattleUiContext.Layer`, the application's context. S17 puts `BattlescapeState` where `CreateScreen`
+  and `BattleInventoryScreen` make a `BattlescapeClient`; its `Resize` replaces the battle's `LegacyLoopState.ResizedBase`. `maximizeInfoScreens` is still to come in the screens that the port lacks (`UnitInfoState` from the battlescape, `MiniMapState`, `AlienInventoryState`: branch 4), which call
+  `OpenInfoScreen` and `CloseInfoScreen` as the present ones do. `BattleScreensInput` (tests) drives the stack; `ScreenHarness.BattleLayer` makes its application.
+- **The battle's client (S9, S15 to S22):** `BattleUiContext` (`HiddenMovementBackground`, `MessageY`,
   `HideUnseenPanics`, `Menu`, `Feed`), `BattleViewModel` (commands, selection, aim, path, the end turn's run),
   `BattleTurnPlan`, `BattleReplay`, `BattleTurnNotice`, `BattleOverview.Depth` and `MapBackgroundColor`.
 - **Events and queries (S3 to S8):** `BattleEventAudience`, `BattleEvents`, `BattleEventFilterTests`,
@@ -475,7 +499,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **Widgets and input (S10, S16 to S18):** `BattlescapeButton` (`InitSurfaces`), `Bar`, `NumberText`,
   `ToggleTextButton`, `ProgressBar`, `UiOptions`' wheel and drag-scroll options, `KeyBindings`, `ScreenContext`
   (`HeldButtons`, `Modifiers`, `WarpMouse`, `CursorPosition`, `InitCursor`), `ScreenState.SetPaletteByDepth`.
-- **S7:** `GameContent.BattleSprites` for all that the battle draws with: `Set(name).Frame(index)` with the index that the rules' projection gives, `Terrain`, `Surface`, `Transparencies`; `ReleaseTerrains` when a battle ends (S9 calls it);
+- **S7:** `GameContent.BattleSprites` for all that the battle draws with: `Set(name).Frame(index)` with the index that the rules' projection gives, `Terrain`, `Surface`, `Transparencies`; `ReleaseTerrains` when a battle ends (`GeoscapeClientSetup.BattleEnded`, S9);
   `McdTerrainCodec` and `IndexedSurface.BlitShaded` for the drawing (S11); `RuntimeSurfaceSetTests.TwoMods` for a test with an add-on.
 - **Options (S10, S15 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
@@ -484,20 +508,18 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S9 — the battle on the application's stack.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map).
+**S10 — `Camera` and the map widget's frame.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map).
 
-- `BattleUiContext`'s screens go on `ScreenApp`'s compositor, over the geoscape's `LegacyLoopState`; the layer screens lose `LayerScreenClient`; the 640x400 battle screens get a `LegacyLoopState` each.
-- The battlescape's base resolution: `Display.UpdateBattlescapeScale`, `Screen::updateScale`.
-- The end of a battle goes back to the geoscape and calls `BattleSprites.ReleaseTerrains`.
-- The smoke runs follow. S10 A6 of branch 2 (below) fits here.
-- `BattlePresentationModel` needs no caller yet; S10's map widget is its first.
+- `Camera` is `Camera.cpp` whole, in the battlescape's base resolution; `BattleViewModel.Camera` is the old client's and stays until S23.
+- The map widget is the first user of `BattlePresentationModel` (S8). No screen shows it before S17, so its tests push a state of their own (`ScreenHarness`).
+- `BattlescapeState::resize` also moves the camera by half the difference (`jumpXY`); S9 has only its base resolution.
+- The unit of `InterfaceAction`'s `DeltaX` and `DeltaY` is settled here, since drag scrolling is its first reader.
 
-"Left to build on" has the entry points ("Host and stack", "The battle's client").
+"Left to build on" has the entry points ("Widgets and input", "S8", "S9").
 
 S6's "Left out" lists the sounds that no event has yet, by the branch that owns them. This branch's (a medikit's, a mind probe's, priming's, `aggroSound`) are cheap for a slice that touches their events, and S21 needs them at the latest.
 
-Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists
-them (S10 A6 with S9 or S23, which touch the smoke runs).
+Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists them.
 
 Decided by the maintainer (2026-12-22): a walk can be cancelled with the right click, as in the reference. ADR 0055 has how; S18b
 builds the rules and S19 the client. No question is open.

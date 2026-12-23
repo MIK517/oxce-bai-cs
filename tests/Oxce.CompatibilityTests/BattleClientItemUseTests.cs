@@ -1,9 +1,11 @@
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleClientCombatTests;
 using static Oxce.CompatibilityTests.BattleScenario;
@@ -101,6 +103,29 @@ public sealed class BattleClientItemUseTests
         Assert.Null(screen.CellOf(new BattleScanBlip(origin with { X = origin.X + 10 }, 1)));
         Press(context, 'x');
         Assert.IsType<BattlescapeClient>(context.Screens.Top);
+    }
+
+    // MedikitState, ScannerState and UnitInfoState with maximizeInfoScreens: 320x200 while they are open.
+    [Theory]
+    [InlineData(Medikit, true, 320)]
+    [InlineData(Scanner, true, 320)]
+    [InlineData(Probe, true, 320)]
+    [InlineData(Medikit, false, 640)]
+    public void AnItemsScreenIsShownAtTheOriginalBaseResolutionWithTheMaximizeOption(string item, bool maximize, int width)
+    {
+        var (arena, _) = Holding(item);
+        var (context, screen, model) = ClientOf(arena);
+        var display = context.Layer.Display!;
+        display.Settings = display.Settings with { MaximizeInfoScreens = maximize, BattlescapeScale = (int)DisplayScaleType.Scale2X };
+        display.UpdateBattlescapeScale(change: true);
+        display.ResetDisplay();
+        Pick(context, model, BattleAimKind.Use);
+        if (item == Probe) context.Screens.HandleInput(ClickOn(screen, arena.Alien.Position!.Value.X, arena.Alien.Position.Value.Y));
+        Assert.NotSame(screen, context.Screens.Top);
+        Assert.Equal(width, context.Layer.BaseWidth);
+        Press(context, '\u001b');
+        Assert.Same(screen, context.Screens.Top);
+        Assert.Equal((640, 400), (context.Layer.BaseWidth, context.Layer.BaseHeight));
     }
 
     [Fact]

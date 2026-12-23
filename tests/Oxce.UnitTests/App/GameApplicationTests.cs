@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Extensions.Logging;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Core.Random;
+using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
@@ -1047,6 +1049,28 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal(runs, _console.ToString().Length == 0);
     }
 
+    // The program itself. Without the check these would change nothing of the player's either: the first prints the help, the second finds no installation.
+    [Theory]
+    [InlineData("--sdl-menu-smoke", "-help")]
+    [InlineData("--campaign-sdl-smoke", "no-such-installation", "xcom1", "-")]
+    public async Task BothUnattendedRunsOfTheProgramRefuseToStartWithoutAUserFolder(params string[] arguments)
+    {
+        var start = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Oxce.App.dll"), .. arguments])
+        {
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            WorkingDirectory = _root,
+        };
+        start.Environment["SDL_VIDEODRIVER"] = "dummy";
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = await process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("needs a user folder of its own", error, StringComparison.Ordinal);
+        Assert.Equal((2, ""), (process.ExitCode, await output));
+    }
+
     [Fact]
     public void TheModListIsTheLastStartsAndTheListItStoresIsLoadedByTheRestart()
     {
@@ -1173,11 +1197,18 @@ public sealed class GameApplicationTests : IDisposable
         var (campaign, setup) = (session.Campaign, Setup(session));
         if (inBattle)
         {
-            SetBattle(game);
-            // The battle's screens, which a battle without the player's units does not open by itself.
-            typeof(GeoscapeClient).GetMethod("OpenBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(session.Client, null);
+            SetBattle(game, played: true);
+            session.Client.Tick(TimeSpan.Zero);
             Assert.Equal("English", session.Client.BattleContext!.Localize("STR_SAMPLE"));
+            Cycle();
+            Assert.IsType<BattlescapeClient>(Assert.IsType<LegacyLoopState>(game.App.Compositor.Top).Client);
         }
+        Oxce.Engine.IIndexedLoopClient[] Clients() => [.. game.App.Compositor.States.Select(static state => Assert.IsType<LegacyLoopState>(state).Client)];
+        var shown = Clients();
+        Assert.Equal(inBattle ? 2 : 1, shown.Length);
+        Assert.Same(game.App.Context, setup.Layer);
+        // The end of a battle releases its terrains' sprites.
+        Assert.Equal(game.Content!.BattleSprites.ReleaseTerrains, setup.BattleEnded);
         var battle = Battle(campaign);
         var battleOptions = battle?.Options;
         Assert.Equal(inBattle, battle is not null);
@@ -1230,7 +1261,8 @@ public sealed class GameApplicationTests : IDisposable
         Cycle();
         Assert.Equal(("de", "de", 5), (game.App.Options.GetString("language"), Saved.Load().GetString("language"), Saved.Load().GetInt("battleScrollSpeed")));
         Assert.Equal(("de", 8), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetKey("keyCancel")));
-        Assert.Same(session.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
+        // The menus are gone, and the battle's screen and the geoscape below stay as they were.
+        Assert.Equal(shown, Clients());
         Assert.Equal((session, campaign), (game.Session, session.Campaign));
         Assert.NotSame(content, game.Content);
         Assert.Same(game.App.Options, game.Content!.Options);
@@ -1267,7 +1299,7 @@ public sealed class GameApplicationTests : IDisposable
 
         void AssertPlaysOn()
         {
-            Assert.Same(session.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
+            Assert.Equal(shown, Clients());
             Assert.Equal((session, campaign), (game.Session, session.Campaign));
             // The host took what the application owns too, which the campaign and its battle play the same with.
             Assert.Same(game.App.Options, game.Content!.Options);
@@ -1798,11 +1830,15 @@ public sealed class GameApplicationTests : IDisposable
         return (BattleState?)battles.GetType().GetProperty("Battle", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(battles);
     }
 
-    private static void SetBattle(GameApplication game)
+    /// <param name="game">The application with the campaign.</param>
+    /// <param name="played">Whether the player has a unit in it; a battle without one opens no screen.</param>
+    private static void SetBattle(GameApplication game, bool played = false)
     {
         var battles = game.Session!.Campaign.GetQuery<IBattleOutcomeQuery>()!;
         var battle = new BattleState("STR_UFO_CRASH_RECOVERY", "STR_NOT_THERE", new BattleMap(10, 10, 1), 0, 0, 20) { Rules = game.Content!.Content.RuntimeRules };
         typeof(BattleState).GetProperty(nameof(BattleState.Turn))!.SetValue(battle, 5);
+        typeof(BattleState).GetProperty(nameof(BattleState.Phase))!.SetValue(battle, BattlePhase.InProgress);
+        if (played) battle.AddUnit(new BattleUnit(1, BattleFaction.Player, BattleController.Human(0)) { Position = new BattlePosition(3, 3, 0) });
         battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [battle]);
     }
 

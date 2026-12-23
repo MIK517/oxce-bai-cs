@@ -38,8 +38,9 @@ public sealed class BattleClientCombatTests
     {
         var campaign = arena.Campaign;
         var runtime = new BattleRuntime(arena.Battle, arena.Rules, new ScriptedDraws(0), null);
-        var context = new BattleUiContext(new RuntimeTarget(runtime, sent), BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator(), localize: localize) { Layer = ScreenHarness.BattleLayer() };
+        var context = new BattleUiContext(new RuntimeTarget(runtime, sent), BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), ScreenHarness.BattleLayer(), localize: localize);
         Assert.True(context.Open());
+        context.Screens.Cycle();
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Assert.True(screen.Model.Select(arena.Soldier.Id));
         screen.Model.Camera.SetViewLevel(0);

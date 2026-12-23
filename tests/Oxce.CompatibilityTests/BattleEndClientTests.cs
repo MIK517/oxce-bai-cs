@@ -1,3 +1,4 @@
+using Oxce.Core.Options;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Input;
@@ -42,7 +43,7 @@ public sealed class BattleEndClientTests
     }
 
     private static (SessionHandle Handle, BattleUiContext Context) Attach(CampaignState campaign, string target = "", string craft = "",
-        Func<ICampaignCommand, CampaignCommandResult?>? answer = null, Func<string, string>? localize = null)
+        Func<ICampaignCommand, CampaignCommandResult?>? answer = null, Func<string, string>? localize = null, ScreenContext? layer = null)
     {
         var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         session.UseCampaign(campaign);
@@ -50,7 +51,7 @@ public sealed class BattleEndClientTests
         var feed = new BattleSessionFeed(handle);
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
         ICampaignCommandTarget commands = answer is null ? ui.Commands : new Intercepting(ui.Commands, answer);
-        var context = new BattleUiContext(commands, ui.Battle!, new ScreenNavigator(), localize: localize ?? Localize) { Feed = feed, Layer = ScreenHarness.BattleLayer(Language) };
+        var context = new BattleUiContext(commands, ui.Battle!, layer ?? ScreenHarness.BattleLayer(Language), localize: localize ?? Localize) { Feed = feed };
         Assert.True(context.Open(target, craft));
         return (handle, context);
     }
@@ -354,13 +355,15 @@ public sealed class BattleEndClientTests
     {
         var (campaign, _) = Requested(Rules, "UFO_SUITED");
         Started(campaign);
-        var (handle, context) = Attach(campaign, "T", "C");
+        var (handle, context) = Attach(campaign, "T", "C", layer: ScreenHarness.BattleLayer(Language, options: UserOptions.Defaults.With("battlescapeScale", "2")));
         using var _ = handle;
         ScreenHarness.LayerTop<BriefingState>(context.Screens);
         foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
         context.Screens.HandleInput(Key(13));
         Assert.IsType<BattleCrashScreen>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
+        // BriefingState::btnOkClick: the battlescape's base resolution (640x400), then the geoscape's again for AliensCrashState.
+        Assert.Equal((320, 200), (context.Layer.BaseWidth, context.Layer.BaseHeight));
         Assert.NotNull(Battle(campaign).PendingOutcome);
         context.Screens.HandleInput(Key(13));
         var debriefing = Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
@@ -398,7 +401,7 @@ public sealed class BattleEndClientTests
         context.Screens.HandleInput(Key(27));
         // The first turn's screen, which the briefing left under the inventory, shows over the new battlescape.
         ScreenHarness.LayerTop<NextTurnState>(context.Screens);
-        var next = Assert.IsType<BattlescapeClient>(Assert.IsType<LegacyClientState>(Assert.IsType<LayerScreenClient>(context.Screens.Top).Compositor.States[0]).Client);
+        var next = Assert.IsType<BattlescapeClient>(Assert.IsType<LegacyLoopState>(context.Layer.Screens!.States[0]).Client);
         context.Screens.HandleInput(Key(' '));
         Assert.Same(next, context.Screens.Top);
         Assert.NotSame(screen, next);
@@ -437,9 +440,13 @@ public sealed class BattleEndClientTests
             var (handle, context, _) = Playing(arena);
             using var _ = handle;
             List<CampaignSaveKind> saves = [];
+            var ended = 0;
+            context.Ended = () => ended++;
             context.SaveRequested = (kind, inBattle) =>
             {
                 Assert.True(inBattle);
+                // SaveGameState goes on top of the ending, which stays below it.
+                Assert.IsType<BattleEndingScreen>(context.Screens.Top);
                 saves.Add(kind);
             };
             context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
@@ -449,6 +456,7 @@ public sealed class BattleEndClientTests
             Assert.Equal((2, "loseVideo"), (ending.Ended.Ending, ending.Ended.Cutscene));
             Assert.Equal(2, arena.Campaign.Ending);
             Assert.Equal(ironman ? [CampaignSaveKind.Ironman] : [], saves);
+            Assert.Equal(1, ended);
             context.Screens.HandleInput(Key(' '));
             Assert.Equal(0, context.Screens.Count);
         }
@@ -549,9 +557,10 @@ public sealed class BattleEndClientTests
         using var _ = handle;
         Assert.Equal(["none", "1 one", "2 many", "3 many"], Forms(context, "STR_N", 0, 1, 2, 3));
         // The layer's language gives the rules (LanguagePlurality): Czech has a few form; the string without a form for it falls to the other form.
-        context.Layer = ScreenHarness.BattleLayer(language: "cs");
-        Assert.Equal(["none", "1 one", "2 few", "4 few", "5 many"], Forms(context, "STR_N", 0, 1, 2, 4, 5));
-        Assert.Equal(["1 only", "0 only"], Forms(context, "STR_ONLY", 1, 0));
-        Assert.Equal("STR_MISSING", context.Count("STR_MISSING", 2));
+        var (other, czech) = Attach(Areas().Campaign, localize: id => strings.GetValueOrDefault(id, id), layer: ScreenHarness.BattleLayer(language: "cs"));
+        using var second = other;
+        Assert.Equal(["none", "1 one", "2 few", "4 few", "5 many"], Forms(czech, "STR_N", 0, 1, 2, 4, 5));
+        Assert.Equal(["1 only", "0 only"], Forms(czech, "STR_ONLY", 1, 0));
+        Assert.Equal("STR_MISSING", czech.Count("STR_MISSING", 2));
     }
 }

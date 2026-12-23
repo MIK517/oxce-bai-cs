@@ -9,15 +9,28 @@ namespace Oxce.Engine.Widgets;
 /// of the application's stack. While it is on top <see cref="ScreenApp"/> hands it the host's events as they came, the
 /// pointer in the client's frame (<see cref="InterfaceAction.Source"/>), and ticks it on the fixed step; it leaves the stack
 /// when the client asks to exit. Its palette is the screen's while it is on top, also when the client changes it, and the game
-/// cursor takes the colour of that palette that is nearest to the geoscape's cursor. The battle's bridge
-/// <see cref="LegacyClientState"/>, which takes no input and does not think, is another state.
+/// cursor takes the colour of that palette that is nearest to the geoscape's cursor.
 /// </summary>
-public sealed class LegacyLoopState(ScreenContext context, IIndexedLoopClient client) : LegacyScreenState(context)
+public sealed class LegacyLoopState : LegacyScreenState
 {
     private const int CursorShades = 4;
     private IndexedPalette? _taken;
 
-    public IIndexedLoopClient Client { get; } = client ?? throw new ArgumentNullException(nameof(client));
+    /// <summary>The state has the client's palette from the start, as a state of the reference has its own before its init.</summary>
+    public LegacyLoopState(ScreenContext context, IIndexedLoopClient client)
+        : base(context)
+    {
+        Client = client ?? throw new ArgumentNullException(nameof(client));
+        AdoptPalette();
+    }
+
+    public IIndexedLoopClient Client { get; }
+
+    /// <summary>Runs once the client asked to exit and the state has left the stack.</summary>
+    public Action? Closed { get; init; }
+
+    /// <summary>The base resolution the state takes when the window is resized (its <c>State::resize</c>), null for the one there is; absent for a state that leaves it alone.</summary>
+    public Func<Display, (int Width, int Height)?>? ResizedBase { get; init; }
 
     public override IndexedPalette LegacyPalette => Client.Palette;
 
@@ -72,25 +85,43 @@ public sealed class LegacyLoopState(ScreenContext context, IIndexedLoopClient cl
     // A client that opened a state above and asked to exit leaves once that state is gone.
     private void LeaveAfterExit()
     {
-        if (Client.ExitRequested && !Covered) PopState();
+        if (!Client.ExitRequested || Covered) return;
+        PopState();
+        Closed?.Invoke();
     }
 
     private void TakePalette(bool always)
     {
-        var palette = Client.Palette;
-        if (!ReferenceEquals(palette, _taken))
-        {
-            _taken = palette;
-            var colors = new Rgba32[IndexedPalette.ColorCount];
-            for (var index = 0; index < colors.Length; index++) colors[index] = palette[(byte)index];
-            SetCustomPalette(colors, CursorColorIn(palette));
-        }
-        else if (!always)
-        {
-            return;
-        }
+        if (!AdoptPalette() && !always) return;
         base.Init();
-        Context.InitCursor?.Invoke(palette, unchecked((byte)CursorColor));
+        Context.InitCursor?.Invoke(_taken!, unchecked((byte)CursorColor));
+    }
+
+    // The client's palette as the state's; false when it is already.
+    private bool AdoptPalette()
+    {
+        var palette = Client.Palette;
+        if (ReferenceEquals(palette, _taken)) return false;
+        _taken = palette;
+        var colors = new Rgba32[IndexedPalette.ColorCount];
+        for (var index = 0; index < colors.Length; index++) colors[index] = palette[(byte)index];
+        SetCustomPalette(colors, CursorColorIn(palette));
+        return true;
+    }
+
+    /// <summary>
+    /// <c>BattlescapeState::resize</c> and <c>GeoscapeState::resize</c> without their surfaces: the state may change the base resolution, and the states above it move by
+    /// the difference. The client's frame has its own size.
+    /// </summary>
+    public override void Resize(ref int deltaX, ref int deltaY)
+    {
+        if (ResizedBase is not { } resized) return;
+        var display = Context.Display ?? throw new InvalidOperationException("A window is resized with the application's display.");
+        var (width, height) = resized(display) ?? (display.BaseWidth, display.BaseHeight);
+        // A second screen of the battle finds the base changed already: the states above both move by the first one's difference.
+        if ((width, height) == (display.BaseWidth, display.BaseHeight)) return;
+        (deltaX, deltaY) = (width - display.BaseWidth, height - display.BaseHeight);
+        (display.BaseWidth, display.BaseHeight) = (width, height);
     }
 
     /// <summary>

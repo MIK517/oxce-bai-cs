@@ -7,7 +7,7 @@ namespace Oxce.Formats.Images;
 
 /// <summary>
 /// PNG images that <c>Surface::loadImage</c> takes as 8-bit ones: lodepng reads those of 8 bits a pixel, indexed or grey, and SDL_image 1.2.13 (libpng) the rest and what lodepng refuses. An image with true
-/// colours, or a grey one with a transparent shade that lodepng leaves to the library, is no 8-bit surface there and is refused.
+/// colours, or one that lodepng leaves to the library with more than one transparent colour, a half-transparent one or a transparent shade of grey, is no 8-bit surface there and is refused.
 /// </summary>
 public static class IndexedPngCodec
 {
@@ -174,6 +174,13 @@ public static class IndexedPngCodec
         if (colorType == Grey && !byLodepng && transparency is not null)
         {
             throw new InvalidDataException("A greyscale PNG image with a transparent shade is not an 8-bit one.");
+        }
+
+        // IMG_LoadPNG_RW: one wholly transparent colour is the surface's colour key; with any other transparency the image is expanded to 32 bits.
+        if (colorType == Indexed && !byLodepng && transparency is not null &&
+            (transparency.Any(static alpha => alpha is not (0 or byte.MaxValue)) || transparency.Count(static alpha => alpha == 0) > 1))
+        {
+            throw new InvalidDataException("An indexed PNG image with several transparent colours or a half-transparent one is not an 8-bit one.");
         }
 
         var pixels = DecodePixels(inflated, width, height, bitDepth, interlace, colorType == Grey);

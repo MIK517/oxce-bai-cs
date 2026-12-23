@@ -23,15 +23,28 @@ payload fields to this branch. Reading the reference's drawing against the port'
 - The corpus's presentation scripts do not read only scalars. They go from an item to its owner and its ammunition, from
   a unit to its armor and its tile, and from the tile to the unit on it; some read whether a research is done.
 - The battle's client is a 640x400 screen in the geoscape's own navigator. A layer screen there is drawn at 320x200 and
-  doubled (`LayerScreenClient`), so `battlescapeScale` could not work.
+  doubled, so `battlescapeScale` could not work.
 
 ## Decision
 
 **The battle runs on the application's stack.** Opening a battle puts its screens on `ScreenApp`'s compositor above the
 geoscape's `LegacyLoopState`, which they cover. `BattlescapeState` is a layer screen whose base resolution is the
 battlescape's (`Display.UpdateBattlescapeScale`, `BattlescapeState::resize`). The 640x400 battle screens that branch 4
-rebuilds run above it, each in a `LegacyLoopState`. The headless tests may keep a navigator until the legacy client
-goes.
+rebuilds run above it, each in a `LegacyLoopState`. The tests drive the same stack through a `ScreenApp` of their own.
+
+The base resolution changes where the reference changes it: the battlescape's for a loaded battle and at the briefing's OK,
+the geoscape's for the briefing, the crash window, the debriefing and the ending. A loaded battle is pushed with the geoscape, before
+either is initialised (`LoadGameState`), and the ending's ironman save goes above the ending (`finishBattle`). With `maximizeInfoScreens` the inventory, the medikit, the scanner and the mind probe's page have
+320x200 while they are open. Three differences
+stay:
+
+- After the options' OK over a battle the menus leave the stack and the battle's screens stay. The reference makes new states, which it can because
+  its rules and its screen share one state; the port's client also holds what the player has selected and what of a finished run it has not shown yet.
+  The options themselves are read anew by both.
+- The turn's autosave is made where the reference makes it, when X-COM's screen has closed and before the turn's panics are shown, but the rules have
+  run the whole turn by then, so the saved battle has the panics handled ([ADR 0042](0042-battle-turns-intentional-differences.md), "The autosave after the panics").
+- The base screens that a window after the debriefing opens are above that window on the application's stack, and load no save, since the
+  windows below belong to the campaign that would go. The reference's have no load either.
 
 **The event list.** Beside the present events the battle raises:
 

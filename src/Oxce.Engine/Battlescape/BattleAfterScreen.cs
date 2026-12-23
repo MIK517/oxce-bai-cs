@@ -60,7 +60,7 @@ public sealed class BattleAfterScreen : BattleScreenBase
     }
 
     /// <summary>
-    /// The screen of the first window the report opens, or null when it opens none (the autosave it asks for is then requested at once) or the host gave the context no hooks.
+    /// The screen of the first window the report opens, or null when it opens none (the debriefing then requests the autosave as it closes) or the host gave the context no hooks.
     /// </summary>
     public static IIndexedLoopClient? Begin(BattleUiContext context, MissionDebriefReport report)
     {
@@ -92,15 +92,22 @@ public sealed class BattleAfterScreen : BattleScreenBase
     /// <summary><c>updateStrings</c>: the buttons show while the prison type holds what remains after the selection.</summary>
     public bool Overcrowded => Containment is { } view && view.Overcrowded && view.Available - (view.Used - Taken) < 0;
 
-    /// <summary>Moves to the next window that has something to show; the end of the sequence requests the autosave and closes.</summary>
+    /// <summary>Moves to the next window that has something to show; the end of the sequence closes the screen, which requests the autosave (<see cref="LeftStack"/>).</summary>
     private void Advance()
     {
         while (++_index < _steps.Count)
         {
             if (Open(_steps[_index])) return;
         }
-        if (_report.Save is { } kind) Context.SaveRequested?.Invoke(kind, false);
         ExitRequested = true;
+    }
+
+    /// <summary><c>btnOkClick</c> pushes the save right above the geoscape, below every window: it opens when the last of them is gone.</summary>
+    internal override void LeftStack() => RequestSave(Context, _report);
+
+    internal static void RequestSave(BattleUiContext context, MissionDebriefReport report)
+    {
+        if (report.Save is { } kind) context.SaveRequested?.Invoke(kind, false);
     }
 
     private bool Open(Step step)

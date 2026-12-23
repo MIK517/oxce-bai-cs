@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Core.Random;
+using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
@@ -121,6 +122,46 @@ public sealed class GameSessionTests : IDisposable
         Assert.Equal((640, 400), (app.Context.BaseWidth, app.Context.BaseHeight));
     }
 
+    // GeoscapeState::resize: a scale that divides the screen follows the window, but not while there is a battle.
+    [Theory]
+    [InlineData(4, false, false, 500, 300)]
+    [InlineData(4, true, false, 320, 200)]
+    [InlineData(4, false, true, 320, 200)]
+    [InlineData(1, false, false, 480, 300)]
+    public void TheGeoscapesBaseResolutionFollowsAResizedWindowWithoutABattle(int scale, bool battle, bool busy, int width, int height)
+    {
+        var content = _content with { Options = _content.Options.With("geoscapeScale", scale.ToString(System.Globalization.CultureInfo.InvariantCulture)).With("allowResize", "true") };
+        var app = content.CreateApp(() => _now, new DiagnosticCollector());
+        var campaign = Placed();
+        using var session = GameSession.Open(content, _extensions, _log, campaign, Save);
+        session.Show(app);
+        if (battle)
+        {
+            var battles = campaign.GetQuery<IBattleOutcomeQuery>()!;
+            var running = new BattleState("STR_UFO_CRASH_RECOVERY", "STR_NOT_THERE", new BattleMap(10, 10, 1), 0, 0, 20) { Rules = _content.Content.RuntimeRules };
+            battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [running]);
+        }
+        var scheduler = new ManualSessionScheduler();
+        using var other = session.Host.Attach(new PlayerId(1));
+        if (busy)
+        {
+            session.Host.Scheduler = scheduler;
+            other.Submit(new Background());
+            Assert.True(session.Host.Busy);
+        }
+        app.Display.Resize(1000, 600, app.Compositor.States);
+        var after = (app.Context.BaseWidth, app.Context.BaseHeight);
+        if (busy)
+        {
+            // Before the assertion: the session's end waits for the run.
+            Assert.True(scheduler.RunNext());
+            session.Host.Pump(TimeSpan.Zero);
+        }
+        Assert.Equal((width, height), after);
+    }
+
+    private sealed record Background : IBackgroundCommand;
+
     [Theory]
     [InlineData(false, true, "_autogeo_.asav")]
     [InlineData(false, false, null)]
@@ -164,6 +205,16 @@ public sealed class GameSessionTests : IDisposable
         var setup = (GeoscapeClientSetup)typeof(GeoscapeClient).GetField("_setup", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session.Client)!;
         setup.SaveRequested!(new CampaignSaveRequested(CampaignSaveKind.BattleTurnOne), true);
         Assert.Equal([file], Directory.GetFiles(_root).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void ACampaignLeftInItsBattleReleasesTheTerrainsSprites()
+    {
+        var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
+        var terrains = (System.Collections.IDictionary)typeof(BattleSprites).GetField("_terrains", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_content.BattleSprites)!;
+        terrains.Add("ROCKS", null);
+        session.Dispose();
+        Assert.Empty(terrains);
     }
 
     [Fact]
@@ -344,8 +395,6 @@ public sealed class GameSessionTests : IDisposable
         Assert.Empty(Directory.GetFiles(_root));
         Assert.ThrowsAny<IOException>(() => GameSession.Load(_content, _extensions, _log, Save));
     }
-
-    private sealed record Background : IBackgroundCommand;
 
     /// <summary>The run waits for the test before it touches the session.</summary>
     private sealed class HeldScheduler(ManualResetEventSlim release) : ISessionCommandScheduler

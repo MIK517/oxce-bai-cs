@@ -1,4 +1,5 @@
 using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
@@ -16,39 +17,48 @@ internal static class BattleEnding
     public const string UnexpectedCode = "battle.finish-unexpected";
 
     /// <summary>
-    /// Sends <see cref="FinishBattle"/> and returns the screen that follows (the debriefing, the next stage's briefing, the ending), or null with the rules' refusal in <paramref name="refusal"/>;
-    /// nothing changed then and the client may try again.
+    /// Sends <see cref="FinishBattle"/> and puts what follows (the debriefing, the next stage's briefing, the ending) in the place of the screen on top, which asked for it. False with the rules' refusal
+    /// in <paramref name="refusal"/>: nothing changed then and the client may try again.
     /// </summary>
-    public static IIndexedLoopClient? Finish(BattleUiContext context, out string refusal)
+    public static bool Finish(BattleUiContext context, out string refusal)
     {
         refusal = "";
         var result = context.Commands.Execute(new FinishBattle());
         if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
         {
             refusal = blocked.Code;
-            return null;
+            return false;
         }
-        // The ending's ironman save (SavedGame's SAVE_IRONMAN, pushed above the cutscene) is the host's to make, as the turn's autosave is.
+        var next = Next(context, result.Events);
+        if (next is null) refusal = UnexpectedCode;
+        else context.Screens.Replace(next);
+        // The ending's ironman save (finishBattle's SAVE_IRONMAN, pushed above the cutscene) is the host's to make, as the turn's autosave is.
         foreach (var request in result.Events.OfType<CampaignSaveRequested>()) context.SaveRequested?.Invoke(request.Kind, true);
-        if (Next(context, result.Events) is { } next) return next;
-        refusal = UnexpectedCode;
-        return null;
+        return next is not null;
     }
 
     /// <summary>
     /// The screen the events of a finished battle lead to (the debriefing, the next stage's briefing, the ending), or null when they hold none. Another player's finish reaches this client as
     /// the same events (<see cref="MissionDebriefed"/> and <see cref="BattleStarted"/> reach every viewer), so a client that lost the race to send <see cref="FinishBattle"/> shows them too.
     /// </summary>
-    public static IIndexedLoopClient? Next(BattleUiContext context, IReadOnlyList<ICampaignEvent> events)
+    public static ScreenState? Next(BattleUiContext context, IReadOnlyList<ICampaignEvent> events)
     {
-        if (events.OfType<MissionDebriefed>().FirstOrDefault() is { } debriefed) return new BattleDebriefingScreen(context, debriefed.Report);
+        if (events.OfType<MissionDebriefed>().FirstOrDefault() is { } debriefed) return Over(context, new BattleDebriefingScreen(context, debriefed.Report));
         if (events.OfType<BattleStarted>().Any())
         {
             // The next stage is another battle: nothing the client held of the last one is its.
             context.Model.Forget();
             return context.CreateBriefing();
         }
-        return events.OfType<CampaignEnded>().FirstOrDefault() is { } ended ? new BattleEndingScreen(context, ended) : null;
+        return events.OfType<CampaignEnded>().FirstOrDefault() is { } ended ? Over(context, new BattleEndingScreen(context, ended)) : null;
+    }
+
+    // DebriefingState's constructor: the geoscape's base resolution, and the battle is gone.
+    private static LegacyLoopState Over(BattleUiContext context, IIndexedLoopClient screen)
+    {
+        context.Screens.UseGeoscapeBase();
+        context.Ended?.Invoke();
+        return context.Screens.State(screen);
     }
 }
 

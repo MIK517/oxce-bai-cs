@@ -123,7 +123,7 @@ public sealed class InfoboxOKState : ScreenState
         Title.SetWordWrap(true);
         Title.SetText(message);
 
-        // The battlescape may have hidden the game cursor. In a legacy host this runs before the state's own compositor is built, which keeps the cursor off for the system's.
+        // The battlescape may have hidden the game cursor.
         Context.Screens?.Cursor.SetVisible(true);
     }
 
@@ -232,6 +232,7 @@ public sealed class AbortMissionState : ScreenState
     private readonly ICampaignCommandTarget _commands;
     private readonly int _unitId;
     private readonly Action<BattleOutcomePending> _aborted;
+    private readonly Action<string>? _refused;
 
     /// <param name="context">The screen context.</param>
     /// <param name="view">The rules' counts and lines (<see cref="IBattlePlayerQueries.QueryAbort"/>).</param>
@@ -239,14 +240,16 @@ public sealed class AbortMissionState : ScreenState
     /// <param name="unitId">The selected unit the abort is sent for.</param>
     /// <param name="aborted">The battlescape's <c>finishBattle</c> with the recorded outcome.</param>
     /// <param name="depth">The battle's depth, which picks the palette.</param>
+    /// <param name="refused">Told the code of a refusal, which leaves the window open.</param>
     public AbortMissionState(ScreenContext context, BattleAbortView view, ICampaignCommandTarget commands, int unitId,
-        Action<BattleOutcomePending> aborted, int depth = 0)
+        Action<BattleOutcomePending> aborted, int depth = 0, Action<string>? refused = null)
         : base(context)
     {
         View = view ?? throw new ArgumentNullException(nameof(view));
         _commands = commands ?? throw new ArgumentNullException(nameof(commands));
         _aborted = aborted ?? throw new ArgumentNullException(nameof(aborted));
         _unitId = unitId;
+        _refused = refused;
         ToggleScreen();
         Window = new Window(this, 320, 144);
         InEntrance = new Text(304, 17, 16, 20);
@@ -338,7 +341,11 @@ public sealed class AbortMissionState : ScreenState
     {
         var result = _commands.Execute(new AbortMission(_unitId));
         Refusal = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
-        if (Refusal.Length != 0) return;
+        if (Refusal.Length != 0)
+        {
+            _refused?.Invoke(Refusal);
+            return;
+        }
         PopState();
         if (result.Events.OfType<BattleOutcomePending>().LastOrDefault() is { } outcome) _aborted(outcome);
     }

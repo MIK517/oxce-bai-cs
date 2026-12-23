@@ -26,7 +26,7 @@ public sealed class BattleClientMovementTests
     internal static (BattleUiContext Context, BattlescapeClient Screen, BattleViewModel Model) Client(Arena arena)
     {
         var campaign = arena.Campaign;
-        var context = new BattleUiContext(campaign, BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator()) { Layer = ScreenHarness.BattleLayer() };
+        var context = new BattleUiContext(campaign, BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), ScreenHarness.BattleLayer());
         Assert.True(context.Open());
         var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
         Assert.True(screen.Model.Select(arena.Soldier.Id));
@@ -351,7 +351,7 @@ public sealed class BattleClientMovementTests
     {
         var arena = Make();
         var (context, screen, model) = Client(arena);
-        Assert.True(context.Screens.HandleInput(ClickTile(screen, 13, 10)));
+        context.Screens.HandleInput(ClickTile(screen, 13, 10));
         Assert.Equal("", screen.Message);
         Assert.Equal(At(13, 10), arena.Soldier.Position);
         // The camera follows the unit, and the events are what is replayed: three steps and the end.
@@ -377,7 +377,7 @@ public sealed class BattleClientMovementTests
         Assert.Equal(revision, screen.PresentationRevision);
         // The next input ends it.
         context.Screens.HandleInput(Over(screen, 20, 20));
-        Assert.True(context.Screens.HandleInput(Key('c')));
+        context.Screens.HandleInput(Key('c'));
         Assert.Empty(screen.Replay);
     }
 
@@ -530,7 +530,7 @@ public sealed class BattleClientMovementTests
         var arena = Make();
         var (context, screen, model) = Client(arena);
         var units = arena.Soldier.TimeUnits;
-        Assert.True(context.Screens.HandleInput(Key(BattlescapeClient.KneelKey)));
+        context.Screens.HandleInput(Key(BattlescapeClient.KneelKey));
         Assert.True(arena.Soldier.Kneeled);
         Assert.Equal(units - 4, arena.Soldier.TimeUnits);
         Assert.True(model.SelectedUnit!.Kneeled);
