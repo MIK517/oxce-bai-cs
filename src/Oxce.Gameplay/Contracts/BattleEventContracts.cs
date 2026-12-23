@@ -72,6 +72,9 @@ public sealed record TileDoorChanged(BattlePosition Position, BattleTilePart Par
 /// </summary>
 public sealed record BattleSightChanged(BattleFaction Side, IReadOnlyList<BattleTileView> Tiles, IReadOnlyList<BattleUnitView> ShownUnits, IReadOnlyList<int> HiddenUnitIds) : ICampaignEvent;
 
+/// <summary>X-COM's personal light went on or off (<c>TileEngine::togglePersonalLighting</c>); the shades and the sight it changes follow. For X-COM's viewers only.</summary>
+public sealed record PersonalLightToggled(bool On) : ICampaignEvent;
+
 /// <summary>
 /// The items lying on a tile changed (<c>Tile::addItem</c>, <c>removeItem</c>: a drop, a throw that landed, a pick-up, a corpse, a spawned or destroyed item, the body of a unit that woke up):
 /// what lies there now, in the tile's order, none for a tile emptied. An item that comes to lie on several tiles within one action (it falls to a floor) is told where it ends.
@@ -86,8 +89,9 @@ public sealed record BattleItemsChanged(BattleFaction Side, IReadOnlyList<Battle
 
 /// <summary>
 /// The units a side is shown (<see cref="IBattleViewQuery"/>'s overview) changed since the event before, each as its view has it now: the numbers of its own units, and for any unit it sees the fire on it,
-/// what it holds, whom it fights for and who commands it, and whether it is out. Where a unit is does not raise it: the events of what it does say so (a step, a fall, a death, a revival), and a unit
-/// that comes into sight is whole in <see cref="BattleSightChanged"/>. For that side's viewers only, and raised only for a side that a player controls.
+/// what it holds, whom it fights for and who commands it, where it faces, its pose and look, whether it is out and where such a unit's body is now. Where a unit stands does not raise it: the events of
+/// what it does say so (a step, a fall, a death, a revival), and a unit that comes into sight is whole in <see cref="BattleSightChanged"/>. For that side's viewers only, and raised only for a side that
+/// a player controls.
 /// </summary>
 public sealed record BattleUnitsChanged(BattleFaction Side, IReadOnlyList<BattleUnitView> Units) : ICampaignEvent;
 
@@ -103,7 +107,7 @@ public sealed record UnitSpawned(int UnitId, BattlePosition Position, int Direct
 /// </summary>
 public sealed record UnitRevived(int UnitId, BattlePosition Position, int Direction) : ICampaignEvent;
 
-/// <summary>A unit started burning (<c>BattleUnit::damage</c> set its fire): the turns it burns for.</summary>
+/// <summary>A unit on its feet started burning (<c>BattleUnit::damage</c> set its fire): the turns it burns for. A body that catches fire shows no flames: its mark and its own side's values tell it.</summary>
 public sealed record UnitIgnited(int UnitId, int Turns) : ICampaignEvent;
 
 /// <summary>

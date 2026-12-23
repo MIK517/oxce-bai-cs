@@ -74,6 +74,12 @@ internal sealed partial class BattleState
         if (SpecialAbilityOf(unit) < 2) unit.Fire = fire;
     }
 
+    /// <summary>Tells at <paramref name="place"/> that the unit caught fire; not of one that is out, whose body shows no flames (<c>UnitSprite::draw</c>).</summary>
+    private void TellIgnition(BattleUnit unit, int burningBefore, int place)
+    {
+        if (unit.Fire > 0 && burningBefore == 0 && !unit.IsOut) Events.Insert(place, new UnitIgnited(unit.Id, unit.Fire));
+    }
+
     /// <summary>
     /// SavedBattleGame::getFactionMoraleModifier for the player: 100, plus the highest ranked X-COM unit that is not out counts up from a sergeant
     /// (+10 sergeant, +5 more for a captain, +10 for a colonel, +25 for a commander).
@@ -310,7 +316,7 @@ internal sealed partial class BattleState
         // (It catches fire after what the hit took, and before the flames are on it.)
         var lit = fire > 0 && burningBefore == 0 ? Events.Count : 0;
         SetUnitFire(unit, fire);
-        if (unit.Fire > 0 && burningBefore == 0) Events.Insert(lit, new UnitIgnited(unit.Id, unit.Fire));
+        TellIgnition(unit, burningBefore, lit);
 
         // check if this unit turns others into zombies
         if (RandomPercent(transformChance) && transforms && unit.SpawnUnit.Length == 0)

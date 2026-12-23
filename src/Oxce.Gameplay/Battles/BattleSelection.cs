@@ -175,7 +175,7 @@ internal sealed partial class BattleState
         result = null;
         saved = false;
         if (SelectionUnit(unitId, out _) is { } refusal) return refusal;
-        if (UnitById(targetId) is not { } target || !Sees(Side, target)) return BattleSelectionReasons.UnitUnknown;
+        if (UnitById(targetId) is not { } target || !IsShownTo(Side, target)) return BattleSelectionReasons.UnitUnknown;
         var spotter = _units
             .Where(unit => IsSelectable(unit, Side, false, false) && unit.HasVisibleUnit(target))
             .OrderByDescending(static unit => unit.Stats.TimeUnits > 0 ? unit.TimeUnits * 100 / unit.Stats.TimeUnits : 0)
@@ -264,7 +264,7 @@ internal sealed partial class BattleState
         // updateSoldierInfo: the units this unit sees (its visible-unit list, in order), then the hostile units any unit of its side sees.
         var direct = unit.VisibleUnits;
         var visible = direct.Concat(_units.Where(other => other.OriginalFaction == BattleFaction.Hostile && !other.IsOut &&
-                (viewer.Faction == BattleFaction.Player ? other.IsVisibleToPlayer(RequiredRules) : other.IsSpottedBy(viewer.Faction)) && !direct.Contains(other.Id))
+                (viewer.Faction == BattleFaction.Player || other.Faction != viewer.Faction) && IsShownTo(viewer.Faction, other) && !direct.Contains(other.Id))
             .Select(static other => other.Id)).ToArray();
         // updateSoldierInfo's wounded list: units under the player's control (the unconscious too) with fatal wounds; burning ones are the
         // client's option (oxceShowBurningAsWounded).

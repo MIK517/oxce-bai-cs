@@ -230,6 +230,115 @@ public sealed class IndexedImageCodecTests
         Assert.Throws<InvalidDataException>(() => IndexedImageCodec.Decode(new BinaryDataReader(Pcx(0, 1, 8, 1, 2, 1, [1, 2]))));
     }
 
+    // The expected pixels are what the reference's SDL_image.dll gives for the same bytes. Of the encodings, 1 is BI_RLE8 and 2 BI_RLE4.
+    [Theory]
+    [InlineData(10, 2, 1, 0, "A5C00000 0F400000", "00000000010101010001 01000100000100010101")]
+    [InlineData(10, -2, 1, 0, "A5C00000 0F400000", "01000100000100010101 00000000010101010001")]
+    [InlineData(3, 2, 4, 0, "12300000 45600000", "040506 010203")]
+    [InlineData(4, 3, 8, 1, "0305 0109 0000 0003 010203 00 0000 0407 0001", "07070707 01020300 05050509")]
+    [InlineData(4, 3, 8, 1, "0205 0002 0101 0109 0001", "00000000 00000009 05050000")]
+    [InlineData(4, 3, 8, 1, "0405 0001", "00000000 00000000 05050505")]
+    [InlineData(4, 2, 8, 1, "0605 0000 0407 0001", "07070707 05050505")]
+    [InlineData(4, 2, 8, 1, "0000 0607 0001", "07070707 07070000")]
+    [InlineData(3, 2, 8, 1, "0000 0607 0001", "070707 070700")]
+    [InlineData(3, 2, 8, 1, "0000 0405 0001", "050505 000000")]
+    [InlineData(4, 1, 8, 1, "0405 0000 0407 0000 0001", "05050505")]
+    [InlineData(4, 2, 8, 1, "0006 010203040506 0001", "00000000 01020304")]
+    [InlineData(4, -2, 8, 1, "0405 0000 0407 0001", "07070707 05050505")]
+    [InlineData(4, 2, 8, 1, "0002 0900 0407 0001", "00000000 00000000")]
+    [InlineData(5, 2, 4, 2, "0512 0000 0005 123450 00 0001", "0102030405 0102010201")]
+    [InlineData(5, 2, 4, 2, "0003 1230 0212 0001", "0000000000 0102030102")]
+    [InlineData(5, 2, 4, 2, "0112 0002 0201 0112 0001", "0000000100 0100000000")]
+    [InlineData(4, 1, 4, 1, "0405 0001", "05050505")]
+    [InlineData(4, 1, 8, 2, "0412 0001", "01020102")]
+    public void BmpDecodesAsTheReferencesLibrary(int width, int height, int bits, int encoding, string body, string pixels)
+    {
+        var image = IndexedImageCodec.Decode(new BinaryDataReader(Bmp(width, height, bits, encoding, Bytes(body))));
+
+        Assert.Equal((width, Math.Abs(height), 0), (image.Width, image.Height, image.OriginalTransparentIndex));
+        Assert.Equal(pixels.Replace(" ", "", StringComparison.Ordinal), Convert.ToHexString(image.Pixels.Span));
+        Assert.Equal((5, 4, 3, 255), (image.Palette[1].Red, image.Palette[1].Green, image.Palette[1].Blue, image.Palette[1].Alpha));
+    }
+
+    // The library knows no 2-bit image; the others end before their pixels or their end mark, or, with 8 bits, before their padding.
+    [Theory]
+    [InlineData(4, 1, 2, 0, 0, "1B000000")]
+    [InlineData(3, 2, 4, 0, 0, "12300000 45")]
+    [InlineData(4, 3, 8, 1, 0, "0405 02")]
+    [InlineData(4, 1, 8, 1, 0, "0405")]
+    [InlineData(4, 1, 8, 1, 0, "0405 00")]
+    [InlineData(4, 1, 8, 1, 0, "0405 0002 01")]
+    [InlineData(4, 1, 8, 1, 0, "0003 010203")]
+    [InlineData(4, 1, 8, 1, 0, "")]
+    [InlineData(3, 1, 4, 0, 0, "12")]
+    [InlineData(3, 1, 8, 0, 0, "010203")]
+    [InlineData(70000, 70000, 8, 1, 0, "0001")]
+    public void ABrokenBmpIsRefused(int width, int height, int bits, int encoding, int colors, string body)
+    {
+        var refused = Record.Exception(() => IndexedImageCodec.Decode(new BinaryDataReader(Bmp(width, height, bits, encoding, Bytes(body), colors))));
+        Assert.True(refused is InvalidDataException or OverflowException, refused?.ToString());
+    }
+
+    // As above, from the library: any other encoding is none, a colour beyond the file's stays, and only 8-bit rows need their padding.
+    [Theory]
+    [InlineData(3, 1, 4, 3, 0, "12300000", "010203")]
+    [InlineData(3, 1, 8, 99, 0, "01020300", "010203")]
+    [InlineData(3, 1, 4, 0, 3, "12F00000", "01020F")]
+    [InlineData(3, 1, 8, 0, 3, "0102F000", "0102F0")]
+    [InlineData(4, 1, 8, 1, 3, "04F0 0001", "F0F0F0F0")]
+    [InlineData(3, 1, 4, 0, 0, "1230", "010203")]
+    [InlineData(3, 2, 4, 0, 0, "12300000 4560", "040506010203")]
+    [InlineData(3, 1, 1, 0, 0, "A0", "010001")]
+    public void WhatTheLibraryDoesNotAskOfABmpIsNoFault(int width, int height, int bits, int encoding, int colors, string body, string pixels) =>
+        Assert.Equal(pixels, Convert.ToHexString(IndexedImageCodec.Decode(new BinaryDataReader(Bmp(width, height, bits, encoding, Bytes(body), colors))).Pixels.Span));
+
+    [Theory]
+    [InlineData(26, 0)]
+    [InlineData(26, 3)]
+    // The number of colours, 257.
+    [InlineData(47, 1)]
+    public void ABmpsPlanesAndNumberOfColorsCountForNothing(int at, byte value)
+    {
+        var data = Bmp(3, 1, 8, 0, [1, 2, 3, 0], 0);
+        (data[at], data[46]) = (value, (byte)(at == 47 ? 1 : 0));
+        Assert.Equal([1, 2, 3], IndexedImageCodec.Decode(new BinaryDataReader(data)).Pixels.ToArray());
+    }
+
+    [Fact]
+    public void ABmpsPaletteIsThe256ColorsAfterTheHeaderAsFarAsTheFileGoes()
+    {
+        var palette = IndexedImageCodec.Decode(new BinaryDataReader(Bmp(3, 1, 8, 0, [1, 2, 3, 0], 3))).Palette;
+        Assert.Equal(256, palette.Count);
+        // The fourth colour is the pixels' own bytes, and the file ends there.
+        Assert.Equal([(8, 7, 6), (3, 2, 1), (0, 0, 0)], palette.Skip(2).Take(3).Select(static color => ((int)color.Red, (int)color.Green, (int)color.Blue)));
+    }
+
+    [Theory]
+    [InlineData(3, 2, 8, "01020300 04050600", "040506010203")]
+    [InlineData(3, 2, 4, "12300000 45600000", "040506010203")]
+    [InlineData(10, 1, 1, "A5C00000", "01000100000100010101")]
+    public void ABmpWithAnOs2HeaderHasShortSizesAndColorsOfThreeBytes(int width, int height, int bits, string body, string pixels)
+    {
+        var palette = Enumerable.Range(0, 1 << bits).SelectMany(static color => new[] { (byte)(color * 3), (byte)(color * 3 + 1), (byte)(color * 3 + 2) }).ToArray();
+        byte[] data = [.. "BM"u8, 0, 0, 0, 0, 0, 0, 0, 0, .. BitConverter.GetBytes(26 + palette.Length), 12, 0, 0, 0, (byte)width, 0, (byte)height, 0, 1, 0, (byte)bits, 0, .. palette, .. Bytes(body)];
+        var image = IndexedImageCodec.Decode(new BinaryDataReader(data));
+        Assert.Equal((width, height, pixels), (image.Width, image.Height, Convert.ToHexString(image.Pixels.Span)));
+        Assert.Equal((5, 4, 3), (image.Palette[1].Red, image.Palette[1].Green, image.Palette[1].Blue));
+    }
+
+    private static byte[] Bytes(string hex) => Convert.FromHexString(hex.Replace(" ", "", StringComparison.Ordinal));
+
+    /// <summary>A BMP file whose palette's blue, green and red bytes count up from 0 by threes of a colour.</summary>
+    private static byte[] Bmp(int width, int height, int bits, int encoding, byte[] body, int colors = 0)
+    {
+        var header = new byte[54];
+        var palette = Enumerable.Range(0, colors == 0 ? 1 << bits : colors).SelectMany(static color => new byte[] { (byte)(color * 3), (byte)(color * 3 + 1), (byte)(color * 3 + 2), 0 }).ToArray();
+        (header[0], header[1], header[26], header[28], header[30]) = ((byte)'B', (byte)'M', 1, (byte)bits, (byte)encoding);
+        foreach (var (at, value) in new[] { (10, 54 + palette.Length), (14, 40), (18, width), (22, height), (46, colors) })
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(at), value);
+        return [.. header, .. palette, .. body];
+    }
+
     /// <summary>A PCX file whose palettes count up from 0; its least column and row are 5 and 7, which move nothing.</summary>
     internal static byte[] Pcx(int width, int height, int bits, int planes, int bytesPerPlane, int encoding, byte[] body)
     {

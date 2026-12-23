@@ -43,7 +43,7 @@ internal sealed partial class BattleUnit
     }
 
     /// <summary>BattleUnit::getOriginalFaction: the faction the unit was created for (mind control changes the faction only).</summary>
-    public BattleFaction OriginalFaction { get; set => Set(ref field, value); }
+    public BattleFaction OriginalFaction { get; set => SetShown(ref field, value); }
 
     /// <summary>
     /// BattleUnit::_status. A turn, a step or a shot sets its status while it runs and puts the unit back to standing, also when it is refused (a turn that cannot be paid):
@@ -69,11 +69,11 @@ internal sealed partial class BattleUnit
     public bool IsSurrendering { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit::getPosition while the unit stands on no tile (an out unit keeps where it fell; else (0, 0, 0)).</summary>
-    public BattlePosition SavedPosition { get; set => Set(ref field, value); }
+    public BattlePosition SavedPosition { get; set => SetShown(ref field, value); }
 
-    public int DirectionTurret { get; set => Set(ref field, value); }
-    public bool Kneeled { get; set => Set(ref field, value); }
-    public bool Floating { get; set => Set(ref field, value); }
+    public int DirectionTurret { get; set => SetShown(ref field, value); }
+    public bool Kneeled { get; set => SetShown(ref field, value); }
+    public bool Floating { get; set => SetShown(ref field, value); }
 
     /// <summary>BattleUnit's <c>_currentArmor</c> per UnitSide; the four diagonal sides are kept as saved and 0 otherwise.</summary>
     public int[] CurrentArmor { get; } = new int[ArmorSides];
@@ -160,7 +160,7 @@ internal sealed partial class BattleUnit
     public int MotionPoints { get; set => Set(ref field, value); }
     public int CustomMarker { get; set => Set(ref field, value); }
     public bool AlreadyRespawned { get; set => Set(ref field, value); }
-    public string ActiveHand { get; set => Set(ref field, value); } = "STR_RIGHT_HAND";
+    public string ActiveHand { get; set => SetShown(ref field, value); } = "STR_RIGHT_HAND";
     public string PreferredHandForReactions { get; set => Set(ref field, value); } = "";
     public bool ReactionsDisabledForLeftHand { get; set => Set(ref field, value); }
     public bool ReactionsDisabledForRightHand { get; set => Set(ref field, value); }
@@ -187,7 +187,7 @@ internal sealed partial class BattleUnit
 
     public bool ResummonedFakeCivilian { get; set => Set(ref field, value); }
     public bool PickUpWeaponsMoreActively { get; set; }
-    public bool DisableIndicators { get; set; }
+    public bool DisableIndicators { get; set => SetShown(ref field, value); }
 
     /// <summary>BattleUnit's <c>_originalMovementType</c>: the armor's by depth, which the save compares the movement type with.</summary>
     public int OriginalMovementType { get; set; }

@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Contracts;
+using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
 
@@ -70,12 +71,24 @@ internal sealed partial class BattleState
         if (_unitWatch is not { } watch) return;
         watch.Written.Clear();
         watch.Written.UnionWith(_changes.TakeUnitWrites());
+        TakeMovedBodies(watch, watch.HandsAt != _changes.ItemWrites);
         if (watch.HandsAt == _changes.ItemWrites) return;
         var (before, now) = (watch.Hands, HeldItems());
         (watch.Hands, watch.HandsAt) = (now, _changes.ItemWrites);
         foreach (var unit in before.Keys.Union(now.Keys))
             if (before.GetValueOrDefault(unit) != now.GetValueOrDefault(unit)) watch.Written.Add(unit);
     }
+
+    /// <summary>A body is where it lies or who carries it is: the units whose bodies changed place with an item's write or their carrier's step are looked at too.</summary>
+    private void TakeMovedBodies(UnitWatch watch, bool itemsWritten)
+    {
+        if (!itemsWritten && watch.Written.Count == 0) return;
+        foreach (var item in _items)
+            if (item.CorpseUnitId is { } body && (itemsWritten || item.OwnerUnitId is { } carrier && watch.Written.Contains(carrier))) watch.Written.Add(body);
+    }
+
+    /// <summary>A unit whose body may bear a mark (<see cref="MarkOf"/>) is among those written since the last settling.</summary>
+    private bool WroteBodies => ShownMarks != RuntimeBodyMarks.None && _unitWatch is { } watch && watch.Written.Any(id => UnitById(id) is { IsOut: true });
 
     /// <summary>The unit as the side is shown it now, which it is about to be told.</summary>
     private BattleUnitView Told(BattleFaction side, BattleUnit unit)
@@ -84,25 +97,28 @@ internal sealed partial class BattleState
         return watch.Told[side][unit.Id] = ViewOf(side, unit, watch.Hands);
     }
 
-    /// <summary>Tells a watched side what changed of the units it was shown before; <paramref name="hidden"/>: those it was just told it no longer sees.</summary>
-    private void TellUnitValues(BattleFaction side, IReadOnlyList<int> hidden)
+    /// <summary>
+    /// Tells a watched side what changed of the units it was shown before; <paramref name="hidden"/>: those it was just told it no longer sees, <paramref name="appeared"/>: it was told new ones. Either
+    /// may be the carrier of a body, whose place a side knows by a carrier it sees.
+    /// </summary>
+    private void TellUnitValues(BattleFaction side, int[] hidden, bool appeared)
     {
         if (_unitWatch is not { } watch) return;
         var told = watch.Told[side];
         foreach (var id in hidden) told.Remove(id);
         List<BattleUnitView>? changed = null;
-        foreach (var id in watch.Written)
-            if (told.TryGetValue(id, out var was) && UnitById(id) is { } unit && !IsAsTold(was, side, unit, watch.Hands.GetValueOrDefault(id))) (changed ??= []).Add(Told(side, unit));
+        IEnumerable<int> looked = watch.Written;
+        if (appeared || hidden.Length != 0) looked = new SortedSet<int>(watch.Written.Concat(told.Values.Where(static view => view.IsOut).Select(static view => view.Id)));
+        foreach (var id in looked)
+        {
+            if (!told.TryGetValue(id, out var was) || UnitById(id) is not { } unit) continue;
+            var now = ViewOf(side, unit, watch.Hands);
+            // Where a unit stands is told by the events of what it does.
+            if (now with { Position = was.Position, Whereabouts = now.IsOut ? now.Whereabouts : was.Whereabouts } == was) continue;
+            told[id] = now;
+            (changed ??= []).Add(now);
+        }
         if (changed is not null) Events.Add(new BattleUnitsChanged(side, changed.AsReadOnly()));
-    }
-
-    /// <summary>Whether the side was told the unit's values as they are (its place is not one).</summary>
-    private static bool IsAsTold(BattleUnitView told, BattleFaction side, BattleUnit unit, HeldPair hands)
-    {
-        if (told.Faction != unit.Faction || told.IsOut != unit.IsOut || told.ControllerSlot != SlotOf(unit) || told.Fire != unit.Fire ||
-            told.RightHand != hands.Right || told.LeftHand != hands.Left || told.Values is null != (unit.Faction != side)) return false;
-        return told.Values is not { } values || values.TimeUnits == unit.TimeUnits && values.Energy == unit.Energy && values.Health == unit.Health && values.Stun == unit.StunLevel &&
-            values.Morale == unit.Morale && values.Mana == unit.Mana && values.FatalWounds.SequenceEqual(unit.FatalWounds) && values.Armor.SequenceEqual(unit.CurrentArmor);
     }
 
     private static int SlotOf(BattleUnit unit) => unit.Controller.Kind == BattleControllerKind.Player ? unit.Controller.PlayerSlot : -1;

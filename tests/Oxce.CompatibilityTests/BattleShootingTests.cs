@@ -381,7 +381,10 @@ public sealed class BattleShootingTests
         var result = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: new BattlePosition(15, 10, 0)));
         // The random stream moved, so the command is a result that stops the action, not a refusal.
         Assert.NotEmpty(draws.Calls);
-        Assert.Equal([new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, "STR_NO_LINE_OF_FIRE")], Events(result));
+        var stopped = Assert.IsType<UnitAttackStopped>(Assert.Single(Events(result)));
+        Assert.Equal(new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, "STR_NO_LINE_OF_FIRE") { Obstacles = stopped.Obstacles }, stopped);
+        // The wall is known with the floor it stands on.
+        Assert.Equal([new BattleObstacleView(new BattlePosition(12, 10, 0), BattleTilePart.ObjectPart)], stopped.Obstacles.Distinct());
         Assert.True(runtime.Revision > revision);
         Assert.Null(runtime.Fault);
         Assert.Equal((100, 60, 60, 2), (arena.Soldier.TimeUnits, arena.Alien.TimeUnits, arena.Alien.Energy, arena.Soldier.Direction));
@@ -647,7 +650,7 @@ public sealed class BattleShootingTests
         {
             var events = arena.Battle.Events.Drain();
             Assert.IsType<UnitTurned>(events[0]);
-            Assert.Equal(new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, reason), events[1]);
+            Assert.Equal(new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, reason) { Obstacles = ((UnitAttackStopped)events[1]).Obstacles }, events[1]);
             Assert.Equal(2, events.Count);
             Assert.Equal(0, arena.Soldier.Direction);
             Assert.Equal(100, arena.Alien.Health);
@@ -964,7 +967,8 @@ public sealed class BattleShootingTests
         var revision = runtime.Revision;
         var result = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, SprayWaypoints: [new BattlePosition(10, 10, 0), new BattlePosition(12, 10, 0)]));
         // The turn to the first waypoint is free and told.
-        Assert.Equal([new UnitTurned(arena.Soldier.Id, arena.Soldier.Direction, 2, 0, BattleTurnStop.Arrived), new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, "STR_NO_TRAJECTORY")], Events(result));
+        Assert.Equal([new UnitTurned(arena.Soldier.Id, arena.Soldier.Direction, 2, 0, BattleTurnStop.Arrived), new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, "STR_NO_TRAJECTORY")], Actions(Events(result)));
+        Assert.IsType<UnitTurned>(Events(result)[0]);
         Assert.True(runtime.Revision > revision);
         Assert.Null(runtime.Fault);
         Assert.Equal((4, 100, 12), (arena.Soldier.Direction, arena.Soldier.TimeUnits, clip.AmmoQuantity));

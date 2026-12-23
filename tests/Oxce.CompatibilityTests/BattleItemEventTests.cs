@@ -49,7 +49,7 @@ public sealed class BattleItemEventTests
         Shared(arena);
         var events = Follow(arena, new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: At(15, 10)));
         var spent = Assert.Single(Assert.Single(Values(events)).Items);
-        Assert.Equal((clip.Id, 11, (int?)null), (spent.ItemId, spent.AmmoQuantity, spent.OwnerUnitId));
+        Assert.Equal((clip.Id, 11, (int?)null), (spent.ItemId, spent.Values!.AmmoQuantity, spent.OwnerUnitId));
         Assert.IsType<UnitFired>(events[0]);
         Assert.Empty(Values(events, BattleFaction.Hostile));
         Assert.Empty(events.OfType<TileItemsChanged>());
@@ -62,7 +62,7 @@ public sealed class BattleItemEventTests
         Assert.Equal(clip.Id, Assert.IsType<UnitFired>(events[0]).AmmoItemId);
         var last = Assert.Single(Values(events));
         Assert.Equal([clip.Id], last.HiddenItemIds);
-        Assert.Equal((gun.Id, -1), (Assert.Single(last.Items).ItemId, last.Items[0].AmmoItemIds[0]));
+        Assert.Equal((gun.Id, -1), (Assert.Single(last.Items).ItemId, last.Items[0].Values!.AmmoItemIds[0]));
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed class BattleItemEventTests
         var arena = new Arena(campaign, battle, battle.Units.Single(unit => unit.Id == first.Soldier.Id), battle.Units.Single(unit => unit.Id == first.Alien.Id), first.Rules);
         Shared(arena);
         var spent = Values(Follow(arena, new Attack(first.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: At(15, 10)))).SelectMany(static raised => raised.Items);
-        Assert.Equal((clip.Id, 11), spent.Select(static item => (item.ItemId, item.AmmoQuantity)).First());
+        Assert.Equal((clip.Id, 11), spent.Select(static item => (item.ItemId, item.Values!.AmmoQuantity)).First());
     }
 
     [Fact]
@@ -92,12 +92,13 @@ public sealed class BattleItemEventTests
         Shared(arena);
         var dropped = Follow(arena, new MoveInventoryItem(arena.Soldier.Id, gun.Id, BattleState.GroundSlot, 0, 0));
         Assert.Equal([$"10,10,0: {gun.Id}"], dropped.OfType<TileItemsChanged>().Select(Text));
-        // The other side knows the tile, so it is shown the gun and what is loaded in it.
-        Assert.Equal(new[] { gun.Id, clip.Id }.Order(), Assert.Single(Values(dropped, BattleFaction.Hostile)).Items.Select(static item => item.ItemId));
+        // The other side knows the tile, so it is shown the gun, but not that there is a clip in it. The soldier's side no longer is, until it has the gun back.
+        Assert.Equal(new BattleItemView(gun.Id, gun.ItemType, null), Assert.Single(Assert.Single(Values(dropped, BattleFaction.Hostile)).Items));
+        Assert.Equal([clip.Id], Assert.Single(Values(dropped)).HiddenItemIds);
         var taken = Follow(arena, new MoveInventoryItem(arena.Soldier.Id, gun.Id, "STR_RIGHT_HAND", 0, 0));
         Assert.Equal(["10,10,0: "], taken.OfType<TileItemsChanged>().Select(Text));
-        Assert.Equal(arena.Soldier.Id, Assert.Single(Assert.Single(Values(taken)).Items).OwnerUnitId);
-        Assert.Equal(new[] { gun.Id, clip.Id }.Order(), Assert.Single(Values(taken, BattleFaction.Hostile)).HiddenItemIds);
+        Assert.Equal(new[] { (gun.Id, (int?)arena.Soldier.Id), (clip.Id, null) }.Order(), Assert.Single(Values(taken)).Items.Select(static item => (item.ItemId, item.OwnerUnitId)));
+        Assert.Equal([gun.Id], Assert.Single(Values(taken, BattleFaction.Hostile)).HiddenItemIds);
     }
 
     [Fact]
@@ -108,9 +109,9 @@ public sealed class BattleItemEventTests
         var events = Follow(arena, new PrimeItem(arena.Soldier.Id, grenade.Id, 2));
         Assert.IsType<ItemPrimed>(events[0]);
         var primed = Assert.Single(Assert.Single(Values(events)).Items);
-        Assert.Equal((grenade.Id, 2), (primed.ItemId, primed.FuseTimer));
+        Assert.Equal((grenade.Id, 2), (primed.ItemId, primed.Values!.FuseTimer));
         var armed = Assert.Single(Assert.Single(Values(Follow(arena, _ => grenade.SetTrialFuse(0, true)))).Items);
-        Assert.Equal((0, true), (armed.FuseTimer, armed.FuseEnabled));
+        Assert.Equal((0, true, true), (armed.Values!.FuseTimer, armed.Primed, armed.FuseEnabled));
         // Written and put back: nothing to tell.
         Assert.Empty(Follow(arena, _ =>
         {
@@ -135,7 +136,9 @@ public sealed class BattleItemEventTests
         var corpse = Assert.Single(arena.Battle.Items, item => item.CorpseUnitId == arena.Soldier.Id);
         // The corpse came last and swapped places with the tile's first item (Tile::addItem).
         Assert.Equal([$"10,10,0: {corpse.Id} {gun.Id}"], events.OfType<TileItemsChanged>().Select(Text));
-        Assert.Equal(new[] { gun.Id, clip.Id, corpse.Id }.Order(), Values(events, BattleFaction.Hostile).SelectMany(static raised => raised.Items).Select(static item => item.ItemId).Distinct().Order());
+        // What is loaded in the gun is not shown on the floor, to either side.
+        Assert.Equal(new[] { gun.Id, corpse.Id }.Order(), Values(events, BattleFaction.Hostile).SelectMany(static raised => raised.Items).Select(static item => item.ItemId).Distinct().Order());
+        Assert.Contains(clip.Id, Values(events).SelectMany(static raised => raised.HiddenItemIds));
     }
 
     [Fact]
@@ -213,13 +216,16 @@ public sealed class BattleItemEventTests
         var arena = Night();
         arena.Forget();
         var item = arena.Battle.AddItemOnTile(new BattleItem(arena.Battle.TakeItemId(), "CLIP") { AmmoQuantity = 7 }, At(8, 10));
-        var changed = Follow(arena, _ => item.AmmoQuantity = 6);
+        var changed = Follow(arena, _ => item.SetTrialFuse(3, false));
         // Nobody knows the tile: nothing is told of a change there.
         Assert.Empty(changed);
         var found = Follow(arena, new TurnUnit(arena.Soldier.Id, At(10, 15)));
         Assert.DoesNotContain(Values(found).SelectMany(static raised => raised.Items), told => told.ItemId == item.Id);
         found = Follow(arena, new TurnUnit(arena.Soldier.Id, At(5, 10)));
-        Assert.Equal(6, Values(found).SelectMany(static raised => raised.Items).Single(told => told.ItemId == item.Id).AmmoQuantity);
+        // Of an item on a floor the side is told that it is primed, not for how long nor what is in it.
+        Assert.Equal(new BattleItemView(item.Id, "CLIP", null) { Primed = true }, Values(found).SelectMany(static raised => raised.Items).Single(told => told.ItemId == item.Id));
+        Assert.Empty(Values(Follow(arena, _ => (item.AmmoQuantity, item.HealQuantity) = (5, 1))));
+        Assert.Empty(Values(Follow(arena, _ => item.SetTrialFuse(2, false))));
         Assert.Empty(found.OfType<TileItemsChanged>());
     }
 
@@ -257,7 +263,7 @@ public sealed class BattleItemEventTests
         Shared(arena);
         var told = Values(Follow(arena, _ => (kit.HealQuantity, kit.PainKillerQuantity, kit.StimulantQuantity) = (2, 1, 0)));
         var item = Assert.Single(Assert.Single(told).Items);
-        Assert.Equal((2, 1, 0), (item.HealQuantity, item.PainKillerQuantity, item.StimulantQuantity));
+        Assert.Equal((2, 1, 0), (item.Values!.HealQuantity, item.Values.PainKillerQuantity, item.Values.StimulantQuantity));
     }
 
     [Fact]
@@ -267,7 +273,7 @@ public sealed class BattleItemEventTests
         Shared(arena);
         var events = Follow(arena, new UseMedikit(arena.Soldier.Id, kit.Id, BattleMedikitAction.Stimulant, BattleUnit.BodyPartTorso));
         Assert.Equal((buddy.Id, true), Assert.IsType<MedikitUsed>(events[0]) is var used ? (used.TargetUnitId, used.Revived) : default);
-        Assert.Equal((kit.Id, 1), Assert.Single(Assert.Single(Values(events)).Items) is var left ? (left.ItemId, left.StimulantQuantity) : default);
+        Assert.Equal((kit.Id, 1), Assert.Single(Assert.Single(Values(events)).Items) is var left ? (left.ItemId, left.Values!.StimulantQuantity) : default);
         Assert.Equal(BattleUnitStatus.Standing, buddy.Status);
     }
 
@@ -291,7 +297,7 @@ public sealed class BattleItemEventTests
         arena.Battle.Random = new ScriptedDraws(0);
         var events = Follow(arena, battle => battle.MedikitThink(arena.Alien, BattleMedikitType.Heal));
         Assert.Equal(kit.Id, Assert.IsType<MedikitUsed>(events[0]).ItemId);
-        Assert.Equal((kit.Id, 2), Assert.Single(Assert.Single(Values(events, BattleFaction.Hostile)).Items) is var left ? (left.ItemId, left.HealQuantity) : default);
+        Assert.Equal((kit.Id, 2), Assert.Single(Assert.Single(Values(events, BattleFaction.Hostile)).Items) is var left ? (left.ItemId, left.Values!.HealQuantity) : default);
     }
 
     [Fact]
@@ -315,7 +321,7 @@ public sealed class BattleItemEventTests
         Shared(arena);
         var events = Follow(arena, new UseSkill(arena.Soldier.Id, "SKILL_PRIME", 7));
         Assert.Equal([typeof(SkillUsed), typeof(ItemPrimed), typeof(BattleItemsChanged)], events.Take(3).Select(static raised => raised.GetType()));
-        Assert.Equal((gun.Id, 7), Assert.Single(Values(events)[0].Items) is var primed ? (primed.ItemId, primed.FuseTimer) : default);
+        Assert.Equal((gun.Id, 7), Assert.Single(Values(events)[0].Items) is var primed ? (primed.ItemId, primed.Values!.FuseTimer) : default);
     }
 
     [Theory]
@@ -330,7 +336,7 @@ public sealed class BattleItemEventTests
         Shared(arena);
         var events = Follow(arena, new UseSkill(arena.Soldier.Id, "SKILL_THROW"));
         Assert.Equal(BattleAimKind.Throw, Assert.IsType<SkillUsed>(events[0]).Kind);
-        Assert.Equal((grenade.Id, 0, true), Assert.Single(Values(events)[0].Items) is var armed ? (armed.ItemId, armed.FuseTimer, armed.FuseEnabled) : default);
+        Assert.Equal((grenade.Id, 0, true), Assert.Single(Values(events)[0].Items) is var armed ? (armed.ItemId, armed.Values!.FuseTimer, armed.FuseEnabled) : default);
     }
 
     [Fact]
@@ -409,7 +415,7 @@ public sealed class BattleItemEventTests
         Assert.DoesNotContain(alienGun.Id, ids);
         Assert.DoesNotContain(alienGun.AmmoSlots[0]!.Value, ids);
         var loaded = view.Single(item => item.ItemId == gun.Id);
-        Assert.Equal(((int?)arena.Soldier.Id, clip.Id), (loaded.OwnerUnitId, loaded.AmmoItemIds[0]));
-        Assert.Equal((4, -1, (int?)null), (view.Single(item => item.ItemId == seen.Id) is var on ? (on.AmmoQuantity, on.FuseTimer, on.OwnerUnitId) : default));
+        Assert.Equal(((int?)arena.Soldier.Id, clip.Id), (loaded.OwnerUnitId, loaded.Values!.AmmoItemIds[0]));
+        Assert.Equal(new BattleItemView(seen.Id, "CLIP", null), view.Single(item => item.ItemId == seen.Id));
     }
 }

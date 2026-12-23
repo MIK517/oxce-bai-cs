@@ -522,10 +522,10 @@ internal sealed partial class BattleState
                 }
 
                 // Turn at the end (to a potentially modified target position).
-                var facing = (_unit.Direction, _unit.DirectionTurret);
+                var (facing, turnPlace) = ((_unit.Direction, _unit.DirectionTurret), battle.Events.Count);
                 _unit.LookAtAndTurn(targetPosition);
                 if ((_unit.Direction, _unit.DirectionTurret) != facing) Touched = true;
-                battle.RaiseFreeTurn(_unit, facing.Direction, facing.DirectionTurret, battle.Events.Count, turretAlone: _unit.TurretType != -1);
+                battle.RaiseFreeTurn(_unit, facing.Direction, facing.DirectionTurret, turnPlace, turretAlone: _unit.TurretType != -1);
                 action.Waypoints.RemoveAt(action.Waypoints.Count - 1);
             }
 

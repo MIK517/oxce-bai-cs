@@ -40,6 +40,7 @@ internal sealed partial class BattleState
         }
         else if (Options.TogglePersonalLightType == 1) TogglePersonalLight = on;
         Field.PersonalLighting = on;
+        Events.Add(new PersonalLightToggled(on));
         Field.CalculateLighting(BattleLightLayer.Units);
         Field.RecalculateFov();
     }

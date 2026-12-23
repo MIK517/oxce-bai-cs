@@ -46,7 +46,7 @@ internal sealed partial class BattleField
                 var position = Map.PositionOf(tile);
                 for (var part = BattleTilePart.Floor; part <= BattleTilePart.ObjectPart; part++)
                     if (Map.Part(tile, part) is var now && now != before.Part(part))
-                        _output.Raise(new TilePartChanged(position, part, now.Id < 0 ? null : new BattleTilePartView(part, Map.DataSets[now.Set].Name, now.Id)));
+                        _output.Raise(new TilePartChanged(position, part, now.Id < 0 ? null : PartView(tile, part)));
                 if (Map.Smoke(tile) != before.Smoke || Map.Fire(tile) != before.Fire) _output.Raise(new TileSmokeChanged(position, Map.Smoke(tile), Map.Fire(tile)));
             }
             var filled = _output.TellItems();
@@ -57,9 +57,9 @@ internal sealed partial class BattleField
                 foreach (var (tile, _) in side.Tiles.TakeChanged()) changed.Add(tile);
                 foreach (var (tile, _) in shades)
                     if (KnowsAnything(side.Faction, tile)) changed.Add(tile);
-                // A tile that had nothing to show is in no view, so the side does not have its shade: it is told whole.
+                // A tile that had nothing to show is in no view, so the side does not have its shade: it is told whole. So is one whose terrain level changed with a part.
                 foreach (var (tile, before) in content)
-                    if (WasBare(side.Faction, tile, before)) changed.Add(tile);
+                    if (WasBare(side.Faction, tile, before) || before.Level != Map.TerrainLevel(tile) && Knows(side.Faction, tile, BattleTilePart.Floor)) changed.Add(tile);
                 // The same for its first item, on a tile with nothing else to show (a tile whose last part went as the item came is one: what is there now counts).
                 foreach (var tile in filled)
                     if (Knows(side.Faction, tile, BattleTilePart.Floor) && WasBare(side.Faction, tile, ContentOf(Map, tile))) changed.Add(tile);
@@ -73,15 +73,25 @@ internal sealed partial class BattleField
     }
 
     /// <summary>
-    /// Whether a side knows a tile's part as the views show it (<see cref="BattleState.LevelView"/>): it discovered the part, or, for a side other than X-COM's, explored the tile.
+    /// Whether a side knows a tile's part as the views show it (<see cref="BattleState.LevelView"/>): it discovered the part, or, for a side other than X-COM's, explored the tile. An object is
+    /// discovered with the floor: nothing in the reference discovers it alone, and <c>Map::drawTerrain</c> shades it by the floor's flag.
     /// </summary>
     internal bool Knows(BattleFaction side, int tile, BattleTilePart part) =>
-        side != BattleFaction.Player && Map.LastExplored(tile, side) > 0 || Map.IsDiscovered(tile, part, side);
+        side != BattleFaction.Player && Map.LastExplored(tile, side) > 0 || Map.IsDiscovered(tile, part == BattleTilePart.ObjectPart ? BattleTilePart.Floor : part, side);
 
-    /// <summary>Whether a unit of the side sees the tile now (<c>Tile::getVisible</c> for X-COM's, <c>BattleUnit::getVisibleTiles</c> for another side's).</summary>
+    /// <summary>The tile's part as the views and events show it; the tile has one.</summary>
+    internal BattleTilePartView PartView(int tile, BattleTilePart part)
+    {
+        var (id, set) = Map.Part(tile, part);
+        return new BattleTilePartView(part, Map.DataSets[set].Name, id, Map.IsUfoDoorOpen(tile, part));
+    }
+
+    /// <summary>
+    /// Whether a unit of the side sees the tile now: <c>SavedBattleGame::isTileVisible</c>, which looks through the units' <c>getVisibleTiles</c>. X-COM's count of the tile
+    /// (<c>Tile::getVisible</c>) is another thing: it stays above zero once a tile was seen.
+    /// </summary>
     internal bool SeesTile(BattleFaction side, int tile)
     {
-        if (side == BattleFaction.Player) return Map.IsVisible(tile);
         foreach (var unit in _input.Units)
             if (unit.Faction == side && unit.HasVisibleTile(tile)) return true;
         return false;
@@ -161,7 +171,7 @@ internal sealed partial class BattleField
     }
 
     /// <summary>What lies on a tile for whoever knows it.</summary>
-    private readonly record struct TileContent((int Id, int Set) Floor, (int Id, int Set) West, (int Id, int Set) North, (int Id, int Set) Object, int Smoke, int Fire)
+    private readonly record struct TileContent((int Id, int Set) Floor, (int Id, int Set) West, (int Id, int Set) North, (int Id, int Set) Object, int Level, int Smoke, int Fire)
     {
         public (int Id, int Set) Part(BattleTilePart part) => part switch
         {
@@ -173,7 +183,7 @@ internal sealed partial class BattleField
     }
 
     private static TileContent ContentOf(BattleMap map, int tile) => new(map.Part(tile, BattleTilePart.Floor), map.Part(tile, BattleTilePart.WestWall),
-        map.Part(tile, BattleTilePart.NorthWall), map.Part(tile, BattleTilePart.ObjectPart), map.Smoke(tile), map.Fire(tile));
+        map.Part(tile, BattleTilePart.NorthWall), map.Part(tile, BattleTilePart.ObjectPart), map.TerrainLevel(tile), map.Smoke(tile), map.Fire(tile));
 
     /// <summary>What a side knows of a tile: the discovered parts, whether a unit of it sees the tile, the turn it last explored it.</summary>
     private readonly record struct SideTile(int Discovered, bool Visible, int LastExplored);

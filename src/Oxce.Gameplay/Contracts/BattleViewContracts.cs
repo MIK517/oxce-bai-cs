@@ -86,24 +86,65 @@ public sealed record BattleLegalActions(int UnitId, IReadOnlyList<BattleActionKi
 public sealed record BattleSelectionView(int? SelectedUnitId, int? UndoUnitId, IReadOnlyList<int> SelectableUnitIds, int WritingSlot, long Revision,
     BattleReserveKind TimeUnitReserve = BattleReserveKind.None, bool KneelReserved = false);
 
-/// <summary>A discovered part of a tile: the terrain object (data set name and index in it) and the part it occupies.</summary>
-public readonly record struct BattleTilePartView(BattleTilePart Part, string DataSet, int ObjectIndex);
+/// <summary>
+/// A discovered part of a tile: the terrain object (data set name and index in it) and the part it occupies. <see cref="Open"/> is a UFO door that stands open
+/// (<c>Tile::isUfoDoorOpen</c>), which shows its last frame (7); <see cref="TileDoorChanged"/> changes it.
+/// </summary>
+public readonly record struct BattleTilePartView(BattleTilePart Part, string DataSet, int ObjectIndex, bool Open = false);
 
 /// <summary>An item lying on a visible tile floor.</summary>
 public readonly record struct BattleTileItemView(int ItemId, string ItemType);
 
 /// <summary>
-/// An item a viewer is shown, with its values: one that lies on a tile whose floor the viewer's side knows (the ground of the inventory shows its ammunition and its primed fuse, whoever set it),
-/// one that a unit of the side carries, or the ammunition loaded in either. <see cref="AmmoItemIds"/> has the item in each ammunition slot (<c>getAmmoForSlot</c>): the item's own ID where it needs none,
-/// -1 for an empty slot. The fuse is -1 for an item that is not primed (<c>getFuseTimer</c>, <c>isFuseEnabled</c>).
+/// An item a viewer is shown: one that lies on a tile whose floor the viewer's side knows, one that a unit of the side carries, or the ammunition loaded in what they carry. Of an item on a floor
+/// the reference draws only that it is primed and whether its fuse is enabled (<c>Inventory::drawItems</c>, <c>MiniMapView::draw</c>), so its <see cref="Values"/> are null; the ground of a unit's
+/// inventory (<see cref="IBattleInventoryQuery"/>) has them for the unit that stands on it.
 /// </summary>
-public sealed record BattleItemView(int ItemId, string ItemType, int? OwnerUnitId, int AmmoQuantity, int FuseTimer, bool FuseEnabled, int HealQuantity, int PainKillerQuantity,
-    int StimulantQuantity, IReadOnlyList<int> AmmoItemIds);
+public sealed record BattleItemView(int ItemId, string ItemType, int? OwnerUnitId)
+{
+    /// <summary>The item is primed (<c>getFuseTimer</c> is 0 or more), and its fuse runs (<c>isFuseEnabled</c>).</summary>
+    public bool Primed { get; init; }
+    public bool FuseEnabled { get; init; }
+
+    /// <summary>The mark over the body of an unconscious unit on a floor; <see cref="BattleBodyMark.None"/> for any other item.</summary>
+    public BattleBodyMark Mark { get; init; }
+
+    /// <summary>The item's numbers, for one that the viewer's side carries; null for one on a floor.</summary>
+    public BattleItemValues? Values { get; init; }
+}
+
+/// <summary>
+/// An item's numbers: rounds, the fuse's turns (-1 for an item that is not primed) and a medikit's charges. <see cref="AmmoItemIds"/> has the item in each ammunition slot
+/// (<c>getAmmoForSlot</c>): the item's own ID where it needs none, -1 for an empty slot.
+/// </summary>
+public sealed record BattleItemValues(int AmmoQuantity, int FuseTimer, int HealQuantity, int PainKillerQuantity, int StimulantQuantity, IReadOnlyList<int> AmmoItemIds)
+{
+    /// <summary>Equal by the numbers, those of the list included.</summary>
+    public bool Equals(BattleItemValues? other) => other is not null && (AmmoQuantity, FuseTimer, HealQuantity, PainKillerQuantity, StimulantQuantity) ==
+        (other.AmmoQuantity, other.FuseTimer, other.HealQuantity, other.PainKillerQuantity, other.StimulantQuantity) && AmmoItemIds.SequenceEqual(other.AmmoItemIds);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(AmmoQuantity, FuseTimer, HealQuantity, PainKillerQuantity, StimulantQuantity);
+}
+
+/// <summary>
+/// What <c>Map::drawTerrain</c> draws over an unconscious unit's body: the first of burning, wounded, losing health (<c>hasNegativeHealthRegen</c>) and stunned that is so and that the mod has an
+/// image for (<c>FloorBurnIndicator</c>, <c>FloorWoundIndicator</c>, <c>FloorShockIndicator</c>, <c>FloorStunIndicator</c>). A mod without them, as the plain games, tells nothing of a body.
+/// </summary>
+public enum BattleBodyMark
+{
+    None,
+    Stunned,
+    Shocked,
+    Wounded,
+    Burning,
+}
 
 /// <summary>
 /// A tile as a viewer sees it: only its discovered parts (with the tile's shade, 0 full light to 15 dark: <c>Tile::getShade</c>), the smoke and fire when the floor is discovered, the items on it and the
-/// unit standing on it when the viewer sees that unit, whether a unit of the viewer's side sees the tile now (<c>Tile::getVisible</c>) and the turn the side last explored it
-/// (<c>getLastExplored</c>, 0 for never). A tile with nothing to show is not listed.
+/// unit standing on it when the viewer sees that unit, whether a unit of the viewer's side sees the tile now (<c>SavedBattleGame::isTileVisible</c>) and the turn the side last explored it
+/// (<c>getLastExplored</c>, 0 for never): the fog of war shades by one or the other (<c>oxceFOW</c>). <see cref="TerrainLevel"/> is <c>getTerrainLevel</c>, which moves what stands or lies on the
+/// tile, 0 while the floor is not discovered. A tile with nothing to show is not listed.
 /// </summary>
 public sealed record BattleTileView(
     BattlePosition Position,
@@ -114,7 +155,35 @@ public sealed record BattleTileView(
     int? UnitId,
     int Shade = 0,
     bool Visible = false,
-    int LastExplored = 0);
+    int LastExplored = 0,
+    int TerrainLevel = 0)
+{
+    /// <summary>
+    /// <c>Tile::getAnimationOffset</c>: where in their four frames the tile's smoke and flames start (0 to 3), so that neighbours do not move alike. The reference draws it anew at each change of the
+    /// smoke or fire and does not save it; here it follows from the place and what burns, so it changes with them and a reloaded battle shows the same (ADR 0055).
+    /// </summary>
+    public int AnimationOffset
+    {
+        get
+        {
+            unchecked
+            {
+                var mixed = (uint)(Position.X * 73_856_093 ^ Position.Y * 19_349_663 ^ Position.Z * 83_492_791 ^ (Smoke << 8 | Fire) * 2_654_435);
+                return (int)((mixed ^ mixed >> 15) * 0x9E37_79B1u >> 30);
+            }
+        }
+    }
+
+    /// <summary>Whether the tile shows nothing of its own: it is in the view for the unit on it alone.</summary>
+    public bool IsBare => Parts.Count == 0 && Items.Count == 0 && Smoke == 0 && Fire == 0;
+
+    /// <summary>Equal by the values, the parts and items included.</summary>
+    public bool Equals(BattleTileView? other) => other is not null && Position == other.Position && (Smoke, Fire, UnitId, Shade, Visible, LastExplored, TerrainLevel) ==
+        (other.Smoke, other.Fire, other.UnitId, other.Shade, other.Visible, other.LastExplored, other.TerrainLevel) && Parts.SequenceEqual(other.Parts) && Items.SequenceEqual(other.Items);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Position, Smoke, Fire, UnitId, Shade);
+}
 
 /// <summary>One level of the map for a viewer: the map size and the tiles it may see, in index order.</summary>
 public sealed record BattleLevelView(int Level, int Width, int Length, int LevelCount, IReadOnlyList<BattleTileView> Tiles, long Revision);

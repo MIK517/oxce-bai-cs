@@ -37,9 +37,11 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// The one test of a unit a side sees for the events (<c>BattleUnit::getVisible</c> with an always visible armor for X-COM's): its own units, and the others once spotted.
+    /// The one test of a unit a side sees, for the views and the events: its own units, and the others once spotted; for X-COM also one in an always visible armor
+    /// (<see cref="BattleUnit.IsVisibleToPlayer"/>, <c>BattleUnit::getVisible</c>), which a battle without rules has none of.
     /// </summary>
-    private bool IsShownTo(BattleFaction side, BattleUnit unit) => side == BattleFaction.Player && Rules is not null ? unit.IsVisibleToPlayer(Rules) : Sees(side, unit);
+    internal bool IsShownTo(BattleFaction side, BattleUnit unit) =>
+        side == BattleFaction.Player && Rules is not null ? unit.IsVisibleToPlayer(Rules) : unit.Faction == side || unit.IsSpottedBy(side);
 
     void IBattleFieldOutput.SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles)
     {
@@ -70,7 +72,7 @@ internal sealed partial class BattleState
         }
         if (views.Count != 0 || appeared.Count != 0 || hidden.Length != 0) Events.Add(new BattleSightChanged(side, views.AsReadOnly(), appeared.AsReadOnly(), hidden));
         TellItemValues(side, showsItems);
-        TellUnitValues(side, hidden);
+        TellUnitValues(side, hidden, appeared.Count != 0);
     }
 
     /// <summary>The unit changes sides with what it sees: its old side stops seeing its tiles and its new one sees them, which both are told.</summary>
@@ -86,7 +88,8 @@ internal sealed partial class BattleState
     /// <summary>The unit as a side that sees it is shown it.</summary>
     private BattleUnitView ViewOf(BattleFaction side, BattleUnit unit, IReadOnlyDictionary<int, HeldPair> hands) => new(unit.Id, unit.Faction, unit.Position)
     {
-        Fire = unit.Fire,
+        // No flames are drawn on a unit that is out (UnitSprite::draw): only its body's mark tells another side that it burns.
+        Fire = unit.IsOut && unit.Faction != side ? 0 : unit.Fire,
         RightHand = hands.GetValueOrDefault(unit.Id).Right,
         LeftHand = hands.GetValueOrDefault(unit.Id).Left,
         Values = unit.Faction != side ? null : new BattleUnitValues(unit.TimeUnits, unit.Energy, unit.Health, unit.StunLevel, unit.Morale, unit.Mana,
@@ -94,7 +97,26 @@ internal sealed partial class BattleState
         ControllerSlot = SlotOf(unit),
         IsOut = unit.IsOut,
         Whereabouts = unit.Position ?? RestingPosition(unit) ?? CarrierPosition(unit, side),
+        Look = LookOf(unit),
+        Direction = unit.Direction,
+        TurretDirection = unit.DirectionTurret,
+        Kneeled = unit.Kneeled,
+        Floating = unit.Floating,
+        LeftHandActive = unit.ActiveHand == LeftHand,
+        Rank = unit.Faction == side ? unit.Rank : null,
+        DarkViewDistance = unit.Faction == side ? unit.Vision.MaxViewDistanceAtDark : null,
     };
+
+    /// <summary>The unit's look, null for one without rules, as a view is no place to fail at.</summary>
+    private BattleUnitLook? LookOf(BattleUnit unit)
+    {
+        if (Rules is not { } rules) return null;
+        unit.EnsureBound(rules);
+        if (OwnHeights(rules, unit) is null) return null;
+        var heights = HeightsOf(rules, unit);
+        return new BattleUnitLook(unit.ArmorId, unit.ArmorSize, unit.TurretType, unit.Gender != 0, unit.OriginalFaction, unit.MovementType == MovementTypeFly, unit.OriginalMovementType == MovementTypeFly,
+            heights.Stand, heights.Kneel, heights.Floating, Array.AsReadOnly([.. unit.Recolor.Select(static pair => new BattleRecolorView(pair.Group, pair.Color))]));
+    }
 
     /// <summary>The tiles that items lie on.</summary>
     private HashSet<BattlePosition> PlacesWithItems()
@@ -116,8 +138,7 @@ internal sealed partial class BattleState
         for (var part = BattleTilePart.Floor; part <= BattleTilePart.ObjectPart; part++)
         {
             if (!Field.Knows(side, tile, part)) continue;
-            var (id, set) = Map.Part(tile, part);
-            if (id >= 0 && set >= 0) parts.Add(new BattleTilePartView(part, Map.DataSets[set].Name, id));
+            if (Map.Part(tile, part) is { Id: >= 0, Set: >= 0 }) parts.Add(Field.PartView(tile, part));
         }
         var floorShown = Field.Knows(side, tile, BattleTilePart.Floor);
         BattleTileItemView[] items = floorShown && withItems.Contains(position)
@@ -126,6 +147,7 @@ internal sealed partial class BattleState
         var smoke = floorShown ? Map.Smoke(tile) : 0;
         var fire = floorShown ? Map.Fire(tile) : 0;
         if (parts.Count == 0 && items.Length == 0 && standing is null && smoke == 0 && fire == 0) return null;
-        return new BattleTileView(position, parts, smoke, fire, items, standing, Map.Shade(tile), Field.SeesTile(side, tile), Map.LastExplored(tile, side));
+        return new BattleTileView(position, parts, smoke, fire, items, standing, Map.Shade(tile), Field.SeesTile(side, tile), Map.LastExplored(tile, side),
+            floorShown ? Map.TerrainLevel(tile) : 0);
     }
 }

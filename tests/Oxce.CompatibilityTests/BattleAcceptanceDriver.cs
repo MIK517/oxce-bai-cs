@@ -237,6 +237,7 @@ internal static class BattleAcceptanceDriver
                     if (t.UnitId is not null && t.UnitId != u.UnitId) diff.Add($"{t.Position} unit {t.UnitId} vs {u.UnitId}");
                     if (t.Smoke != u.Smoke) diff.Add($"{t.Position} smoke {t.Smoke} vs {u.Smoke}");
                     if (t.Fire != u.Fire) diff.Add($"{t.Position} fire {t.Fire} vs {u.Fire}");
+                    if (t.TerrainLevel != u.TerrainLevel) diff.Add($"{t.Position} level {t.TerrainLevel} vs {u.TerrainLevel}");
                     if (!t.Parts.SequenceEqual(u.Parts)) diff.Add($"{t.Position} parts {string.Join("|", t.Parts)} vs {string.Join("|", u.Parts)}");
                     // The order of the items on a tile is kept: a load adds them in the saved order with Tile::addItem's swap of a corpse to the front, as the reference's does.
                     if (!t.Items.SequenceEqual(u.Items)) diff.Add($"{t.Position} items {string.Join("|", t.Items)} vs {string.Join("|", u.Items)}");
@@ -251,6 +252,10 @@ internal static class BattleAcceptanceDriver
             // drops one (the same as the generated battle's reload, AssertReloads).
             var seen = actual.GetQuery<IBattleQuery>()!.QueryBattle(viewer)!.Units;
             Assert.All(expected.GetQuery<IBattleQuery>()!.QueryBattle(viewer)!.Units, unit => Assert.Contains(unit, seen));
+            Assert.Equal(expected.GetQuery<IBattleQuery>()!.QueryBattle(viewer)!.PersonalLight, actual.GetQuery<IBattleQuery>()!.QueryBattle(viewer)!.PersonalLight);
+            // (With more tiles there may be more items.)
+            var items = after.QueryItems(viewer)!.ToHashSet();
+            Assert.All(before.QueryItems(viewer)!, item => Assert.Contains(item, items));
         }
         return discovered;
     }

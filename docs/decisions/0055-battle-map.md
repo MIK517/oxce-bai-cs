@@ -66,16 +66,15 @@ joined the same way, after the map's and around the sight: the tiles' items, the
 values of the items it is shown (S4) and of the units (S4b). The items' are found by comparing the battle's items with what was told last, and only
 when an item was written or a side came to know a tile with items: the items are few, and their writers many.
 
-A side is shown the items on the floors it knows, those that its own units carry and the ammunition in either
+A side is shown the items on the floors it knows, those that its own units carry and the ammunition loaded in these
 (`QueryItems`).
 
 A side that sees a unit of another side is shown its fire (the number of turns it still burns, not only that it does: the
 reference draws the flames alone, but gives a sprite script `getFire`, and `UnitIgnited` carries the same number) and which items its hands hold, by ID and type, because the
 reference draws them (S4b). It gets no other numbers of the unit (`BattleUnitView.Values` is null) and neither the ammunition nor
 the fuse of what it holds: the reference shows those only through a mind probe. A built-in weapon is among the held items,
-as sprite scripts read it; whether it is drawn is its rule's `fixedWeaponShow`, which the client reads. S8 decides which values of an item on a floor stay: the reference's screens show there only whether it
-is primed and enabled (`Inventory.cpp:407-409`, `MiniMapView.cpp:138-160`), and only a sprite script reads the number of
-turns.
+as sprite scripts read it; whether it is drawn is its rule's `fixedWeaponShow`, which the client reads. Of an item on a floor only that it is primed and enabled stays (S8, "Views"): the reference's screens show no more
+there (`Inventory.cpp:407-409`, `MiniMapView.cpp:138-160`), and only a sprite script reads the number of turns.
 
 **The order of an action and what it shows.** What a unit does is told first, then what that changed of the map, of a
 side's sight and of the items, whoever made it (a command, the walk, the turn before an attack, the AI): a turn, a walk's
@@ -133,11 +132,25 @@ shows its unit to a side: S8's model ignores a unit that it does not hold.
 
 The hit log and the diary lines stay out: they are text of branch 4's windows.
 
-**Views.** The level view's tiles gain what the drawing reads and the viewer may know: the last explored and last seen
-turn, the terrain level, the tile's animation offset and the frame of a UFO door that stands open (S8, whose model takes it
-from `TileDoorChanged`). A unit view carries the armor, facing, turret, kneeling,
-floating, walk phase at rest, hands' items, rank, recolour values and indicators; an item view its rule, ammunition,
-owner, fuse and wounds. The overview carries whether the personal light is on. Everything is immutable and per viewer.
+**Views** (S8). Everything is immutable, per viewer, and equal by value.
+
+- *A tile* has the last turn its side explored it and whether a unit of the side sees it now: `Map::drawTerrain`'s fog of war reads one or the other (`oxceFOW`), and there is no "last seen turn" beside them. The second is
+  `SavedBattleGame::isTileVisible`, not `Tile::getVisible`, whose count stays above zero. An object is known with the tile's floor, as nothing in the reference discovers it alone. A UFO door's part says whether it stands open.
+  The terrain level is 0 while the floor is not known.
+- *The animation offset* of smoke and flames is not state of the battle. The reference draws it from the game's stream (`RNG::generate`) at each `setFire`, `setSmoke`, `addSmoke` and `ignite`, does not save it, and draws another from `RNG::seedless` at a load. The port leaves those draws out ([ADR 0040](0040-battle-movement-intentional-differences.md)) and computes it from the tile's place, smoke
+  and fire: it changes when they do, neighbours differ, a reload shows the same, and no event has to carry it. Which of the four frames a tile starts with differs from the reference; that was random there.
+- *A unit* has its look (armor, size, turret type, gender, the side it was made for, whether it flies now and by its armor, its three heights, the recolour pairs) and its pose (both directions, kneeling, floating, the active hand). They are the same
+  for whoever sees it, as the reference draws them. Its rank and its view distance in the dark (`Map::reShade`'s night vision) are its own side's. A walk's phase is 0 whenever a walk has ended, so no view has one.
+  `BattleUnitsChanged` carries the pose too, after the event of the act (S19 animates by the act and ends on the view). The place stays with the events of what a unit does; of one that is out, the place of its body is told.
+- *An item* that the side's units carry, or that is loaded in one, has its numbers. *One on a floor* has only whether it is primed and whether its fuse is enabled, and what is loaded in it is not listed: that is what the reference's
+  screens show there. The inventory query gives the unit that stands on the tile the rest. A field that a linked sprite script reads of such an item comes with S12's scan.
+- *A body* on a floor has the one mark that `Map::drawTerrain` draws over it, chosen by the host: burning, wounded, losing health or stunned, the first that is so and that the mod has an image for. The host chooses because the plain games
+  have none of the four images, and there a player is told nothing of a body's state; a view with its fire, wounds and recovery would tell it. So the view of another side's unit that is out has a fire of 0, and `UnitIgnited` is raised for no
+  unit that is out: no flames are drawn on one. An environment's own `mapShockIndicator` counts only where the mod has one of the four images, as `Map::Map` asks for those first (`_anyIndicator`).
+- *The overview* has whether the personal light is on, for X-COM's viewers. `PersonalLightToggled` changes it.
+
+**The client model** (S8). `BattlePresentationModel` (Engine) is made from the views once and advanced by `Apply`, one event at a time. It knows no rule. An event about a unit or tile that it does not hold is ignored, as the side's sight tells that whole.
+At the end of the events it equals the next view. `Take` compares the two, returns what was not equal and goes on from the view, so an event that a later change forgets costs a jump on the screen, not a wrong battle.
 
 **The motion-scanner arrows** (`Map.cpp:1998-2056`, with Alt held on the player's turn) have a query of their own, for
 X-COM's viewers only: for every living unit of another side, a mark at the tile where X-COM last spotted it, when that

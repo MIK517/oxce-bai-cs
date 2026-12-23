@@ -234,14 +234,15 @@ internal sealed partial class BattleState
     {
         unit.EnsureBound(rules);
         var armor = ArmorOf(rules, unit);
-        var equipment = rules.Battle.Equipment;
-        var own = unit.SoldierId is not null
-            ? equipment.SoldierHeights.GetValueOrDefault(unit.UnitType)
-            : unit.UnitRule is { } unitRule ? unitRule.Heights : null;
-        if (own is null) throw new InvalidOperationException($"Battle unit {unit.Id} is a {unit.UnitType}, which does not exist.");
+        if (OwnHeights(rules, unit) is not { } own) throw new InvalidOperationException($"Battle unit {unit.Id} is a {unit.UnitType}, which does not exist.");
         return new RuntimeUnitHeights(armor.StandHeight == -1 ? own.Stand : armor.StandHeight, armor.KneelHeight == -1 ? own.Kneel : armor.KneelHeight,
             armor.FloatHeight == -1 ? own.Floating : armor.FloatHeight);
     }
+
+    /// <summary>The heights of the unit's or soldier's rule; null for a type that does not exist.</summary>
+    private static RuntimeUnitHeights? OwnHeights(RuntimeRuleCatalog rules, BattleUnit unit) => unit.SoldierId is not null
+        ? rules.Battle.Equipment.SoldierHeights.GetValueOrDefault(unit.UnitType)
+        : unit.UnitRule?.Heights;
 
     /// <summary>
     /// BattleUnit::setTile: the unit moves to a tile. The tiles it leaves name it no more, the tiles under its armor size from the new

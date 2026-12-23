@@ -1,0 +1,239 @@
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+
+namespace Oxce.Engine.Battlescape;
+
+/// <summary>What of a <see cref="BattlePresentationModel"/> was not as the next view shows it: the tiles, units and items by position and ID, and whether the battle's own values (turn, side, light) were not.</summary>
+public sealed record BattleModelDifferences(IReadOnlyList<BattlePosition> Tiles, IReadOnlyList<int> Units, IReadOnlyList<int> Items, bool Battle)
+{
+    public bool IsEmpty => Tiles.Count == 0 && Units.Count == 0 && Items.Count == 0 && !Battle;
+}
+
+/// <summary>
+/// The battle as a client draws it (ADR 0050, ADR 0055, "The client model"): made from the viewer's views once, then advanced by the events the viewer is sent, one at a time as their animations play.
+/// It decides nothing and knows no rule. At the end of a command's events it is what the next view shows; <see cref="Take"/> compares the two, says what was not and goes on from the view.
+/// </summary>
+public sealed class BattlePresentationModel
+{
+    private const int PartCount = 4;
+
+    /// <summary>What the viewer was told of each tile. One that became bare stays here, though it is not shown (<see cref="Shown"/>): the next event may give it smoke where its last part was destroyed.</summary>
+    private BattleTileView?[] _tiles;
+    private readonly Dictionary<int, BattleUnitView> _units;
+    private readonly Dictionary<int, BattleItemView> _items;
+
+    /// <summary>The unit shown on each tile, by the tile's index; a tile that is not held can have one until the side's sight tells the tile.</summary>
+    private readonly Dictionary<int, int> _standing = [];
+
+    public BattlePresentationModel(BattleViewer viewer, BattleOverview overview, IEnumerable<BattleLevelView> levels, IEnumerable<BattleItemView> items)
+    {
+        ArgumentNullException.ThrowIfNull(overview);
+        ArgumentNullException.ThrowIfNull(levels);
+        ArgumentNullException.ThrowIfNull(items);
+        Viewer = viewer;
+        (Width, Length, Height) = (overview.Width, overview.Length, overview.Height);
+        (Turn, Side, Depth, PersonalLight) = (overview.Turn, overview.Side, overview.Depth, overview.PersonalLight);
+        _tiles = new BattleTileView?[Width * Length * Height];
+        foreach (var level in levels)
+            foreach (var tile in level.Tiles)
+            {
+                var index = IndexOf(tile.Position);
+                _tiles[index] = tile;
+                if (tile.UnitId is { } unit) _standing[index] = unit;
+            }
+        _units = overview.Units.ToDictionary(static unit => unit.Id);
+        _items = items.ToDictionary(static item => item.ItemId);
+    }
+
+    /// <summary>The model of the player's view now, or null while there is no battle or a command runs.</summary>
+    public static BattlePresentationModel? From(IBattlePlayerQueries queries)
+    {
+        ArgumentNullException.ThrowIfNull(queries);
+        if (queries.Viewer is not { } viewer || queries.QueryBattle() is not { } overview || queries.QueryItems() is not { } items) return null;
+        var levels = new List<BattleLevelView>();
+        for (var level = 0; level < overview.Height; level++)
+        {
+            if (queries.QueryLevel(level) is not { } view) return null;
+            levels.Add(view);
+        }
+        return new BattlePresentationModel(viewer, overview, levels, items);
+    }
+
+    public BattleViewer Viewer { get; private set; }
+    public int Width { get; private set; }
+    public int Length { get; private set; }
+    public int Height { get; private set; }
+    public int Turn { get; private set; }
+    public BattleFaction Side { get; private set; }
+    public int Depth { get; private set; }
+
+    /// <summary><see cref="BattleOverview.PersonalLight"/>.</summary>
+    public bool? PersonalLight { get; private set; }
+
+    /// <summary>The units the viewer sees and its own, by ID; one that is out has no position but where its body is (<see cref="BattleUnitView.Whereabouts"/>).</summary>
+    public IReadOnlyDictionary<int, BattleUnitView> Units => _units;
+
+    /// <summary>The items the viewer is shown, by ID.</summary>
+    public IReadOnlyDictionary<int, BattleItemView> Items => _items;
+
+    /// <summary>The tile as the viewer sees it; null for one with nothing to show or outside the map.</summary>
+    public BattleTileView? Tile(BattlePosition position) => Contains(position) ? Shown(IndexOf(position)) : null;
+
+    /// <summary>
+    /// Advances the model by an event as the host's filter gave it to the viewer. An event that changes nothing shown (a shot, a sound, a cost that <see cref="BattleUnitsChanged"/> tells) is none of
+    /// its business; one about a unit or tile it does not hold is followed by the side's sight, which tells that whole.
+    /// </summary>
+    public void Apply(ICampaignEvent raised)
+    {
+        switch (raised)
+        {
+            case BattleFirstTurnStarted:
+                (Turn, Side) = (1, BattleFaction.Player);
+                break;
+            case BattleSideChanged change:
+                (Turn, Side) = (change.Turn, change.Side);
+                break;
+            case PersonalLightToggled light:
+                PersonalLight = light.On;
+                break;
+            case UnitStepped step:
+                Move(step.UnitId, step.To);
+                break;
+            case UnitFell fall:
+                Move(fall.UnitId, fall.To);
+                break;
+            case UnitRevived revived:
+                Move(revived.UnitId, revived.Position);
+                break;
+            case BattleUnitsChanged units:
+                // Where a unit stands is told by what it does, so a change keeps the place; a unit that is out leaves the map.
+                foreach (var now in units.Units)
+                    if (_units.TryGetValue(now.Id, out var was)) Place(was, now with { Position = now.IsOut ? null : was.Position, Whereabouts = now.IsOut ? now.Whereabouts : was.Position });
+                break;
+            case TilePartChanged part when Held(part.Position) is { } tile:
+                Put(tile with { Parts = PartsWith(tile.Parts, part.Part, part.Now) });
+                break;
+            // A swinging door that opened is another part, which its own event tells.
+            case TileDoorChanged { Swinging: false } door when Held(door.Position) is { } tile:
+                foreach (var part in tile.Parts)
+                    if (part.Part == door.Part && part.Open != door.Open)
+                    {
+                        Put(tile with { Parts = PartsWith(tile.Parts, door.Part, part with { Open = door.Open }) });
+                        break;
+                    }
+                break;
+            case TileSmokeChanged smoke when Held(smoke.Position) is { } tile:
+                Put(tile with { Smoke = smoke.Smoke, Fire = smoke.Fire });
+                break;
+            case TileItemsChanged items when Held(items.Position) is { } tile:
+                Put(tile with { Items = items.Items });
+                break;
+            case BattleItemsChanged items:
+                foreach (var id in items.HiddenItemIds) _items.Remove(id);
+                foreach (var item in items.Items) _items[item.ItemId] = item;
+                break;
+            case BattleSightChanged sight:
+                foreach (var id in sight.HiddenUnitIds)
+                    if (_units.Remove(id, out var hidden)) Leave(hidden);
+                foreach (var unit in sight.ShownUnits) Place(_units.GetValueOrDefault(unit.Id), unit);
+                foreach (var tile in sight.Tiles) Put(tile);
+                break;
+        }
+    }
+
+    /// <summary>Goes on from <paramref name="next"/>, the model of the view after the events, and says what was not as it shows it: nothing, unless an event is missing.</summary>
+    public BattleModelDifferences Take(BattlePresentationModel next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        var sameMap = (Viewer, Width, Length, Height) == (next.Viewer, next.Width, next.Length, next.Height);
+        var tiles = new List<BattlePosition>();
+        for (var index = 0; sameMap && index < _tiles.Length; index++)
+            if (Shown(index) != next.Shown(index)) tiles.Add((_tiles[index] ?? next._tiles[index])!.Position);
+        var differences = new BattleModelDifferences(tiles, Different(_units, next._units), Different(_items, next._items),
+            !sameMap || (Turn, Side, Depth, PersonalLight) != (next.Turn, next.Side, next.Depth, next.PersonalLight));
+
+        (Viewer, Width, Length, Height) = (next.Viewer, next.Width, next.Length, next.Height);
+        (Turn, Side, Depth, PersonalLight) = (next.Turn, next.Side, next.Depth, next.PersonalLight);
+        _tiles = [.. next._tiles];
+        Copy(next._units, _units);
+        Copy(next._items, _items);
+        Copy(next._standing, _standing);
+        return differences;
+    }
+
+    private static int[] Different<T>(Dictionary<int, T> had, Dictionary<int, T> has) where T : class =>
+        [.. had.Keys.Union(has.Keys).Where(id => !Equals(had.GetValueOrDefault(id), has.GetValueOrDefault(id))).Order()];
+
+    private static void Copy<T>(Dictionary<int, T> from, Dictionary<int, T> to)
+    {
+        to.Clear();
+        foreach (var (id, value) in from) to.Add(id, value);
+    }
+
+    private bool Contains(BattlePosition at) => at.X >= 0 && at.X < Width && at.Y >= 0 && at.Y < Length && at.Z >= 0 && at.Z < Height;
+
+    private int IndexOf(BattlePosition at) => (at.Z * Length + at.Y) * Width + at.X;
+
+    private BattleTileView? Held(BattlePosition at) => Contains(at) ? _tiles[IndexOf(at)] : null;
+
+    /// <summary>The tile as the next view has it: one with nothing to show is none.</summary>
+    private BattleTileView? Shown(int index) => _tiles[index] is { } tile && !(tile.UnitId is null && tile.IsBare) ? tile : null;
+
+    /// <summary>The parts in their order, with one of them replaced or taken away.</summary>
+    private static BattleTilePartView[] PartsWith(IReadOnlyList<BattleTilePartView> parts, BattleTilePart changed, BattleTilePartView? now)
+    {
+        var result = new List<BattleTilePartView>(PartCount);
+        foreach (var part in parts)
+            if (part.Part != changed) result.Add(part);
+        if (now is { } added) result.Insert(result.Count(part => part.Part < changed), added);
+        return [.. result];
+    }
+
+    /// <summary>Sets a tile, with the unit that the model has on it.</summary>
+    private void Put(BattleTileView tile)
+    {
+        if (!Contains(tile.Position)) return;
+        var index = IndexOf(tile.Position);
+        int? unit = _standing.TryGetValue(index, out var id) ? id : null;
+        _tiles[index] = tile.UnitId == unit ? tile : tile with { UnitId = unit };
+    }
+
+    private void Move(int id, BattlePosition to)
+    {
+        if (_units.TryGetValue(id, out var unit)) Place(unit, unit with { Position = to, Whereabouts = to });
+    }
+
+    /// <summary>Replaces a unit and puts it where it stands now.</summary>
+    private void Place(BattleUnitView? was, BattleUnitView now)
+    {
+        _units[now.Id] = now;
+        if (was is not null && was.Position == now.Position && was.Look?.Size == now.Look?.Size) return;
+        if (was is not null) Leave(was);
+        foreach (var at in Under(now))
+        {
+            _standing[IndexOf(at)] = now.Id;
+            if (Held(at) is { } tile) Put(tile);
+        }
+    }
+
+    private void Leave(BattleUnitView unit)
+    {
+        foreach (var at in Under(unit))
+        {
+            // Another unit may have come there since.
+            if (!_standing.TryGetValue(IndexOf(at), out var standing) || standing != unit.Id) continue;
+            _standing.Remove(IndexOf(at));
+            if (Held(at) is { } tile) Put(tile);
+        }
+    }
+
+    /// <summary>The tiles a unit covers.</summary>
+    private IEnumerable<BattlePosition> Under(BattleUnitView unit)
+    {
+        if (unit.Position is not { } position) yield break;
+        var size = unit.Look?.Size ?? 1;
+        for (var x = 0; x < size; x++)
+            for (var y = 0; y < size; y++)
+                if (position with { X = position.X + x, Y = position.Y + y } is var at && Contains(at)) yield return at;
+    }
+}

@@ -172,9 +172,9 @@ internal sealed partial class BattleState
         var selected = _commandActor ?? (SelectedUnitId is { } id ? UnitById(id) : null);
         // target is dead: cancel the shot.
         if (victim is null || victim.IsOut || victim.IsOutThresholdExceeded || victim != selected) return false;
-        var (body, turret) = (unit.Direction, unit.DirectionTurret);
+        var (body, turret, place) = (unit.Direction, unit.DirectionTurret, Events.Count);
         unit.LookAtAndTurn(target);
-        RaiseFreeTurn(unit, body, turret, Events.Count, turretAlone: unit.TurretType != -1);
+        RaiseFreeTurn(unit, body, turret, place, turretAlone: unit.TurretType != -1);
         return true;
     }
 }

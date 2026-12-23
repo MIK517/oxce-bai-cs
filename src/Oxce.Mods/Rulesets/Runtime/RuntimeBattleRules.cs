@@ -56,6 +56,9 @@ public sealed class RuntimeBattleRules
     public IReadOnlyDictionary<string, int> EnviroMapBackgroundColors { get; private init; } =
         new ReadOnlyDictionary<string, int>(new Dictionary<string, int>(StringComparer.Ordinal));
 
+    /// <summary>The enviro effects with a <c>mapShockIndicator</c>, which takes the place of <c>FloorShockIndicator</c> in their battles, and whether a mod has the image it names.</summary>
+    public IReadOnlyDictionary<string, bool> EnviroShockMarks { get; private init; } = new ReadOnlyDictionary<string, bool>(new Dictionary<string, bool>(StringComparer.Ordinal));
+
     /// <summary>The rules the battle reads when it equips units.</summary>
     public RuntimeBattleEquipment Equipment { get; private init; } = RuntimeBattleEquipment.Empty;
 
@@ -63,7 +66,7 @@ public sealed class RuntimeBattleRules
     public RuntimeBattlePresentation Presentation { get; private init; } = RuntimeBattlePresentation.Default;
 
     internal static RuntimeBattleRules Link(TerrainDeploymentRuleCatalog content, ResolvedResourceCatalog resources,
-        RuntimeBattleEquipment? equipment = null, PresentationConstants? constants = null)
+        RuntimeBattleEquipment? equipment = null, PresentationSpecialRules? special = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(resources);
@@ -89,8 +92,10 @@ public sealed class RuntimeBattleRules
                     Condition(rule.Value, "STR_HOSTILE"), Condition(rule.Value, "STR_NEUTRAL")), StringComparer.Ordinal)),
             EnviroMapBackgroundColors = new ReadOnlyDictionary<string, int>(content.EnviroEffects.Rules.ToDictionary(
                 static rule => rule.Id, static rule => rule.Value.MapBackgroundColor, StringComparer.Ordinal)),
+            EnviroShockMarks = new ReadOnlyDictionary<string, bool>(content.EnviroEffects.Rules.Where(static rule => rule.Value.MapShockIndicator.Length != 0).ToDictionary(
+                static rule => rule.Id, rule => RuntimeBattlePresentation.HasImage(special, rule.Value.MapShockIndicator), StringComparer.Ordinal)),
             Equipment = equipment ?? RuntimeBattleEquipment.Empty,
-            Presentation = RuntimeBattlePresentation.Of(constants ?? PresentationConstants.Default, resources),
+            Presentation = RuntimeBattlePresentation.Of(special, resources),
         };
     }
 

@@ -166,6 +166,7 @@ internal static class BattleEventAudience
         Add<UnitTurned>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(e.Sound) : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived });
         // A message a script flashed is shown on X-COM's screen, the only one the reference has: it names no unit, and the viewers of the other sides never get it.
         Add<BattleMessageFlashed>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
+        Add<PersonalLightToggled>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
         // What a side sees is its own; the units in it are that side's view, so none is named here.
         Add<BattleSightChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
         // So are the items it is shown, whose values the other sides are not.

@@ -166,10 +166,47 @@ public sealed record BattleUnitValues(int TimeUnits, int Energy, int Health, int
     public override int GetHashCode() => HashCode.Combine(TimeUnits, Energy, Health, Stun, Morale, Mana);
 }
 
-/// <summary>A unit as a viewer sees it.</summary>
+/// <summary>A pair of <c>BattleUnit::getRecolor</c>: the colour group of the sprite's pixels and the colour that takes its place.</summary>
+public readonly record struct BattleRecolorView(int Group, int Color);
+
+/// <summary>
+/// What <c>UnitSprite</c> and the selection arrow read of a unit beside its pose: the armor (whose rule has the sheet and the drawing routine), its size, the turret's type (-1 for none), the gender, the
+/// side it was created for (the colour of the facing arrow), whether it flies now and by its armor (<c>getMovementType</c>, <c>getOriginalMovementType</c>), its heights and its recolour pairs.
+/// </summary>
+public sealed record BattleUnitLook(string ArmorId, int Size, int TurretType, bool Female, BattleFaction OriginalFaction, bool Flies, bool OriginallyFlies, int StandHeight, int KneelHeight, int FloatHeight,
+    IReadOnlyList<BattleRecolorView> Recolors)
+{
+    /// <summary>Equal by the values, the recolour pairs included.</summary>
+    public bool Equals(BattleUnitLook? other) => other is not null && ArmorId == other.ArmorId && (Size, TurretType, Female, OriginalFaction, Flies, OriginallyFlies) ==
+        (other.Size, other.TurretType, other.Female, other.OriginalFaction, other.Flies, other.OriginallyFlies) &&
+        (StandHeight, KneelHeight, FloatHeight) == (other.StandHeight, other.KneelHeight, other.FloatHeight) && Recolors.SequenceEqual(other.Recolors);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(ArmorId, Size, TurretType, Female, OriginalFaction, Flies);
+}
+
+/// <summary>A unit as a viewer sees it. A unit at rest is in the first phase of its walk (<c>BattleUnit::_walkPhase</c> is 0 whenever a walk has ended), so the view has no phase.</summary>
 public sealed record BattleUnitView(int Id, BattleFaction Faction, BattlePosition? Position)
 {
-    /// <summary>The turns it still burns (<c>BattleUnit::getFire</c>), 0 when it does not: the flames are drawn on every unit that is seen.</summary>
+    /// <summary>How it looks; null for a unit without rules, which only a battle built by hand has.</summary>
+    public BattleUnitLook? Look { get; init; }
+
+    /// <summary>The directions the body and the turret face (0 north, clockwise to 7), and whether it kneels or floats.</summary>
+    public int Direction { get; init; }
+    public int TurretDirection { get; init; }
+    public bool Kneeled { get; init; }
+    public bool Floating { get; init; }
+
+    /// <summary>Whether the left hand is the active one (<c>getActiveHand</c>): of two two-handed weapons, the active hand's is drawn (<c>UnitSprite::sortRifles</c>).</summary>
+    public bool LeftHandActive { get; init; }
+
+    /// <summary><c>getRankInt</c>, for a viewer of the unit's side (the panel's rank); null for any other.</summary>
+    public int? Rank { get; init; }
+
+    /// <summary>How far the unit sees in the dark, in tiles, for a viewer of its side (<c>Map::reShade</c>'s local night vision); null for any other.</summary>
+    public int? DarkViewDistance { get; init; }
+
+    /// <summary>The turns it still burns (<c>BattleUnit::getFire</c>), 0 when it does not: the flames are drawn on every unit that is seen. Also 0 for a viewer of another side while the unit is out, as nothing is drawn on a body but its <see cref="BattleBodyMark"/>.</summary>
     public int Fire { get; init; }
 
     /// <summary>What it holds, null for an empty hand. A built-in weapon is among them: whether one is drawn is its rule's (<c>fixedWeaponShow</c>), and sprite scripts read it either way.</summary>
@@ -217,6 +254,9 @@ public sealed record BattleOverview(
     public int MapBackgroundColor { get; init; } = DefaultMapBackgroundColor;
 
     public const int DefaultMapBackgroundColor = 15;
+
+    /// <summary>Whether X-COM's units carry their personal light now, for X-COM's viewers; null for any other. <see cref="PersonalLightToggled"/> changes it.</summary>
+    public bool? PersonalLight { get; init; }
 }
 
 /// <summary>The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).</summary>

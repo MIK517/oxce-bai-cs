@@ -4,6 +4,17 @@ using Oxce.Mods.Rulesets.Presentation;
 
 namespace Oxce.Mods.Rulesets.Runtime;
 
+/// <summary>The marks over an unconscious unit's body that a mod has an image for.</summary>
+[Flags]
+public enum RuntimeBodyMarks
+{
+    None = 0,
+    Stunned = 1,
+    Shocked = 2,
+    Wounded = 4,
+    Burning = 8,
+}
+
 /// <summary>
 /// The battle's sounds and sprites of the <c>constants</c> section (<c>Mod::loadConstants</c>, with <c>Mod::resetGlobalStatics</c>'s defaults), moved into their mod's range. Sounds are of
 /// <c>BATTLE.CAT</c> (-1 for none), <see cref="ExplosionSprite"/> is a frame of <c>X1.PCK</c> and the smoke's of <c>SMOKE.PCK</c>.
@@ -30,8 +41,20 @@ public sealed record RuntimeBattlePresentation
     public int SmokeSprite { get; init; } = 8;
     public int UnderwaterSmokeSprite { get; init; }
 
-    internal static RuntimeBattlePresentation Of(PresentationConstants constants, ResolvedResourceCatalog resources)
+    /// <summary>
+    /// The marks of <c>Map::Map</c> that a mod gives an image (<c>FloorStunIndicator</c>, <c>FloorShockIndicator</c>, <c>FloorWoundIndicator</c>, <c>FloorBurnIndicator</c>, each a single image of
+    /// <c>extraSprites</c>); the plain games have none. An environment's own <c>mapShockIndicator</c> is in <see cref="RuntimeBattleRules.EnviroShockMarks"/>.
+    /// </summary>
+    public RuntimeBodyMarks BodyMarks { get; init; }
+
+    /// <summary>Whether <c>extraSprites</c> has a single image of the name, which <c>Mod::getSurface</c> then finds.</summary>
+    internal static bool HasImage(PresentationSpecialRules? special, string name) =>
+        special is not null && special.Sprites.TryGetValue(name, out var packs) && packs.Any(static pack => pack.SingleImage);
+
+    internal static RuntimeBattlePresentation Of(PresentationSpecialRules? special, ResolvedResourceCatalog resources)
     {
+        var constants = special?.Constants ?? PresentationConstants.Default;
+        RuntimeBodyMarks Mark(string name, RuntimeBodyMarks mark) => HasImage(special, name) ? mark : RuntimeBodyMarks.None;
         int Sound(string key, int value) => constants.BattleIndexes.TryGetValue(key, out var index) ? RuntimeItemPresentation.Sound(index, resources) : value;
         int Sprite(string key, string set, int value) => constants.BattleIndexes.TryGetValue(key, out var index) ? RuntimeItemPresentation.Sprite(index, set, resources) : value;
         return new RuntimeBattlePresentation
@@ -49,6 +72,8 @@ public sealed record RuntimeBattlePresentation
             ExplosionSprite = Sprite("explosionOffset", "X1.PCK", Default.ExplosionSprite),
             SmokeSprite = Sprite("smokeOffset", "SMOKE.PCK", Default.SmokeSprite),
             UnderwaterSmokeSprite = Sprite("underwaterSmokeOffset", "SMOKE.PCK", Default.UnderwaterSmokeSprite),
+            BodyMarks = Mark("FloorStunIndicator", RuntimeBodyMarks.Stunned) | Mark("FloorShockIndicator", RuntimeBodyMarks.Shocked) |
+                Mark("FloorWoundIndicator", RuntimeBodyMarks.Wounded) | Mark("FloorBurnIndicator", RuntimeBodyMarks.Burning),
         };
     }
 }

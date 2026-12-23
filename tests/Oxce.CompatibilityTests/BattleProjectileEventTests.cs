@@ -278,7 +278,6 @@ public sealed class BattleProjectileEventTests
     {
         var (arena, gun) = Blocked(static arena => arena.Put(10, 7, 0, BattleTilePart.ObjectPart, Wall));
         var wall = new BattleObstacleView(new BattlePosition(10, 7, 0), BattleTilePart.ObjectPart);
-        arena.Map.SetDiscovered(arena.Tile(10, 7), BattleTilePart.ObjectPart, true, BattleFaction.Player);
         var stopped = Stop(arena, gun);
         Assert.Equal("STR_NO_LINE_OF_FIRE", stopped.Reason);
         Assert.Equal([wall], stopped.Obstacles);
@@ -294,7 +293,6 @@ public sealed class BattleProjectileEventTests
         Assert.Empty(open.Obstacles);
         // Nor when the first lines met cover and a later one passed over it.
         var (half, halfGun) = Blocked(static arena => arena.Put(10, 7, 0, BattleTilePart.ObjectPart, LowWall));
-        half.Map.SetDiscovered(half.Tile(10, 7), BattleTilePart.ObjectPart, true, BattleFaction.Player);
         half.Soldier.Kneeled = true;
         half.Soldier.SetDirection(0);
         var met = new List<BattleObstacle>();
@@ -311,7 +309,6 @@ public sealed class BattleProjectileEventTests
         var (arena, gun) = Blocked(static arena => arena.Put(10, 7, 0, BattleTilePart.ObjectPart, Wall));
         var tile = arena.Tile(10, 7);
         arena.Soldier.SetDirection(0);
-        arena.Map.SetDiscovered(tile, BattleTilePart.ObjectPart, false, BattleFaction.Player);
         arena.Map.SetDiscovered(tile, BattleTilePart.Floor, false, BattleFaction.Player);
         var view = Aim(arena, gun, BattleAimKind.AimedShot, North);
         Assert.False(view.HasLineOfFire);
@@ -345,7 +342,7 @@ public sealed class BattleProjectileEventTests
             for (var z = 0; z < arena.Map.Height; z++)
             {
                 arena.Put(13, y, z, BattleTilePart.ObjectPart, Wall);
-                arena.Map.SetDiscovered(arena.Tile(13, y, z), BattleTilePart.ObjectPart, true, BattleFaction.Player);
+                arena.Map.SetDiscovered(arena.Tile(13, y, z), BattleTilePart.Floor, true, BattleFaction.Player);
             }
         var view = Aim(arena, grenade, BattleAimKind.Throw, new BattlePosition(15, 11, 0));
         Assert.False(view.HasLineOfFire);
@@ -401,7 +398,7 @@ public sealed class BattleProjectileEventTests
             for (var z = 0; z < arena.Map.Height; z++)
             {
                 arena.Put(13, y, z, BattleTilePart.ObjectPart, Wall);
-                arena.Map.SetDiscovered(arena.Tile(13, y, z), BattleTilePart.ObjectPart, true, BattleFaction.Player);
+                arena.Map.SetDiscovered(arena.Tile(13, y, z), BattleTilePart.Floor, true, BattleFaction.Player);
             }
         var view = Aim(arena, gun, BattleAimKind.AimedShot, new BattlePosition(15, 11, 0));
         Assert.False(view.HasLineOfFire);
@@ -419,14 +416,14 @@ public sealed class BattleProjectileEventTests
     {
         List<ICampaignEvent> Berserk(bool known)
         {
-            var arena = BattlePanicTests.Make(gun: "tuSnap: 60\naccuracySnap: 100\narcingShot: true");
+            var arena = BattlePanicTests.Make(gun: "tuSnap: 60\naccuracySnap: 100\narcingShot: true", soldierExtra: known ? "" : "    visibilityAtDay: 2\n");
             BattlePanicTests.Arm(arena);
             arena.See();
             for (var y = 0; y < 30; y++)
                 for (var z = 0; z < arena.Map.Height; z++)
                 {
                     arena.Put(13, y, z, BattleTilePart.ObjectPart, Wall);
-                    arena.Map.SetDiscovered(arena.Tile(13, y, z), BattleTilePart.ObjectPart, known, BattleFaction.Player);
+                    arena.Map.SetDiscovered(arena.Tile(13, y, z), BattleTilePart.Floor, known, BattleFaction.Player);
                 }
             return BattlePanicTests.Panic(arena, arena.Soldier, BattleUnitStatus.Berserk, 60);
         }

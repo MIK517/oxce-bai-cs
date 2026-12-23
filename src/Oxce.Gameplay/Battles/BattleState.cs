@@ -355,9 +355,6 @@ internal sealed partial class BattleState
         MarkChanged();
     }
 
-    /// <summary>Whether a faction can see a unit: its own units always, others once spotted.</summary>
-    public static bool Sees(BattleFaction faction, BattleUnit unit) => unit.Faction == faction || unit.IsSpottedBy(faction);
-
     public BattleOverview Overview(BattleViewer viewer)
     {
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
@@ -373,6 +370,7 @@ internal sealed partial class BattleState
             Depth = Depth,
             MapBackgroundColor = EnviroEffectsId.Length != 0 && Rules?.Battle.EnviroMapBackgroundColors.TryGetValue(EnviroEffectsId, out var color) == true
                 ? color : BattleOverview.DefaultMapBackgroundColor,
+            PersonalLight = viewer.Faction == BattleFaction.Player ? Field.PersonalLighting : null,
         };
     }
 
@@ -546,18 +544,18 @@ internal sealed partial class BattleUnit
     public int? SoldierId { get; init; }
 
     /// <summary>The armor the unit fights in (after transformations and replacements) and its size and movement type.</summary>
-    public string ArmorId { get; internal set => Set(ref field, value); } = "";
+    public string ArmorId { get; internal set => SetShown(ref field, value); } = "";
 
     /// <summary>The geoscape soldier's own armor when the battle armor differs (transformed or replaced), else "".</summary>
     public string OriginalArmorId { get; internal set; } = "";
     public int ArmorSize { get; internal set; } = 1;
-    public int MovementType { get; set => Set(ref field, value); }
+    public int MovementType { get; set => SetShown(ref field, value); }
 
     /// <summary>BattleUnit::getDirection (0-7).</summary>
-    public int Direction { get; set => Set(ref field, value); }
+    public int Direction { get; set => SetShown(ref field, value); }
 
     /// <summary>The unit's tile, or null while it is not on the map.</summary>
-    public BattlePosition? Position { get; set => Set(ref field, value); }
+    public BattlePosition? Position { get; set => SetShown(ref field, value); }
 
     /// <summary>
     /// BattleUnit::setInventoryTile: before the first turn the generator gives every X-COM unit the craft inventory tile as its
@@ -587,7 +585,7 @@ internal sealed partial class BattleUnit
     public bool SummonedPlayerUnit { get; set; }
 
     /// <summary>BattleUnit::getTurretType: the turret sprite of a vehicle's weapon, -1 without one.</summary>
-    public int TurretType { get; set; } = -1;
+    public int TurretType { get; set => SetShown(ref field, value); } = -1;
 
     /// <summary>BattleUnit::getSpecialWeapon: the special built-in items, at most SPEC_WEAPON_MAX.</summary>
     public List<int> SpecialWeaponIds { get; } = [];

@@ -280,7 +280,7 @@ public sealed class BattleMapEventTests
         arena.See();
         arena.Forget();
         var events = Follow(arena, new WalkUnit(arena.Soldier.Id, At(10, 12), IgnoreSpottedEnemies: true));
-        Assert.Equal("UnitKneeled BattleUnitsChanged BattleSightChanged UnitWalkTurned BattleSightChanged UnitWalkTurned BattleSightChanged UnitStepped BattleUnitsChanged BattleSightChanged " +
+        Assert.Equal("UnitKneeled BattleUnitsChanged BattleSightChanged UnitWalkTurned BattleUnitsChanged BattleSightChanged UnitWalkTurned BattleUnitsChanged BattleSightChanged UnitStepped BattleUnitsChanged BattleSightChanged " +
             "UnitWalkOpenedDoor TileDoorChanged BattleSightChanged BattleUnitsChanged BattleSightChanged UnitStepped BattleUnitsChanged BattleSightChanged UnitWalkEnded", Order(events));
     }
 

@@ -430,15 +430,15 @@ public sealed class BattleClientMovementTests
     {
         var arena = Make();
         var (_, screen, model) = Client(arena);
+        arena.Put(12, 12, 0, BattleTilePart.WestWall, Wall);
         arena.Put(12, 12, 0, BattleTilePart.ObjectPart, Wall);
         arena.Map.SetDiscovered(arena.Tile(12, 12), BattleTilePart.Floor, false, BattleFaction.Player);
-        arena.Map.SetDiscovered(arena.Tile(12, 12), BattleTilePart.ObjectPart, true, BattleFaction.Player);
+        arena.Map.SetDiscovered(arena.Tile(12, 12), BattleTilePart.WestWall, true, BattleFaction.Player);
         Changed(arena);
         screen.Tick(TimeSpan.Zero);
         var tile = model.Level!.Tiles.Single(static shown => shown.Position == At(12, 12));
-        Assert.DoesNotContain(tile.Parts, static part => part.Part == BattleTilePart.Floor);
-        Assert.Contains(tile.Parts, static part => part.Part == BattleTilePart.ObjectPart);
-        Assert.Equal(0, Pixel(screen, 12, 12));
+        Assert.Equal([BattleTilePart.WestWall], tile.Parts.Select(static part => part.Part));
+        Assert.Equal(0, Pixel(screen, 12, 12, -screen.TileSize / 2));
     }
 
     [Fact]

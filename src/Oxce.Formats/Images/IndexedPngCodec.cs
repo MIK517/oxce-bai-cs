@@ -5,8 +5,15 @@ using Oxce.Formats.Binary;
 
 namespace Oxce.Formats.Images;
 
+/// <summary>
+/// PNG images that <c>Surface::loadImage</c> takes as 8-bit ones: lodepng reads those of 8 bits a pixel, indexed or grey, and SDL_image 1.2.13 (libpng) the rest and what lodepng refuses. An image with true
+/// colours, or a grey one with a transparent shade that lodepng leaves to the library, is no 8-bit surface there and is refused.
+/// </summary>
 public static class IndexedPngCodec
 {
+    private const int Grey = 0;
+    private const int Indexed = 3;
+
     public const int DefaultMaximumPixels = 16 * 1024 * 1024;
     private const uint Ihdr = 0x49484452;
     private const uint Plte = 0x504c5445;
@@ -36,6 +43,7 @@ public static class IndexedPngCodec
         var width = 0;
         var height = 0;
         var bitDepth = 0;
+        var colorType = Indexed;
         var interlace = 0;
         byte[]? paletteBytes = null;
         byte[]? transparency = null;
@@ -44,29 +52,34 @@ public static class IndexedPngCodec
         var sawEnd = false;
         while (position < data.Length)
         {
+            // The library reads no further than the pixels need, so what is broken after them is not looked at.
             if (data.Length - position < 12)
             {
+                if (compressed.Length != 0) break;
                 throw new InvalidDataException("PNG contains a truncated chunk header.");
             }
 
             var lengthWord = BinaryPrimitives.ReadUInt32BigEndian(data[position..]);
             if (lengthWord > int.MaxValue)
             {
+                if (compressed.Length != 0) break;
                 throw new InvalidDataException("PNG chunk length exceeds supported bounds.");
             }
 
             var length = (int)lengthWord;
-            var chunkEnd = checked(position + 12 + length);
-            if (chunkEnd > data.Length)
+            if (length > data.Length - position - 12)
             {
+                if (compressed.Length != 0) break;
                 throw new InvalidDataException("PNG contains a truncated chunk.");
             }
 
+            var chunkEnd = position + 12 + length;
             var type = BinaryPrimitives.ReadUInt32BigEndian(data[(position + 4)..]);
             var chunkData = data.Slice(position + 8, length);
             var expectedCrc = BinaryPrimitives.ReadUInt32BigEndian(data[(position + 8 + length)..]);
             if (ComputeCrc(data.Slice(position + 4, length + 4)) != expectedCrc)
             {
+                if (compressed.Length != 0) break;
                 throw new InvalidDataException("PNG chunk CRC does not match its contents.");
             }
 
@@ -81,9 +94,10 @@ public static class IndexedPngCodec
                     width = ReadDimension(chunkData, "width");
                     height = ReadDimension(chunkData[4..], "height");
                     bitDepth = chunkData[8];
-                    if (chunkData[9] != 3 || (bitDepth is not 1 and not 2 and not 4 and not 8))
+                    colorType = chunkData[9];
+                    if (colorType is not (Grey or Indexed) || bitDepth is not (1 or 2 or 4 or 8) && (colorType, bitDepth) != (Grey, 16))
                     {
-                        throw new InvalidDataException("Only indexed PNG images with 1, 2, 4, or 8 bits per pixel are supported.");
+                        throw new InvalidDataException("Only indexed or greyscale PNG images are supported.");
                     }
 
                     if (chunkData[10] != 0 || chunkData[11] != 0 || chunkData[12] > 1)
@@ -124,13 +138,7 @@ public static class IndexedPngCodec
                     compressed.Write(chunkData);
                     break;
                 case Iend:
-                    if (length != 0)
-                    {
-                        throw new InvalidDataException("PNG IEND chunk must be empty.");
-                    }
-
                     sawEnd = true;
-                    position = chunkEnd;
                     break;
             }
 
@@ -141,15 +149,9 @@ public static class IndexedPngCodec
             }
         }
 
-        if (!sawHeader || !sawEnd || position != data.Length || paletteBytes is null || compressed.Length == 0)
+        if (!sawHeader || compressed.Length == 0 || colorType == Indexed && paletteBytes is null)
         {
-            throw new InvalidDataException("PNG is missing required IHDR, PLTE, IDAT, or IEND data.");
-        }
-
-        var paletteCount = paletteBytes.Length / 3;
-        if (paletteCount > 1 << bitDepth || (transparency?.Length ?? 0) > paletteCount)
-        {
-            throw new InvalidDataException("PNG palette is inconsistent with its bit depth or transparency table.");
+            throw new InvalidDataException("PNG is missing required IHDR, PLTE, or IDAT data.");
         }
 
         var inflatedLength = GetInflatedLength(width, height, bitDepth, interlace);
@@ -157,16 +159,29 @@ public static class IndexedPngCodec
         compressed.Position = 0;
         using (var inflater = new ZLibStream(compressed, CompressionMode.Decompress, leaveOpen: true))
         {
-            inflater.ReadExactly(inflated);
-            if (inflater.ReadByte() != -1)
+            if (inflater.ReadAtLeast(inflated, inflatedLength, throwOnEndOfStream: false) != inflatedLength)
             {
-                throw new InvalidDataException("PNG decompressed data exceeds its declared dimensions.");
+                throw new InvalidDataException("PNG pixel data is truncated.");
             }
+            // lodepng refuses an image with too many pixels, of which the library reads those it needs.
+            sawEnd &= inflater.ReadByte() == -1;
         }
 
-        var pixels = DecodePixels(inflated, width, height, bitDepth, interlace, paletteCount);
-        var palette = DecodePalette(paletteBytes, transparency);
-        var transparentIndex = NormalizeTransparentIndex(pixels, palette);
+        // More transparencies than colours, or a grey image's of another length than a shade's, are an error to lodepng; the library leaves them out.
+        var fitting = transparency is null || (colorType == Indexed ? transparency.Length <= paletteBytes!.Length / 3 : transparency.Length == 2);
+        var byLodepng = bitDepth == 8 && sawEnd && fitting;
+        if (!fitting) transparency = null;
+        if (colorType == Grey && !byLodepng && transparency is not null)
+        {
+            throw new InvalidDataException("A greyscale PNG image with a transparent shade is not an 8-bit one.");
+        }
+
+        var pixels = DecodePixels(inflated, width, height, bitDepth, interlace, colorType == Grey);
+        // lodepng gives the shades of a grey image as they are, with the palette the file has, if any; the library makes a grey palette.
+        var palette = colorType == Indexed ? DecodePalette(paletteBytes!, transparency, 1 << bitDepth)
+            : !byLodepng ? [.. Enumerable.Range(0, 256).Select(static shade => new Rgba32((byte)shade, (byte)shade, (byte)shade))]
+            : paletteBytes is null ? new Rgba32[256] : DecodePalette(paletteBytes, null, 256);
+        var transparentIndex = NormalizeTransparentIndex(pixels, palette, byLodepng);
         return new IndexedImageData(width, height, pixels, palette, transparentIndex);
     }
 
@@ -176,7 +191,7 @@ public static class IndexedPngCodec
         int height,
         int bitDepth,
         int interlace,
-        int paletteCount)
+        bool grey)
     {
         var pixels = new byte[checked(width * height)];
         var position = 0;
@@ -194,6 +209,7 @@ public static class IndexedPngCodec
                 continue;
             }
 
+            var pixelBytes = Math.Max(1, bitDepth / 8);
             var rowBytes = checked((passWidth * bitDepth + 7) / 8);
             var previous = new byte[rowBytes];
             var current = new byte[rowBytes];
@@ -202,18 +218,15 @@ public static class IndexedPngCodec
                 var filter = inflated[position++];
                 inflated.AsSpan(position, rowBytes).CopyTo(current);
                 position += rowBytes;
-                Unfilter(current, previous, filter);
+                Unfilter(current, previous, filter, pixelBytes);
                 for (var passX = 0; passX < passWidth; passX++)
                 {
-                    var paletteIndex = ReadPackedSample(current, passX, bitDepth);
-                    if (paletteIndex >= paletteCount)
-                    {
-                        throw new InvalidDataException("PNG pixel references a palette entry that does not exist.");
-                    }
-
+                    // A shade of fewer bits is stretched to 8, and one of 16 keeps its higher byte. An index beyond the palette stays.
+                    var sample = bitDepth == 16 ? current[passX * 2] : ReadPackedSample(current, passX, bitDepth);
+                    if (grey && bitDepth < 8) sample = (byte)(sample * (255 / ((1 << bitDepth) - 1)));
                     var x = startX + (passX * stepX);
                     var y = startY + (passY * stepY);
-                    pixels[checked((y * width) + x)] = paletteIndex;
+                    pixels[checked((y * width) + x)] = sample;
                 }
 
                 (previous, current) = (current, previous);
@@ -223,13 +236,13 @@ public static class IndexedPngCodec
         return pixels;
     }
 
-    private static void Unfilter(Span<byte> row, ReadOnlySpan<byte> previous, byte filter)
+    private static void Unfilter(Span<byte> row, ReadOnlySpan<byte> previous, byte filter, int pixelBytes)
     {
         for (var index = 0; index < row.Length; index++)
         {
-            var left = index == 0 ? 0 : row[index - 1];
+            var left = index < pixelBytes ? 0 : row[index - pixelBytes];
             var above = previous[index];
-            var upperLeft = index == 0 ? 0 : previous[index - 1];
+            var upperLeft = index < pixelBytes ? 0 : previous[index - pixelBytes];
             row[index] = filter switch
             {
                 0 => row[index],
@@ -260,9 +273,9 @@ public static class IndexedPngCodec
         return (byte)((row[bit >> 3] >> shift) & ((1 << bitDepth) - 1));
     }
 
-    private static Rgba32[] DecodePalette(byte[] bytes, byte[]? transparency)
+    private static Rgba32[] DecodePalette(byte[] bytes, byte[]? transparency, int most)
     {
-        var palette = new Rgba32[bytes.Length / 3];
+        var palette = new Rgba32[Math.Min(bytes.Length / 3, most)];
         for (var index = 0; index < palette.Length; index++)
         {
             palette[index] = new Rgba32(
@@ -275,23 +288,20 @@ public static class IndexedPngCodec
         return palette;
     }
 
-    private static int NormalizeTransparentIndex(byte[] pixels, Rgba32[] palette)
+    private static int NormalizeTransparentIndex(byte[] pixels, Rgba32[] palette, bool byLodepng)
     {
         var transparent = Array.FindIndex(palette, color => color.Alpha == 0);
-        if (transparent <= 0)
+        // The surface's palette has 256 colours, and loadImage takes the first after the file's for the transparent one when all of the file's are opaque.
+        var cleared = transparent < 0 && byLodepng ? palette.Length : transparent;
+        for (var index = 0; cleared > 0 && index < pixels.Length; index++)
         {
-            return transparent < 0 ? 0 : transparent;
-        }
-
-        for (var index = 0; index < pixels.Length; index++)
-        {
-            if (pixels[index] == transparent)
+            if (pixels[index] == cleared)
             {
                 pixels[index] = 0;
             }
         }
 
-        return transparent;
+        return Math.Max(transparent, 0);
     }
 
     private static int GetInflatedLength(int width, int height, int bitDepth, int interlace)

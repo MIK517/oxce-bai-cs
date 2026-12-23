@@ -50,9 +50,11 @@ public sealed class BattleUnitEventTests
         for (var step = 1; step < steps.Length; step++)
             Assert.Equal((values[step - 1].TimeUnits - steps[step].TimeUnitsSpent, values[step - 1].Energy - steps[step].EnergySpent), (values[step].TimeUnits, values[step].Energy));
         Assert.Equal((arena.Soldier.TimeUnits, arena.Soldier.Energy), (values[^1].TimeUnits, values[^1].Energy));
-        ActFirst<UnitStepped>(events, arena.Soldier);
-        // The alien's side sees the soldier and not its numbers, which are all that changed.
-        Assert.Empty(Told(events, arena.Soldier, BattleFaction.Hostile));
+        var first = Index(events, static raised => raised is UnitStepped);
+        Assert.All(Told(events.Take(first), arena.Soldier), view => Assert.Equal(values[0].TimeUnits + steps[0].TimeUnitsSpent, view.Values!.TimeUnits));
+        // The alien's side sees the soldier and not its numbers: it is told of the two turns to the south alone.
+        Assert.Equal([3, 4], Told(events, arena.Soldier, BattleFaction.Hostile).Select(static view => view.Direction));
+        Assert.All(Told(events, arena.Soldier, BattleFaction.Hostile), static view => Assert.Equal((null, null, null), (view.Values, view.Rank, view.DarkViewDistance)));
     }
 
     [Fact]
@@ -214,6 +216,12 @@ public sealed class BattleUnitEventTests
         Assert.Equal((true, true), (InOverview(BattleFaction.Player), OnItsTile(BattleFaction.Player)));
         Assert.Equal((false, false), (InOverview(BattleFaction.Neutral), OnItsTile(BattleFaction.Neutral)));
 
+        // The spotter's key knows it, and finds that nobody sees it.
+        Assert.Equal("battle.selection-no-spotter", ((CampaignActionBlocked)arena.Campaign.Execute(new SelectSpotter(arena.Soldier.Id, alien.Id)).Events[0]).Code);
+        Assert.Equal([alien.Id], arena.Battle.UnitInfo(BattleViewer.LocalPlayer, arena.Soldier.Id)!.VisibleUnitIds);
+        // The aliens' own side lists what it spotted, and not itself.
+        Assert.DoesNotContain(alien.Id, arena.Battle.UnitInfo(new BattleViewer(BattleFaction.Hostile), alien.Id)!.VisibleUnitIds);
+
         // Its turn and its flames are followed by the events, and it stays unspotted.
         var events = Follow(arena, battle =>
         {
@@ -222,7 +230,7 @@ public sealed class BattleUnitEventTests
         });
         Assert.False(alien.IsSpottedBy(BattleFaction.Player));
         Assert.Contains(FilterFor(arena, BattleFaction.Player, events), raised => raised is UnitTurned turned && turned.UnitId == alien.Id);
-        Assert.Equal((3, true), Assert.Single(Told(events, alien)) is var now ? (now.Fire, now.Values is null) : default);
+        Assert.Equal((3, true), Told(events, alien)[^1] is var now ? (now.Fire, now.Values is null) : default);
 
         // The place of a body it carries is its own.
         var victim = new BattleUnit(901, BattleFaction.Player, BattleController.Ai)
@@ -443,6 +451,8 @@ public sealed class BattleUnitEventTests
         var turned = Index(events, static raised => raised is UnitTurned);
         Assert.Equal(new UnitTurned(arena.Alien.Id, 6, 1, 0, BattleTurnStop.Arrived), events[turned]);
         Assert.True(turned < Index(events, raised => raised is UnitFired fired && fired.UnitId == arena.Alien.Id));
+        // The turn is told before what it changed of the unit.
+        Assert.True(turned < Index(events, raised => raised is BattleUnitsChanged changed && changed.Units.Any(unit => unit.Id == arena.Alien.Id && unit.Direction == 6)));
         // It turned once: the reactions behind the first find it facing the soldier.
         Assert.Single(events.OfType<UnitTurned>());
 

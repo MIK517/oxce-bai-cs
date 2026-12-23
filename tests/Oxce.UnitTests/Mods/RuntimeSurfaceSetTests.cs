@@ -138,6 +138,8 @@ public sealed class RuntimeSurfaceSetTests
         files.Add("Folder/walk4.pcx", IndexedImageCodecTests.Pcx(1, 1, 8, 1, 1, 1, [4]));
         files.Add("Folder/walk5.tga", [0, 1, 1, 0]);
         files.Add("Folder/walk6.tif", [.. "II*"u8, 0]);
+        // It ends before its second row.
+        files.Add("Folder/walk7.png", IndexedPngCodecTests.Png(1, 2, 8, 3, "0001", "0A0B0C0D0E0F"));
         files.AddPck("UNITS/SHEET.PCK", [(0, 9)], [(0, 9)], [(0, 9)], [(0, 9)], [(0, 9)]);
 
         var set = files.Loader(Pack("SHEET.PCK", 1, 1, 0, 0, (1, "Folder/"))).Load("SHEET.PCK", true)!;
@@ -146,7 +148,7 @@ public sealed class RuntimeSurfaceSetTests
         // The last image's frame was cleared for it, and it could not be read.
         Assert.Null(set.Find(4));
         // The reference logs each one by its file.
-        Assert.Equal(["Folder/walk1.bmp", "Folder/walk5.tga", "Folder/walk6.tif", "Folder/walk11.bmp"], files.Warnings.Select(static line => line.Split(':')[0]));
+        Assert.Equal(["Folder/walk1.bmp", "Folder/walk5.tga", "Folder/walk6.tif", "Folder/walk7.png", "Folder/walk11.bmp"], files.Warnings.Select(static line => line.Split(':')[0]));
     }
 
     [Fact]

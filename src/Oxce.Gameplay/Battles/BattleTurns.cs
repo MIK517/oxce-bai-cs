@@ -425,7 +425,7 @@ internal sealed partial class BattleState
                     var burningBefore = unit.Fire;
                     var place = Events.Count;
                     SetUnitFire(unit, burnTime);
-                    if (unit.Fire > 0 && burningBefore == 0) Events.Insert(place, new UnitIgnited(unit.Id, unit.Fire));
+                    TellIgnition(unit, burningBefore, place);
                 }
             }
         }
