@@ -437,7 +437,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "No living space for the crew." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:23`
 - "No open production summary of this project offers this item." — `Oxce.Gameplay/Campaigns/CampaignRandomProductionSales.cs:40`
 - "No pending containment decision has this ID." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs:58`
-- "No selectable unit of the side sees that unit." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:398`
+- "No selectable unit of the side sees that unit." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:404`
 - "No storage space for craft cargo." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:24`
 - "No unit of another faction that the player has spotted stands on the tile." — `Oxce.Gameplay/Contracts/BattleReasons.cs:141`
 - "No unit the attacker may target with this psi action stands on the tile: nobody the attacker's side knows of, a unit the weapon's target matrix leaves out, an ally for a mind control, or a unit whose rules forbid a panic or a mind control." — `Oxce.Gameplay/Contracts/BattleReasons.cs:150`
@@ -542,10 +542,10 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The unit has not enough time units to change its stance." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:165`
 - "The unit has not enough time units to turn." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:153`
 - "The unit has too few time units for the move (STR_NOT_ENOUGH_TIME_UNITS)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:135`
-- "The unit is no live unit of the side on turn." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:395`
+- "The unit is no live unit of the side on turn." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:401`
 - "The unit is no soldier, or the skill is not one of the first five the soldier offers (its soldier bonuses, a cost in time units or mana, and the psi skill it needs)." — `Oxce.Gameplay/Contracts/BattleReasons.cs:157`
 - "The unit is not a live X-COM unit on the map whose armor has an inventory." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:117`
-- "The unit is not the last one skipped, or it cannot be selected again." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:401`
+- "The unit is not the last one skipped, or it cannot be selected again." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:407`
 - "The unit that ends the turn is not a unit of the side on turn." — `Oxce.Gameplay/Contracts/BattleReasons.cs:36`
 - "The unit's armor does not allow kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:156`
 - "The unit's armor does not allow moving." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:171`
@@ -564,7 +564,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "This quote has expired; reopen the logistics screen." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:203` (+1)
 - "Transfer destination is required." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:89`
 - "Turning would use the time units reserved for the unit's weapon or for kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:150`
-- "Units are selected after the briefing, on X-COM's turn only." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:392`
+- "Units are selected after the briefing, on X-COM's turn only." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:398`
 - "Unloading needs one empty hand (STR_ONE_HAND_MUST_BE_EMPTY)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:162`
 - "Vehicle is not loaded on this craft." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs:298`
 - "{(int)speed} is not a clock speed." — `Oxce.Gameplay/Contracts/SessionContracts.cs:116`
@@ -776,17 +776,17 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Battle item {weapon.Id} is loaded with {ammo}, which is no loaded ammo of the battle." — `Oxce.Gameplay/Battles/BattleState.cs:467`
 - "Battle save 'baseItems' has a key that is not a scalar." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:283`
 - "Battle save 'battleGame' is not a mapping." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:339`
-- "Battle save 'binTiles' ends inside a tile at byte {cursor}." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:531`
-- "Battle save 'binTiles' holds {buffer.Length} bytes, short of {totalTiles} tiles of {totalBytes} bytes with a {index}-byte index." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:499`
-- "Battle save 'binTiles' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:482`
-- "Battle save 'binTiles' names tile {tileIndex}, outside the {width}x{length}x{height} map." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:504`
+- "Battle save 'binTiles' ends inside a tile at byte {cursor}." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:526`
+- "Battle save 'binTiles' holds {buffer.Length} bytes, short of {totalTiles} tiles of {totalBytes} bytes with a {index}-byte index." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:494`
+- "Battle save 'binTiles' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:477`
+- "Battle save 'binTiles' names tile {tileIndex}, outside the {width}x{length}x{height} map." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:499`
 - "Battle save 'moveCost' '{key}' holds a time and an energy percentage." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:213`
 - "Battle save 'recolor' entries hold two colors." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:202`
 - "Battle save 'selectedUnit' is missing or not an integer." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:74`
-- "Battle save 'tiles' has a tile at {position}, outside the {width}x{length}x{height} map." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:584`
-- "Battle save 'tiles' has a tile without a 'position'." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:581`
-- "Battle save 'totalTiles' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:463`
-- "Battle save 'totalTiles' {totalTiles} of {totalBytes} bytes overflows the tile buffer." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:491`
+- "Battle save 'tiles' has a tile at {position}, outside the {width}x{length}x{height} map." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:579`
+- "Battle save 'tiles' has a tile without a 'position'." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:576`
+- "Battle save 'totalTiles' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:458`
+- "Battle save 'totalTiles' {totalTiles} of {totalBytes} bytes overflows the tile buffer." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:486`
 - "Battle save 'units' holds an entry that is not a mapping." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:35`
 - "Battle save '{PortKey}' discovery 'tile' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:299`
 - "Battle save '{PortKey}' discovery must be mappings." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:297`
@@ -801,13 +801,13 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Battle save '{PortKey}' unit {id} has unknown controller '{other}'." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:330`
 - "Battle save '{PortKey}' unit {id} has unknown homeController '{other}'." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:339`
 - "Battle save '{PortKey}' units must be mappings." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:321`
-- "Battle save '{key}' cannot be read: a tile field size is one character." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:448`
-- "Battle save '{key}' gives tile fields of {size} bytes, which read as 0 (the reference logs a warning)." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:481`
+- "Battle save '{key}' cannot be read: a tile field size is one character." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:443`
+- "Battle save '{key}' gives tile fields of {size} bytes, which read as 0 (the reference logs a warning)." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:476`
 - "Battle save '{key}' holds an entry that is not a mapping." — `Oxce.Savegames/Oxce/OxceBattleSave.Items.cs:31`
 - "Battle save '{key}' item 'type' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.Items.cs:33`
 - "Battle save '{key}' item '{type}' 'id' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.Items.cs:41`
 - "Battle save '{key}' item '{type}' is not an item of the mods; it is left out." — `Oxce.Savegames/Oxce/OxceBattleSave.Items.cs:37`
-- "Battle save '{key}' must hold three coordinates." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:383`
+- "Battle save '{key}' must hold three coordinates." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:378`
 - "Battle save base item '{type}' is not an item of the mods; it is left out." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:286`
 - "Battle save discovery tile {discovered.Tile} lies outside the {snapshot.Width}x{snapshot.Length}x{snapshot.Height} map." — `Oxce.Gameplay/Battles/BattleStatePersistence.cs:415`
 - "Battle save item {entry.Id} names unknown item '{entry.ItemType}'." — `Oxce.Gameplay/Battles/BattleStateItems.cs:174`
@@ -818,7 +818,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Battle save names unknown enviro effects '{snapshot.EnviroEffectsId}'." — `Oxce.Gameplay/Battles/BattleStatePersistence.cs:264`
 - "Battle save names unknown starting condition '{snapshot.StartingConditionId}'." — `Oxce.Gameplay/Battles/BattleStatePersistence.cs:262`
 - "Battle save names unknown {kind} '{id}', which the battle goes without." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:267`
-- "Battle save tile 'discovered' must hold three booleans." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:601`
+- "Battle save tile 'discovered' must hold three booleans." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:596`
 - "Battle save tile index {tile.Index} lies outside the {snapshot.Width}x{snapshot.Length}x{snapshot.Height} map." — `Oxce.Gameplay/Battles/BattleStatePersistence.cs:383`
 - "Battle save tile {tile.Index} has smoke {tile.Smoke} or fire {tile.Fire} outside 0-255." — `Oxce.Gameplay/Battles/BattleStatePersistence.cs:400`
 - "Battle save tile {tile.Index} part {part} names map data set {set}, past the {sets.Length} of 'mapdatasets'." — `Oxce.Gameplay/Battles/BattleStatePersistence.cs:394`
@@ -833,7 +833,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Battle save unit {saved.Id} names unknown unit '{saved.UnitType}' or armor '{saved.ArmorId}'." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:540`
 - "Battle save unit {saved.Id}: soldier {saved.Id} wears unknown armor '{personal.Armor}'." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:529`
 - "Battle save unit {unit.UnitType} (id: {unit.Id}) has an invalid 'status: {(int)unit.Status}' (the reference logs the save as corrupted)." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:72`
-- "Battle tag '{name}' has the {valueType} value type, which the content compiler never declares." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:308`
+- "Battle tag '{name}' has the {valueType} value type, which the content compiler never declares." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:303`
 - "Battle unit {Id} has no line of fire template {entry}." — `Oxce.Gameplay/Battles/BattleUnitSight.cs:138`
 - "Battle unit {Id} is of armor size {ArmorSize}; the reference supports sizes 1 and 2." — `Oxce.Gameplay/Battles/BattleUnitSight.cs:153`
 - "Battle unit {unit.Id} cannot stand at {position}." — `Oxce.Gameplay/Battles/BattleState.cs:411`
@@ -1042,11 +1042,11 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Save difficulty is outside 0..4." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:225`
 - "Save does not target active master '{options.MasterId}'." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:199`
 - "Save path has no parent directory." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:120`
-- "Save references unknown {ownerType} tag '{name}'." — `Oxce.Gameplay/Campaigns/SoldierNodeReader.cs:55`
+- "Save references unknown {ownerType} tag '{name}'." — `Oxce.Gameplay/Campaigns/SoldierNodeReader.cs:40`
 - "Scheduled event countdowns cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs:542`
 - "Scheduled event identity exceeds its generation history." — `Oxce.Gameplay/Campaigns/World/CampaignWorldEvents.cs:95`
 - "Script owner type '{ownerName}' is unavailable." — `Oxce.Gameplay/Campaigns/CampaignState.cs:1089`
-- "Script tag names must be scalars." — `Oxce.Gameplay/Campaigns/SoldierNodeReader.cs:45`
+- "Script tag names must be scalars." — `Oxce.Gameplay/Campaigns/SoldierNodeReader.cs:30`
 - "Site mission script cannot locate a player base region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs:98`
 - "Site mission script has no valid mission distribution." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs:58` (+1)
 - "Site mission script references an unavailable region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs:78`
@@ -1080,7 +1080,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The battle's environmental condition has a chance per turn but names no item of the mod as its weapon or ammunition; the reference would fail applying it." — `Oxce.Gameplay/Contracts/BattleReasons.cs:51`
 - "The campaign mod list must contain distinct non-empty IDs." — `Oxce.Gameplay/Campaigns/CampaignState.cs:1115`
 - "The campaign mod list must contain its master." — `Oxce.Gameplay/Campaigns/CampaignState.cs:1112`
-- "The content has no tags for the script type '{ownerType}'." — `Oxce.Gameplay/Campaigns/SoldierNodeReader.cs:38`
+- "The content has no tags for the script type '{ownerType}'." — `Oxce.Gameplay/Campaigns/SoldierNodeReader.cs:23`
 - "The deployment request names no alien deployment to generate a battle from." — `Oxce.Gameplay/Contracts/BattleReasons.cs:119`
 - "The deployment request records no ammo for vehicle {vehicle}, and its craft no longer carries its vehicles." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs:70`
 - "The deployment request's base {request.BaseId} no longer exists." — `Oxce.Gameplay/Battles/BattleGenerator.cs:213` (+1)
@@ -1150,7 +1150,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "the extension was not loaded." — `Oxce.Extensions/ManagedExtensionHost.cs:122`
 - "{caller} random damage requires a null profile or null state." — `Oxce.Gameplay/Campaigns/World/WorldDetectionDamageQueries.cs:24`
 - "{kind} IDs must be positive." — `Oxce.Gameplay/Campaigns/CampaignState.cs:1124`
-- "{what} names must be scalars." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:323`
+- "{what} names must be scalars." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:318`
 
 ## Sentences that are not refusals (diagnostics that report and go on, restore notes; outside the counts)
 
@@ -1159,4 +1159,4 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "No save was written on this exit." — `Oxce.Gameplay/Sessions/HostCrashReport.cs:24`
 - "Preserving optional state for unavailable managed extension '{record.ExtensionId}'." — `Oxce.Extensions/ManagedExtensionHost.cs:242`
 - "Unit {owner} owns more than {SpecialWeaponSlots} special built-in items; item {item.Id} ({item.ItemType}) keeps its owner but takes no slot." — `Oxce.Gameplay/Battles/BattleStateItems.cs:187`
-- "{what} '{name}' is not a {owner} tag of the mods; it is left out." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:326`
+- "{what} '{name}' is not a {owner} tag of the mods; it is left out." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:321`

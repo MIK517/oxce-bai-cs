@@ -470,7 +470,7 @@ public sealed class BattleScriptWriteBindingTests
         Assert.Null(unit.ScriptValues);
         Call(arena, "BattleUnit.setTag", unit, Index(unitType, "UNIT_TAG"), 7);
         Call(arena, "BattleItem.setTag", item, Index(itemType, "ITEM_TAG"), -3);
-        // A RuleList value is a mod's index, -1 for a name no mod has (the test content has one mod, so index 0, which is never saved, and -1 are the values here).
+        // A RuleList value is a mod's offset, -1 for a name no mod has (the test content has one mod, so 0, which is never saved, and -1 are the values here).
         Call(arena, "BattleUnit.setTag", unit, Index(unitType, "UNIT_LIST"), -1);
         Assert.Equal(7, unit.ScriptValues!.Get("Tag.UNIT_TAG"));
         Assert.Equal(-3, item.ScriptValues!.Get("Tag.ITEM_TAG"));
@@ -490,7 +490,7 @@ public sealed class BattleScriptWriteBindingTests
     }
 
     [Fact]
-    public void AStrategicRuleListTagIsSavedAsAModNameAndLoadedBackAsItsIndex()
+    public void AStrategicRuleListTagIsSavedAsAModNameAndLoadedBackAsItsOffset()
     {
         var arena = Make();
         var campaign = arena.Campaign;
@@ -506,7 +506,7 @@ public sealed class BattleScriptWriteBindingTests
         // The saved name of no mod loads as -1 (as an integer it would not even parse).
         var entry = Assert.Single(Load(text).Campaign.Capture().ScriptValues);
         Assert.Equal(("GEO_LIST", "RuleList", -1), (entry.TagName, entry.ValueType, entry.Value));
-        // A mod's name loads as the mod's index, which for the first mod is 0 and so keeps no value.
+        // A mod's name loads as the mod's offset, which for the first mod is 0 and so keeps no value.
         Assert.Empty(Load(text.Replace("GEO_LIST: \"\"", "GEO_LIST: master")).Campaign.Capture().ScriptValues);
     }
 

@@ -134,6 +134,28 @@ public sealed class IndexedSurfaceTests
     }
 
     [Fact]
+    public void AMaskedBlitDrawsWhatTheWholeOneDoesInsideTheMask()
+    {
+        var random = new Random(8);
+        for (var run = 0; run < 500; run++)
+        {
+            var source = new IndexedSurface(32, 40);
+            random.NextBytes(source.Pixels);
+            var (actual, whole, expected) = (new IndexedSurface(60, 60), new IndexedSurface(60, 60), new IndexedSurface(60, 60));
+            var (left, top, shade) = (random.Next(-40, 70), random.Next(-45, 70), random.Next(0, 17));
+            var mask = new SurfaceRegion(random.Next(-20, 70), random.Next(-20, 70), random.Next(-20, 70), random.Next(-20, 70));
+            whole.BlitShaded(source, left, top, shade);
+            for (var y = 0; y < 60; y++)
+                for (var x = 0; x < 60; x++)
+                    if (x >= mask.Left && x < mask.Right && y >= mask.Top && y < mask.Bottom) expected.SetPixel(x, y, whole.GetPixel(x, y));
+
+            actual.BlitShaded(source, left, top, shade, mask);
+
+            Assert.True(expected.Pixels.SequenceEqual(actual.Pixels), $"run {run}: at {left}, {top}, {mask}");
+        }
+    }
+
+    [Fact]
     public void ColorTransformsRetainTransparentIndex()
     {
         var surface = new IndexedSurface(4, 1);

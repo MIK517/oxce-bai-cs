@@ -61,7 +61,8 @@ public readonly record struct ScriptTypeRef
 
     public bool IsWritable => Modifiers.HasFlag(ScriptTypeModifier.Writable);
 
-    public bool IsReference => Modifiers.HasFlag(ScriptTypeModifier.Reference);
+    // (Asked for every call of a program: HasFlag allocates in code that is not optimized yet.)
+    public bool IsReference => (Modifiers & ScriptTypeModifier.Reference) != 0;
 
     public bool IsEditableReference => Modifiers.HasFlag(ScriptTypeModifier.EditableReference);
 

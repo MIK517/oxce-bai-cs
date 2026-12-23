@@ -538,31 +538,8 @@ public sealed class BattleScriptGameWriteBindingTests
     ];
 
     [Fact]
-    public void AnIndexAtOrAboveTheSetsSharedCountMovesIntoTheNamedModsRange()
+    public void EachOffsetBindingMovesAnIndexOfItsOwnSetByItsArgument()
     {
-        var builder = new ScriptTagCatalogBuilder();
-        builder.SetRuleListNames(["base", "addon", "patch"]);
-        var catalog = builder.Build();
-        var offsets = new Dictionary<string, int> { ["base"] = 0, ["addon"] = 3000, ["patch"] = 5000 };
-        var sounds = new Dictionary<string, int> { ["BATTLE.CAT"] = 10, ["GEO.CAT"] = 2 };
-        var sprites = new Dictionary<string, int> { ["HIT.PCK"] = 4, ["SMOKE.PCK"] = 0 };
-        int Offset(string set, bool sound, int index, int mod) => BattleScriptBindings.RuntimeIndex(catalog, sound ? sounds : sprites, offsets, set, index, mod);
-        // A sound or sprite of the shared range stays, whatever mod is named.
-        Assert.Equal((9, 3, -1), (Offset("BATTLE.CAT", true, 9, 1), Offset("HIT.PCK", false, 3, 2), Offset("SMOKE.PCK", false, -1, 2)));
-        // At the shared count it moves by the named mod's offset: the load order's, not the count's.
-        Assert.Equal((3010, 5004, 5000, 2), (Offset("BATTLE.CAT", true, 10, 1), Offset("HIT.PCK", false, 4, 2), Offset("SMOKE.PCK", false, 0, 2), Offset("GEO.CAT", true, 2, 0)));
-        Assert.Equal((13, 3017), (Offset("GEO.CAT", true, 13, 0), Offset("GEO.CAT", true, 17, 1)));
-        // A set with no shared count shares nothing; a value no mod has is added as it stands.
-        Assert.Equal((7, 1005, 3), (Offset("NO_SUCH.SET", false, 7, 0), Offset("HIT.PCK", false, 5, 1000), Offset("HIT.PCK", false, 4, -1)));
-    }
-
-    [Fact]
-    public void EachOffsetBindingMovesAnIndexOfItsOwnSetByTheNamedModsOffset()
-    {
-        var builder = new ScriptTagCatalogBuilder();
-        builder.SetRuleListNames(["base", "addon"]);
-        var catalog = builder.Build();
-        var offsets = new Dictionary<string, int> { ["base"] = 0, ["addon"] = 3000 };
         // Every set has its own shared count, so an index that is shared in one set and not in the next tells a swapped name.
         var sounds = new Dictionary<string, int> { ["BATTLE.CAT"] = 10, ["GEO.CAT"] = 20 };
         var sprites = new Dictionary<string, int> { ["BASEBITS.PCK"] = 30, ["BIGOBS.PCK"] = 40, ["FLOOROB.PCK"] = 50, ["HANDOB.PCK"] = 60, ["HIT.PCK"] = 70, ["SMOKE.PCK"] = 80 };
@@ -570,13 +547,12 @@ public sealed class BattleScriptGameWriteBindingTests
         foreach (var (name, set, sound) in Offsets)
         {
             var shared = (sound ? sounds : sprites)[set];
-            Assert.Equal(shared - 1, BattleScriptBindings.OffsetOf(name, catalog, sounds, sprites, offsets, shared - 1, 1));
-            Assert.Equal(shared + 3000, BattleScriptBindings.OffsetOf(name, catalog, sounds, sprites, offsets, shared, 1));
-            // The same index is shared in the sets whose count is above it.
-            Assert.Equal(5, BattleScriptBindings.OffsetOf(name, catalog, sounds, sprites, offsets, 5, 1));
+            int Offset(int index, int mod) => BattleScriptBindings.OffsetOf(name, sounds, sprites, index, mod);
+            Assert.Equal((shared - 1, shared + 3000, shared + 1), (Offset(shared - 1, 3000), Offset(shared, 3000), Offset(shared, 1)));
+            Assert.Equal((5, -1, shared + 8, shared - 1), (Offset(5, 3000), Offset(-1, 3000), Offset(shared + 8, 0), Offset(shared, -1)));
+            // A set with no shared count shares nothing.
+            Assert.Equal(3000, BattleScriptBindings.OffsetOf(name, new Dictionary<string, int>(), new Dictionary<string, int>(), 0, 3000));
         }
-        // A mod the content has no offset for adds its index, as a plain integer.
-        Assert.Equal(11, BattleScriptBindings.RuntimeIndex(catalog, sounds, new Dictionary<string, int>(), "BATTLE.CAT", 10, 1));
     }
 
     [Fact]

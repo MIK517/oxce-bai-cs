@@ -19,7 +19,7 @@ public enum CursorType
 /// The reference's <c>Map</c> (Map.cpp): the battle's map as a widget of the whole screen, drawn from the client's model
 /// (<see cref="BattlePresentationModel"/>), with its <see cref="Camera"/> and the tile under the pointer. The panel covers its bottom.
 /// </summary>
-/// <remarks>So far it draws the terrain, what lies on it, the smoke and the cursor's box; no screen shows the widget before Phase 8 branch 3 S17.</remarks>
+/// <remarks>So far it draws the terrain, what lies on it, the units that stand, the smoke and the cursor's box; no screen shows the widget before Phase 8 branch 3 S17.</remarks>
 public sealed partial class Map : InteractiveSurface
 {
     /// <summary>Map::SCROLL_INTERVAL: the milliseconds between two steps of the edge's or the keys' scroll.</summary>
@@ -53,12 +53,14 @@ public sealed partial class Map : InteractiveSurface
 
     /// <param name="context">The application's context: the options, the keys and the interface rules.</param>
     /// <param name="sprites">The battle's sprites; <c>BLANKS.PCK</c>'s first has the size of a tile's.</param>
+    /// <param name="scripts">The content's presentation scripts.</param>
     /// <param name="model">The battle as the player is shown it.</param>
+    /// <param name="tftd">Whether the mod <c>xcom2</c> is active (Map's <c>_isTFTD</c>), whose arrows have other colours.</param>
     /// <param name="width">The base resolution's width.</param>
     /// <param name="height">The base resolution's height, the panel's included.</param>
     /// <param name="x">The position.</param>
     /// <param name="y">The position.</param>
-    public Map(ScreenContext context, BattleSprites sprites, BattlePresentationModel model, int width, int height, int x = 0, int y = 0)
+    public Map(ScreenContext context, BattleSprites sprites, IBattlePresentationScripts scripts, BattlePresentationModel model, bool tftd, int width, int height, int x = 0, int y = 0)
         : base(width, height, x, y)
     {
         Context = context ?? throw new ArgumentNullException(nameof(context));
@@ -71,6 +73,9 @@ public sealed partial class Map : InteractiveSurface
         var blank = sprites.Set("BLANKS.PCK").Frame(0) ?? throw new InvalidOperationException("BLANKS.PCK has no first frame, whose size is a map sprite's.");
         (_spriteWidth, _spriteHeight) = (blank.Width, blank.Height);
         _terrain = new MapTerrain(model, sprites);
+        ArgumentNullException.ThrowIfNull(scripts);
+        var scene = scripts.Over(model);
+        (_itemSprite, _unitSprite) = (new ItemSprite(sprites, scene), new UnitSprite(sprites, scene, model.Depth != 0, tftd));
         _animationFrame = model.AnimationFrame;
         _obstacleTimer = new WidgetTimer(ObstacleInterval, () => Context.Clock());
         _disableObstacles = DisableObstacles;

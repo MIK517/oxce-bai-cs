@@ -4,7 +4,7 @@ using Oxce.Rendering;
 
 namespace Oxce.Engine.Battlescape;
 
-/// <summary>Map::drawTerrain and what it needs: the shades, the animation's step and the obstacles' marks.</summary>
+/// <summary>Map::drawTerrain and what it needs beside the units (<c>Map.Units.cs</c>): the shades, the animation's step and the obstacles' marks.</summary>
 public sealed partial class Map
 {
     /// <summary>Map's <c>_obstacleTimer</c>: how long what stopped a shot pulses, in milliseconds.</summary>
@@ -34,6 +34,7 @@ public sealed partial class Map
     private const int UnitObstacle = 4;
 
     private readonly MapTerrain _terrain;
+    private readonly ItemSprite _itemSprite;
     private readonly WidgetTimer _obstacleTimer;
     private readonly Action _disableObstacles;
     private BattleSpriteSet? _cursorSprites;
@@ -124,7 +125,7 @@ public sealed partial class Map
                     screenX += offset.X;
                     screenY += offset.Y;
                     if (screenX > -_spriteWidth && screenX < surface.Width + _spriteWidth && screenY > -_spriteHeight && screenY < surface.Height + _spriteHeight)
-                        DrawTile(surface, new BattlePosition(x, y, z), screenX, screenY, nightVision);
+                        DrawTile(surface, new BattlePosition(x, y, z), screenX, screenY, nightVision, topLayer: z == endZ);
                 }
         NightVisionColor = nightVision;
     }
@@ -132,7 +133,7 @@ public sealed partial class Map
     /// <summary>
     /// A tile of Map::drawTerrain. The colour of the night vision is the fog's while a tile under the fog is drawn, and the next tile's shade is still taken with it, as in the reference.
     /// </summary>
-    private void DrawTile(IndexedSurface surface, BattlePosition at, int x, int y, int nightVision)
+    private void DrawTile(IndexedSurface surface, BattlePosition at, int x, int y, int nightVision, bool topLayer)
     {
         var tile = IndexOf(at);
         var view = Model.TileAt(tile);
@@ -188,7 +189,8 @@ public sealed partial class Map
         else if (!floorKnown && Model.DarkTerrain is { } dark && dark.Items.Span[tile] is { Sprite: >= 0 } item)
             surface.BlitShaded(_sprites.FloorItem(item.Sprite), x, y + item.TerrainLevel, tileShade);
 
-        // The marks over a body, the shot, the vapour and the unit come here with S14 and S20.
+        // The marks over a body, the shot and the vapour come here with S14 and S20.
+        DrawUnit(surface, tile, at, x, y, topLayer);
         if (view is { Smoke: > 0, FloorKnown: true }) DrawSmoke(surface, view, x, y, tileShade);
         // The path's preview comes here with S15.
         if (!back) DrawPart(ObjectPart, tileShade);
@@ -204,14 +206,14 @@ public sealed partial class Map
     /// <summary>The colour of <c>Surface::blitRaw</c>, counted from 1 with 0 for the sprite's own, as <see cref="IndexedSurface"/> has it.</summary>
     private static int ColorGroup(int color) => color == 0 ? -1 : color - 1 & 15;
 
-    /// <summary>The item that a tile shows (ItemSprite::draw), without the colour of the night vision. Its scripts come with S13.</summary>
+    /// <summary>The item that a tile shows (ItemSprite::draw), without the colour of the night vision.</summary>
     private void DrawTopItem(IndexedSurface surface, BattleTileView view, int x, int y, int shade)
     {
         var items = view.Items;
         for (var index = 0; index < items.Count; index++)
         {
             if (!items[index].Top) continue;
-            if (_sprites.FloorItem(items[index].ItemType) is { } sprite) surface.BlitShaded(sprite, x, y + view.TerrainLevel, shade);
+            _itemSprite.Draw(surface, items[index].ItemId, items[index].ItemType, x, y + view.TerrainLevel, shade, _animationFrame);
             return;
         }
     }
@@ -246,18 +248,19 @@ public sealed partial class Map
     /// <summary>getShadePulseForFrame: what stopped a shot goes brighter and darker.</summary>
     private int ShadePulse(int shade) => Math.Clamp(shade, 2, 7) + ArrowBob[_animationFrame % 8] * 2 - 2;
 
-    /// <summary>Map::reShade: the tile's shade, or what the night vision makes of it. The debug vision comes with S18.</summary>
-    private int ReShade(BattleTileView? view)
+    /// <summary>Map::reShade: the tile's shade, or what the night vision or the debug vision (<see cref="BattleScreenState.DebugVision"/>, whose keys come with S18) makes of it.</summary>
+    private int ReShade(BattleTileView? view) => view is null ? DarkShade : ReShade(view.Shade, view.Position); // A tile without a view draws nothing that has a shade of its own.
+
+    private int ReShade(int shade, BattlePosition at)
     {
-        // A tile without a view draws nothing that has a shade of its own.
-        if (view is null) return DarkShade;
-        if (NightVisionColor == 0 || view.Shade <= NightVisionShade) return view.Shade;
+        if (Model.Screen.DebugVision is not 0 and var debug) return debug == 1 ? shade / 2 : 0;
+        if (NightVisionColor == 0 || shade <= NightVisionShade) return shade;
         foreach (var unit in Model.UnitViews)
         {
             if (unit is not { DarkViewDistance: { } distance, Position: { } position } || unit.Faction != Model.Viewer.Faction) continue;
-            var (x, y) = (position.X - view.Position.X, position.Y - view.Position.Y);
-            if (x * x + y * y <= distance * distance) return Math.Min(NightVisionFade, view.Shade);
+            var (x, y) = (position.X - at.X, position.Y - at.Y);
+            if (x * x + y * y <= distance * distance) return Math.Min(NightVisionFade, shade);
         }
-        return Math.Min(NightVisionMaxShade, view.Shade);
+        return Math.Min(NightVisionMaxShade, shade);
     }
 }

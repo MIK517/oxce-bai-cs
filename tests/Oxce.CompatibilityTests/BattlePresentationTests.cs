@@ -77,7 +77,7 @@ public sealed class BattlePresentationTests
     }
 
     [Fact]
-    public void ATilesLevelIsToldWithThePartThatChangedItToThoseWhoKnowItsFloor()
+    public void ATilesLevelIsToldWithThePartThatChangedIt()
     {
         var arena = Shared(Flat());
         arena.Put(12, 12, 0, BattleTilePart.ObjectPart, Crate);
@@ -87,13 +87,13 @@ public sealed class BattlePresentationTests
         var events = Follow(arena, battle => battle.Field.DestroyPart(arena.Tile(12, 12), BattleTilePart.ObjectPart, 0));
         Assert.Equal(0, events.OfType<BattleSightChanged>().First(static sight => sight.Side == BattleFaction.Player).Tiles.Single(static tile => tile.Position == At(12, 12)).TerrainLevel);
 
-        // A wall can be known without the floor: nothing says how high the ground there is.
+        // A wall can be known without the floor. The level is told all the same, for the units that are seen there (ADR 0055); the black shapes give it too.
         arena.Put(12, 14, 0, BattleTilePart.WestWall, Wall);
         arena.Put(12, 14, 0, BattleTilePart.ObjectPart, Crate);
         arena.Map.MapData(arena.Tile(12, 14), BattleTilePart.ObjectPart)!.TerrainLevel = -8;
         arena.Map.SetDiscovered(arena.Tile(12, 14), BattleTilePart.Floor, false, BattleFaction.Player);
         arena.Map.SetDiscovered(arena.Tile(12, 14), BattleTilePart.WestWall, true, BattleFaction.Player);
-        Assert.Equal((1, 0), Tile(arena, At(12, 14)) is { } hidden ? (hidden.Parts.Count, hidden.TerrainLevel) : default);
+        Assert.Equal((1, -8), Tile(arena, At(12, 14)) is { } hidden ? (hidden.Parts.Count, hidden.TerrainLevel) : default);
     }
 
     [Fact]

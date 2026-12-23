@@ -208,9 +208,8 @@ internal static partial class BattleScriptBindings
     // ---- RuleMod's offsets ----
 
     /// <summary>
-    /// <c>offset&lt;&amp;Mod::_soundOffsetBattle&gt;</c> and its kin: a sound or sprite index at or above the set's shared count moves into the mod's range. The reference adds the
-    /// second argument, which a script takes from <c>RuleList</c> (the mod's offset there); the port's <c>RuleList</c> value is the mod's index in load order (ADR 0045), so an
-    /// index names the mod and the offset comes from the load order (<c>ModData::offset</c>, 1000 times the earlier mods' reserved space). A value no mod has is added as it stands.
+    /// <c>offset&lt;&amp;Mod::_soundOffsetBattle&gt;</c> and its kin: a sound or sprite index at or above the set's shared count moves by the second argument, which a script takes from
+    /// <c>RuleList</c> (<see cref="Oxce.Scripting.Globals.ScriptTagCatalog.RuleList"/>).
     /// </summary>
     private static void RegisterOffsets()
     {
@@ -220,7 +219,7 @@ internal static partial class BattleScriptBindings
             Raw("RuleMod." + binding, (host, _, args) =>
             {
                 if (args[0].Reference is not RuntimeRuleCatalog || host.Tags is not { } tags) return;
-                args[1] = ScriptRuntimeValue.FromScalar(OffsetOf(binding, tags.Catalog, tags.Resources.SharedSoundCounts, tags.Resources.SharedSpriteCounts, tags.Resources.ModOffsets, args[1].Scalar, args[2].Scalar));
+                args[1] = ScriptRuntimeValue.FromScalar(OffsetOf(binding, tags.Resources.SharedSoundCounts, tags.Resources.SharedSpriteCounts, args[1].Scalar, args[2].Scalar));
             });
         }
     }
@@ -238,20 +237,10 @@ internal static partial class BattleScriptBindings
         ["getSpriteOffsetSmoke"] = ("SMOKE.PCK", false),
     };
 
-    /// <summary>What an offset binding (<c>getSoundOffsetBattle</c> and its kin) answers for an index and the mod its second argument names.</summary>
-    internal static int OffsetOf(string binding, Oxce.Scripting.Globals.ScriptTagCatalog catalog, IReadOnlyDictionary<string, int> soundCounts, IReadOnlyDictionary<string, int> spriteCounts,
-        IReadOnlyDictionary<string, int> modOffsets, int index, int mod)
+    /// <summary>What an offset binding (<c>getSoundOffsetBattle</c> and its kin) answers for an index and its second argument: the index unchanged below the set's shared count, and else moved.</summary>
+    internal static int OffsetOf(string binding, IReadOnlyDictionary<string, int> soundCounts, IReadOnlyDictionary<string, int> spriteCounts, int index, int offset)
     {
         var (set, sound) = OffsetSets[binding];
-        return RuntimeIndex(catalog, sound ? soundCounts : spriteCounts, modOffsets, set, index, mod);
-    }
-
-    /// <summary>The runtime index of a mod's sound or sprite index in a set (see <see cref="RegisterOffsets"/>): unchanged below the set's shared count.</summary>
-    internal static int RuntimeIndex(Oxce.Scripting.Globals.ScriptTagCatalog catalog, IReadOnlyDictionary<string, int> sharedCounts, IReadOnlyDictionary<string, int> modOffsets, string set, int index, int mod)
-    {
-        var shared = sharedCounts.GetValueOrDefault(set);
-        if (index < shared) return index;
-        var offset = catalog.RuleListName(mod) is { } id && modOffsets.TryGetValue(id, out var modOffset) ? modOffset : mod;
-        return unchecked(index + offset);
+        return index < (sound ? soundCounts : spriteCounts).GetValueOrDefault(set) ? index : unchecked(index + offset);
     }
 }

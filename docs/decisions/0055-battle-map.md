@@ -150,7 +150,7 @@ The hit log and the diary lines stay out: they are text of branch 4's windows.
 
 - *A tile* has the last turn its side explored it and whether a unit of the side sees it now: `Map::drawTerrain`'s fog of war reads one or the other (`oxceFOW`), and there is no "last seen turn" beside them. The second is
   `SavedBattleGame::isTileVisible`, not `Tile::getVisible`, whose count stays above zero. An object is known with the tile's floor, as nothing in the reference discovers it alone. A UFO door's part says whether it stands open.
-  The terrain level is 0 while the floor is not known.
+  The terrain level is told whether or not the floor is known: a side can see a unit without the floor under it, and the reference draws that unit as high as it stands. Where the floor is not known, `QueryDarkTerrain` shows the same shapes anyway.
 - *The animation offset* of smoke and flames is not state of the battle. The reference draws it from the game's stream (`RNG::generate`) at each `setFire`, `setSmoke`, `addSmoke` and `ignite`, does not save it, and draws another from `RNG::seedless` at a load. The port leaves those draws out ([ADR 0040](0040-battle-movement-intentional-differences.md)) and computes it from the tile's place, smoke
   and fire: it changes when they do, neighbours differ, a reload shows the same, and no event has to carry it. Which of the four frames a tile starts with differs from the reference; that was random there.
 - *A unit* has its look (armor, size, turret type, gender, the side it was made for, whether it flies now and by its armor, its three heights, the recolour pairs) and its pose (both directions, kneeling, floating, the active hand). They are the same
@@ -193,8 +193,10 @@ as an interface (`IBattlePresentationScripts`), which `Oxce.App` gives it with t
   that the program does not name. No program of the private mods asks for one of them.
 - *A program that fails* while it runs (the step limit, a rule that is missing) is not run again until the content is loaded anew, with one line in the log that names it: an owner's is replaced by its default, an event is passed over for every owner, and the other programs of the chain run on. The reference has no step limit and would hang.
 - *The random stream* of a vapour program is the client's own. No presentation script reaches the battle's stream or writes to anything.
-- *A recolour program* gives one table of colours for the same unit or item, part, frame, shade and burn, filled as colours are asked for and kept until something that its bindings can read changes. For one that reads `old_pixel` the table has a
-  place for each pair of colours. A result of 0 leaves the pixel, and any other is cut to a byte, as in the reference; so a program runs once for a colour, not once for a pixel, which cannot be seen.
+- *A recolour program* gives one table of colours for the same unit or item, part, shade and burn, filled as colours are asked for and kept until something that its bindings can read changes. A result of 0 leaves the pixel, and any other is cut to a byte, as in the reference; so a program runs once for a colour, not once for a pixel, which cannot be seen.
+- *What a colour depended on* is followed run by run (S13, `ScriptInfluence`): the inputs `anim_frame` and `old_pixel` and `getAnimFrame` mark each register written from them, and a condition, a divisor or a binding's argument that is marked marks the whole answer.
+  Only a marked colour is asked for again at a new frame, or for another pixel under it; one without a mark is the same for every value. A mod's events read the frame before they look whether the unit has their tag (Rosigma's `40k_rUS_buffs_debuffs_recolor`), so a test of what a program
+  *can* read made every unit's table anew ten times a second.
 
 **Script tag tables are given to the host.** The content-keyed static goes (BA8). The application makes one
 `ScriptTagTable` with the loaded content and gives it to each campaign that it creates or loads over that content; the
@@ -271,6 +273,13 @@ model at that moment; it keeps no reference to the host's state. What the drawin
 - *The light behind a door.* `getWallShade` reads a neighbouring tile that the side may not know. The view of a door carries that
   shade (`ShadeBehind`), and a change of it is told with the door's tile.
 - *The top item* is chosen by the host (`Top`), since the weight of a loaded weapon counts the ammunition in it, which a side is not told.
+- *The shade above* (S13). A unit on a slope or stairs is shaded between its tile and the one above, which is often empty and so in no view. The view of a tile carries that shade (`ShadeAbove`) where the side knows the floor of the tile
+  above, and a change of it is told with the lower tile. Where the side does not know it, it counts as dark, as in the reference.
+- *A unit that the side is not shown* stands in no one's way: where it stands above a unit that is shown, the reference draws nothing of the lower one inside the upper tile (`Tile::getOverlappingUnit`), and the port draws it, as the client knows of no unit there. The reference then draws up to 16 rows above the lower unit's own tile, so what it loses is only what is higher: the top of a unit on a slope above -16. Drawing it as the reference does would tell
+  the player where a hidden unit is.
+- *A drawing routine that is none* (`drawingRoutine` outside 0 to 22, S13). The reference reads past its table of routines, which is undefined. The port refuses the drawing with a message that names the armor and the number, as the reference does for a sheet that lacks a frame.
+  A frame that `SMOKE.PCK` or `DETBLOB.DAT` lacks for a unit's flames or its arrow, where the reference follows a null pointer, is left out.
+- *The black item* on an undiscovered floor has the rule's sprite, not that of its script: the side is told neither the item nor what its script reads.
 - *The animation.* The frame goes on from the save's; what is drawn after that is the client's count. The parts' steps start at 0 at
   a load, as in the reference.
 

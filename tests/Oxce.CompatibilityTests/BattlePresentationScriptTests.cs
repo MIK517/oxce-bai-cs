@@ -344,7 +344,72 @@ public sealed class BattlePresentationScriptTests
                 for (var source = 1; source < 50; source++)
                     foreach (var destination in new byte[] { 10, 20, 100 }) Assert.Equal(source + destination + frame, colors[(byte)source, destination]);
             }
-        Assert.Equal(6, scripts.ColorPages.Made);
+        // Three pages of the destinations and the one that says which colours have them, for both units, as the script looks at neither.
+        Assert.Equal(4, scripts.ColorPages.Made);
+    }
+
+    /// <summary>
+    /// A colour that is kept is the one that its program would give now, whatever of the frame, the pixel under it and neither the program mixes, on its own and between two events: random programs over random frames, shades, parts,
+    /// burns and pixels, each asked for again and again, against the same programs run anew for every pixel.
+    /// </summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void AKeptColourIsTheOneThatItsProgramGivesNow(ulong seed, bool events)
+    {
+        var random = new SplitMix64RandomSource(seed);
+        var programs = Enumerable.Range(0, 40).Select(number => ($"MIX{number}", "recolorUnitSprite", Program())).ToArray();
+        var arena = Scripted(programs, more: !events ? "" : $"  scripts:\n    recolorUnitSprite:\n      - new: before\n        offset: -1\n        code: |\n          {Program()}\n      - new: after\n        offset: 1\n        code: |\n          {Program()}\n");
+        var (scripts, _, warnings, content) = Over(arena);
+        var live = new BattleLiveScripts(arena.Battle, content);
+        var (id, kept, changed) = (arena.Soldier.Id, new Dictionary<(int, int, int, int, int, int), int>(), 0);
+        // Few values of each, so that most colours are met more than once; the frame goes on as an animation's does.
+        for (var frame = 0; frame < 12; frame++)
+            foreach (var (owner, _, _) in programs)
+                for (var draw = 0; draw < 4; draw++)
+                {
+                    var (shade, part, burn) = (Pick(3) * 5, Pick(2), Pick(2) * 6);
+                    var colors = scripts.UnitColors(owner, id, part, frame % 8, shade, burn);
+                    for (var pixel = 0; pixel < 24; pixel++)
+                    {
+                        var (source, under) = (1 + Pick(6) * 41, Pick(4) * 50);
+                        var expected = live.Run("recolorUnitSprite", owner, arena.Soldier, source, under, part, frame % 8, shade, burn);
+                        var color = colors[(byte)source, (byte)under];
+                        Assert.True(color == (expected == 0 ? under : (byte)expected), $"{owner}, frame {frame % 8}, shade {shade}, part {part}, burn {burn}: pixel {source} over {under} is {color}, not {expected}: {programs.Single(program => program.Item1 == owner).Item3}");
+                        var key = (Array.FindIndex(programs, program => program.Item1 == owner), shade, part, burn, source, under);
+                        if (kept.TryGetValue(key, out var before) && before != expected) changed++;
+                        kept[key] = expected;
+                    }
+                }
+        Assert.Empty(warnings);
+        // The programs do look at the frame.
+        Assert.True(changed > 1000, $"{changed} colours changed with the frame");
+
+        int Pick(int count) => random.NextExclusive(count);
+
+        string Value() => Pick(9) switch { 0 => "anim_frame", 1 => "old_pixel", 2 => "shade", 3 => "blit_part", 4 => "burn", 5 => "new_pixel", 6 => "a", 7 => "b", _ => (Pick(9) + 1).ToString(CultureInfo.InvariantCulture) };
+
+        string Register() => Pick(4) switch { 0 => "a", 1 => "b", _ => "new_pixel" };
+
+        string Condition(int depth) => depth > 0 && Pick(3) == 0 ? $"{(Pick(2) == 0 ? "and" : "or")} {Condition(0)} {Condition(0)}" : $"{(Pick(4) switch { 0 => "eq", 1 => "neq", 2 => "lt", _ => "ge" })} {Value()} {Value()}";
+
+        string Statement(int depth) => Pick(depth > 0 ? 14 : 11) switch
+        {
+            0 or 1 or 2 => $"add {Register()} {Value()};",
+            3 => $"set {Register()} {Value()};",
+            4 => $"sub {Register()} {Value()};",
+            5 => "swap a new_pixel;",
+            6 => $"clear {(Pick(2) == 0 ? "a" : "b")};",
+            7 => "battle_game.getAnimFrame b;",
+            // The divisor is a value of its own that is never 0.
+            8 => $"set d {Value()}; limit_lower d 1; {(Pick(2) == 0 ? "div" : "mod")} {Register()} d;",
+            9 => $"set d {Value()}; limit_lower d 1; muldiv {Register()} {Value()} d;",
+            10 => $"get_shade a {Register()};",
+            11 => $"if {Condition(1)}; return {Value()}; end;",
+            _ => $"if {Condition(1)}; {Statement(depth - 1)} else; {Statement(depth - 1)} end;",
+        };
+
+        string Program() => $"var int a 3; var int b 7; var int d; {string.Join(' ', Enumerable.Range(0, 2 + Pick(5)).Select(_ => Statement(2)))} return new_pixel;";
     }
 
     /// <summary>A frame's scripts read the rules' tags while the host's worker runs (ADR 0043, rule 3), so the table that they read is one that no write changes.</summary>

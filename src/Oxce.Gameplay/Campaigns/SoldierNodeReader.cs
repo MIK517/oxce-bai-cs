@@ -12,21 +12,6 @@ namespace Oxce.Gameplay.Campaigns;
 /// </summary>
 public static class SoldierNodeReader
 {
-    /// <summary><c>ModScriptGlobal::loadRuleList</c>: <c>master</c> is the first mod, <c>current</c> the last, any other name its mod's index, and a name no mod has is -1.</summary>
-    public static int RuleListIndex(string name, ScriptTagCatalog tags) => name switch
-    {
-        "master" => 0,
-        "current" => Math.Max(0, tags.RuleListNames.Count - 1),
-        _ => IndexOf(tags.RuleListNames, name),
-    };
-
-    private static int IndexOf(IReadOnlyList<string> names, string name)
-    {
-        for (var index = 0; index < names.Count; index++)
-            if (names[index] == name) return index;
-        return -1;
-    }
-
     /// <summary><c>ScriptValuesBase::loadBase</c> for an owner's <c>tags</c>; an unknown tag is skipped when <paramref name="dropUnknown"/> and told to <paramref name="unknown"/>, else it is invalid data.</summary>
     public static ReadOnlyCollection<ScriptValueEntry> ReadScriptValues(YamlMappingNode owner, ScriptTagCatalog tags, string ownerType, bool dropUnknown = false,
         Action<string>? unknown = null)
@@ -57,8 +42,8 @@ public static class SoldierNodeReader
             if (tag!.ValueType == "RuleList")
             {
                 // ModScriptGlobal::loadRuleList, for every owner: a mod's name.
-                var index = RuleListIndex(YamlValueReader.ReadString(entry.Value), tags);
-                values.Add(new ScriptValueEntry(name, tag.ValueType, index, tags.RuleListName(index)));
+                var mod = tags.RuleListValue(YamlValueReader.ReadString(entry.Value));
+                values.Add(new ScriptValueEntry(name, tag.ValueType, mod, tags.RuleListName(mod)));
                 continue;
             }
             values.Add(new ScriptValueEntry(name, tag.ValueType, YamlValueReader.ReadInt32(entry.Value)));

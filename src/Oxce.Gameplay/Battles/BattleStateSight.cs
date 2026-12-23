@@ -154,10 +154,11 @@ internal sealed partial class BattleState
         var fire = floorShown ? Map.Fire(tile) : 0;
         if (parts.Count == 0 && items.Length == 0 && standing is null && smoke == 0 && fire == 0) return null;
         var sight = SightOf(side, tile);
-        return new BattleTileView(position, parts, smoke, fire, items, standing, Map.Shade(tile), sight.Visible, sight.LastExplored, floorShown ? Map.TerrainLevel(tile) : 0)
+        return new BattleTileView(position, parts, smoke, fire, items, standing, Map.Shade(tile), sight.Visible, sight.LastExplored, Map.TerrainLevel(tile))
         {
             FloorKnown = sight.FloorKnown,
             KnownWalls = sight.KnownWalls,
+            ShadeAbove = Field.ShadeAbove(side, tile),
         };
     }
 

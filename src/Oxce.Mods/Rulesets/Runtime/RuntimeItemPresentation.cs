@@ -31,6 +31,12 @@ public sealed record RuntimeItemPresentation
     /// <summary>RuleItem::getFloorSprite: the frame of <c>FLOOROB.PCK</c> that the item lies on a floor with, -1 for none.</summary>
     public int FloorSprite { get; init; } = -1;
 
+    /// <summary>RuleItem::getHandSprite: the first of the eight frames of <c>HANDOB.PCK</c>, one for each direction, that a unit holds the item with.</summary>
+    public int HandSprite { get; init; } = 120;
+
+    /// <summary>RuleItem::getFixedShow (<c>fixedWeaponShow</c>): a built-in weapon is drawn in the hand.</summary>
+    public bool ShowsFixed { get; init; }
+
     /// <summary>RuleItem::getBulletSprite: the first of the 35 particle frames of the bullet, -1 for none.</summary>
     public int BulletSprite { get; init; } = -1;
 
@@ -85,6 +91,8 @@ public sealed record RuntimeItemPresentation
         return new RuntimeItemPresentation
         {
             FloorSprite = Sprite(rule.ResourceIndexes["floorSprite"], "FLOOROB.PCK", resources),
+            HandSprite = Sprite(rule.ResourceIndexes["handSprite"], "HANDOB.PCK", resources),
+            ShowsFixed = values.Boolean("fixedWeaponShow"),
             BulletSprite = Sprite(rule.ResourceIndexes["bulletSprite"], "Projectiles", resources, BulletFrames),
             BulletSpeed = values.GetInteger("bulletSpeed"),
             ExplosionSpeed = values.GetInteger("explosionSpeed"),

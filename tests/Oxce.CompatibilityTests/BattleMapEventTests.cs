@@ -124,6 +124,64 @@ public sealed class BattleMapEventTests
         }
     }
 
+    /// <summary>A unit on a slope has some of the shade of the tile above it (<c>Map::drawUnit</c>), which is in no view where that tile is empty.</summary>
+    [Fact]
+    public void ATileIsToldWithTheShadeOfTheOneAboveOnceTheSideKnowsThat()
+    {
+        var arena = Night();
+        var (tile, above) = (arena.Tile(12, 11, 0), arena.Tile(12, 11, 1));
+        arena.Map.SetDiscovered(tile, BattleTilePart.Floor, true);
+        arena.Map.SetDiscovered(above, BattleTilePart.Floor, false);
+        Assert.Null(Above());
+        // The side learns what the tile above is, though it holds nothing.
+        Told(battle => battle.Field.Reveal(arena.Soldier, above));
+        var before = Above();
+        Assert.Equal(arena.Map.Shade(above), before);
+        // Its light changes alone.
+        Told(battle =>
+        {
+            battle.Field.CalculateLighting(BattleLightLayer.Items, At(12, 11, 1));
+            battle.Map.AddLight(above, 15, BattleLightLayer.Items);
+        });
+        Assert.Equal(arena.Map.Shade(above), Above());
+        Assert.NotEqual(before, Above());
+
+        // The follower compares the client's model with the next view.
+        void Told(Action<BattleState> change) =>
+            Assert.Contains(At(12, 11), Follow(arena, change).OfType<BattleSightChanged>().Single(static sight => sight.Side == BattleFaction.Player).Tiles.Select(static told => told.Position));
+
+        int? Above() => arena.Battle.LevelView(BattleViewer.LocalPlayer, 0)!.Tiles.Single(static view => view.Position == At(12, 11)).ShadeAbove;
+    }
+
+    /// <summary>A unit is drawn as high as it stands (<c>Map::getTerrainLevel</c>), also on a floor that its viewer does not know: seeing it discovers none.</summary>
+    [Fact]
+    public void ATilesHeightIsToldAlsoWhereTheSideDoesNotKnowTheFloor()
+    {
+        var arena = Night();
+        arena.Forget();
+        arena.Put(14, 12, 0, BattleTilePart.Floor, Slope);
+        arena.Stand(arena.Alien, 14, 12, 6);
+        Assert.Null(Told());
+        Follow(arena, battle => battle.SetSpotted(arena.Alien, BattleFaction.Player, true));
+        Assert.Equal((false, -16, 0), Told());
+        // The floor under it changes, and nothing else that the side is shown (the follower compares the client's model with the view).
+        var gone = Follow(arena, battle => battle.Field.DestroyPart(arena.Tile(14, 12), BattleTilePart.Floor, 0));
+        Assert.NotEqual(-16, arena.Map.TerrainLevel(arena.Tile(14, 12)));
+        Assert.Contains(gone.OfType<BattleSightChanged>(), static sight => sight.Side == BattleFaction.Player && sight.Tiles.Any(static tile => tile.Position == At(14, 12)));
+        Assert.Equal((false, arena.Map.TerrainLevel(arena.Tile(14, 12)), 0), Told());
+
+        // A tile of which only a wall is known, which a unit may come to stand on without another word about it.
+        arena.Put(16, 12, 0, BattleTilePart.Floor, Slope);
+        arena.Put(16, 12, 0, BattleTilePart.WestWall, PlainWestWall);
+        Follow(arena, battle => battle.Field.MakeDiscovered(arena.Tile(16, 12), BattleTilePart.WestWall));
+        Assert.Equal((false, -16, 1), Told(16));
+        Follow(arena, battle => battle.Field.DestroyPart(arena.Tile(16, 12), BattleTilePart.Floor, 0));
+        Assert.Equal((false, arena.Map.TerrainLevel(arena.Tile(16, 12)), 1), Told(16));
+
+        (bool FloorKnown, int Level, int Parts)? Told(int x = 14) =>
+            arena.Battle.LevelView(BattleViewer.LocalPlayer, 0)!.Tiles.SingleOrDefault(view => view.Position == At(x, 12)) is { } tile ? (tile.FloorKnown, tile.TerrainLevel, tile.Parts.Count) : null;
+    }
+
     [Fact]
     public void ABlastTellsEachPartOnceAndLastOfEachSmokingTileWhatIsLeft()
     {

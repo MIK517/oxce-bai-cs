@@ -117,7 +117,7 @@ public sealed class BattleMapTerrainTests
 
     private static Map NewMap(BattlePresentationModel model, ScreenHarness? harness = null)
     {
-        var map = new Map((harness ?? new ScreenHarness()).Context, Sprites.Value, model, 320, 200);
+        var map = new Map((harness ?? new ScreenHarness()).Context, Sprites.Value, new PlainBattleScripts(), model, false, 320, 200);
         map.Init();
         map.SetCursorType(CursorType.None);
         map.Camera.CenterOnPosition(new(1, 1, 0));
@@ -356,6 +356,11 @@ public sealed class BattleMapTerrainTests
         map.NightVisionFade = 16;
         AssertDraws(map, Terrain(0, 14, color: 7, at: near), Terrain(0, 4, color: 7, at: bright), Terrain(0, 8, color: 7, at: far));
         Assert.Equal(7, map.NightVisionColor);
+        // Map::reShade asks for the debug vision first.
+        map.Model.Screen = new BattleScreenState(0, DebugVision: 1);
+        AssertDraws(map, Terrain(0, 7, color: 7, at: near), Terrain(0, 2, color: 7, at: bright), Terrain(0, 7, color: 7, at: far));
+        map.Model.Screen = new BattleScreenState(0, DebugVision: 2);
+        AssertDraws(map, Terrain(0, 0, color: 7, at: near), Terrain(0, 0, color: 7, at: bright), Terrain(0, 0, color: 7, at: far));
     }
 
     [Fact]

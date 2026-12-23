@@ -16,6 +16,30 @@ public sealed class RuntimeBattleLook
     /// <summary>An item's sprites and sounds.</summary>
     public RuntimeItemPresentation Item(string itemType) => _rules.BattleItem(itemType).Presentation;
 
+    /// <summary>What a unit's drawing reads of the item in a hand.</summary>
+    public RuntimeHeldItemLook HeldItem(string itemType)
+    {
+        var rule = _rules.Items.GetRequiredValue(itemType);
+        return new(rule.Battle.Presentation.HandSprite, rule.TwoHanded, rule.Battle.Fixed, rule.Battle.Presentation.ShowsFixed);
+    }
+
+    /// <summary>What a unit's drawing reads of its armor.</summary>
+    public RuntimeArmorLook Armor(string armorType)
+    {
+        var rule = _rules.Armors.GetRequiredValue(armorType);
+        return new(rule.Battle.Presentation.SpriteSheet, rule.Battle.Presentation.ForcedTorso, rule.Script.DrawingRoutine, rule.Script.DeathFrames, rule.Script.DrawBubbles);
+    }
+
     /// <summary>MapDataSet::loadData's objects of a terrain's data set, with the rules' patch.</summary>
     public IReadOnlyList<RuntimeTerrainObject> TerrainObjects(string dataSet) => _presentation.LoadTerrainObjects(dataSet, _rules.Battle.McdPatches.GetValueOrDefault(dataSet));
 }
+
+/// <summary>An item in a hand: the first of its eight frames of <c>HANDOB.PCK</c>, and whether it takes both hands, is built in and is drawn although it is.</summary>
+public sealed record RuntimeHeldItemLook(int HandSprite, bool TwoHanded, bool Fixed, bool ShowsFixed)
+{
+    /// <summary><c>getIfVisible</c> of <c>UnitSprite.cpp</c>.</summary>
+    public bool IsDrawn => !Fixed || ShowsFixed;
+}
+
+/// <summary>An armor's sheet, the torso it forces (0 by gender, 1 always male, 2 always female), its drawing routine, the frames of its collapse and whether it breathes bubbles in the depths.</summary>
+public sealed record RuntimeArmorLook(string SpriteSheet, int ForcedTorso, int DrawingRoutine, int DeathFrames, bool DrawBubbles);

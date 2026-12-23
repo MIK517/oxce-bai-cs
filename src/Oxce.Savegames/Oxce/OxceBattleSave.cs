@@ -298,11 +298,6 @@ public static partial class OxceBattleSave
     /// </summary>
     private const string IntegerTag = "int", RuleListTag = "RuleList";
 
-    /// <summary>
-    /// <c>ModScriptGlobal::loadRuleList</c>: <c>master</c> is the first mod, <c>current</c> the last, any other name its mod's index, and a name no mod has is -1.
-    /// </summary>
-    public static int RuleListIndex(string name, ScriptTagCatalog tags) => Gameplay.Campaigns.SoldierNodeReader.RuleListIndex(name, tags);
-
     /// <summary>The content compiler declares only the integer and <c>RuleList</c> value types, so another one is a defect, not a save's fault.</summary>
     private static string TagTypeInvariant(string name, string valueType) =>
         $"Battle tag '{name}' has the {valueType} value type, which the content compiler never declares.";
@@ -328,7 +323,7 @@ public static partial class OxceBattleSave
             }
             if (tag!.ValueType is not (IntegerTag or RuleListTag)) throw new InvalidOperationException(TagTypeInvariant(name, tag.ValueType));
             var isList = tag.ValueType == RuleListTag;
-            var value = isList ? RuleListIndex(Value(entry.Value, "tags", YamlValueReader.ReadString), content.Tags) : Value(entry.Value, "tags", YamlValueReader.ReadInt32);
+            var value = isList ? content.Tags.RuleListValue(Value(entry.Value, "tags", YamlValueReader.ReadString)) : Value(entry.Value, "tags", YamlValueReader.ReadInt32);
             // setBase per child: a repeated tag takes its last value.
             values.RemoveAll(existing => existing.TagName == name);
             values.Add(new ScriptValueEntry(name, tag.ValueType, value, isList ? content.Tags.RuleListName(value) : null));

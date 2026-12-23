@@ -320,7 +320,7 @@ Ported (reference: `BattleUnit.cpp:6405-7050` and `:7262-7440` `ScriptRegister`,
   unbound because the compiler refuses them as the reference's metadata does.
 - **`setTag` of `BattleUnit` and `BattleItem`** (`BattleScriptTagBindings.cs`): an object's values are created by its first write from the content's tag
   catalog (`ScriptTagTable.Catalog`). The other owners' `setTag` are S3.
-- **`RuleList` battle tags** (`OxceBattleSave.UnsupportedTagType` is gone; a tag of another value type is an invariant failure; strategic owners read and write them too): the value is a mod's index in load order; a save writes the mod's
+- **`RuleList` battle tags** (`OxceBattleSave.UnsupportedTagType` is gone; a tag of another value type is an invariant failure; strategic owners read and write them too): the value was a mod's index in load order until Phase 8 branch 3 S13, and is the mod's offset since ([ADR 0045](decisions/0045-battle-script-intentional-differences.md), which has the present names too); a save writes the mod's
   name and reads `master`, `current` or a name back (ADR 0045). `ScriptTagCatalog.RuleListNames` (new, set by the content compiler and carried by the compiled
   content cache, format version 2) and `ScriptValueEntry.Text` (the mod's name, filled by `ScriptValueState.Capture`) hold it.
 
@@ -347,7 +347,7 @@ Ported (reference: `SavedBattleGame.cpp:3489-3790`, `SavedGame.cpp:3486-3540`, `
   `GeoscapeSoldier` (typed `SoldierPersonalState.ScriptValues`, saved as the soldier's `tags` by `OxceSaveAdapter`), `RuleMod` and `RuleSkill` (kept in the content's one `ScriptTagTable`, `ScriptTagTable.For`, shared by every
   battle, load and strategic script of the content as the reference's `Mod` is; not saved; a trial copy drops them). A soldier's saved tag the content lacks is dropped on load. `GeoscapeSoldier.getTag` reads the soldier's own values.
 - **Offsets**: `ResolvedResourceCatalog.SharedSpriteCounts` (new; carried by the compiled content cache, format version 3). The second argument is a `RuleList` value, a mod's index
-  here, so it names the mod and the offset is its `ModOffsets` entry; the reference's value is the offset itself, so a value no mod has is added as it stands (ADR 0045, checked
+  here until Phase 8 branch 3 S13 (now its offset, which is added as it stands: ADR 0045), so it names the mod and the offset is its `ModOffsets` entry; the reference's value is the offset itself, so a value no mod has is added as it stands (ADR 0045, checked
   against `Mod.cpp:6602` and `Mod::addMod`: the port's choice keeps a script's `RuleList.<mod>` constant meaning the same runtime index).
 - **`BattleScriptSoldier`** is one object per soldier whose `Soldier` follows the campaign (a held pointer sees its own writes).
 - **`battle.visibility-script-binding-unsupported` is retired**: the reason, `VisibilityScriptRefusal` and its callers (the briefing and first turn, `EndTurn`, a running battle's

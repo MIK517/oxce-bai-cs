@@ -110,6 +110,9 @@ public sealed record RuntimeTerrainObject(IReadOnlyList<int> Sprites, int YOffse
 {
     private const int StartPoint = 1;
 
+    /// <summary><c>isNoFloor</c>: as a floor it holds nothing, and shows what stands below it.</summary>
+    public bool HasNoFloor { get; init; }
+
     /// <summary>MapData::isBackTileObject: as an object it is drawn behind what stands on the tile, unless it is a wall on the tile's east or south.</summary>
     public bool IsBackObject => BigWall is < 6 or 9;
 
@@ -188,7 +191,7 @@ public sealed class RuntimeSurfaceSetLoader(Func<string, byte[]?> readFile, Func
         new(dataSet, ReadPck($"TERRAIN/{dataSet}.PCK", 32, 40).Select(static frame =>
             KeyValuePair.Create(frame.Key, (RuntimeSurfaceSet.FrameSource)new RuntimeSurfaceSet.LoadedFrame(frame.Value))));
 
-    /// <summary>What <c>MapDataSet::loadData</c> gives the drawing of a data set's objects, with the two of its patch's keys that change it (<c>MCDPatch::modifyData</c>).</summary>
+    /// <summary>What <c>MapDataSet::loadData</c> gives the drawing of a data set's objects, with the three of its patch's keys that change it (<c>MCDPatch::modifyData</c>).</summary>
     public IReadOnlyList<RuntimeTerrainObject> LoadTerrainObjects(string dataSet, RuntimeMcdPatch? patch)
     {
         var records = McdTerrainCodec.Decode(new BinaryDataReader(Require($"TERRAIN/{dataSet}.MCD"))).Records;
@@ -198,7 +201,7 @@ public sealed class RuntimeSurfaceSetLoader(Func<string, byte[]?> readFile, Func
             var record = records[index];
             int[] frames = [.. record.Frames.Span];
             // The offset is kept in a signed byte (TileObjectCache).
-            objects[index] = new(Array.AsReadOnly(frames), unchecked((sbyte)record.PositionLevel), record.BigWall, record.IsDoor, record.IsUfoDoor, record.TargetType);
+            objects[index] = new(Array.AsReadOnly(frames), unchecked((sbyte)record.PositionLevel), record.BigWall, record.IsDoor, record.IsUfoDoor, record.TargetType) { HasNoFloor = record.HasNoFloor };
         }
         foreach (var entry in patch?.Entries ?? [])
         {
@@ -206,6 +209,7 @@ public sealed class RuntimeSurfaceSetLoader(Func<string, byte[]?> readFile, Func
             ref var target = ref objects[entry.Index];
             if (entry.Integers.TryGetValue("bigWall", out var bigWall)) target = target with { BigWall = bigWall };
             if (entry.Integers.TryGetValue("specialType", out var special)) target = target with { SpecialType = special };
+            if (entry.Booleans.TryGetValue("noFloor", out var noFloor)) target = target with { HasNoFloor = noFloor };
         }
         return Array.AsReadOnly(objects);
     }

@@ -53,9 +53,13 @@ public enum BattleMotion
     Collapsing,
 }
 
-/// <summary>A unit's animation as it stands: the motion, the phase of its walk (0 to 7), whether a floor shows above it and its breath's frames (-1 for none).</summary>
-public readonly record struct BattleUnitMotion(BattleMotion Motion, int WalkingPhase = 0, bool FloorAbove = false, int BreathExhaleFrame = -1, int BreathInhaleFrame = -1)
+/// <summary>A unit's animation as it stands: the motion, the phase of its walk (0 to 7), whether a floor shows above it, its breath's frames (-1 for none) and the frame of its collapse.</summary>
+public readonly record struct BattleUnitMotion(BattleMotion Motion, int WalkingPhase = 0, bool FloorAbove = false, int BreathExhaleFrame = -1, int BreathInhaleFrame = -1, int FallingPhase = 0)
 {
+    /// <summary><c>getOverKillDamage</c> and the maximum health of a unit that collapses, which burn its sprite; 0 for one that is not burnt. Whoever plays its death sets them (S21).</summary>
+    public int Overkill { get; init; }
+    public int MaxHealth { get; init; }
+
     public static BattleUnitMotion Rest { get; } = new(BattleMotion.None);
 }
 
@@ -85,52 +89,97 @@ public interface IBattleScriptScene
     int? UnitOn(BattlePosition position);
 }
 
-/// <summary>The colours that a recolour script gives a sprite's pixels, worked out when a colour is first asked for. The object is reused: it is good until the next one is asked for the same unit or item.</summary>
+/// <summary>What the colour of a pixel depended on beside the pixel itself, which decides how long it is kept and for which pixels under it.</summary>
+[Flags]
+public enum BattleColorInfluence : byte
+{
+    None = 0,
+
+    /// <summary>The animation's frame.</summary>
+    Frame = 1,
+
+    /// <summary>The pixel that it is drawn over.</summary>
+    Destination = 2,
+}
+
+/// <summary>
+/// The colours that a recolour script gives a sprite's pixels, worked out when a colour is first asked for. The object is reused: it is good until the next one is asked for the same unit or item.
+/// A colour that did not depend on the pixel under it is kept once for all of them, and one that did not depend on the animation's frame stays over a new frame (ADR 0055, "Presentation scripts").
+/// </summary>
 public abstract class BattlePixelColors
 {
-    private const short Unknown = -2, Unchanged = -1;
+    private const short Unknown = -3, Mixed = -2, Unchanged = -1;
     private readonly BattleColorPages _pool;
 
-    /// <summary>The colours of each destination that was met, one page of all for a script that does not read it.</summary>
-    private short[]?[] _pages;
+    /// <summary>The colour of each pixel, or <see cref="Mixed"/> for one whose colour depends on the pixel under it.</summary>
+    private short[]? _colors;
 
-    protected BattlePixelColors(BattleColorPages pages, bool readsDestination)
-    {
-        ArgumentNullException.ThrowIfNull(pages);
-        (_pool, _pages) = (pages, new short[readsDestination ? 0x100 : 1][]);
-    }
+    /// <summary>The mixed colours by the pixel under them: those that stay over a new frame, and those that do not. Made for the first one.</summary>
+    private short[]?[]? _mixed, _mixedOfFrame;
+
+    /// <summary>The pixels whose colour is this frame's alone.</summary>
+    private byte[]? _ofFrame;
+    private int _ofFrameCount;
+    private bool _hasFrame;
+
+    protected BattlePixelColors(BattleColorPages pages) => _pool = pages ?? throw new ArgumentNullException(nameof(pages));
 
     /// <summary><c>ScriptWorkerBlit::executeBlit</c> of a pixel that is not 0: the pixel to put over <paramref name="destination"/>, which is itself where the script answers 0.</summary>
     public byte this[byte source, byte destination]
     {
         get
         {
-            var page = _pages[destination & (_pages.Length - 1)] ??= _pool.Take(Unknown);
-            var color = page[source];
-            // (A script that fails gives the pages back; the colour is then written to one that nobody holds.)
-            if (color == Unknown) page[source] = color = Run(source, destination) is not 0 and var value ? (byte)value : Unchanged;
+            var color = _colors is { } colors ? colors[source] : Unknown;
+            if (color == Mixed) color = Known(_mixed, source, destination) is not Unknown and var kept ? kept : Known(_mixedOfFrame, source, destination);
+            if (color == Unknown) color = Ask(source, destination);
             return color == Unchanged ? destination : (byte)color;
         }
     }
 
+    private static short Known(short[]?[]? pages, byte source, byte destination) => pages?[destination] is { } page ? page[source] : Unknown;
+
+    private short Ask(byte source, byte destination)
+    {
+        // (A script that fails forgets the colours, so they are looked for after it.)
+        var color = Run(source, destination, out var influence) is not 0 and var value ? (short)(byte)value : Unchanged;
+        var colors = _colors ??= _pool.Take(Unknown);
+        var ofFrame = (influence & BattleColorInfluence.Frame) != 0;
+        _hasFrame |= ofFrame;
+        if (ofFrame && colors[source] == Unknown) (_ofFrame ??= new byte[0x100])[_ofFrameCount++] = source;
+        if ((influence & BattleColorInfluence.Destination) == 0) return colors[source] = color;
+        colors[source] = Mixed;
+        var pages = ofFrame ? _mixedOfFrame ??= new short[0x100][] : _mixed ??= new short[0x100][];
+        return (pages[destination] ??= _pool.Take(Unknown))[source] = color;
+    }
+
+    /// <summary>Another frame: the colours that depended on it are asked for again.</summary>
+    protected void ForgetFrame()
+    {
+        if (!_hasFrame) return;
+        for (var index = 0; index < _ofFrameCount; index++) _colors![_ofFrame![index]] = Unknown;
+        (_ofFrameCount, _hasFrame) = (0, false);
+        Return(_mixedOfFrame);
+    }
+
     protected void Forget()
     {
-        foreach (ref var page in _pages.AsSpan())
+        if (_colors is not null) _pool.Return(_colors);
+        (_colors, _ofFrameCount, _hasFrame) = (null, 0, false);
+        Return(_mixed);
+        Return(_mixedOfFrame);
+    }
+
+    private void Return(short[]?[]? pages)
+    {
+        foreach (ref var page in pages.AsSpan())
         {
             if (page is not null) _pool.Return(page);
             page = null;
         }
     }
 
-    /// <summary>A program turned out to have failed: those that are left may read no destination.</summary>
-    protected void Forget(bool readsDestination)
-    {
-        Forget();
-        if (!readsDestination && _pages.Length != 1) _pages = new short[1][];
-    }
-
-    /// <summary>The script's answer for a pixel.</summary>
-    protected abstract int Run(byte source, byte destination);
+    /// <summary>The script's answer for a pixel, and what it depended on.</summary>
+    protected abstract int Run(byte source, byte destination, out BattleColorInfluence influence);
 }
 
 /// <summary>The pages of 256 colours that a scene's tables share: a table that starts anew gives its pages back, so there are no more than were in use at once.</summary>

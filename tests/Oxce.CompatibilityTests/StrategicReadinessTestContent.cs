@@ -55,8 +55,10 @@ internal static class StrategicReadinessTestContent
     internal static void AssertSameContent(RuntimeContent fresh, RuntimeContent restored)
     {
         // The RuleList tag value type names the mods in load order; the dump does not cover the tag catalog.
-        Assert.NotEmpty(fresh.Tags.RuleListNames);
-        Assert.Equal(fresh.Tags.RuleListNames, restored.Tags.RuleListNames);
+        Assert.NotEmpty(fresh.Tags.RuleList);
+        Assert.Equal(fresh.Tags.RuleList, restored.Tags.RuleList);
+        // Scripts add these offsets to indices that the resources moved by theirs.
+        Assert.All(fresh.Tags.RuleList, mod => Assert.Equal(mod.Offset, fresh.Resources.ModOffsets[mod.Name]));
         var expected = ContentStateDump.Of(fresh);
         var actual = ContentStateDump.Of(restored);
         if (expected == actual) return;

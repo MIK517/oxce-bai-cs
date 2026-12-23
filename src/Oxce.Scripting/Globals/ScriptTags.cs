@@ -23,6 +23,9 @@ public sealed record ScriptTagDefinition(
     string ValueType,
     string SourceFile);
 
+/// <summary>A mod as <c>ModScriptGlobal::addMod</c> knows it: its name and its offset, 1000 times what the mods before it reserve.</summary>
+public sealed record ScriptRuleListMod(string Name, int Offset);
+
 public sealed class ScriptTagCatalog
 {
     private readonly Dictionary<ScriptTagTypeId, ScriptTagTypeDefinition> _types;
@@ -32,9 +35,9 @@ public sealed class ScriptTagCatalog
         IEnumerable<ScriptTagTypeDefinition> types,
         IEnumerable<string> valueTypes,
         IEnumerable<ScriptTagDefinition> tags,
-        IEnumerable<string>? ruleListNames = null)
+        IEnumerable<ScriptRuleListMod>? ruleList = null)
     {
-        RuleListNames = Array.AsReadOnly((ruleListNames ?? []).ToArray());
+        RuleList = Array.AsReadOnly((ruleList ?? []).ToArray());
         Types = Array.AsReadOnly(types.ToArray());
         ValueTypes = Array.AsReadOnly(valueTypes.ToArray());
         Tags = Array.AsReadOnly(tags.ToArray());
@@ -47,12 +50,20 @@ public sealed class ScriptTagCatalog
     public IReadOnlyList<ScriptTagDefinition> Tags { get; }
 
     /// <summary>
-    /// The mods' names in load order: a <c>RuleList</c> tag value is an index into them (<c>ModScriptGlobal::loadRuleList</c>; 0 is the master mod, -1 a name no mod has).
+    /// The mods in load order. A <c>RuleList</c> value is a mod's offset, which its own sprites and sounds start at.
     /// </summary>
-    public IReadOnlyList<string> RuleListNames { get; }
+    public IReadOnlyList<ScriptRuleListMod> RuleList { get; }
 
-    /// <summary><c>ModScriptGlobal::saveRuleList</c>: the name of the mod a value indexes, null for a value no mod has.</summary>
-    public string? RuleListName(int value) => (uint)value < (uint)RuleListNames.Count ? RuleListNames[value] : null;
+    /// <summary><c>ModScriptGlobal::saveRuleList</c>: the name of the mod with a value, null for a value no mod has.</summary>
+    public string? RuleListName(int value) => RuleList.FirstOrDefault(mod => mod.Offset == value)?.Name;
+
+    /// <summary><c>ModScriptGlobal::loadRuleList</c>: <c>master</c> is 0, <c>current</c> the last mod's offset, any other name its mod's, and a name no mod has is -1.</summary>
+    public int RuleListValue(string name) => name switch
+    {
+        "master" => 0,
+        "current" => RuleList.Count == 0 ? 0 : RuleList[^1].Offset,
+        _ => RuleList.FirstOrDefault(mod => mod.Name == name)?.Offset ?? -1,
+    };
 
     public bool TryGetType(ScriptTagTypeId id, out ScriptTagTypeDefinition? type) =>
         _types.TryGetValue(id, out type);
@@ -77,13 +88,13 @@ public sealed class ScriptTagCatalogBuilder
     private readonly Dictionary<ScriptTagTypeId, int> _tagCounts = [];
     private readonly HashSet<string> _globalNames = new(StringComparer.Ordinal);
     private int _revision;
-    private string[] _ruleListNames = [];
+    private ScriptRuleListMod[] _ruleList = [];
 
-    /// <summary>The mods' names in load order, which the <c>RuleList</c> value type names (<see cref="ScriptTagCatalog.RuleListNames"/>).</summary>
-    public void SetRuleListNames(IEnumerable<string> names)
+    /// <summary>The mods in load order, which the <c>RuleList</c> value type names (<see cref="ScriptTagCatalog.RuleList"/>).</summary>
+    public void SetRuleList(IEnumerable<ScriptRuleListMod> mods)
     {
-        ArgumentNullException.ThrowIfNull(names);
-        _ruleListNames = [.. names];
+        ArgumentNullException.ThrowIfNull(mods);
+        _ruleList = [.. mods];
     }
 
     public int Revision => _revision;
@@ -165,7 +176,7 @@ public sealed class ScriptTagCatalogBuilder
         _types.Values.OrderBy(static type => type.Id.Value),
         _valueTypes.Order(StringComparer.Ordinal),
         _tags,
-        _ruleListNames);
+        _ruleList);
 }
 
 /// <summary>A tag's value; a <c>RuleList</c> value also names its mod in <paramref name="Text"/> (null for a value no mod has), as the reference saves it.</summary>

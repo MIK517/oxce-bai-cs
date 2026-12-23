@@ -360,6 +360,14 @@ public sealed class IndexedSurface
         }
     }
 
+    /// <summary>The same for the part of the sprite inside <paramref name="mask"/>.</summary>
+    public void BlitShaded(IndexedSurface source, int destinationX, int destinationY, int shade, SurfaceRegion mask)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var part = mask.Intersect(new SurfaceRegion(destinationX, destinationY, destinationX + source.Width, destinationY + source.Height));
+        if (!part.IsEmpty) BlitShaded(source, part.Left - destinationX, part.Top - destinationY, part.Right - part.Left, part.Bottom - part.Top, part.Left, part.Top, shade);
+    }
+
     /// <summary>
     /// The pixels of <c>helper::StandardShade</c> and, with a colour group, <c>helper::ColorReplace</c>: 0 is transparent, and a shade that leaves the pixel's group is black (15).
     /// </summary>
@@ -478,3 +486,11 @@ public sealed class IndexedSurface
 }
 
 public readonly record struct IndexedPoint(int X, int Y);
+
+/// <summary><c>GraphSubset</c>: a rectangle of a surface, without its right column and bottom row; it may reach outside.</summary>
+public readonly record struct SurfaceRegion(int Left, int Top, int Right, int Bottom)
+{
+    public bool IsEmpty => Left >= Right || Top >= Bottom;
+
+    public SurfaceRegion Intersect(SurfaceRegion other) => new(Math.Max(Left, other.Left), Math.Max(Top, other.Top), Math.Min(Right, other.Right), Math.Min(Bottom, other.Bottom));
+}

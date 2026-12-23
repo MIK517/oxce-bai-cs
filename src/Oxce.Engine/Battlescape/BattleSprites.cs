@@ -21,6 +21,8 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
     private readonly Dictionary<string, TerrainSprites?[]> _objects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<RuntimeTerrainObject>> _objectRules = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IndexedSurface?> _floorItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RuntimeHeldItemLook> _heldItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ArmorSprites> _armors = new(StringComparer.Ordinal);
 
     /// <summary>Mod::getSurfaceSet with <c>error</c>: a set that neither the game nor a mod has is the reference's exception.</summary>
     public BattleSpriteSet Set(string name) => Find(name) ?? new BattleSpriteSet(_content.GetSurfaceSet(name, hairBleach));
@@ -59,7 +61,26 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
         return objects[index] = new TerrainSprites(look, [.. look.Sprites.Select(set.Frame)]);
     }
 
-    /// <summary>BattleItem::getFloorSprite before its script (S13): null for an item without one, the reference's exception where <c>FLOOROB.PCK</c> lacks it.</summary>
+    /// <summary>An item in a unit's hand.</summary>
+    public RuntimeHeldItemLook HeldItem(string itemType)
+    {
+        if (!_heldItems.TryGetValue(itemType, out var look)) _heldItems.Add(itemType, look = _look.HeldItem(itemType));
+        return look;
+    }
+
+    /// <summary>An armor with its sheet.</summary>
+    public ArmorSprites Armor(string armorType)
+    {
+        if (_armors.TryGetValue(armorType, out var armor)) return armor;
+        var look = _look.Armor(armorType);
+        _armors.Add(armorType, armor = new ArmorSprites(armorType, look, Set(look.SpriteSheet)));
+        return armor;
+    }
+
+    /// <summary>The first frame of an item's floor sprite before its script, -1 for none.</summary>
+    internal int FloorItemFrame(string itemType) => _look.Item(itemType).FloorSprite;
+
+    /// <summary>BattleItem::getFloorSprite before its script (<see cref="ItemSprite"/>): null for an item without one, the reference's exception where <c>FLOOROB.PCK</c> lacks it.</summary>
     public IndexedSurface? FloorItem(string itemType)
     {
         if (_floorItems.TryGetValue(itemType, out var sprite)) return sprite;
@@ -71,6 +92,9 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
 
     /// <summary>The frame of <c>FLOOROB.PCK</c> of an item that is told by its black shape alone (<see cref="Oxce.Gameplay.Contracts.BattleDarkItem"/>).</summary>
     public IndexedSurface FloorItem(int sprite) => Set("FLOOROB.PCK").Frame(sprite) ?? throw new InvalidOperationException($"Image {sprite} missing in 'FLOOROB.PCK'");
+
+    /// <summary>A frame of <c>FLOOROB.PCK</c>, null for one that it lacks.</summary>
+    internal IndexedSurface? FindFloorItem(int sprite) => Set("FLOOROB.PCK").Frame(sprite);
 
     /// <summary>The first of the four frames of <c>SMOKE.PCK</c> for a tile's smoke that does not burn.</summary>
     public int SmokeFrame(int smoke, int depth) => _look.Constants.SmokeFrame(smoke, depth);
@@ -97,6 +121,9 @@ public sealed record TerrainSprites(RuntimeTerrainObject Look, IReadOnlyList<Ind
 
     internal IndexedSurface? Frame(int step) => _frames[step];
 }
+
+/// <summary>An armor to draw a unit with: its look and the sheet that its drawing routine takes the frames of.</summary>
+public sealed record ArmorSprites(string Type, RuntimeArmorLook Look, BattleSpriteSet Sheet);
 
 /// <summary>A surface set to draw from: each frame becomes a surface when it is first asked for.</summary>
 public sealed class BattleSpriteSet

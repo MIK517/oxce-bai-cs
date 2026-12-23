@@ -405,6 +405,7 @@ internal sealed class ContentScriptCompiler
         });
 
     private readonly ModLoadPlan _plan;
+    private readonly ScriptRuleListMod[] _ruleList;
     private readonly ContentBuildSession _content;
     private readonly IDiagnosticSink _diagnostics;
     private readonly ContentSnapshotOptions _options;
@@ -429,6 +430,7 @@ internal sealed class ContentScriptCompiler
         ContentSnapshotOptions options)
     {
         _plan = plan;
+        _ruleList = [.. plan.Groups.Zip(plan.CreateResourceRanges(), static (group, range) => new ScriptRuleListMod(group.Mod.Metadata.Id, range.Offset))];
         _content = content;
         _diagnostics = diagnostics;
         _options = options;
@@ -475,7 +477,7 @@ internal sealed class ContentScriptCompiler
             _tagTypesByOwner.Add(type.Name[..^".Tag".Length], new ScriptTagTypeId(type.Id.Value));
         }
         _tagBuilder.AddValueType("RuleList");
-        _tagBuilder.SetRuleListNames(_plan.Groups.Select(static group => group.Mod.Metadata.Id));
+        _tagBuilder.SetRuleList(_ruleList);
     }
 
     private void CompileDocuments()
@@ -633,21 +635,19 @@ internal sealed class ContentScriptCompiler
                 Type = new Oxce.Scripting.Types.ScriptTypeRef(type!.Id),
             });
         }
-        for (var index = 0; index < _plan.Groups.Count; index++)
+        foreach (var mod in _ruleList)
         {
-            var name = "RuleList." + _plan.Groups[index].Mod.Metadata.Id;
+            var name = "RuleList." + mod.Name;
             if (names.Add(name))
             {
                 constants.Add(new ScriptConstantDeclaration(
-                    name, index, parserNames, GeneratedReference));
+                    name, mod.Offset, parserNames, GeneratedReference));
             }
         }
-        var currentIndex = _plan.Groups.Select(static group => group.Mod.Metadata.Id)
-            .ToList().FindIndex(id => string.Equals(id, currentModId, StringComparison.Ordinal));
         constants.Add(new ScriptConstantDeclaration(
             "RuleList.master", 0, parserNames, GeneratedReference));
         constants.Add(new ScriptConstantDeclaration(
-            "RuleList.current", currentIndex, parserNames, GeneratedReference));
+            "RuleList.current", _ruleList.FirstOrDefault(mod => mod.Name == currentModId)?.Offset ?? -1, parserNames, GeneratedReference));
         var scope = _baseApi.CreateScope(constants);
         _apiScopes.Add(key, scope);
         return scope;

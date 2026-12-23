@@ -149,7 +149,7 @@ public sealed class ScriptEventsAndValuesTests
     }
 
     [Fact]
-    public void ARuleListValueNamesItsModAndRestoresAsAnIndex()
+    public void ARuleListValueNamesItsModAndRestoresAsItsOffset()
     {
         var unitType = new ScriptTagTypeId(1);
         var builder = new ScriptTagCatalogBuilder();
@@ -157,19 +157,19 @@ public sealed class ScriptEventsAndValuesTests
         builder.AddValueType("RuleList");
         builder.AddTag(unitType, "mod", "RuleList", "mod-a.rul");
         builder.AddTag(unitType, "other", "RuleList", "mod-a.rul");
-        builder.SetRuleListNames(["master", "extra"]);
+        builder.SetRuleList([new("first", 0), new("extra", 2000)]);
         var catalog = builder.Build();
         var state = new ScriptValueState(catalog, unitType);
-        state.Set("mod", 1);
+        state.Set("mod", 2000);
         state.Set("other", -1);
 
-        // saveRuleList names the mod of an index; a value no mod has names none.
+        // saveRuleList names the mod of an offset; a value no mod has names none.
         var entries = state.Capture();
-        Assert.Equal([new ScriptValueEntry("mod", "RuleList", 1, "extra"), new ScriptValueEntry("other", "RuleList", -1)], entries);
-        Assert.Equal("master", catalog.RuleListName(0));
-        Assert.Null(catalog.RuleListName(2));
+        Assert.Equal([new ScriptValueEntry("mod", "RuleList", 2000, "extra"), new ScriptValueEntry("other", "RuleList", -1)], entries);
+        Assert.Equal("first", catalog.RuleListName(0));
+        Assert.Null(catalog.RuleListName(1));
         Assert.True(ScriptValueState.TryRestore(catalog, unitType, entries, out var restored, out _));
-        Assert.Equal(1, restored!.Get("mod"));
+        Assert.Equal(2000, restored!.Get("mod"));
         Assert.Equal(-1, restored.Get("other"));
     }
 

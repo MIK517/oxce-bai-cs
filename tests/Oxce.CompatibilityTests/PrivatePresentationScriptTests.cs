@@ -55,7 +55,7 @@ public sealed class PrivatePresentationScriptTests(ITestOutputHelper output)
     [InlineData("battlescape 2.sav")]
     public void TheViewsAnswerWhatTheBattleDoes(string save)
     {
-        var (_, _, battle) = PrivateBattleMapTests.Load("modded/rosigma", save, null);
+        var (_, _, _, battle) = PrivateBattleMapTests.Load("modded/rosigma", save, null);
         var tags = battle.CampaignLink!.Campaign!.ScriptTags;
         // The event of the steps' sounds asks for this tag alone, which no unit of the saves has.
         foreach (var teleporting in battle.Units.Where(static unit => !unit.IsOut).DistinctBy(static unit => unit.Faction))

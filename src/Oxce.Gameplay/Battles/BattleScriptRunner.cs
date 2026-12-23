@@ -163,6 +163,12 @@ internal sealed class BattleScript
         if (status != ScriptExecutionStatus.Completed) throw new InvalidOperationException($"The {Parser} script failed: {failure ?? status.ToString()}.");
     }
 
+    /// <summary>What of its inputs an answer of <see cref="RunEach"/> depended on, for a script that asks (<see cref="Follow"/>).</summary>
+    public ScriptInfluence? Influence => _frame.Influence;
+
+    /// <summary>From now on <see cref="Influence"/> follows these inputs and bindings.</summary>
+    public void Follow(Func<string, byte> ofInput, Func<string, byte> ofBinding) => _frame.Influence = new ScriptInfluence(Programs, ofInput, ofBinding);
+
     /// <summary>The place in <see cref="Programs"/> of the program that <see cref="RunEach"/> runs, or that ended it.</summary>
     public int Running { get; private set; }
 
@@ -173,6 +179,7 @@ internal sealed class BattleScript
     {
         for (var index = 0; index < _slots.Length; index++) _mapped[index] = _slots[index] < 0 ? default : Inputs[_slots[index]];
         Array.Clear(Inputs);
+        Influence?.Start();
         for (Running = 0; Running < Programs.Count; Running++)
         {
             var outcome = ScriptVm.ExecuteWithInputs(Programs[Running], Outputs, _mapped, Outputs, _frame, BattleScriptRunner.Options, providers);

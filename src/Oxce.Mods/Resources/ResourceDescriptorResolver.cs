@@ -484,13 +484,7 @@ public static class ResourceDescriptorResolver
     private static Dictionary<string, ModAllocation> CreateAllocations(ModLoadPlan plan)
     {
         var result = new Dictionary<string, ModAllocation>(StringComparer.Ordinal);
-        var offset = 0;
-        foreach (var group in plan.Groups)
-        {
-            var size = checked(group.Mod.Metadata.ReservedSpace * 1000);
-            result.Add(group.Mod.Metadata.Id, new ModAllocation(offset, size));
-            offset = checked(offset + size);
-        }
+        foreach (var (group, range) in plan.Groups.Zip(plan.CreateResourceRanges())) result.Add(group.Mod.Metadata.Id, new ModAllocation(range.Offset, range.Size));
         return result;
     }
 

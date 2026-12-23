@@ -342,6 +342,9 @@ public sealed class InstallationContentLoaderTests
               - type: SHOWN_POWER
                 powerForAnimation: 44
                 floorSprite: 80
+                handSprite: 8
+                fixedWeapon: true
+                fixedWeaponShow: true
             """);
         foreach (var status in new[] { CompiledContentCacheStatus.Rejected, CompiledContentCacheStatus.Hit })
         {
@@ -381,6 +384,9 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal(1080, item.Presentation.FloorSprite);
             Assert.True(rules.TryGetBattleItem("NOISY_CORPSE", out var corpse));
             Assert.Equal(-1, corpse!.Presentation.FloorSprite);
+            // Above HANDOB.PCK's shared frames, of which this game has none.
+            Assert.Equal((1008, true), (item.Presentation.HandSprite, item.Presentation.ShowsFixed));
+            Assert.Equal((120, false), (corpse.Presentation.HandSprite, corpse.Presentation.ShowsFixed));
         }
     }
 
@@ -811,7 +817,8 @@ public sealed class InstallationContentLoaderTests
         Assert.True(cached.IsSuccess, cached.DescribeFailure());
         Assert.True(cached.CacheStatus == CompiledContentCacheStatus.Hit, cached.CacheRejectionReason);
         Assert.Equal(0, ExecuteSpriteScript(cached.Content!, "MASTER_ONLY"));
-        Assert.Equal(1, ExecuteSpriteScript(cached.Content!, "ADDON_ONLY"));
+        // RuleList.current is the add-on's offset, which starts after the thousand that the master reserves.
+        Assert.Equal(1000, ExecuteSpriteScript(cached.Content!, "ADDON_ONLY"));
         Assert.NotNull(first.CompatibilityData);
         Assert.NotNull(cached.CompatibilityData);
         Assert.True(cached.CompatibilityData!.Catalog.Items.Items.TryGet("SHARED_ITEM", out var shared));

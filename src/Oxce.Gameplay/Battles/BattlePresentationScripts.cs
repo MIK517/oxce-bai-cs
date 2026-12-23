@@ -76,6 +76,8 @@ public sealed class BattlePresentationScripts : IBattlePresentationScripts
 /// <summary>The scripts over one scene, with the objects that stand for its units, items and tiles in them. Its bindings are in <c>BattleSceneScriptBindings.cs</c>.</summary>
 internal sealed partial class BattleSceneScripts : IBattleSceneScripts
 {
+    private const string AnimationFrameBinding = "BattleGame.getAnimFrame";
+
     /// <summary>What of the scene, beside the object itself, a script's answer depends on.</summary>
     [Flags]
     private enum Reads
@@ -123,7 +125,10 @@ internal sealed partial class BattleSceneScripts : IBattleSceneScripts
                 foreach (var register in part.Registers)
                     if (register.IsInput && part.Instructions.Any(instruction => instruction.Operands.Any(operand => operand.Kind == ScriptOperandKind.Register && operand.Scalar == register.Offset))) Inputs.Add(register.Name);
             }
-            if (Inputs.Contains("anim_frame")) Reads |= Reads.Frame;
+            // What of a colour depends on the frame and on the pixel under it is followed run by run, as nearly all runs of a mod's events end at a tag that is not set.
+            if (Parser.StartsWith("recolor", StringComparison.Ordinal) && ((Reads & Reads.Frame) != 0 || Inputs.Contains("anim_frame") || Inputs.Contains("old_pixel")))
+                Script.Follow(static input => (byte)(input switch { "anim_frame" => BattleColorInfluence.Frame, "old_pixel" => BattleColorInfluence.Destination, _ => BattleColorInfluence.None }),
+                    static binding => (byte)(binding == AnimationFrameBinding ? BattleColorInfluence.Frame : BattleColorInfluence.None));
             return this;
         }
 
@@ -161,7 +166,7 @@ internal sealed partial class BattleSceneScripts : IBattleSceneScripts
     private readonly IBattleScriptScene _scene;
     private readonly BattleScriptHost _rules;
     private readonly Dictionary<(string Parser, string Owner), OwnedScript> _scripts = [];
-    private readonly Dictionary<(OwnedScript Script, int Id, int Part), PixelColors> _colors = [];
+    private readonly Dictionary<(OwnedScript Script, int Id, int Part, int Shade), PixelColors> _colors = [];
 
     /// <summary>What the tables of colours are made of.</summary>
     internal BattleColorPages ColorPages { get; } = new();
@@ -235,29 +240,30 @@ internal sealed partial class BattleSceneScripts : IBattleSceneScripts
     private PixelColors Colors(OwnedScript script, string kind, object? drawn, int id, int part, int animationFrame, int shade, int? burn)
     {
         // A script that looks at nothing but the pixel and the shade, as most items' does, has one table for each shade.
-        if (script.Reads == Reads.Nothing && !script.Inputs.Contains("burn")) id = -1 - shade;
-        var key = (script, id, script.Inputs.Contains("blit_part") ? part : -1);
+        if (script.Reads == Reads.Nothing && !script.Inputs.Contains("burn")) id = -1;
+        // The parts of a large unit have shades of their own, and so has a unit in the light of two tiles.
+        var key = (script, id, script.Inputs.Contains("blit_part") ? part : -1, script.Inputs.Contains("shade") ? shade : -1);
         if (!_colors.TryGetValue(key, out var colors)) _colors[key] = colors = new PixelColors(this, script, kind);
         colors.Take(drawn, part, animationFrame, shade, burn);
         return colors;
     }
 
-    /// <summary>What a table was made from: with the same it is still good.</summary>
-    private readonly record struct Made(object? View, object? Values, BattleUnitMotion Motion, object? Battle, BattleScreenState Screen, int Frame, long Revision, int Shade, int? Burn, int Version);
+    /// <summary>What a table was made from beside the animation's frame: with the same it is still good.</summary>
+    private readonly record struct Made(object? View, object? Values, BattleUnitMotion Motion, object? Battle, BattleScreenState Screen, long Revision, int? Burn, int Version);
 
-    private sealed class PixelColors(BattleSceneScripts scripts, OwnedScript script, string kind) : BattlePixelColors(scripts.ColorPages, script.Inputs.Contains("old_pixel"))
+    private sealed class PixelColors(BattleSceneScripts scripts, OwnedScript script, string kind) : BattlePixelColors(scripts.ColorPages)
     {
         private Made _made;
         private object? _drawn;
-        private int _part, _frame;
+        private int _part, _frame, _shade;
 
         public void Take(object? drawn, int part, int animationFrame, int shade, int? burn)
         {
-            (_drawn, _part, _frame) = (drawn, part, animationFrame);
+            (_drawn, _part, _shade) = (drawn, part, shade);
             var scene = scripts._scene;
             var reads = script.Reads;
             var made = new Made(null, null, default, (reads & Reads.BattleValues) != 0 ? scene.ScriptBattleValues : null, (reads & Reads.Screen) != 0 ? scene.Screen with { AnimationFrame = 0 } : default,
-                (reads & Reads.Frame) != 0 ? animationFrame : 0, (reads & Reads.OtherObjects) != 0 ? scene.Revision : 0, shade, burn, script.Version);
+                (reads & Reads.OtherObjects) != 0 ? scene.Revision : 0, burn, script.Version);
             if ((reads & Reads.Object) != 0)
                 made = drawn switch
                 {
@@ -265,22 +271,26 @@ internal sealed partial class BattleSceneScripts : IBattleSceneScripts
                     SceneItem item => made with { Values = item.Values },
                     _ => made,
                 };
-            if (_made == made) return;
-            _made = made;
-            Forget();
+            if (_made != made) Forget();
+            else if (_frame != animationFrame) ForgetFrame();
+            (_made, _frame) = (made, animationFrame);
         }
 
-        protected override int Run(byte source, byte destination)
+        protected override int Run(byte source, byte destination, out BattleColorInfluence influence)
         {
             while (true)
             {
                 scripts._frame = _frame;
                 script.Script!.Outputs[0] = ScriptRuntimeValue.FromScalar(source);
                 script.Set("old_pixel", destination);
-                scripts.SetDrawn(script, kind, _drawn, _part, _frame, _made.Shade);
+                scripts.SetDrawn(script, kind, _drawn, _part, _frame, _shade);
                 if (_made.Burn is { } burn) script.Set("burn", burn);
-                if (script.TryRun()) return script.Script!.Outputs[0].Scalar;
-                Forget(script.Inputs.Contains("old_pixel"));
+                if (script.TryRun())
+                {
+                    influence = (BattleColorInfluence)(script.Script!.Influence?.Answer ?? 0);
+                    return script.Script!.Outputs[0].Scalar;
+                }
+                Forget();
             }
         }
     }
@@ -357,7 +367,7 @@ internal sealed partial class BattleSceneScripts : IBattleSceneScripts
     {
         var name = binding.Name;
         if (name is "BattleGame.isAltPressed" or "BattleGame.isCtrlPressed" or "BattleGame.isShiftPressed" or "BattleGame.getDebugVisionMode" or "BattleGame.isNightVisionEnabled" or "BattleGame.getNightVisionColor") return Reads.Screen;
-        if (name == "BattleGame.getAnimFrame") return Reads.Frame;
+        if (name == AnimationFrameBinding) return Reads.Frame;
         if (name is "BattleGame.getTag" or "RuleMod.getTag" || name.StartsWith("GeoscapeGame.", StringComparison.Ordinal) || name.StartsWith("Time.", StringComparison.Ordinal)) return Reads.BattleValues;
         if (name.StartsWith("BattleGame.", StringComparison.Ordinal) || name.StartsWith("Tile.", StringComparison.Ordinal) || name == "BattleUnit.getTileShade") return Reads.OtherObjects | Reads.BattleValues;
         if (!name.StartsWith("Battle", StringComparison.Ordinal) && !name.StartsWith("GeoscapeSoldier.", StringComparison.Ordinal)) return Reads.Nothing;

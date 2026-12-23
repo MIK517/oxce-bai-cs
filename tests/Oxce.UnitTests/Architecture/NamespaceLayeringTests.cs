@@ -125,6 +125,9 @@ public sealed class NamespaceLayeringTests
         "Oxce.Mods.Rulesets.Runtime.RuntimeBattlePresentation",
         "Oxce.Mods.Rulesets.Runtime.RuntimeItemPresentation",
         "Oxce.Mods.Rulesets.Runtime.RuntimeTerrainObject",
+        // What a unit is drawn from (branch 3 S13).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeArmorLook",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeHeldItemLook",
         // What the screen base and its surfaces read (branch 1 S8).
         "Oxce.Mods.Rulesets.Runtime.RuntimeFont",
         "Oxce.Mods.Rulesets.Runtime.RuntimeInterface",

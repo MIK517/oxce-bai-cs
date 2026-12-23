@@ -232,9 +232,9 @@ public sealed class ContentSnapshotTests
         Assert.Contains(runtimeOnly.InitialValues,
             value => value.OwnerId == "MASTER_ONLY" && value.TagName == "Tag.MASTER_POWER" && value.Value == 0);
         Assert.Contains(runtimeOnly.InitialValues,
-            value => value.OwnerId == "ADDON_ONLY" && value.TagName == "Tag.ADDON_POWER" && value.Value == 1);
+            value => value.OwnerId == "ADDON_ONLY" && value.TagName == "Tag.ADDON_POWER" && value.Value == 1000);
         Assert.Equal(0, ExecuteSpriteScript(runtimeOnly, "MASTER_ONLY"));
-        Assert.Equal(1, ExecuteSpriteScript(runtimeOnly, "ADDON_ONLY"));
+        Assert.Equal(1000, ExecuteSpriteScript(runtimeOnly, "ADDON_ONLY"));
         Assert.True(runtimeOnly.CompatibilityData.Catalog.Items.Items.TryGet("SHARED_ITEM", out var shared));
         Assert.Contains(shared!.CompatibilityData.DeferredProperties,
             property => property.Key == "customCompatibilityPayload");

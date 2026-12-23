@@ -44,8 +44,8 @@ Visual Studio C++ tools installed, capture it with:
 ```
 
 The battlescape's camera is compared by hashes over random calls to the reference's own `Camera.cpp`
-(`.\tools\capture-camera-reference.ps1`, manifest `battle-camera`). Its terrain is compared by hashes of the pixels that the
-reference's own `Map.cpp` draws of private saves (`.\tools\capture-battle-map-reference.ps1`, private manifests `battle-map-*`).
+(`.\tools\capture-camera-reference.ps1`, manifest `battle-camera`). Its terrain, units and items are compared by hashes of the pixels that the
+reference's own `Map.cpp`, `UnitSprite.cpp` and `ItemSprite.cpp` draw of private saves (`.\tools\capture-battle-map-reference.ps1`, private manifests `battle-map-*`).
 
 The Phase 1 YAML oracle covers multiple documents, nulls, duplicate mappings, anchors,
 aliases, and merge keys:

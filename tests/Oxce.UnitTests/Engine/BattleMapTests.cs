@@ -698,7 +698,7 @@ public sealed class BattleMapTests
         new(BattleViewer.LocalPlayer, new BattleOverview("STR_MISSION", "STR_DEPLOYMENT", size.X, size.Y, size.Z, 1, BattleFaction.Player, 0, 0, []) { Depth = depth, MapBackgroundColor = background }, [], []);
 
     private static Map NewMap(ScreenContext context, (int X, int Y, int Z) size, int width = 320, int height = 200, int depth = 0, int background = 15, BattleSprites? sprites = null) =>
-        new(context, sprites ?? Sprites.Value, NewModel(size, depth, background), width, height);
+        new(context, sprites ?? Sprites.Value, new PlainBattleScripts(), NewModel(size, depth, background), false, width, height);
 
     private static (ScreenHarness Harness, MapState State) Running(params (string Id, string Value)[] options)
     {

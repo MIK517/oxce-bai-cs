@@ -26,8 +26,8 @@ rules.
 | S10 `Camera` and the map widget's frame | Done, audited (2026-12-23): 0 High, 2 Medium, 5 Low, all closed |
 | S11 the terrain drawn | Done, audited (2026-12-23): 1 High, 1 Medium, 3 Low, all closed |
 | S12 the presentation scripts' runner | Done, audited (2026-12-23): 1 High, 6 Medium, 5 Low, all closed; with the black shapes' event |
-| S13 `UnitSprite`, first part, and `ItemSprite` | Not started |
-| S14 `UnitSprite`, the other routines, and units on the map | Not started |
+| S13 `UnitSprite`, first part, `ItemSprite`, and standing units on the map | Done (2026-12-23) |
+| S14 `UnitSprite`, the other routines, moving units, the marks and the breath | Not started |
 | S15 the cursor and the previews | Not started |
 | S16 `BattlescapeState`'s panel | Not started |
 | S17 `BattlescapeState` takes the game over | Not started |
@@ -538,6 +538,50 @@ No allocation once the tables are there. A table for programs that read `old_pix
 
 **Tests.** `BattlePresentationScriptTests` compares every getter that a sprite script can call with the same program over the live battle (`BattleLiveScripts`), and has the defaults, failures, colour tables, events, a reload and vapour. `PrivatePresentationScriptTests` does the same with every program of Rosigma in three saves, for both sides, without a difference: those for units and items, the event of the steps' sounds in every phase (with a unit that has the tag it asks for), and the vapour's over the weapons shown, with a random stream of the same seed on both sides. `GameApplicationTests` has the application's wiring.
 
+## S13 — `UnitSprite`, first part, `ItemSprite`, and standing units (2026-12-23)
+
+**`UnitSprite`** (`UnitSprite.cs`, `UnitSprite.Routines.cs`) draws a unit in parts as the reference does: `selectUnit`, `selectItem`, `blitBody`, `blitItem`, `sortRifles`, the fire, the bubbles and the arrow of the facing, and the routines 0, 1, 2, 3, 10, 13, 14, 15 and 22, with their orders, offsets and frames. Those above 3 share the code of routine 0 or 3.
+Another routine is refused with a `NotSupportedException` that names it, the armor and S14, and a number that is no routine with a message of its own (ADR 0055). **`ItemSprite`** is whole: the item on a floor with its script's frame, or the rule's where the set lacks that one, and its black shadow (for S20's thrown items).
+**`Map.Units.cs`** is `Map::drawUnit` of a unit that stands, moved here from S14 so that the units are compared where they stand: the unit from the tile below, the masks, the large unit's height, the pulse and the shade between two tiles. A unit that moves is refused by name (S14).
+
+**The colours' cost** ([ADR 0055](decisions/0055-battle-map.md), "Presentation scripts"). `ScriptInfluence` follows, run by run, whether a colour depended on the frame or on the pixel under it. At a new frame only the colours that did are asked for again.
+
+**What the views got**: `BattleTileView.ShadeAbove`, the shade of the tile above where the side knows that tile's floor. A unit on a slope has some of it, and an empty tile is in no view. It is told when that light changes or the side learns of the tile.
+`TerrainLevel` is told also where the side does not know the floor, so that a unit seen there stands as high as in the reference.
+
+**`RuleList` values corrected** ([ADR 0045](decisions/0045-battle-script-intentional-differences.md)). They were a mod's index in the load order and are now its offset, as in the reference. Rosigma's gibbed corpses add `RuleList.current` to a frame, and showed the plain corpse. The compiled cache has format 6 and revision 83. The `content-ownership` fixture, written by hand from the reference's sources and not captured, pinned the index too; its add-on now has 1000.
+
+**The comparison with the reference** (`PrivateBattleMapTests`, no difference). The 48 views of each save now have the standing units and all floor items in them, Rosigma's with their scripts, also with Alt and Ctrl held. Further, each unit is drawn in 16 random poses (walking, aiming, collapsing, kneeling, burning, with masks and shades), each item alone with its shadow, and in the plain games every armor of these routines in 40 poses. The probe prints what it compares:
+
+| Save | Units (of other routines, left out) | Items on floors | Items in hands | Armors |
+|---|---|---|---|---|
+| Rosigma autobattle | 37 (10) | 0 | 69 | |
+| Rosigma battlescape 1 | 37 (10) | 0 | 69 | |
+| Rosigma battlescape 2 | 25 (10) | 8 | 53 | |
+| TFTD battlescape 1 | 30 (15) | 1 | 30 | 12 |
+| TFTD battlescape 2 | 29 (3) | 4 | 29 | 12 |
+| UFO battlescape | 15 (0) | 1 | 15 | 14 |
+| UFO battlescape 2 | 13 (0) | 3 | 14 | 14 |
+
+A pose that the reference refuses for a missing frame is refused by the port too, and compares no pixel: 100 and 89 of the 560 armor poses of the two UFO saves, 169 and 168 of the 480 of the TFTD ones. `BattleUnitSpriteTests` therefore has every entry of the weapons' offsets and the walks' bobbing by hand. The probe leaves out the units of S14's routines, the bodies that would have a mark, the breath, and the motion scanner's arrows (S15).
+
+**Cost** (Release, median of 100, nothing else running): a full redraw with units, in ms, on the same frame and after a step of the animation.
+
+| Battle (units drawn) | 640x360 | 3840x2160, all levels |
+|---|---|---|
+| UFO battlescape 2 (7) | 0.36, 0.36 | 2.0, 2.1 |
+| TFTD battlescape 1 (10) | 0.34, 0.35 | 3.5, 3.5 |
+| Rosigma battlescape 1 (16) | 0.90, 0.91 | 3.7, 3.7 |
+| Rosigma battlescape 2 (16) | 0.61, 1.75 | 4.2, 6.0 |
+
+The slowest Rosigma step took 11 ms, and its first frame, with every table empty, 29 to 75 ms. One new colour is 1.6 to 2.4 µs in the plain games and 3.2 to 3.4 µs in Rosigma, one sprite selection about 0.1 to 1.2 µs and 3.7 µs. A frame allocates nothing once its tables are there: over 900 redraws and then 900 steps of every save at both sizes, all is allocated in the first redraw but 1.4 KB in the fifth of one save and 624 bytes in the first six steps of another, and nothing in the 890 after them. A colour that is first met may take a new page.
+
+**Tests.** `BattleUnitSpriteTests` has the parts of each routine by hand from the reference's code, the poses, the messages for missing frames and the units on the map; `BattlePresentationScriptTests` compares kept colours with programs run anew, for random programs; `ScriptInfluenceTests` and `BattleMapEventTests` have the rest.
+
+`Map::reShade` and `drawUnit` follow the debug vision (`Map.Model.Screen.DebugVision`).
+
+**Left out, by owner.** S14: the other routines, moving units, the marks over bodies, the breath's animation and `floorAbove`. S15: the scanner's arrows with Alt. S18: what sets the debug vision (`Ctrl` + `End`, the saved brightness). Branch 11: the units that no one sees in the debug mode (`getDebugMode` in `Map::drawUnit`), which no view has. S17: whether the arrow has TFTD's colours (`tftd` of `Map`'s constructor). S21: `Overkill`, `MaxHealth` and `FallingPhase` of a dying unit's motion.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -556,7 +600,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
   pulse (`Map.MarkObstacles`; S15, S20); `BattleEventAudience.Viewing.KnownPath` masks any list with an entry for each voxel.
 - **S6:** `BattleImpactLook` (`Sprites`, `Spread`, `DelayOf`) for the explosions (S21), `BattleStepSounds` for the steps (S19), `BattleSoundHeard` for a sound without a place on the map, `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
 - **S8:** `BattlePresentationModel` for all that is drawn (`Map.Model`). For S14: the sprite of the shock mark is the environment effect's own
-  (`RuntimeBodyMarks.Shocked` says only that there is one). For S13: a burnt body's overkill, a stranger's morale for the panic bubble, and the unit on the floor above.
+  (`RuntimeBodyMarks.Shocked` says only that there is one). A stranger's morale for the panic bubble is in no view.
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
 - **S9:** `BattleUiContext.Screens` (`BattleScreens`): `Push` and `Replace` for a state or a 640x400 screen, `Top`, `UseBattlescapeBase`; `BattleUiContext.Layer`, the application's context. S17 puts `BattlescapeState` where `CreateScreen`
@@ -576,10 +620,12 @@ own](menus-saves-options-status.md#left-to-build-on)):
   `Camera.StopKeyScrolling` for the end turn button. `BattleMapTests.MapState` shows the hooks.
 - **S7:** `GameContent.BattleSprites` for all that the battle draws with: `Set(name).Frame(index)` with the index that the rules' projection gives, `Terrain`, `Surface`, `Transparencies`; `ReleaseTerrains` when a battle ends (`GeoscapeClientSetup.BattleEnded`, S9);
   `RuntimeSurfaceSetTests.TwoMods` for a test with an add-on.
-- **S11:** `Map.Terrain.cs`' `DrawTile` for what S13 to S15 and S19 to S21 draw between the parts; `DrawTopItem` for `ItemSprite` (S13); `Animate`, `MarkObstacles` with `EnableObstacles`, `MouseOverIcons` (S17, S20), `NightVisionColor` and `NightVisionFade` (S18);
-  `BattleSprites.TerrainObject`, `FloorItem`, `SmokeFrame`; `RuntimeBattleLook` for any further rule that a sprite needs; `BattleDarkTerrain`, whose item's sprite is the rule's, before the script that S13 runs, which needs the host for an item that the side is not told. `PrivateBattleMapTests` with `battle_map_probe.cpp` can compare the units too (S14): the probe takes them away before it draws. A change of the probe, its script or the oracle's probe needs a new capture.
+- **S11:** `Map.Terrain.cs`' `DrawTile` for what S13 to S15 and S19 to S21 draw between the parts; `Animate`, `MarkObstacles` with `EnableObstacles`, `MouseOverIcons` (S17, S20), `NightVisionColor`, `NightVisionFade` and `Model.Screen.DebugVision` (S18);
+  `BattleSprites.TerrainObject`, `FloorItem`, `SmokeFrame`; `RuntimeBattleLook` for any further rule that a sprite needs; `BattleDarkTerrain`, whose item's sprite is the rule's, without a script. `PrivateBattleMapTests` with `battle_map_probe.cpp` compares units and items too; S14 takes its routines, the marks and the breath out of what the probe removes (`isPorted`, and `IsPorted` in the test). A change of the probe, its script or the oracle's probe needs a new capture.
 - **S12:** `GameContent.BattleScripts` and its `Over(Map.Model)`; `Map.Model.Screen` for the keys, night vision and selected unit, `SetMotion` for a unit's animation; `BattlePixelColors[source, destination]`, where 0 as the source is never asked; `BattleVaporCloud`; `BattleScriptFields` for a binding that a mod may need;
   `BattleLiveScripts` (tests) for what a program says over the live battle.
+- **S13:** `UnitSprite.Routines.cs`, whose helpers S14's routines use; `ItemSprite.DrawShadow` for a thrown item (S20); `BattleUnitMotion.Overkill`, `MaxHealth` and `FallingPhase` (S21); `BattleTileView.ShadeAbove` for a climbing unit (S14); `RuntimeArmorLook` and `RuntimeHeldItemLook`; `SurfaceRegion` for a mask;
+  `PlainBattleScripts` (tests) for a drawing without a mod, and `BattleUnitSpriteTests.Parts`, which tells the parts, their order and places.
 - **Options (S15 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
@@ -587,16 +633,14 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S13 — `UnitSprite`, first part, and `ItemSprite`.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map), its design in [ADR 0055](decisions/0055-battle-map.md).
+**S14 — `UnitSprite`, the other routines, moving units, the marks and the breath.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map), its design in [ADR 0055](decisions/0055-battle-map.md).
 
-- *The colours cost too much as they are for a map full of Rosigma's units.* A colour is 6.8 µs, and the mod's events read `anim_frame`, so each unit's table starts anew every 100 ms: with some 300 pairs of colours in a sprite about 2 ms a unit, 40 ms for twenty (an estimate from the
-  measured colour; no unit is drawn yet). Most of these events return at once, as the unit's tag is 0. A way out: have each run note whether it read the frame (the input `anim_frame` or the binding `BattleGame.getAnimFrame`) or `old_pixel`, in any program of the chain, and keep that with the *colour*, not with the table: a run that read neither gives the same in every
-  frame and over every destination, while another colour of the same table, perhaps first asked for later, may be the one that reads them. So at a new frame only the colours whose run read the frame are forgotten, and a colour goes to all destinations only if its run read no `old_pixel`. Measure it with the first units drawn.
-- The runner is `GameContent.BattleScripts`; the map has no reference to it yet. `Map.AnimationFrame` is the `anim_frame`, `shade` is what `Map.Terrain.cs` gives the blit. `DrawTopItem` is where an item's programs are first called; `PrivateBattleMapTests` leaves out Rosigma's items until then.
-- `getFloorSprite` and `getBigSprite` fall back to the unscripted sprite when the scripted frame is missing; `UnitSprite::selectUnit` and `selectItem` then draw nothing.
-- The sprite of a black item on an undiscovered floor is the rule's; its script needs the host, as the side is not told the item.
+- *The routines* 4 to 9, 11, 12 and 16 to 21, in `UnitSprite.Routines.cs`; `Draw` refuses them by name until then (a number that is no routine keeps its own message). Ten Rosigma units of each save use one, and 15 of a TFTD save.
+- *A unit that moves*: `Map::drawUnit` with `movingUnit`, the masks by direction, `calculateWalkingOffset` and `getTerrainLevel`, and the shade between the two tiles, for which `ShadeAbove` is there. `Map.Units.cs` refuses it until then. The motion comes from `Model.SetMotion`, which S19 drives.
+- *The marks over a body* from the view (`RuntimeBodyMarks`), and the breath's animation with `floorAbove`: `UnitSprite` draws the bubbles from the motion's `BreathExhaleFrame` and `FloorAbove`, which nothing sets yet.
+- *The comparison*: drop `isPorted` and the removal of marked bodies and breath in `battle_map_probe.cpp`, and `IsPorted` in `PrivateBattleMapTests`, and capture all seven saves again (`tools/capture-battle-map-reference.ps1`).
 
-"Left to build on" has the entry points ("S6", "S7", "S8", "S11", "S12").
+"Left to build on" has the entry points ("S8", "S11", "S12", "S13").
 
 S6's "Left out" lists the sounds that no event has yet, by the branch that owns them. This branch's (a medikit's, a mind probe's, priming's, `aggroSound`) are cheap for a slice that touches their events, and S21 needs them at the latest.
 

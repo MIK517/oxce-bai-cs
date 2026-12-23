@@ -65,11 +65,11 @@ internal sealed partial class CampaignWorld
     internal static bool ResourceOffsetBinding(string name) =>
         name.StartsWith("RuleMod.get", StringComparison.Ordinal) && BattleScriptBindings.OffsetSets.ContainsKey(name[8..]);
 
-    /// <summary>What an offset binding answers for an index and the mod its second argument names, from the content's resources as the battle scripts read them.</summary>
+    /// <summary>What an offset binding answers for an index and its second argument, from the content's resources as the battle scripts read them.</summary>
     internal static int ResourceOffset(RuntimeContent content, string name, int index, int mod)
     {
         var resources = content.Resources;
-        return BattleScriptBindings.OffsetOf(name[8..], content.Tags, resources.SharedSoundCounts, resources.SharedSpriteCounts, resources.ModOffsets, index, mod);
+        return BattleScriptBindings.OffsetOf(name[8..], resources.SharedSoundCounts, resources.SharedSpriteCounts, index, mod);
     }
 
     /// <summary>The reference converts a float or double that does not fit an int as x86 does: to the lowest int.</summary>

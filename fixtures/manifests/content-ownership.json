@@ -8,7 +8,7 @@
     "commit": "4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15",
     "buildOptions": {
       "capture": "none: recorded from the reference sources, no executable probe",
-      "probe": "behavior recorded from Mod.cpp and ScriptGlobal load lifecycle"
+      "probe": "behavior recorded from Mod.cpp and ScriptGlobal load lifecycle; a RuleList value is the mod offset of Mod::loadAll, 1000 times the reserved space of the earlier mods"
     }
   },
   "inputs": [

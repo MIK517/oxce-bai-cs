@@ -74,8 +74,8 @@ internal sealed record CompiledContentCacheReadResult(
 
 internal static class CompiledContentCache
 {
-    internal const int FormatVersion = 5;
-    internal const int CompilerRevision = 82;
+    internal const int FormatVersion = 6;
+    internal const int CompilerRevision = 83;
     private const string FileName = "content-v1.json.gz";
     private const int CacheKeyLength = 64;
     private static ReadOnlySpan<byte> HeaderMagic => "OXCECC1\n"u8;
@@ -709,15 +709,15 @@ internal sealed record CachedScriptTagCatalog(
     IReadOnlyList<ScriptTagTypeDefinition> Types,
     IReadOnlyList<string> ValueTypes,
     IReadOnlyList<ScriptTagDefinition> Tags,
-    IReadOnlyList<string> RuleListNames)
+    IReadOnlyList<ScriptRuleListMod> RuleList)
 {
     public static CachedScriptTagCatalog Capture(ScriptTagCatalog catalog) =>
-        new(catalog.Types, catalog.ValueTypes, catalog.Tags, catalog.RuleListNames);
+        new(catalog.Types, catalog.ValueTypes, catalog.Tags, catalog.RuleList);
 
     public ScriptTagCatalog Restore()
     {
         var builder = new ScriptTagCatalogBuilder();
-        builder.SetRuleListNames(RuleListNames);
+        builder.SetRuleList(RuleList);
         foreach (var type in Types) builder.AddType(type);
         foreach (var valueType in ValueTypes)
         {

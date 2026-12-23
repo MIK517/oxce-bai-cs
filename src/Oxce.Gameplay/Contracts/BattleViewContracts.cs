@@ -145,7 +145,7 @@ public enum BattleBodyMark
 /// A tile as a viewer sees it: only its discovered parts (with the tile's shade, 0 full light to 15 dark: <c>Tile::getShade</c>), the smoke and fire when the floor is discovered, the items on it and the
 /// unit standing on it when the viewer sees that unit, whether a unit of the viewer's side sees the tile now (<c>SavedBattleGame::isTileVisible</c>) and the turn the side last explored it
 /// (<c>getLastExplored</c>, 0 for never): the fog of war shades by one or the other (<c>oxceFOW</c>). <see cref="TerrainLevel"/> is <c>getTerrainLevel</c>, which moves what stands or lies on the
-/// tile, 0 while the floor is not discovered. A tile with nothing to show is not listed.
+/// tile, also while the side does not know the floor: a unit seen on undiscovered stairs is drawn as high as it stands. A tile with nothing to show is not listed.
 /// </summary>
 public sealed record BattleTileView(
     BattlePosition Position,
@@ -184,6 +184,12 @@ public sealed record BattleTileView(
     /// <summary>The walls that the side knows, also where there is none (any more): such a one has no black shape either.</summary>
     public BattleKnownWalls KnownWalls { get; init; }
 
+    /// <summary>
+    /// The shade of the tile above, null where the side does not know that tile's floor or there is no tile: a unit that stands high on a slope takes some of it (<c>Map::drawUnit</c>), and the air above most units has no
+    /// view of its own that could tell it.
+    /// </summary>
+    public int? ShadeAbove { get; init; }
+
     /// <summary>What the side knows of the tile.</summary>
     public BattleTileSight Sight => new(FloorKnown, Visible, LastExplored, KnownWalls);
 
@@ -191,8 +197,8 @@ public sealed record BattleTileView(
     public bool IsBare => Parts.Count == 0 && Items.Count == 0 && Smoke == 0 && Fire == 0;
 
     /// <summary>Equal by the values, the parts and items included.</summary>
-    public bool Equals(BattleTileView? other) => other is not null && Position == other.Position && (Smoke, Fire, UnitId, Shade, Visible, LastExplored, TerrainLevel, FloorKnown, KnownWalls) ==
-        (other.Smoke, other.Fire, other.UnitId, other.Shade, other.Visible, other.LastExplored, other.TerrainLevel, other.FloorKnown, other.KnownWalls) && Parts.SequenceEqual(other.Parts) && Items.SequenceEqual(other.Items);
+    public bool Equals(BattleTileView? other) => other is not null && Position == other.Position && (Smoke, Fire, UnitId, Shade, Visible, LastExplored, TerrainLevel, FloorKnown, KnownWalls, ShadeAbove) ==
+        (other.Smoke, other.Fire, other.UnitId, other.Shade, other.Visible, other.LastExplored, other.TerrainLevel, other.FloorKnown, other.KnownWalls, other.ShadeAbove) && Parts.SequenceEqual(other.Parts) && Items.SequenceEqual(other.Items);
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(Position, Smoke, Fire, UnitId, Shade);
