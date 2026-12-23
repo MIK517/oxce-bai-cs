@@ -41,6 +41,15 @@ public sealed class UiOptions
 
     public int BattleDragScrollButton { get; set; }
 
+    /// <summary>Options::battleDragScrollInvert: the map moves against the pointer.</summary>
+    public bool BattleDragScrollInvert { get; set; }
+
+    /// <summary>Options::battleScrollSpeed: the pixels that the battle's map moves at each step of a scroll by the edge or the keys.</summary>
+    public int BattleScrollSpeed { get; set; } = 8;
+
+    /// <summary>Options::battleEdgeScroll (<see cref="Battlescape.BattleEdgeScroll"/>): what makes the screen's edge scroll the battle's map.</summary>
+    public int BattleEdgeScroll { get; set; } = 2;
+
     /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
     public int SaveOrder { get; private set; } = 3;
 
@@ -52,7 +61,7 @@ public sealed class UiOptions
     }
 
     /// <summary>
-    /// Takes the options' values (<c>debugUi</c>, the wheel's, the drag scroll's and the saves' order) at start and after an options change.
+    /// Takes the options' values (<c>debugUi</c>, the wheel's, the scrolling's of the maps and the saves' order) at start and after an options change.
     /// </summary>
     public void Apply(UserOptions options)
     {
@@ -64,6 +73,9 @@ public sealed class UiOptions
         DragScrollPixelTolerance = options.GetInt("dragScrollPixelTolerance");
         GeoDragScrollButton = options.GetInt("geoDragScrollButton");
         BattleDragScrollButton = options.GetInt("battleDragScrollButton");
+        BattleDragScrollInvert = options.GetBool("battleDragScrollInvert");
+        BattleScrollSpeed = options.GetInt("battleScrollSpeed");
+        BattleEdgeScroll = options.GetInt("battleEdgeScroll");
         SaveOrder = options.GetInt("saveOrder");
     }
 }

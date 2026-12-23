@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 21 | - |
-| [Oxce.Engine](#oxceengine) | 114 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 117 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 37 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 467 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 173 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 174 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -151,7 +151,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 114 files.
+`src/Oxce.Engine` - 117 files.
 
 ### `Oxce.Engine`
 
@@ -216,6 +216,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleViewModel` (class) [BattleViewModel.cs](../src/Oxce.Engine/Battlescape/BattleViewModel.cs) - A battlescape client's view of the battle (Phase 7 branch 3 S5): what the battle's queries answer for its viewer, its own selection and i...
 - `BattlescapeClient` (class) [BattlescapeClient.cs](../src/Oxce.Engine/Battlescape/BattlescapeClient.cs) - The battlescape screen (`BattlescapeState`) on the indexed loop: the level the camera shows as a flat plan of the tiles the viewer may se...
 - `BattlescapeClient.SpecialButtonKind` (enum) [BattlescapeClient.cs](../src/Oxce.Engine/Battlescape/BattlescapeClient.cs) - The buttons `updateUiButton` shows after the reserve buttons: the special weapon's, the skills' and the psi amp's.
+- `BattleEdgeScroll` (enum) [Camera.cs](../src/Oxce.Engine/Battlescape/Camera.cs) - Options::battleEdgeScroll (`ScrollType`).
+- `Camera` (class) [Camera.cs](../src/Oxce.Engine/Battlescape/Camera.cs) - The reference's `Camera` (Camera.cpp): where the battle's map is on the screen, which level is shown, and the scrolling by the screen's e...
+- `CursorType` (enum) [Map.cs](../src/Oxce.Engine/Battlescape/Map.cs) - Map.h's `CursorType`: what the cursor on the map is drawn as; `None` also keeps the map from scrolling by the edge and the keys.
+- `Map` (class) [Map.cs](../src/Oxce.Engine/Battlescape/Map.cs) - The reference's `Map` (Map.cpp): the battle's map as a widget of the whole screen, drawn from the client's model (`BattlePresentationMode...
+- `MapDragScroll` (class) [MapDragScroll.cs](../src/Oxce.Engine/Battlescape/MapDragScroll.cs) - The dragging of the battle's map with a mouse button (`battleDragScrollButton`), which the reference has in `BattlescapeState` (`mapPress...
 
 ### `Oxce.Engine.Diagnostics`
 
@@ -2232,7 +2237,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 173 files.
+`tests/Oxce.UnitTests` - 174 files.
 
 ### `Oxce.UnitTests.App`
 
@@ -2256,7 +2261,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>171 test classes</summary>
+<details><summary>172 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2273,6 +2278,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UserFolderResolverTests` ([UserFolderResolverTests.cs](../tests/Oxce.UnitTests/Core/UserFolderResolverTests.cs))
 - `UserOptionArgumentsTests` ([UserOptionArgumentsTests.cs](../tests/Oxce.UnitTests/Core/UserOptionArgumentsTests.cs))
 - `AbandonGameStateTests` ([AbandonGameStateTests.cs](../tests/Oxce.UnitTests/Engine/AbandonGameStateTests.cs))
+- `BattleMapTests` ([BattleMapTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapTests.cs))
 - `BattleMessageStateTests` ([BattleMessageStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleMessageStateTests.cs))
 - `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))
 - `CampaignLogisticsClientTests` ([CampaignLogisticsClientTests.cs](../tests/Oxce.UnitTests/Engine/CampaignLogisticsClientTests.cs))
@@ -2701,6 +2707,7 @@ A test is listed when it names the manifest id or its expected file.
 
 | Manifest | Reference | Expected | Tests |
 | --- | --- | --- | --- |
+| [battle-camera](../fixtures/manifests/battle-camera.json) | cpp-reference | `battle/camera.expected.json` | `BattleMapTests` ([BattleMapTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapTests.cs)) |
 | [binary-endian-primitives](../fixtures/manifests/binary-endian-primitives.json) | cpp-reference | `binary/endian-primitives.expected.json` | `BinaryFixtureTests` ([BinaryFixtureTests.cs](../tests/Oxce.CompatibilityTests/BinaryFixtureTests.cs)) |
 | [bootstrap-json](../fixtures/manifests/bootstrap-json.json) | tool-self-test | `bootstrap/canonical-json.expected.json` | `FixturePipelineTests` ([FixturePipelineTests.cs](../tests/Oxce.CompatibilityTests/FixturePipelineTests.cs)) |
 | [campaign-foundation](../fixtures/manifests/campaign-foundation.json) | cpp-reference | `savegames/campaign-foundation.expected.json` | `CampaignFoundationFixtureTests` ([CampaignFoundationFixtureTests.cs](../tests/Oxce.CompatibilityTests/CampaignFoundationFixtureTests.cs)) |

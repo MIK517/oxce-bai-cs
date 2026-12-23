@@ -22,6 +22,11 @@ SDL3 text input events, separate from actions.
 
 **Mouse.** The reference's cursor sprite (`Cursor`), the drag-scroll options (button, time and pixel tolerance), the
 wheel's options and the mouse capture option are honoured.
+A motion's distance (`InterfaceAction.DeltaX`, `DeltaY`) is in the window's pixels, as SDL gives it and as `dragScrollPixelTolerance`
+counts it; who moves something by it adds the distances up and then divides by the display's scale, as the reference does (branch 3
+S10). While the battle's map is dragged the system's pointer is put back to the middle after each motion. The reference keeps SDL 1.2
+from reporting that; SDL3 reports it as a motion of no distance, which the drag passes over. SDL3's distances can have fractions, which
+are added up and not cut.
 
 **Display.** The window requests high pixel density; the logical size comes from the base resolution (ADR 0049) and
 can change at a state change, so the host recreates its texture when it does. Window modes (fullscreen, borderless,

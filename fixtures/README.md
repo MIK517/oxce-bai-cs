@@ -43,6 +43,9 @@ Visual Studio C++ tools installed, capture it with:
 .\tools\capture-position-reference.ps1
 ```
 
+The battlescape's camera is compared by hashes over random calls to the reference's own `Camera.cpp`
+(`.\tools\capture-camera-reference.ps1`, manifest `battle-camera`).
+
 The Phase 1 YAML oracle covers multiple documents, nulls, duplicate mappings, anchors,
 aliases, and merge keys:
 

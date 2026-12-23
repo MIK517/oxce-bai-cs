@@ -117,6 +117,7 @@ public sealed partial class ScreenApp
         Clock = new SlowTickClock(ticks);
         Context = new ScreenContext(content);
         Context.Clock = () => Clock.Now();
+        Context.Ticks = ticks;
         Options = options;
         Context.Ui.OptionWritten = (id, text) => Options = Options.With(id, text);
         Display = new Display(Context, DisplaySettings.FromOptions(options));

@@ -39,11 +39,15 @@ public sealed class InterfaceAction
     public int Unicode { get; private init; }
 
     /// <summary>The pointer in logical coordinates; -1 for an action without one.</summary>
-    public double PointerX { get; private init; } = -1;
+    public double PointerX { get; private set; } = -1;
 
-    public double PointerY { get; private init; } = -1;
+    public double PointerY { get; private set; } = -1;
 
-    /// <summary>A mouse motion's <c>xrel</c> and <c>yrel</c>, in window pixels as SDL gives them.</summary>
+    /// <summary>
+    /// A mouse motion's <c>xrel</c> and <c>yrel</c>, in the window's pixels as SDL gives them and as <c>dragScrollPixelTolerance</c> counts them.
+    /// Who moves something by them adds them up first and then divides by the display's scale (<see cref="Display.ScaleX"/>), as the
+    /// reference does with <c>getXScale</c>, so that no part of a pixel is lost (ADR 0051).
+    /// </summary>
     public double DeltaX { get; private init; }
 
     public double DeltaY { get; private init; }
@@ -106,6 +110,9 @@ public sealed class InterfaceAction
 
     /// <summary>The bit of <paramref name="button"/> in <see cref="HeldButtons"/> (<c>SDL_BUTTON</c>).</summary>
     public static uint ButtonMask(byte button) => button == 0 ? 0 : 1u << (button - 1);
+
+    /// <summary>Action::setMouseAction with another place than the event's: what the handlers after this one take for the pointer's.</summary>
+    internal void MovePointer(double x, double y) => (PointerX, PointerY) = (x, y);
 
     /// <summary>Action::setMouseAction: the pointer becomes this action's, relative to the surface at the position.</summary>
     internal void SetMouseAction(int surfaceX, int surfaceY)

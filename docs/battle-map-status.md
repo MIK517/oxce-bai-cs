@@ -23,7 +23,7 @@ rules.
 | S7 the battlescape's resources | Done, audited (2026-12-23) |
 | S8 the presentation views and the client model | Done, audited (2026-12-23): 4 High, 1 Medium, 2 Low, all closed |
 | S9 the battle on the application's stack | Done, audited (2026-12-23): 0 High, 7 Medium, 5 Low, all closed |
-| S10 `Camera` and the map widget's frame | Not started |
+| S10 `Camera` and the map widget's frame | Done, audited (2026-12-23): 0 High, 2 Medium, 5 Low, all closed |
 | S11 the terrain drawn | Not started |
 | S12 the presentation scripts' runner | Not started |
 | S13 `UnitSprite`, first part, and `ItemSprite` | Not started |
@@ -466,6 +466,26 @@ for a battle left for the menu or another save). **A resize** changes the base a
 
 **Tests.** `GeoscapeBattleHostTests`, `LegacyLoopStateTests`, `GameApplicationTests` (the options over a battle) and the battle's screen tests, which now go through a `ScreenApp`. `LayerScreenClientTests` went with its class; `ScreenCompositorTests`, `ScreenAppTests`, `LegacyLoopStateTests` and `ScreenInputTests` have the same rules for the application's stack.
 
+## S10 — `Camera` and the map widget's frame (2026-12-23)
+
+**`Camera`** is `Camera.cpp` whole, over the map widget's size, the options in force (`UiOptions`: `battleScrollSpeed`, `battleEdgeScroll`, `battleDragScrollInvert` are new there) and the bound keys. It keeps what the reference does without meaning to: a new level or centre
+does not invalidate the map, and a triggered edge scroll's release reaches the map's handlers twice, for button 0.
+
+**`Map`** is the widget: its size, the panel's, the sprites' (`BLANKS.PCK`), the camera with its two timers, the selector under the pointer, the cursor's type and size, `init`'s arrow and projectile set, `getSoundAngle` over `BattleSound.Across`, and `BattlescapeState::resize`'s part of the map (`Resize`, which moves the camera by half the base resolution's change, as there, also while an information screen has the base).
+It draws the background in the battle's colour, which `BattlePresentationModel` now has (`MapBackgroundColor`).
+
+**`MapDragScroll`** is the dragging that the reference has in `BattlescapeState` (`mapPress`, `mapOver`, `mapClick`, `mapIn`, `stopScrolling`, the end of `handle`), for S17 to hook to its map. **`DeltaX` and `DeltaY`** of an `InterfaceAction` stay in the window's pixels ([ADR 0051](decisions/0051-input-actions-and-display.md), "Mouse",
+which also has what SDL3 changes for the drag). `ScreenContext.Ticks` is `SDL_GetTicks`, which the debug speed does not slow.
+
+**Left out, by owner.** The terrain, the obstacles' timer and the animation: S11. The units' `getTerrainLevel` and `calculateWalkingOffset`, and the indicators of a stunned, wounded, burning or shocked body: S14. The path previews' options, the waypoints and the accuracy text: S15. The smooth camera and the followed projectile: S19 and S20.
+The vapour's particles: S20. The explosions, the flash of a blast (`setBlastFlash`) and `setUnitDying`: S21. Night vision, its fading and the saved toggles: S18. The hidden movement message in the map: S22. No screen of the game
+shows the widget yet, so none of this can be reached there.
+
+**Cost** (Release, a map of 60x60x8): the background 6 to 7 us at 320x200, 15 to 16 us at 640x400 and 20 to 34 us at 1920x1080; a pass of `Think` under 0.03 us; a scroll step under 0.2 us. None of them allocates.
+
+**Tests.** `BattleMapTests`. The camera is compared with the reference's own `Camera.cpp`: `tools/capture-camera-reference.ps1` compiles it with stubs for the map, the action, the options and the timers and drives seven maps and screens, one with sprites of another size, through 20,000 random calls each (manifest `battle-camera`); the test makes the same calls and compares a hash of every result.
+The widget and the drag go through a `ScreenApp`. Undoing 32 lines one at a time (in the widget, the drag, and the options and clock they read), and 22 more after the audit (the black bands, each axis' scale, the drag's tolerances, the camera's conditions for a pointer outside the frame), fails a test for each.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -484,7 +504,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
   pulse (S11, S15); `BattleEventAudience.Viewing.KnownPath` masks any list with an entry for each voxel.
 - **S6:** `BattleImpactLook` (`Sprites`, `Spread`, `DelayOf`) for the explosions (S21), `BattleStepSounds` for the steps (S12, S19), `BattleSoundHeard` for a sound without a place on the map, `RuntimeBattlePresentation` for the smoke's sprites
   (S11), `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
-- **S8:** `BattlePresentationModel` for all that is drawn (S10 on). For S11: a door's `getWallShade` needs the shade of the tile behind the wall, which the model has only where the side knows that tile; the sprite of the shock mark is the environment effect's own
+- **S8:** `BattlePresentationModel` for all that is drawn (`Map.Model`). For S11: a door's `getWallShade` needs the shade of the tile behind the wall, which the model has only where the side knows that tile; the sprite of the shock mark is the environment effect's own
   (`RuntimeBodyMarks.Shocked` says only that there is one). For S12: the scripts' fields, and the ammunition of a weapon on a floor, which no view lists. For S13: a burnt body's overkill, a stranger's morale for the panic bubble, and the unit on the floor above.
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
@@ -496,26 +516,31 @@ own](menus-saves-options-status.md#left-to-build-on)):
   `BattleTurnPlan`, `BattleReplay`, `BattleTurnNotice`, `BattleOverview.Depth` and `MapBackgroundColor`.
 - **Events and queries (S3 to S8):** `BattleEventAudience`, `BattleEvents`, `BattleEventFilterTests`,
   `IBattleViewQuery`, `BattleAimQueries`.
-- **Widgets and input (S10, S16 to S18):** `BattlescapeButton` (`InitSurfaces`), `Bar`, `NumberText`,
+- **Widgets and input (S16 to S18):** `BattlescapeButton` (`InitSurfaces`), `Bar`, `NumberText`,
   `ToggleTextButton`, `ProgressBar`, `UiOptions`' wheel and drag-scroll options, `KeyBindings`, `ScreenContext`
   (`HeldButtons`, `Modifiers`, `WarpMouse`, `CursorPosition`, `InitCursor`), `ScreenState.SetPaletteByDepth`.
+- **S10:** `Map` (`Model`, `Camera`, `SelectorPosition`, `SetCursorType`, `Resize`, `Arrow`, `Projectiles`, `SoundAngle`) for S11 to S15; `MapDragScroll` for S17, which calls `Press` only when the pointer is not over the panel, `Click` before the right click `Handled` after the surfaces and `In` for `mapIn` (the map's `OnMouseIn`), and gives it `setupCursor`;
+  `MapDragScroll.Clear` is `clearMouseScrollingState`, which a new turn's screen calls (`NextTurnState.cpp:217`, S17), as do a shot (`ProjectileFlyBState.cpp:630`, S20) and a melee attack (`MeleeAttackBState.cpp:167`, S21);
+  `Map.Resize` (S16) takes `Display.BaseWidth` and `BaseHeight` as they were before `BattlescapeState::resize` changes them;
+  `Camera.StopKeyScrolling` for the end turn button. `BattleMapTests.MapState` shows the hooks.
 - **S7:** `GameContent.BattleSprites` for all that the battle draws with: `Set(name).Frame(index)` with the index that the rules' projection gives, `Terrain`, `Surface`, `Transparencies`; `ReleaseTerrains` when a battle ends (`GeoscapeClientSetup.BattleEnded`, S9);
   `McdTerrainCodec` and `IndexedSurface.BlitShaded` for the drawing (S11); `RuntimeSurfaceSetTests.TwoMods` for a test with an add-on.
-- **Options (S10, S15 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
+- **Options (S15 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
   `tools/generate-screen-inventory.py`; `GameCommand.Run`'s smoke states.
 
 ## Next
 
-**S10 — `Camera` and the map widget's frame.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map).
+**S11 — The terrain drawn.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map).
 
-- `Camera` is `Camera.cpp` whole, in the battlescape's base resolution; `BattleViewModel.Camera` is the old client's and stays until S23.
-- The map widget is the first user of `BattlePresentationModel` (S8). No screen shows it before S17, so its tests push a state of their own (`ScreenHarness`).
-- `BattlescapeState::resize` also moves the camera by half the difference (`jumpXY`); S9 has only its base resolution.
-- The unit of `InterfaceAction`'s `DeltaX` and `DeltaY` is settled here, since drag scrolling is its first reader.
+- `Map.Draw` fills the background and stops there: `drawTerrain` goes after it. `Map.Model` has the tiles, `BattleSprites` (`Map`'s `_sprites`) the frames, `Camera` the places (`ConvertMapToScreen` plus `MapOffset`, `ViewLevel`, `ShowAllLayers`, `ShowSingleLayer`).
+- `Map::animate` (without the ambient sounds, branch 5's) and the obstacles' timer of 2.5 seconds, which `Map.Think` runs beside the scroll timers, are S11's.
+- `fadeShade` and its timer belong to night vision (S18); S11's `reShade` takes the shade as it is without it.
+- A camera's change of level invalidates nothing, as in the reference: the next animation step shows it.
+- Until S17 the tests push a state of their own (`BattleMapTests.MapState`); its map has a `BLANKS.PCK` of one empty frame and no terrain.
 
-"Left to build on" has the entry points ("Widgets and input", "S8", "S9").
+"Left to build on" has the entry points ("S5", "S6", "S7", "S8", "S10").
 
 S6's "Left out" lists the sounds that no event has yet, by the branch that owns them. This branch's (a medikit's, a mind probe's, priming's, `aggroSound`) are cheap for a slice that touches their events, and S21 needs them at the latest.
 

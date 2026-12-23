@@ -32,7 +32,7 @@ public sealed class BattlePresentationModel
         ArgumentNullException.ThrowIfNull(items);
         Viewer = viewer;
         (Width, Length, Height) = (overview.Width, overview.Length, overview.Height);
-        (Turn, Side, Depth, PersonalLight) = (overview.Turn, overview.Side, overview.Depth, overview.PersonalLight);
+        (Turn, Side, Depth, MapBackgroundColor, PersonalLight) = (overview.Turn, overview.Side, overview.Depth, overview.MapBackgroundColor, overview.PersonalLight);
         _tiles = new BattleTileView?[Width * Length * Height];
         foreach (var level in levels)
             foreach (var tile in level.Tiles)
@@ -66,6 +66,9 @@ public sealed class BattlePresentationModel
     public int Turn { get; private set; }
     public BattleFaction Side { get; private set; }
     public int Depth { get; private set; }
+
+    /// <summary><see cref="BattleOverview.MapBackgroundColor"/>.</summary>
+    public int MapBackgroundColor { get; private set; }
 
     /// <summary><see cref="BattleOverview.PersonalLight"/>.</summary>
     public bool? PersonalLight { get; private set; }
@@ -150,10 +153,10 @@ public sealed class BattlePresentationModel
         for (var index = 0; sameMap && index < _tiles.Length; index++)
             if (Shown(index) != next.Shown(index)) tiles.Add((_tiles[index] ?? next._tiles[index])!.Position);
         var differences = new BattleModelDifferences(tiles, Different(_units, next._units), Different(_items, next._items),
-            !sameMap || (Turn, Side, Depth, PersonalLight) != (next.Turn, next.Side, next.Depth, next.PersonalLight));
+            !sameMap || (Turn, Side, Depth, MapBackgroundColor, PersonalLight) != (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.PersonalLight));
 
         (Viewer, Width, Length, Height) = (next.Viewer, next.Width, next.Length, next.Height);
-        (Turn, Side, Depth, PersonalLight) = (next.Turn, next.Side, next.Depth, next.PersonalLight);
+        (Turn, Side, Depth, MapBackgroundColor, PersonalLight) = (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.PersonalLight);
         _tiles = [.. next._tiles];
         Copy(next._units, _units);
         Copy(next._items, _items);

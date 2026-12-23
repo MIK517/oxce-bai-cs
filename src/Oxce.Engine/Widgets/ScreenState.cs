@@ -51,6 +51,9 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// </summary>
     public Func<long> Clock { get; set; } = static () => Environment.TickCount64;
 
+    /// <summary>SDL_GetTicks: milliseconds since start, which no debug speed slows, unlike <see cref="Clock"/>. The app sets it.</summary>
+    public Func<uint> Ticks { get; set; } = static () => unchecked((uint)Environment.TickCount64);
+
     /// <summary>
     /// Window::popup's sound: one of <c>Window::soundPopup</c>, chosen by <c>RNG::seedless(0, 2)</c>, played when an
     /// unmuted window starts its popup. The audio branch (5) sets it; nothing plays until then.
