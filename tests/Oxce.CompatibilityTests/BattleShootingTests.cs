@@ -58,10 +58,11 @@ public sealed class BattleShootingTests
         var fired = Assert.IsType<UnitFired>(events[0]);
         Assert.Equal((arena.Soldier.Id, gun.Id, clip.Id, BattleAimKind.AimedShot, 4), (fired.UnitId, fired.ItemId, fired.AmmoItemId, fired.Kind, fired.Impact));
         Assert.NotEmpty(fired.Trajectory);
-        var hit = Assert.IsType<UnitHit>(events[1]);
+        Assert.IsType<AttackLanded>(events[1]);
+        var hit = Assert.IsType<UnitHit>(events[2]);
         Assert.Equal((arena.Alien.Id, arena.Soldier.Id), (hit.UnitId, hit.AttackerId));
         Assert.True(arena.Alien.Health < 100);
-        Assert.Equal(2, events.Count);
+        Assert.Equal(3, events.Count);
         Assert.Equal(1, arena.Soldier.Statistics.ShotsFiredCounter);
         Assert.Equal(1, arena.Soldier.Statistics.ShotsLandedCounter);
         Assert.Equal(1, arena.Alien.Statistics.ShotAtCounter);
@@ -100,7 +101,7 @@ public sealed class BattleShootingTests
         // One payment, three rounds, and each shot is followed by its hit.
         Assert.Equal((60, 9, 3), (burst.Soldier.TimeUnits, autoClip.AmmoQuantity, burst.Soldier.Statistics.ShotsFiredCounter));
         var events = burst.Battle.Events.Drain();
-        Assert.Equal([typeof(UnitFired), typeof(UnitHit), typeof(UnitFired), typeof(UnitHit), typeof(UnitFired), typeof(UnitHit)], events.Select(static e => e.GetType()));
+        Assert.Equal([typeof(UnitFired), typeof(AttackLanded), typeof(UnitHit), typeof(UnitFired), typeof(AttackLanded), typeof(UnitHit), typeof(UnitFired), typeof(AttackLanded), typeof(UnitHit)], events.Select(static e => e.GetType()));
         Assert.Equal(3, burst.Alien.Statistics.ShotAtCounter);
         Assert.Equal(BattleUnitStatus.Standing, burst.Soldier.Status);
     }
@@ -457,8 +458,9 @@ public sealed class BattleShootingTests
         var result = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AimedShot, Target: new BattlePosition(15, 10, 0)));
         var done = Actions(result.Events);
         Assert.IsType<UnitFired>(done[0]);
-        Assert.IsType<UnitHit>(done[1]);
-        Assert.Equal(2, done.Count);
+        Assert.IsType<AttackLanded>(done[1]);
+        Assert.IsType<UnitHit>(done[2]);
+        Assert.Equal(3, done.Count);
         Assert.Equal((70, 11), (arena.Soldier.TimeUnits, clip.AmmoQuantity));
         Assert.True(runtime.Revision > 0);
 
@@ -848,8 +850,8 @@ public sealed class BattleShootingTests
         arena.Battle.Random = random;
         Assert.Null(Fire(arena, gun, BattleAimKind.AutoShot, x: 4, y: 0));
         var events = arena.Battle.Events.Drain();
-        Assert.Equal([typeof(UnitFired), typeof(UnitHit), typeof(UnitAttackStopped)], events.Select(static e => e.GetType()));
-        Assert.Equal(new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, "STR_NO_TRAJECTORY"), events[2]);
+        Assert.Equal([typeof(UnitFired), typeof(AttackLanded), typeof(UnitHit), typeof(UnitAttackStopped)], events.Select(static e => e.GetType()));
+        Assert.Equal(new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, "STR_NO_TRAJECTORY"), events[3]);
         // One payment, one round, one shot in the statistics: the failed shot spent nothing.
         Assert.Equal((60, 11, 1), (arena.Soldier.TimeUnits, clip.AmmoQuantity, arena.Soldier.Statistics.ShotsFiredCounter));
         Assert.Equal(BattleUnitStatus.Standing, arena.Soldier.Status);
@@ -961,7 +963,8 @@ public sealed class BattleShootingTests
         var runtime = RuntimeOf(arena);
         var revision = runtime.Revision;
         var result = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, SprayWaypoints: [new BattlePosition(10, 10, 0), new BattlePosition(12, 10, 0)]));
-        Assert.Equal([new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, "STR_NO_TRAJECTORY")], Events(result));
+        // The turn to the first waypoint is free and told.
+        Assert.Equal([new UnitTurned(arena.Soldier.Id, arena.Soldier.Direction, 2, 0, BattleTurnStop.Arrived), new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, "STR_NO_TRAJECTORY")], Events(result));
         Assert.True(runtime.Revision > revision);
         Assert.Null(runtime.Fault);
         Assert.Equal((4, 100, 12), (arena.Soldier.Direction, arena.Soldier.TimeUnits, clip.AmmoQuantity));

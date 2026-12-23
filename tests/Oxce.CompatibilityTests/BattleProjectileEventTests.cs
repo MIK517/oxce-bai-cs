@@ -82,14 +82,16 @@ public sealed class BattleProjectileEventTests
     }
 
     [Fact]
-    public void AThrowShowsItsItemAndHasTheThrowsSpeedAndNoSound()
+    public void AThrowShowsItsItemAndHasTheThrowsSpeedAndTheModsSounds()
     {
         var (arena, grenade) = BattleThrowingTests.Load("bulletSprite: 4\nfireSound: 5\nvaporColorSurface: 3");
         Assert.Null(arena.Battle.ThrowAction(arena.Soldier.Id, grenade.Id, new BattlePosition(15, 10, 0), false));
         var thrown = Assert.Single(arena.Battle.Events.Drain().OfType<UnitFired>());
         Assert.Equal(new BattleProjectileLook(-1, "GRENADE", 0, 0, -1, 0, 0, true, false, true), thrown.Look);
         Assert.Equal((6, 9), (thrown.Look!.SpeedAt(6, 0), thrown.Look.SpeedAt(6, 9)));
-        Assert.Equal((-1, null), (thrown.FireSound, thrown.Roll));
+        Assert.Null(thrown.Roll);
+        // The throw is heard from the unit and the drop from where the item lands, whichever sounds the item has.
+        Assert.Equal((new BattleSound(39, 0), new BattleSound(38, 5)), (thrown.FireSound, thrown.LandingSound));
         Assert.Equal(thrown.Trajectory.Count, thrown.Covers.Count);
     }
 
@@ -106,7 +108,7 @@ public sealed class BattleProjectileEventTests
             // The equipment of a unit that comes later is picked from this one.
             var seedless = new ScriptedDraws();
             arena.Battle.Seedless = seedless;
-            var sound = Shoot(arena, gun).FireSound;
+            var sound = Shoot(arena, gun).FireSound?.Index ?? -1;
             Assert.Empty(seedless.Calls);
             return (sound, random.State);
         }
@@ -143,7 +145,7 @@ public sealed class BattleProjectileEventTests
             {
                 arena.Battle.Random = new SplitMix64RandomSource(seed);
                 arena.Soldier.TimeUnits = 60;
-                sounds.Add(Shoot(arena, gun, x: 10, y: 15).FireSound);
+                sounds.Add(Shoot(arena, gun, x: 10, y: 15).FireSound?.Index ?? -1);
             }
             return sounds;
         }

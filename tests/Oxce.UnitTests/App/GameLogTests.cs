@@ -84,6 +84,20 @@ public sealed class GameLogTests : IDisposable
     }
 
     [Fact]
+    public void TheLogIsReadDuringALineAndALineIsWrittenDuringTheRead()
+    {
+        using var log = NewLog();
+        log.Open(LogPath, LogLevel.Information);
+        log.Write(LogLevel.Information, "one");
+        // What File.AppendAllText opens for a line.
+        using (new FileStream(LogPath, FileMode.Append, FileAccess.Write, FileShare.Read))
+            Assert.EndsWith("one", Assert.Single(GameLogReader.ReadAllLines(LogPath)), StringComparison.Ordinal);
+        using (GameLogReader.Open(LogPath))
+            log.Write(LogLevel.Information, "two");
+        Assert.Equal(Line("INFO", "one") + Line("INFO", "two"), File.ReadAllText(LogPath));
+    }
+
+    [Fact]
     public void PastTheLimitTheEarliestWaitingLineIsDropped()
     {
         using var log = new GameLog();

@@ -14,6 +14,9 @@ internal sealed partial class BattleState
 {
     private readonly List<BattleUnit> _fallingUnits = [];
 
+    /// <summary>The states a running fall holds back until it is over (<see cref="RunFalls"/>); empty outside a fall.</summary>
+    private readonly List<QueuedState> _fallPushes = [];
+
     /// <summary>SavedBattleGame::getFallingUnits: the units that fall, the most recently added first. Runtime state, not saved.</summary>
     internal IReadOnlyList<BattleUnit> FallingUnits => _fallingUnits;
 
@@ -91,28 +94,15 @@ internal sealed partial class BattleState
     /// has its light and the sight of those who see it updated (and spots as <c>checkReactionFire</c> does). A fall refuses nothing after
     /// its first change (a landing's explosion, a burning floor's hit and a knock-out are rules, not refusals); the commands run it live.
     /// </summary>
-    internal void ResolveFalls()
+    /// <remarks><paramref name="raise"/> tells each unit's move in a <see cref="UnitFell"/>.</remarks>
+    internal void ResolveFalls(bool raise = false)
     {
         if (_fallingUnits.Count == 0) return;
         // (Only a walk reads whether a landing drew a reaction: a fall outside one leaves nothing behind.)
         var insideWalk = _deferredBack is not null;
-        RunFalls();
+        RunFalls(raise);
         if (!insideWalk) _reactionDuringFall = false;
         MarkChanged();
-    }
-
-    /// <summary><see cref="ResolveFalls()"/>, raising a <see cref="UnitFell"/> for each unit that ended elsewhere; <paramref name="moved"/> when any did.</summary>
-    internal void ResolveFalls(out bool moved)
-    {
-        var before = _units.Select(static unit => (unit, unit.Position)).ToArray();
-        ResolveFalls();
-        moved = false;
-        foreach (var (unit, was) in before)
-            if (unit.Position is { } now && was is { } from && now != from)
-            {
-                Events.Add(new UnitFell(unit.Id, from, now));
-                moved = true;
-            }
     }
 
     /// <summary>
@@ -127,15 +117,22 @@ internal sealed partial class BattleState
             if (IsFloorlessWalker(unit)) AddFallingUnit(unit);
     }
 
-    private void RunFalls()
+    private void RunFalls(bool raise)
     {
+        // Where each unit in the list started from, until its fall is told.
+        var starts = new Dictionary<BattleUnit, BattlePosition>();
+        void Tell(BattleUnit unit)
+        {
+            if (raise && starts.Remove(unit, out var from) && unit.Position is { } now) Events.Add(new UnitFell(unit.Id, from, now));
+        }
+
         var tilesToFallInto = new List<int>();
         var unitsToMove = new List<BattleUnit>();
         BattlePathfinder? pathfinder = null;
         var limit = 4 * (Map.Height + 2) * (_units.Count + 1);
         // What the fall pushes behind itself (statePushNext), in the order it pushes: a landed unit's proximity explosions, then each round's knock-out deaths. The list runs the last
         // push first when the fall state is done.
-        var pushes = new List<QueuedState>();
+        var pushes = _fallPushes;
         // The reactions a landed unit draws go to the back of the list, behind the deaths and explosions (statePushBack); a fall inside a walk leaves them to the walk.
         var holdsBack = HoldBackPushes();
         for (var round = 0; _fallingUnits.Count != 0; round++)
@@ -148,6 +145,7 @@ internal sealed partial class BattleState
                 if (unit.Status is BattleUnitStatus.Turning or BattleUnitStatus.Panicking or BattleUnitStatus.Berserk) unit.AbortTurn();
                 if (unit.IsOutThresholdExceeded)
                 {
+                    Tell(unit);
                     _fallingUnits.Remove(unit);
                     continue;
                 }
@@ -167,6 +165,7 @@ internal sealed partial class BattleState
                 }
                 else if (unit.Status == BattleUnitStatus.Standing)
                 {
+                    Tell(unit);
                     Land(unit, pushes);
                     _fallingUnits.Remove(unit);
                 }
@@ -194,14 +193,17 @@ internal sealed partial class BattleState
 
             // The steps complete: the units that moved aside are ahead of those that fall, as the list orders them.
             foreach (var (unit, direction, destination) in steps.OrderBy(step => _fallingUnits.IndexOf(step.Unit)))
+            {
+                starts.TryAdd(unit, unit.RequiredPosition);
                 WalkStep(unit, direction, destination);
+            }
         }
         // The deaths and the proximity explosions run behind the fall state; the explosions a unit that blows itself up, or a proximity grenade, push run in turn.
         PushBehindRunning(pushes);
         if (holdsBack) ReleaseBackPushes();
         RunStates();
         // The falls the deaths start (a converted unit, a corpse over a hole) are a fall state of their own.
-        if (_fallingUnits.Count != 0) RunFalls();
+        if (_fallingUnits.Count != 0) RunFalls(raise);
     }
 
     private (int Direction, BattlePosition Destination)? FindEscape(BattlePathfinder pathfinder, BattleUnit unitBelow, List<int> tilesToFallInto,

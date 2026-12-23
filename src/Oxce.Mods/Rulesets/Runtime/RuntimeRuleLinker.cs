@@ -348,7 +348,7 @@ public static class RuntimeRuleLinker
                     rule.Value.Integers["personalLightHostile"],
                     rule.Value.Integers["personalLightNeutral"]),
                 Script = ArmorScriptFields(rule.Value, itemHandles, researchHandles),
-                Battle = RuntimeBattleEquipment.ArmorOf(rule, itemPowers),
+                Battle = RuntimeBattleEquipment.ArmorOf(rule, itemPowers, resources),
             });
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -483,7 +483,7 @@ public static class RuntimeRuleLinker
             BuildFamily<UnitRuleFamily, UnitRule, RuntimeUnitRule>(generation,
                 content.PersonnelTactical.Units, rule => new(rule.Id)
                 {
-                    Battle = RuntimeBattleEquipment.UnitOf(rule),
+                    Battle = RuntimeBattleEquipment.UnitOf(rule, resources),
                     Value = rule.Value.Integers["value"],
                     CivilianRecoveryType = rule.Value.Strings["civilianRecoveryType"],
                     SpawnedPersonName = rule.Value.Strings["spawnedPersonName"],
@@ -631,7 +631,8 @@ public static class RuntimeRuleLinker
             scriptBuild.Family,
             settings)
         {
-            Battle = RuntimeBattleRules.Link(content.TerrainDeployment, resources, RuntimeBattleEquipment.Link(content.PersonnelTactical, content.EquipmentProduction)),
+            Battle = RuntimeBattleRules.Link(content.TerrainDeployment, resources, RuntimeBattleEquipment.Link(content.PersonnelTactical, content.EquipmentProduction, resources),
+                content.Presentation.Special.Constants),
         };
         cancellationToken.ThrowIfCancellationRequested();
         return new RuntimeRuleLinkResult(catalog, compatibility, Array.AsReadOnly(issues.ToArray()));

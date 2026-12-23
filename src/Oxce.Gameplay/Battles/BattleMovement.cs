@@ -282,9 +282,9 @@ internal sealed partial class BattleState
     /// A whole step of <c>BattleUnit::startWalking</c> and <c>keepWalking</c> (the animation phases collapsed): the unit faces the
     /// direction (a vertical step keeps its facing), stops kneeling, takes to the air when it has no floor or climbs, arrives on the
     /// destination tile, lands when it has floor there, finishes a strafing step facing its face direction and gains the motion points
-    /// of a step. The cost, doors, other units and falls belong to the walk that calls this.
+    /// of a step. The cost, doors, other units and falls belong to the walk that calls this. Returns whether the unit walks on the tile it leaves and on the one it reaches (it flies there otherwise).
     /// </summary>
-    internal void WalkStep(BattleUnit unit, int direction, BattlePosition destination)
+    internal (bool From, bool To) WalkStep(BattleUnit unit, int direction, BattlePosition destination)
     {
         var rules = RequiredRules;
         ArgumentNullException.ThrowIfNull(unit);
@@ -312,7 +312,9 @@ internal sealed partial class BattleState
         unit.Kneeled = false;
 
         // keepWalking, to the end of the cycle
+        var walksFrom = unit.Status == BattleUnitStatus.Walking;
         SetTile(unit, destination);
+        var walksTo = unit.Status == BattleUnitStatus.Walking;
         if (unit.Floating && !unit.HaveNoFloorBelow) unit.Floating = false;
         unit.Status = BattleUnitStatus.Standing;
         unit.VerticalDirection = 0;
@@ -324,5 +326,6 @@ internal sealed partial class BattleState
         // Motion points for the motion scanner blips: a big unit 30, a tall small one 4, else 3.
         unit.MotionPoints += unit.IsBigUnit ? 30 : HeightsOf(rules, unit).Stand > 16 ? 4 : 3;
         MarkChanged();
+        return (walksFrom, walksTo);
     }
 }

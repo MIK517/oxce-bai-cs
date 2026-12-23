@@ -349,7 +349,7 @@ internal sealed class BattleRuntime
         if (State.Phase == BattlePhase.InProgress)
         {
             State.CloseInventory();
-            State.ResolveFalls();
+            State.ResolveFalls(raise: true);
         }
         return new CampaignCommandResult(events);
     }
@@ -377,7 +377,10 @@ internal sealed class BattleRuntime
     private CampaignCommandResult TurnUnit(TurnUnit command)
     {
         if (State.TurnTowards(command.UnitId, command.Target, out var turn) is { } refusal) return Blocked(refusal);
-        return new CampaignCommandResult([new UnitTurned(command.UnitId, turn.Direction, turn.Eighths, turn.TimeUnitsSpent, turn.Stop, turn.Door, turn.DoorsOpened, turn.DoorCentre)]);
+        return new CampaignCommandResult([new UnitTurned(command.UnitId, turn.Direction, turn.Eighths, turn.TimeUnitsSpent, turn.Stop, turn.Door, turn.DoorsOpened, turn.DoorCentre)
+        {
+            Sound = State.UnitById(command.UnitId) is { } unit ? State.DoorSound(unit, turn.Door) : null,
+        }]);
     }
 
     private CampaignCommandResult Reserve(int unitId, BattleReserveKind? kind)

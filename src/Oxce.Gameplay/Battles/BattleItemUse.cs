@@ -226,7 +226,7 @@ internal sealed partial class BattleState
         Events.Insert(place, new MedikitUsed(user.Id, weapon.Id, target.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, wasUnconscious && target.Status != BattleUnitStatus.Unconscious, canContinue,
             MedikitScreenView(weapon, target)));
         MarkChanged();
-        ResolveFalls(out _);
+        ResolveFalls(raise: true);
         return null;
     }
 
@@ -378,7 +378,7 @@ internal sealed partial class BattleState
     {
         UpdateGameStateAfterScript(new BattleAttack(BattleActionType.Use, user, weapon, weapon), null);
         MarkChanged();
-        ResolveFalls(out _);
+        ResolveFalls(raise: true);
     }
 
     /// <summary>

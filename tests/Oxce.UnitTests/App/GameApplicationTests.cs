@@ -39,7 +39,7 @@ public sealed class GameApplicationTests : IDisposable
 
     private FileUserOptionsStore Saved => new(Path.Combine(User, "options.cfg"));
 
-    private string[] Log => [.. File.ReadAllLines(Path.Combine(User, "openxcom.log")).Select(static line => line[(line.IndexOf('\t', StringComparison.Ordinal) + 1)..])];
+    private string[] Log => [.. GameLogReader.ReadAllLines(Path.Combine(User, "openxcom.log")).Select(static line => line[(line.IndexOf('\t', StringComparison.Ordinal) + 1)..])];
 
     public void Dispose()
     {

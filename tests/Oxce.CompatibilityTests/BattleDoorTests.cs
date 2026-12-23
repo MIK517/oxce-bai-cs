@@ -38,7 +38,7 @@ public sealed class BattleDoorTests
         var (units, revision) = (soldier.TimeUnits, arena.Battle.Revision);
         var turned = TurnEast(arena);
         // The door moved to the north wall part as the open door; right clicking pays for that part (3), not the door's own cost (5).
-        Assert.Equal(new UnitTurned(soldier.Id, 2, 0, 3, BattleTurnStop.NoTurn, BattleDoorResult.Opened, 1, At(11, 10)), turned);
+        Assert.Equal(new UnitTurned(soldier.Id, 2, 0, 3, BattleTurnStop.NoTurn, BattleDoorResult.Opened, 1, At(11, 10)) { Sound = new BattleSound(3, 0) }, turned);
         var tile = arena.Tile(11, 10);
         Assert.Null(arena.Map.MapData(tile, BattleTilePart.WestWall));
         Assert.Equal(OpenDoorPart, arena.Map.Part(tile, BattleTilePart.NorthWall).Id);
@@ -166,7 +166,7 @@ public sealed class BattleDoorTests
         soldier.TurnsSinceSeenBy.Fill(255);
         var turned = TurnEast(arena);
         // Starting at y = 10: three doors to the south, one to the north, so the net offset is 2 and the centre one tile south.
-        Assert.Equal(new UnitTurned(soldier.Id, 2, 0, UfoCost(soldier), BattleTurnStop.NoTurn, BattleDoorResult.UfoDoorOpened, 5, At(11, 11)), turned);
+        Assert.Equal(new UnitTurned(soldier.Id, 2, 0, UfoCost(soldier), BattleTurnStop.NoTurn, BattleDoorResult.UfoDoorOpened, 5, At(11, 11)) { Sound = new BattleSound(20, 0) }, turned);
         for (var y = 9; y <= 13; y++) Assert.True(arena.Map.IsUfoDoorOpen(arena.Tile(11, y), BattleTilePart.WestWall), $"y {y}");
         Assert.Equal(units - UfoCost(soldier), soldier.TimeUnits);
         // The field of view through the doorway: the soldier now sees the alien.

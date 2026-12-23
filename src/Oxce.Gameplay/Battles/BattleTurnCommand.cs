@@ -121,7 +121,7 @@ internal sealed partial class BattleState
             }
             // The battlescape thinks again: the deaths and the falls first.
             RunStates();
-            ResolveFalls(out _);
+            ResolveFalls(raise: true);
             if (IsHumanSide(Side))
             {
                 HandlePanics(Side);

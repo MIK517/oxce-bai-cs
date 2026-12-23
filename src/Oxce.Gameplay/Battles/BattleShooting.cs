@@ -49,7 +49,7 @@ internal sealed partial class BattleState
     /// target, each eighth paying its time units (the reserve is not asked), then <c>ProjectileFlyBState</c> checks the time units, the ammunition, the range and the line of
     /// fire, pays, and fires the weapon's shots. A check that fails after the unit turned stops the action with <see cref="UnitAttackStopped"/>; one that fails with nothing
     /// changed (the unit already faced the target) is a refusal. The states, the explosions and deaths they start and the falls then run
-    /// (<see cref="RunStates"/>, <see cref="ResolveFalls(out bool)"/>). The reactions the shot draws run with them (S9).
+    /// (<see cref="RunStates"/>, <see cref="ResolveFalls(bool)"/>). The reactions the shot draws run with them (S9).
     /// </summary>
     internal CampaignReason? ShootAction(BattleResearchGate research, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire,
         IReadOnlyList<BattlePosition>? sprayWaypoints = null)
@@ -176,13 +176,13 @@ internal sealed partial class BattleState
                 return reason.Length == 0 ? BattleAttackReasons.NotPerformed : BattleAttackReasons.ForMessage(reason);
             Events.Add(new UnitAttackStopped(unit.Id, weapon.Id, kind, reason) { Obstacles = ObstaclesKnownTo(unit.Faction, flight.Obstacles) });
             MarkChanged();
-            ResolveFalls(out _);
+            ResolveFalls(raise: true);
             return null;
         }
         // popState shows the action's result whatever the outcome: a failed close quarters check, or the line of fire a later shot of the burst did not find.
         if (flight.Result.Length != 0) Events.Add(new UnitAttackStopped(unit.Id, weapon.Id, kind, flight.Result));
         MarkChanged();
-        ResolveFalls(out _);
+        ResolveFalls(raise: true);
         return null;
     }
 
@@ -525,6 +525,7 @@ internal sealed partial class BattleState
                 var facing = (_unit.Direction, _unit.DirectionTurret);
                 _unit.LookAtAndTurn(targetPosition);
                 if ((_unit.Direction, _unit.DirectionTurret) != facing) Touched = true;
+                battle.RaiseFreeTurn(_unit, facing.Direction, facing.DirectionTurret, battle.Events.Count, turretAlone: _unit.TurretType != -1);
                 action.Waypoints.RemoveAt(action.Waypoints.Count - 1);
             }
 
@@ -579,7 +580,7 @@ internal sealed partial class BattleState
             }
             Fired = true;
             // The shot comes before the round it spent (ADR 0055).
-            battle.Events.Insert(place, Flight(projectile, _ammo!, impact) with { FireSound = FireSound() });
+            battle.Events.Insert(place, Flight(projectile, _ammo!, impact) with { FireSound = FireSound(projectile) });
             return true;
         }
 
@@ -600,12 +601,13 @@ internal sealed partial class BattleState
 
         /// <summary>
         /// The shot's sound: one of the ammunition's, or one of the weapon's when that is none (no list, or <c>fireSound: -1</c>), picked without a draw from the game's stream (<see cref="DrawSound"/>), so that the play does
-        /// not depend on how many sounds a rule lists (the reference draws one there, <c>RuleItem::getRandomSound</c>; ADR 0055).
+        /// not depend on how many sounds a rule lists (the reference draws one there, <c>RuleItem::getRandomSound</c>; ADR 0055). It comes from where the flight starts, an arcing shot's from the unit.
         /// </summary>
-        private int FireSound()
+        private BattleSound? FireSound(BattleProjectile projectile)
         {
             var sound = battle.DrawSound(_ammo!.BattleRule.Presentation.FireSounds);
-            return sound != -1 ? sound : battle.DrawSound(action.Weapon.BattleRule.Presentation.FireSounds);
+            if (sound == -1) sound = battle.DrawSound(action.Weapon.BattleRule.Presentation.FireSounds);
+            return SoundAt(sound, BattleState.ArcingShot(action.Weapon, action.Type) ? _unit.RequiredPosition : BattleGeometry.TileOfVoxel(projectile.Trajectory[0]));
         }
 
         /// <summary>
@@ -643,8 +645,22 @@ internal sealed partial class BattleState
             _impact = impact;
             Fired = true;
             // The throw comes before the item that left the hand and the light that went with it (ADR 0055).
-            battle.Events.Insert(place, Flight(projectile, weapon, impact));
+            battle.Events.Insert(place, Flight(projectile, weapon, impact) with
+            {
+                FireSound = SoundAt(battle.Constants.ItemThrowSound, _unit.RequiredPosition),
+                LandingSound = SoundAt(battle.Constants.ItemDropSound, LandingOf(projectile)),
+            });
             return true;
+        }
+
+        /// <summary>The tile a throw ends on.</summary>
+        private BattlePosition LandingOf(BattleProjectile projectile)
+        {
+            var landing = BattleGeometry.TileOfVoxel(BattleSight.PositionFromEnd(projectile.Trajectory, BattleSight.ItemDropVoxelOffset));
+            // The reference steps back from a tile just past the map's edge (ProjectileFlyBState.cpp:688-695, with its `>`); kept for parity, CalculateThrow reports OutOfBounds first.
+            if (landing.Y > battle.Map.Length) landing = landing with { Y = landing.Y - 1 };
+            if (landing.X > battle.Map.Width) landing = landing with { X = landing.X - 1 };
+            return landing;
         }
 
         /// <summary>The impact of a throw: the item lands where it ends (its fuse may make it explode at once) and the light and the sight around it are updated.</summary>
@@ -653,10 +669,7 @@ internal sealed partial class BattleState
             var weapon = action.Weapon;
             var trajectory = projectile.Trajectory;
             _projectile = null;
-            var landing = BattleGeometry.TileOfVoxel(BattleSight.PositionFromEnd(trajectory, BattleSight.ItemDropVoxelOffset));
-            // The reference steps back from a tile just past the map's edge (ProjectileFlyBState.cpp:688-695, with its `>`); kept for parity, CalculateThrow reports OutOfBounds first.
-            if (landing.Y > battle.Map.Length) landing = landing with { Y = landing.Y - 1 };
-            if (landing.X > battle.Map.Width) landing = landing with { X = landing.X - 1 };
+            var landing = LandingOf(projectile);
 
             var rule = weapon.Rule;
             if (battle.FuseThrowEvent(weapon))

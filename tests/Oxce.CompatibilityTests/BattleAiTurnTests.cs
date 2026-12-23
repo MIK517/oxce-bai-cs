@@ -613,7 +613,7 @@ public sealed class BattleAiTurnTests
             });
             arena.Battle.RunAiTurn();
             var events = arena.Battle.Events.Drain();
-            Assert.Contains(new UnitPsiAttacked(arena.Alien.Id, amp.Id, arena.Soldier.Id, kind, true), events);
+            Assert.Contains(new UnitPsiAttacked(arena.Alien.Id, amp.Id, arena.Soldier.Id, kind, true), events.Select(Outcome));
             Assert.Equal(60 - cost, arena.Alien.TimeUnits);
             if (type == BattleActionType.MindControl) Assert.Equal(BattleFaction.Hostile, arena.Soldier.Faction);
         }

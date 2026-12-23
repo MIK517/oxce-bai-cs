@@ -1,0 +1,77 @@
+using Oxce.Mods.Resources;
+using Oxce.Mods.Rulesets.PersonnelTactical;
+using Oxce.Mods.Rulesets.Presentation;
+
+namespace Oxce.Mods.Rulesets.Runtime;
+
+/// <summary>
+/// The battle's sounds and sprites of the <c>constants</c> section (<c>Mod::loadConstants</c>, with <c>Mod::resetGlobalStatics</c>'s defaults), moved into their mod's range. Sounds are of
+/// <c>BATTLE.CAT</c> (-1 for none), <see cref="ExplosionSprite"/> is a frame of <c>X1.PCK</c> and the smoke's of <c>SMOKE.PCK</c>.
+/// </summary>
+public sealed record RuntimeBattlePresentation
+{
+    public static RuntimeBattlePresentation Default { get; } = new();
+
+    public int DoorOpenSound { get; init; } = 3;
+    public int SlidingDoorOpenSound { get; init; } = 20;
+    public int SlidingDoorCloseSound { get; init; } = 21;
+    public int SmallExplosionSound { get; init; } = 2;
+    public int LargeExplosionSound { get; init; } = 5;
+    public int ItemDropSound { get; init; } = 38;
+    public int ItemThrowSound { get; init; } = 39;
+    public int ItemReloadSound { get; init; } = 17;
+
+    /// <summary>Mod::WALK_OFFSET: the first of the footsteps, two for each kind of ground.</summary>
+    public int WalkSound { get; init; } = 22;
+    public int FlyingSound { get; init; } = 15;
+
+    /// <summary>The first sprite of a blast that no item set off.</summary>
+    public int ExplosionSprite { get; init; }
+    public int SmokeSprite { get; init; } = 8;
+    public int UnderwaterSmokeSprite { get; init; }
+
+    internal static RuntimeBattlePresentation Of(PresentationConstants constants, ResolvedResourceCatalog resources)
+    {
+        int Sound(string key, int value) => constants.BattleIndexes.TryGetValue(key, out var index) ? RuntimeItemPresentation.Sound(index, resources) : value;
+        int Sprite(string key, string set, int value) => constants.BattleIndexes.TryGetValue(key, out var index) ? RuntimeItemPresentation.Sprite(index, set, resources) : value;
+        return new RuntimeBattlePresentation
+        {
+            DoorOpenSound = Sound("doorSound", Default.DoorOpenSound),
+            SlidingDoorOpenSound = Sound("slidingDoorSound", Default.SlidingDoorOpenSound),
+            SlidingDoorCloseSound = Sound("slidingDoorClose", Default.SlidingDoorCloseSound),
+            SmallExplosionSound = Sound("smallExplosion", Default.SmallExplosionSound),
+            LargeExplosionSound = Sound("largeExplosion", Default.LargeExplosionSound),
+            ItemDropSound = Sound("itemDrop", Default.ItemDropSound),
+            ItemThrowSound = Sound("itemThrow", Default.ItemThrowSound),
+            ItemReloadSound = Sound("itemReload", Default.ItemReloadSound),
+            WalkSound = Sound("walkOffset", Default.WalkSound),
+            FlyingSound = Sound("flyingSound", Default.FlyingSound),
+            ExplosionSprite = Sprite("explosionOffset", "X1.PCK", Default.ExplosionSprite),
+            SmokeSprite = Sprite("smokeOffset", "SMOKE.PCK", Default.SmokeSprite),
+            UnderwaterSmokeSprite = Sprite("underwaterSmokeOffset", "SMOKE.PCK", Default.UnderwaterSmokeSprite),
+        };
+    }
+}
+
+/// <summary>A rule's sounds of a death by gender (<c>deathMale</c>, <c>deathFemale</c>); one is drawn from the list.</summary>
+public sealed record RuntimeDeathSounds(IReadOnlyList<int> Male, IReadOnlyList<int> Female)
+{
+    public static RuntimeDeathSounds None { get; } = new([], []);
+
+    public IReadOnlyList<int> For(bool female) => female ? Female : Male;
+
+    internal static RuntimeDeathSounds Of(IReadOnlyDictionary<string, IReadOnlyList<RuleIndexReference>> lists, ResolvedResourceCatalog resources) =>
+        new(RuntimeItemPresentation.Sounds(lists["deathMale"], resources), RuntimeItemPresentation.Sounds(lists["deathFemale"], resources));
+}
+
+/// <summary>
+/// The keys of an armor rule that only the drawing and the sounds of a unit read (<c>Armor::load</c>): the sheet of its sprites, the torso its drawing routine uses (<c>forcedTorso</c>: 0 by
+/// gender, 1 always male, 2 always female), its move sound (-1 for the unit's own or the tiles') and its death's, which replace the soldier's or unit's when there are any.
+/// </summary>
+public sealed record RuntimeArmorPresentation(string SpriteSheet, int ForcedTorso, int MoveSound, RuntimeDeathSounds DeathSounds)
+{
+    public static RuntimeArmorPresentation Default { get; } = new("", 0, -1, RuntimeDeathSounds.None);
+
+    internal static RuntimeArmorPresentation Of(ArmorRule rule, ResolvedResourceCatalog resources) => new(rule.Strings["spriteSheet"], rule.Integers["forcedTorso"],
+        RuntimeItemPresentation.Sound(rule.ResourceIndexes["moveSound"], resources), RuntimeDeathSounds.Of(rule.ResourceIndexLists, resources));
+}

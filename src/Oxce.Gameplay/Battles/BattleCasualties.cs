@@ -97,6 +97,13 @@ internal sealed partial class BattleState
         public bool NoSound { get; } = noSound;
         public bool OverKill { get; } = overKill;
 
+        /// <summary>The unit does not turn before it falls and shows no collapse.</summary>
+        public bool Instant { get; init; }
+
+        /// <summary>What its event says of the state's sound and frames.</summary>
+        public BattleSound? Sound { get; init; }
+        public int Frames { get; init; }
+
         /// <summary>The constructor already turned the unit into a corpse (the battle is not under way yet): the state does nothing more.</summary>
         public bool Finished { get; set; }
     }
@@ -307,7 +314,7 @@ internal sealed partial class BattleState
                     }
                     victim.Statistics = victim.Statistics with { WasUnconscious = true };
                     pushed.Add(BeginDeath(victim, NoDamageType, noSound: true));
-                    Events.Insert(place, new UnitKnockedOut(victim.Id, murderer?.Id ?? -1));
+                    Events.Insert(place, new UnitKnockedOut(victim.Id, murderer?.Id ?? -1) { Frames = pushed[^1].Frames, Instant = pushed[^1].Instant });
                 }
                 else if (victim.HaveNoFloorBelow && victim.MovementType != MovementTypeFly)
                 {
@@ -478,7 +485,7 @@ internal sealed partial class BattleState
         else if (terrainExplosion) type = HighExplosiveType;
         else type = NoDamageType; // no murderer and no terrain explosion: a fatal wound
         var death = BeginDeath(victim, type, noSound);
-        Events.Insert(place, new UnitDied(victim.Id, murderer?.Id ?? -1));
+        Events.Insert(place, new UnitDied(victim.Id, murderer?.Id ?? -1) { Sound = death.Sound, Frames = death.Frames, Instant = death.Instant });
 
         // One of our own died: the memorial records the murderer in the cause.
         if (victim.SoldierId is { } soldierId)
@@ -510,8 +517,15 @@ internal sealed partial class BattleState
     /// </summary>
     internal PendingDeath BeginDeath(BattleUnit unit, RuntimeItemDamageRule type, bool noSound)
     {
-        var death = new PendingDeath(unit, type, noSound, OverKillDamage(unit) > 0);
-        if (!type.IsDirect || unit.Status == BattleUnitStatus.Unconscious)
+        var instant = !type.IsDirect || unit.Status == BattleUnitStatus.Unconscious;
+        var death = new PendingDeath(unit, type, noSound, OverKillDamage(unit) > 0)
+        {
+            Instant = instant,
+            Sound = DeathSound(unit, type, noSound),
+            // (getRespawn runs through the collapse's frames at once.)
+            Frames = instant || unit.Respawn ? 0 : unit.Armor!.Script.DeathFrames,
+        };
+        if (instant)
         {
             unit.SetDirection(DeathDirection);
             unit.InstaFalling();

@@ -63,7 +63,7 @@ internal sealed partial class BattleState
         var refusal = RunWalk(unit, pathfinder, bam, move == BattleMoveType.Strafe, ignore, events, playerTarget: target);
         // The explosions a unit that blows itself up pushed, and the reactions the walk drew, run behind the walk state; the falls they start follow.
         RunStates();
-        if (refusal is null) ResolveFalls(out _);
+        if (refusal is null) ResolveFalls(raise: true);
         return refusal;
     }
 
@@ -109,7 +109,7 @@ internal sealed partial class BattleState
             events.Add(new UnitWalkEnded(unit.Id, BattleWalkStop.Arrived, 0, kneelSpent, 0, RestingPosition(unit) ?? new BattlePosition(-1, -1, -1)));
             MarkChanged();
             RunStates();
-            ResolveFalls(out _);
+            ResolveFalls(raise: true);
             return null;
         }
         // The walk is planned and run with the current action's move type: the one of the last walk command (the reference's _currentAction keeps its flags), normal before any.
@@ -119,7 +119,7 @@ internal sealed partial class BattleState
         RunStates();
         var refusal = RunWalk(unit, pathfinder, bam, bam == BattleActionMove.Strafe, false, events, kneeled, kneelSpent, playerTarget: target);
         RunStates();
-        if (refusal is null) ResolveFalls(out _);
+        if (refusal is null) ResolveFalls(raise: true);
         return refusal;
     }
 
@@ -216,7 +216,7 @@ internal sealed partial class BattleState
                             pathfinder.DequeuePath();
                             AddFallingUnit(unit);
                             _reactionDuringFall = false;
-                            ResolveFalls(out _);
+                            ResolveFalls(raise: true);
                             // UnitFallBState: a unit that landed and drew a reaction aborts the walk's path.
                             if (_reactionDuringFall)
                             {
@@ -282,12 +282,14 @@ internal sealed partial class BattleState
                         }
                         if (facing != -1)
                         {
+                            var (was, turret, turnPlace) = (unit.Direction, unit.DirectionTurret, events.Count);
                             unit.LookAt(facing & 7, false);
                             while (unit.Status == BattleUnitStatus.Turning)
                             {
                                 unit.Turn(false);
                                 sight.CalculateFov(unit);
                             }
+                            RaiseFreeTurn(unit, was, turret, turnPlace, turretAlone: false);
                         }
                     }
                     Field.CalculateLighting(BattleLightLayer.Units, unit.Position);
@@ -336,7 +338,7 @@ internal sealed partial class BattleState
                         changed = true;
                         timeUnitsSpent += door.TimeUnitsSpent;
                         // (Before the door's own events and what it shows, ADR 0055.)
-                        events.Insert(place, new UnitWalkOpenedDoor(unit.Id, door.Result, door.DoorsOpened, door.Centre, door.TimeUnitsSpent));
+                        events.Insert(place, new UnitWalkOpenedDoor(unit.Id, door.Result, door.DoorsOpened, door.Centre, door.TimeUnitsSpent) { Sound = DoorSound(unit, door.Result) });
                     }
                     // A UFO door: the reference waits for it to open (the port opens it at once), then thinks again; a brutal AI unit that opened one reconsiders, and the walk ends.
                     if (door.Result == BattleDoorResult.UfoDoorOpened)
@@ -372,13 +374,13 @@ internal sealed partial class BattleState
                     if (unit.SpendEnergy(energy))
                     {
                         var from = unit.Position!.Value;
-                        WalkStep(unit, direction, step.Position);
+                        var walks = WalkStep(unit, direction, step.Position);
                         beforeFirstStep = false;
                         stepDone = true;
                         changed = true;
                         steps++;
                         energySpent += energy;
-                        events.Insert(stepPlace, new UnitStepped(unit.Id, from, unit.Position!.Value, direction, tu, energy));
+                        events.Insert(stepPlace, new UnitStepped(unit.Id, from, unit.Position!.Value, direction, tu, energy) { Sounds = StepSounds(unit, from, unit.Position!.Value, walks, bam) });
                     }
                 }
                 return false;

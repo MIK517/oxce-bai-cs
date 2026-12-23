@@ -62,7 +62,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
         _stamps.Add(battleEvent, new BattleEventStamp(masks, owners, path: PathMasks(battleEvent)));
     }
 
-    /// <summary>For a shot, the factions that see the tile of each voxel of its path now, the side on turn all of it (a run of voxels in one tile is asked once); for a pellet, those that see the tile it landed on; null for any other event.</summary>
+    /// <summary>For a shot, the factions that see the tile of each voxel of its path now, the side on turn all of it (a run of voxels in one tile is asked once); for a pellet, a landed hit, a strike or a psi attack, those that see the tile it is drawn at; null for any other event.</summary>
     private byte[]? PathMasks(ICampaignEvent battleEvent)
     {
         if (factionsSeeingTile is null || BattleEventAudience.PathOf(battleEvent) is not { } voxels) return null;

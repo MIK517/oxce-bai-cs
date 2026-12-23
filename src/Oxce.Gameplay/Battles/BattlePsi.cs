@@ -79,9 +79,9 @@ internal sealed partial class BattleState
     /// <c>allowPsiStrengthImprovement</c> for a weapon that needs psi), then <see cref="PsiAttackCalculate"/> decides. A success trains the attacker more (or what the weapon's
     /// experience mode names), and a panic costs the victim its morale (cut by its bravery) and names the attacker its controller; a mind control gives the victim to the
     /// attacker's side and controller, restores its time units, aborts what it was doing and recalculates the lighting and sight around it. Both credit the attacker's statistics
-    /// once per victim. Returns whether the attack succeeded.
+    /// once per victim. Returns whether the attack succeeded. Its event shows the animation at <paramref name="center"/>, but for a use, whose effect has an event of its own.
     /// </summary>
-    internal bool PsiAttack(in BattleAttack attack, BattleUnit? victim, int? place = null)
+    internal bool PsiAttack(in BattleAttack attack, BattleUnit? victim, BattlePosition center = default, int? place = null)
     {
         if (victim is null || attack.Attacker is not { } attacker || attack.Weapon is not { } weapon) return false;
         var combat = weapon.BattleRule.Combat;
@@ -97,7 +97,9 @@ internal sealed partial class BattleState
 
         var at = place ?? Events.Count;
         var success = PsiAttackCalculate(attack, victim) > 0;
-        Events.Insert(at, new UnitPsiAttacked(attacker.Id, weapon.Id, victim.Id, AimKindOf(attack.Type), success));
+        var shown = attack.Type != BattleActionType.Use;
+        var (look, sound) = shown ? ImpactEffect(weapon, attack.DamageItem ?? weapon, center, hit: false, psi: true, !success) : default;
+        Events.Insert(at, new UnitPsiAttacked(attacker.Id, weapon.Id, victim.Id, AimKindOf(attack.Type), success) { Voxel = shown ? center : null, Look = look, Sound = sound });
         MarkChanged();
         if (!success)
         {
@@ -250,7 +252,7 @@ internal sealed partial class BattleState
         RunStates();
         if (!state.Performed) return state.Result.Length == 0 ? BattleAttackReasons.NotPerformed : BattleAttackReasons.ForMessage(state.Result);
         MarkChanged();
-        ResolveFalls(out _);
+        ResolveFalls(raise: true);
         return null;
     }
 

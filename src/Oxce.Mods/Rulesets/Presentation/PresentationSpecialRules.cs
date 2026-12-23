@@ -92,4 +92,11 @@ public sealed record PresentationConstants
 
     /// <summary><c>extendedCurrencySymbol</c>: Unicode::formatFunding's symbol.</summary>
     public string CurrencySymbol { get; init; } = "$";
+
+    /// <summary>The keys whose value is a sound of <c>BATTLE.CAT</c> or a sprite of the battle, which <see cref="Runtime.RuntimeBattlePresentation"/> moves into their mod's range.</summary>
+    internal static readonly string[] BattleKeys = ["doorSound", "slidingDoorSound", "slidingDoorClose", "smallExplosion", "largeExplosion", "explosionOffset", "smokeOffset",
+        "underwaterSmokeOffset", "itemDrop", "itemThrow", "itemReload", "walkOffset", "flyingSound"];
+
+    /// <summary>The battle's sounds and sprites that the rules set, by key (<see cref="BattleKeys"/>), before their mod's offset; the reference's default holds for one that is missing.</summary>
+    public IReadOnlyDictionary<string, RuleIndexReference> BattleIndexes { get; init; } = ReadOnlyDictionary<string, RuleIndexReference>.Empty;
 }

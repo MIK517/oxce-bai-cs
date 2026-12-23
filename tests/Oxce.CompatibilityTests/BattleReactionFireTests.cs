@@ -200,7 +200,7 @@ public sealed class BattleReactionFireTests
         var shot = events.FindIndex(@event => @event is UnitFired fired && fired.UnitId == arena.Alien.Id);
         var fell = events.FindIndex(@event => @event is UnitFell fall && fall.UnitId == other.Id);
         Assert.True(shot >= 0 && fell > shot, $"shot {shot}, fell {fell}");
-        // (UnitFell is raised when the whole fall is done, so the order of the events cannot tell: the shot must have left from the level above, where the reactor still hung.)
+        // (And the shot left from the level above, where the reactor still hung.)
         var fired = (UnitFired)events[shot];
         Assert.True(fired.Trajectory[0].Z >= 24, $"the shot left from voxel height {fired.Trajectory[0].Z}");
     }

@@ -64,11 +64,12 @@ internal sealed partial class BattleState
     /// <c>RuleItem::getRandomSound</c>: one of the sounds, -1 for an empty list. The pick follows from the state of the game's stream (<see cref="Random"/>) and draws nothing from it (ADR 0055): the play does
     /// not depend on how many sounds a rule lists, and since a save holds that state, a reloaded battle plays the sounds the live one does. A stream without a state, which only a test has, gives the first pick of the salt.
     /// </summary>
-    private int DrawSound(IReadOnlyList<int> sounds) => sounds.Count switch
+    /// <remarks><paramref name="mix"/> tells apart picks that nothing of the game's draws between.</remarks>
+    private int DrawSound(IReadOnlyList<int> sounds, int mix = 0) => sounds.Count switch
     {
         0 => -1,
         1 => sounds[0],
-        _ => sounds[new SplitMix64RandomSource(((Random as IStatefulRandomSource)?.State ?? 0) ^ SoundSalt).NextExclusive(sounds.Count)],
+        _ => sounds[new SplitMix64RandomSource(((Random as IStatefulRandomSource)?.State ?? 0) ^ SoundSalt ^ ((ulong)(uint)mix << 32)).NextExclusive(sounds.Count)],
     };
 
     /// <summary>

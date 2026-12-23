@@ -274,6 +274,110 @@ public sealed class InstallationContentLoaderTests
     }
 
     [Fact]
+    public void TheBattlesSoundsAndSpritesOfTheConstantsAndUnitsAreMovedIntoTheirModsRangeAndSurviveTheCache()
+    {
+        using var installation = new TemporaryInstallation();
+        var cat = Path.Combine(installation.Root, "standard", "runtime-master", "SOUND", "SAMPLE2.CAT");
+        Directory.CreateDirectory(Path.GetDirectoryName(cat)!);
+        File.WriteAllBytes(cat, [16, 0, 0, 0, 1, 0, 0, 0, 17, 0, 0, 0, 1, 0, 0, 0, 0xAA, 0xBB]);
+        RuntimeRuleCatalog Load(CompiledContentCacheStatus? status = null)
+        {
+            var result = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(result.IsSuccess, result.DescribeFailure());
+            if (status is { } expected) Assert.Equal(expected, result.CacheStatus);
+            return result.Content!.RuntimeRules;
+        }
+
+        // Mod::resetGlobalStatics.
+        Assert.Equal(new RuntimeBattlePresentation(), Load().Battle.Presentation);
+        Assert.Equal((3, 20, 21, 2, 5, 38, 39, 17, 22, 15), Load().Battle.Presentation is var none
+            ? (none.DoorOpenSound, none.SlidingDoorOpenSound, none.SlidingDoorCloseSound, none.SmallExplosionSound, none.LargeExplosionSound, none.ItemDropSound, none.ItemThrowSound, none.ItemReloadSound,
+                none.WalkSound, none.FlyingSound) : default);
+        Assert.Equal((0, 8, 0), (RuntimeBattlePresentation.Default.ExplosionSprite, RuntimeBattlePresentation.Default.SmokeSprite, RuntimeBattlePresentation.Default.UnderwaterSmokeSprite));
+        File.AppendAllText(Path.Combine(installation.Root, "standard", "runtime-addon", "Ruleset", "patch.rul"), """
+
+            constants:
+              - doorSound: 1
+                slidingDoorSound: 3
+                slidingDoorClose: 4
+                smallExplosion: 5
+                largeExplosion: 6
+                itemDrop: 7
+                itemThrow: 8
+                itemReload: 9
+                walkOffset: 10
+                flyingSound: -1
+                explosionOffset: 500
+                smokeOffset: 501
+                underwaterSmokeOffset: 502
+            soldiers:
+              - type: NOISY_SOLDIER
+                armor: QUIET_ARMOR
+                deathMale: [1, 11]
+                deathFemale: 12
+            units:
+              - type: NOISY_UNIT
+                armor: NOISY_ARMOR
+                deathSound: [1, 13]
+                moveSound: 14
+              - type: QUIET_UNIT
+                armor: QUIET_ARMOR
+            armors:
+              - type: NOISY_ARMOR
+                corpseBattle: [NOISY_CORPSE]
+                corpseGeo: NOISY_CORPSE
+                loftempsSet: [1]
+                spriteSheet: NOISY.PCK
+                forcedTorso: 2
+                moveSound: 15
+                deathMale: 16
+                deathFemale: [1, 17]
+              - type: QUIET_ARMOR
+                corpseBattle: [NOISY_CORPSE]
+                corpseGeo: NOISY_CORPSE
+                loftempsSet: [1]
+            items:
+              - type: NOISY_CORPSE
+              - type: SHOWN_POWER
+                powerForAnimation: 44
+            """);
+        foreach (var status in new[] { CompiledContentCacheStatus.Rejected, CompiledContentCacheStatus.Hit })
+        {
+            var rules = Load(status);
+            Assert.Equal(new RuntimeBattlePresentation
+            {
+                DoorOpenSound = 1,
+                SlidingDoorOpenSound = 1003,
+                SlidingDoorCloseSound = 1004,
+                SmallExplosionSound = 1005,
+                LargeExplosionSound = 1006,
+                ItemDropSound = 1007,
+                ItemThrowSound = 1008,
+                ItemReloadSound = 1009,
+                WalkSound = 1010,
+                FlyingSound = -1,
+                ExplosionSprite = 1500,
+                SmokeSprite = 1501,
+                UnderwaterSmokeSprite = 1502,
+            }, rules.Battle.Presentation);
+            var soldier = rules.Battle.Equipment.SoldierDeathSounds["NOISY_SOLDIER"];
+            Assert.Equal([1, 1011], soldier.For(female: false));
+            Assert.Equal([1012], soldier.For(female: true));
+            var unit = rules.BattleUnit("NOISY_UNIT");
+            Assert.Equal([1, 1013], unit.DeathSounds);
+            Assert.Equal((1014, -1), (unit.MoveSound, rules.BattleUnit("QUIET_UNIT").MoveSound));
+            var armor = rules.BattleArmor("NOISY_ARMOR").Presentation;
+            Assert.Equal(("NOISY.PCK", 2, 1015), (armor.SpriteSheet, armor.ForcedTorso, armor.MoveSound));
+            Assert.Equal([1016], armor.DeathSounds.Male);
+            Assert.Equal([1, 1017], armor.DeathSounds.Female);
+            var quiet = rules.BattleArmor("QUIET_ARMOR").Presentation;
+            Assert.Equal((0, -1, 0, 0), (quiet.ForcedTorso, quiet.MoveSound, quiet.DeathSounds.Male.Count, quiet.DeathSounds.Female.Count));
+            Assert.True(rules.TryGetBattleItem("SHOWN_POWER", out var item));
+            Assert.Equal(44, item!.Presentation.PowerForAnimation);
+        }
+    }
+
+    [Fact]
     public void SharedSpriteCountsSurviveCompiledCache()
     {
         // RuleMod.getSpriteOffset* moves a sprite index at or above its set's shared count into a mod's range; a cached installation must restore the counts.

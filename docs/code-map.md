@@ -18,16 +18,16 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 361 | Core, Mods, Scripting |
-| [Oxce.Mods](#oxcemods) | 114 | Core, Formats, Scripting |
+| [Oxce.Gameplay](#oxcegameplay) | 363 | Core, Mods, Scripting |
+| [Oxce.Mods](#oxcemods) | 115 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 464 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 465 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 171 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 172 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -528,7 +528,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 361 files.
+`src/Oxce.Gameplay` - 363 files.
 
 ### `Oxce.Gameplay`
 
@@ -909,10 +909,17 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleOverview` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The battle as a viewer sees it; `Revision` changes with every committed battle change.
 - `IBattleQuery` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).
 - `BattleDoorResult` (enum) [BattleDoorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleDoorContracts.cs) - What a unit's try at a door did (the result of `TileEngine::unitOpensDoor`).
+- `BattleSound` (record struct) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - A sound the reference plays, picked by the host: its index in `BATTLE.CAT` (`BATTLE2.CAT` in the depths, `getSoundByDepth`) and where it...
+- `BattleSoundHeard` (record) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - A sound of something the viewer does not see: what is left of an event with a sound for a side that sees neither its units nor its place...
+- `BattleImpactKind` (enum) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - Which set an impact's sprites are of (`Explosion`'s big and hit flags), with its own number of frames where the rules give none.
+- `BattleImpactLook` (record) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - The animation of an impact (`ExplosionBState::init`, `Explosion`): the set, the first sprite in it, how many frames there are and the mil...
+- `AttackLanded` (record) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - A shot or a thrown item hit where it ended without a blast (the bullet hit of `ExplosionBState::init`), or a psi attack met nobody: whose...
+- `BattleMoveKind` (enum) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - How a unit moves along its path (`BattleActionMove`, whose values the `selectMoveSoundUnit` script reads).
+- `BattleStepSounds` (record) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - What `UnitWalkBState::playMovementSound` reads during a step, for the client that plays its phases: the unit's own sound (-1 for none), t...
 - `BattleExploded` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A blast the explosion state set off (`ExplosionBState`): where its center is (a voxel), its power and radius, and whether a terrain explo...
 - `UnitHit` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit took a hit (`TileEngine::hitUnit`): who, by whom (-1 for no attacker), the health it lost and what it has left.
 - `UnitDied` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit died (`checkForCasualties`'s death state): its murderer's ID, or -1 when there is none (bleeding, fire, a terrain blast).
-- `UnitKnockedOut` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit's stun reached its health and it fell unconscious.
+- `UnitKnockedOut` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit's stun reached its health and it fell unconscious, without a sound: `Frames` and `Instant` are `UnitDied`'s.
 - `UnitConverted` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit turned into another (`convertUnit`): the one that died and the one that stands where it was.
 - `TileIgnited` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A tile caught fire (`Tile::ignite`): where, and for how many turns it burns.
 - `TileSmokeChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A tile's smoke or fire changed (`Tile::setSmoke`, `setFire`): what the tile has now.
@@ -956,7 +963,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UnitStepped` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or o...
 - `UnitWalkTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A turn of one eighth during a walk: the direction now and the time units it cost (turning is free except before the first step).
 - `UnitWalkOpenedDoor` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A door opened on the way: what happened, how many door parts opened, where light and sight were updated and the time units it cost.
-- `UnitFell` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit moved by gravity during a walk: a unit that fell, or one that moved out of the way of a falling unit.
+- `UnitFell` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit moved by gravity (`UnitFallBState`), without a sound: it fell, or it stepped aside from under a falling unit.
 - `UnitsSpotted` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The units a walker saw for the first time this turn (the walk stopped there unless it ignores them).
 - `UnitWalkEnded` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A walk ended: why, how many steps it took and what it cost in all (the kneel, the doors, the turns before the first step and the steps).
 - `BattleTurnStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Why a turn ended.
@@ -1082,7 +1089,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Mods
 
-`src/Oxce.Mods` - 114 files.
+`src/Oxce.Mods` - 115 files.
 
 ### `Oxce.Mods`
 
@@ -1375,6 +1382,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeArmorStepCosts` (record) [RuntimeBattleEquipment.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleEquipment.cs) - Armor's per-step `moveCost` percentages: (time percent, energy percent) of each kind of step.
 - `RuntimeBattleUnitRule` (record) [RuntimeBattleEquipment.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleEquipment.cs) - Unit's battle fields: statistics, built-in weapon sets (plain and weighted), melee and psi weapons, living weapon, race.
 - `RuntimeUnitHeights` (record) [RuntimeBattleEquipment.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleEquipment.cs) - The voxel heights of a unit standing, kneeling and floating (the unit rule's or soldier's, unless the armor sets its own).
+- `RuntimeBattlePresentation` (record) [RuntimeBattlePresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattlePresentation.cs) - The battle's sounds and sprites of the `constants` section (`Mod::loadConstants`, with `Mod::resetGlobalStatics`'s defaults), moved into...
+- `RuntimeDeathSounds` (record) [RuntimeBattlePresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattlePresentation.cs) - A rule's sounds of a death by gender (`deathMale`, `deathFemale`); one is drawn from the list.
+- `RuntimeArmorPresentation` (record) [RuntimeBattlePresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattlePresentation.cs) - The keys of an armor rule that only the drawing and the sounds of a unit read (`Armor::load`): the sheet of its sprites, the torso its dr...
 - `RuntimeBattleRules` (class) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - The rule families only the battlescape reads (Phase 7, ADR 0038), linked as one group by `Link`, apart from the strategic families.
 - `RuntimeTerrain` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - RuleTerrain as the battle generator reads it (sprites stay with presentation).
 - `RuntimeEnviroChances` (record struct) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - The environmental conditions' global chances per faction (EnvironmentalCondition::globalChance).
@@ -1718,7 +1728,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 464 files.
+`tests/Oxce.CompatibilityTests` - 465 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1743,7 +1753,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>445 test classes</summary>
+<details><summary>446 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1781,6 +1791,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleDebriefingTests` ([BattleDebriefingTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingTests.cs))
 - `BattleDebriefingUnitsTests` ([BattleDebriefingUnitsTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingUnitsTests.cs))
 - `BattleDoorTests` ([BattleDoorTests.cs](../tests/Oxce.CompatibilityTests/BattleDoorTests.cs))
+- `BattleEffectEventTests` ([BattleEffectEventTests.cs](../tests/Oxce.CompatibilityTests/BattleEffectEventTests.cs))
 - `BattleEndClientTests` ([BattleEndClientTests.cs](../tests/Oxce.CompatibilityTests/BattleEndClientTests.cs))
 - `BattleEndTurnTests` ([BattleEndTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleEndTurnTests.cs))
 - `BattleEntryPointTests` ([BattleEntryPointTests.cs](../tests/Oxce.CompatibilityTests/BattleEntryPointTests.cs))
@@ -2205,7 +2216,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 171 files.
+`tests/Oxce.UnitTests` - 172 files.
+
+### `Oxce.UnitTests.App`
+
+- `GameLogReader` (internal class) [GameLogReader.cs](../tests/Oxce.UnitTests/App/GameLogReader.cs) - Reads `openxcom.log` while the game can write to it.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2558,6 +2573,11 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `LifecycleExtension` (class) - Keeps no state and reports each step of its life.
 - `ThrowOnEventExtension` (class)
 - members: `Initialize`, `Shutdown`, `Attach`, `OnEvent`, `Detach`, `CaptureState`, `RestoreState`, `Initialize`, `Shutdown`, `Attach`, `OnEvent`, `Detach`, `Initialize`, `Shutdown`, `Attach`, `OnEvent`, `Detach`
+
+### [tests/Oxce.UnitTests/App/GameLogReader.cs](../tests/Oxce.UnitTests/App/GameLogReader.cs)
+
+- `GameLogReader` (class) - Reads `openxcom.log` while the game can write to it.
+- members: `ReadAllLines`, `Open`
 
 ### [tests/Oxce.UnitTests/Architecture/PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 

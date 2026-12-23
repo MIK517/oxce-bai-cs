@@ -171,7 +171,7 @@ public sealed class BattleRuntimeTests
         var hit = events.OfType<UnitHit>().Single();
         Assert.Equal((victim.Id, arena.Soldier.Id), (hit.UnitId, hit.AttackerId));
         Assert.True(hit.HealthLost >= 50 && hit.Health <= 0);
-        Assert.Equal(new UnitDied(victim.Id, arena.Soldier.Id), events.OfType<UnitDied>().Single());
+        Assert.Equal(new UnitDied(victim.Id, arena.Soldier.Id), BattleTestSupport.Outcome(events.OfType<UnitDied>().Single()));
         // The sink was emptied by the command.
         Assert.Equal(0, runtime.Events.Count);
     }
@@ -484,7 +484,7 @@ public sealed class BattleRuntimeTests
         arena.Alien.StunLevel = arena.Alien.Health;
         arena.Alien.MurdererId = arena.Soldier.Id;
         Assert.Single(arena.Battle.CheckForCasualties(null, default));
-        Assert.Equal(new UnitKnockedOut(arena.Alien.Id, arena.Soldier.Id), Assert.Single(arena.Battle.Events.Of<UnitKnockedOut>()));
+        Assert.Equal(new UnitKnockedOut(arena.Alien.Id, arena.Soldier.Id), BattleTestSupport.Outcome(Assert.Single(arena.Battle.Events.Of<UnitKnockedOut>())));
 
         var infected = Duel();
         infected.Alien.SpawnUnit = "ALIEN";

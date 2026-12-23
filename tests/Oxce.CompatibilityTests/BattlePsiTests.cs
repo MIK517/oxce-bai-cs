@@ -145,7 +145,7 @@ public sealed class BattlePsiTests
         Assert.Equal(((int)BattleUnitStatus.Panicking, arena.Alien.Id, "GUN", (int)BattleFaction.Hostile), (kill.Status, kill.Id, kill.Weapon, kill.Faction));
         Assert.Equal(3, arena.Soldier.Experience.PsiSkill);
         var events = arena.Battle.Events.Drain();
-        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Panic, true), Assert.Single(events));
+        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Panic, true), Outcome(Assert.Single(events)));
         // A second panic of the same unit credits nothing more.
         arena.Battle.Random = new ScriptedDraws(Success);
         Assert.Null(Act(arena, amp, BattleAimKind.Panic));
@@ -162,7 +162,7 @@ public sealed class BattlePsiTests
         Assert.Equal((100, 0, BattleFaction.Hostile), (arena.Alien.Morale, arena.Alien.MindControllerId, arena.Alien.Faction));
         Assert.Empty(arena.Soldier.Statistics.Kills);
         Assert.Equal(1, arena.Soldier.Experience.PsiSkill);
-        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Panic, false), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Panic, false), Outcome(Assert.Single(arena.Battle.Events.Drain())));
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public sealed class BattlePsiTests
         Assert.Equal(((int)BattleUnitStatus.Turning, alien.Id), (kill.Status, kill.Id));
         var events = arena.Battle.Events.Drain();
         Assert.Equal([new UnitPsiAttacked(arena.Soldier.Id, amp.Id, alien.Id, BattleAimKind.MindControl, true),
-            new UnitMindControlled(alien.Id, arena.Soldier.Id, BattleFaction.Player, arena.Soldier.Controller.PlayerSlot)], events);
+            new UnitMindControlled(alien.Id, arena.Soldier.Id, BattleFaction.Player, arena.Soldier.Controller.PlayerSlot)], events.Select(Outcome));
 
         // The unit now answers to the player's slot, and its own side gets it back at its turn: it recovers nothing then.
         alien.TimeUnits = 7;
@@ -393,7 +393,7 @@ public sealed class BattlePsiTests
         Assert.True(arena.Alien.Health < 100);
         // No panic or control: the use action only strikes.
         Assert.Equal((BattleFaction.Hostile, 0), (arena.Alien.Faction, arena.Alien.MindControllerId));
-        Assert.Contains(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Use, true), arena.Battle.Events.Drain());
+        Assert.Contains(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Use, true), arena.Battle.Events.Drain().Select(Outcome));
 
         var (missed, missedAmp) = Psi(amp: Amp + Use);
         missed.Battle.Random = new ScriptedDraws(0);
@@ -417,7 +417,7 @@ public sealed class BattlePsiTests
         // The shot is a psi attack (its type gives no action accuracy), whose success does no damage and changes nobody's side.
         Assert.Contains(recorder.Calls, static call => call.StartsWith("item 0 30", StringComparison.Ordinal));
         Assert.Equal((100, BattleFaction.Hostile), (arena.Alien.Health, arena.Alien.Faction));
-        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, BattleAimKind.AimedShot, false), Assert.Single(arena.Battle.Events.Drain().OfType<UnitPsiAttacked>()));
+        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, BattleAimKind.AimedShot, false), Assert.Single(arena.Battle.Events.Drain().OfType<UnitPsiAttacked>().Select(Outcome)));
     }
 
     private const string Powered = "\n    psiAttackName: STR_PSI_STUFF\n    costUse: {time: 30}\n    power: 40\n    damageType: 3\n    damageAlter: {RandomType: 3}";

@@ -102,6 +102,17 @@ public sealed class BattleInventoryTests
     }
 
     [Fact]
+    public void TheFallThatFollowsAnInventoryMoveIsToldAfterTheMove()
+    {
+        var (campaign, battle, soldier, ground) = WalkerInTheAir();
+        var above = soldier.Position!.Value;
+        var events = Actions(campaign.Execute(new MoveInventoryItem(soldier.Id, Gun, "STR_GROUND", 0, 0)).Events).ToList();
+        Assert.IsType<InventoryItemMoved>(events[0]);
+        Assert.Equal(new UnitFell(soldier.Id, above, ground), Assert.Single(events.OfType<UnitFell>()));
+        Assert.Equal(ground, soldier.Position);
+    }
+
+    [Fact]
     public void AnInventoryMoveWhoseFallBurnsTheFloorIsNotRefused()
     {
         var rules = CostRules.Replace("  - type: SUIT\n", "  - type: SUIT\n    specab: 2\n", StringComparison.Ordinal);

@@ -78,7 +78,7 @@ public sealed class BattleMeleeTests
         Assert.Equal(80, arena.Soldier.TimeUnits);
         Assert.Equal(BattleUnitStatus.Standing, arena.Soldier.Status);
         var events = arena.Battle.Events.Drain();
-        Assert.Equal(new UnitMeleeAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, new BattlePosition(11 * 16 + 8 - 1, 10 * 16 + 8, 11), 0, true), events[0]);
+        Assert.Equal(new UnitMeleeAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, new BattlePosition(11 * 16 + 8 - 1, 10 * 16 + 8, 11), 0, true), Outcome(events[0]));
         Assert.Equal(new UnitHit(arena.Alien.Id, arena.Soldier.Id, 100 - arena.Alien.Health, arena.Alien.Health), events[1]);
         Assert.True(arena.Alien.Health < 100);
         // The unit that was struck remembers who did it.
@@ -118,7 +118,7 @@ public sealed class BattleMeleeTests
         var gun = Gun(arena);
         Assert.Null(Hit(arena, gun));
         var events = arena.Battle.Events.Drain();
-        Assert.Equal(new UnitMeleeAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, new BattlePosition(11 * 16 + 7, 10 * 16 + 8, 11), 0, false), Assert.Single(events));
+        Assert.Equal(new UnitMeleeAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, new BattlePosition(11 * 16 + 7, 10 * 16 + 8, 11), 0, false), Outcome(Assert.Single(events)));
         Assert.Equal((100, 80, BattleUnitStatus.Standing), (arena.Alien.Health, arena.Soldier.TimeUnits, arena.Soldier.Status));
     }
 

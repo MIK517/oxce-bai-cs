@@ -38,6 +38,18 @@ internal static class BattleTestSupport
     public static IReadOnlyList<ICampaignEvent> Actions(IReadOnlyList<ICampaignEvent> events) =>
         [.. events.Where(static raised => raised is not (TileSmokeChanged or TilePartChanged or TileDoorChanged or BattleSightChanged or TileItemsChanged or BattleItemsChanged or BattleUnitsChanged))];
 
+    /// <summary>The event without how it looks and sounds, which <see cref="BattleEffectEventTests"/> tests.</summary>
+    public static T Outcome<T>(T raised) where T : ICampaignEvent => (T)(raised switch
+    {
+        BattleExploded blast => new BattleExploded(blast.Center, blast.Power, blast.Radius, blast.Terrain),
+        UnitMeleeAttacked melee => melee with { Look = null, Sound = null, HitSound = null },
+        UnitPsiAttacked psi => psi with { Voxel = null, Look = null, Sound = null },
+        UnitDied died => new UnitDied(died.UnitId, died.KillerId),
+        UnitKnockedOut down => new UnitKnockedOut(down.UnitId, down.KillerId),
+        UnitStepped step => step with { Sounds = null },
+        _ => (ICampaignEvent)raised,
+    });
+
     /// <summary>The <see cref="UnitWalkEnded"/> a walk's events end with.</summary>
     public static UnitWalkEnded End(IReadOnlyList<ICampaignEvent> events) => Assert.IsType<UnitWalkEnded>(events[^1]);
 

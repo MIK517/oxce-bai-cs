@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Oxce.Core.Diagnostics;
 using Oxce.Formats.Yaml;
 using Oxce.Mods.Loading;
@@ -66,7 +67,7 @@ internal static class PresentationSpecialRulesComposer
         }
     }
 
-    // Mod::loadConstants: the cursor colours, the GEO.CAT interface sounds and the currency symbol.
+    // Mod::loadConstants: the cursor colours, the GEO.CAT interface sounds, the currency symbol and the battle's sounds and sprites.
     private static PresentationConstants ReadConstants(YamlMappingNode node, PresentationConstants current, string modId)
     {
         var popup = current.WindowPopup.ToArray();
@@ -74,6 +75,9 @@ internal static class PresentationSpecialRulesComposer
         if (node.TryGet("windowPopup", out var popupNode) && popupNode is YamlSequenceNode popups)
             for (var index = 0; index < Math.Min(popup.Length, popups.Items.Count); index++)
                 popup[index] = PresentationYaml.ReadIndexReference(popups.Items[index], modId);
+        var battle = new Dictionary<string, RuleIndexReference>(current.BattleIndexes, StringComparer.Ordinal);
+        foreach (var key in PresentationConstants.BattleKeys)
+            if (node.TryGet(key, out var value)) battle[key] = PresentationYaml.ReadIndexReference(value!, modId);
         return current with
         {
             GeoscapeCursor = YamlValueReader.ReadInt32(node, "geoscapeCursor", current.GeoscapeCursor),
@@ -85,6 +89,7 @@ internal static class PresentationSpecialRulesComposer
             // A read-only collection, as the cache restores it, so a restored content compares equal.
             WindowPopup = Array.AsReadOnly(popup),
             CurrencySymbol = YamlValueReader.ReadString(node, "extendedCurrencySymbol", current.CurrencySymbol),
+            BattleIndexes = new ReadOnlyDictionary<string, RuleIndexReference>(battle),
         };
     }
 

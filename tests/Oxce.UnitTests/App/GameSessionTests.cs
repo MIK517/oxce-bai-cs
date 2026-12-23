@@ -272,7 +272,7 @@ public sealed class GameSessionTests : IDisposable
         // A folder under the save's name cannot be replaced on any system.
         Directory.CreateDirectory(SavePath);
         Assert.Equal(7, CampaignSdlCommand.Play(app, session, user, _log, static () => 7));
-        Assert.Contains(File.ReadAllLines(logPath), static line => line.Contains("[ERROR]", StringComparison.Ordinal) && line.Contains("kept in 'game.sav.bak'", StringComparison.Ordinal));
+        Assert.Contains(GameLogReader.ReadAllLines(logPath), static line => line.Contains("[ERROR]", StringComparison.Ordinal) && line.Contains("kept in 'game.sav.bak'", StringComparison.Ordinal));
         using var again = GameSession.Load(_content, _extensions, _log, SaveSlot.At(SavePath + ".bak", _content, _log));
         Assert.Equal(saved, Time(again));
     }

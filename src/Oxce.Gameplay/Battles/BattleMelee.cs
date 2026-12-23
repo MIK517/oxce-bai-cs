@@ -515,7 +515,7 @@ internal sealed partial class BattleState
     /// unit's hand or among its special weapons, offer the hit, be usable (research, depth, psi, hands: <c>canUseWeapon</c>) and be paid for; a unit stands in
     /// the facing direction (<see cref="ValidMeleeRange"/>) or a part of the terrain can be struck (<see cref="ValidTerrainMeleeRange"/>), else
     /// <c>STR_THERE_IS_NO_ONE_THERE</c>. There is no turn: the unit hits where it faces. Then the state runs with the explosions and deaths it starts and the falls
-    /// they cause (<see cref="RunStates"/>, <see cref="ResolveFalls(out bool)"/>). A refusal comes before the strike and leaves the battle as it was.
+    /// they cause (<see cref="RunStates"/>, <see cref="ResolveFalls(bool)"/>). A refusal comes before the strike and leaves the battle as it was.
     /// </summary>
     internal CampaignReason? MeleeAttackAction(BattleResearchGate research, int unitId, int itemId, bool altPressed)
     {
@@ -553,7 +553,7 @@ internal sealed partial class BattleState
         RunStates();
         if (!state.Performed) return state.Result.Length == 0 ? BattleAttackReasons.NotPerformed : BattleAttackReasons.ForMessage(state.Result);
         MarkChanged();
-        ResolveFalls(out _);
+        ResolveFalls(raise: true);
         return null;
     }
 

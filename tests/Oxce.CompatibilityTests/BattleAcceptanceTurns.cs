@@ -322,6 +322,11 @@ internal static class BattleAcceptanceTurns
                 if (shown.Count == 0) continue;
                 var stamp = battle.Events.StampOf(original);
                 Assert.True(stamp is not null, $"{faction} is shown {original.GetType().Name}, which the sink never stamped.");
+                if (shown[0] is BattleSoundHeard heard)
+                {
+                    AssertOnlyHeard(original, heard, stamp!, faction);
+                    continue;
+                }
                 var shownIds = BattleEventAudience.Named(shown[0])!.Value.Ids.Where(static id => id >= 0).ToHashSet();
                 foreach (var id in named.Ids.Where(static id => id >= 0))
                 {
@@ -345,6 +350,24 @@ internal static class BattleAcceptanceTurns
                 }
             }
         }
+    }
+
+    /// <summary>An event is reduced to its own sounds, and only for a viewer whose side saw neither the units it is about nor the tile of its impact.</summary>
+    private static void AssertOnlyHeard(ICampaignEvent original, BattleSoundHeard heard, BattleEventStamp stamp, BattleFaction faction)
+    {
+        var (about, impact, first, then) = original switch
+        {
+            UnitDied died => (new[] { died.UnitId }, false, died.Sound, (BattleSound?)null),
+            UnitWalkOpenedDoor opened => ([opened.UnitId], false, opened.Sound, null),
+            UnitTurned turned => ([turned.UnitId], false, turned.Sound, null),
+            // (A seen attacker's own part was told when it fired.)
+            AttackLanded landed => ([], true, landed.Sound, null),
+            UnitMeleeAttacked melee => ([melee.UnitId, melee.TargetUnitId], true, melee.Sound, melee.HitSound),
+            UnitPsiAttacked psi => ([psi.UnitId, psi.TargetUnitId], psi.Look is not null, psi.Sound, null),
+            _ => throw new InvalidOperationException($"{original.GetType().Name} is reduced to a sound."),
+        };
+        Assert.Equal(first is { } sound ? new BattleSoundHeard(sound, then) : new BattleSoundHeard(then!.Value), heard);
+        Assert.True(!about.Any(id => stamp.Sees(id, faction)) && !(impact && stamp.KnowsPath(0, faction)), $"{faction} only hears a {original.GetType().Name} that it saw.");
     }
 
     /// <summary>

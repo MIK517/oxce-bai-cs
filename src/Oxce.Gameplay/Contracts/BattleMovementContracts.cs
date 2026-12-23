@@ -75,15 +75,26 @@ public enum BattleWalkStop
 }
 
 /// <summary>One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or off an edge differs from the neighbour tile).</summary>
-public sealed record UnitStepped(int UnitId, BattlePosition From, BattlePosition To, int Direction, int TimeUnitsSpent, int EnergySpent) : ICampaignEvent;
+public sealed record UnitStepped(int UnitId, BattlePosition From, BattlePosition To, int Direction, int TimeUnitsSpent, int EnergySpent) : ICampaignEvent
+{
+    /// <summary>What the sounds of the step's phases follow from.</summary>
+    public BattleStepSounds? Sounds { get; init; }
+}
 
 /// <summary>A turn of one eighth during a walk: the direction now and the time units it cost (turning is free except before the first step).</summary>
 public sealed record UnitWalkTurned(int UnitId, int Direction, int TimeUnitsSpent) : ICampaignEvent;
 
 /// <summary>A door opened on the way: what happened, how many door parts opened, where light and sight were updated and the time units it cost.</summary>
-public sealed record UnitWalkOpenedDoor(int UnitId, BattleDoorResult Door, int DoorsOpened, BattlePosition? DoorCentre, int TimeUnitsSpent) : ICampaignEvent;
+public sealed record UnitWalkOpenedDoor(int UnitId, BattleDoorResult Door, int DoorsOpened, BattlePosition? DoorCentre, int TimeUnitsSpent) : ICampaignEvent
+{
+    /// <summary>The door's sound (<c>DOOR_OPEN</c>, <c>SLIDING_DOOR_OPEN</c>), which is heard of an unseen unit too; null when none opened.</summary>
+    public BattleSound? Sound { get; init; }
+}
 
-/// <summary>A unit moved by gravity during a walk: a unit that fell, or one that moved out of the way of a falling unit.</summary>
+/// <summary>
+/// A unit moved by gravity (<c>UnitFallBState</c>), without a sound: it fell, or it stepped aside from under a falling unit. A fall is straight down, a level at a time, and the step aside, when X or Y differ, comes
+/// before it. Raised when the unit has landed, before what its landing does (or its death there).
+/// </summary>
 public sealed record UnitFell(int UnitId, BattlePosition From, BattlePosition To) : ICampaignEvent;
 
 /// <summary>The units a walker saw for the first time this turn (the walk stopped there unless it ignores them).</summary>
@@ -120,7 +131,11 @@ public enum BattleTurnStop
 /// <see cref="DoorCentre"/> where light and sight were updated; the time units it paid are those of the door.
 /// </summary>
 public sealed record UnitTurned(int UnitId, int Direction, int Eighths, int TimeUnitsSpent, BattleTurnStop Stop,
-    BattleDoorResult Door = BattleDoorResult.None, int DoorsOpened = 0, BattlePosition? DoorCentre = null) : ICampaignEvent;
+    BattleDoorResult Door = BattleDoorResult.None, int DoorsOpened = 0, BattlePosition? DoorCentre = null) : ICampaignEvent
+{
+    /// <summary>The door's sound, as <see cref="UnitWalkOpenedDoor.Sound"/>.</summary>
+    public BattleSound? Sound { get; init; }
+}
 
 /// <summary>A unit kneeled or stood up (<see cref="Kneeling"/> is whether it kneels now), paying <see cref="TimeUnitsSpent"/>.</summary>
 public sealed record UnitKneeled(int UnitId, bool Kneeling, int TimeUnitsSpent) : ICampaignEvent;

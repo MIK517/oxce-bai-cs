@@ -41,7 +41,7 @@ internal sealed partial class BattleState
                 }
                 if (found is null) return;
                 HandlePanickingUnit(found);
-                ResolveFalls(out _);
+                ResolveFalls(raise: true);
             }
             // Every unit leaves its panic standing, so a unit handled twice is a defect.
             throw new InvalidOperationException("A panicking unit was not handled.");

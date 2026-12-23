@@ -122,7 +122,7 @@ internal sealed partial class BattleState
             // A request for the end of the turn (battleAutoEnd's: the last objective of a destroy mission) leaves a 0 in the list: the AI gets no further action.
             if (EndTurnRequested) return;
             // think: the falls first.
-            ResolveFalls(out _);
+            ResolveFalls(raise: true);
             ResetUnitHitStates();
             var selected = SelectedUnitId is { } id ? UnitById(id) : null;
             if (selected is null)
@@ -463,7 +463,7 @@ internal sealed partial class BattleState
             }
         }
         if (eighths != 0 || door.Changed)
-            Events.Insert(place, new UnitTurned(unit.Id, unit.Direction, eighths, spent + door.TimeUnitsSpent, stop, door.Result, door.DoorsOpened, door.Centre));
+            Events.Insert(place, new UnitTurned(unit.Id, unit.Direction, eighths, spent + door.TimeUnitsSpent, stop, door.Result, door.DoorsOpened, door.Centre) { Sound = DoorSound(unit, door.Result) });
         RunStates();
         return new(changed, result);
     }

@@ -31,6 +31,9 @@ public sealed record RuntimeItemPresentation
     /// <summary>RuleItem::getBulletSprite: the first of the 35 particle frames of the bullet, -1 for none.</summary>
     public int BulletSprite { get; init; } = -1;
 
+    /// <summary>RuleItem::getPowerForAnimation: the power a blast is drawn and heard with, 0 or less for its own.</summary>
+    public int PowerForAnimation { get; init; }
+
     /// <summary>RuleItem::getBulletSpeed, added to <c>Options::battleFireSpeed</c>, and getExplosionSpeed.</summary>
     public int BulletSpeed { get; init; }
     public int ExplosionSpeed { get; init; }
@@ -75,12 +78,13 @@ public sealed record RuntimeItemPresentation
         RuntimeItemAnimation Animation(string set, string sprite, string frames) => new(Sprite(rule.ResourceIndexes[sprite], set, resources), values.GetInteger(frames));
         RuntimeItemVapor VaporOf(string suffix) => new(Transparency(rule.ResourceIndexes["vaporColor" + suffix], resources), values.GetInteger("vaporDensity" + suffix),
             values.GetInteger("vaporProbability" + suffix));
-        IReadOnlyList<int> Sounds(string key) => Array.AsReadOnly(rule.ResourceIndexLists[key].Select(sound => Sound(sound, resources)).ToArray());
+        IReadOnlyList<int> Sounds(string key) => RuntimeItemPresentation.Sounds(rule.ResourceIndexLists[key], resources);
         return new RuntimeItemPresentation
         {
             BulletSprite = Sprite(rule.ResourceIndexes["bulletSprite"], "Projectiles", resources, BulletFrames),
             BulletSpeed = values.GetInteger("bulletSpeed"),
             ExplosionSpeed = values.GetInteger("explosionSpeed"),
+            PowerForAnimation = values.GetInteger("powerForAnimation"),
             Vapor = VaporOf(""),
             VaporSurface = VaporOf("Surface"),
             Hit = Animation("SMOKE.PCK", "hitAnimation", "hitAnimFrames"),
@@ -104,6 +108,10 @@ public sealed record RuntimeItemPresentation
     /// <summary>Mod::loadSoundOffset into <c>BATTLE.CAT</c>: an index at or above the set's shared sounds is moved into the declaring mod's range, whether or not the mod supplies the sound.</summary>
     internal static int Sound(RuleIndexReference reference, ResolvedResourceCatalog resources) =>
         Offset(reference, 1, resources.SharedSoundCounts.GetValueOrDefault("BATTLE.CAT"), 1, resources);
+
+    /// <summary>The same for a rule's list of sounds.</summary>
+    internal static IReadOnlyList<int> Sounds(IReadOnlyList<RuleIndexReference> references, ResolvedResourceCatalog resources) =>
+        references.Count == 0 ? [] : Array.AsReadOnly(references.Select(sound => Sound(sound, resources)).ToArray());
 
     /// <summary>Mod::loadSpriteOffset: the same for a frame of a set, whose index may count groups of <paramref name="multiplier"/> frames.</summary>
     internal static int Sprite(RuleIndexReference reference, string set, ResolvedResourceCatalog resources, int multiplier = 1) =>

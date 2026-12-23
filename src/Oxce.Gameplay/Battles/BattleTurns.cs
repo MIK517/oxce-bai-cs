@@ -102,7 +102,7 @@ internal sealed partial class BattleState
     /// <see cref="TurnEndRefusal"/> first. What the reference's battlescape thinks after the turn's end is the caller's: the falls the turn started
     /// (a floor that burned away) wait in <see cref="FallingUnits"/>, and a state the environment's damage queued (the self-destruct explosion of a unit
     /// it killed, which only a mod's damage type that does not ignore self-destruct allows) waits in the list for <see cref="RunStates"/>, which
-    /// runs before <see cref="ResolveFalls(out bool)"/>; the next turn's environmental conditions, reinforcements, panics and the AI are the caller's
+    /// runs before <see cref="ResolveFalls(bool)"/>; the next turn's environmental conditions, reinforcements, panics and the AI are the caller's
     /// (<c>NextTurnState</c> and <c>BattlescapeGame::think</c>).
     /// </summary>
     internal BattleTurnEnd EndTurn(BattleRestoreCampaign campaign)
@@ -110,7 +110,8 @@ internal sealed partial class BattleState
         ArgumentNullException.ThrowIfNull(campaign);
         var casualties = new List<BattleCasualty>();
 
-        Field.CloseUfoDoors();
+        // (ufo door closed: played once, without a place.)
+        if (Field.CloseUfoDoors() > 0 && SoundAt(Constants.SlidingDoorCloseSound, null) is { } closing) Events.Add(new BattleSoundHeard(closing));
 
         // The turn's grenades, and the items that expire, go off at the end of the side's turn (not the neutral side's).
         if (Side != BattleFaction.Neutral && ExplodeTimedItems()) casualties.AddRange(RunStates());

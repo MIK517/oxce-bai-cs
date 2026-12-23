@@ -81,7 +81,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Battle unit {Id} has no AI module." — `Oxce.Gameplay/Battles/BattleUnitState.cs:252`
 - "Battle unit {Id} is not on the map." — `Oxce.Gameplay/Battles/BattleMovement.cs:101`
 - "Battle unit {unit.Id} already exists." — `Oxce.Gameplay/Battles/BattleState.cs:330`
-- "Battle unit {unit.Id} falls but is not on the map." — `Oxce.Gameplay/Battles/BattleGravity.cs:155`
+- "Battle unit {unit.Id} falls but is not on the map." — `Oxce.Gameplay/Battles/BattleGravity.cs:153`
 - "Battle unit {unit.Id} has no AI module." — `Oxce.Gameplay/Battles/BattleAiMoves.cs:343`
 - "Battle unit {unit.Id} has not started its first turn." — `Oxce.Gameplay/Battles/BattleMovement.cs:255`
 - "Battle unit {unit.Id} is not in this battle." — `Oxce.Gameplay/Battles/BattleMovement.cs:254` (+1)
@@ -148,13 +148,13 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The battle has no rules." — `Oxce.Gameplay/Battles/BattleField.cs:95` (+1)
 - "The battle's rules are not the campaign's." — `Oxce.Gameplay/Battles/BattleRuntime.cs:27`
 - "The clock cannot be pumped from a session event callback." — `Oxce.Gameplay/Sessions/CampaignSession.cs:436`
-- "The command was refused with '{refusal.Code}' after it had changed the battle." — `Oxce.Gameplay/Battles/BattleRuntime.cs:481`
+- "The command was refused with '{refusal.Code}' after it had changed the battle." — `Oxce.Gameplay/Battles/BattleRuntime.cs:484`
 - "The debriefing's last part runs once." — `Oxce.Gameplay/Battles/BattleDebriefingFinish.cs:73`
 - "The debriefing's statistics run once." — `Oxce.Gameplay/Battles/BattleDebriefingStatistics.cs:53`
 - "The debriefing's units loop has not run." — `Oxce.Gameplay/Battles/BattleDebriefingFinish.cs:72`
 - "The debriefing's units loop runs once." — `Oxce.Gameplay/Battles/BattleDebriefingLoop.cs:48`
 - "The deployment request was not checked before generation." — `Oxce.Gameplay/Battles/BattleGenerator.cs:116`
-- "The falling units do not come to rest." — `Oxce.Gameplay/Battles/BattleGravity.cs:143`
+- "The falling units do not come to rest." — `Oxce.Gameplay/Battles/BattleGravity.cs:140`
 - "The feature runs; it has no refusal of its own." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:193`
 - "The mark '{reason}' is not a decided mark." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs:45`
 - "The parser {Parser} has no input {name}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs:125`
@@ -166,7 +166,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The script tag table was made for other content." — `Oxce.Gameplay/Campaigns/CampaignState.cs:103`
 - "The start {start} is outside the map." — `Oxce.Gameplay/Battles/BattlePathfinding.cs:999`
 - "The transient copy '{name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs:225`
-- "The walk of battle unit {unit.Id} does not end." — `Oxce.Gameplay/Battles/BattleWalk.cs:437`
+- "The walk of battle unit {unit.Id} does not end." — `Oxce.Gameplay/Battles/BattleWalk.cs:439`
 - "The {parser} script of {owner} ({section}) is not in the content." — `Oxce.Gameplay/Battles/BattleBonusHooks.cs:95`
 - "The {scope} handler '{entry.Name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs:296`
 - "Tile {tile} is outside the map." — `Oxce.Gameplay/Battles/BattleMovement.cs:256`
@@ -391,7 +391,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A craft cannot escort itself." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:32`
 - "A custom vehicle deployment is incomplete." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs:72`
 - "A fixed item cannot be moved." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:123`
-- "A floating unit cannot kneel." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:144`
+- "A floating unit cannot kneel." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:159`
 - "A launch needs at least one waypoint, and no more than the weapon (or its ammunition) allows." — `Oxce.Gameplay/Contracts/BattleReasons.cs:87`
 - "A reinforcement wave of the first turn came when the briefing was confirmed; the reference saves only from the first turn on, and a save made now would run the wave again from the reloaded briefing, so the battle is not saved before the first turn starts." — `Oxce.Gameplay/Contracts/BattleReasons.cs:33`
 - "A sale quantity cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignRandomProductionSales.cs:36`
@@ -407,9 +407,9 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Airborne craft cannot be transferred." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:19`
 - "An item with a settable fuse is primed for 0 to 23 turns (a priming skill's value is also -1 for the cancelled prime grenade menu, which primes nothing, or the 0 to 63 turns of a fixed fuse the action menu left in the action)." — `Oxce.Gameplay/Contracts/BattleReasons.cs:100`
 - "An order must contain a bounded non-empty selection." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:211`
-- "Another unit stands where the first step goes." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:180`
+- "Another unit stands where the first step goes." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:195`
 - "Base {id} does not exist." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:58`
-- "Changing stance would use the time units reserved for the unit's weapon or for kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:147`
+- "Changing stance would use the time units reserved for the unit's weapon or for kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:162`
 - "Craft '{craftRuleId}' has {slots} weapon slots; its rule can have 0 to {MaximumCraftWeaponSlots}." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs:44`
 - "Craft production cannot be infinite." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs:375`
 - "Craft vehicle capacity is full." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs:267`
@@ -504,8 +504,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The craft is returning to base." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:13`
 - "The destination kind is invalid." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:29`
 - "The destination no longer exists or is not visible." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:31`
-- "The first step of the path cannot be taken." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:165`
-- "The first step would use the time units reserved for the unit's weapon or for kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:174`
+- "The first step of the path cannot be taken." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:180`
+- "The first step would use the time units reserved for the unit's weapon or for kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:189`
 - "The first turn starts when the pre-battle inventory closes after the briefing." — `Oxce.Gameplay/Contracts/BattleReasons.cs:15`
 - "The interception does not offer that mode." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:39`
 - "The inventory opens after the briefing, and in the battle only on X-COM's turn." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:114`
@@ -532,22 +532,22 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The soldier is not at that base." — `Oxce.Gameplay/Campaigns/CampaignState.cs:380`
 - "The starting base is already placed." — `Oxce.Gameplay/Campaigns/CampaignState.cs:812`
 - "The target tile is not on the map." — `Oxce.Gameplay/Contracts/BattleReasons.cs:81`
-- "The tile to turn towards lies outside the map." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:132`
-- "The tile to walk to lies outside the map." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:153`
-- "The unit cannot move up or down from where it is." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:183`
-- "The unit has not enough energy for the first step." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:171`
-- "The unit has not enough time units for the first step." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:168`
-- "The unit has not enough time units to change its stance." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:150`
-- "The unit has not enough time units to turn." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:138`
+- "The tile to turn towards lies outside the map." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:147`
+- "The tile to walk to lies outside the map." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:168`
+- "The unit cannot move up or down from where it is." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:198`
+- "The unit has not enough energy for the first step." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:186`
+- "The unit has not enough time units for the first step." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:183`
+- "The unit has not enough time units to change its stance." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:165`
+- "The unit has not enough time units to turn." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:153`
 - "The unit has too few time units for the move (STR_NOT_ENOUGH_TIME_UNITS)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:135`
 - "The unit is no live unit of the side on turn." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:253`
 - "The unit is no soldier, or the skill is not one of the first five the soldier offers (its soldier bonuses, a cost in time units or mana, and the psi skill it needs)." — `Oxce.Gameplay/Contracts/BattleReasons.cs:157`
 - "The unit is not a live X-COM unit on the map whose armor has an inventory." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:117`
 - "The unit is not the last one skipped, or it cannot be selected again." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:259`
 - "The unit that ends the turn is not a unit of the side on turn." — `Oxce.Gameplay/Contracts/BattleReasons.cs:36`
-- "The unit's armor does not allow kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:141`
-- "The unit's armor does not allow moving." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:156`
-- "The unit's armor does not allow this way of moving (running, strafing or sneaking)." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:159`
+- "The unit's armor does not allow kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:156`
+- "The unit's armor does not allow moving." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:171`
+- "The unit's armor does not allow this way of moving (running, strafing or sneaking)." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:174`
 - "The weapon does not offer this action to this unit (a hit costs no time units, or the weapon needs a psi skill or the mana feature the unit lacks)." — `Oxce.Gameplay/Contracts/BattleReasons.cs:61`
 - "The weapon does not offer this shot to this unit (it is no firearm, it has no cost for the shot, a launcher offers no aimed shot, or the unit lacks the psi skill or the mana feature the weapon needs)." — `Oxce.Gameplay/Contracts/BattleReasons.cs:84`
 - "The weapon holds no ammunition (STR_NO_AMMUNITION_LOADED)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:158`
@@ -555,13 +555,13 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The weapon is not in the hand of the unit, or in its special weapons." — `Oxce.Gameplay/Contracts/BattleReasons.cs:58`
 - "The weapon is not the one the skill chooses for the unit (the named items, then the type of item the skill names, in the hands, the special weapons and the inventory)." — `Oxce.Gameplay/Contracts/BattleReasons.cs:160`
 - "There is no deployment request to start a battle from." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:43`
-- "There is no path to the tile." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:162`
+- "There is no path to the tile." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:177`
 - "There is no such interception." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:37`
 - "This craft weapon slot is fixed." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs:185`
 - "This item is not purchasable." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:139`
 - "This quote has expired; reopen the logistics screen." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:203` (+1)
 - "Transfer destination is required." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs:89`
-- "Turning would use the time units reserved for the unit's weapon or for kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:135`
+- "Turning would use the time units reserved for the unit's weapon or for kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:150`
 - "Units are selected after the briefing, on X-COM's turn only." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:250`
 - "Unloading needs one empty hand (STR_ONE_HAND_MUST_BE_EMPTY)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:162`
 - "Vehicle is not loaded on this craft." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs:298`
@@ -741,7 +741,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Armor transformation target {target} does not exist." — `Oxce.Gameplay/Battles/BattleNextStageArmor.cs:38`
 - "Armor transformation target {transformedId} does not exist." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs:329`
 - "Armor transformation target {transformed} does not exist." — `Oxce.Gameplay/Battles/BattleState.cs:100`
-- "Armor {armorId} does not exist." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:302` (+1)
+- "Armor {armorId} does not exist." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:303` (+1)
 - "Armor {unit.ArmorId} has {armor.Loftemps.Count} line of fire templates for its {unit.ArmorSize * unit.ArmorSize} tiles." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:124`
 - "Armor {unit.ArmorId} refers to line of fire template {template}, which {BattleVoxelData.VirtualPath} lacks." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:122`
 - "Assigned project staff cannot be negative." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:447`
@@ -827,9 +827,9 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Battle save unit {id} 'genUnitArmor' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:53`
 - "Battle save unit {id} 'genUnitType' is missing." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:51`
 - "Battle save unit {id} of unit '{type}' in armor '{armor}' is not a unit of the mods; it is left out." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:58`
-- "Battle save unit {saved.Id} is soldier {saved.Id}, which the campaign does not have." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:523`
-- "Battle save unit {saved.Id} names unknown unit '{saved.UnitType}' or armor '{saved.ArmorId}'." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:539`
-- "Battle save unit {saved.Id}: soldier {saved.Id} wears unknown armor '{personal.Armor}'." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:528`
+- "Battle save unit {saved.Id} is soldier {saved.Id}, which the campaign does not have." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:524`
+- "Battle save unit {saved.Id} names unknown unit '{saved.UnitType}' or armor '{saved.ArmorId}'." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:540`
+- "Battle save unit {saved.Id}: soldier {saved.Id} wears unknown armor '{personal.Armor}'." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:529`
 - "Battle save unit {unit.UnitType} (id: {unit.Id}) has an invalid 'status: {(int)unit.Status}' (the reference logs the save as corrupted)." — `Oxce.Savegames/Oxce/OxceBattleSave.Units.cs:72`
 - "Battle tag '{name}' has the {valueType} value type, which the content compiler never declares." — `Oxce.Savegames/Oxce/OxceBattleSave.cs:308`
 - "Battle unit {Id} has no line of fire template {entry}." — `Oxce.Gameplay/Battles/BattleUnitSight.cs:138`

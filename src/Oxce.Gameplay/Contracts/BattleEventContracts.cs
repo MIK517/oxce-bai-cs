@@ -6,7 +6,17 @@ namespace Oxce.Gameplay.Contracts;
 /// A blast the explosion state set off (<c>ExplosionBState</c>): where its center is (a voxel), its power and radius, and whether a terrain
 /// explosion (<c>Tile::getExplosive</c>) started it. Raised when the blast goes off, before its damage.
 /// </summary>
-public sealed record BattleExploded(BattlePosition Center, int Power, int Radius, bool Terrain) : ICampaignEvent;
+public sealed record BattleExploded(BattlePosition Center, int Power, int Radius, bool Terrain) : ICampaignEvent
+{
+    /// <summary>How it looks; null for one of the generator's, before the battle has a screen.</summary>
+    public BattleImpactLook? Look { get; init; }
+
+    /// <summary>Its sound, played without a place; null for none.</summary>
+    public BattleSound? Sound { get; init; }
+
+    /// <summary>Whether another terrain explosion set it off: the camera then goes to it whether or not it follows projectiles.</summary>
+    public bool Chained { get; init; }
+}
 
 /// <summary>
 /// A unit took a hit (<c>TileEngine::hitUnit</c>): who, by whom (-1 for no attacker), the health it lost and what it has left. Raised after the
@@ -15,10 +25,24 @@ public sealed record BattleExploded(BattlePosition Center, int Power, int Radius
 public sealed record UnitHit(int UnitId, int AttackerId, int HealthLost, int Health) : ICampaignEvent;
 
 /// <summary>A unit died (<c>checkForCasualties</c>'s death state): its murderer's ID, or -1 when there is none (bleeding, fire, a terrain blast).</summary>
-public sealed record UnitDied(int UnitId, int KillerId) : ICampaignEvent;
+public sealed record UnitDied(int UnitId, int KillerId) : ICampaignEvent
+{
+    /// <summary>The sound of the death (<c>UnitDieBState::playDeathSound</c>), which the reference plays for an unseen unit too, as the collapse starts; null for none.</summary>
+    public BattleSound? Sound { get; init; }
 
-/// <summary>A unit's stun reached its health and it fell unconscious.</summary>
-public sealed record UnitKnockedOut(int UnitId, int KillerId) : ICampaignEvent;
+    /// <summary>The frames of the collapse (the armor's <c>deathFrames</c>); 0 for a unit that goes down at once or that another takes the place of (<c>getRespawn</c>).</summary>
+    public int Frames { get; init; }
+
+    /// <summary>Whether the unit faces south east and lies there at once (a blast, or one that was unconscious): any other turns there by eighths first.</summary>
+    public bool Instant { get; init; }
+}
+
+/// <summary>A unit's stun reached its health and it fell unconscious, without a sound: <see cref="Frames"/> and <see cref="Instant"/> are <see cref="UnitDied"/>'s.</summary>
+public sealed record UnitKnockedOut(int UnitId, int KillerId) : ICampaignEvent
+{
+    public int Frames { get; init; }
+    public bool Instant { get; init; }
+}
 
 /// <summary>A unit turned into another (<c>convertUnit</c>): the one that died and the one that stands where it was.</summary>
 public sealed record UnitConverted(int UnitId, int NewUnitId) : ICampaignEvent;
@@ -97,10 +121,13 @@ public sealed record UnitFired(int UnitId, int ItemId, int AmmoItemId, BattleAim
     public IReadOnlyList<BattleVoxelCover> Covers { get; init; } = [];
 
     /// <summary>
-    /// The sound of the shot in <c>BATTLE.CAT</c> (<c>getFireSound</c>: one of the ammunition's, or of the weapon's when the ammunition has none, drawn by the host), -1 for none. A throw has none here: it plays the mod's
-    /// <c>ITEM_THROW</c>. The reference plays it for an unseen shot too.
+    /// The sound of the shot (<c>getFireSound</c>: one of the ammunition's, or of the weapon's when the ammunition has none, drawn by the host), or the mod's <c>ITEM_THROW</c> for a throw; null for none.
+    /// The reference plays it for an unseen shot too.
     /// </summary>
-    public int FireSound { get; init; } = -1;
+    public BattleSound? FireSound { get; init; }
+
+    /// <summary>The mod's <c>ITEM_DROP</c> where a throw lands, whatever the item does there; null for a shot.</summary>
+    public BattleSound? LandingSound { get; init; }
 
     /// <summary>The roll of the realistic accuracy, while an option shows it, for X-COM's viewers (whose screen the reference writes it on) and the shooter's own side; else null.</summary>
     public BattleAccuracyRoll? Roll { get; init; }
@@ -132,15 +159,29 @@ public sealed record UnitCloseQuartersFailed(int UnitId, int DefenderId, BattleP
 
 /// <summary>
 /// A melee hit was struck (<c>ExplosionBState</c> for <c>BA_HIT</c>, after the roll): the unit that struck (-1 for none), its weapon, the unit it struck at (-1 for terrain or
-/// nobody), the voxel of the strike, the tile part a terrain attack named (0 for a unit) and whether it hit. Raised before the damage of a hit.
+/// nobody), the voxel of the strike (null for a viewer whose side does not see its tile), the tile part a terrain attack named (0 for a unit) and whether it hit. Raised before the damage of a hit.
 /// </summary>
-public sealed record UnitMeleeAttacked(int UnitId, int ItemId, int TargetUnitId, BattlePosition Voxel, int TerrainPart, bool Hit) : ICampaignEvent;
+public sealed record UnitMeleeAttacked(int UnitId, int ItemId, int TargetUnitId, BattlePosition? Voxel, int TerrainPart, bool Hit) : ICampaignEvent
+{
+    /// <summary>The animation at <see cref="Voxel"/>, a hit's or a miss's; null for none, or for a viewer whose side does not see the tile.</summary>
+    public BattleImpactLook? Look { get; init; }
+
+    /// <summary>The sound of the strike, and the one after its animation when it does damage (<c>meleeHitSound</c>).</summary>
+    public BattleSound? Sound { get; init; }
+    public BattleSound? HitSound { get; init; }
+}
 
 /// <summary>
 /// A psi attack was made (<c>TileEngine::psiAttack</c>, from <c>ExplosionBState</c>): the attacker (-1 for none), the weapon, the unit it was made at and the kind of
 /// action (a psi amp's panic, mind control or use; a shot whose damage item is a psi amplifier), and whether it succeeded. Raised before the effects of a success.
 /// </summary>
-public sealed record UnitPsiAttacked(int UnitId, int ItemId, int TargetUnitId, BattleAimKind Kind, bool Success) : ICampaignEvent;
+public sealed record UnitPsiAttacked(int UnitId, int ItemId, int TargetUnitId, BattleAimKind Kind, bool Success) : ICampaignEvent
+{
+    /// <summary>Where the animation is; null for a viewer whose side does not see the tile. A psi amp's use has its own effect instead: the <see cref="BattleExploded"/> or <see cref="AttackLanded"/> that follows.</summary>
+    public BattlePosition? Voxel { get; init; }
+    public BattleImpactLook? Look { get; init; }
+    public BattleSound? Sound { get; init; }
+}
 
 /// <summary>A mind control succeeded (<c>BA_MINDCONTROL</c>): the unit now fights for <see cref="Faction"/>, commanded through the controller's slot (-1 for the AI) until that faction's next turn starts (a hostile unit turned neutral: X-COM's).</summary>
 public sealed record UnitMindControlled(int UnitId, int ControllerUnitId, BattleFaction Faction, int ControllerSlot) : ICampaignEvent;

@@ -110,6 +110,10 @@ internal sealed partial class BattleState
     /// <summary><c>UnitDieBState</c> in the list: its constructor ran when <c>checkForCasualties</c> made it; <c>init</c> may skip it, <c>think</c> is the fall.</summary>
     private sealed class DeathState(BattleState battle, PendingDeath death) : QueuedState
     {
+        public BattleUnit Unit => death.Unit;
+
+        public bool Sounds => death.Sound is not null;
+
         public override void Init()
         {
             if (!death.Finished && SkippedByInit(death.Unit)) battle.PopState();
@@ -146,7 +150,7 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>ExplosionBState</c>: the damage of a thrown or fired item that explodes, of a unit that blows up with its death, of an exploding terrain part,
-    /// or of a hit that did not explode. The animation, sound and camera are presentation and draw nothing here.
+    /// or of a hit that did not explode. The events carry how it looks and sounds (<see cref="BlastEffect"/>, <see cref="ImpactEffect"/>); the camera is the client's.
     /// </summary>
     private sealed class ExplosionState : QueuedState
     {
@@ -188,6 +192,7 @@ internal sealed partial class BattleState
         public override void Init()
         {
             var rangeAttack = true;
+            var (psi, miss, told) = (false, false, false);
             if (_attack.DamageItem is { } damageItem)
             {
                 var itemRule = damageItem.Rule;
@@ -224,16 +229,18 @@ internal sealed partial class BattleState
                 if ((hit || type == RuntimeBattleItem.PsiAmpBattleType) && _battle.Contains(BattleGeometry.TileOfVoxel(_center)))
                     struck = _battle.Field.OverlappingUnit(_battle.Map.TileIndex(BattleGeometry.TileOfVoxel(_center)));
 
-                var miss = false;
+                psi = type == RuntimeBattleItem.PsiAmpBattleType && _attack.Type != BattleActionType.Use && !hit;
                 if (_attack.Type == BattleActionType.SelfDestruct)
                 {
                     if (!RandomChance.Percent(_battle.Random, damageItem.BattleRule.Combat.SpecialChance)) _power = 0;
                 }
                 else if (type == RuntimeBattleItem.PsiAmpBattleType && !hit)
                 {
+                    // (An attack on nobody has no event of its own.)
+                    told = psi && struck is not null && _attack is { Attacker: not null, Weapon: not null };
                     // Only a psi attack that is the item's own use keeps its power (and its blast, below); the others do no damage.
                     if (_attack.Type != BattleActionType.Use) _power = 0;
-                    if (!_battle.PsiAttack(_attack, struck, _place))
+                    if (!_battle.PsiAttack(_attack, struck, _center, _place))
                     {
                         _power = 0;
                         miss = true;
@@ -248,8 +255,15 @@ internal sealed partial class BattleState
                         _power = 0;
                         miss = true;
                     }
+                    var (look, sound) = _battle.ImpactEffect(_attack.Weapon ?? damageItem, damageItem, _center, hit, psi: false, miss);
                     _battle.Events.Insert(place, new UnitMeleeAttacked(_attack.Attacker?.Id ?? -1, _attack.Weapon?.Id ?? -1, struck?.Id ?? -1, _center,
-                        _terrainMeleeTilePart, success));
+                        _terrainMeleeTilePart, success)
+                    {
+                        Look = look,
+                        Sound = sound,
+                        HitSound = hit && _power > 0 ? _battle.MeleeHitSound(_attack.Weapon ?? damageItem, damageItem, _center) : null,
+                    });
+                    told = true;
                 }
                 else if (type == RuntimeBattleItem.FirearmBattleType && _power <= 0)
                 {
@@ -286,7 +300,8 @@ internal sealed partial class BattleState
             {
                 if (_power > 0)
                 {
-                    _battle.Events.Add(new BattleExploded(_center, _power, _radius, _tile is not null));
+                    var (look, sound) = _battle.BlastEffect(_attack.DamageItem, _power, _explosionCounter);
+                    _battle.Events.Add(new BattleExploded(_center, _power, _radius, _tile is not null) { Look = look, Sound = sound, Chained = _explosionCounter > 0 });
                     _battle.Explode(_attack, _center, _power, _damageType, _radius, rangeAttack);
                 }
                 else
@@ -296,7 +311,13 @@ internal sealed partial class BattleState
             }
             else
             {
-                // A bullet hit.
+                // A bullet hit (told with the attack when that has an event of its own).
+                if (!told && _attack.DamageItem is { } item)
+                {
+                    var (look, sound) = _battle.ImpactEffect(_attack.Weapon ?? item, item, _center, _hit, psi, miss);
+                    if (look is not null || sound is not null)
+                        _battle.Events.Add(new AttackLanded(_attack.Attacker?.Id ?? -1, _attack.Weapon?.Id ?? -1, item.Id, _center, look, sound));
+                }
                 _battle.Hit(_attack, _center, _power, _damageType, rangeAttack, _terrainMeleeTilePart);
             }
 

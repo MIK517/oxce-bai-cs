@@ -86,15 +86,15 @@ and a spawned or woken unit before the sight of it. So a side still holds the gr
 told after it that the item changed or is gone. What a script writes while the rules still decide on a skill is
 told before that event, where it was written; a psi attack's cost is paid first, so its event stands before all of that. The reference reveals while the unit turns or steps
 (`UnitTurnBState::think` calls `turn`, then `calculateFOV`), so S19 shows the changes that follow such an event with its
-animation, at the turn's last eighth or the step's end. The events that sum up (`UnitFell`, `UnitConverted`,
-`UnitWalkEnded`, `BattleSideChanged`) follow what led to them. A turn or kneel's event may therefore precede the one that
+animation, at the turn's last eighth or the step's end. The events that sum up (`UnitConverted`,
+`UnitWalkEnded`, `BattleSideChanged`) follow what led to them; `UnitFell` comes at the landing, before what that sets off. A turn or kneel's event may therefore precede the one that
 shows its unit to a side: S8's model ignores a unit that it does not hold.
 
 **Payload fields.** Resolved by the host at the moment the reference reads them:
 
 - *A shot or throw:* the bullet sprite or the item's type, the ammunition's and the weapon's speed apart (the fire speed
-  options they are added to are the client's), vapour colour, density and probability, the fire sound (a throw plays the
-  mod's `ITEM_THROW`), the trajectory (masked per viewer, as today) with, for each voxel, the height its shadow falls on (`castedShade`) and two
+  options they are added to are the client's), vapour colour, density and probability, the fire sound (a throw's are the
+  mod's `ITEM_THROW` and, where it lands, `ITEM_DROP`), the trajectory (masked per viewer, as today) with, for each voxel, the height its shadow falls on (`castedShade`) and two
   flags from `isVoxelVisible`: whether the shadow's voxel and whether the bullet's own voxel is uncovered. That function
   knows no side: it is false only when an object part covers the voxel, looking from it up to the top of its level and as
   far east and south as up, so perhaps in a neighbouring tile. The side's sight is
@@ -112,9 +112,13 @@ shows its unit to a side: S8's model ignores a unit that it does not hold.
   0041.
 - *An explosion or hit:* its kind, first sprite, frames, frame delay and sound after the reference's chain of choices
   (`ExplosionBState::init`, `explode`), hit or miss, and the power for the number of sprites. The random offsets of a
-  blast's sprites are the client's own.
+  blast's sprites are the client's own. A hit without a blast has an event of its own (`AttackLanded`).
 - *A melee or psi attack:* the same for its hit, miss or psi animation.
-- *A death or collapse:* the sound drawn by the host, the frames of the armor, whether it is instant.
+- *A death or collapse:* the sound drawn by the host (with the unit's ID in the pick, since one blast's victims find the
+  stream in the same state), the frames of the armor, whether it is instant.
+- *A sound's place:* its column on the screen alone, which is all that `Map::getSoundAngle` reads. The reference plays a
+  death, a hit, a melee or psi attack and an opened door whether or not X-COM sees them, so a side that sees nothing of
+  one gets a `BattleSoundHeard` with the sound and column, and neither unit nor tile.
 - *A walk step:* the move sound's inputs (ADR 0050).
 - *A shot or throw without a line of fire:* the tile parts and units that stopped it (`Tile::setObstacle`), which `Map`
   pulses for 2.5 seconds. `UnitAttackStopped` carries them, for the unit's own side. An attack refused before it changed

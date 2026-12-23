@@ -137,7 +137,7 @@ internal sealed partial class BattleState
         if (KneelUnit(unitId, out _, out _, raise: true) is { } refusal) return refusal;
         RunStates();
         MarkChanged();
-        ResolveFalls(out _);
+        ResolveFalls(raise: true);
         return null;
     }
 

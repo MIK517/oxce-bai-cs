@@ -19,7 +19,7 @@ rules.
 | S4 the items' events, event delivery (UI8) | Done, audited (2026-12-22) |
 | S4b the units' events | Done, audited (2026-12-22) |
 | S5 shot and throw payloads | Done, audited (2026-12-22) |
-| S6 the other payloads | Not started |
+| S6 the other payloads | Done, not yet audited (2026-12-22) |
 | S7 the battlescape's resources | Not started |
 | S8 the presentation views and the client model | Not started |
 | S9 the battle on the application's stack | Not started |
@@ -74,8 +74,7 @@ script. S17 needs S15 and S16. S19 to S21 need S5, S6 and S17.
   the field of view, the doors and the fire are still parts of `BattleState` (S2).
 - `RuntimeSurfaces.BattlescapeSurfaces` refuses `TAC01.SCR`, `DETBORD.PCK`, `DETBORD2.PCK`, `ICONS.PCK`, `MEDIBORD.PCK`,
   `SCANBORD.PCK` and `UNIBORD.PCK`; the surface sets other than the globe's are refused too. The codecs exist (S7).
-- The item and armor rules parse the sprite, sound and animation keys, but the runtime projection leaves most of them
-  out (the armors' in S6; the items' came with S5). `BattleMapData` has a part's sprites, offsets, terrain level and footstep sound already.
+- `BattleMapData` has a part's sprites, offsets, terrain level and footstep sound already.
 - The presentation scripts of the private corpus (40k, the Final Mod Pack, Rosigma) read, beside plain getters, an
   item's owner and ammunition, a tile's unit, `geoscape.isResearched` and the Alt key. `vaporParticleAmmo` has 71
   programs in Rosigma; no program of the corpus is a `vaporParticleWeapon` (S12).
@@ -304,8 +303,6 @@ Undoing these lines one at a time (26 of them: the orders, the free turns, the b
 `vanilla-tftd/battlescape 2.sav` (27.4 s for four). All the joining of S3, S4 and S4b together takes 0.12 s and 0.19 s. Release builds of S4 (`920cb429`) and S4b (`5d8b370b`) run side by side on the second save took 27.30 against 27.44 s and 27.18 against 27.27 s
 (0.3 to 0.5% more) with identical play. Single runs of one build differ by up to 5 s with the machine's clock, so only builds run at the same time compare.
 
-**Left for S6.** Free turns that still raise nothing: the way a unit faces at a walk's end (`BattleWalk.cs`), the turn between a spray's shots (`BattleShooting.cs`) and two of the AI's (`BattleAiMoves.cs`, `BattleAiAttacks.cs`).
-
 **Left for S8.** `Whereabouts`, the place of a unit that is out, is in no event when its body is carried or moved.
 
 ## S5 — The shot and throw payloads (2026-12-22)
@@ -317,7 +314,7 @@ animations with their frames and the nine lists of sounds. Indexes are moved int
 - `Look` (`BattleProjectileLook`): the values `Projectile`'s constructor picks from the ammunition and the weapon, or the thrown item's type. The two speeds are apart, since the fire speed options are the client's (`SpeedAt`). `Instant` is a
   shotgun's shot, `CameraFollows` the action's `followProjectiles`.
 - `Covers`: for each voxel the height of its shadow and whether the shadow and the projectile are uncovered (`BattleSight.Projectile.cs`).
-- `FireSound`, picked by the host from the state of the game's stream without drawing from it (`BattleState.DrawSound`), so that a reload, which has that state, plays the same sounds: the ammunition's, or the weapon's when that is none, a single `fireSound: -1` included. A throw has none: it plays the mod's `ITEM_THROW`.
+- `FireSound`, picked by the host from the state of the game's stream without drawing from it (`BattleState.DrawSound`), so that a reload, which has that state, plays the same sounds: the ammunition's, or the weapon's when that is none, a single `fireSound: -1` included. A throw's is the mod's `ITEM_THROW` (S6).
 - `Roll`: the realistic accuracy's roll while `battleRealisticDisplayRolls` or `battleRealisticDisplayOthersRolls` shows it.
 
 **`UnitPelletLanded`** is new: a shotgun's other pellet that hit something, before its hit.
@@ -334,6 +331,39 @@ lines to the target too, which `ProjectileFlyBState::init` also tries first: wit
 
 **Cost.** None that shows. Release builds of S4b and S5 run side by side twice on three end turns of `vanilla-tftd/battlescape 2.sav` (39 shots and throws) took 28.35 against 29.02 s and 29.68 against 28.66 s, with the same events in number and kind.
 
+## S6 — The other payloads (2026-12-22)
+
+**The rules.** `RuntimeBattlePresentation` (`RuntimeBattleRules.Presentation`) has the battle's sounds and sprites of `constants` with `Mod::resetGlobalStatics`'s defaults, `RuntimeArmorPresentation` an armor's sheet, forced torso, move
+and death sounds, and the units and soldiers their own, all in their mod's range. The faces, recolours, drawing routine, death frames and bubbles were projected already (`RuntimeBattleArmor`, `RuntimeArmorScriptFields`). The compiled cache's revision is 79.
+
+**The events** (`BattleEffectContracts.cs`; `BattleEffects.cs` chooses). All of it is init properties, but for two new events.
+- `BattleSound` is an index and `Across`, the tile's X less its Y, which is all that `Map::getSoundAngle` reads; null is a sound played in the middle.
+- `BattleImpactLook`: the set, first sprite, frames, interval and power of an impact, with a blast's number of sprites, spread and delays. It is on `BattleExploded` (with `Sound` and `Chained`), `UnitMeleeAttacked` (with `Sound` and
+  `HitSound`, the second one of a hit that hurt), `UnitPsiAttacked` (with `Sound` and `Voxel`; a use of an amp has none, its effect has its own event) and `AttackLanded`.
+- `AttackLanded` is new: a shot or throw that hit without a blast, or a psi attack on nobody, before what the hit changes. A pellet has no sound in the reference either.
+- `UnitDied` has the sound, the collapse's frames and whether the unit falls at once; `UnitKnockedOut` the last two (a stun has no sound).
+- `UnitStepped.Sounds` (`BattleStepSounds`) has what `playMovementSound` reads; its `DefaultAt` gives each phase's sound, which the armor's `selectMoveSoundUnit` may change (S12).
+- `UnitWalkOpenedDoor.Sound` and `UnitTurned.Sound` for doors; `UnitFired.LandingSound` for a throw, with `FireSound` now a `BattleSound` too.
+- `UnitFell` comes when the unit lands, before what the landing sets off; it used to follow the whole fall. The fall that follows an inventory change raises it too, after the change. It has no steps: a unit falls straight down, one that made room moves a tile aside first.
+
+**Who gets what.** The reference plays a sound whether or not X-COM sees its place, so `BattleSoundHeard` (new) is what is left of a death, hit, melee or psi attack or an opened door for a side that sees none of it: the sound and its column, no unit or tile. An
+impact's voxel and animation are shown where the viewer sees its tile, unseen units unnamed. The UFO doors that close at the turn's end raise a `BattleSoundHeard` for all.
+
+**Free turns.** The four that raised nothing do now: at a walk's end, between a spray's shots, the AI's look through a window and its turn before a strike.
+
+**Not as the reference.** Sounds are picked without a draw of the game's stream, as in S5. Units that one blast kills would then all cry the same, so the unit's ID goes into the pick.
+
+**Tests.** `BattleEffectEventTests`, and additions to `BattleEventFilterTests`, `BattleAiMovesTests`, `BattleAiAttacksTests` and `InstallationContentLoaderTests`. `BattleTestSupport.Outcome` strips the looks and sounds for a test that means the outcome only. Undoing
+39 lines one at a time (the choices of `ExplosionBState::init`, the death's and step's rules, the masks, the fall's start) fails a test each time.
+
+**Left out.** Sounds outside this slice's plan row, still in no event:
+- This branch's to record, by S21: a medikit's (`TileEngine.cpp:5469`) and a mind probe's (`BattlescapeGame.cpp:1887`), both the item's `hitSound`; priming's and unpriming's from the action menu (`:1097`, `:1112`); an alien's on seeing an
+  enemy (`aggroSound`, `:415`).
+- Branch 4's, which has the inventory and the reload key: an inventory drop's, a reload's, and priming's in the inventory (a thrown item's landing has its sound). `RuntimeBattlePresentation` has the first two.
+- Branch 5's ([plan](phase-8-plan.md)): panic's and berserk's, and a unit's answers when it is selected, moved, given a weapon or annoyed.
+
+The constant `extendedSmokeOffset` is not projected (S11, which draws the smoke).
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -348,9 +378,11 @@ own](menus-saves-options-status.md#left-to-build-on)):
   from which S8's client model can start; `BattleTestSupport.Actions` for a test that means only what was done.
 - **S4:** `ShownItems`, the one place that says which items a side is shown, and `QueryItems`, whose view gets the owner's hand, the wounds
   and the scripts' fields in S8, which also decides what stays of the fuse and ammunition of an item on a floor; `BattleSideFollower` (tests: a command or rule followed for both sides); a stamp lives as long as its event, so an event can be filtered later from its original.
-- **S4b:** `BattleUnitView` with `Values`, `Fire` and the hands, `SetShown` for any further value of a unit that a side is shown (S8), `RaiseFreeTurn` for the free turns that still raise nothing (S6).
-- **S5:** `RuntimeItemPresentation` for every item animation and sound (S6, S12, S20, S21); `BattleProjectileLook`, `BattleVoxelCover` and `UnitPelletLanded` for the projectiles (S20); `Obstacles` of `UnitAttackStopped` and `BattleAimView` for the
+- **S4b:** `BattleUnitView` with `Values`, `Fire` and the hands, `SetShown` for any further value of a unit that a side is shown (S8), `RaiseFreeTurn` for a turn that costs nothing.
+- **S5:** `RuntimeItemPresentation` for every item animation and sound (S12, S20, S21); `BattleProjectileLook`, `BattleVoxelCover` and `UnitPelletLanded` for the projectiles (S20); `Obstacles` of `UnitAttackStopped` and `BattleAimView` for the
   pulse (S11, S15); `BattleEventAudience.Viewing.KnownPath` masks any list with an entry for each voxel.
+- **S6:** `BattleImpactLook` (`Sprites`, `Spread`, `DelayOf`) for the explosions (S21), `BattleStepSounds` for the steps (S12, S19), `BattleSoundHeard` for a sound without a place on the map, `RuntimeBattlePresentation` for the smoke's sprites
+  (S11), `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
 - **Until S9 replaces it:** `LayerScreenClient`, `LegacyClientState`.
@@ -371,21 +403,19 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S6 — the other payloads.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map), the fields in [ADR 0055](decisions/0055-battle-map.md) ("Payload fields").
+**S7 — the battlescape's resources.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map).
 
-- An explosion or hit (`ExplosionBState::init`, `explode`): kind, first sprite, frames, frame delay and sound after the reference's chain of choices (`optValue`), hit or miss, and the power for the number of sprites. A shot's first hit, a pellet's
-  sound and a throw's explosion are among them. `RuntimeItemPresentation` has the item's fields (S5).
-- A melee or psi attack (`MeleeAttackBState`, `PsiAttackBState`): the same for its animations; `DefaultMeleeSound` (39) when a weapon lists no `meleeSound`.
-- A death or collapse (`UnitDieBState::playDeathSound`), falls, the walk's sound inputs (`UnitWalkBState::playMovementSound`), door and item-drop sounds.
-- The armor rules' presentation fields in the projection: `spriteSheet`, faces and recolour, `moveSound`, `drawingRoutine`. `RuntimeItemPresentation.Sound` and `Sprite` move an index into its mod's range.
-- The free turns that still raise nothing (S4b's "Left for S6"): `RaiseFreeTurn`.
-- A sound is picked with `BattleState.DrawSound`, never drawn from the game's stream or `Seedless` (ADR 0055); two picks with no draw of the game's between them start from the same state. A viewer that does not see where it happens gets what the reference lets X-COM's screen show and play, no more.
-- The act stays before what it changed: `Events.Count` before the first write, the cost included, then `Insert`.
+- `Mod::loadBattlescapeResources`: the sets of `UNITS` and `UFOGRAPH`, `SPICONS.DAT`, `CURSOR.PCK`, `SMOKE.PCK`, `HIT.PCK`, `X1.PCK`, `MEDIBITS.DAT`, `DETBLOB.DAT`, the projectile sets, `BLANKS.PCK` and the panel's surfaces. The codecs
+  exist; `RuntimeSurfaces.BattlescapeSurfaces` and the surface sets other than the globe's still refuse. "Resources" above lists what to start from.
+- The stop for version 1.0 data: a `CHRYS.PCK` without frame 225 (`Mod.cpp:5835-5840`).
+- The mods' `extraSprites` on these sets, `modResources`' `UNIBORD.PCK` fix-up, `battleHairBleach`, `createTransparencyLUT` and the `transparencyLUTs` rule.
+- The battle sprite service in `Oxce.App`, with the terrains' sprites.
+- An index of a sprite in the rules' projection is already in its mod's range (`RuntimeItemPresentation`, `RuntimeBattlePresentation`), so the sets must put a mod's frames there. In the depths a blast's look counts down from the surface's sprite.
+
+S6's "Left out" lists the sounds that no event has yet, by the branch that owns them. This branch's (a medikit's, a mind probe's, priming's, `aggroSound`) are cheap for a slice that touches their events, and S21 needs them at the latest.
 
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists
 them (S10 A6 with S9 or S23, which touch the smoke runs).
 
 Decided by the maintainer (2026-12-22): a walk can be cancelled with the right click, as in the reference. ADR 0055 has how; S18b
 builds the rules and S19 the client. No question is open.
-
-Uses from "Left to build on": S1's, S3's and S4b's entries, "Events and queries".

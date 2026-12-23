@@ -79,7 +79,7 @@ public static class BattleReplay
                     frames.Add(new(close.UnitId, null, P("PORT_REPLAY_CLOSE_QUARTERS", close.DefenderId), close.Target));
                     break;
                 case UnitMeleeAttacked melee:
-                    frames.Add(new(melee.UnitId, null, P(melee.Hit ? "PORT_REPLAY_MELEE_HITS" : "PORT_REPLAY_MELEE_MISSES", melee.UnitId), TileOf(melee.Voxel)));
+                    frames.Add(new(melee.UnitId, null, P(melee.Hit ? "PORT_REPLAY_MELEE_HITS" : "PORT_REPLAY_MELEE_MISSES", melee.UnitId), melee.Voxel is { } struck ? TileOf(struck) : null));
                     break;
                 case BattleExploded blast:
                     frames.Add(new(-1, null, P(blast.Terrain ? "PORT_REPLAY_TERRAIN_EXPLOSION" : "PORT_REPLAY_EXPLOSION", blast.Power, blast.Radius), TileOf(blast.Center)));

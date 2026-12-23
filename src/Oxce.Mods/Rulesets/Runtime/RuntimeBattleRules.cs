@@ -59,8 +59,11 @@ public sealed class RuntimeBattleRules
     /// <summary>The rules the battle reads when it equips units.</summary>
     public RuntimeBattleEquipment Equipment { get; private init; } = RuntimeBattleEquipment.Empty;
 
+    /// <summary>The sounds and sprites of the <c>constants</c> section.</summary>
+    public RuntimeBattlePresentation Presentation { get; private init; } = RuntimeBattlePresentation.Default;
+
     internal static RuntimeBattleRules Link(TerrainDeploymentRuleCatalog content, ResolvedResourceCatalog resources,
-        RuntimeBattleEquipment? equipment = null)
+        RuntimeBattleEquipment? equipment = null, PresentationConstants? constants = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(resources);
@@ -87,6 +90,7 @@ public sealed class RuntimeBattleRules
             EnviroMapBackgroundColors = new ReadOnlyDictionary<string, int>(content.EnviroEffects.Rules.ToDictionary(
                 static rule => rule.Id, static rule => rule.Value.MapBackgroundColor, StringComparer.Ordinal)),
             Equipment = equipment ?? RuntimeBattleEquipment.Empty,
+            Presentation = RuntimeBattlePresentation.Of(constants ?? PresentationConstants.Default, resources),
         };
     }
 

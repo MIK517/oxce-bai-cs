@@ -570,6 +570,7 @@ public sealed class BattleAiAttacksTests
         arena.Battle.MeleeAction(arena.Alien, memory);
         Assert.Equal((BattleActionType.Hit, melee), (memory.AttackAction.Type, memory.AttackAction.Weapon));
         Assert.Equal(2, arena.Alien.Direction);
+        Assert.Equal([new UnitTurned(arena.Alien.Id, 2, 2, 0, BattleTurnStop.Arrived)], arena.Battle.Events.Of<UnitTurned>());
     }
 
     [Fact]
