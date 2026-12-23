@@ -46,7 +46,7 @@ public sealed class BattleTerrainLoaderTests
         var record = Record([(0, 7), (7, 9), .. lofts, (20, 0x34), (21, 0x12), (30, 1), (31, 1), (33, 2), (35, 1),
             (37, 1), (39, 4), (40, 5), (41, 6), (42, 20), (43, 7), (44, 2), (45, 9), (46, 1), (48, 0xFC), (49, 3),
             (51, 5), (52, 2), (53, 3), (54, 1), (55, 50), (56, 77), (57, 8), (58, 3), (59, 11), (60, 1)]);
-        var files = new Files(new() { ["TERRAIN/PATCHED.MCD"] = Mcd(Record(), record, Record((37, 2))) });
+        var files = new Files(new() { ["TERRAIN/PATCHED.MCD"] = Mcd(Record(), record, Record((37, 2), (58, 1))) });
         var loader = Loader(files);
         Assert.Null(loader.TryLoadDataSet("PATCHED", out var set));
         var data = set!.Objects[1];
@@ -56,7 +56,9 @@ public sealed class BattleTerrainLoaderTests
             data.TimeUnitsFly, data.TimeUnitsSlide));
         Assert.Equal((2, true, true, -4, 2, 2, 1), (data.BigWall, data.IsDoor, data.IsBaseModule, data.TerrainLevel,
             data.FootstepSound, data.DieMcd, data.AlternateMcd));
-        Assert.Equal((3, 9, 8, 1, 50, (ushort)0x1234), (data.LightSource, data.Flammable, data.Fuel, data.ExplosiveType,
+        // MapData::getLightSource: one less than the record's, but a lamp post's 1 is 15.
+        Assert.Equal(15, set.Objects[2].LightSource);
+        Assert.Equal((2, 9, 8, 1, 50, (ushort)0x1234), (data.LightSource, data.Flammable, data.Fuel, data.ExplosiveType,
             data.Explosive, data.MiniMapIndex));
         // Block_Smoke 1 blocks smoke (256); any other value does not.
         Assert.Equal([5, 0, 30, 256, 9, 7], Enumerable.Range(0, 6).Select(data.Block));

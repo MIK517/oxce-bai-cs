@@ -42,6 +42,26 @@ public sealed record RuntimeBattlePresentation
     public int UnderwaterSmokeSprite { get; init; }
 
     /// <summary>
+    /// <c>Mod::EXTENDED_SMOKE_OFFSET</c>: 0 for three densities a frame apart, which share frames; 1 for the same three with four frames of their own each; any other number for as many densities as five points of
+    /// smoke each make, with four frames each.
+    /// </summary>
+    public int ExtendedSmokeOffset { get; init; }
+
+    /// <summary>The first of the four frames of <c>SMOKE.PCK</c> for a tile's smoke that does not burn (<c>Map::drawTerrain</c>); a fire's is 0.</summary>
+    /// <param name="smoke">The tile's smoke, above 0.</param>
+    /// <param name="depth">The battle's depth, 0 on the surface.</param>
+    public int SmokeFrame(int smoke, int depth)
+    {
+        var density = (int)Math.Floor(smoke / 6.0 - 0.1);
+        return (depth > 0 ? UnderwaterSmokeSprite : SmokeSprite) + ExtendedSmokeOffset switch
+        {
+            0 => density,
+            1 => density * 4,
+            _ => (smoke - 1) / 5 * 4,
+        };
+    }
+
+    /// <summary>
     /// The marks of <c>Map::Map</c> that a mod gives an image (<c>FloorStunIndicator</c>, <c>FloorShockIndicator</c>, <c>FloorWoundIndicator</c>, <c>FloorBurnIndicator</c>, each a single image of
     /// <c>extraSprites</c>); the plain games have none. An environment's own <c>mapShockIndicator</c> is in <see cref="RuntimeBattleRules.EnviroShockMarks"/>.
     /// </summary>
@@ -72,6 +92,7 @@ public sealed record RuntimeBattlePresentation
             ExplosionSprite = Sprite("explosionOffset", "X1.PCK", Default.ExplosionSprite),
             SmokeSprite = Sprite("smokeOffset", "SMOKE.PCK", Default.SmokeSprite),
             UnderwaterSmokeSprite = Sprite("underwaterSmokeOffset", "SMOKE.PCK", Default.UnderwaterSmokeSprite),
+            ExtendedSmokeOffset = constants.ExtendedSmokeOffset,
             BodyMarks = Mark("FloorStunIndicator", RuntimeBodyMarks.Stunned) | Mark("FloorShockIndicator", RuntimeBodyMarks.Shocked) |
                 Mark("FloorWoundIndicator", RuntimeBodyMarks.Wounded) | Mark("FloorBurnIndicator", RuntimeBodyMarks.Burning),
         };

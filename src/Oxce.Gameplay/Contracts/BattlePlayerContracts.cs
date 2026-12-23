@@ -22,6 +22,7 @@ public interface IBattlePlayerQueries
     BattleBriefing? QueryBriefing();
     BattleSelectionView? QuerySelection();
     BattleLevelView? QueryLevel(int level);
+    BattleDarkTerrain? QueryDarkTerrain();
     IReadOnlyList<BattleItemView>? QueryItems();
     BattleUnitInfo? QueryUnitInfo(int unitId);
     BattleLegalActions? QueryLegalActions(int unitId);

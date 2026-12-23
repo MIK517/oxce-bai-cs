@@ -24,7 +24,7 @@ rules.
 | S8 the presentation views and the client model | Done, audited (2026-12-23): 4 High, 1 Medium, 2 Low, all closed |
 | S9 the battle on the application's stack | Done, audited (2026-12-23): 0 High, 7 Medium, 5 Low, all closed |
 | S10 `Camera` and the map widget's frame | Done, audited (2026-12-23): 0 High, 2 Medium, 5 Low, all closed |
-| S11 the terrain drawn | Not started |
+| S11 the terrain drawn | Done, audited (2026-12-23): 1 High, 1 Medium, 3 Low, all closed |
 | S12 the presentation scripts' runner | Not started |
 | S13 `UnitSprite`, first part, and `ItemSprite` | Not started |
 | S14 `UnitSprite`, the other routines, and units on the map | Not started |
@@ -92,7 +92,7 @@ script. S17 needs S15 and S16. S19 to S21 need S5, S6 and S17.
 
 **Not settled here**, for the slices to decide from measurement: how many events a turn of a large battle gets from
 S3 to S4b, and whether they need joining; whether the map must be drawn in parts to stay in the frame budget on Rosigma
-(S11 measures it, S23 brings it into budget).
+(S11 measured it: it need not).
 
 ## S1 — Ground work (2026-12-22)
 
@@ -362,7 +362,7 @@ impact's voxel and animation are shown where the viewer sees its tile, unseen un
 - Branch 4's, which has the inventory and the reload key: an inventory drop's, a reload's, and priming's in the inventory (a thrown item's landing has its sound). `RuntimeBattlePresentation` has the first two.
 - Branch 5's ([plan](phase-8-plan.md)): panic's and berserk's, and a unit's answers when it is selected, moved, given a weapon or annoyed.
 
-The constant `extendedSmokeOffset` is not projected (S11, which draws the smoke).
+The constant `extendedSmokeOffset` came with S11, which draws the smoke.
 
 ## S7 — The battlescape's resources (2026-12-23)
 
@@ -486,6 +486,35 @@ shows the widget yet, so none of this can be reached there.
 **Tests.** `BattleMapTests`. The camera is compared with the reference's own `Camera.cpp`: `tools/capture-camera-reference.ps1` compiles it with stubs for the map, the action, the options and the timers and drives seven maps and screens, one with sprites of another size, through 20,000 random calls each (manifest `battle-camera`); the test makes the same calls and compares a hash of every result.
 The widget and the drag go through a `ScreenApp`. Undoing 32 lines one at a time (in the widget, the drag, and the options and clock they read), and 22 more after the audit (the black bands, each axis' scale, the drag's tolerances, the camera's conditions for a pointer outside the frame), fails a test for each.
 
+## S11 — The terrain drawn (2026-12-23)
+
+**`Map.Terrain.cs`** is `Map::drawTerrain` without what later slices own: per tile the floor, the back of the cursor, the west wall, the north wall, the object (before or behind the unit's place by its big wall), the top item, the smoke or fire and the front of the cursor, with `getWallShade`, `reShade`, the fog of war (`oxceFOW`, `oxceFOWColor`), the night vision's shades and the pulse of the obstacles.
+**`MapTerrain`** has what only the drawing knows of a tile: each part's object, the step of its animation (`Tile::animate`, with the doors' steps) and the marks of what stopped a shot. `Map.Animate` is `Map::animate`; the obstacles' timer of 2.5 seconds runs in `Map.Think`.
+It keeps the reference's oddities: the light "behind" a north wall is that of the tile to the west and behind a west wall that of the tile to the north, and the fog's colour is still set when the next tile's shade is taken.
+
+**What the views got for it** ([ADR 0055](decisions/0055-battle-map.md), "Drawing"): `BattleTilePartView.ShadeBehind` for a door, `BattleTileItemView.Top` (`Tile::getTopItem`), `BattleTileView.FloorKnown`, `BattleOverview.AnimationFrame`, and `QueryDarkTerrain`, the parts that a side has not discovered and the sprite of the top item on such a floor, which the reference draws black.
+A black shape counts until the side knows what is in its place: `BattleTileView.KnownWalls`, and `BattleSightChanged.BareTiles` for a tile with nothing to show, which is in no view. The fog of war reads the sight of such a tile from there too (`BattlePresentationModel.SightAt`).
+
+**The rules.** `ContentSnapshot`'s `BattleLook` (`RuntimeBattleLook`) is what the drawing reads of them: the terrain objects with their patches, an item's `floorSprite`, the smoke's frame with `extendedSmokeOffset`. The compiled cache's revision is 82.
+
+**A rule corrected.** The light of a terrain object is one less than its record says, and 15 for a record's 1 (`MapData::getLightSource`); the port took the record's number. The comparison with the reference found it, in 16 tiles of three Rosigma battles. It changes the light, and with it the sight, of every night battle with lamps.
+
+**Left out, by owner.** The scripts of an item's sprite: S12 and S13. The units, the marks over a body and the breath: S14. The accuracy text and the other pictures of the cursor, the path previews, the waypoints and the arrows: S15. `setupCursor` and whether the pointer is over the panel (`MouseOverIcons`), and the call of `Animate` every 100 ms: S17. The night vision's toggle and fading, and the debug views: S18.
+A unit's walk over a tile's edge: S19. Projectiles and vapour: S20. Explosions and their flash: S21. The hidden movement: S22. The ambient sounds: branch 5.
+
+**Cost** of an animation step with a full redraw (Release, median in ms, the lowest level alone and all of them; no allocation):
+
+| Battle | 320x200 | 640x400 | 1920x1080 | 3840x2160 |
+|---|---|---|---|---|
+| UFO, 40x40x4 | 0.13 to 0.19 | 0.28 to 0.70 | 0.70 to 1.00 | 0.77 to 1.10 |
+| TFTD, 50x50x4 | 0.11 to 0.17 | 0.51 to 0.57 | 1.15 to 1.72 | 1.29 to 1.85 |
+| Rosigma, 60x60x8 | 0.16 to 0.37 | 0.35 to 0.76 | 1.22 to 2.08 | 1.52 to 2.47 |
+
+The slowest hundredth stays about 3 ms or less, so the map need not be drawn in parts. `IndexedSurface.BlitShaded` shades 16 pixels at a time.
+
+**Tests.** `BattleMapTerrainTests` has the order, shades, frames and options on a small room. `PrivateBattleMapTests` compares the port's pixels and every tile's shade with the reference's own `Map.cpp` in seven saves of the three installations, 48 random views each
+(`tools/capture-battle-map-reference.ps1`, private manifests `battle-map-*`; the probe leaves out units, texts, the bodies of unconscious units and the items whose sprite a script may change, which are all of Rosigma's. No save has an item on an undiscovered floor, so after the 48 views the probe and the test make X-COM forget the floors under the other items and draw one more view around each). The UFO autobattle save is not among them: a panicking unit flees at random there while it is loaded.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -501,10 +530,9 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **S4:** `ShownItems`, the one place that says which items a side is shown, and `QueryItems`, whose view gets the scripts' fields in S12; `BattleSideFollower` (tests: a command or rule followed for both sides); a stamp lives as long as its event, so an event can be filtered later from its original.
 - **S4b:** `BattleUnitView` with `Values`, `Fire` and the hands, `SetShown` for any further value of a unit that a side is shown (S8), `RaiseFreeTurn` for a turn that costs nothing.
 - **S5:** `RuntimeItemPresentation` for every item animation and sound (S12, S20, S21); `BattleProjectileLook`, `BattleVoxelCover` and `UnitPelletLanded` for the projectiles (S20); `Obstacles` of `UnitAttackStopped` and `BattleAimView` for the
-  pulse (S11, S15); `BattleEventAudience.Viewing.KnownPath` masks any list with an entry for each voxel.
-- **S6:** `BattleImpactLook` (`Sprites`, `Spread`, `DelayOf`) for the explosions (S21), `BattleStepSounds` for the steps (S12, S19), `BattleSoundHeard` for a sound without a place on the map, `RuntimeBattlePresentation` for the smoke's sprites
-  (S11), `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
-- **S8:** `BattlePresentationModel` for all that is drawn (`Map.Model`). For S11: a door's `getWallShade` needs the shade of the tile behind the wall, which the model has only where the side knows that tile; the sprite of the shock mark is the environment effect's own
+  pulse (`Map.MarkObstacles`; S15, S20); `BattleEventAudience.Viewing.KnownPath` masks any list with an entry for each voxel.
+- **S6:** `BattleImpactLook` (`Sprites`, `Spread`, `DelayOf`) for the explosions (S21), `BattleStepSounds` for the steps (S12, S19), `BattleSoundHeard` for a sound without a place on the map, `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
+- **S8:** `BattlePresentationModel` for all that is drawn (`Map.Model`). For S14: the sprite of the shock mark is the environment effect's own
   (`RuntimeBodyMarks.Shocked` says only that there is one). For S12: the scripts' fields, and the ammunition of a weapon on a floor, which no view lists. For S13: a burnt body's overkill, a stranger's morale for the panic bubble, and the unit on the floor above.
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
@@ -519,12 +547,14 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **Widgets and input (S16 to S18):** `BattlescapeButton` (`InitSurfaces`), `Bar`, `NumberText`,
   `ToggleTextButton`, `ProgressBar`, `UiOptions`' wheel and drag-scroll options, `KeyBindings`, `ScreenContext`
   (`HeldButtons`, `Modifiers`, `WarpMouse`, `CursorPosition`, `InitCursor`), `ScreenState.SetPaletteByDepth`.
-- **S10:** `Map` (`Model`, `Camera`, `SelectorPosition`, `SetCursorType`, `Resize`, `Arrow`, `Projectiles`, `SoundAngle`) for S11 to S15; `MapDragScroll` for S17, which calls `Press` only when the pointer is not over the panel, `Click` before the right click `Handled` after the surfaces and `In` for `mapIn` (the map's `OnMouseIn`), and gives it `setupCursor`;
+- **S10:** `Map` (`Model`, `Camera`, `SelectorPosition`, `SetCursorType`, `Resize`, `Arrow`, `Projectiles`, `SoundAngle`) for S12 to S15; `MapDragScroll` for S17, which calls `Press` only when the pointer is not over the panel, `Click` before the right click `Handled` after the surfaces and `In` for `mapIn` (the map's `OnMouseIn`), and gives it `setupCursor`;
   `MapDragScroll.Clear` is `clearMouseScrollingState`, which a new turn's screen calls (`NextTurnState.cpp:217`, S17), as do a shot (`ProjectileFlyBState.cpp:630`, S20) and a melee attack (`MeleeAttackBState.cpp:167`, S21);
   `Map.Resize` (S16) takes `Display.BaseWidth` and `BaseHeight` as they were before `BattlescapeState::resize` changes them;
   `Camera.StopKeyScrolling` for the end turn button. `BattleMapTests.MapState` shows the hooks.
 - **S7:** `GameContent.BattleSprites` for all that the battle draws with: `Set(name).Frame(index)` with the index that the rules' projection gives, `Terrain`, `Surface`, `Transparencies`; `ReleaseTerrains` when a battle ends (`GeoscapeClientSetup.BattleEnded`, S9);
-  `McdTerrainCodec` and `IndexedSurface.BlitShaded` for the drawing (S11); `RuntimeSurfaceSetTests.TwoMods` for a test with an add-on.
+  `RuntimeSurfaceSetTests.TwoMods` for a test with an add-on.
+- **S11:** `Map.Terrain.cs`' `DrawTile` for what S13 to S15 and S19 to S21 draw between the parts; `DrawTopItem` for `ItemSprite` (S13); `Animate`, `MarkObstacles` with `EnableObstacles`, `MouseOverIcons` (S17, S20), `NightVisionColor` and `NightVisionFade` (S18);
+  `BattleSprites.TerrainObject`, `FloorItem`, `SmokeFrame`; `RuntimeBattleLook` for any further rule that a sprite needs; `BattleDarkTerrain`, which stays as it was until the next view; its item's sprite is the rule's, before the script that S13 runs, which needs the host for an item that the side is not told. `PrivateBattleMapTests` with `battle_map_probe.cpp` can compare the units too (S14): the probe takes them away before it draws. A change of the probe, its script or the oracle's probe needs a new capture.
 - **Options (S15 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
@@ -532,15 +562,15 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S11 — The terrain drawn.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map).
+**S12 — The presentation scripts' runner.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map), its design in [ADR 0055](decisions/0055-battle-map.md).
 
-- `Map.Draw` fills the background and stops there: `drawTerrain` goes after it. `Map.Model` has the tiles, `BattleSprites` (`Map`'s `_sprites`) the frames, `Camera` the places (`ConvertMapToScreen` plus `MapOffset`, `ViewLevel`, `ShowAllLayers`, `ShowSingleLayer`).
-- `Map::animate` (without the ambient sounds, branch 5's) and the obstacles' timer of 2.5 seconds, which `Map.Think` runs beside the scroll timers, are S11's.
-- `fadeShade` and its timer belong to night vision (S18); S11's `reShade` takes the shade as it is without it.
-- A camera's change of level invalidates nothing, as in the reference: the next animation step shows it.
-- Until S17 the tests push a state of their own (`BattleMapTests.MapState`); its map has a `BLANKS.PCK` of one empty frame and no terrain.
+- The existing bindings run over the live `BattleState` (`BattleScriptHost`); the runner needs the same names over `BattlePresentationModel`'s views, with a scan at linking that names what a mod's program uses and no view has.
+- The views still lack the scripts' fields (`CampaignState.ScriptTags` for the tag values) and the ammunition of a weapon on a floor. `QueryItems`' view and `BattleUnitView` are where they go; `BattleSideModel` and `BattlePresentationTests` find a value that no event tells.
+- `BattleStepSounds.DefaultAt` is the default of `selectMoveSoundUnit`; the items' vapour is in `BattleProjectileLook`. No program of the corpus is a `vaporParticleWeapon`.
+- `Map.AnimationFrame` is the `anim_frame` that the programs get, `Map.NightVisionColor` the night vision; `shade` is what `Map.Terrain.cs` gives the blit. `DrawTopItem` is where an item's programs are first called (S13).
+- The Engine may read only the projections that `NamespaceLayeringTests` lists; `RuntimeBattleLook` is the place for more of them.
 
-"Left to build on" has the entry points ("S5", "S6", "S7", "S8", "S10").
+"Left to build on" has the entry points ("S1", "S4", "S5", "S6", "S8", "S11").
 
 S6's "Left out" lists the sounds that no event has yet, by the branch that owns them. This branch's (a medikit's, a mind probe's, priming's, `aggroSound`) are cheap for a slice that touches their events, and S21 needs them at the latest.
 

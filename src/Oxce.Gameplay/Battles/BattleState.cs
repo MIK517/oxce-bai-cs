@@ -368,6 +368,7 @@ internal sealed partial class BattleState
             Phase = Phase,
             RestoreNotes = RestoreNotes,
             Depth = Depth,
+            AnimationFrame = AnimFrame,
             MapBackgroundColor = EnviroEffectsId.Length != 0 && Rules?.Battle.EnviroMapBackgroundColors.TryGetValue(EnviroEffectsId, out var color) == true
                 ? color : BattleOverview.DefaultMapBackgroundColor,
             PersonalLight = viewer.Faction == BattleFaction.Player ? Field.PersonalLighting : null,

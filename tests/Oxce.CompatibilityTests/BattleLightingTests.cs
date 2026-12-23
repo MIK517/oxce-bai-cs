@@ -39,10 +39,11 @@ public sealed class BattleLightingTests
     private const int Brazier = 15; // light source 3, in a floor
     private const int BigWallPane = 16; // a west big wall with high explosive block 50 (vision block 0)
 
+    // A record's light is one more than what it gives (MapData::getLightSource).
     private static void Terrain(Dictionary<string, byte[]> files) => files["TERRAIN/TESTSET.MCD"] = Mcd(Record((42, 2)), Record((42, 3)),
-        Record((42, 4), (59, 2)), Record((39, 4), (40, 4), (41, 4)), Record((32, 1)), Record((58, 10)), Record((58, 20)), Record((31, 1)),
+        Record((42, 4), (59, 2)), Record((39, 4), (40, 4), (41, 4)), Record((32, 1)), Record((58, 11)), Record((58, 21)), Record((31, 1)),
         Record((43, 50)), Record((30, 1), (31, 1)), Record((33, 4), (31, 1)), Record((33, 2), (31, 1)), Record((48, 248)),
-        Record((48, 232), (39, 255)), Record((42, 20)), Record((58, 3)), Record((33, 4), (43, 50)));
+        Record((48, 232), (39, 255)), Record((42, 20)), Record((58, 4)), Record((33, 4), (43, 50)));
 
     private sealed record Arena(CampaignState Campaign, BattleState Battle, BattleUnit Soldier, RuntimeRuleCatalog Rules)
     {

@@ -75,13 +75,38 @@ internal sealed partial class BattleState
     /// <summary>The items on each tile that has any, in the tile's order (<see cref="ItemsOnTile"/>).</summary>
     private Dictionary<BattlePosition, List<BattleTileItemView>> LyingItems()
     {
-        var lying = new Dictionary<BattlePosition, List<BattleTileItemView>>();
+        var lying = new Dictionary<BattlePosition, List<BattleItem>>();
         foreach (var item in _items.Where(static item => LiesAt(item) is not null).OrderBy(static item => item.ArrivalOrder))
         {
             ref var onTile = ref CollectionsMarshal.GetValueRefOrAddDefault(lying, item.Tile!.Value, out _);
-            (onTile ??= []).Add(new BattleTileItemView(item.Id, item.ItemType));
+            (onTile ??= []).Add(item);
         }
-        return lying;
+        return lying.ToDictionary(static tile => tile.Key, tile => TileItemViews(tile.Value));
+    }
+
+    /// <summary>The items of one tile as its view and its event show them, the top one marked.</summary>
+    private List<BattleTileItemView> TileItemViews(List<BattleItem> onTile)
+    {
+        var top = TopItem(onTile);
+        return onTile.ConvertAll(item => new BattleTileItemView(item.Id, item.ItemType, item == top));
+    }
+
+    /// <summary>Above this number of items a tile shows its first, whatever it is.</summary>
+    private const int TopItemSearchLimit = 100;
+
+    /// <summary>Tile::getTopItem: the first body of a unit, else the first of the heaviest items.</summary>
+    private BattleItem? TopItem(List<BattleItem> onTile)
+    {
+        if (onTile.Count is 1 or > TopItemSearchLimit) return onTile[0];
+        BattleItem? top = null;
+        var heaviest = -999;
+        foreach (var item in onTile)
+        {
+            if (item.CorpseUnitId is not null) return item;
+            if (TotalWeight(item) is var weight && weight <= heaviest) continue;
+            (heaviest, top) = (weight, item);
+        }
+        return top;
     }
 
     /// <summary>

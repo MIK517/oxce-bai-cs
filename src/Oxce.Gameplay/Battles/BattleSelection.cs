@@ -306,4 +306,28 @@ internal sealed partial class BattleState
             if (TileViewOf(viewer.Faction, tile, withItems) is { } view) tiles.Add(view);
         return new BattleLevelView(level, Width, Length, Height, tiles, Revision);
     }
+
+    /// <summary>The parts and items that the viewer's side does not know, on tiles whose floor it does not know (<see cref="BattleDarkTerrain"/>).</summary>
+    internal BattleDarkTerrain DarkTerrain(BattleViewer viewer)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        var parts = new BattleDarkPart[Map.TileCount * BattleMap.PartCount];
+        var items = new BattleDarkItem[Map.TileCount];
+        var sight = new BattleTileSight[Map.TileCount];
+        for (var tile = 0; tile < Map.TileCount; tile++)
+        {
+            var known = sight[tile] = SightOf(viewer.Faction, tile);
+            items[tile] = BattleDarkItem.None;
+            for (var part = BattleTilePart.Floor; part <= BattleTilePart.ObjectPart; part++)
+                parts[tile * BattleMap.PartCount + (int)part] = !known.Knows(part) && Map.Part(tile, part) is { Id: >= 0, Set: >= 0 } object_
+                    ? new BattleDarkPart(checked((short)object_.Set), Map.IsUfoDoorOpen(tile, part), object_.Id) : BattleDarkPart.None;
+        }
+        foreach (var place in PlacesWithItems())
+        {
+            var tile = Map.TileIndex(place);
+            if (sight[tile].FloorKnown || TopItem([.. ItemsOnTile(place)]) is not { HasRule: true } top) continue;
+            if (top.BattleRule.Presentation.FloorSprite is >= 0 and var sprite) items[tile] = new BattleDarkItem(sprite, Map.TerrainLevel(tile));
+        }
+        return new BattleDarkTerrain(Array.AsReadOnly([.. Map.DataSets.Select(static set => set.Name)]), parts, items, sight);
+    }
 }

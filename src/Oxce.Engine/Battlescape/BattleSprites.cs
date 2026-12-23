@@ -10,12 +10,17 @@ namespace Oxce.Engine.Battlescape;
 /// </summary>
 /// <remarks>For the thread that draws.</remarks>
 /// <param name="content">The loaded presentation.</param>
+/// <param name="look">What the rules say of which sprite a thing has.</param>
 /// <param name="hairBleach">The option <c>battleHairBleach</c>.</param>
-public sealed class BattleSprites(RuntimePresentationContent content, bool hairBleach)
+public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBattleLook look, bool hairBleach)
 {
     private readonly RuntimePresentationContent _content = content ?? throw new ArgumentNullException(nameof(content));
+    private readonly RuntimeBattleLook _look = look ?? throw new ArgumentNullException(nameof(look));
     private readonly Dictionary<string, BattleSpriteSet?> _sets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BattleSpriteSet> _terrains = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TerrainSprites?[]> _objects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<RuntimeTerrainObject>> _objectRules = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IndexedSurface?> _floorItems = new(StringComparer.Ordinal);
 
     /// <summary>Mod::getSurfaceSet with <c>error</c>: a set that neither the game nor a mod has is the reference's exception.</summary>
     public BattleSpriteSet Set(string name) => Find(name) ?? new BattleSpriteSet(_content.GetSurfaceSet(name, hairBleach));
@@ -38,14 +43,59 @@ public sealed class BattleSprites(RuntimePresentationContent content, bool hairB
         return set;
     }
 
+    /// <summary>MapDataSet::getObject, as the map draws it: the object's look with its eight frames.</summary>
+    public TerrainSprites TerrainObject(string dataSet, int index)
+    {
+        if (!_objects.TryGetValue(dataSet, out var objects))
+        {
+            var rules = _look.TerrainObjects(dataSet);
+            _objectRules.Add(dataSet, rules);
+            _objects.Add(dataSet, objects = new TerrainSprites?[rules.Count]);
+        }
+        if ((uint)index >= (uint)objects.Length) throw new ArgumentOutOfRangeException(nameof(index), index, $"MCD {dataSet} has no such object.");
+        if (objects[index] is { } known) return known;
+        var look = _objectRules[dataSet][index];
+        var set = Terrain(dataSet);
+        return objects[index] = new TerrainSprites(look, [.. look.Sprites.Select(set.Frame)]);
+    }
+
+    /// <summary>BattleItem::getFloorSprite before its script (S13): null for an item without one, the reference's exception where <c>FLOOROB.PCK</c> lacks it.</summary>
+    public IndexedSurface? FloorItem(string itemType)
+    {
+        if (_floorItems.TryGetValue(itemType, out var sprite)) return sprite;
+        var index = _look.Item(itemType).FloorSprite;
+        if (index != -1) sprite = Set("FLOOROB.PCK").Frame(index) ?? throw new InvalidOperationException($"Image missing in 'FLOOROB.PCK' for item '{itemType}'");
+        _floorItems.Add(itemType, sprite);
+        return sprite;
+    }
+
+    /// <summary>The frame of <c>FLOOROB.PCK</c> of an item that is told by its black shape alone (<see cref="Oxce.Gameplay.Contracts.BattleDarkItem"/>).</summary>
+    public IndexedSurface FloorItem(int sprite) => Set("FLOOROB.PCK").Frame(sprite) ?? throw new InvalidOperationException($"Image {sprite} missing in 'FLOOROB.PCK'");
+
+    /// <summary>The first of the four frames of <c>SMOKE.PCK</c> for a tile's smoke that does not burn.</summary>
+    public int SmokeFrame(int smoke, int depth) => _look.Constants.SmokeFrame(smoke, depth);
+
     /// <summary>MapDataSet::unloadData: lets the terrains' sprites go when a battle ends.</summary>
-    public void ReleaseTerrains() => _terrains.Clear();
+    public void ReleaseTerrains()
+    {
+        _terrains.Clear();
+        _objects.Clear();
+        _objectRules.Clear();
+    }
 
     /// <summary>Mod::getSurface: a panel such as <c>ICONS.PCK</c>, or another image of the battle's screens.</summary>
     public RuntimeImage Surface(string name) => _content.GetSurface(name);
 
     /// <summary>Map's <c>_transparencies</c>: the vapour's table at the battle's depth; null when no vapour is drawn.</summary>
     public RuntimeTransparencyTable? Transparencies(int depth) => _content.FindTransparencies(depth);
+}
+
+/// <summary>A terrain object to draw: its look, and its sprite at each of the eight steps of the animation, null where its set has none.</summary>
+public sealed record TerrainSprites(RuntimeTerrainObject Look, IReadOnlyList<IndexedSurface?> Frames)
+{
+    private readonly IndexedSurface?[] _frames = [.. Frames];
+
+    internal IndexedSurface? Frame(int step) => _frames[step];
 }
 
 /// <summary>A surface set to draw from: each frame becomes a surface when it is first asked for.</summary>

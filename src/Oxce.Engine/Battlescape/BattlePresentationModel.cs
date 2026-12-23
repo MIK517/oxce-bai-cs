@@ -19,26 +19,34 @@ public sealed class BattlePresentationModel
 
     /// <summary>What the viewer was told of each tile. One that became bare stays here, though it is not shown (<see cref="Shown"/>): the next event may give it smoke where its last part was destroyed.</summary>
     private BattleTileView?[] _tiles;
+
+    /// <summary>What the viewer's side knows of each tile, also of one without a view.</summary>
+    private BattleTileSight[] _sight;
     private readonly Dictionary<int, BattleUnitView> _units;
     private readonly Dictionary<int, BattleItemView> _items;
 
     /// <summary>The unit shown on each tile, by the tile's index; a tile that is not held can have one until the side's sight tells the tile.</summary>
     private readonly Dictionary<int, int> _standing = [];
 
-    public BattlePresentationModel(BattleViewer viewer, BattleOverview overview, IEnumerable<BattleLevelView> levels, IEnumerable<BattleItemView> items)
+    public BattlePresentationModel(BattleViewer viewer, BattleOverview overview, IEnumerable<BattleLevelView> levels, IEnumerable<BattleItemView> items,
+        BattleDarkTerrain? dark = null)
     {
         ArgumentNullException.ThrowIfNull(overview);
         ArgumentNullException.ThrowIfNull(levels);
         ArgumentNullException.ThrowIfNull(items);
         Viewer = viewer;
+        DarkTerrain = dark;
+        AnimationFrame = overview.AnimationFrame;
         (Width, Length, Height) = (overview.Width, overview.Length, overview.Height);
         (Turn, Side, Depth, MapBackgroundColor, PersonalLight) = (overview.Turn, overview.Side, overview.Depth, overview.MapBackgroundColor, overview.PersonalLight);
         _tiles = new BattleTileView?[Width * Length * Height];
+        _sight = dark is null ? new BattleTileSight[_tiles.Length] : dark.Sight.ToArray();
         foreach (var level in levels)
             foreach (var tile in level.Tiles)
             {
                 var index = IndexOf(tile.Position);
                 _tiles[index] = tile;
+                _sight[index] = tile.Sight;
                 if (tile.UnitId is { } unit) _standing[index] = unit;
             }
         _units = overview.Units.ToDictionary(static unit => unit.Id);
@@ -49,14 +57,15 @@ public sealed class BattlePresentationModel
     public static BattlePresentationModel? From(IBattlePlayerQueries queries)
     {
         ArgumentNullException.ThrowIfNull(queries);
-        if (queries.Viewer is not { } viewer || queries.QueryBattle() is not { } overview || queries.QueryItems() is not { } items) return null;
+        if (queries.Viewer is not { } viewer || queries.QueryBattle() is not { } overview || queries.QueryItems() is not { } items ||
+            queries.QueryDarkTerrain() is not { } dark) return null;
         var levels = new List<BattleLevelView>();
         for (var level = 0; level < overview.Height; level++)
         {
             if (queries.QueryLevel(level) is not { } view) return null;
             levels.Add(view);
         }
-        return new BattlePresentationModel(viewer, overview, levels, items);
+        return new BattlePresentationModel(viewer, overview, levels, items, dark);
     }
 
     public BattleViewer Viewer { get; private set; }
@@ -72,6 +81,26 @@ public sealed class BattlePresentationModel
 
     /// <summary><see cref="BattleOverview.PersonalLight"/>.</summary>
     public bool? PersonalLight { get; private set; }
+
+    /// <summary><see cref="BattleOverview.AnimationFrame"/>.</summary>
+    public int AnimationFrame { get; }
+
+    /// <summary>The black shapes of what the side has not discovered, as the last view had them: no event changes them, but one counts only while the side does not know the part (<see cref="SightAt"/>). Null for a model made without.</summary>
+    public BattleDarkTerrain? DarkTerrain { get; private set; }
+
+    /// <summary>What the viewer's side knows of a tile, by its index.</summary>
+    internal BattleTileSight SightAt(int index) => _sight[index];
+
+    /// <summary>Goes up when a tile's view, what the side knows of it or the black shapes change, so that the drawing looks for changes only then.</summary>
+    internal int TerrainRevision { get; private set; }
+
+    internal int TileCount => _tiles.Length;
+
+    /// <summary>What the viewer was told of a tile, by its index (level, row, column); null for nothing.</summary>
+    internal BattleTileView? TileAt(int index) => _tiles[index];
+
+    /// <summary>The units without an allocation for the loop.</summary>
+    internal Dictionary<int, BattleUnitView>.ValueCollection UnitViews => _units.Values;
 
     /// <summary>The units the viewer sees and its own, by ID; one that is out has no position but where its body is (<see cref="BattleUnitView.Whereabouts"/>).</summary>
     public IReadOnlyDictionary<int, BattleUnitView> Units => _units;
@@ -139,7 +168,21 @@ public sealed class BattlePresentationModel
                 foreach (var id in sight.HiddenUnitIds)
                     if (_units.Remove(id, out var hidden)) Leave(hidden);
                 foreach (var unit in sight.ShownUnits) Place(_units.GetValueOrDefault(unit.Id), unit);
-                foreach (var tile in sight.Tiles) Put(tile);
+                foreach (var tile in sight.Tiles)
+                {
+                    if (Contains(tile.Position)) _sight[IndexOf(tile.Position)] = tile.Sight;
+                    Put(tile);
+                }
+                foreach (var bare in sight.BareTiles)
+                {
+                    if (!Contains(bare.Position)) continue;
+                    var index = IndexOf(bare.Position);
+                    _sight[index] = bare.Sight;
+                    // One that became bare is still held.
+                    if (_tiles[index] is { } held)
+                        _tiles[index] = held with { FloorKnown = bare.Sight.FloorKnown, KnownWalls = bare.Sight.KnownWalls, Visible = bare.Sight.Visible, LastExplored = bare.Sight.LastExplored };
+                    TerrainRevision++;
+                }
                 break;
         }
     }
@@ -149,15 +192,20 @@ public sealed class BattlePresentationModel
     {
         ArgumentNullException.ThrowIfNull(next);
         var sameMap = (Viewer, Width, Length, Height) == (next.Viewer, next.Width, next.Length, next.Height);
+        // Without the black shapes a model has not the sight of the tiles without a view.
+        var comparesSight = DarkTerrain is not null && next.DarkTerrain is not null;
         var tiles = new List<BattlePosition>();
         for (var index = 0; sameMap && index < _tiles.Length; index++)
-            if (Shown(index) != next.Shown(index)) tiles.Add((_tiles[index] ?? next._tiles[index])!.Position);
+            if (Shown(index) != next.Shown(index) || comparesSight && _sight[index] != next._sight[index]) tiles.Add(new(index % Width, index / Width % Length, index / Width / Length));
         var differences = new BattleModelDifferences(tiles, Different(_units, next._units), Different(_items, next._items),
             !sameMap || (Turn, Side, Depth, MapBackgroundColor, PersonalLight) != (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.PersonalLight));
 
         (Viewer, Width, Length, Height) = (next.Viewer, next.Width, next.Length, next.Height);
         (Turn, Side, Depth, MapBackgroundColor, PersonalLight) = (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.PersonalLight);
         _tiles = [.. next._tiles];
+        _sight = [.. next._sight];
+        DarkTerrain = next.DarkTerrain;
+        TerrainRevision++;
         Copy(next._units, _units);
         Copy(next._items, _items);
         Copy(next._standing, _standing);
@@ -199,6 +247,7 @@ public sealed class BattlePresentationModel
         var index = IndexOf(tile.Position);
         int? unit = _standing.TryGetValue(index, out var id) ? id : null;
         _tiles[index] = tile.UnitId == unit ? tile : tile with { UnitId = unit };
+        TerrainRevision++;
     }
 
     private void Move(int id, BattlePosition to)

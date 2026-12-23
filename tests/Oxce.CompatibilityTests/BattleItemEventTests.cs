@@ -196,6 +196,62 @@ public sealed class BattleItemEventTests
     }
 
     [Fact]
+    public void ATilesTopItemIsABodyElseTheFirstOfTheHeaviest()
+    {
+        var (arena, light) = BattleThrowingTests.Load(more: static rules => Replaced(rules, "- type: CLIP\n    battleType: 2\n    clipSize: 12\n    weight: 1", "- type: CLIP\n    battleType: 2\n    clipSize: 12\n    weight: 40"));
+        Shared(arena);
+        var place = At(12, 14);
+        arena.Map.SetDiscovered(arena.Tile(12, 14), BattleTilePart.Floor, true);
+        void Add(string type) => Follow(arena, battle => battle.AddItemOnTile(new BattleItem(battle.TakeItemId(), type), place));
+        int Top()
+        {
+            var lying = arena.Battle.LevelView(BattleViewer.LocalPlayer, 0)!.Tiles.Single(tile => tile.Position == place).Items;
+            return lying.ToList().IndexOf(Assert.Single(lying, static item => item.Top));
+        }
+
+        Follow(arena, battle => battle.ItemDrop(place, light, updateLight: true));
+        Assert.Equal(0, Top());
+        Add("CLIP");
+        Assert.Equal(1, Top());
+        Add("CLIP");
+        Assert.Equal(1, Top());
+        // A body lies first where it is put down (Tile::addItem); this one became one where it lay, and is lighter than what lies before it.
+        Follow(arena, battle =>
+        {
+            var body = battle.AddItemOnTile(new BattleItem(battle.TakeItemId(), "GRENADE"), place);
+            body.CorpseUnitId = arena.Alien.Id;
+        });
+        Assert.Equal(3, Top());
+        for (var count = 4; count < 100; count++) arena.Battle.AddItemOnTile(new BattleItem(arena.Battle.TakeItemId(), "GRENADE"), place);
+        Assert.Equal(3, Top());
+        // Above a hundred, the first.
+        Add("GRENADE");
+        Assert.Equal(0, Top());
+    }
+
+    [Fact]
+    public void TheTopItemOfAnUnknownFloorIsToldAsItsSpriteAlone()
+    {
+        var (arena, light) = BattleThrowingTests.Load(more: static rules => Replaced(rules, "- type: CLIP\n    battleType: 2\n    clipSize: 12\n    weight: 1", "- type: CLIP\n    battleType: 2\n    clipSize: 12\n    weight: 40\n    floorSprite: 7"));
+        var place = At(12, 14);
+        var tile = arena.Tile(12, 14);
+        BattleDarkItem Dark(BattleFaction side = BattleFaction.Player) => arena.Battle.DarkTerrain(new BattleViewer(side)).Items.Span[tile];
+        arena.Map.RestoreDiscovered(tile, BattleTilePart.Floor, false);
+        Assert.Equal(BattleDarkItem.None, Dark());
+        // An item without a sprite on floors has no shape.
+        arena.Battle.ItemDrop(place, light, updateLight: false);
+        Assert.Equal(BattleDarkItem.None, Dark());
+        arena.Battle.AddItemOnTile(new BattleItem(arena.Battle.TakeItemId(), "CLIP"), place);
+        Assert.Equal(new BattleDarkItem(7, arena.Map.TerrainLevel(tile)), Dark());
+        // The view says nothing of it, and the shape is gone for a side that knows the floor.
+        Assert.DoesNotContain(arena.Battle.ItemViews(BattleViewer.LocalPlayer), static item => item.ItemType == "CLIP");
+        arena.Map.SetLastExplored(tile, BattleFaction.Hostile, 1);
+        Assert.Equal(BattleDarkItem.None, Dark(BattleFaction.Hostile));
+        arena.Map.SetDiscovered(tile, BattleTilePart.Floor, true);
+        Assert.Equal(BattleDarkItem.None, Dark());
+    }
+
+    [Fact]
     public void TheFirstItemOnABareTileTellsTheTileWhole()
     {
         var arena = Night();

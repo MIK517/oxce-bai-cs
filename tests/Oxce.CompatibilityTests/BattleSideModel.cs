@@ -70,7 +70,8 @@ internal sealed class BattleSideModel
                 .. different.Items.Take(3).Select(id => $"told [{told.Items.GetValueOrDefault(id)}], the view has [{view.Items.GetValueOrDefault(id)}]")]));
     }
 
-    private BattlePresentationModel Seen() => new(_viewer, _battle.Overview(_viewer), Enumerable.Range(0, _battle.Height).Select(level => _battle.LevelView(_viewer, level)!), _battle.ItemViews(_viewer));
+    private BattlePresentationModel Seen() => new(_viewer, _battle.Overview(_viewer), Enumerable.Range(0, _battle.Height).Select(level => _battle.LevelView(_viewer, level)!), _battle.ItemViews(_viewer),
+        _battle.DarkTerrain(_viewer));
 
     /// <summary>(A record's own text prints its lists as their type.)</summary>
     private static string Text(BattleTileView? tile) => tile is null ? "" : $"{tile} {string.Join(',', tile.Parts)} {string.Join(',', tile.Items)}";

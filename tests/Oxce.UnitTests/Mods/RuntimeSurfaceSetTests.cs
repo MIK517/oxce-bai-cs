@@ -64,12 +64,13 @@ public sealed class RuntimeSurfaceSetTests
     public void AnUnknownSetIsTheReferencesExceptionOrNothing()
     {
         using var fixture = new TemporaryModFixture("fontName: Font.dat\n");
-        var presentation = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content.Presentation;
+        var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
+        var presentation = content.Presentation;
 
         Assert.Equal("Sprite Set Pathfinding not found", Assert.Throws<InvalidOperationException>(() => presentation.GetSurfaceSet("Pathfinding")).Message);
         Assert.Null(presentation.FindSurfaceSet("Pathfinding"));
         Assert.Empty(presentation.GetSurfaceSet("Projectiles").Indexes);
-        var sprites = new BattleSprites(presentation, hairBleach: true);
+        var sprites = new BattleSprites(presentation, content.BattleLook, hairBleach: true);
         Assert.Null(sprites.Find("Pathfinding"));
         Assert.Equal("Sprite Set Pathfinding not found", Assert.Throws<InvalidOperationException>(() => sprites.Set("Pathfinding")).Message);
     }
@@ -320,8 +321,9 @@ public sealed class RuntimeSurfaceSetTests
         Write(fixture, "GEOGRAPH/MAN_0F0.SPK", Spk(10));
         Write(fixture, "GEOGRAPH/X.SCR", [11]);
         Write(fixture, "scan.bmp", Bmp(1, 1, [12]));
-        var presentation = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content.Presentation;
-        var sprites = new BattleSprites(presentation, hairBleach: true);
+        var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
+        var presentation = content.Presentation;
+        var sprites = new BattleSprites(presentation, content.BattleLook, hairBleach: true);
 
         // The battle's images replace the geoscape's, BDY the SPK panels, an SPK image a BDY one, and a mod's all of them.
         foreach (var (name, color) in new[] { ("ICONS.PCK", 1), ("TAC01.SCR", 3), ("MAN_0F0.SPK", 4), ("MAN_1M0.SPK", 6), ("DETBORD.PCK", 7), ("SCANBORD.PCK", 12), ("X.SCR", 11) })
@@ -379,9 +381,10 @@ public sealed class RuntimeSurfaceSetTests
             Write(fixture, path + ".PCK", pck);
             Write(fixture, path + ".TAB", tab);
         }
+        Write(fixture, "TERRAIN/ROCKS.MCD", new byte[62]);
         var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
         var presentation = content.Presentation;
-        var sprites = new BattleSprites(presentation, hairBleach: true);
+        var sprites = new BattleSprites(presentation, content.BattleLook, hairBleach: true);
 
         var rocks = sprites.Terrain("ROCKS");
         Assert.Equal((32, 40, 7), (rocks.Frame(1)!.Width, rocks.Frame(1)!.Height, rocks.Frame(1)!.GetPixel(1, 1)));
@@ -394,8 +397,12 @@ public sealed class RuntimeSurfaceSetTests
         Assert.Equal(32, rocks.Frame(0)!.Width);
         Assert.Null(rocks.Frame(2));
         Assert.Same(rocks, sprites.Terrain("ROCKS"));
+        var rock = sprites.TerrainObject("ROCKS", 0);
+        Assert.Same(rock, sprites.TerrainObject("ROCKS", 0));
         sprites.ReleaseTerrains();
         Assert.NotSame(rocks, sprites.Terrain("ROCKS"));
+        // The objects hold the sprites, so they go too, and are read again.
+        Assert.NotSame(rock, sprites.TerrainObject("ROCKS", 0));
         Assert.Equal("FileRecord::at(TERRAIN/NONE.TAB): requested file not found.", Assert.Throws<InvalidOperationException>(() => sprites.Terrain("NONE")).Message);
         // The option reaches the soldiers' sheet.
         Assert.Same(sprites.Set("XCOM_1.PCK"), sprites.Find("XCOM_1.PCK"));

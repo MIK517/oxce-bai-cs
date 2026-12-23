@@ -32,14 +32,16 @@ public sealed class BattleMapTests
             File.WriteAllBytes(Path.Combine(fixture.Root, "fixture", "blank.png"),
                 ScreenHarness.EncodePng(new IndexedSurface(frame.Width, frame.Height), new ScreenHarness().Compositor.Palette));
         }
-        foreach (var (file, data) in new[] { ("BLANKS.PCK", new byte[] { 0, 255 }), ("BLANKS.TAB", [1, 1]) })
+        foreach (var (file, data) in new[] { ("TERRAIN/BLANKS.PCK", new byte[] { 0, 255 }), ("TERRAIN/BLANKS.TAB", [1, 1]), ("UFOGRAPH/CURSOR.PCK", [0, 255]), ("UFOGRAPH/CURSOR.TAB", [1, 1]) })
         {
-            var path = Path.Combine(fixture.Root, "fixture", "TERRAIN", file);
+            var path = Path.Combine(fixture.Root, "fixture", file);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, data);
         }
-        var sprites = new BattleSprites(ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content.Presentation, hairBleach: true);
+        var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
+        var sprites = new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true);
         // Read while the files are there.
+        Assert.NotNull(sprites.Set("CURSOR.PCK").Frame(0));
         var blank = sprites.Set("BLANKS.PCK").Frame(0);
         Assert.NotNull(blank);
         Assert.Equal(size ?? (32, 40), (blank.Width, blank.Height));

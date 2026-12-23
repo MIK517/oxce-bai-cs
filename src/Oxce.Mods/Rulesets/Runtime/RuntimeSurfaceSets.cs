@@ -3,6 +3,7 @@ using Oxce.Core.Compatibility;
 using Oxce.Core.Text;
 using Oxce.Formats.Binary;
 using Oxce.Formats.Images;
+using Oxce.Formats.Terrain;
 using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.Presentation;
 
@@ -98,6 +99,24 @@ public sealed class RuntimeSurfaceSet
     }
 }
 
+/// <summary>What the map's drawing reads of a terrain object (<c>MapData</c>).</summary>
+/// <param name="Sprites">The frames of its data set's sprites that it shows at each of the eight steps of the animation (<c>getSprite</c>).</param>
+/// <param name="YOffset">How many pixels higher it is drawn (<c>Tile::getYOffset</c>).</param>
+/// <param name="BigWall"><c>getBigWall</c>.</param>
+/// <param name="IsDoor">A swinging door.</param>
+/// <param name="IsUfoDoor">A door that slides, whose frames move only while it opens.</param>
+/// <param name="SpecialType"><c>getSpecialType</c>.</param>
+public sealed record RuntimeTerrainObject(IReadOnlyList<int> Sprites, int YOffset, int BigWall, bool IsDoor, bool IsUfoDoor, int SpecialType)
+{
+    private const int StartPoint = 1;
+
+    /// <summary>MapData::isBackTileObject: as an object it is drawn behind what stands on the tile, unless it is a wall on the tile's east or south.</summary>
+    public bool IsBackObject => BigWall is < 6 or 9;
+
+    /// <summary>A door of X-COM's craft, whose opening skips from its third frame to its last (<c>Tile::animate</c>).</summary>
+    public bool OpensAtOnce => SpecialType == StartPoint;
+}
+
 /// <summary>
 /// Builds the surface sets: the game's as <c>Mod::loadVanillaResources</c> and <c>Mod::loadBattlescapeResources</c> do, the hair of
 /// the option <c>battleHairBleach</c>, then the mods' <c>extraSprites</c> (<c>ExtraSprites::loadSurfaceSet</c>).
@@ -168,6 +187,28 @@ public sealed class RuntimeSurfaceSetLoader(Func<string, byte[]?> readFile, Func
     public RuntimeSurfaceSet LoadTerrain(string dataSet) =>
         new(dataSet, ReadPck($"TERRAIN/{dataSet}.PCK", 32, 40).Select(static frame =>
             KeyValuePair.Create(frame.Key, (RuntimeSurfaceSet.FrameSource)new RuntimeSurfaceSet.LoadedFrame(frame.Value))));
+
+    /// <summary>What <c>MapDataSet::loadData</c> gives the drawing of a data set's objects, with the two of its patch's keys that change it (<c>MCDPatch::modifyData</c>).</summary>
+    public IReadOnlyList<RuntimeTerrainObject> LoadTerrainObjects(string dataSet, RuntimeMcdPatch? patch)
+    {
+        var records = McdTerrainCodec.Decode(new BinaryDataReader(Require($"TERRAIN/{dataSet}.MCD"))).Records;
+        var objects = new RuntimeTerrainObject[records.Count];
+        for (var index = 0; index < objects.Length; index++)
+        {
+            var record = records[index];
+            int[] frames = [.. record.Frames.Span];
+            // The offset is kept in a signed byte (TileObjectCache).
+            objects[index] = new(Array.AsReadOnly(frames), unchecked((sbyte)record.PositionLevel), record.BigWall, record.IsDoor, record.IsUfoDoor, record.TargetType);
+        }
+        foreach (var entry in patch?.Entries ?? [])
+        {
+            if (entry.Index >= (ulong)objects.Length) throw new InvalidDataException($"MCD {dataSet} has no object {entry.Index}");
+            ref var target = ref objects[entry.Index];
+            if (entry.Integers.TryGetValue("bigWall", out var bigWall)) target = target with { BigWall = bigWall };
+            if (entry.Integers.TryGetValue("specialType", out var special)) target = target with { SpecialType = special };
+        }
+        return Array.AsReadOnly(objects);
+    }
 
     /// <summary>
     /// Finds the files that the reference opens by name for its sets and surfaces while loading, without reading them: a missing one is its exception, so

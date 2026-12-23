@@ -28,6 +28,9 @@ public sealed record RuntimeItemPresentation
 {
     public static RuntimeItemPresentation Default { get; } = new();
 
+    /// <summary>RuleItem::getFloorSprite: the frame of <c>FLOOROB.PCK</c> that the item lies on a floor with, -1 for none.</summary>
+    public int FloorSprite { get; init; } = -1;
+
     /// <summary>RuleItem::getBulletSprite: the first of the 35 particle frames of the bullet, -1 for none.</summary>
     public int BulletSprite { get; init; } = -1;
 
@@ -81,6 +84,7 @@ public sealed record RuntimeItemPresentation
         IReadOnlyList<int> Sounds(string key) => RuntimeItemPresentation.Sounds(rule.ResourceIndexLists[key], resources);
         return new RuntimeItemPresentation
         {
+            FloorSprite = Sprite(rule.ResourceIndexes["floorSprite"], "FLOOROB.PCK", resources),
             BulletSprite = Sprite(rule.ResourceIndexes["bulletSprite"], "Projectiles", resources, BulletFrames),
             BulletSpeed = values.GetInteger("bulletSpeed"),
             ExplosionSpeed = values.GetInteger("explosionSpeed"),

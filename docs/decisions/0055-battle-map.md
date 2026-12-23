@@ -246,7 +246,26 @@ of which a battle draws a small part. What differs:
 - A `transparencyLUTs` value outside 0 to 255 stops the load, as the reference does at its default validation level.
 
 **Drawing.** The order of `drawTerrain` is ported, as are its offsets, shades and masks. The port draws a frame from the
-model at that moment; it keeps no reference to the host's state.
+model at that moment; it keeps no reference to the host's state. What the drawing needs beyond what a side knows (S11):
+
+- *Undiscovered terrain.* The reference draws the parts of a tile that the side has not discovered, in black, and they hide
+  what lies behind them. So a side is told their shapes: `QueryDarkTerrain` gives the object of each undiscovered part of an
+  undiscovered tile and whether its door is open. It is the one exception to the rule that a side is
+  told only what it knows. A modified client could read the map from it, as could one of the reference from its save. No event
+  carries it: it stays as it was until the client takes the next view, so a wall destroyed out of sight keeps its black shape
+  until then, where the reference's goes at once.
+- *What a side knows of a place.* A black shape counts only while the side does not know what is in its place, be it nothing: a
+  view says which walls the side knows (`KnownWalls`), and with the floor it knows all. A tile with nothing to show is in no
+  view, so `BattleSightChanged.BareTiles` tells what the side knows and sees of it when that changes, which the fog of war asks
+  for too: its colour passes from such a tile to the next.
+- *Items on an undiscovered floor.* The reference draws the top one's sprite in black too, and many reach beyond the tile's
+  floor. `QueryDarkTerrain` gives the frame of `FLOOROB.PCK` and the terrain level that moves it, and neither the item nor its
+  type. It stays as it was until the next view, as the terrain's shapes do.
+- *The light behind a door.* `getWallShade` reads a neighbouring tile that the side may not know. The view of a door carries that
+  shade (`ShadeBehind`), and a change of it is told with the door's tile.
+- *The top item* is chosen by the host (`Top`), since the weight of a loaded weapon counts the ammunition in it, which a side is not told.
+- *The animation.* The frame goes on from the save's; what is drawn after that is the client's count. The parts' steps start at 0 at
+  a load, as in the reference.
 
 ## Consequences
 

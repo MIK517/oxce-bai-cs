@@ -310,6 +310,7 @@ public sealed class InstallationContentLoaderTests
                 explosionOffset: 500
                 smokeOffset: 501
                 underwaterSmokeOffset: 502
+                extendedSmokeOffset: 2
             soldiers:
               - type: NOISY_SOLDIER
                 armor: QUIET_ARMOR
@@ -340,6 +341,7 @@ public sealed class InstallationContentLoaderTests
               - type: NOISY_CORPSE
               - type: SHOWN_POWER
                 powerForAnimation: 44
+                floorSprite: 80
             """);
         foreach (var status in new[] { CompiledContentCacheStatus.Rejected, CompiledContentCacheStatus.Hit })
         {
@@ -359,6 +361,7 @@ public sealed class InstallationContentLoaderTests
                 ExplosionSprite = 1500,
                 SmokeSprite = 1501,
                 UnderwaterSmokeSprite = 1502,
+                ExtendedSmokeOffset = 2,
             }, rules.Battle.Presentation);
             var soldier = rules.Battle.Equipment.SoldierDeathSounds["NOISY_SOLDIER"];
             Assert.Equal([1, 1011], soldier.For(female: false));
@@ -374,7 +377,31 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal((0, -1, 0, 0), (quiet.ForcedTorso, quiet.MoveSound, quiet.DeathSounds.Male.Count, quiet.DeathSounds.Female.Count));
             Assert.True(rules.TryGetBattleItem("SHOWN_POWER", out var item));
             Assert.Equal(44, item!.Presentation.PowerForAnimation);
+            // Above the game's shared frames of FLOOROB.PCK it is the mod's.
+            Assert.Equal(1080, item.Presentation.FloorSprite);
+            Assert.True(rules.TryGetBattleItem("NOISY_CORPSE", out var corpse));
+            Assert.Equal(-1, corpse!.Presentation.FloorSprite);
         }
+    }
+
+    [Theory]
+    // Three densities a frame apart; three of four frames each; one more for every five points.
+    [InlineData(0, 1, 0)]
+    [InlineData(0, 6, 0)]
+    [InlineData(0, 7, 1)]
+    [InlineData(0, 12, 1)]
+    [InlineData(0, 13, 2)]
+    [InlineData(0, 15, 2)]
+    [InlineData(1, 7, 4)]
+    [InlineData(1, 15, 8)]
+    [InlineData(2, 5, 0)]
+    [InlineData(2, 6, 4)]
+    [InlineData(2, 11, 8)]
+    [InlineData(3, 15, 8)]
+    public void TheSmokesFirstFrameIsThatOfItsDensity(int extended, int smoke, int frame)
+    {
+        var presentation = new RuntimeBattlePresentation { SmokeSprite = 100, UnderwaterSmokeSprite = 200, ExtendedSmokeOffset = extended };
+        Assert.Equal((100 + frame, 200 + frame), (presentation.SmokeFrame(smoke, 0), presentation.SmokeFrame(smoke, 2)));
     }
 
     [Fact]

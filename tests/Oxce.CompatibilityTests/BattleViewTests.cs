@@ -511,6 +511,51 @@ public sealed class BattleViewTests
         Assert.Null(battle.UndoUnitId);
     }
 
+    [Fact]
+    public void WhatTheSideHasNotDiscoveredIsToldAsBlackShapesAlone()
+    {
+        var (campaign, battle, _) = Playing();
+        var map = battle.Map;
+        // A wall that the side knows without its floor is in the views, and no black shape.
+        var wall = Enumerable.Range(0, map.TileCount).First(tile => map.Part(tile, BattleTilePart.Floor) is { Id: >= 0, Set: >= 0 } && !battle.Field.Knows(BattleFaction.Player, tile, BattleTilePart.Floor));
+        var (wallId, wallSet) = map.Part(wall, BattleTilePart.Floor);
+        map.SetPart(wall, BattleTilePart.WestWall, wallId, wallSet);
+        map.SetDiscovered(wall, BattleTilePart.WestWall, true);
+        var dark = View(campaign).QueryDarkTerrain(BattleViewer.LocalPlayer)!;
+        Assert.Equal(map.DataSets.Select(static set => set.Name), dark.DataSets);
+        Assert.Equal((map.TileCount * BattleMap.PartCount, map.TileCount), (dark.Parts.Length, dark.Sight.Length));
+        var (known, hidden, walls) = (0, 0, 0);
+        for (var tile = 0; tile < map.TileCount; tile++)
+        {
+            var floor = battle.Field.Knows(BattleFaction.Player, tile, BattleTilePart.Floor);
+            var (west, north) = (battle.Field.Knows(BattleFaction.Player, tile, BattleTilePart.WestWall), battle.Field.Knows(BattleFaction.Player, tile, BattleTilePart.NorthWall));
+            Assert.Equal(new BattleTileSight(floor, battle.Field.SeesTile(BattleFaction.Player, tile), map.LastExplored(tile, BattleFaction.Player),
+                (west ? BattleKnownWalls.West : 0) | (north ? BattleKnownWalls.North : 0)), dark.Sight.Span[tile]);
+            if (!floor && (west || north)) walls++;
+            for (var part = BattleTilePart.Floor; part <= BattleTilePart.ObjectPart; part++)
+            {
+                var (id, set) = map.Part(tile, part);
+                var shape = dark.Parts.Span[tile * BattleMap.PartCount + (int)part];
+                Assert.Equal(floor || battle.Field.Knows(BattleFaction.Player, tile, part) || id < 0 || set < 0 ? BattleDarkPart.None : new BattleDarkPart((short)set, map.IsUfoDoorOpen(tile, part), id), shape);
+                if (shape != BattleDarkPart.None) hidden++;
+            }
+            if (floor) known++;
+        }
+        Assert.True(known > 0 && hidden > 0 && walls > 0);
+        // The views of the levels say which floors are known.
+        foreach (var tile in View(campaign).QueryLevel(BattleViewer.LocalPlayer, 0)!.Tiles)
+            Assert.Equal(dark.Sight.Span[map.TileIndex(tile.Position)], tile.Sight);
+        // A player has its own side's, and one without a unit none; the model takes them over.
+        Assert.True(dark.Parts.Span.SequenceEqual(Player(campaign).QueryDarkTerrain()!.Parts.Span));
+        Assert.Null(BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, static () => null).QueryDarkTerrain());
+        var model = BattlePresentationModel.From(Player(campaign))!;
+        var next = BattlePresentationModel.From(Player(campaign))!;
+        Assert.True(model.Take(next).IsEmpty);
+        Assert.Same(next.DarkTerrain, model.DarkTerrain);
+        Assert.Equal(battle.AnimFrame, model.AnimationFrame);
+        Assert.Throws<ArgumentOutOfRangeException>(() => View(campaign).QueryDarkTerrain(new BattleViewer((BattleFaction)9)));
+    }
+
     private sealed class Switch
     {
         public bool Off { get; set; }

@@ -43,7 +43,7 @@ internal sealed partial class BattleState
     internal bool IsShownTo(BattleFaction side, BattleUnit unit) =>
         side == BattleFaction.Player && Rules is not null ? unit.IsVisibleToPlayer(Rules) : unit.Faction == side || unit.IsSpottedBy(side);
 
-    void IBattleFieldOutput.SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles)
+    void IBattleFieldOutput.SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles, IReadOnlySet<int> known)
     {
         if (_shownUnits is null || !_shownUnits.TryGetValue(side, out var shown)) return;
         var appeared = new List<BattleUnitView>();
@@ -59,6 +59,7 @@ internal sealed partial class BattleState
         int[] hidden = [.. shown.Where(id => !seen.Contains(id)).Order()];
         _shownUnits[side] = seen;
         var views = new List<BattleTileView>();
+        var bare = new List<BattleBareTile>();
         var showsItems = false;
         if (changed.Count != 0)
         {
@@ -69,8 +70,10 @@ internal sealed partial class BattleState
                     views.Add(view);
                     showsItems |= view.Items.Count != 0;
                 }
+                else if (known.Contains(tile)) bare.Add(new BattleBareTile(Map.PositionOf(tile), SightOf(side, tile)));
         }
-        if (views.Count != 0 || appeared.Count != 0 || hidden.Length != 0) Events.Add(new BattleSightChanged(side, views.AsReadOnly(), appeared.AsReadOnly(), hidden));
+        if (views.Count != 0 || bare.Count != 0 || appeared.Count != 0 || hidden.Length != 0)
+            Events.Add(new BattleSightChanged(side, views.AsReadOnly(), appeared.AsReadOnly(), hidden) { BareTiles = bare.AsReadOnly() });
         TellItemValues(side, showsItems);
         TellUnitValues(side, hidden, appeared.Count != 0);
     }
@@ -142,12 +145,19 @@ internal sealed partial class BattleState
         }
         var floorShown = Field.Knows(side, tile, BattleTilePart.Floor);
         BattleTileItemView[] items = floorShown && withItems.Contains(position)
-            ? [.. ItemsOnTile(position).Select(static item => new BattleTileItemView(item.Id, item.ItemType))] : [];
+            ? [.. TileItemViews([.. ItemsOnTile(position)])] : [];
         int? standing = Map.UnitAt(tile) is { } unitId && UnitById(unitId) is { } unit && !unit.IsOut && IsShownTo(side, unit) ? unitId : null;
         var smoke = floorShown ? Map.Smoke(tile) : 0;
         var fire = floorShown ? Map.Fire(tile) : 0;
         if (parts.Count == 0 && items.Length == 0 && standing is null && smoke == 0 && fire == 0) return null;
-        return new BattleTileView(position, parts, smoke, fire, items, standing, Map.Shade(tile), Field.SeesTile(side, tile), Map.LastExplored(tile, side),
-            floorShown ? Map.TerrainLevel(tile) : 0);
+        var sight = SightOf(side, tile);
+        return new BattleTileView(position, parts, smoke, fire, items, standing, Map.Shade(tile), sight.Visible, sight.LastExplored, floorShown ? Map.TerrainLevel(tile) : 0)
+        {
+            FloorKnown = sight.FloorKnown,
+            KnownWalls = sight.KnownWalls,
+        };
     }
+
+    private BattleTileSight SightOf(BattleFaction side, int tile) => new(Field.Knows(side, tile, BattleTilePart.Floor), Field.SeesTile(side, tile), Map.LastExplored(tile, side),
+        (Field.Knows(side, tile, BattleTilePart.WestWall) ? BattleKnownWalls.West : 0) | (Field.Knows(side, tile, BattleTilePart.NorthWall) ? BattleKnownWalls.North : 0));
 }

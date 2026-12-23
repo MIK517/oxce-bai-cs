@@ -50,7 +50,7 @@ internal sealed record GameContent(RuntimeContent Content, CampaignUiAssets Asse
     /// The battle sprite service (ADR 0050): what the battlescape draws with, read as it is asked for. It keeps the option
     /// <c>battleHairBleach</c> as it was when the game loaded, as the reference changes the sprites while loading.
     /// </summary>
-    public BattleSprites BattleSprites { get; init; } = new(Content.Presentation, Options.GetBool("battleHairBleach"));
+    public BattleSprites BattleSprites { get; init; } = new(Content.Presentation, Content.BattleLook, Options.GetBool("battleHairBleach"));
 
     /// <summary>
     /// The application over this content, with the language that is loaded already; another one is read when the options change.

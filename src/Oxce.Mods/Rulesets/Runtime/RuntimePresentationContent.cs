@@ -218,6 +218,9 @@ public sealed class RuntimePresentationContent
     /// <summary>MapDataSet::loadData's sprites of a terrain's data set. They are read at each call: whoever draws the battle keeps them while it lasts.</summary>
     public RuntimeSurfaceSet LoadTerrainSet(string dataSet) => _surfaceSets.LoadTerrain(dataSet);
 
+    /// <summary>MapDataSet::loadData's objects of a terrain's data set, as the drawing reads them; <paramref name="patch"/> is the rules' <c>MCDPatches</c> entry for it.</summary>
+    internal IReadOnlyList<RuntimeTerrainObject> LoadTerrainObjects(string dataSet, RuntimeMcdPatch? patch) => _surfaceSets.LoadTerrainObjects(dataSet, patch);
+
     /// <summary>Mod::getLUTs at a battle's depth, made on first use; null at a depth without one, where no vapour is drawn.</summary>
     public RuntimeTransparencyTable? FindTransparencies(int depth) =>
         depth >= 0 && depth < _transparencies.Value.Count ? _transparencies.Value[depth].Value : null;

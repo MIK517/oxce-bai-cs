@@ -13,6 +13,9 @@ public sealed class BattleMapData
     public const int LoftLayers = 12;
     public const int BlockValues = 6;
 
+    private const int LampPost = 1;
+    private const int LampPostLight = 15;
+
     private readonly int[] _sprites = new int[SpriteCount];
     private readonly int[] _lofts = new int[LoftLayers];
     private readonly int[] _block = new int[BlockValues];
@@ -48,7 +51,7 @@ public sealed class BattleMapData
         _block[3] = record.BlockSmokeValue == 1 ? 256 : 0;
         _block[4] = record.Flammable;
         _block[5] = record.HighExplosiveBlock;
-        LightSource = record.LightSource;
+        LightSource = record.LightSource == LampPost ? LampPostLight : record.LightSource - 1;
         Armor = record.Armor;
         Flammable = record.Flammable;
         Fuel = record.Fuel;
@@ -84,7 +87,10 @@ public sealed class BattleMapData
     public int FootstepSound { get; internal set; }
     public int AlternateMcd { get; }
     public int DieMcd { get; internal set; }
+
+    /// <summary>MapData::getLightSource: a lamp post's 1 is a light of 15, any other number a light of one less.</summary>
     public int LightSource { get; }
+
     public int Armor { get; internal set; }
     public int Flammable { get; internal set; }
     public int Fuel { get; internal set; }

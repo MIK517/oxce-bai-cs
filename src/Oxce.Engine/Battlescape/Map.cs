@@ -19,8 +19,8 @@ public enum CursorType
 /// The reference's <c>Map</c> (Map.cpp): the battle's map as a widget of the whole screen, drawn from the client's model
 /// (<see cref="BattlePresentationModel"/>), with its <see cref="Camera"/> and the tile under the pointer. The panel covers its bottom.
 /// </summary>
-/// <remarks>So far it draws the background only: the terrain comes with Phase 8 branch 3 S11, and no screen shows the widget before S17.</remarks>
-public sealed class Map : InteractiveSurface
+/// <remarks>So far it draws the terrain, what lies on it, the smoke and the cursor's box; no screen shows the widget before Phase 8 branch 3 S17.</remarks>
+public sealed partial class Map : InteractiveSurface
 {
     /// <summary>Map::SCROLL_INTERVAL: the milliseconds between two steps of the edge's or the keys' scroll.</summary>
     public const int ScrollInterval = 15;
@@ -44,6 +44,7 @@ public sealed class Map : InteractiveSurface
     private readonly WidgetTimer _scrollKeyTimer;
     private readonly Action _scrollMouse;
     private readonly Action _scrollKey;
+    private readonly int _spriteWidth;
     private readonly int _spriteHeight;
     private int _selectorX;
     private int _selectorY;
@@ -68,7 +69,11 @@ public sealed class Map : InteractiveSurface
             throw new InvalidOperationException("The battlescape interface's icons element has no size (Map::_iconWidth, _iconHeight).");
         (IconWidth, IconHeight) = (iconWidth, iconHeight);
         var blank = sprites.Set("BLANKS.PCK").Frame(0) ?? throw new InvalidOperationException("BLANKS.PCK has no first frame, whose size is a map sprite's.");
-        _spriteHeight = blank.Height;
+        (_spriteWidth, _spriteHeight) = (blank.Width, blank.Height);
+        _terrain = new MapTerrain(model, sprites);
+        _animationFrame = model.AnimationFrame;
+        _obstacleTimer = new WidgetTimer(ObstacleInterval, () => Context.Clock());
+        _disableObstacles = DisableObstacles;
         _scrollMouseTimer = new WidgetTimer(ScrollInterval, () => Context.Clock());
         _scrollKeyTimer = new WidgetTimer(ScrollInterval, () => Context.Clock());
         Camera = new Camera(blank.Width, blank.Height, model.Width, model.Length, model.Height, this, _scrollMouseTimer, _scrollKeyTimer);
@@ -116,22 +121,25 @@ public sealed class Map : InteractiveSurface
         Projectiles = _sprites.Set(Model.Depth == 0 ? "Projectiles" : "UnderwaterProjectiles");
     }
 
-    /// <summary>Map::think: the scroll timers.</summary>
+    /// <summary>Map::think: the scroll timers and the obstacles'.</summary>
     public override void Think()
     {
         _scrollMouseTimer.Think(_scrollMouse);
         _scrollKeyTimer.Think(_scrollKey);
+        _obstacleTimer.Think(_disableObstacles);
     }
 
     /// <summary>
     /// Map::draw: nothing while the map is valid; else the background in the battle's colour, which is no transparent one as
-    /// <see cref="Surface.Draw"/>'s is.
+    /// <see cref="Surface.Draw"/>'s is, and the terrain. The message that hides the aliens' turn takes its place with S22.
     /// </summary>
     public override void Draw()
     {
         if (!NeedsRedraw) return;
         Invalidate(false);
-        Buffer?.Clear(unchecked((byte)Model.MapBackgroundColor));
+        if (Buffer is not { } buffer) return;
+        buffer.Clear(unchecked((byte)Model.MapBackgroundColor));
+        DrawTerrain(buffer);
     }
 
     public override void MousePress(InterfaceAction action)

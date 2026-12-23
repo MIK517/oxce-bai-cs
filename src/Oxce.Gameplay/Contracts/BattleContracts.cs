@@ -255,6 +255,9 @@ public sealed record BattleOverview(
 
     public const int DefaultMapBackgroundColor = 15;
 
+    /// <summary><c>SavedBattleGame::getAnimFrame</c> as the battle was saved, from which the map's animation goes on; the steps since are the client's own.</summary>
+    public int AnimationFrame { get; init; }
+
     /// <summary>Whether X-COM's units carry their personal light now, for X-COM's viewers; null for any other. <see cref="PersonalLightToggled"/> changes it.</summary>
     public bool? PersonalLight { get; init; }
 }

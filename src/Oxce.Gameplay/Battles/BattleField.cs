@@ -59,8 +59,11 @@ internal interface IBattleFieldOutput
     /// </summary>
     IReadOnlyCollection<int> TellItems();
 
-    /// <summary>What a watched side knows of these tiles changed (in index order, none when only its units may have).</summary>
-    void SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles);
+    /// <summary>
+    /// What a watched side is shown of these tiles changed (in index order, none when only its units may have); <paramref name="known"/> are those of them of which it knows or sees something else than before,
+    /// which counts for a tile with nothing to show too.
+    /// </summary>
+    void SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles, IReadOnlySet<int> known);
 
     void MarkChanged();
 }

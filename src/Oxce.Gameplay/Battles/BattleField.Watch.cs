@@ -55,15 +55,19 @@ internal sealed partial class BattleField
             {
                 var changed = new SortedSet<int>();
                 foreach (var (tile, _) in side.Tiles.TakeChanged()) changed.Add(tile);
+                var known = changed.ToHashSet();
                 foreach (var (tile, _) in shades)
+                {
                     if (KnowsAnything(side.Faction, tile)) changed.Add(tile);
+                    AddDoorsLitBy(tile, side.Faction, changed);
+                }
                 // A tile that had nothing to show is in no view, so the side does not have its shade: it is told whole. So is one whose terrain level changed with a part.
                 foreach (var (tile, before) in content)
                     if (WasBare(side.Faction, tile, before) || before.Level != Map.TerrainLevel(tile) && Knows(side.Faction, tile, BattleTilePart.Floor)) changed.Add(tile);
                 // The same for its first item, on a tile with nothing else to show (a tile whose last part went as the item came is one: what is there now counts).
                 foreach (var tile in filled)
                     if (Knows(side.Faction, tile, BattleTilePart.Floor) && WasBare(side.Faction, tile, ContentOf(Map, tile))) changed.Add(tile);
-                _output.SightChanged(side.Faction, changed);
+                _output.SightChanged(side.Faction, changed, known);
             }
         }
         finally
@@ -83,7 +87,32 @@ internal sealed partial class BattleField
     internal BattleTilePartView PartView(int tile, BattleTilePart part)
     {
         var (id, set) = Map.Part(tile, part);
-        return new BattleTilePartView(part, Map.DataSets[set].Name, id, Map.IsUfoDoorOpen(tile, part));
+        return new BattleTilePartView(part, Map.DataSets[set].Name, id, Map.IsUfoDoorOpen(tile, part), ShadeBehind(tile, part));
+    }
+
+    /// <summary>
+    /// The shade of the tile behind a door (<c>Map::getWallShade</c>), null for another part and at the map's edge. The reference takes the tile to the west of a north wall and the one to the north of a west wall,
+    /// not those that the walls stand before.
+    /// </summary>
+    private int? ShadeBehind(int tile, BattleTilePart part)
+    {
+        if (part is not (BattleTilePart.WestWall or BattleTilePart.NorthWall) || Map.MapData(tile, part) is not ({ IsDoor: true } or { IsUfoDoor: true })) return null;
+        var at = Map.PositionOf(tile);
+        var behind = part == BattleTilePart.NorthWall ? Map.TileAt(at.X - 1, at.Y, at.Z) : Map.TileAt(at.X, at.Y - 1, at.Z);
+        return behind < 0 ? null : Map.Shade(behind);
+    }
+
+    /// <summary>The doors that a tile's shade lights from behind (<see cref="ShadeBehind"/>) and that the side knows join the changed tiles.</summary>
+    private void AddDoorsLitBy(int tile, BattleFaction side, SortedSet<int> changed)
+    {
+        var at = Map.PositionOf(tile);
+        Add(Map.TileAt(at.X + 1, at.Y, at.Z), BattleTilePart.NorthWall);
+        Add(Map.TileAt(at.X, at.Y + 1, at.Z), BattleTilePart.WestWall);
+
+        void Add(int front, BattleTilePart part)
+        {
+            if (front >= 0 && Map.MapData(front, part) is { IsDoor: true } or { IsUfoDoor: true } && Knows(side, front, part)) changed.Add(front);
+        }
     }
 
     /// <summary>

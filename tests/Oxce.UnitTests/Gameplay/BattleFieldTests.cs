@@ -41,7 +41,7 @@ public sealed class BattleFieldTests
         public void SetSpotted(BattleUnit unit, BattleFaction faction, bool spotted) => unit.SetSpottedBy(faction, spotted);
         public void CheckForReactivation(BattleUnit unit) { }
         public void Raise(ICampaignEvent battleEvent) => Raised.Add(battleEvent);
-        public void SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles) => Told.Add((side, [.. tiles]));
+        public void SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles, IReadOnlySet<int> known) => Told.Add((side, [.. tiles]));
         public IReadOnlyCollection<int> TellItems() => Filled;
         public int[] Filled { get; set; } = [];
         public List<(BattleFaction Side, int[] Tiles)> Told { get; } = [];

@@ -83,6 +83,48 @@ public sealed class BattleMapEventTests
     }
 
     [Fact]
+    public void ADoorIsToldWithTheLightOfTheTileThatTheReferenceTakesForTheOneBehindIt()
+    {
+        var arena = Night();
+        // Map::getWallShade: the tile to the west of a north wall, the one to the north of a west wall.
+        foreach (var (x, y, part) in new[] { (12, 10, BattleTilePart.NorthWall), (12, 12, BattleTilePart.WestWall) })
+        {
+            arena.Put(x, y, 0, part, SwingDoorCost);
+            arena.Map.SetDiscovered(arena.Tile(x, y), part, true);
+        }
+        // At the map's edge there is none, and another wall has none.
+        arena.Put(0, 3, 0, BattleTilePart.NorthWall, UfoDoorCost);
+        arena.Map.SetDiscovered(arena.Tile(0, 3), BattleTilePart.NorthWall, true);
+        arena.Put(14, 14, 0, BattleTilePart.WestWall, OpenDoorPart);
+        arena.Map.SetDiscovered(arena.Tile(14, 14), BattleTilePart.WestWall, true);
+        Check();
+
+        // The light of the tiles behind them changes alone: the doors' tiles are told all the same.
+        foreach (var (x, y, frontX, frontY) in new[] { (11, 10, 12, 10), (12, 11, 12, 12) })
+        {
+            var before = arena.Map.Shade(arena.Tile(x, y));
+            var events = Follow(arena, battle =>
+            {
+                battle.Field.CalculateLighting(BattleLightLayer.Items, At(x, y));
+                battle.Map.AddLight(arena.Tile(x, y), 15, BattleLightLayer.Items);
+            });
+            Assert.NotEqual(before, arena.Map.Shade(arena.Tile(x, y)));
+            Assert.Contains(At(frontX, frontY), events.OfType<BattleSightChanged>().Single(static sight => sight.Side == BattleFaction.Player).Tiles.Select(static tile => tile.Position));
+            Check();
+        }
+
+        void Check()
+        {
+            var tiles = arena.Battle.LevelView(BattleViewer.LocalPlayer, 0)!.Tiles.ToDictionary(static tile => tile.Position);
+            int? Behind(int x, int y, BattleTilePart part) => tiles[At(x, y)].Parts.Single(found => found.Part == part).ShadeBehind;
+            Assert.Equal(arena.Map.Shade(arena.Tile(11, 10)), Behind(12, 10, BattleTilePart.NorthWall));
+            Assert.Equal(arena.Map.Shade(arena.Tile(12, 11)), Behind(12, 12, BattleTilePart.WestWall));
+            Assert.Null(Behind(0, 3, BattleTilePart.NorthWall));
+            Assert.Null(Behind(14, 14, BattleTilePart.WestWall));
+        }
+    }
+
+    [Fact]
     public void ABlastTellsEachPartOnceAndLastOfEachSmokingTileWhatIsLeft()
     {
         var arena = Night();
@@ -161,6 +203,38 @@ public sealed class BattleMapEventTests
         var found = Follow(arena, battle => battle.Field.MakeDiscovered(dark, BattleTilePart.Floor));
         var sight = Assert.IsType<BattleSightChanged>(Assert.Single(found));
         Assert.Equal((At(0, 25), 1), (Assert.Single(sight.Tiles).Position, sight.Tiles[0].Parts.Count));
+    }
+
+    [Fact]
+    public void WhatASideKnowsOfATileWithNothingToShowIsTold()
+    {
+        var arena = Night();
+        arena.Forget();
+        // The wall was destroyed before the side came to know its place; the floor's place and the other tile's are empty too.
+        var (wall, air) = (arena.Tile(10, 11, 1), arena.Tile(12, 11, 1));
+        var found = Follow(arena, battle =>
+        {
+            battle.Field.MakeDiscovered(wall, BattleTilePart.WestWall);
+            battle.Field.MakeDiscovered(air, BattleTilePart.Floor);
+        });
+        var sight = Assert.IsType<BattleSightChanged>(Assert.Single(found));
+        Assert.Empty(sight.Tiles);
+        Assert.Equal([new(At(10, 11, 1), new(false, false, 0, BattleKnownWalls.West)), new(At(12, 11, 1), new(true, false, 1, BattleKnownWalls.West | BattleKnownWalls.North))], sight.BareTiles);
+
+        // The fog of war asks whether the side sees such a tile and when it last did: a turn tells it (BattleSideModel compares the rest).
+        arena.Map.SetPart(arena.Tile(12, 10), BattleTilePart.Floor, -1, -1);
+        Assert.Contains(new(At(12, 10), new(true, true, 1, BattleKnownWalls.West | BattleKnownWalls.North)), BareIn(Follow(arena, new TurnUnit(arena.Soldier.Id, At(10, 5)))));
+        Assert.Contains(new(At(12, 10), new(true, false, 1, BattleKnownWalls.West | BattleKnownWalls.North)), BareIn(Follow(arena, battle => battle.Field.ClearVisibleTiles(arena.Soldier))));
+        // Its shade is no concern of the side's.
+        var lit = Follow(arena, battle =>
+        {
+            battle.Field.CalculateLighting(BattleLightLayer.Items, At(12, 11, 1));
+            battle.Map.AddLight(air, 15, BattleLightLayer.Items);
+        });
+        Assert.Empty(BareIn(lit));
+
+        static IEnumerable<BattleBareTile> BareIn(IEnumerable<ICampaignEvent> events) =>
+            events.OfType<BattleSightChanged>().Where(static told => told.Side == BattleFaction.Player).SelectMany(static told => told.BareTiles);
     }
 
     /// <summary>A second player's alien that X-COM's soldier can mind control, seen by both sides; with <paramref name="another"/> the player has a second alien.</summary>

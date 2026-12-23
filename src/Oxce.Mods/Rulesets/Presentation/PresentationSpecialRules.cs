@@ -109,6 +109,9 @@ public sealed record PresentationConstants
     /// <summary><c>extendedCurrencySymbol</c>: Unicode::formatFunding's symbol.</summary>
     public string CurrencySymbol { get; init; } = "$";
 
+    /// <summary><c>extendedSmokeOffset</c> (<c>Mod::EXTENDED_SMOKE_OFFSET</c>): how the sprites of the smoke are laid out by its density.</summary>
+    public int ExtendedSmokeOffset { get; init; }
+
     /// <summary>The keys whose value is a sound of <c>BATTLE.CAT</c> or a sprite of the battle, which <see cref="Runtime.RuntimeBattlePresentation"/> moves into their mod's range.</summary>
     internal static readonly string[] BattleKeys = ["doorSound", "slidingDoorSound", "slidingDoorClose", "smallExplosion", "largeExplosion", "explosionOffset", "smokeOffset",
         "underwaterSmokeOffset", "itemDrop", "itemThrow", "itemReload", "walkOffset", "flyingSound"];

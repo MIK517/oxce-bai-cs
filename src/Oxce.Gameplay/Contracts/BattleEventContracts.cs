@@ -70,7 +70,11 @@ public sealed record TileDoorChanged(BattlePosition Position, BattleTilePart Par
 /// shade differ, each as its level view shows it now (<see cref="IBattleViewQuery.QueryLevel"/>), the units it sees from now on and those it no longer sees. For that side's viewers only,
 /// and raised only for a side that a player controls.
 /// </summary>
-public sealed record BattleSightChanged(BattleFaction Side, IReadOnlyList<BattleTileView> Tiles, IReadOnlyList<BattleUnitView> ShownUnits, IReadOnlyList<int> HiddenUnitIds) : ICampaignEvent;
+public sealed record BattleSightChanged(BattleFaction Side, IReadOnlyList<BattleTileView> Tiles, IReadOnlyList<BattleUnitView> ShownUnits, IReadOnlyList<int> HiddenUnitIds) : ICampaignEvent
+{
+    /// <summary>The tiles with nothing to show, and so without a view, of which the side knows or sees something else than before: the black shapes on them go, and the fog of war asks for their sight.</summary>
+    public IReadOnlyList<BattleBareTile> BareTiles { get; init; } = [];
+}
 
 /// <summary>X-COM's personal light went on or off (<c>TileEngine::togglePersonalLighting</c>); the shades and the sight it changes follow. For X-COM's viewers only.</summary>
 public sealed record PersonalLightToggled(bool On) : ICampaignEvent;

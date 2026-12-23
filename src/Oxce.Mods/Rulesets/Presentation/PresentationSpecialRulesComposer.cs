@@ -147,6 +147,7 @@ internal static class PresentationSpecialRulesComposer
             // A read-only collection, as the cache restores it, so a restored content compares equal.
             WindowPopup = Array.AsReadOnly(popup),
             CurrencySymbol = YamlValueReader.ReadString(node, "extendedCurrencySymbol", current.CurrencySymbol),
+            ExtendedSmokeOffset = YamlValueReader.ReadInt32(node, "extendedSmokeOffset", current.ExtendedSmokeOffset),
             BattleIndexes = new ReadOnlyDictionary<string, RuleIndexReference>(battle),
         };
     }

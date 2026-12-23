@@ -50,6 +50,12 @@ public sealed class UiOptions
     /// <summary>Options::battleEdgeScroll (<see cref="Battlescape.BattleEdgeScroll"/>): what makes the screen's edge scroll the battle's map.</summary>
     public int BattleEdgeScroll { get; set; } = 2;
 
+    /// <summary>Options::oxceFOW: 0 for no fog of war on the battle's map, 1 to darken what the side has not seen in this turn, 2 what it does not see now.</summary>
+    public int BattleFogOfWar { get; set; }
+
+    /// <summary>Options::oxceFOWColor: the colour of what the fog covers, a group of the palette counted from 1; 0 keeps the sprites' own.</summary>
+    public int BattleFogOfWarColor { get; set; } = 1;
+
     /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
     public int SaveOrder { get; private set; } = 3;
 
@@ -61,7 +67,7 @@ public sealed class UiOptions
     }
 
     /// <summary>
-    /// Takes the options' values (<c>debugUi</c>, the wheel's, the scrolling's of the maps and the saves' order) at start and after an options change.
+    /// Takes the options' values (<c>debugUi</c>, the wheel's, the scrolling's of the maps, the fog of war's and the saves' order) at start and after an options change.
     /// </summary>
     public void Apply(UserOptions options)
     {
@@ -76,6 +82,8 @@ public sealed class UiOptions
         BattleDragScrollInvert = options.GetBool("battleDragScrollInvert");
         BattleScrollSpeed = options.GetInt("battleScrollSpeed");
         BattleEdgeScroll = options.GetInt("battleEdgeScroll");
+        BattleFogOfWar = options.GetInt("oxceFOW");
+        BattleFogOfWarColor = options.GetInt("oxceFOWColor");
         SaveOrder = options.GetInt("saveOrder");
     }
 }

@@ -85,6 +85,7 @@ public sealed class RuntimeContent
         Resources = resources;
         RuntimeRules = runtimeRules;
         Presentation = presentation;
+        BattleLook = new RuntimeBattleLook(runtimeRules, presentation);
     }
 
     public ContentLoadCapabilities Capabilities { get; }
@@ -96,6 +97,9 @@ public sealed class RuntimeContent
     public ResolvedResourceCatalog Resources { get; }
     public RuntimeRuleCatalog RuntimeRules { get; }
     public RuntimePresentationContent Presentation { get; }
+
+    /// <summary>What the battlescape draws by, of the rules.</summary>
+    public RuntimeBattleLook BattleLook { get; }
 }
 
 public sealed class ContentCompatibilityData

@@ -88,12 +88,13 @@ public sealed record BattleSelectionView(int? SelectedUnitId, int? UndoUnitId, I
 
 /// <summary>
 /// A discovered part of a tile: the terrain object (data set name and index in it) and the part it occupies. <see cref="Open"/> is a UFO door that stands open
-/// (<c>Tile::isUfoDoorOpen</c>), which shows its last frame (7); <see cref="TileDoorChanged"/> changes it.
+/// (<c>Tile::isUfoDoorOpen</c>), which shows its last frame (7); <see cref="TileDoorChanged"/> changes it. <see cref="ShadeBehind"/> is a door's alone: the shade of the tile that
+/// <c>Map::getWallShade</c> takes for the one behind it, which lights the door though the side may not know that tile; null at the map's edge.
 /// </summary>
-public readonly record struct BattleTilePartView(BattleTilePart Part, string DataSet, int ObjectIndex, bool Open = false);
+public readonly record struct BattleTilePartView(BattleTilePart Part, string DataSet, int ObjectIndex, bool Open = false, int? ShadeBehind = null);
 
-/// <summary>An item lying on a visible tile floor.</summary>
-public readonly record struct BattleTileItemView(int ItemId, string ItemType);
+/// <summary>An item lying on a visible tile floor. <see cref="Top"/> marks the one of a tile that the map draws (<c>Tile::getTopItem</c>: a body, else the heaviest with its ammunition).</summary>
+public readonly record struct BattleTileItemView(int ItemId, string ItemType, bool Top = false);
 
 /// <summary>
 /// An item a viewer is shown: one that lies on a tile whose floor the viewer's side knows, one that a unit of the side carries, or the ammunition loaded in what they carry. Of an item on a floor
@@ -174,16 +175,79 @@ public sealed record BattleTileView(
         }
     }
 
+    /// <summary>
+    /// Whether the side knows the tile's floor (<c>isDiscovered(O_FLOOR)</c>), and with it all that is on the tile. A wall can be known without it: <c>Map::drawTerrain</c> then draws it black, unless it is a door,
+    /// and so the rest of the tile (<see cref="BattleDarkTerrain"/>).
+    /// </summary>
+    public bool FloorKnown { get; init; }
+
+    /// <summary>The walls that the side knows, also where there is none (any more): such a one has no black shape either.</summary>
+    public BattleKnownWalls KnownWalls { get; init; }
+
+    /// <summary>What the side knows of the tile.</summary>
+    public BattleTileSight Sight => new(FloorKnown, Visible, LastExplored, KnownWalls);
+
     /// <summary>Whether the tile shows nothing of its own: it is in the view for the unit on it alone.</summary>
     public bool IsBare => Parts.Count == 0 && Items.Count == 0 && Smoke == 0 && Fire == 0;
 
     /// <summary>Equal by the values, the parts and items included.</summary>
-    public bool Equals(BattleTileView? other) => other is not null && Position == other.Position && (Smoke, Fire, UnitId, Shade, Visible, LastExplored, TerrainLevel) ==
-        (other.Smoke, other.Fire, other.UnitId, other.Shade, other.Visible, other.LastExplored, other.TerrainLevel) && Parts.SequenceEqual(other.Parts) && Items.SequenceEqual(other.Items);
+    public bool Equals(BattleTileView? other) => other is not null && Position == other.Position && (Smoke, Fire, UnitId, Shade, Visible, LastExplored, TerrainLevel, FloorKnown, KnownWalls) ==
+        (other.Smoke, other.Fire, other.UnitId, other.Shade, other.Visible, other.LastExplored, other.TerrainLevel, other.FloorKnown, other.KnownWalls) && Parts.SequenceEqual(other.Parts) && Items.SequenceEqual(other.Items);
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(Position, Smoke, Fire, UnitId, Shade);
 }
+
+/// <summary>A terrain object that a viewer sees only the black shape of: the index of its data set in <see cref="BattleDarkTerrain.DataSets"/> and its index there, both -1 for none. <see cref="Open"/> is an open UFO door.</summary>
+public readonly record struct BattleDarkPart(short DataSet, bool Open, int ObjectIndex)
+{
+    public static BattleDarkPart None { get; } = new(-1, false, -1);
+}
+
+/// <summary>
+/// The black shape of the item that a tile shows (<c>Tile::getTopItem</c>) where the viewer's side does not know the floor: the frame of <c>FLOOROB.PCK</c>, -1 for none, and the terrain level that moves it. It says
+/// neither which item it is nor of what type.
+/// </summary>
+public readonly record struct BattleDarkItem(int Sprite, int TerrainLevel)
+{
+    public static BattleDarkItem None { get; } = new(-1, 0);
+}
+
+/// <summary>
+/// The parts that the viewer's side does not know, of the tiles whose floor it does not know, and the items on them. <c>Map::drawTerrain</c> draws them too, wholly black (shade 16), so that they hide what is behind
+/// and below them; nothing else may use them. They are no part of the level views or the events: a client asks for them with its views, and one stops counting when the side is told that it knows the part
+/// (<see cref="BattleTileSight.Knows"/>).
+/// </summary>
+/// <param name="DataSets">The terrain data sets' names.</param>
+/// <param name="Parts">Four for each tile, by the tile's index (level, row, column) and the part.</param>
+/// <param name="Items">One for each tile, by its index.</param>
+/// <param name="Sight">What the side knows of each tile, by its index: the level views do not list a tile with nothing to show, but the fog of war's colour passes from it to the tile that is drawn next.
+/// <see cref="BattleSightChanged.BareTiles"/> tells its changes.</param>
+public sealed record BattleDarkTerrain(IReadOnlyList<string> DataSets, ReadOnlyMemory<BattleDarkPart> Parts, ReadOnlyMemory<BattleDarkItem> Items, ReadOnlyMemory<BattleTileSight> Sight);
+
+/// <summary>The walls of a tile that a side discovered, which it can without the floor.</summary>
+[Flags]
+public enum BattleKnownWalls
+{
+    None = 0,
+    West = 1,
+    North = 2,
+}
+
+/// <summary>What a side knows of a tile (<see cref="BattleTileView.FloorKnown"/>, <see cref="BattleTileView.Visible"/>, <see cref="BattleTileView.LastExplored"/>, <see cref="BattleTileView.KnownWalls"/>).</summary>
+public readonly record struct BattleTileSight(bool FloorKnown, bool Visible, int LastExplored, BattleKnownWalls KnownWalls = BattleKnownWalls.None)
+{
+    /// <summary>Whether the side knows what is in the part's place, be it nothing. With the floor it knows all.</summary>
+    public bool Knows(BattleTilePart part) => FloorKnown || part switch
+    {
+        BattleTilePart.WestWall => (KnownWalls & BattleKnownWalls.West) != 0,
+        BattleTilePart.NorthWall => (KnownWalls & BattleKnownWalls.North) != 0,
+        _ => false,
+    };
+}
+
+/// <summary>What a side knows now of a tile that has nothing to show, which is in no view.</summary>
+public readonly record struct BattleBareTile(BattlePosition Position, BattleTileSight Sight);
 
 /// <summary>One level of the map for a viewer: the map size and the tiles it may see, in index order.</summary>
 public sealed record BattleLevelView(int Level, int Width, int Length, int LevelCount, IReadOnlyList<BattleTileView> Tiles, long Revision);
@@ -274,6 +338,9 @@ public interface IBattleViewQuery
 
     /// <summary>One level of the map, or null when there is no battle or the level is outside the map.</summary>
     BattleLevelView? QueryLevel(BattleViewer viewer, int level);
+
+    /// <summary>The black shapes of what the viewer's side has not discovered, or null when there is no battle.</summary>
+    BattleDarkTerrain? QueryDarkTerrain(BattleViewer viewer);
 
     /// <summary>The items the viewer's side is shown, in the battle's order (<see cref="BattleItemView"/>), or null when there is no battle.</summary>
     IReadOnlyList<BattleItemView>? QueryItems(BattleViewer viewer);
