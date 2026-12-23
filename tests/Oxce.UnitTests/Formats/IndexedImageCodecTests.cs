@@ -148,6 +148,19 @@ public sealed class IndexedImageCodecTests
             () => PckSpriteSetCodec.Decode(Reader("00FF"), Reader(tabHex), width: 1, height: 1));
     }
 
+    [Theory]
+    // No image at all, a frame that ends after a pixel or in a transparent run, and a second frame that is missing.
+    [InlineData("", "0100", "0000")]
+    [InlineData("0005", "0100", "0500")]
+    [InlineData("0005FE", "0100", "0500")]
+    [InlineData("000506FF", "01000100", "0506|0000")]
+    // Offsets with a byte too many.
+    [InlineData("0005FF", "0100FF", "0500")]
+    [InlineData("0005FF06FF", "0000000000", "0500")]
+    public void PckDecodeInCompatibilityModeGivesWhatIsThere(string imageHex, string tabHex, string frames) =>
+        Assert.Equal(frames.Split('|'), PckSpriteSetCodec.Decode(new BinaryDataReader(Convert.FromHexString(imageHex)), new BinaryDataReader(Convert.FromHexString(tabHex)),
+            width: 2, height: 1, validationMode: Oxce.Core.Compatibility.InputValidationMode.Compatibility).Select(Convert.ToHexString));
+
     [Fact]
     public void PckDecodeLimitsExpandedSizeBeforeAllocatingFrames()
     {
@@ -158,6 +171,74 @@ public sealed class IndexedImageCodecTests
                 width: 4,
                 height: 4,
                 maxDecodedBytes: 31));
+    }
+
+    // The expected pixels and colours are what the reference's SDL_image.dll (1.2.13, deps/lib/x64) gives for the same bytes.
+    [Theory]
+    [InlineData(3, 2, 8, 1, 3, 1, "C20102C1C50405", "0101 02 C5 04 05", "000102")]
+    [InlineData(3, 2, 8, 1, 4, 1, "0102030904050609", "010203040506", "000102")]
+    [InlineData(3, 2, 8, 1, 3, 0, "C10203040506", "C10203040506", "000102")]
+    [InlineData(3, 2, 8, 1, 3, 1, "01C40705", "010707070705", "000102")]
+    [InlineData(3, 2, 8, 1, 3, 1, "C009010203040506", "090909090909", "000102")]
+    [InlineData(3, 2, 8, 1, 2, 1, "01020405", "010200040500", "000102")]
+    [InlineData(3, 1, 8, 1, 3, 1, "010203080C212223", "010203", "212223")]
+    [InlineData(10, 2, 1, 1, 2, 1, "AA805540", "0100010001000100000000010001000100010000", "000102")]
+    [InlineData(10, 1, 1, 1, 2, 1, "AAC1C2", "01000100010001000100", "000102")]
+    [InlineData(10, 1, 1, 2, 2, 1, "01020403", "00000000000200010302", "000102")]
+    [InlineData(8, 1, 1, 4, 1, 1, "AA330F80", "0900030205040706", "000102")]
+    [InlineData(8, 1, 1, 4, 3, 1, "010204030102040301020403", "0000000000040A03", "000102")]
+    public void PcxDecodesAsTheReferencesLibrary(int width, int height, int bits, int planes, int bytesPerPlane, int encoding, string body, string pixels, string firstColor)
+    {
+        var image = IndexedImageCodec.Decode(new BinaryDataReader(Pcx(width, height, bits, planes, bytesPerPlane, encoding, Convert.FromHexString(body))));
+
+        Assert.Equal((width, height, 0), (image.Width, image.Height, image.OriginalTransparentIndex));
+        Assert.Equal(pixels.Replace(" ", "", StringComparison.Ordinal), Convert.ToHexString(image.Pixels.Span));
+        Assert.Equal((firstColor, 0), ($"{image.Palette[0].Red:X2}{image.Palette[0].Green:X2}{image.Palette[0].Blue:X2}", image.Palette[0].Alpha));
+    }
+
+    [Fact]
+    public void APcxWithoutItsPalettesMarkTakesTheFilesEnd()
+    {
+        var data = Pcx(3, 1, 8, 1, 3, 1, [1, 2, 3]);
+        data = [.. data[..131], 7, 7, .. Enumerable.Range(0, 768).Select(static index => (byte)(200 - index % 150))];
+        var palette = IndexedImageCodec.Decode(new BinaryDataReader(data)).Palette;
+        Assert.Equal((200, 199, 198), (palette[0].Red, palette[0].Green, palette[0].Blue));
+        Assert.Equal((197, 196, 195, 255), (palette[1].Red, palette[1].Green, palette[1].Blue, palette[1].Alpha));
+    }
+
+    // Three planes of 8 bits are a 24-bit image, which Surface::loadImage refuses; the library knows none of the others.
+    [Theory]
+    [InlineData(8, 3, 1, 5)]
+    [InlineData(4, 1, 1, 5)]
+    [InlineData(1, 5, 1, 5)]
+    [InlineData(1, 0, 1, 5)]
+    [InlineData(8, 1, 2, 5)]
+    [InlineData(8, 1, 1, 3)]
+    public void PcxOfAnotherKindIsRefused(int bits, int planes, int encoding, int version)
+    {
+        var data = Pcx(3, 1, bits, planes, 3, encoding, new byte[32]);
+        data[1] = (byte)version;
+        Assert.Throws<InvalidDataException>(() => IndexedImageCodec.Decode(new BinaryDataReader(data)));
+    }
+
+    [Fact]
+    public void PcxIsBoundedAndNeedsItsPixels()
+    {
+        Assert.Throws<InvalidDataException>(() => IndexedImageCodec.Decode(new BinaryDataReader(Pcx(3, 2, 8, 1, 3, 1, [1, 2, 3]).AsMemory(0, 131))));
+        Assert.Throws<InvalidDataException>(() => IndexedImageCodec.Decode(new BinaryDataReader(Pcx(3, 1, 8, 1, 3, 1, [1, 2, 0xC1]).AsMemory(0, 131))));
+        Assert.Throws<InvalidDataException>(() => IndexedImageCodec.Decode(new BinaryDataReader(Pcx(3, 1, 8, 1, 3, 1, [1, 2, 3])), maxPixels: 2));
+        Assert.Throws<InvalidDataException>(() => IndexedImageCodec.Decode(new BinaryDataReader(Pcx(0, 1, 8, 1, 2, 1, [1, 2]))));
+    }
+
+    /// <summary>A PCX file whose palettes count up from 0; its least column and row are 5 and 7, which move nothing.</summary>
+    internal static byte[] Pcx(int width, int height, int bits, int planes, int bytesPerPlane, int encoding, byte[] body)
+    {
+        var header = new byte[128];
+        (header[0], header[1], header[2], header[3]) = (10, 5, (byte)encoding, (byte)bits);
+        (header[4], header[6], header[8], header[10]) = (5, 7, (byte)(5 + width - 1), (byte)(7 + height - 1));
+        for (var index = 0; index < 48; index++) header[16 + index] = (byte)index;
+        (header[65], header[66]) = ((byte)planes, (byte)bytesPerPlane);
+        return [.. header, .. body, 12, .. Enumerable.Range(0, 768).Select(static index => (byte)index)];
     }
 
     [Fact]

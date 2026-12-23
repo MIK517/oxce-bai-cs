@@ -95,12 +95,9 @@ the scroll bar of an overflowing list that was cleared (`clearList` leaves it vi
 where the reference divides by the 0 rows and converts infinity and NaN; a mouse event one pixel left of the frame is still
 a mouse event, where `Action::isMouseAction` takes an x of -1 for none; a key action's character that is not a Unicode scalar
 value, or a text edit's text with a lone surrogate, is refused, where the reference's 16-bit SDL 1.2 `unicode` could
-carry a surrogate that `convUtf32ToUtf8` encodes. Until their branches port them, the surfaces
-`Mod::loadBattlescapeResources` owns (except `TAC00.SCR`, loaded with the screens' surfaces since S16) and every surface set but the globe's
-(`TEXTURE.DAT`, `GlobeMarkers`) are refused
-when asked for with a `NotSupportedException` naming the owning branch: the geoscape's and basescape's sets
-(`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT` and the empty sets mods fill) branches 7 and 8, the battlescape's surfaces,
-sets and `modResources`' `UNIBORD.PCK` fix-up branch 3.
+carry a surrogate that `convUtf32ToUtf8` encodes. The surfaces and surface sets that branch 1 refused (the battlescape's,
+and the geoscape's and basescape's sets but the globe's) are loaded since branch 3's S7 ([ADR 0055](0055-battle-map.md),
+"Resources").
 
 **Language.** A language service looks strings up with the reference's fallback, keeps `{NEWLINE}`, `{SMALLLINE}`
 and `{ALT}` as `Language.cpp` turns them into tokens for `Text`, formats arguments and plurality per language

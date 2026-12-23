@@ -28,7 +28,9 @@ existing mods that load in OXCE may still depend on the tolerant behavior.
 - `Compatibility` follows the reference. A malformed lookup path is a miss (including any
   path containing `\`). A CAT table whose first offset is not inside the file has no
   entries. Out-of-range CAT entries are skipped, and later indexes shift like
-  `CatFile::getRWops`.
+  `CatFile::getRWops`. A PCK image that ends early gives its frames as far as it goes and the missing ones empty, and a
+  rest of its TAB file that makes no whole offset is ignored, as in `SurfaceSet::loadPck` (Phase 8 branch 3 S7: seven
+  terrains of the Rosigma add-on have such images).
 
 The application selects the mode with a leading `--input-mode=strict|compatibility`
 argument. `InstallationLoadRequest.ValidationMode` carries it into planning. The mode is

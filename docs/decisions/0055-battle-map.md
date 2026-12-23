@@ -201,6 +201,24 @@ and the unit finishes the tile it is on. A command still resolves fully (ADR 003
 `battle.cancel-walk-unsupported` goes with the old client (S23), and the Phase 7 records that list it as permanent get a
 note.
 
+**Resources** (S7). The surface sets, panels and vapour tables of `Mod::loadBattlescapeResources` are read when they are first
+asked for, as ADR 0049 has it for the other images, and within a set a mod's image is read when one of its frames is. The
+reference reads whole sets, the most of them while loading. Rosigma's packs name some 416,000 frames, 507 MiB once decoded,
+of which a battle draws a small part. What differs:
+
+- A mod's image that cannot be read fails when one of its frames is drawn, and for that image alone; the reference stops at
+  the set. An image of a folder is read with the set, since an unreadable one leaves its index to the next and a line in the
+  log, as in the reference.
+- What stops the reference's start stops the application's: before its menu it looks for each game file that `Mod` opens by
+  name for a set or a surface (their presence, not their content) and reads every frame that `Mod::modResources` asks for
+  (`HANDOB.PCK`, `FLOOROB.PCK`, `BIGOBS.PCK`, `UNIBORD.PCK` and the geoscape's backgrounds), as the reference does with
+  `lazyLoadResources` on. A mod's image there of which a later pack replaced every frame is not read. A build of rules alone
+  has no such check: there a missing file is the reference's exception at the first use (ADR 0049).
+- The stop for version 1.0 data is the reference's, at the load, but it reads only the number of offsets in `CHRYS.TAB`.
+- `battleHairBleach` leaves out a frame that a short file lacks, where the reference reads a null one. The option is read at
+  the load, as there.
+- A `transparencyLUTs` value outside 0 to 255 stops the load, as the reference does at its default validation level.
+
 **Drawing.** The order of `drawTerrain` is ported, as are its offsets, shades and masks. The port draws a frame from the
 model at that moment; it keeps no reference to the host's state.
 

@@ -309,7 +309,7 @@ public sealed class RuntimePresentationContentTests
     }
 
     /// <summary>A 1x1 PBM whose CMAP has the given colours, padded with <paramref name="fill"/> up to <paramref name="count"/>.</summary>
-    private static byte[] Lbm((byte R, byte G, byte B)[] colors, int count, (byte R, byte G, byte B) fill)
+    internal static byte[] Lbm((byte R, byte G, byte B)[] colors, int count, (byte R, byte G, byte B) fill)
     {
         var map = new List<byte>();
         for (var index = 0; index < count; index++)

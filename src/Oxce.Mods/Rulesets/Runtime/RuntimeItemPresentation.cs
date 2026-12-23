@@ -115,7 +115,7 @@ public sealed record RuntimeItemPresentation
 
     /// <summary>Mod::loadSpriteOffset: the same for a frame of a set, whose index may count groups of <paramref name="multiplier"/> frames.</summary>
     internal static int Sprite(RuleIndexReference reference, string set, ResolvedResourceCatalog resources, int multiplier = 1) =>
-        Offset(reference, multiplier, resources.SharedSpriteCounts.GetValueOrDefault(set), 1, resources);
+        Offset(reference, multiplier, ResourceDescriptorResolver.SharedFrames(resources.SharedSpriteCounts, set), 1, resources);
 
     /// <summary>Mod::loadTransparencyOffset: no table is shared, and a mod's range is a hundredth of its range of sprites.</summary>
     private static int Transparency(RuleIndexReference reference, ResolvedResourceCatalog resources) => Offset(reference, 1, 0, TransparencyReduction, resources);

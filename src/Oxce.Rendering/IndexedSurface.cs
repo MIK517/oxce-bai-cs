@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 
 namespace Oxce.Rendering;
 
@@ -17,6 +18,17 @@ public sealed class IndexedSurface
         Width = width;
         Height = height;
         _pixels = new byte[checked(width * height)];
+    }
+
+    private IndexedSurface(int width, int height, byte[] pixels) => (Width, Height, _pixels) = (width, height, pixels);
+
+    /// <summary>A surface over an image's own pixels, to draw from without a second copy: drawing on it would change the image.</summary>
+    public static IndexedSurface Over(int width, int height, ReadOnlyMemory<byte> pixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (pixels.Length != checked(width * height)) throw new ArgumentException("The pixels must fill the surface.", nameof(pixels));
+        return new IndexedSurface(width, height, MemoryMarshal.TryGetArray(pixels, out var array) && array.Offset == 0 && array.Array!.Length == pixels.Length ? array.Array : pixels.ToArray());
     }
 
     public int Width { get; }

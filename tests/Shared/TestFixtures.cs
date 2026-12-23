@@ -185,6 +185,28 @@ internal static class TestFixtures
         }
     }
 
+    /// <summary>The game's images that the reference needs before its main menu, each with one frame or nothing in it, for an installation that starts.</summary>
+    internal static void WriteGameImages(string mod)
+    {
+        foreach (var set in new[] { "GEOGRAPH/BASEBITS", "GEOGRAPH/INTICON", "UFOGRAPH/CURSOR", "UFOGRAPH/SMOKE", "UFOGRAPH/HIT", "UFOGRAPH/X1", "TERRAIN/BLANKS", "UNITS/BIGOBS", "UNITS/FLOOROB", "UNITS/HANDOB", "UNITS/SECTOID" })
+        {
+            Write(set + ".PCK", [0, 255]);
+            Write(set + ".TAB", [0, 0]);
+        }
+        foreach (var file in new[] { "GEOGRAPH/TEXTURE.DAT", "GEODATA/SCANG.DAT", "UFOGRAPH/SPICONS.DAT", "UFOGRAPH/MEDIBITS.DAT", "UFOGRAPH/DETBLOB.DAT", "GEODATA/INTERWIN.DAT", "UFOGRAPH/TAC00.SCR",
+            "GEOGRAPH/GEOBORD.SCR", "GEOGRAPH/BACK07.SCR", "GEOGRAPH/BACK06.SCR" })
+            Write(file, []);
+        // An SPK image that ends at once.
+        Write("UFOGRAPH/UNIBORD.PCK", [0xFD, 0xFF]);
+
+        void Write(string path, byte[] data)
+        {
+            var full = Path.Combine(mod, path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            if (!File.Exists(full)) File.WriteAllBytes(full, data);
+        }
+    }
+
     internal static void CopyDirectory(string source, string destination)
     {
         Directory.CreateDirectory(destination);

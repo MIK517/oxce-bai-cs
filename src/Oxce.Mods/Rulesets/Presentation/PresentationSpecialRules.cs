@@ -18,6 +18,19 @@ public sealed record ExtraSoundDeclaration(
     IReadOnlyDictionary<int, string> Files,
     RuleOperationSource Source);
 
+/// <summary>One level of a tint of <c>transparencyLUTs</c>: what is added to a colour and how much of the colour stays, 0 to 255 (<c>Mod::_transparencies</c>).</summary>
+public readonly record struct TransparencyTint(byte Red, byte Green, byte Blue, byte Weight);
+
+/// <summary>The <c>transparencyLUTs</c> of a mod's <c>resourceConfig</c> file (<c>Mod::loadResourceConfigFile</c>).</summary>
+/// <param name="ModId">The mod.</param>
+/// <param name="Limit">The number of tints that the mod's reserved space has room for.</param>
+/// <param name="Levels">The four levels of opacity of each tint, one tint after the other.</param>
+public sealed record ModTransparencies(string ModId, int Limit, IReadOnlyList<TransparencyTint> Levels)
+{
+    /// <summary>ModTransparencySizeReduction: a mod's range has one tint for each hundred of its other indices.</summary>
+    internal const int SizeReduction = 100;
+}
+
 public sealed class PresentationSpecialRules
 {
     public string FontName { get; init; } = "Font.dat";
@@ -27,6 +40,9 @@ public sealed class PresentationSpecialRules
 
     /// <summary>Mod::getHiddenMovementBackgrounds: the surfaces the battle's hidden movement and next turn screens pick from (<c>hiddenMovementBackgrounds</c>); none for <c>TAC00.SCR</c>.</summary>
     public IReadOnlyList<string> HiddenMovementBackgrounds { get; init; } = Array.AsReadOnly(Array.Empty<string>());
+
+    /// <summary>The tints of the projectiles' vapour, by mod in load order.</summary>
+    public IReadOnlyList<ModTransparencies> Transparencies { get; init; } = Array.AsReadOnly(Array.Empty<ModTransparencies>());
 
     internal PresentationSpecialRules(
         IDictionary<string, SortedDictionary<string, string>> strings,

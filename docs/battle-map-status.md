@@ -20,7 +20,7 @@ rules.
 | S4b the units' events | Done, audited (2026-12-22) |
 | S5 shot and throw payloads | Done, audited (2026-12-22) |
 | S6 the other payloads | Done, not yet audited (2026-12-22) |
-| S7 the battlescape's resources | Not started |
+| S7 the battlescape's resources | Done, audited (2026-12-23) |
 | S8 the presentation views and the client model | Not started |
 | S9 the battle on the application's stack | Not started |
 | S10 `Camera` and the map widget's frame | Not started |
@@ -364,6 +364,47 @@ impact's voxel and animation are shown where the viewer sees its tile, unseen un
 
 The constant `extendedSmokeOffset` is not projected (S11, which draws the smoke).
 
+## S7 — The battlescape's resources (2026-12-23)
+
+**The sets.** `RuntimeSurfaceSetLoader` (`RuntimeSurfaceSets.cs`) loads every set that `Mod` opens by name, each file of `UNITS`, the empty sets that mods fill and the mods' own, then applies `extraSprites` as `ExtraSprites::loadSurfaceSet` does. So the sets
+that branch 1 left to branches 7 and 8 are there too. Images are read lazily; [ADR 0055](decisions/0055-battle-map.md) ("Resources") has why and what differs. `RuntimePresentationContent` gives the sets (`GetSurfaceSet`, `FindSurfaceSet`), a terrain's
+sprites (`LoadTerrainSet`), the vapour's tables (`FindTransparencies`) and, through `GetSurface`, the panels and inventory images of `UFOGRAPH`, with the `UNIBORD.PCK` fix-up for both mana settings.
+
+**A fault in the resolver, corrected.** Only the sets that the reference counts (`BIGOBS.PCK`, `FLOOROB.PCK`, `HANDOB.PCK`, `SMOKE.PCK`, `HIT.PCK`, `X1.PCK` and a few more) move a mod's index into its range. In any other, a unit's sheet or `CURSOR.PCK`, every index is
+shared (`SurfaceSet::_sharedFrames` starts at the highest integer). `ResourceDescriptorResolver` moved those too. A folder's images now come in the reference's natural order as well.
+The same two rules hold for `extraSounds` now: only `BATTLE.CAT`, `GEO.CAT` and `BATTLE2.CAT` have a limit (`SoundSet::_sharedSounds`), not `INTRO.CAT`, `SAMPLE3.CAT`, another set of `soundDefs` or a mod's own. Every file of a sound folder takes its index, also one that is no sound, as in the reference
+(`Sound::load` logs it and does not throw).
+
+**The rule.** `transparencyLUTs` is read from a mod's `resourceConfig` file only. TFTD's tables are made from its images' palettes, before custom ones; UFO's from the loaded palettes, the depths' only when all three are there. The cache's revision is 81.
+
+**The stop for version 1.0 data** is a failed load with the reference's message (`OXCE-MOD-0040`), before the cache is read.
+
+**Damaged PCK files.** Seven of Rosigma's terrains have images that end early. The reference plays them, so the codec now does in compatibility mode, which the game uses for installed mods; strict mode refuses them (ADR 0026).
+
+**What the start needs.** `RuntimePresentationContent.RequireGameResources` finds every file that `Mod` opens by name for its sets, `INTERWIN.DAT` and `TAC00.SCR`, with the offsets of each file of `UNITS`, and reads all that `modResources` asks for, which `lazyLoadResources` does not put
+off: the geoscape's backgrounds, `UNIBORD.PCK`, and every frame of `HANDOB.PCK`, `FLOOROB.PCK` and `BIGOBS.PCK`, on all cores. The game's load and the developer commands call it, so a missing file or a mod's broken image there is the load's failure with the reference's message. A rule-only
+build does not call it (ADR 0049).
+
+**PCX images** are read as SDL_image 1.2.13 reads them (`IndexedPcxCodec`, checked against the reference's own `SDL_image.dll`): a skipped one in a folder moved the images after it. TGA and TIFF images are unreadable in the reference too: the library does not recognise a TGA file by its
+content, and gives a TIFF image as 32-bit, which `Surface::loadImage` refuses. An image that a folder leaves out is a warning in the game's log, as there.
+
+**The service.** `BattleSprites` (`Oxce.Engine.Battlescape`, made by `GameContent`) gives frames as surfaces over the set's own pixels. Nothing draws with it before S11.
+
+**Cost** (Release, private installations). The load gains the read of `CHRYS.TAB`'s first bytes, about 0.1 ms, and what the start needs (`RequireGameResources`, the first use of the image code included). The rest is at first use:
+
+| | UFO | TFTD | Rosigma |
+|---|---|---|---|
+| At the start: `RequireGameResources` | 46 ms, 1.2 MiB kept | 4 ms (the code already compiled), 1.6 MiB | 135 ms, 12.5 MiB |
+| Opening the nine other common sets | 3.5 ms | 1.4 ms | 4.6 to 7.2 ms |
+| One vapour table | none | 1.5 to 2.7 ms | 13 ms |
+| All terrains' data sets | 19 in 22 ms | 52 in 15 ms | 312 in 91 ms |
+| All sets with every frame read | 39, 4.0 MiB | 40, 5.4 MiB | 1,477, 507 MiB |
+
+**Tests.** `RuntimeSurfaceSetTests`, `RuntimeTransparencyTableTests`, additions to `InstallationContentLoaderTests` and `IndexedImageCodecTests`, and `PrivateBattleResourcesTests`, which reads every frame, armor sheet, terrain and panel of UFO, TFTD and Rosigma.
+Changing 21 lines one at a time failed a test for each but one, which only spares the work on cells that a later pack replaced.
+
+**Left out.** A set with more frames than the descriptor limit (1,000,000) from one image is refused at the load (`OXCE-MOD-0028`).
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -394,8 +435,8 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **Widgets and input (S10, S16 to S18):** `BattlescapeButton` (`InitSurfaces`), `Bar`, `NumberText`,
   `ToggleTextButton`, `ProgressBar`, `UiOptions`' wheel and drag-scroll options, `KeyBindings`, `ScreenContext`
   (`HeldButtons`, `Modifiers`, `WarpMouse`, `CursorPosition`, `InitCursor`), `ScreenState.SetPaletteByDepth`.
-- **Resources (S7):** `RuntimeSurfaceCatalog`, `RuntimeSurfaces.LoadGlobeSet` as the model of a surface set,
-  `PckSpriteSetCodec`, `McdTerrainCodec`, `SpkImageCodec`, `BdyImageCodec`, `IndexedSurface.BlitShaded`.
+- **S7:** `GameContent.BattleSprites` for all that the battle draws with: `Set(name).Frame(index)` with the index that the rules' projection gives, `Terrain`, `Surface`, `Transparencies`; `ReleaseTerrains` when a battle ends (S9 calls it);
+  `McdTerrainCodec` and `IndexedSurface.BlitShaded` for the drawing (S11); `RuntimeSurfaceSetTests.TwoMods` for a test with an add-on.
 - **Options (S10, S15 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
@@ -403,14 +444,14 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S7 — the battlescape's resources.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map).
+**S8 — the presentation views and the client model.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map), the fields in [ADR 0055](decisions/0055-battle-map.md) ("Views", "Payload fields").
 
-- `Mod::loadBattlescapeResources`: the sets of `UNITS` and `UFOGRAPH`, `SPICONS.DAT`, `CURSOR.PCK`, `SMOKE.PCK`, `HIT.PCK`, `X1.PCK`, `MEDIBITS.DAT`, `DETBLOB.DAT`, the projectile sets, `BLANKS.PCK` and the panel's surfaces. The codecs
-  exist; `RuntimeSurfaces.BattlescapeSurfaces` and the surface sets other than the globe's still refuse. "Resources" above lists what to start from.
-- The stop for version 1.0 data: a `CHRYS.PCK` without frame 225 (`Mod.cpp:5835-5840`).
-- The mods' `extraSprites` on these sets, `modResources`' `UNIBORD.PCK` fix-up, `battleHairBleach`, `createTransparencyLUT` and the `transparencyLUTs` rule.
-- The battle sprite service in `Oxce.App`, with the terrains' sprites.
-- An index of a sprite in the rules' projection is already in its mod's range (`RuntimeItemPresentation`, `RuntimeBattlePresentation`), so the sets must put a mod's frames there. In the depths a blast's look counts down from the surface's sprite.
+- The views: the tile with its last explored and last seen turn, terrain level, animation offset and an open UFO door's frame (which `TileDoorChanged` changes); the unit with armor, facing, turret, kneeling, floating, the walk phase at rest, hands, rank,
+  recolour values and indicators; the item with rule, ammunition, owner, fuse and wounds; the overview with the personal light. The sprite indices are for S7's sets.
+- What S8 decides: which values of an item on a floor stay (S4).
+- One test of a seen unit for views and events (`IsVisibleToPlayer`).
+- The client's model, set from a view and advanced by the events of S3 to S6, and the test that compares it with the next view over the arenas and the private battles. `BattleSideModel` (tests) is where it can start. It ignores a turn or kneel of a
+  unit that it does not hold.
 
 S6's "Left out" lists the sounds that no event has yet, by the branch that owns them. This branch's (a medikit's, a mind probe's, priming's, `aggroSound`) are cheap for a slice that touches their events, and S21 needs them at the latest.
 

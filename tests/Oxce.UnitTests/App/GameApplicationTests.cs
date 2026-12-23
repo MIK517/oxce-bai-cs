@@ -120,6 +120,19 @@ public sealed class GameApplicationTests : IDisposable
     [Theory]
     [InlineData("Language/Small.bmp", "Font image is missing")]
     [InlineData("GEODATA/BACKPALS.DAT", "BACKPALS.DAT")]
+    // The game's sprites and images, which a battle would miss first: those opened by name, a unit's offsets, and what modResources asks for.
+    [InlineData("UFOGRAPH/X1.PCK", "FileRecord::at(UFOGRAPH/X1.PCK): requested file not found.")]
+    [InlineData("UFOGRAPH/X1.TAB", "FileRecord::at(UFOGRAPH/X1.TAB): requested file not found.")]
+    [InlineData("UFOGRAPH/MEDIBITS.DAT", "FileRecord::at(UFOGRAPH/MEDIBITS.DAT): requested file not found.")]
+    [InlineData("GEOGRAPH/INTICON.PCK", "FileRecord::at(GEOGRAPH/INTICON.PCK): requested file not found.")]
+    [InlineData("TERRAIN/BLANKS.PCK", "FileRecord::at(TERRAIN/BLANKS.PCK): requested file not found.")]
+    [InlineData("UNITS/HANDOB.TAB", "FileRecord::at(UNITS/HANDOB.TAB): requested file not found.")]
+    [InlineData("UNITS/SECTOID.TAB", "FileRecord::at(UNITS/sectoid.TAB): requested file not found.")]
+    [InlineData("UNITS/FLOOROB.PCK", "Surface set FLOOROB.PCK not found.")]
+    [InlineData("UFOGRAPH/TAC00.SCR", "FileRecord::at(UFOGRAPH/TAC00.SCR): requested file not found.")]
+    [InlineData("GEODATA/INTERWIN.DAT", "FileRecord::at(GEODATA/INTERWIN.DAT): requested file not found.")]
+    [InlineData("UFOGRAPH/UNIBORD.PCK", "Sprite UNIBORD.PCK not found")]
+    [InlineData("GEOGRAPH/BACK06.SCR", "Sprite BACK06.SCR not found")]
     public void AMissingResourceOfTheMenuIsTheLoadsFailure(string file, string name)
     {
         Install();
@@ -129,6 +142,31 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Contains(name, state.Output.Content, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(Log, line => line.StartsWith("[ERROR]", StringComparison.Ordinal) && line.Contains(name, StringComparison.OrdinalIgnoreCase));
         Assert.Null(_game!.Content);
+    }
+
+    [Theory]
+    // Mod::modResources reads these before the menu, whatever lazyLoadResources says; any other set is read when it is asked for.
+    [InlineData("HANDOB.PCK", "files: {5: broken.bmp}", true)]
+    [InlineData("FLOOROB.PCK", "width: 4, height: 4, subX: 2, subY: 2, files: {5: broken.bmp}", true)]
+    [InlineData("BIGOBS.PCK", "files: {5: broken.bmp}", true)]
+    [InlineData("UNIBORD.PCK", "singleImage: true, files: {0: broken.bmp}", true)]
+    [InlineData("HIT.PCK", "files: {5: broken.bmp}", false)]
+    [InlineData("HANDOB.PCK", "files: {5: folder/}", false)]
+    public void AModsBrokenImageStopsTheStartWhereTheReferenceReadsItThere(string type, string pack, bool stops)
+    {
+        Install($"extraSprites:\n  - {{type: {type}, {pack}}}\n");
+        Write("standard/xcom1/broken.bmp", "broken");
+        Write("standard/xcom1/folder/broken.bmp", "broken");
+        Open();
+        if (stops)
+        {
+            Assert.Contains("broken.bmp: ", RunToFailure().Output.Content, StringComparison.Ordinal);
+            Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tbroken.bmp: ", StringComparison.Ordinal));
+            return;
+        }
+        RunToMenu();
+        // A folder's image is left out with a line in the log.
+        Assert.Equal(pack.Contains("folder", StringComparison.Ordinal), Log.Any(static line => line.StartsWith("[WARN]\tfolder/broken.bmp: ", StringComparison.Ordinal)));
     }
 
     [Theory]
@@ -1885,6 +1923,7 @@ public sealed class GameApplicationTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
+        TestFixtures.WriteGameImages(Path.Combine(Data, "standard", master));
         Write($"standard/{master}/metadata.yml", $"id: {master}\nname: Fixture\nisMaster: true\nversion: {version}\nreservedSpace: 1000\n");
         Write($"standard/{master}/Ruleset/extra.rul", "marker: true\n" + rules);
         for (var index = 0; index < 9; index++) Write($"{game}/file{index}", "data");

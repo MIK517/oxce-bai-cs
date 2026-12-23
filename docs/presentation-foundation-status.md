@@ -1100,7 +1100,8 @@ build on:
 - **Branch 2** (the main menu and the options): `ScreenApp` and `SdlScreenHost` with the first state, `KeyWarnings`,
   `LegacyKeyCodes.ToLegacy`, `RuntimeLanguage.GetList`, `MasterVersionDisplay`.
 - **Branches 3, 7, 8 and 9** (the battlescape, the geoscape, the basescape and the economy screens):
-  `LegacyScreenState` and `LayerScreenClient` until their 640x400 screens are gone, and the surface sets that S5 refuses.
+  `LegacyScreenState` and `LayerScreenClient` until their 640x400 screens are gone. (The surface sets that S5
+  refused are loaded since branch 3's S7.)
 - **Branch 5** (audio): `ButtonPressSound`, `WindowPopupSound`, `Window.Mute`, `ScreenApp.BackgroundMute`.
 - **Branch 6** (forecasts): `ForecastLimits`.
 

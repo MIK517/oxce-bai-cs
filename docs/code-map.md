@@ -14,20 +14,20 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 21 | - |
-| [Oxce.Engine](#oxceengine) | 112 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 113 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
-| [Oxce.Formats](#oxceformats) | 36 | Core |
+| [Oxce.Formats](#oxceformats) | 37 | Core |
 | [Oxce.Gameplay](#oxcegameplay) | 363 | Core, Mods, Scripting |
-| [Oxce.Mods](#oxcemods) | 115 | Core, Formats, Scripting |
+| [Oxce.Mods](#oxcemods) | 117 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 465 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 466 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 172 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 174 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -151,7 +151,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 112 files.
+`src/Oxce.Engine` - 113 files.
 
 ### `Oxce.Engine`
 
@@ -199,6 +199,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleReplay` (class) [BattleReplay.cs](../src/Oxce.Engine/Battlescape/BattleReplay.cs) - Turns the events of a command into the frames the battlescape replays: the walk's steps and the shots, hits, blasts, deaths and reactions...
 - `BattleScreenBase` (class) [BattleScreenBase.cs](../src/Oxce.Engine/Battlescape/BattleScreenBase.cs) - Frame, palette, revision and message handling the battle screens share.
 - `BattleSessionFeed` (class) [BattleSessionFeed.cs](../src/Oxce.Engine/Battlescape/BattleSessionFeed.cs) - The player's event stream for the battle client (`ISessionPort.TakeEvents`, ADR 0053), read at each `Take` as a remote client will: it ke...
+- `BattleSprites` (class) [BattleSprites.cs](../src/Oxce.Engine/Battlescape/BattleSprites.cs) - The battle sprite service (ADR 0050): the frames of the game's and the mods' surface sets and of the terrains' data sets as surfaces to d...
+- `BattleSpriteSet` (class) [BattleSprites.cs](../src/Oxce.Engine/Battlescape/BattleSprites.cs) - A surface set to draw from: each frame becomes a surface when it is first asked for.
 - `BattleEnvironmentLine` (record struct) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - One environmental line of the next-turn screen: the faction it hurt, the message key and its colour (`NextTurnState`'s `_txtMessage2` and...
 - `BattleTurnNotice` (record) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - What the next-turn screen (`NextTurnState`) shows when a side's turn starts.
 - `BattleTurnStep` (record) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - One beat of a turn change: the next-turn screen (null for none) and then the frames of the events that followed it.
@@ -218,7 +220,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Engine.Geoscape`
 
-- `GeoscapeAssets` (class) [GeoscapeAssets.cs](../src/Oxce.Engine/Geoscape/GeoscapeAssets.cs) - Indexed resources the globe draws with: PAL_GEOSCAPE and the `TEXTURE.DAT` and `GlobeMarkers` surface sets of the presentation projection...
+- `GeoscapeAssets` (class) [GeoscapeAssets.cs](../src/Oxce.Engine/Geoscape/GeoscapeAssets.cs) - Indexed resources the globe draws with: PAL_GEOSCAPE and the `TEXTURE.DAT` and `GlobeMarkers` surface sets of the presentation projection.
 - `GeoscapeClient` (class) [GeoscapeClient.Bases.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Bases.cs) - Base placement on the globe: BuildNewBaseState (radar preview under the pointer), ConfirmNewBaseState (cost and area), BaseNameState and...
 - `GeoscapeClient` (class) [GeoscapeClient.Battle.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Battle.cs) - The host loop's battle hand-over (Phase 7 branch 3 S6b): when the session has a battle, the screens of its phase (`BattleUiContext.Open`)...
 - `GeoscapeClient` (class) [GeoscapeClient.Interceptions.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Interceptions.cs) - The interception windows (DogfightState) over the globe and the dogfight timer of `GeoscapeState::think` (D3): while any window is open t...
@@ -435,7 +437,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Formats
 
-`src/Oxce.Formats` - 36 files.
+`src/Oxce.Formats` - 37 files.
 
 ### `Oxce.Formats`
 
@@ -467,6 +469,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IndexedImageCodec` (class) [IndexedImageCodec.cs](../src/Oxce.Formats/Images/IndexedImageCodec.cs)
 - `IndexedImageData` (class) [IndexedImageData.cs](../src/Oxce.Formats/Images/IndexedImageData.cs)
 - `IndexedLbmCodec` (class) [IndexedLbmCodec.cs](../src/Oxce.Formats/Images/IndexedLbmCodec.cs)
+- `IndexedPcxCodec` (class) [IndexedPcxCodec.cs](../src/Oxce.Formats/Images/IndexedPcxCodec.cs) - PCX images with one plane of 8 bits or one to four planes of 1 bit, as SDL_image 1.2's `IMG_LoadPCX_RW` gives them to `Surface::loadImage`.
 - `IndexedPngCodec` (class) [IndexedPngCodec.cs](../src/Oxce.Formats/Images/IndexedPngCodec.cs)
 - `PckSpriteSetCodec` (class) [PckSpriteSetCodec.cs](../src/Oxce.Formats/Images/PckSpriteSetCodec.cs)
 - `RawIndexedImageCodec` (class) [RawIndexedImageCodec.cs](../src/Oxce.Formats/Images/RawIndexedImageCodec.cs)
@@ -1089,7 +1092,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Mods
 
-`src/Oxce.Mods` - 115 files.
+`src/Oxce.Mods` - 117 files.
 
 ### `Oxce.Mods`
 
@@ -1329,6 +1332,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `VideoRule` (record) [PresentationRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationRules.cs)
 - `ExtraSpriteDeclaration` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs)
 - `ExtraSoundDeclaration` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs)
+- `TransparencyTint` (record struct) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs) - One level of a tint of `transparencyLUTs`: what is added to a colour and how much of the colour stays, 0 to 255 (`Mod::_transparencies`).
+- `ModTransparencies` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs) - The `transparencyLUTs` of a mod's `resourceConfig` file (`Mod::loadResourceConfigFile`).
 - `PresentationSpecialRules` (class) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs)
 - `PresentationConstants` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs) - The presentation keys of `Mod::loadConstants` the screen layer reads (the `constants` section), with the reference's `Mod::resetGlobalSta...
 
@@ -1492,10 +1497,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeMissionScriptRule` (record) [RuntimeStrategicScriptRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeStrategicScriptRules.cs) - RuleMissionScript, shared by ordinary and tagged adhoc scheduling.
 - `RuntimeArcScriptRule` (record) [RuntimeStrategicScriptRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeStrategicScriptRules.cs)
 - `RuntimeEventScriptRule` (record) [RuntimeStrategicScriptRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeStrategicScriptRules.cs)
+- `RuntimeSurfaceSet` (class) [RuntimeSurfaceSets.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaceSets.cs) - A surface set of `Mod::_sets`: its frames by runtime index, the game's first, then the mods'.
+- `RuntimeSurfaceSetLoader` (class) [RuntimeSurfaceSets.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaceSets.cs) - Builds the surface sets: the game's as `Mod::loadVanillaResources` and `Mod::loadBattlescapeResources` do, the hair of the option `battle...
 - `RuntimeImage` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - An 8-bit indexed image of the presentation projection: a surface of `Mod::_surfaces` or a frame of a set.
-- `RuntimeSurfaceSet` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - A surface set of `Mod::_sets`: its frames by runtime index, the game's first, then the mods'.
 - `RuntimeSurfaceCatalog` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - `Mod::_surfaces` as the screens read it so far, each surface built when it is first asked for (Mod::getSurface with the reference's defau...
-- `RuntimeSurfaces` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - The battlescape's surface names, and the globe's surface sets, `TEXTURE.DAT` and `GlobeMarkers`, built as `Mod::loadVanillaResources` and...
+- `RuntimeSurfaces` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - The globe's sets and the reference's exceptions for a resource that is not there.
+- `RuntimeTransparencyTable` (class) [RuntimeTransparencyTables.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeTransparencyTables.cs) - One of `Mod::getLUTs`: for each tint of the mods' `transparencyLUTs`, each level of opacity and each colour of a battle palette, the pale...
 - `RuntimeUfoStats` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - Craft-shaped statistics of a UFO, including the race bonus applied when a mission assigns its race.
 - `RuntimeUfoRule` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - The world-simulation projection of a UFO rule.
 - `RuntimeTrajectoryWaypoint` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - One trajectory waypoint.
@@ -1728,7 +1735,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 465 files.
+`tests/Oxce.CompatibilityTests` - 466 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1753,7 +1760,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>446 test classes</summary>
+<details><summary>447 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1899,6 +1906,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PrivateBattleGenerationTests` ([PrivateBattleGenerationTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationTests.cs))
 - `PrivateBattleOutcomeAcceptanceRosigmaTests` ([PrivateBattleOutcomeAcceptanceRosigmaTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleOutcomeAcceptanceRosigmaTests.cs))
 - `PrivateBattleOutcomeAcceptanceTests` ([PrivateBattleOutcomeAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleOutcomeAcceptanceTests.cs))
+- `PrivateBattleResourcesTests` ([PrivateBattleResourcesTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleResourcesTests.cs))
 - `PrivateBattleSavePlayTests` ([PrivateBattleSavePlayTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleSavePlayTests.cs))
 - `PrivateBattleSaveTests` ([PrivateBattleSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleSaveTests.cs))
 - `PrivateCampaignSaveTests` ([PrivateCampaignSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateCampaignSaveTests.cs))
@@ -2216,7 +2224,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 172 files.
+`tests/Oxce.UnitTests` - 174 files.
 
 ### `Oxce.UnitTests.App`
 
@@ -2240,7 +2248,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>170 test classes</summary>
+<details><summary>172 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2388,7 +2396,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimePresentationResourcesTests` ([RuntimePresentationResourcesTests.cs](../tests/Oxce.UnitTests/Mods/RuntimePresentationResourcesTests.cs))
 - `RuntimeRuleLinkerTests` ([RuntimeRuleLinkerTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeRuleLinkerTests.cs))
 - `RuntimeStartingConditionTests` ([RuntimeStartingConditionTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeStartingConditionTests.cs))
+- `RuntimeSurfaceSetTests` ([RuntimeSurfaceSetTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeSurfaceSetTests.cs))
 - `RuntimeTerrainCriterionTests` ([RuntimeTerrainCriterionTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeTerrainCriterionTests.cs))
+- `RuntimeTransparencyTableTests` ([RuntimeTransparencyTableTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeTransparencyTableTests.cs))
 - `StrategicScriptLinkingTests` ([StrategicScriptLinkingTests.cs](../tests/Oxce.UnitTests/Mods/StrategicScriptLinkingTests.cs))
 - `TerrainDeploymentRuleCatalogTests` ([TerrainDeploymentRuleCatalogTests.cs](../tests/Oxce.UnitTests/Mods/TerrainDeploymentRuleCatalogTests.cs))
 - `TypedRuleFamilyLoaderTests` ([TypedRuleFamilyLoaderTests.cs](../tests/Oxce.UnitTests/Mods/TypedRuleFamilyLoaderTests.cs))
@@ -2629,7 +2639,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `TestFixtures.FixedClock` (class)
 - `TestFixtures.CountingMinimumRandomSource` (class)
 - `TestFixtures.RecordingMinimumRandomSource` (class)
-- members: `LogisticsModId`, `CategoryTrait`, `PrivateCorpus`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ManifestPath`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
+- members: `LogisticsModId`, `CategoryTrait`, `PrivateCorpus`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ManifestPath`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `WriteGameImages`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
 
 ### Helpers nested in test classes
 

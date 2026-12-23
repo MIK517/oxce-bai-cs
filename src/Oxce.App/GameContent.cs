@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
+using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles.Terrain;
@@ -46,6 +47,12 @@ internal sealed record GameContent(RuntimeContent Content, CampaignUiAssets Asse
     }
 
     /// <summary>
+    /// The battle sprite service (ADR 0050): what the battlescape draws with, read as it is asked for. It keeps the option
+    /// <c>battleHairBleach</c> as it was when the game loaded, as the reference changes the sprites while loading.
+    /// </summary>
+    public BattleSprites BattleSprites { get; init; } = new(Content.Presentation, Options.GetBool("battleHairBleach"));
+
+    /// <summary>
     /// The application over this content, with the language that is loaded already; another one is read when the options change.
     /// Its diagnostics, the keys this port cannot bind among them, go to the log.
     /// </summary>
@@ -82,6 +89,7 @@ internal sealed record GameContent(RuntimeContent Content, CampaignUiAssets Asse
         ArgumentNullException.ThrowIfNull(log);
         var (content, files) = (loaded.Content!, loaded.VirtualFiles!);
         var campaign = content.RuntimeRules.Campaign;
+        content.Presentation.ImageWarning = message => log.Write(LogLevel.Warning, message);
         warnings ??= CampaignComposition.CreateLanguageWarnings(log.Diagnostics);
         var (assets, options) = CampaignComposition.LoadAssets(files, content.Presentation,
             ModUserOptions.Apply(store, campaign.RecommendedUserOptions, campaign.FixedUserOptions), CultureInfo.CurrentCulture.Name, diagnostics, warnings);

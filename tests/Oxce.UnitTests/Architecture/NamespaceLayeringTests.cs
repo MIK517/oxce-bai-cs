@@ -118,6 +118,8 @@ public sealed class NamespaceLayeringTests
         "Oxce.Mods.Rulesets.Runtime.RuntimePalette",
         "Oxce.Mods.Rulesets.Runtime.RuntimePresentationContent",
         "Oxce.Mods.Rulesets.Runtime.RuntimeSurfaceSet",
+        // The table of the battle's vapour (branch 3 S7).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeTransparencyTable",
         // What the screen base and its surfaces read (branch 1 S8).
         "Oxce.Mods.Rulesets.Runtime.RuntimeFont",
         "Oxce.Mods.Rulesets.Runtime.RuntimeInterface",

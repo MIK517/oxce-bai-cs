@@ -1,0 +1,67 @@
+using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Rendering;
+
+namespace Oxce.Engine.Battlescape;
+
+/// <summary>
+/// The battle sprite service (ADR 0050): the frames of the game's and the mods' surface sets and of the terrains' data sets as
+/// surfaces to draw from, the panels, and the tables of the vapour. Everything is read when it is first asked for: a set of a large
+/// mod has thousands of images and a battle draws a few. A mod's sprites have the index that the rules give them, already in the mod's range.
+/// </summary>
+/// <remarks>For the thread that draws.</remarks>
+/// <param name="content">The loaded presentation.</param>
+/// <param name="hairBleach">The option <c>battleHairBleach</c>.</param>
+public sealed class BattleSprites(RuntimePresentationContent content, bool hairBleach)
+{
+    private readonly RuntimePresentationContent _content = content ?? throw new ArgumentNullException(nameof(content));
+    private readonly Dictionary<string, BattleSpriteSet?> _sets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, BattleSpriteSet> _terrains = new(StringComparer.Ordinal);
+
+    /// <summary>Mod::getSurfaceSet with <c>error</c>: a set that neither the game nor a mod has is the reference's exception.</summary>
+    public BattleSpriteSet Set(string name) => Find(name) ?? new BattleSpriteSet(_content.GetSurfaceSet(name, hairBleach));
+
+    /// <summary>Mod::getSurfaceSet without <c>error</c>.</summary>
+    public BattleSpriteSet? Find(string name)
+    {
+        if (_sets.TryGetValue(name, out var set)) return set;
+        set = _content.FindSurfaceSet(name, hairBleach) is { } loaded ? new BattleSpriteSet(loaded) : null;
+        _sets.Add(name, set);
+        return set;
+    }
+
+    /// <summary>MapDataSet::getSurfaceset: the sprites of a terrain's data set, which the parts' frames count from 0.</summary>
+    public BattleSpriteSet Terrain(string dataSet)
+    {
+        if (_terrains.TryGetValue(dataSet, out var set)) return set;
+        set = new BattleSpriteSet(_content.LoadTerrainSet(dataSet));
+        _terrains.Add(dataSet, set);
+        return set;
+    }
+
+    /// <summary>MapDataSet::unloadData: lets the terrains' sprites go when a battle ends.</summary>
+    public void ReleaseTerrains() => _terrains.Clear();
+
+    /// <summary>Mod::getSurface: a panel such as <c>ICONS.PCK</c>, or another image of the battle's screens.</summary>
+    public RuntimeImage Surface(string name) => _content.GetSurface(name);
+
+    /// <summary>Map's <c>_transparencies</c>: the vapour's table at the battle's depth; null when no vapour is drawn.</summary>
+    public RuntimeTransparencyTable? Transparencies(int depth) => _content.FindTransparencies(depth);
+}
+
+/// <summary>A surface set to draw from: each frame becomes a surface when it is first asked for.</summary>
+public sealed class BattleSpriteSet
+{
+    private readonly RuntimeSurfaceSet _set;
+    private readonly Dictionary<int, IndexedSurface?> _frames = [];
+
+    internal BattleSpriteSet(RuntimeSurfaceSet set) => _set = set;
+
+    /// <summary>SurfaceSet::getFrame: null at an index without a frame, which draws nothing. The surface is the set's own image: draw from it, not on it.</summary>
+    public IndexedSurface? Frame(int index)
+    {
+        if (_frames.TryGetValue(index, out var frame)) return frame;
+        if (_set.Find(index) is { } image) frame = IndexedSurface.Over(image.Width, image.Height, image.Memory);
+        _frames.Add(index, frame);
+        return frame;
+    }
+}

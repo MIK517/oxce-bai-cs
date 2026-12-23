@@ -6,7 +6,7 @@ namespace Oxce.Engine.Geoscape;
 
 /// <summary>
 /// Indexed resources the globe draws with: PAL_GEOSCAPE and the <c>TEXTURE.DAT</c> and <c>GlobeMarkers</c> surface sets
-/// of the presentation projection (<see cref="RuntimeSurfaces.LoadGlobeSet"/>).
+/// of the presentation projection.
 /// </summary>
 public sealed class GeoscapeAssets
 {
@@ -49,9 +49,10 @@ public sealed class GeoscapeAssets
 
     private static Dictionary<int, IndexedSurface> Frames(RuntimeSurfaceSet set)
     {
-        var frames = new Dictionary<int, IndexedSurface>(set.Frames.Count);
-        foreach (var (index, image) in set.Frames)
+        var frames = new Dictionary<int, IndexedSurface>(set.Indexes.Count);
+        foreach (var index in set.Indexes)
         {
+            var image = set.Find(index)!;
             var surface = new IndexedSurface(image.Width, image.Height);
             image.Pixels.CopyTo(surface.Pixels);
             frames[index] = surface;

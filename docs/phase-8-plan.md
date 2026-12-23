@@ -171,8 +171,8 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The Engine's layering exemption for `Campaigns` | 9 |
 | ST5 deferred rule keys: the presentation keys of `Mod.cpp` | 1 |
 | ST5 deferred rule keys: the rest (listed in the branch 1 status record's S5 section) | 14 |
-| The geoscape's and basescape's surface sets (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT`, the empty sets mods fill), refused by S5 | 7 and 8 |
-| The battlescape's surfaces and surface sets and the `UNIBORD.PCK` fix-up, refused by S5 | 3 |
+| The geoscape's and basescape's surface sets (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT`, the empty sets mods fill), refused by S5 | Lifted by branch 3 S7, which loads every set; their drawing is 7's and 8's |
+| The battlescape's surfaces and surface sets and the `UNIBORD.PCK` fix-up, refused by S5 | Lifted by branch 3 S7; their drawing is S11 to S22's |
 | ST9 warm start (runs in the cache) | 12 |
 | ST9 a second large mod in the corpus | 14 |
 | TD3 shared battle scenario builders | 3 |

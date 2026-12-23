@@ -45,7 +45,10 @@ public static class RuntimePalettes
         ["PAL_GEOSCAPE", "PAL_BASESCAPE", "PAL_GRAPHS", "PAL_UFOPAEDIA", "PAL_BATTLEPEDIA"];
 
     private static readonly string[] TftdImages = ["D0.LBM", "D1.LBM", "D2.LBM", "D3.LBM"];
-    private static readonly string[] TftdPalettes = [Battlescape, "PAL_BATTLESCAPE_1", "PAL_BATTLESCAPE_2", "PAL_BATTLESCAPE_3"];
+
+    /// <summary>The battle's palettes of the depths, 1 to 3.</summary>
+    internal static ImmutableArray<string> BattlescapeDepths { get; } = ["PAL_BATTLESCAPE_1", "PAL_BATTLESCAPE_2", "PAL_BATTLESCAPE_3"];
+    private static readonly string[] TftdPalettes = [Battlescape, .. BattlescapeDepths];
     private static readonly Rgba32[] TftdBackColors = [new(0, 5, 4), new(0, 10, 34), new(2, 9, 24), new(2, 0, 24)];
 
     /// <summary>Mod::loadVanillaResources: PAL_BATTLESCAPE's last 16 colours are a greyish gradient.</summary>
@@ -82,16 +85,7 @@ public static class RuntimePalettes
         if (readFile(BackgroundPalettePath) is { } backgroundData)
             palettes[BackgroundPalettes] = LoadDat(backgroundData, BackgroundColorCount, 0);
 
-        for (var index = 0; index < TftdImages.Length; index++)
-        {
-            if (readFile("UFOGRAPH/" + TftdImages[index]) is not { } image) continue;
-            if (index == 0) palettes.Remove(Battlescape);
-            var colors = new Rgba32[ColorCount];
-            var source = IndexedLbmCodec.Decode(new BinaryDataReader(image)).Palette;
-            for (var color = 0; color < Math.Min(source.Count, ColorCount); color++) colors[color] = source[color];
-            colors[ColorCount - 1] = TftdBackColors[index];
-            palettes[TftdPalettes[index]] = SetColors(colors);
-        }
+        foreach (var (name, colors) in LoadTftdBattlescape(readFile)) palettes[name] = colors;
 
         foreach (var (id, rule) in customPalettes.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
         {
@@ -109,6 +103,22 @@ public static class RuntimePalettes
         }
         return palettes.ToFrozenDictionary(static pair => pair.Key, static pair => new RuntimePalette(pair.Key, pair.Value),
             StringComparer.Ordinal);
+    }
+
+    /// <summary>Mod::loadBattlescapeResources: TFTD's palettes of the battle by depth, as its images have them.</summary>
+    internal static List<KeyValuePair<string, Rgba32[]>> LoadTftdBattlescape(Func<string, byte[]?> readFile)
+    {
+        var palettes = new List<KeyValuePair<string, Rgba32[]>>();
+        for (var index = 0; index < TftdImages.Length; index++)
+        {
+            if (readFile("UFOGRAPH/" + TftdImages[index]) is not { } image) continue;
+            var colors = new Rgba32[ColorCount];
+            var source = IndexedLbmCodec.Decode(new BinaryDataReader(image)).Palette;
+            for (var color = 0; color < Math.Min(source.Count, ColorCount); color++) colors[color] = source[color];
+            colors[ColorCount - 1] = TftdBackColors[index];
+            palettes.Add(new(TftdPalettes[index], SetColors(colors)));
+        }
+        return palettes;
     }
 
     /// <summary>The file a game palette is read from (Mod::loadVanillaResources), or <see langword="null"/> for any other.</summary>

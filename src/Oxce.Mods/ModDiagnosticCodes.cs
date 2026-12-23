@@ -41,4 +41,5 @@ public static class ModDiagnosticCodes
     public const string ActiveMods = "OXCE-MOD-0037";
     public const string MissingString = "OXCE-MOD-0038";
     public const string PluralString = "OXCE-MOD-0039";
+    public const string OutdatedGameData = "OXCE-MOD-0040";
 }

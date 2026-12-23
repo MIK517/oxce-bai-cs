@@ -546,7 +546,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
                 log.Write(LogLevel.Information, "Loading language...");
                 var content = GameContent.Create(loaded, request, game._start.Options, log.Diagnostics, log,
                     game._languageWarnings ??= CampaignComposition.CreateLanguageWarnings(log.Diagnostics));
-                RequireMenuResources(content);
+                RequireResources(content);
                 // They stay loaded for the process, also over a restart.
                 game._extensions ??= ManagedExtensionHost.LoadFromDirectory(Path.Combine(game._start.DataFolder!, "extensions"), log.Diagnostics, cancellationToken: _stop.Token);
                 log.Write(LogLevel.Information, "Language loaded successfully.");
@@ -565,7 +565,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         }
 
         // Mod::loadAll reads its resources before the main menu, so a missing one is the load's failure; here they are read on use.
-        private static void RequireMenuResources(GameContent content)
+        private static void RequireResources(GameContent content)
         {
             var presentation = content.Content.Presentation;
             presentation.GetFont("FONT_BIG");
@@ -574,6 +574,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
             presentation.GetPalette("BACKPALS.DAT");
             presentation.GetSurface(presentation.GetInterface("mainMenu").GetBackgroundImage(null));
             presentation.GetInterface("errorMessages");
+            presentation.RequireGameResources();
         }
 
         // The failure of a build that ended (so it has measurements) names no cause: the first error of the rules does. The log has them all.

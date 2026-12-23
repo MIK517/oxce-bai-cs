@@ -102,7 +102,7 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal(7, presentation.Constants.GeoscapeCursor);
             Assert.Equal(5, presentation.Constants.WindowPopup[0]!.Index);
             Assert.Equal(6, presentation.GetSurface("BACK06.SCR").GetPixel(0, 99));
-            Assert.Equal([0], presentation.GetSurfaceSet("TEXTURE.DAT").Frames.Keys);
+            Assert.Equal([0], presentation.GetSurfaceSet("TEXTURE.DAT").Indexes);
         }
     }
 
@@ -374,6 +374,75 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal((0, -1, 0, 0), (quiet.ForcedTorso, quiet.MoveSound, quiet.DeathSounds.Male.Count, quiet.DeathSounds.Female.Count));
             Assert.True(rules.TryGetBattleItem("SHOWN_POWER", out var item));
             Assert.Equal(44, item!.Presentation.PowerForAnimation);
+        }
+    }
+
+    [Fact]
+    public void TheGamesVersionOneStopsTheLoadWhateverTheCacheHolds()
+    {
+        // Mod::loadBattlescapeResources: a CHRYS.PCK without frame 225.
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        var request = installation.Request("logistics", "-");
+        var units = Path.Combine(installation.Root, "standard", "logistics", "UNITS");
+        Directory.CreateDirectory(units);
+        File.WriteAllBytes(Path.Combine(units, "CHRYS.PCK"), []);
+        foreach (var (frames, width, loads) in new[] { (226, 2, true), (225, 2, false), (226, 4, true), (225, 4, false), (226, 2, true) })
+        {
+            var offsets = new byte[frames * width];
+            if (width == 2) offsets[2] = 1;
+            File.WriteAllBytes(Path.Combine(units, "CHRYS.TAB"), offsets);
+            var loaded = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(loads == loaded.IsSuccess, $"{frames} frames of {width}: {loaded.DescribeFailure()}");
+            if (loads) continue;
+            Assert.Equal("Invalid CHRYS.PCK, please patch your X-COM data to the latest version", loaded.Failure!.Message);
+            Assert.Contains("OXCE-MOD-0040: Version 1.0 data detected", loaded.DescribeFailure(), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(InputValidationMode.Compatibility)]
+    [InlineData(InputValidationMode.Strict)]
+    public void SpritesThatEndEarlyAreReadAsTheReferenceDoesInCompatibilityMode(InputValidationMode mode)
+    {
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        var mod = Path.Combine(installation.Root, "standard", "logistics");
+        foreach (var file in new[] { "TERRAIN/ROCKS", "UNITS/HANDOB" })
+        {
+            Directory.CreateDirectory(Path.Combine(mod, Path.GetDirectoryName(file)!));
+            File.WriteAllBytes(Path.Combine(mod, file + ".PCK"), [0, 7]);
+            // Two offsets, of which the second has no image; the shared count is read from HANDOB's, with a byte too many.
+            File.WriteAllBytes(Path.Combine(mod, file + ".TAB"), file == "UNITS/HANDOB" && mode == InputValidationMode.Compatibility ? [1, 0, 1, 0, 0] : [1, 0, 1, 0]);
+        }
+        var loaded = InstallationContentLoader.Load(InstallationLoadRequest.ForMasterAndAddOn(installation.Root, "logistics", "-", EngineIdentity(), mode),
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+        var presentation = loaded.Content!.Presentation;
+        if (mode == InputValidationMode.Strict)
+        {
+            Assert.Throws<InvalidDataException>(() => presentation.LoadTerrainSet("ROCKS"));
+            Assert.Throws<InvalidDataException>(() => presentation.GetSurfaceSet("HANDOB.PCK"));
+            return;
+        }
+        Assert.Equal(2, loaded.Content.Resources.SharedSpriteCounts["HANDOB.PCK"]);
+        foreach (var set in new[] { presentation.LoadTerrainSet("ROCKS"), presentation.GetSurfaceSet("HANDOB.PCK") })
+            Assert.Equal((7, 0), (set.Find(0)!.GetPixel(0, 0), set.Find(1)!.GetPixel(0, 0)));
+    }
+
+    [Fact]
+    public void TransparenciesSurviveCompiledCache()
+    {
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        File.AppendAllText(installation.FirstRuleset, "\ntransparencyLUTs: [{colors: [[0, 9, 0]]}]\n");
+        var mod = Path.Combine(installation.Root, "standard", "logistics");
+        File.AppendAllText(Path.Combine(mod, "metadata.yml"), $"\nresourceConfig: {Path.GetRelativePath(mod, installation.FirstRuleset).Replace('\\', '/')}\n");
+        Directory.CreateDirectory(Path.Combine(mod, "GEODATA"));
+        File.WriteAllBytes(Path.Combine(mod, "GEODATA", "PALETTES.DAT"), RuntimePresentationContentTests.PalettesDat());
+        foreach (var status in new[] { CompiledContentCacheStatus.Miss, CompiledContentCacheStatus.Hit })
+        {
+            var loaded = InstallationContentLoader.Load(installation.Request("logistics", "-"), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+            Assert.Equal(status, loaded.CacheStatus);
+            Assert.True(loaded.Content!.Presentation.FindTransparencies(0)!.Tints > 0);
         }
     }
 

@@ -281,7 +281,7 @@ public sealed class ResourceDescriptorResolverTests
         using var fixture = ResourceModFixture.Create(
             """
             extraSounds:
-              - type: BAD.CAT
+              - type: BATTLE.CAT
                 files: {1000: Resources/sound.wav}
             """,
             string.Empty);
@@ -296,12 +296,53 @@ public sealed class ResourceDescriptorResolverTests
         Assert.Equal("resource-master", error.Context.ModId);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnlyTheCountedSoundSetsMoveAModsSoundsIntoItsRange(bool soundDefinitions)
+    {
+        // SoundSet's shared sounds: the counts of loadVanillaResources for three sets, and no limit for INTRO.CAT, a mod's own set
+        // or another set of soundDefs. A folder's sounds come in natural order.
+        using var fixture = ResourceModFixture.Create(
+            soundDefinitions ? "soundDefs:\n  - {type: BATTLE.CAT, file: A.CAT, sounds: [4, 5]}\n  - {type: OTHER.CAT, file: A.CAT, sounds: [1]}\n" : "",
+            """
+            extraSounds:
+              - {type: BATTLE.CAT, files: {0: a.wav, 1: a.wav, 2: a.wav}}
+              - {type: BATTLE2.CAT, files: {1: a.wav, 2: a.wav}}
+              - {type: GEO.CAT, files: {0: walk/}}
+              - {type: INTRO.CAT, files: {3: a.wav, 2000: a.wav}}
+              - {type: OTHER.CAT, files: {5: a.wav}}
+              - {type: NEW.CAT, files: {4: walk/}}
+            """, soundDefinitions ? "resourceConfig: Ruleset/fixture.rul\n" : "");
+        fixture.WriteAddon("a.wav", "a");
+        foreach (var name in new[] { "s10.wav", "s2.wav", "s1.wav" }) fixture.WriteAddon("walk/" + name, name);
+        fixture.WriteMaster("SOUND/A.CAT", "");
+
+        var snapshot = ContentSnapshotBuilder.Build(fixture.CreatePlan());
+
+        Assert.True(snapshot.Capabilities.Has(ContentLoadStage.RuntimeLinked), string.Join("\n", snapshot.Diagnostics.Select(static item => item.Message)));
+        var shared = soundDefinitions ? 2 : 0;
+        Assert.Equal(["BATTLE.CAT", "BATTLE2.CAT", "GEO.CAT"], snapshot.Content.Resources.SharedSoundCounts.Keys.Order(StringComparer.Ordinal));
+        Check("BATTLE.CAT", soundDefinitions ? [0, 1, 1002] : [1000, 1001, 1002]);
+        Check("BATTLE2.CAT", soundDefinitions ? [1, 1002] : [1001, 1002]);
+        Check("GEO.CAT", [1000, 1001, 1002]);
+        Check("INTRO.CAT", [3, 2000]);
+        Check("OTHER.CAT", [5]);
+        Check("NEW.CAT", [4, 5, 6]);
+        Assert.Equal(shared, snapshot.Content.Resources.SharedSoundCounts["BATTLE2.CAT"]);
+        foreach (var (set, first) in new[] { ("GEO.CAT", 1000), ("NEW.CAT", 4) })
+            Assert.Equal(["s1.wav", "s2.wav", "s10.wav"], Sounds(set).OrderBy(static sound => sound.RuntimeIndex).Select(static sound => Path.GetFileName(sound.CanonicalPath).ToLowerInvariant()));
+
+        IEnumerable<ResolvedResourceDescriptor> Sounds(string set) => snapshot.Content.Resources.Descriptors.Where(sound => sound.Kind == ResourceKind.Sound && sound.OwnerId == set && sound.RuntimeIndex is not null);
+        void Check(string set, int[] indexes) => Assert.Equal(indexes, Sounds(set).Select(static sound => sound.RuntimeIndex!.Value).Order());
+    }
+
     private sealed class ResourceModFixture : IDisposable
     {
-        private ResourceModFixture(string masterRules, string addonRules)
+        private ResourceModFixture(string masterRules, string addonRules, string masterMetadata)
         {
             Root = Path.Combine(Path.GetTempPath(), $"oxce-resource-resolution-{Guid.NewGuid():N}");
-            Master = CreateMod("resource-master", masterRules, isMaster: true);
+            Master = CreateMod("resource-master", masterRules, isMaster: true, masterMetadata);
             Addon = CreateMod("resource-addon", addonRules, isMaster: false);
         }
 
@@ -309,7 +350,7 @@ public sealed class ResourceDescriptorResolverTests
         private string Master { get; }
         private string Addon { get; }
 
-        public static ResourceModFixture Create(string masterRules, string addonRules) => new(masterRules, addonRules);
+        public static ResourceModFixture Create(string masterRules, string addonRules, string masterMetadata = "") => new(masterRules, addonRules, masterMetadata);
 
         public void WriteMaster(string path, string contents) => Write(Master, path, contents);
         public void WriteAddon(string path, string contents) => Write(Addon, path, contents);
@@ -319,11 +360,11 @@ public sealed class ResourceDescriptorResolverTests
 
         public void Dispose() => Directory.Delete(Root, recursive: true);
 
-        private string CreateMod(string id, string rules, bool isMaster)
+        private string CreateMod(string id, string rules, bool isMaster, string extra = "")
         {
             var mod = Path.Combine(Root, id);
             Directory.CreateDirectory(Path.Combine(mod, "Ruleset"));
-            var metadata = $"id: {id}\nname: {id}\nversion: 1.0\nisMaster: {isMaster.ToString().ToLowerInvariant()}\nreservedSpace: 1\n";
+            var metadata = $"id: {id}\nname: {id}\nversion: 1.0\nisMaster: {isMaster.ToString().ToLowerInvariant()}\nreservedSpace: 1\n" + extra;
             if (!isMaster) metadata += "master: resource-master\n";
             File.WriteAllText(Path.Combine(mod, "metadata.yml"), metadata, new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(mod, "Ruleset", "fixture.rul"), rules, new UTF8Encoding(false));

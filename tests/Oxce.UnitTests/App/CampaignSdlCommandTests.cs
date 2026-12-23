@@ -1,6 +1,7 @@
 using Oxce.Core.Compatibility;
 using Oxce.Core.Options;
 using Oxce.Mods.Bootstrap;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.UnitTests.App;
@@ -47,8 +48,13 @@ public sealed class CampaignSdlCommandTests : IDisposable
         var folder = AppUserFolder.Resolve(User)!;
         using var log = new GameLog();
         GameStart.OpenLog(log, folder, Data, UserOptions.Defaults);
-        var content = CampaignSdlCommand.LoadContent(
-            InstallationLoadRequest.ForMasterAndAddOn(Data, "fixture", "-", GameVersion.Engine, InputValidationMode.Compatibility), folder, log);
+        var request = InstallationLoadRequest.ForMasterAndAddOn(Data, "fixture", "-", GameVersion.Engine, InputValidationMode.Compatibility);
+        // Without the game's images the command ends as the game's start does, not in a battle.
+        const string missing = "FileRecord::at(GEODATA/INTERWIN.DAT): requested file not found.";
+        Assert.Equal(missing, Assert.Throws<InvalidDataException>(() => CampaignSdlCommand.LoadContent(request, folder, log)).Message);
+        Assert.EndsWith(missing, Assert.Single(Lines("ERROR")), StringComparison.Ordinal);
+        TestFixtures.WriteGameImages(Path.Combine(Data, "standard", "fixture"));
+        var content = CampaignSdlCommand.LoadContent(request, folder, log);
         Assert.Equal(("fixture", "fixture"), (content.MasterId, Assert.Single(content.ActiveMods)));
         // The battle's terrain, the next turn screen's version and the window's icon.
         Assert.Equal("terrain"u8.ToArray(), content.BattleFiles!.Read("TERRAIN/FIELD.PCK")!.Value.ToArray());
