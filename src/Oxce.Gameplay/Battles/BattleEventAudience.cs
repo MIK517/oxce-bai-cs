@@ -169,10 +169,12 @@ internal static class BattleEventAudience
         Add<PersonalLightToggled>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
         // What a side sees is its own; the units in it are that side's view, so none is named here.
         Add<BattleSightChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
+        Add<BattleDarkTerrainChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
         // So are the items it is shown, whose values the other sides are not.
         Add<BattleItemsChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
         // And the units it is shown, with the numbers of its own alone.
         Add<BattleUnitsChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
+        Add<BattleScriptValuesChanged>(_ => [], show: (e, v) => v.Faction == e.Side ? e : null);
         Add<UnitSpawned>(e => [e.UnitId]);
         Add<UnitRevived>(e => [e.UnitId]);
         Add<UnitFell>(e => [e.UnitId]);

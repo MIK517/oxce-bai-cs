@@ -29,6 +29,7 @@ internal sealed class MapTerrain
     /// <summary>The parts whose object is a black shape.</summary>
     private readonly bool[] _black;
     private BattleDarkTerrain? _dark;
+    private int _darkRevision;
     private int _revision = -1;
 
     public MapTerrain(BattlePresentationModel model, BattleSprites sprites)
@@ -60,8 +61,8 @@ internal sealed class MapTerrain
     {
         if (_revision == _model.TerrainRevision) return;
         if (_model.TileCount != _seen.Length) throw new InvalidOperationException("The map of the battle has another size: the next stage of a mission needs another Map.");
-        var all = _revision < 0 || !ReferenceEquals(_dark, _model.DarkTerrain);
-        (_revision, _dark) = (_model.TerrainRevision, _model.DarkTerrain);
+        var all = _revision < 0 || _darkRevision != _model.DarkRevision;
+        (_revision, _dark, _darkRevision) = (_model.TerrainRevision, _model.DarkTerrain, _model.DarkRevision);
         for (var tile = 0; tile < _seen.Length; tile++)
         {
             var view = _model.TileAt(tile);

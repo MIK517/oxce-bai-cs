@@ -5,8 +5,10 @@ using Oxce.Core.Options;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Widgets;
+using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Files;
 using Oxce.Mods.Rulesets.Content;
@@ -29,6 +31,9 @@ internal sealed record GameContent(RuntimeContent Content, CampaignUiAssets Asse
 
     /// <summary>The scripts' tag table, given to every campaign opened over this content, so that a script's write to a rule's tag outlives the campaign (ADR 0055).</summary>
     public ScriptTagTable ScriptTags { get; init; } = new(Content);
+
+    /// <summary>The scripts that choose the battle's sprites, colours, steps' sounds and vapour (ADR 0055); null for a content made without its log.</summary>
+    public IBattlePresentationScripts? BattleScripts { get; init; }
 
     /// <summary>The layered files, for what is read of them after the load.</summary>
     public VirtualFileCatalog? Files { get; init; }
@@ -93,8 +98,11 @@ internal sealed record GameContent(RuntimeContent Content, CampaignUiAssets Asse
         warnings ??= CampaignComposition.CreateLanguageWarnings(log.Diagnostics);
         var (assets, options) = CampaignComposition.LoadAssets(files, content.Presentation,
             ModUserOptions.Apply(store, campaign.RecommendedUserOptions, campaign.FixedUserOptions), CultureInfo.CurrentCulture.Name, diagnostics, warnings);
+        var tags = new ScriptTagTable(content);
         return new GameContent(content, assets, options, request.MasterId, request.ActiveMods)
         {
+            ScriptTags = tags,
+            BattleScripts = new BattlePresentationScripts(tags, message => log.Write(LogLevel.Warning, message)),
             VersionDisplay = loaded.MasterVersionDisplay,
             BattleFiles = new VirtualBattleTerrainFiles(files),
             Files = files,

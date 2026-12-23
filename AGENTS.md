@@ -94,6 +94,9 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
   assume their own command was the only change.
 - Queries return immutable views. Anything with hidden information (all battlescape queries) takes the
   viewer (faction, later player) as a parameter.
+- Nothing that crosses the host/client boundary may become code, in either direction: no type names, scripts,
+  extensions, file paths or format strings from the other side (ADR 0037, rule 11). Cheating by a modified
+  client is not defended against: players of a session trust each other.
 - Only the host advances time. Do not add pause or speed decisions to UI clients.
 - Per-player interaction state (selections, quotes, drafts) is client state or keyed by actor; never a
   single campaign-wide slot that another player's action or a time advance invalidates.

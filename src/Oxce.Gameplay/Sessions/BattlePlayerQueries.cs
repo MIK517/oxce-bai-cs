@@ -57,6 +57,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleDarkTerrain? QueryDarkTerrain() => Live is { } viewer ? _host.QueryDarkTerrain(viewer) : null;
 
+    public BattleScriptValuesView? QueryScriptValues() => Live is { } viewer ? _host.QueryScriptValues(viewer) : null;
+
     public IReadOnlyList<BattleItemView>? QueryItems() => Live is { } viewer ? _host.QueryItems(viewer) : null;
 
     public BattleUnitInfo? QueryUnitInfo(int unitId) => Live is { } viewer ? _host.QueryUnitInfo(viewer, unitId) : null;

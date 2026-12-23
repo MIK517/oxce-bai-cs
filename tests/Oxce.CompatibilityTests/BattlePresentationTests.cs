@@ -48,6 +48,34 @@ public sealed class BattlePresentationTests
         Assert.DoesNotContain(Tile(arena, At(12, 9))?.Parts ?? [], static part => part.Part == BattleTilePart.ObjectPart);
     }
 
+    /// <summary>The model that the follower keeps compares the shapes too, so each step also checks that they are what the view has.</summary>
+    [Fact]
+    public void TheBlackShapesOfWhatChangesOutOfSightChangeAtOnce()
+    {
+        var arena = Shared(Duel(clip: "floorSprite: 7"));
+        arena.Put(12, 12, 0, BattleTilePart.WestWall, Wall);
+        arena.Put(12, 13, 0, BattleTilePart.NorthWall, UfoDoorCost);
+        foreach (var y in new[] { 12, 13 })
+            foreach (var part in Enum.GetValues<BattleTilePart>()) arena.Map.RestoreDiscovered(arena.Tile(12, y), part, false);
+        BattleDarkTerrainChanged[] Told(IReadOnlyList<ICampaignEvent> events) => [.. events.OfType<BattleDarkTerrainChanged>().Where(static dark => dark.Side == BattleFaction.Player)];
+
+        var gone = Assert.Single(Assert.Single(Told(Follow(arena, battle => battle.Field.DestroyPart(arena.Tile(12, 12), BattleTilePart.WestWall, 0)))).Tiles);
+        Assert.Equal((At(12, 12), BattleDarkPart.None), (gone.Position, gone.WestWall));
+        Assert.NotEqual(BattleDarkPart.None, gone.Floor);
+
+        var door = Assert.Single(Assert.Single(Told(Follow(arena, battle => battle.Field.OpenDoor(arena.Tile(12, 13), BattleTilePart.NorthWall)))).Tiles);
+        Assert.Equal((At(12, 13), true), (door.Position, door.NorthWall.Open));
+
+        // An item that comes to lie there, and that goes.
+        var clip = new BattleItem(arena.Battle.TakeItemId(), "CLIP");
+        Assert.Equal(new BattleDarkItem(7, 0), Assert.Single(Assert.Single(Told(Follow(arena, battle => battle.AddItemOnTile(clip, At(12, 12))))).Tiles).Item);
+        Assert.Equal(BattleDarkItem.None, Assert.Single(Assert.Single(Told(Follow(arena, battle => battle.RemoveItem(clip)))).Tiles).Item);
+
+        // Smoke has no shape, and what happens on a floor that is known has none.
+        Assert.Empty(Told(Follow(arena, battle => battle.Field.AddSmoke(arena.Tile(12, 13), 5))));
+        Assert.Empty(Told(Follow(arena, battle => battle.Field.DestroyPart(arena.Tile(11, 10), BattleTilePart.Floor, 0))));
+    }
+
     [Fact]
     public void ATilesLevelIsToldWithThePartThatChangedItToThoseWhoKnowItsFloor()
     {

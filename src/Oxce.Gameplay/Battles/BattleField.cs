@@ -65,6 +65,9 @@ internal interface IBattleFieldOutput
     /// </summary>
     void SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles, IReadOnlySet<int> known);
 
+    /// <summary>The parts or doors of these tiles changed, and perhaps their black shapes for a watched side that does not know them (<see cref="BattleDarkTerrainChanged"/>).</summary>
+    void DarkTerrainChanged(BattleFaction side, IReadOnlyCollection<int> tiles);
+
     void MarkChanged();
 }
 

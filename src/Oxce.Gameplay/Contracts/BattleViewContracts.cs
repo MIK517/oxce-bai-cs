@@ -215,8 +215,8 @@ public readonly record struct BattleDarkItem(int Sprite, int TerrainLevel)
 
 /// <summary>
 /// The parts that the viewer's side does not know, of the tiles whose floor it does not know, and the items on them. <c>Map::drawTerrain</c> draws them too, wholly black (shade 16), so that they hide what is behind
-/// and below them; nothing else may use them. They are no part of the level views or the events: a client asks for them with its views, and one stops counting when the side is told that it knows the part
-/// (<see cref="BattleTileSight.Knows"/>).
+/// and below them; nothing else may use them. They are no part of the level views: a client asks for them with its views, <see cref="BattleDarkTerrainChanged"/> changes them, and one stops counting when the side
+/// is told that it knows the part (<see cref="BattleTileSight.Knows"/>).
 /// </summary>
 /// <param name="DataSets">The terrain data sets' names.</param>
 /// <param name="Parts">Four for each tile, by the tile's index (level, row, column) and the part.</param>
@@ -224,6 +224,9 @@ public readonly record struct BattleDarkItem(int Sprite, int TerrainLevel)
 /// <param name="Sight">What the side knows of each tile, by its index: the level views do not list a tile with nothing to show, but the fog of war's colour passes from it to the tile that is drawn next.
 /// <see cref="BattleSightChanged.BareTiles"/> tells its changes.</param>
 public sealed record BattleDarkTerrain(IReadOnlyList<string> DataSets, ReadOnlyMemory<BattleDarkPart> Parts, ReadOnlyMemory<BattleDarkItem> Items, ReadOnlyMemory<BattleTileSight> Sight);
+
+/// <summary>The black shapes on one tile as they are now.</summary>
+public readonly record struct BattleDarkTile(BattlePosition Position, BattleDarkPart Floor, BattleDarkPart WestWall, BattleDarkPart NorthWall, BattleDarkPart ObjectPart, BattleDarkItem Item);
 
 /// <summary>The walls of a tile that a side discovered, which it can without the floor.</summary>
 [Flags]
@@ -341,6 +344,9 @@ public interface IBattleViewQuery
 
     /// <summary>The black shapes of what the viewer's side has not discovered, or null when there is no battle.</summary>
     BattleDarkTerrain? QueryDarkTerrain(BattleViewer viewer);
+
+    /// <summary>What the content's presentation scripts read and no other view has (<see cref="BattleScriptValuesView"/>), or null when there is no battle or they read nothing of the kind.</summary>
+    BattleScriptValuesView? QueryScriptValues(BattleViewer viewer);
 
     /// <summary>The items the viewer's side is shown, in the battle's order (<see cref="BattleItemView"/>), or null when there is no battle.</summary>
     IReadOnlyList<BattleItemView>? QueryItems(BattleViewer viewer);

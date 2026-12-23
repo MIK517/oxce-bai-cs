@@ -11,9 +11,12 @@ namespace Oxce.Gameplay.Battles;
 /// A <c>RandomState</c> as a script holds it (<c>GeoscapeGame.getRandomState</c>, the state the hit scripts and the tries hand over): the battle's stream, in call order, with no
 /// extra draw (ADR 0045; the reference's global stream and its sub-sequences both draw from the one stream here).
 /// </summary>
-internal sealed class BattleScriptRandom(BattleState battle)
+internal sealed class BattleScriptRandom(BattleState? battle)
 {
-    public IRandomSource Source => battle.Random;
+    /// <summary>The client's own stream, for the presentation scripts, which have no battle.</summary>
+    public IRandomSource? Given { get; set; }
+
+    public IRandomSource Source => battle?.Random ?? Given ?? throw new InvalidOperationException("The script has no random stream.");
 }
 
 internal sealed partial class BattleScriptHost

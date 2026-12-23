@@ -196,6 +196,11 @@ OVERRIDES = {
     ')} failed: {result.FailureMessage ?? result.DiagnosticCode}.': 'bound',
     'Country script failed: {result.FailureMessage ?? result.DiagnosticCode}.': 'bound',
     'The {Parser} script failed: {failure ?? status.ToString()}.': 'bound',
+    # The presentation scripts on the client (ADR 0055, S12): lines of the log for a program that asks what no view has, and what the runner's own wiring guarantees.
+    "The global {parser} script '{item.Name}' at offset {item.Offset} is not run: {why}.": 'input',
+    'The {script.ParserName} script of {script.OwnerId} is not run, its default is: {why}.': 'input',
+    'The script has no random stream.': 'invariant',
+    'The script host has no battle.': 'invariant',
     # The waiting site UFO's lift needs a destination and a speed the port can work out (battle-outcome-status: the port's own limit).
     'The UFO waiting on the mission site cannot take off again.': 'bound',
     # The memorial's soldiers are offered by SoldierTransformationListState; the memorial screens are Phase 8's.

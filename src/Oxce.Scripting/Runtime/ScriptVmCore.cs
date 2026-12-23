@@ -126,10 +126,10 @@ public static partial class ScriptVm
         try
         {
             for (var index = 0; index < inputs.Length; index++)
-                registers[RegisterIndex(program, program.InputRegisters[index].Offset)] = inputs[index];
+                Load(program, registers, program.InputRegisters[index], inputs[index]);
             for (var index = 0; index < initialOutputs.Length; index++)
             {
-                registers[RegisterIndex(program, outputDefinitions[index].Offset)] = initialOutputs[index];
+                Load(program, registers, outputDefinitions[index], initialOutputs[index]);
             }
             var execution = new PackedExecution(program, registers, options, hostBindings, frame, traceSink);
             var outcome = execution.Run();
@@ -138,7 +138,10 @@ public static partial class ScriptVm
             {
                 for (var index = 0; index < outputDefinitions.Length; index++)
                 {
-                    outputs[index] = registers[RegisterIndex(program, outputDefinitions[index].Offset)];
+                    var first = RegisterIndex(program, outputDefinitions[index].Offset);
+                    outputs[index] = PackedExecution.IsPosition(outputDefinitions[index].Type)
+                        ? ScriptRuntimeValue.FromPosition(registers[first].Scalar, registers[first + 1].Scalar, registers[first + 2].Scalar)
+                        : registers[first];
                 }
             }
             return recovered ? outcome with { Status = ScriptExecutionStatus.Completed } : outcome;
@@ -147,6 +150,20 @@ public static partial class ScriptVm
         {
             frame.Exit(registers);
         }
+    }
+
+    /// <summary>Sets an input or output of the program; a <c>Position</c> is one value outside and three registers inside.</summary>
+    private static void Load(ScriptProgram program, Span<ScriptRuntimeValue> registers, ScriptRegisterDefinition register, ScriptRuntimeValue value)
+    {
+        var first = RegisterIndex(program, register.Offset);
+        if (!PackedExecution.IsPosition(register.Type))
+        {
+            registers[first] = value;
+            return;
+        }
+        registers[first] = ScriptRuntimeValue.FromScalar(value.Scalar);
+        registers[first + 1] = ScriptRuntimeValue.FromScalar(value.Y);
+        registers[first + 2] = ScriptRuntimeValue.FromScalar(value.Z);
     }
 
     private ref struct PackedExecution
@@ -475,7 +492,7 @@ public static partial class ScriptVm
         private static readonly ScriptTypeId PositionType =
             ReferenceScriptApiCatalog.Instance.TryGetType("Position", out var position) ? position!.Id : default;
 
-        private static bool IsPosition(ScriptTypeRef type) => type.Id == PositionType && !type.IsReference;
+        internal static bool IsPosition(ScriptTypeRef type) => type.Id == PositionType && !type.IsReference;
 
         private bool EvaluateCondition(ReadOnlySpan<ScriptOperand> operands)
         {

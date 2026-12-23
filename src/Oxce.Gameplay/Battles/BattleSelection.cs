@@ -318,16 +318,37 @@ internal sealed partial class BattleState
         {
             var known = sight[tile] = SightOf(viewer.Faction, tile);
             items[tile] = BattleDarkItem.None;
-            for (var part = BattleTilePart.Floor; part <= BattleTilePart.ObjectPart; part++)
-                parts[tile * BattleMap.PartCount + (int)part] = !known.Knows(part) && Map.Part(tile, part) is { Id: >= 0, Set: >= 0 } object_
-                    ? new BattleDarkPart(checked((short)object_.Set), Map.IsUfoDoorOpen(tile, part), object_.Id) : BattleDarkPart.None;
+            for (var part = BattleTilePart.Floor; part <= BattleTilePart.ObjectPart; part++) parts[tile * BattleMap.PartCount + (int)part] = DarkPartOf(known, tile, part);
         }
         foreach (var place in PlacesWithItems())
         {
             var tile = Map.TileIndex(place);
-            if (sight[tile].FloorKnown || TopItem([.. ItemsOnTile(place)]) is not { HasRule: true } top) continue;
-            if (top.BattleRule.Presentation.FloorSprite is >= 0 and var sprite) items[tile] = new BattleDarkItem(sprite, Map.TerrainLevel(tile));
+            items[tile] = DarkItemOf(sight[tile], tile, place);
         }
         return new BattleDarkTerrain(Array.AsReadOnly([.. Map.DataSets.Select(static set => set.Name)]), parts, items, sight);
+    }
+
+    private BattleDarkPart DarkPartOf(BattleTileSight known, int tile, BattleTilePart part) => !known.Knows(part) && Map.Part(tile, part) is { Id: >= 0, Set: >= 0 } object_
+        ? new BattleDarkPart(checked((short)object_.Set), Map.IsUfoDoorOpen(tile, part), object_.Id) : BattleDarkPart.None;
+
+    private BattleDarkItem DarkItemOf(BattleTileSight known, int tile, BattlePosition place) =>
+        !known.FloorKnown && ItemsOnTile(place).ToList() is { Count: > 0 } lying && TopItem(lying) is { HasRule: true } top && top.BattleRule.Presentation.FloorSprite is >= 0 and var sprite
+            ? new BattleDarkItem(sprite, Map.TerrainLevel(tile)) : BattleDarkItem.None;
+
+    /// <summary>
+    /// Tells a watched side the black shapes that changed: what the reference draws black is what stands there now, so a wall destroyed out of sight is gone at once. (Players trust each other: ADR 0037.)
+    /// </summary>
+    void IBattleFieldOutput.DarkTerrainChanged(BattleFaction side, IReadOnlyCollection<int> tiles)
+    {
+        List<BattleDarkTile>? changed = null;
+        foreach (var tile in _itemWatch is { Changed.Count: > 0 } items ? new SortedSet<int>(tiles.Concat(items.Changed)) : tiles)
+        {
+            var known = SightOf(side, tile);
+            if (known.FloorKnown) continue;
+            var place = Map.PositionOf(tile);
+            (changed ??= []).Add(new BattleDarkTile(place, DarkPartOf(known, tile, BattleTilePart.Floor), DarkPartOf(known, tile, BattleTilePart.WestWall), DarkPartOf(known, tile, BattleTilePart.NorthWall),
+                DarkPartOf(known, tile, BattleTilePart.ObjectPart), DarkItemOf(known, tile, place)));
+        }
+        if (changed is not null) Events.Add(new BattleDarkTerrainChanged(side, changed.AsReadOnly()));
     }
 }

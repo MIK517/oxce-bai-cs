@@ -298,7 +298,7 @@ public sealed class StrategicWorldDetectionTagTests
         if (written)
         {
             campaign.ScriptTags.SetModValue("Tag.DETECT_GLOBAL", 40);
-            campaign.ScriptTags.SetRuleValue(content.RuntimeRules.Skills[content.RuntimeRules.Skills.GetRequired("SKILL_DETECT_TAG")].Value, "Tag.DETECT_SKILL", 30);
+            campaign.ScriptTags.SetSkillValue(content.RuntimeRules.Skills[content.RuntimeRules.Skills.GetRequired("SKILL_DETECT_TAG")].Value, "Tag.DETECT_SKILL", 30);
         }
         AdvanceUnblocked(campaign, 1);
         Assert.Equal(written, Assert.Single(campaign.Capture().World.Ufos).Detected);

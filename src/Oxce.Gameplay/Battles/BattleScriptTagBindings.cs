@@ -98,7 +98,7 @@ internal static partial class BattleScriptBindings
             if (args[0].Reference is RuntimeSkillRule skill && TagToSet(host, declaration, args, out var tag, out _) is { } value)
             {
                 if (host.Battle.IsTrialCopy) return;
-                host.Tags!.SetRuleValue(skill, tag.Qualified, value);
+                host.Tags!.SetSkillValue(skill, tag.Qualified, value);
                 host.Battle.MarkChanged();
             }
         });
@@ -149,7 +149,7 @@ internal static partial class BattleScriptBindings
             BattleItem item when owner == "BattleItem" => item.ScriptValues?.Get(tag.Qualified) ?? 0,
             BattleItem { HasRule: true } item when owner == "RuleItem" => tags.RuleValue(item.Rule, tag.Qualified),
             BattleScriptSoldier { Rule: { } soldierRule } when owner == "RuleSoldier" => tags.RuleValue(soldierRule, tag.Qualified),
-            BattleScriptSoldier soldier when owner == "GeoscapeSoldier" => soldier.Soldier.Personal.ScriptValues.FirstOrDefault(entry => entry.TagName == tag.Bare)?.Value ?? 0,
+            BattleScriptSoldier soldier when owner == "GeoscapeSoldier" => ValueOf(soldier.Soldier.Personal.ScriptValues, tag.Bare),
             RuntimeRuleCatalog when owner == "RuleMod" => tags.ModValue(tag.Qualified),
             BattleState battle when owner == "BattleGame" => battle.ScriptValues?.Get(tag.Qualified) ?? 0,
             CampaignState campaign when owner == "GeoscapeGame" => campaign.ScriptValue(tag.Qualified),
@@ -157,5 +157,13 @@ internal static partial class BattleScriptBindings
             RuntimeCountryRule or RuntimeArmorRule or RuntimeItemRule or RuntimeSoldierRule or RuntimeSoldierBonusRule or RuntimeIdentityRule or RuntimeSkillRule or string => tags.RuleValue(receiver, tag.Qualified),
             _ => 0,
         };
+    }
+
+    /// <summary>(A lambda with the tag here would allocate for each call of any getTag.)</summary>
+    private static int ValueOf(IReadOnlyList<ScriptValueEntry> entries, string tag)
+    {
+        for (var index = 0; index < entries.Count; index++)
+            if (entries[index].TagName == tag) return entries[index].Value;
+        return 0;
     }
 }

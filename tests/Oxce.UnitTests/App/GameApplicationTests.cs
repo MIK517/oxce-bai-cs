@@ -987,6 +987,26 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal(77UL, game.Session!.Campaign.Capture().RandomState);
     }
 
+    /// <summary>The scripts of the battle's drawing are made with the content, over the tag table that its campaigns get, and what they leave out or what fails is in the game's log (ADR 0055).</summary>
+    [Fact]
+    public void TheBattlesPresentationScriptsShareTheCampaignsTagsAndWriteToTheLog()
+    {
+        InstallCampaign("extended:\n  scripts:\n    selectUnitSprite:\n      - new: unknown\n        offset: 1\n        code: |\n          var int r; unit.reduceByBravery r; return r;\n");
+        var game = Open();
+        RunToMenu();
+        var content = game.Content!;
+        var scripts = Assert.IsType<BattlePresentationScripts>(content.BattleScripts);
+        Assert.Same(content.ScriptTags, scripts.Tags);
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Assert.Same(scripts.Tags, game.Session!.Campaign.ScriptTags);
+        Assert.Single(Log, static line => line.StartsWith("[WARN]\tThe global selectUnitSprite script 'unknown' at offset ", StringComparison.Ordinal) && line.EndsWith("BattleUnit.reduceByBravery is not known to the client.", StringComparison.Ordinal));
+        // A restart loads the content anew, and its scripts with it.
+        game.Restart();
+        RunToMenu();
+        Assert.NotSame(scripts, game.Content!.BattleScripts);
+        Assert.Same(game.Content.ScriptTags, Assert.IsType<BattlePresentationScripts>(game.Content.BattleScripts).Tags);
+    }
+
     [Fact]
     public void ARestartClosesTheCampaign()
     {

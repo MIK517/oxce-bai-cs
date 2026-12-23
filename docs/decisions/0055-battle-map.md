@@ -114,7 +114,8 @@ shows its unit to a side: S8's model ignores a unit that it does not hold.
   (`followProjectiles` of the weapon's action; Alt held is the client's own); the extra pellets' ends and hits, which
   have no trajectory of their own (`UnitPelletLanded`, one for each that hits, shown to a side that sees its tile, on its
   own turn too, as `_explosionInFOV` asks; the reference draws all the explosions of the moment once one of them is seen,
-  and the port decides pellet by pellet, since the others would tell a side what was hit in the dark); the
+  and the port decides pellet by pellet, since the others would tell a side what was hit in the dark; the maintainer accepted this
+  on 2026-12-23, as long as it stays cheap: it is one look at the tile per hit); the
   realistic rolls, only while an option may show them, to X-COM's viewers, on whose screen the reference writes them, and
   to the shooter's own side. A viewer that sees no voxel of the flight gets no look, but the sound.
 - *A sound drawn from a list:* the host picks it from the state of the game's stream, salted, without drawing from it
@@ -156,7 +157,7 @@ The hit log and the diary lines stay out: they are text of branch 4's windows.
   for whoever sees it, as the reference draws them. Its rank and its view distance in the dark (`Map::reShade`'s night vision) are its own side's. A walk's phase is 0 whenever a walk has ended, so no view has one.
   `BattleUnitsChanged` carries the pose too, after the event of the act (S19 animates by the act and ends on the view). The place stays with the events of what a unit does; of one that is out, the place of its body is told.
 - *An item* that the side's units carry, or that is loaded in one, has its numbers. *One on a floor* has only whether it is primed and whether its fuse is enabled, and what is loaded in it is not listed: that is what the reference's
-  screens show there. The inventory query gives the unit that stands on the tile the rest. A field that a linked sprite script reads of such an item comes with S12's scan.
+  screens show there. The inventory query gives the unit that stands on the tile the rest. A field that a linked sprite script reads of such an item is in the scripts' values ("Presentation scripts").
 - *A body* on a floor has the one mark that `Map::drawTerrain` draws over it, chosen by the host: burning, wounded, losing health or stunned, the first that is so and that the mod has an image for. The host chooses because the plain games
   have none of the four images, and there a player is told nothing of a body's state; a view with its fire, wounds and recovery would tell it. So the view of another side's unit that is out has a fire of 0, and `UnitIgnited` is raised for no
   unit that is out: no flames are drawn on one. An environment's own `mapShockIndicator` counts only where the mod has one of the four images, as `Map::Map` asks for those first (`_anyIndicator`).
@@ -172,23 +173,28 @@ this turn (size and kneeling, no height). A mark has no unit ID. These are the o
 its viewer does not see, and they are what the reference shows. The marks are read when they are drawn; they are not
 part of the client's model or its comparison with the view.
 
-**Presentation scripts.** One runner in `Oxce.Gameplay` runs the seven kinds of program over views. The Engine sees it
-as an interface that `Oxce.App` implements, because the Engine may reference neither scripting nor the battle's
-internals.
+**Presentation scripts** (S12). One runner in `Oxce.Gameplay` (`BattlePresentationScripts`) runs the seven kinds of program over the client's model. The Engine sees it
+as an interface (`IBattlePresentationScripts`), which `Oxce.App` gives it with the content, because the Engine may reference neither scripting nor the battle's internals.
 
-- At content linking the programs are scanned for the bindings they call. The views carry the values of those bindings
-  only, by name; a reference (owner, ammunition, tile, unit) is an ID that the runner follows inside the viewer's
-  views, and one that is not shown reads as null.
-- What an animation changes (walking, direction, aiming, collapsing, position) is answered from the client's
-  presentation model, not from the view.
-- What only the client knows is answered by the client: the battle's `isAltPressed`, `isCtrlPressed`, `isShiftPressed`,
-  `getDebugVisionMode`, `isNightVisionEnabled`, `getNightVisionColor` and `getSelectedUnit`
+- *The scan.* When the content's scripts are linked, `BattleScriptFields` lists what the programs and the mod's events ask of a unit, an item and the battle that no view has: a binding with a constant argument (`getTag r Tag.X`) is one
+  field, one with the argument in a register a field for each value it can have. Host and client make the same list from the same content.
+- *The fields travel as numbers by their place in that list*, in a view and an event of their own (`QueryScriptValues`, `BattleScriptValuesChanged`), and not in the views of the units and items, which the reference's screens justify field by field. A side gets them for the
+  units it is shown, the items it is shown and those in the hands of these units with the ammunition loaded in them; for a body on a tile it sees, also the fields and the look of its unit. A tag's name or a program never crosses the
+  boundary (ADR 0037, rule 11), and a place that a client's list lacks reads as 0 or null. A content whose scripts ask for nothing has neither view nor event.
+- *A reference* (owner, ammunition, tile, unit) is an ID that the runner follows inside the viewer's views, and one that is not shown reads as null, where the reference gives the object. The shade, smoke and fire of a tile that the side does not know read
+  as 0, and a unit that is carried stands where its carrier does.
+- *What an animation changes* (walking, turning, aiming, collapsing, the breath, the floor above) is answered from the client's model (`SetMotion`), not from the view. `isStanding` needs both: a unit in motion does not stand, and one at rest does unless the
+  host says that it panics, is berserk or is out, which is a field.
+- *What only the client knows* is answered by the client (`BattleScreenState`): the battle's `isAltPressed`, `isCtrlPressed`, `isShiftPressed`, `getDebugVisionMode`, `isNightVisionEnabled`, `getNightVisionColor` and `getSelectedUnit`
   (`SavedBattleGame::ScriptRegisterUnitAnimations`). `isPersonalLightEnabled` beside them is the host's, from the view.
-- Rule getters read the content. Script tags read the values of the campaign's table, in the view.
-- A program with a binding the runner does not have is not run: its default is used, and a diagnostic names it once.
-- A recolour program that does not read `old_pixel` gives one table of 256 colours for the same unit or item, part,
-  frame, shade and burn, kept until one of its inputs changes; the client-answered values and the view's fields that it
-  reads are inputs too. One that reads it runs per pixel, as in the reference.
+- *Rule getters* read the content, with the handlers of the battle's own scripts. A tag of a rule, a skill's too, is the content's, which nothing changes (scripts have every `RuleSkill` const, so `RuleSkill.setTag` reaches none), so a frame may read it while the host's worker runs (ADR 0043, rule 3). The mod's own tags, which scripts write, are a field.
+- *What the client cannot answer* leaves a program out: its default is used, an event is passed over, and one line in the log names program and binding. These are the time units of an action's cost, `getMoveToCost`,
+  `getInventoryItem` and `getSpecialItem` by a rule or as a list, the view distances, `reduceByBravery` and `reduceByResistance`, the stat bonuses, a country, the special type of a tile's floor or object, and `isResearched` of a topic
+  that the program does not name. No program of the private mods asks for one of them.
+- *A program that fails* while it runs (the step limit, a rule that is missing) is not run again until the content is loaded anew, with one line in the log that names it: an owner's is replaced by its default, an event is passed over for every owner, and the other programs of the chain run on. The reference has no step limit and would hang.
+- *The random stream* of a vapour program is the client's own. No presentation script reaches the battle's stream or writes to anything.
+- *A recolour program* gives one table of colours for the same unit or item, part, frame, shade and burn, filled as colours are asked for and kept until something that its bindings can read changes. For one that reads `old_pixel` the table has a
+  place for each pair of colours. A result of 0 leaves the pixel, and any other is cut to a byte, as in the reference; so a program runs once for a colour, not once for a pixel, which cannot be seen.
 
 **Script tag tables are given to the host.** The content-keyed static goes (BA8). The application makes one
 `ScriptTagTable` with the loaded content and gives it to each campaign that it creates or loads over that content; the
@@ -251,16 +257,17 @@ model at that moment; it keeps no reference to the host's state. What the drawin
 - *Undiscovered terrain.* The reference draws the parts of a tile that the side has not discovered, in black, and they hide
   what lies behind them. So a side is told their shapes: `QueryDarkTerrain` gives the object of each undiscovered part of an
   undiscovered tile and whether its door is open. It is the one exception to the rule that a side is
-  told only what it knows. A modified client could read the map from it, as could one of the reference from its save. No event
-  carries it: it stays as it was until the client takes the next view, so a wall destroyed out of sight keeps its black shape
-  until then, where the reference's goes at once.
+  told only what it knows. A modified client could read the map from it, as could one of the reference from its save,
+  which is accepted (ADR 0037, "Trust between players"). A change of
+  such a shape is told at once (`BattleDarkTerrainChanged`, S12), so the shape of a wall destroyed out of sight goes as in the
+  reference. The event names tiles and shapes only, not what changed them.
 - *What a side knows of a place.* A black shape counts only while the side does not know what is in its place, be it nothing: a
   view says which walls the side knows (`KnownWalls`), and with the floor it knows all. A tile with nothing to show is in no
   view, so `BattleSightChanged.BareTiles` tells what the side knows and sees of it when that changes, which the fog of war asks
   for too: its colour passes from such a tile to the next.
 - *Items on an undiscovered floor.* The reference draws the top one's sprite in black too, and many reach beyond the tile's
   floor. `QueryDarkTerrain` gives the frame of `FLOOROB.PCK` and the terrain level that moves it, and neither the item nor its
-  type. It stays as it was until the next view, as the terrain's shapes do.
+  type. A change of it is told as the terrain's shapes are.
 - *The light behind a door.* `getWallShade` reads a neighbouring tile that the side may not know. The view of a door carries that
   shade (`ShadeBehind`), and a change of it is told with the door's tile.
 - *The top item* is chosen by the host (`Top`), since the weight of a loaded weapon counts the ammunition in it, which a side is not told.

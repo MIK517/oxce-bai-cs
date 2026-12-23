@@ -25,6 +25,7 @@ internal sealed partial class BattleState
         Field.Watch(sides);
         WatchItems(sides);
         WatchUnits(sides);
+        WatchScriptValues(sides);
     }
 
     /// <summary>The command is over.</summary>
@@ -33,6 +34,7 @@ internal sealed partial class BattleState
         _shownUnits = null;
         _itemWatch = null;
         _unitWatch = null;
+        _scriptWatch = null;
         Field.Unwatch();
     }
 
@@ -76,6 +78,7 @@ internal sealed partial class BattleState
             Events.Add(new BattleSightChanged(side, views.AsReadOnly(), appeared.AsReadOnly(), hidden) { BareTiles = bare.AsReadOnly() });
         TellItemValues(side, showsItems);
         TellUnitValues(side, hidden, appeared.Count != 0);
+        TellScriptValues(side, showsItems || hidden.Length + appeared.Count != 0);
     }
 
     /// <summary>The unit changes sides with what it sees: its old side stops seeing its tiles and its new one sees them, which both are told.</summary>

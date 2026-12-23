@@ -59,6 +59,12 @@ internal sealed partial class BattleUnit
         }
     }
 
+    /// <summary>
+    /// The unit stands, or it acts and will stand after it: it does not panic, is not berserk, falling or out. <c>isStanding</c> as the host tells it to the presentation scripts: what an action makes of the status only
+    /// the client knows, which animates it.
+    /// </summary>
+    public bool StandsOrActs => InAction(Status);
+
     private static bool InAction(BattleUnitStatus status) =>
         status is BattleUnitStatus.Standing or BattleUnitStatus.Walking or BattleUnitStatus.Flying or BattleUnitStatus.Turning or BattleUnitStatus.Aiming;
 

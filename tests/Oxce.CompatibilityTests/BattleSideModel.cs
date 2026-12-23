@@ -46,6 +46,10 @@ internal sealed class BattleSideModel
                     foreach (var item in items.Items) Assert.True(Model.Items.GetValueOrDefault(item.ItemId) != item, $"Item {item.ItemId} is told again as it was.");
                     foreach (var id in items.HiddenItemIds) Assert.True(Model.Items.ContainsKey(id), $"Item {id} is hidden, and was not shown.");
                     break;
+                case BattleScriptValuesChanged values:
+                    Assert.Equal(_viewer.Faction, values.Side);
+                    Assert.False(values.Battle is null && values.Units.Count + values.Items.Count + values.HiddenUnitIds.Count + values.HiddenItemIds.Count == 0);
+                    break;
                 case BattleSightChanged sight:
                     Assert.Equal(_viewer.Faction, sight.Side);
                     foreach (var id in sight.HiddenUnitIds) Assert.True(Model.Units.ContainsKey(id), $"Unit {id} is hidden, and was not shown.");
@@ -71,7 +75,7 @@ internal sealed class BattleSideModel
     }
 
     private BattlePresentationModel Seen() => new(_viewer, _battle.Overview(_viewer), Enumerable.Range(0, _battle.Height).Select(level => _battle.LevelView(_viewer, level)!), _battle.ItemViews(_viewer),
-        _battle.DarkTerrain(_viewer));
+        _battle.DarkTerrain(_viewer), _battle.ScriptValuesView(_viewer));
 
     /// <summary>(A record's own text prints its lists as their type.)</summary>
     private static string Text(BattleTileView? tile) => tile is null ? "" : $"{tile} {string.Join(',', tile.Parts)} {string.Join(',', tile.Items)}";

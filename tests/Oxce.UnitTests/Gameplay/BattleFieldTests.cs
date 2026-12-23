@@ -42,6 +42,7 @@ public sealed class BattleFieldTests
         public void CheckForReactivation(BattleUnit unit) { }
         public void Raise(ICampaignEvent battleEvent) => Raised.Add(battleEvent);
         public void SightChanged(BattleFaction side, IReadOnlyCollection<int> tiles, IReadOnlySet<int> known) => Told.Add((side, [.. tiles]));
+        public void DarkTerrainChanged(BattleFaction side, IReadOnlyCollection<int> tiles) { }
         public IReadOnlyCollection<int> TellItems() => Filled;
         public int[] Filled { get; set; } = [];
         public List<(BattleFaction Side, int[] Tiles)> Told { get; } = [];

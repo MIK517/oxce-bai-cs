@@ -105,7 +105,7 @@ public sealed partial class StrategicProductionPriceMetadataTests
         AssertPrice(content);
         var campaign = Create(content);
         campaign.ScriptTags.SetModValue("Tag.PRICE_MOD", 40);
-        campaign.ScriptTags.SetRuleValue(content.RuntimeRules.Skills[content.RuntimeRules.Skills.GetRequired("PRICE_SKILL")].Value, "Tag.PRICE_SKILL_TAG", 30);
+        campaign.ScriptTags.SetSkillValue(content.RuntimeRules.Skills[content.RuntimeRules.Skills.GetRequired("PRICE_SKILL")].Value, "Tag.PRICE_SKILL_TAG", 30);
         AdvanceUnblocked(campaign, 1);
         Assert.Equal(70, campaign.Capture().Funds[^1]);
     }

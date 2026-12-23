@@ -25,7 +25,7 @@ rules.
 | S9 the battle on the application's stack | Done, audited (2026-12-23): 0 High, 7 Medium, 5 Low, all closed |
 | S10 `Camera` and the map widget's frame | Done, audited (2026-12-23): 0 High, 2 Medium, 5 Low, all closed |
 | S11 the terrain drawn | Done, audited (2026-12-23): 1 High, 1 Medium, 3 Low, all closed |
-| S12 the presentation scripts' runner | Not started |
+| S12 the presentation scripts' runner | Done, audited (2026-12-23): 1 High, 6 Medium, 5 Low, all closed; with the black shapes' event |
 | S13 `UnitSprite`, first part, and `ItemSprite` | Not started |
 | S14 `UnitSprite`, the other routines, and units on the map | Not started |
 | S15 the cursor and the previews | Not started |
@@ -76,8 +76,8 @@ script. S17 needs S15 and S16. S19 to S21 need S5, S6 and S17.
   `SCANBORD.PCK` and `UNIBORD.PCK`; the surface sets other than the globe's are refused too. The codecs exist (S7).
 - `BattleMapData` has a part's sprites, offsets, terrain level and footstep sound already.
 - The presentation scripts of the private corpus (40k, the Final Mod Pack, Rosigma) read, beside plain getters, an
-  item's owner and ammunition, a tile's unit, `geoscape.isResearched` and the Alt key. `vaporParticleAmmo` has 71
-  programs in Rosigma; no program of the corpus is a `vaporParticleWeapon` (S12).
+  item's owner and ammunition, a tile's unit, `geoscape.isResearched` and the Alt key. `vaporParticleAmmo` is written 71
+  times in Rosigma, and 91 items have it through the entries they build on; no program of the corpus is a `vaporParticleWeapon` (S12).
 - The script bindings run over the live `BattleState` only (`BattleScriptHost`), so the runner over views is new (S12).
 - `BattleState.FactionsKnowing` stamps a fire for the side on turn whether it knows the tile or not, and `LevelView`
   does not (S3).
@@ -515,6 +515,29 @@ The slowest hundredth stays about 3 ms or less, so the map need not be drawn in 
 **Tests.** `BattleMapTerrainTests` has the order, shades, frames and options on a small room. `PrivateBattleMapTests` compares the port's pixels and every tile's shade with the reference's own `Map.cpp` in seven saves of the three installations, 48 random views each
 (`tools/capture-battle-map-reference.ps1`, private manifests `battle-map-*`; the probe leaves out units, texts, the bodies of unconscious units and the items whose sprite a script may change, which are all of Rosigma's. No save has an item on an undiscovered floor, so after the 48 views the probe and the test make X-COM forget the floors under the other items and draw one more view around each). The UFO autobattle save is not among them: a panicking unit flees at random there while it is loaded.
 
+## S12 — The presentation scripts' runner (2026-12-23)
+
+**`BattlePresentationScripts`** is made with the content (`GameContent.BattleScripts`); `Over(model)` gives the scripts of a battle's model (`IBattleSceneScripts`): `UnitSprite`, `ItemSprite`, `UnitColors`, `ItemColors`, `MoveSound` and `Vapor`, each with the reference's default.
+[ADR 0055](decisions/0055-battle-map.md), "Presentation scripts", has the design and what differs. In short: the scan at linking (`BattleScriptFields`) lists what the programs ask that no view has; the host tells those fields as numbers (`QueryScriptValues`, `BattleScriptValuesChanged`,
+`BattleStateScriptValues`); `BattleSceneScriptBindings` answers the rest from the model (`IBattleScriptScene`, which `BattlePresentationModel` implements) or with the battle's own handlers for rules and arithmetic.
+
+**All programs of the private mods are bound**: Rosigma's (113 armors' and 6 events' `selectUnitSprite`, 19 and 12 `recolorUnitSprite`, 28 items' and 5 events' `selectItemSprite`, 18 and 6 `recolorItemSprite`, 91 items' `vaporParticleAmmo` and one event of `selectMoveSoundUnit`) and the event of the Final Mod Pack Extended among the UFO add-ons. Rosigma needs 9 fields of the battle, 34 of a unit and 13 of an item.
+
+**Corrected on the way.** The script VM passed only the first number of a `Position` that is a program's input or output, so a vapour program would have lost the other two. Each `getTag` allocated a closure (24 bytes), also in the battle's own scripts.
+
+**The black shapes** of undiscovered terrain and of the top item on an undiscovered floor change at once, as in the reference (`BattleDarkTerrainChanged`).
+
+**Cost** (Release, Rosigma, "battlescape 1", 21 units and 92 items shown): one sprite selection 3.5 µs with the mod's 6 events; one colour 6.8 µs with its 12 events, so 1.7 ms for a table of all 255; the scripts' values of a side 0.24 ms, read again only when the battle was written: 0.7 % of an AI turn's time in "battlescape 2".
+No allocation once the tables are there. A table for programs that read `old_pixel` has a page of 256 colours (512 bytes) for each destination colour that it met since it was made anew, and takes the pages from those that other tables gave back (`BattleColorPages`). Rosigma's events for a unit's colours read `anim_frame` and two of them `old_pixel`, so a unit's table is made again at every animation step (see "Next").
+
+**A failure** is one program's: the reference runs each on its own (`Script.h:781-807`), so an event that fails is named by its name and offset and left out for every owner, an owner's program has its default instead, and the others of the chain stay (`BattleScript.RunEach`).
+
+**Threads.** Frames are drawn while the host's worker runs a turn (ADR 0043). The runner reads the model, the content and the rules' tags, which no write changes (`ScriptTagTable.RuleTags`). A write to a skill's tag is kept apart; no script can make one, as the reference gives its scripts every `RuleSkill` const.
+
+**Left out, by owner.** Whoever draws calls the runner: the sprites and colours of units and items S13 and S14 (with `getFloorSprite`'s and `getBigSprite`'s way back to the unscripted sprite when a frame is missing), the steps' sounds S19, the vapour S20. `SetMotion` and `Model.Screen` are set by S14, S17 to S19.
+
+**Tests.** `BattlePresentationScriptTests` compares every getter that a sprite script can call with the same program over the live battle (`BattleLiveScripts`), and has the defaults, failures, colour tables, events, a reload and vapour. `PrivatePresentationScriptTests` does the same with every program of Rosigma in three saves, for both sides, without a difference: those for units and items, the event of the steps' sounds in every phase (with a unit that has the tag it asks for), and the vapour's over the weapons shown, with a random stream of the same seed on both sides. `GameApplicationTests` has the application's wiring.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -522,18 +545,18 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 - **S1:** `BattleScenario` for a battle test's setup; `BattleState.Changes` to ask whether anything was written between two
   points;
-  `CampaignState.ScriptTags` for the tag values in the views (S8, S12).
+  `CampaignState.ScriptTags` for the content's tags.
 - **S2:** `BattleField` for every change of a tile and of what a side sees; `BattleFieldTests`' `World` for a field without a battle.
 - **S3:** `BattleEvents`' `settle` callback, which places joined events before the next one;
   `BattleField.Knows` for an item's audience (S4); `BattleSideModel`, to which each slice adds what its events carry and
   from which S8's client model can start; `BattleTestSupport.Actions` for a test that means only what was done.
-- **S4:** `ShownItems`, the one place that says which items a side is shown, and `QueryItems`, whose view gets the scripts' fields in S12; `BattleSideFollower` (tests: a command or rule followed for both sides); a stamp lives as long as its event, so an event can be filtered later from its original.
+- **S4:** `ShownItems`, the one place that says which items a side is shown, and `QueryItems`; `BattleSideFollower` (tests: a command or rule followed for both sides); a stamp lives as long as its event, so an event can be filtered later from its original.
 - **S4b:** `BattleUnitView` with `Values`, `Fire` and the hands, `SetShown` for any further value of a unit that a side is shown (S8), `RaiseFreeTurn` for a turn that costs nothing.
-- **S5:** `RuntimeItemPresentation` for every item animation and sound (S12, S20, S21); `BattleProjectileLook`, `BattleVoxelCover` and `UnitPelletLanded` for the projectiles (S20); `Obstacles` of `UnitAttackStopped` and `BattleAimView` for the
+- **S5:** `RuntimeItemPresentation` for every item animation and sound (S20, S21); `BattleProjectileLook`, `BattleVoxelCover` and `UnitPelletLanded` for the projectiles (S20); `Obstacles` of `UnitAttackStopped` and `BattleAimView` for the
   pulse (`Map.MarkObstacles`; S15, S20); `BattleEventAudience.Viewing.KnownPath` masks any list with an entry for each voxel.
-- **S6:** `BattleImpactLook` (`Sprites`, `Spread`, `DelayOf`) for the explosions (S21), `BattleStepSounds` for the steps (S12, S19), `BattleSoundHeard` for a sound without a place on the map, `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
+- **S6:** `BattleImpactLook` (`Sprites`, `Spread`, `DelayOf`) for the explosions (S21), `BattleStepSounds` for the steps (S19), `BattleSoundHeard` for a sound without a place on the map, `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
 - **S8:** `BattlePresentationModel` for all that is drawn (`Map.Model`). For S14: the sprite of the shock mark is the environment effect's own
-  (`RuntimeBodyMarks.Shocked` says only that there is one). For S12: the scripts' fields, and the ammunition of a weapon on a floor, which no view lists. For S13: a burnt body's overkill, a stranger's morale for the panic bubble, and the unit on the floor above.
+  (`RuntimeBodyMarks.Shocked` says only that there is one). For S13: a burnt body's overkill, a stranger's morale for the panic bubble, and the unit on the floor above.
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
 - **S9:** `BattleUiContext.Screens` (`BattleScreens`): `Push` and `Replace` for a state or a 640x400 screen, `Top`, `UseBattlescapeBase`; `BattleUiContext.Layer`, the application's context. S17 puts `BattlescapeState` where `CreateScreen`
@@ -547,14 +570,16 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **Widgets and input (S16 to S18):** `BattlescapeButton` (`InitSurfaces`), `Bar`, `NumberText`,
   `ToggleTextButton`, `ProgressBar`, `UiOptions`' wheel and drag-scroll options, `KeyBindings`, `ScreenContext`
   (`HeldButtons`, `Modifiers`, `WarpMouse`, `CursorPosition`, `InitCursor`), `ScreenState.SetPaletteByDepth`.
-- **S10:** `Map` (`Model`, `Camera`, `SelectorPosition`, `SetCursorType`, `Resize`, `Arrow`, `Projectiles`, `SoundAngle`) for S12 to S15; `MapDragScroll` for S17, which calls `Press` only when the pointer is not over the panel, `Click` before the right click `Handled` after the surfaces and `In` for `mapIn` (the map's `OnMouseIn`), and gives it `setupCursor`;
+- **S10:** `Map` (`Model`, `Camera`, `SelectorPosition`, `SetCursorType`, `Resize`, `Arrow`, `Projectiles`, `SoundAngle`) for S13 to S15; `MapDragScroll` for S17, which calls `Press` only when the pointer is not over the panel, `Click` before the right click `Handled` after the surfaces and `In` for `mapIn` (the map's `OnMouseIn`), and gives it `setupCursor`;
   `MapDragScroll.Clear` is `clearMouseScrollingState`, which a new turn's screen calls (`NextTurnState.cpp:217`, S17), as do a shot (`ProjectileFlyBState.cpp:630`, S20) and a melee attack (`MeleeAttackBState.cpp:167`, S21);
   `Map.Resize` (S16) takes `Display.BaseWidth` and `BaseHeight` as they were before `BattlescapeState::resize` changes them;
   `Camera.StopKeyScrolling` for the end turn button. `BattleMapTests.MapState` shows the hooks.
 - **S7:** `GameContent.BattleSprites` for all that the battle draws with: `Set(name).Frame(index)` with the index that the rules' projection gives, `Terrain`, `Surface`, `Transparencies`; `ReleaseTerrains` when a battle ends (`GeoscapeClientSetup.BattleEnded`, S9);
   `RuntimeSurfaceSetTests.TwoMods` for a test with an add-on.
 - **S11:** `Map.Terrain.cs`' `DrawTile` for what S13 to S15 and S19 to S21 draw between the parts; `DrawTopItem` for `ItemSprite` (S13); `Animate`, `MarkObstacles` with `EnableObstacles`, `MouseOverIcons` (S17, S20), `NightVisionColor` and `NightVisionFade` (S18);
-  `BattleSprites.TerrainObject`, `FloorItem`, `SmokeFrame`; `RuntimeBattleLook` for any further rule that a sprite needs; `BattleDarkTerrain`, which stays as it was until the next view; its item's sprite is the rule's, before the script that S13 runs, which needs the host for an item that the side is not told. `PrivateBattleMapTests` with `battle_map_probe.cpp` can compare the units too (S14): the probe takes them away before it draws. A change of the probe, its script or the oracle's probe needs a new capture.
+  `BattleSprites.TerrainObject`, `FloorItem`, `SmokeFrame`; `RuntimeBattleLook` for any further rule that a sprite needs; `BattleDarkTerrain`, whose item's sprite is the rule's, before the script that S13 runs, which needs the host for an item that the side is not told. `PrivateBattleMapTests` with `battle_map_probe.cpp` can compare the units too (S14): the probe takes them away before it draws. A change of the probe, its script or the oracle's probe needs a new capture.
+- **S12:** `GameContent.BattleScripts` and its `Over(Map.Model)`; `Map.Model.Screen` for the keys, night vision and selected unit, `SetMotion` for a unit's animation; `BattlePixelColors[source, destination]`, where 0 as the source is never asked; `BattleVaporCloud`; `BattleScriptFields` for a binding that a mod may need;
+  `BattleLiveScripts` (tests) for what a program says over the live battle.
 - **Options (S15 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
@@ -562,19 +587,25 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S12 — The presentation scripts' runner.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map), its design in [ADR 0055](decisions/0055-battle-map.md).
+**S13 — `UnitSprite`, first part, and `ItemSprite`.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map), its design in [ADR 0055](decisions/0055-battle-map.md).
 
-- The existing bindings run over the live `BattleState` (`BattleScriptHost`); the runner needs the same names over `BattlePresentationModel`'s views, with a scan at linking that names what a mod's program uses and no view has.
-- The views still lack the scripts' fields (`CampaignState.ScriptTags` for the tag values) and the ammunition of a weapon on a floor. `QueryItems`' view and `BattleUnitView` are where they go; `BattleSideModel` and `BattlePresentationTests` find a value that no event tells.
-- `BattleStepSounds.DefaultAt` is the default of `selectMoveSoundUnit`; the items' vapour is in `BattleProjectileLook`. No program of the corpus is a `vaporParticleWeapon`.
-- `Map.AnimationFrame` is the `anim_frame` that the programs get, `Map.NightVisionColor` the night vision; `shade` is what `Map.Terrain.cs` gives the blit. `DrawTopItem` is where an item's programs are first called (S13).
-- The Engine may read only the projections that `NamespaceLayeringTests` lists; `RuntimeBattleLook` is the place for more of them.
+- *The colours cost too much as they are for a map full of Rosigma's units.* A colour is 6.8 µs, and the mod's events read `anim_frame`, so each unit's table starts anew every 100 ms: with some 300 pairs of colours in a sprite about 2 ms a unit, 40 ms for twenty (an estimate from the
+  measured colour; no unit is drawn yet). Most of these events return at once, as the unit's tag is 0. A way out: have each run note whether it read the frame (the input `anim_frame` or the binding `BattleGame.getAnimFrame`) or `old_pixel`, in any program of the chain, and keep that with the *colour*, not with the table: a run that read neither gives the same in every
+  frame and over every destination, while another colour of the same table, perhaps first asked for later, may be the one that reads them. So at a new frame only the colours whose run read the frame are forgotten, and a colour goes to all destinations only if its run read no `old_pixel`. Measure it with the first units drawn.
+- The runner is `GameContent.BattleScripts`; the map has no reference to it yet. `Map.AnimationFrame` is the `anim_frame`, `shade` is what `Map.Terrain.cs` gives the blit. `DrawTopItem` is where an item's programs are first called; `PrivateBattleMapTests` leaves out Rosigma's items until then.
+- `getFloorSprite` and `getBigSprite` fall back to the unscripted sprite when the scripted frame is missing; `UnitSprite::selectUnit` and `selectItem` then draw nothing.
+- The sprite of a black item on an undiscovered floor is the rule's; its script needs the host, as the side is not told the item.
 
-"Left to build on" has the entry points ("S1", "S4", "S5", "S6", "S8", "S11").
+"Left to build on" has the entry points ("S6", "S7", "S8", "S11", "S12").
 
 S6's "Left out" lists the sounds that no event has yet, by the branch that owns them. This branch's (a medikit's, a mind probe's, priming's, `aggroSound`) are cheap for a slice that touches their events, and S21 needs them at the latest.
 
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists them.
 
 Decided by the maintainer (2026-12-22): a walk can be cancelled with the right click, as in the reference. ADR 0055 has how; S18b
-builds the rules and S19 the client. No question is open.
+builds the rules and S19 the client.
+
+Decided by the maintainer (2026-12-23): a side is shown only the explosions on tiles it sees, while that stays cheap; players
+of a session trust each other, so nothing is built against a modified client; and nothing that crosses the host/client boundary
+may become code (ADR 0037, rule 11).
+No question is open.

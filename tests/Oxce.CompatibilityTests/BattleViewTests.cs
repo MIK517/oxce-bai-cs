@@ -551,7 +551,7 @@ public sealed class BattleViewTests
         var model = BattlePresentationModel.From(Player(campaign))!;
         var next = BattlePresentationModel.From(Player(campaign))!;
         Assert.True(model.Take(next).IsEmpty);
-        Assert.Same(next.DarkTerrain, model.DarkTerrain);
+        Assert.True(next.DarkTerrain!.Parts.Span.SequenceEqual(model.DarkTerrain!.Parts.Span) && next.DarkTerrain.Items.Span.SequenceEqual(model.DarkTerrain.Items.Span));
         Assert.Equal(battle.AnimFrame, model.AnimationFrame);
         Assert.Throws<ArgumentOutOfRangeException>(() => View(campaign).QueryDarkTerrain(new BattleViewer((BattleFaction)9)));
     }

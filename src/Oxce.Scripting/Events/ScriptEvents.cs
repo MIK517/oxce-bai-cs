@@ -39,6 +39,13 @@ public sealed class ScriptEventPlan
     public IReadOnlyList<ScriptGlobalEvent> Before { get; }
     public IReadOnlyList<ScriptGlobalEvent> After { get; }
     public int Count => Before.Count + After.Count;
+
+    /// <summary>The plan with the events that pass alone, null when none does.</summary>
+    public ScriptEventPlan? Where(Func<ScriptGlobalEvent, bool> keep)
+    {
+        var plan = new ScriptEventPlan(Before.Where(keep), After.Where(keep));
+        return plan.Count == 0 ? null : plan;
+    }
 }
 
 public sealed record ScriptEventCompositionResult(

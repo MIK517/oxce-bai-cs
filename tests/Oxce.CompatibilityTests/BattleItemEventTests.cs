@@ -294,7 +294,8 @@ public sealed class BattleItemEventTests
         var host = ((ICampaignQueryProvider)arena.Campaign).GetQuery<IBattleHostQueries>()!;
         var events = Follow(arena, static battle => battle.AddItemOnTile(new BattleItem(battle.TakeItemId(), "CLIP"), new(12, 14, 0)));
         Assert.Single(host.FilterEvents(events, static () => new BattleViewer(BattleFaction.Player)).OfType<TileItemsChanged>());
-        Assert.Empty(host.FilterEvents(events, static () => new BattleViewer(BattleFaction.Hostile)));
+        // The others get the black shape of the tile alone.
+        Assert.Equal(BattleFaction.Hostile, Assert.IsType<BattleDarkTerrainChanged>(Assert.Single(host.FilterEvents(events, static () => new BattleViewer(BattleFaction.Hostile)))).Side);
         Assert.Empty(host.FilterEvents(events, static () => null));
     }
 

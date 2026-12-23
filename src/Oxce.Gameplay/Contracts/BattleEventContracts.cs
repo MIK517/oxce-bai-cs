@@ -76,6 +76,12 @@ public sealed record BattleSightChanged(BattleFaction Side, IReadOnlyList<Battle
     public IReadOnlyList<BattleBareTile> BareTiles { get; init; } = [];
 }
 
+/// <summary>
+/// What stands or lies on tiles whose floor a side does not know changed, and with it the black shapes (<see cref="BattleDarkTerrain"/>) that it is shown there: a wall destroyed out of sight, an unseen UFO door, an
+/// item taken away. For that side's viewers only, and raised only for a side that a player controls.
+/// </summary>
+public sealed record BattleDarkTerrainChanged(BattleFaction Side, IReadOnlyList<BattleDarkTile> Tiles) : ICampaignEvent;
+
 /// <summary>X-COM's personal light went on or off (<c>TileEngine::togglePersonalLighting</c>); the shades and the sight it changes follow. For X-COM's viewers only.</summary>
 public sealed record PersonalLightToggled(bool On) : ICampaignEvent;
 

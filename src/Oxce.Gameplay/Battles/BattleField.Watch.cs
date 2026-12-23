@@ -51,6 +51,10 @@ internal sealed partial class BattleField
             }
             var filled = _output.TellItems();
             var shades = watch.Shade.TakeChanged();
+            var dark = new SortedSet<int>(watch.Doors);
+            watch.Doors.Clear();
+            foreach (var (tile, before) in content)
+                if (before with { Smoke = 0, Fire = 0 } != ContentOf(Map, tile) with { Smoke = 0, Fire = 0 }) dark.Add(tile);
             foreach (var side in watch.Sides)
             {
                 var changed = new SortedSet<int>();
@@ -68,6 +72,7 @@ internal sealed partial class BattleField
                 foreach (var tile in filled)
                     if (Knows(side.Faction, tile, BattleTilePart.Floor) && WasBare(side.Faction, tile, ContentOf(Map, tile))) changed.Add(tile);
                 _output.SightChanged(side.Faction, changed, known);
+                _output.DarkTerrainChanged(side.Faction, dark);
             }
         }
         finally
@@ -183,7 +188,10 @@ internal sealed partial class BattleField
     /// <summary>A door part opens or closes: told before a swinging door's parts change, so what follows is its other form.</summary>
     private void RaiseDoor(int tile, BattleTilePart part, bool open, bool swinging)
     {
-        if (_watch is not null) _output.Raise(new TileDoorChanged(Map.PositionOf(tile), part, open, swinging));
+        if (_watch is not { } watch) return;
+        _output.Raise(new TileDoorChanged(Map.PositionOf(tile), part, open, swinging));
+        // (The event first settles what came before the door.)
+        watch.Doors.Add(tile);
     }
 
     private bool KnowsAnything(BattleFaction side, int tile) =>
@@ -266,12 +274,16 @@ internal sealed partial class BattleField
         public Noted<TileContent> Content { get; }
         public Noted<int> Shade { get; }
         public IReadOnlyList<(BattleFaction Faction, Noted<SideTile> Tiles)> Sides { get; }
+
+        /// <summary>The tiles whose doors opened or closed: an open UFO door has another black shape.</summary>
+        public HashSet<int> Doors { get; } = [];
         public bool Settling { get; set; }
 
         public void Forget()
         {
             Content.Forget();
             Shade.Forget();
+            Doors.Clear();
             foreach (var side in Sides) side.Tiles.Forget();
         }
     }

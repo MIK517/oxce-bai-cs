@@ -3,7 +3,7 @@ using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Engine.Battlescape;
 
-/// <summary>What of a <see cref="BattlePresentationModel"/> was not as the next view shows it: the tiles, units and items by position and ID, and whether the battle's own values (turn, side, light) were not.</summary>
+/// <summary>What of a <see cref="BattlePresentationModel"/> was not as the next view shows it: the tiles, units and items by position and ID (for a unit or item also what the scripts read of it), and whether the battle's own values (turn, side, light, what the scripts read) were not.</summary>
 public sealed record BattleModelDifferences(IReadOnlyList<BattlePosition> Tiles, IReadOnlyList<int> Units, IReadOnlyList<int> Items, bool Battle)
 {
     public bool IsEmpty => Tiles.Count == 0 && Units.Count == 0 && Items.Count == 0 && !Battle;
@@ -13,7 +13,7 @@ public sealed record BattleModelDifferences(IReadOnlyList<BattlePosition> Tiles,
 /// The battle as a client draws it (ADR 0050, ADR 0055, "The client model"): made from the viewer's views once, then advanced by the events the viewer is sent, one at a time as their animations play.
 /// It decides nothing and knows no rule. At the end of a command's events it is what the next view shows; <see cref="Take"/> compares the two, says what was not and goes on from the view.
 /// </summary>
-public sealed class BattlePresentationModel
+public sealed class BattlePresentationModel : IBattleScriptScene
 {
     private const int PartCount = 4;
 
@@ -29,13 +29,13 @@ public sealed class BattlePresentationModel
     private readonly Dictionary<int, int> _standing = [];
 
     public BattlePresentationModel(BattleViewer viewer, BattleOverview overview, IEnumerable<BattleLevelView> levels, IEnumerable<BattleItemView> items,
-        BattleDarkTerrain? dark = null)
+        BattleDarkTerrain? dark = null, BattleScriptValuesView? scriptValues = null)
     {
         ArgumentNullException.ThrowIfNull(overview);
         ArgumentNullException.ThrowIfNull(levels);
         ArgumentNullException.ThrowIfNull(items);
         Viewer = viewer;
-        DarkTerrain = dark;
+        TakeDark(dark);
         AnimationFrame = overview.AnimationFrame;
         (Width, Length, Height) = (overview.Width, overview.Length, overview.Height);
         (Turn, Side, Depth, MapBackgroundColor, PersonalLight) = (overview.Turn, overview.Side, overview.Depth, overview.MapBackgroundColor, overview.PersonalLight);
@@ -51,6 +51,10 @@ public sealed class BattlePresentationModel
             }
         _units = overview.Units.ToDictionary(static unit => unit.Id);
         _items = items.ToDictionary(static item => item.ItemId);
+        ScriptBattleValues = scriptValues?.Battle ?? [];
+        _scriptUnits = scriptValues?.Units.ToDictionary(static unit => unit.UnitId) ?? [];
+        _scriptItems = scriptValues?.Items.ToDictionary(static item => item.ItemId) ?? [];
+        _screen = new BattleScreenState(AnimationFrame);
     }
 
     /// <summary>The model of the player's view now, or null while there is no battle or a command runs.</summary>
@@ -65,7 +69,7 @@ public sealed class BattlePresentationModel
             if (queries.QueryLevel(level) is not { } view) return null;
             levels.Add(view);
         }
-        return new BattlePresentationModel(viewer, overview, levels, items, dark);
+        return new BattlePresentationModel(viewer, overview, levels, items, dark, queries.QueryScriptValues());
     }
 
     public BattleViewer Viewer { get; private set; }
@@ -85,14 +89,63 @@ public sealed class BattlePresentationModel
     /// <summary><see cref="BattleOverview.AnimationFrame"/>.</summary>
     public int AnimationFrame { get; }
 
-    /// <summary>The black shapes of what the side has not discovered, as the last view had them: no event changes them, but one counts only while the side does not know the part (<see cref="SightAt"/>). Null for a model made without.</summary>
+    private BattleDarkPart[] _darkParts = [];
+    private BattleDarkItem[] _darkItems = [];
+
+    /// <summary>The black shapes of what the side has not discovered, over the model's own copy of them; one counts only while the side does not know the part (<see cref="SightAt"/>). Null for a model made without.</summary>
     public BattleDarkTerrain? DarkTerrain { get; private set; }
+
+    private readonly Dictionary<int, BattleScriptUnitValues> _scriptUnits;
+    private readonly Dictionary<int, BattleScriptItemValues> _scriptItems;
+    private readonly Dictionary<int, BattleUnitMotion> _motions = [];
+    private BattleScreenState _screen;
+
+    /// <inheritdoc/>
+    public long Revision { get; private set; }
+
+    /// <summary>What of the screen the scripts ask for, which the map's widget keeps.</summary>
+    public BattleScreenState Screen
+    {
+        get => _screen;
+        set
+        {
+            if (_screen with { AnimationFrame = 0 } != value with { AnimationFrame = 0 }) Revision++;
+            _screen = value;
+        }
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<int> ScriptBattleValues { get; private set; }
+
+    BattleScriptUnitValues? IBattleScriptScene.ScriptUnit(int unitId) => _scriptUnits.GetValueOrDefault(unitId);
+
+    BattleScriptItemValues? IBattleScriptScene.ScriptItem(int itemId) => _scriptItems.GetValueOrDefault(itemId);
+
+    BattleUnitView? IBattleScriptScene.Unit(int unitId) => _units.GetValueOrDefault(unitId);
+
+    BattleTileSight IBattleScriptScene.SightAt(BattlePosition position) => Contains(position) ? _sight[IndexOf(position)] : default;
+
+    int? IBattleScriptScene.UnitOn(BattlePosition position) => Contains(position) && _standing.TryGetValue(IndexOf(position), out var unit) ? unit : null;
+
+    /// <summary>How a unit's animation stands; one that plays none is at rest.</summary>
+    public BattleUnitMotion MotionOf(int unitId) => _motions.GetValueOrDefault(unitId, BattleUnitMotion.Rest);
+
+    public void SetMotion(int unitId, BattleUnitMotion motion)
+    {
+        if (motion == MotionOf(unitId)) return;
+        if (motion == BattleUnitMotion.Rest) _motions.Remove(unitId);
+        else _motions[unitId] = motion;
+        Revision++;
+    }
 
     /// <summary>What the viewer's side knows of a tile, by its index.</summary>
     internal BattleTileSight SightAt(int index) => _sight[index];
 
     /// <summary>Goes up when a tile's view, what the side knows of it or the black shapes change, so that the drawing looks for changes only then.</summary>
     internal int TerrainRevision { get; private set; }
+
+    /// <summary>Goes up when the black shapes change.</summary>
+    internal int DarkRevision { get; private set; }
 
     internal int TileCount => _tiles.Length;
 
@@ -117,6 +170,7 @@ public sealed class BattlePresentationModel
     /// </summary>
     public void Apply(ICampaignEvent raised)
     {
+        Revision++;
         switch (raised)
         {
             case BattleFirstTurnStarted:
@@ -160,6 +214,25 @@ public sealed class BattlePresentationModel
             case TileItemsChanged items when Held(items.Position) is { } tile:
                 Put(tile with { Items = items.Items });
                 break;
+            case BattleDarkTerrainChanged dark when DarkTerrain is not null:
+                foreach (var tile in dark.Tiles)
+                {
+                    if (!Contains(tile.Position)) continue;
+                    var index = IndexOf(tile.Position);
+                    (_darkParts[index * PartCount], _darkParts[index * PartCount + 1], _darkParts[index * PartCount + 2], _darkParts[index * PartCount + 3]) =
+                        (tile.Floor, tile.WestWall, tile.NorthWall, tile.ObjectPart);
+                    _darkItems[index] = tile.Item;
+                    DarkRevision++;
+                }
+                TerrainRevision++;
+                break;
+            case BattleScriptValuesChanged values:
+                if (values.Battle is { } battle) ScriptBattleValues = battle;
+                foreach (var id in values.HiddenUnitIds) _scriptUnits.Remove(id);
+                foreach (var id in values.HiddenItemIds) _scriptItems.Remove(id);
+                foreach (var unit in values.Units) _scriptUnits[unit.UnitId] = unit;
+                foreach (var item in values.Items) _scriptItems[item.ItemId] = item;
+                break;
             case BattleItemsChanged items:
                 foreach (var id in items.HiddenItemIds) _items.Remove(id);
                 foreach (var item in items.Items) _items[item.ItemId] = item;
@@ -196,20 +269,40 @@ public sealed class BattlePresentationModel
         var comparesSight = DarkTerrain is not null && next.DarkTerrain is not null;
         var tiles = new List<BattlePosition>();
         for (var index = 0; sameMap && index < _tiles.Length; index++)
-            if (Shown(index) != next.Shown(index) || comparesSight && _sight[index] != next._sight[index]) tiles.Add(new(index % Width, index / Width % Length, index / Width / Length));
-        var differences = new BattleModelDifferences(tiles, Different(_units, next._units), Different(_items, next._items),
-            !sameMap || (Turn, Side, Depth, MapBackgroundColor, PersonalLight) != (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.PersonalLight));
+            if (Shown(index) != next.Shown(index) || comparesSight && (_sight[index] != next._sight[index] || !SameDark(next, index))) tiles.Add(new(index % Width, index / Width % Length, index / Width / Length));
+        var differences = new BattleModelDifferences(tiles, [.. Different(_units, next._units).Union(Different(_scriptUnits, next._scriptUnits))], [.. Different(_items, next._items).Union(Different(_scriptItems, next._scriptItems))],
+            !sameMap || !ScriptBattleValues.SequenceEqual(next.ScriptBattleValues) || (Turn, Side, Depth, MapBackgroundColor, PersonalLight) != (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.PersonalLight));
 
         (Viewer, Width, Length, Height) = (next.Viewer, next.Width, next.Length, next.Height);
         (Turn, Side, Depth, MapBackgroundColor, PersonalLight) = (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.PersonalLight);
         _tiles = [.. next._tiles];
         _sight = [.. next._sight];
-        DarkTerrain = next.DarkTerrain;
+        TakeDark(next.DarkTerrain);
         TerrainRevision++;
+        Revision++;
+        ScriptBattleValues = next.ScriptBattleValues;
+        Copy(next._scriptUnits, _scriptUnits);
+        Copy(next._scriptItems, _scriptItems);
         Copy(next._units, _units);
         Copy(next._items, _items);
         Copy(next._standing, _standing);
         return differences;
+    }
+
+    private void TakeDark(BattleDarkTerrain? dark)
+    {
+        (_darkParts, _darkItems) = dark is null ? ([], []) : (dark.Parts.ToArray(), dark.Items.ToArray());
+        DarkTerrain = dark is null ? null : dark with { Parts = _darkParts, Items = _darkItems };
+        DarkRevision++;
+    }
+
+    /// <summary>Whether the shapes that count on a tile are the same.</summary>
+    private bool SameDark(BattlePresentationModel next, int index)
+    {
+        var known = next._sight[index];
+        for (var part = 0; part < PartCount; part++)
+            if (!known.Knows((BattleTilePart)part) && _darkParts[index * PartCount + part] != next._darkParts[index * PartCount + part]) return false;
+        return known.FloorKnown || _darkItems[index] == next._darkItems[index];
     }
 
     private static int[] Different<T>(Dictionary<int, T> had, Dictionary<int, T> has) where T : class =>

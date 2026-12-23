@@ -23,6 +23,9 @@ public interface IBattlePlayerQueries
     BattleSelectionView? QuerySelection();
     BattleLevelView? QueryLevel(int level);
     BattleDarkTerrain? QueryDarkTerrain();
+
+    /// <summary>What the presentation scripts read, null also when the content's read nothing of the kind.</summary>
+    BattleScriptValuesView? QueryScriptValues();
     IReadOnlyList<BattleItemView>? QueryItems();
     BattleUnitInfo? QueryUnitInfo(int unitId);
     BattleLegalActions? QueryLegalActions(int unitId);

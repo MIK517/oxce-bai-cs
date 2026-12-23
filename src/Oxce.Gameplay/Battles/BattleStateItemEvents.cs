@@ -38,6 +38,9 @@ internal sealed partial class BattleState
         public bool Written { get; set; }
 
         public required Dictionary<BattlePosition, List<BattleTileItemView>> Lying { get; set; }
+
+        /// <summary>The tiles whose items changed in this settling.</summary>
+        public List<int> Changed { get; } = [];
         public required Dictionary<BattleFaction, Dictionary<int, ShownItem>> Shown { get; init; }
     }
 
@@ -151,6 +154,7 @@ internal sealed partial class BattleState
         if (_itemWatch is not { } watch) return [];
         var written = watch.Writes != _changes.ItemWrites;
         watch.Written = written || WroteBodies;
+        watch.Changed.Clear();
         if (!written) return [];
         watch.Writes = _changes.ItemWrites;
         var (before, now) = (watch.Lying, LyingItems());
@@ -160,6 +164,7 @@ internal sealed partial class BattleState
         {
             var (had, has) = (before.GetValueOrDefault(at), now.GetValueOrDefault(at));
             if (had is not null && has is not null && had.SequenceEqual(has)) continue;
+            watch.Changed.Add(Map.TileIndex(at));
             Events.Add(new TileItemsChanged(at, has?.AsReadOnly() ?? (IReadOnlyList<BattleTileItemView>)[]));
             if (had is null) filled.Add(Map.TileIndex(at));
         }

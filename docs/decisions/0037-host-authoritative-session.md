@@ -1,6 +1,6 @@
 # ADR 0037: Host-authoritative session boundary
 
-Status: accepted, 2026-10-18.
+Status: accepted, 2026-10-18; rule 11 and the trust between players added 2026-12-23.
 
 ## Context
 
@@ -67,6 +67,24 @@ code follows the rules below so that wrapping them stays mechanical.
     aggregate; an action resolves completely in the simulation and animation replays its events; every unit has a
     controller (AI, local or remote human); visibility is per faction; battle queries take a viewer; commands address
     units by ID and ownership is checked at the session boundary.
+11. **Nothing that crosses the boundary becomes code, in either direction** (maintainer, 2026-12-23). Host and client each
+    treat the other's messages as untrusted bytes, whoever plays. For the wire protocol this means:
+    - The message says which command, event or view it is by an identifier from a closed list. It never names a .NET type,
+      member or assembly, and no serializer that creates types named by its input is used. Commands that only the host
+      issues (the internal ones) are not on the list.
+    - Sizes, counts, nesting and enum values are checked while decoding, before anything is allocated or run, as for
+      saves and mods. A message that fails is refused whole.
+    - Neither side sends the other anything to run or load: no managed extension, no mod or script source, no compiled
+      content or cache. Both sides have the same mods installed beforehand, and joining compares their identity.
+    - A string from the other side is a key into the receiver's own loaded content or plain text to show. It is never a
+      file path, URL, command line, format string, script or markup.
+    - A save sent for joining goes through the save reader with its limits, like any other untrusted save.
+
+### Trust between players
+
+Players of one session are assumed to trust each other (maintainer, 2026-12-23). A modified client that reads more than
+its screen shows is not defended against, and no design is made more complex or slower for that. Views and events stay per
+viewer because each player's own game must show the right things. Rule 11 does not rest on this trust.
 
 ## Consequences
 

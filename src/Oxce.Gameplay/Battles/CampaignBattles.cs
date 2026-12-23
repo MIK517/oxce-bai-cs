@@ -582,6 +582,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public BattleDarkTerrain? QueryDarkTerrain(BattleViewer viewer) => ReadBattle(battle => battle.DarkTerrain(viewer));
 
+    public BattleScriptValuesView? QueryScriptValues(BattleViewer viewer) => ReadBattle(battle => battle.ScriptValuesView(viewer));
+
     public IReadOnlyList<BattleItemView>? QueryItems(BattleViewer viewer) => ReadBattle(battle => battle.ItemViews(viewer));
 
     public BattleUnitInfo? QueryUnitInfo(BattleViewer viewer, int unitId) =>

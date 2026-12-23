@@ -61,6 +61,9 @@ internal sealed class BattleScriptRunner(ScriptTagTable tags)
     /// <summary>The script of a parser whose owner's program is <paramref name="current"/> (the program the reference generates from a coefficient bonus), with the events around it.</summary>
     public BattleScript Create(string parser, ScriptProgram current) => new(this, parser, Plan(parser), current);
 
+    /// <summary>The script of these events and program, or of the parser's default for none.</summary>
+    public BattleScript Create(string parser, ScriptEventPlan? plan, ScriptProgram? current) => new(this, parser, plan, current ?? DefaultOf(parser) ?? IdentityOf(parser));
+
     /// <summary>The global events of a parser, or null when it has none.</summary>
     public ScriptEventPlan? Plan(string parser)
     {
@@ -158,5 +161,23 @@ internal sealed class BattleScript
         Array.Clear(_mapped);
         Array.Clear(Inputs);
         if (status != ScriptExecutionStatus.Completed) throw new InvalidOperationException($"The {Parser} script failed: {failure ?? status.ToString()}.");
+    }
+
+    /// <summary>The place in <see cref="Programs"/> of the program that <see cref="RunEach"/> runs, or that ended it.</summary>
+    public int Running { get; private set; }
+
+    /// <summary>
+    /// The run with the providers given, for the presentation scripts: null when every program completed, else why one did not. They run one by one, so that <see cref="Running"/> says which, also when a handler throws.
+    /// </summary>
+    public string? RunEach(ScriptHostBindings providers)
+    {
+        for (var index = 0; index < _slots.Length; index++) _mapped[index] = _slots[index] < 0 ? default : Inputs[_slots[index]];
+        Array.Clear(Inputs);
+        for (Running = 0; Running < Programs.Count; Running++)
+        {
+            var outcome = ScriptVm.ExecuteWithInputs(Programs[Running], Outputs, _mapped, Outputs, _frame, BattleScriptRunner.Options, providers);
+            if (outcome.Status != ScriptExecutionStatus.Completed) return outcome.FailureMessage ?? outcome.Status.ToString();
+        }
+        return null;
     }
 }
