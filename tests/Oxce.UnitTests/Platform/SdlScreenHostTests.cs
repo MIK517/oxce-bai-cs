@@ -99,4 +99,17 @@ public sealed class SdlScreenHostTests
         app.FlushInput();
         Assert.Empty(app.Compositor.States);
     }
+
+    [Theory]
+    [InlineData(0x202u, true)] // shown
+    [InlineData(0x204u, true)] // exposed
+    [InlineData(0x207u, true)] // pixel size changed
+    [InlineData(0x20bu, true)] // restored
+    [InlineData(0x2000u, true)] // render targets reset
+    [InlineData(0x2001u, true)] // render device reset
+    [InlineData(0x100u, false)] // quit
+    [InlineData(0x300u, false)] // key down
+    [InlineData(0x400u, false)] // mouse motion
+    public void AnUnchangedFrameIsPresentedAgainOnlyAfterAnEventThatMayLoseIt(uint eventType, bool loses) =>
+        Assert.Equal(loses, SdlScreenHost.LosesFrame(eventType));
 }

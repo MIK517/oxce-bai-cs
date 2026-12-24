@@ -21,6 +21,7 @@ internal static partial class SdlNative
     internal const uint PixelFormatRgba32LittleEndian = 0x16762004;
     internal const uint PixelFormatRgba32BigEndian = 0x16462004;
     internal const uint EventQuit = 0x100;
+    internal const uint EventWindowFirst = 0x202;
     internal const uint EventWindowResized = 0x206;
     internal const uint EventWindowMinimized = 0x209;
     internal const uint EventWindowMaximized = 0x20a;
@@ -28,6 +29,7 @@ internal static partial class SdlNative
     internal const uint EventWindowFocusGained = 0x20e;
     internal const uint EventWindowFocusLost = 0x20f;
     internal const uint EventWindowCloseRequested = 0x210;
+    internal const uint EventWindowLast = 0x21a;
     internal const uint EventKeyDown = 0x300;
     internal const uint EventKeyUp = 0x301;
     internal const uint EventTextInput = 0x303;
@@ -35,6 +37,8 @@ internal static partial class SdlNative
     internal const uint EventMouseButtonDown = 0x401;
     internal const uint EventMouseButtonUp = 0x402;
     internal const uint EventMouseWheel = 0x403;
+    internal const uint EventRenderTargetsReset = 0x2000;
+    internal const uint EventRenderDeviceReset = 0x2001;
     internal const uint MouseWheelFlipped = 1;
 
     private const string LibraryName = "SDL3";
