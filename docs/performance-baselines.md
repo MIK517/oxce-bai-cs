@@ -146,8 +146,8 @@ evidence of a parse regression. The index preserves the ordered entries, first-v
 `TryGet` behavior, and duplicate enumeration through `GetAll`; the measured lookup gain
 justifies retaining it.
 
-The SDL host now uses an explicit presentation revision and keeps its RGBA staging
-buffer pinned for the run. An unchanged frame performs no indexed-to-RGBA conversion,
+The SDL host compares each drawn frame's pixels, palette and placement with the presented
+one's and keeps its RGBA staging buffer pinned for the run. An unchanged frame performs no indexed-to-RGBA conversion,
 texture upload, clear, copy, or present operation. This is a structural elimination of
 the entire idle-frame workload rather than a faster implementation of it; native SDL
 smoke validation remains part of the platform validation workflow.

@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using Oxce.Core.Graphics;
+
 namespace Oxce.Rendering;
 
 public static class IndexedFrameConverter
@@ -20,14 +23,8 @@ public static class IndexedFrameConverter
         }
 
         var pixels = surface.Pixels;
-        for (var index = 0; index < pixels.Length; ++index)
-        {
-            var color = palette[pixels[index]];
-            var offset = index * RgbaBytesPerPixel;
-            destination[offset] = color.Red;
-            destination[offset + 1] = color.Green;
-            destination[offset + 2] = color.Blue;
-            destination[offset + 3] = color.Alpha;
-        }
+        var colors = palette.Colors;
+        var target = MemoryMarshal.Cast<byte, Rgba32>(destination);
+        for (var index = 0; index < pixels.Length; ++index) target[index] = colors[pixels[index]];
     }
 }
