@@ -392,6 +392,36 @@ public sealed partial class BattleUnitSpriteTests
     }
 
     [Fact]
+    public void TheArrowOfTheSelectedUnitRisesWithItsHeight()
+    {
+        var (standing, kneeling) = (Top(Unit("SOLDIER")), Top(Unit("SOLDIER") with { Kneeled = true }));
+        // 22 and 14 high, and two more for one that kneels.
+        Assert.Equal(22 - 14 - 2, kneeling - standing);
+        Assert.Equal(5, standing - Top(Unit("SOLDIER") with { Look = Look("SOLDIER") with { FloatHeight = 5 } }));
+
+        // The first row of the map that the selection changes.
+        static int Top(BattleUnitView unit)
+        {
+            var map = NewMap(unit, Tile(new(1, 1, 0), 0));
+            map.SetCursorType(CursorType.Normal);
+            map.Invalidate();
+            map.Draw();
+            var plain = map.Buffer!.Pixels.ToArray();
+            map.Model.Screen = map.Model.Screen with { SelectedUnitId = unit.Id };
+            map.Invalidate();
+            map.Draw();
+            var first = map.Buffer!.Pixels.ToArray().Zip(plain).ToList().FindIndex(static pair => pair.First != pair.Second);
+            Assert.NotEqual(-1, first);
+            // Only the side whose turn it is has the arrow.
+            map.Model.Apply(new BattleSideChanged(1, BattleFaction.Hostile));
+            map.Invalidate();
+            map.Draw();
+            Assert.Equal(plain, map.Buffer!.Pixels.ToArray());
+            return first / map.Width;
+        }
+    }
+
+    [Fact]
     public void FireBreathAndTheArrowLieOverTheUnit()
     {
         var whole = new SurfaceRegion(0, 0, 32, 40);

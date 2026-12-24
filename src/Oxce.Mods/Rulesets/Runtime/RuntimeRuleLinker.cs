@@ -632,7 +632,7 @@ public static class RuntimeRuleLinker
             settings)
         {
             Battle = RuntimeBattleRules.Link(content.TerrainDeployment, resources, RuntimeBattleEquipment.Link(content.PersonnelTactical, content.EquipmentProduction, resources),
-                content.Presentation.Special),
+                content.Presentation.Special, content.MissionEvents.Ufopaedia),
         };
         cancellationToken.ThrowIfCancellationRequested();
         return new RuntimeRuleLinkResult(catalog, compatibility, Array.AsReadOnly(issues.ToArray()));

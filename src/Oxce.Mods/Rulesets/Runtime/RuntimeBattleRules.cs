@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Oxce.Mods.Resources;
+using Oxce.Mods.Rulesets.MissionEvents;
 using Oxce.Mods.Rulesets.Presentation;
 using Oxce.Mods.Rulesets.TerrainDeployment;
 
@@ -59,6 +60,10 @@ public sealed class RuntimeBattleRules
     /// <summary>The enviro effects with a <c>mapShockIndicator</c>, which takes the place of <c>FloorShockIndicator</c> in their battles, and the image it names, null where no mod has it.</summary>
     public IReadOnlyDictionary<string, string?> EnviroShockMarks { get; private init; } = new ReadOnlyDictionary<string, string?>(new Dictionary<string, string?>(StringComparer.Ordinal));
 
+    /// <summary>The Ufopaedia's articles that a research opens or closes (<c>ArticleDefinition::_requires</c>, <c>disabledBy</c>), by their ID. One that is not here is open from the start, or does not exist.</summary>
+    public IReadOnlyDictionary<string, RuntimeArticleResearch> ArticleResearch { get; private init; } =
+        new ReadOnlyDictionary<string, RuntimeArticleResearch>(new Dictionary<string, RuntimeArticleResearch>(StringComparer.Ordinal));
+
     /// <summary>The rules the battle reads when it equips units.</summary>
     public RuntimeBattleEquipment Equipment { get; private init; } = RuntimeBattleEquipment.Empty;
 
@@ -66,7 +71,7 @@ public sealed class RuntimeBattleRules
     public RuntimeBattlePresentation Presentation { get; private init; } = RuntimeBattlePresentation.Default;
 
     internal static RuntimeBattleRules Link(TerrainDeploymentRuleCatalog content, ResolvedResourceCatalog resources,
-        RuntimeBattleEquipment? equipment = null, PresentationSpecialRules? special = null)
+        RuntimeBattleEquipment? equipment = null, PresentationSpecialRules? special = null, IReadOnlyDictionary<string, UfopaediaArticleRule>? articles = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(resources);
@@ -94,6 +99,9 @@ public sealed class RuntimeBattleRules
                 static rule => rule.Id, static rule => rule.Value.MapBackgroundColor, StringComparer.Ordinal)),
             EnviroShockMarks = new ReadOnlyDictionary<string, string?>(content.EnviroEffects.Rules.Where(static rule => rule.Value.MapShockIndicator.Length != 0).ToDictionary(
                 static rule => rule.Id, rule => RuntimeBattlePresentation.HasImage(special, rule.Value.MapShockIndicator) ? rule.Value.MapShockIndicator : null, StringComparer.Ordinal)),
+            ArticleResearch = new ReadOnlyDictionary<string, RuntimeArticleResearch>((articles ?? new Dictionary<string, UfopaediaArticleRule>())
+                .Where(static article => article.Value.Requires.Count + article.Value.DisabledBy.Count != 0).ToDictionary(
+                    static article => article.Key, static article => new RuntimeArticleResearch(List(article.Value.Requires), List(article.Value.DisabledBy)), StringComparer.Ordinal)),
             Equipment = equipment ?? RuntimeBattleEquipment.Empty,
             Presentation = RuntimeBattlePresentation.Of(special, resources),
         };
@@ -212,3 +220,14 @@ public sealed record RuntimeMcdPatchEntry(
     IReadOnlyDictionary<string, int> Integers,
     IReadOnlyDictionary<string, bool> Booleans,
     IReadOnlyList<int>? Lofts);
+
+/// <summary>What research an article of the Ufopaedia needs, and which closes it once all of it is done.</summary>
+public sealed record RuntimeArticleResearch(IReadOnlyList<string> Requires, IReadOnlyList<string> DisabledBy)
+{
+    /// <summary><c>Ufopaedia::isArticleAvailable</c>. The debug mode has all research but the one that closes an article.</summary>
+    public bool IsOpen(Func<string, bool> isResearched, bool debugMode)
+    {
+        ArgumentNullException.ThrowIfNull(isResearched);
+        return !(DisabledBy.Count != 0 && DisabledBy.All(isResearched)) && (debugMode || Requires.All(isResearched));
+    }
+}

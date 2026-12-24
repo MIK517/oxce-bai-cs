@@ -607,6 +607,11 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") =>
         ReadBattle(battle => battle.AimView(ResearchGate(), viewer, unitId, itemId, kind, target, forceFire, skill));
 
+    public BattleCursorView? QueryCursor(BattleViewer viewer, BattleCursorAim aim, BattlePosition target, bool ctrl) =>
+        ReadBattle(battle => battle.CursorView(ResearchGate(), viewer, aim, target, ctrl));
+
+    public IReadOnlyList<BattleContactMark>? QueryContacts(BattleViewer viewer) => ReadBattle(battle => battle.ContactMarks(viewer));
+
     /// <summary>
     /// A view of the battle, or null with none. The views run the rules (the aim's sight runs the visibility scripts):
     /// an exception there is a defect like one in a command, so it faults the battle instead of reaching the client

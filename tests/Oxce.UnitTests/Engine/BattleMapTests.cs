@@ -679,7 +679,7 @@ public sealed class BattleMapTests
     [Fact]
     public void AScreenWithoutADisplayCannotBeDragged()
     {
-        var context = new ScreenContext(ScreenHarness.PublicContent);
+        var context = new ScreenContext(ScreenHarness.PublicContent, new ScreenHarness().Context.Language);
         context.Ui.BattleDragScrollButton = Middle;
         var drag = new MapDragScroll(NewMap(context, (10, 10, 1)), static () => { });
         Assert.Throws<InvalidOperationException>(() => drag.Press(InterfaceAction.MouseButton(true, Middle, 5, 5)));

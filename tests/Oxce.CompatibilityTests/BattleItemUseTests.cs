@@ -706,6 +706,8 @@ public sealed class BattleItemUseTests
         Assert.Equal((arena.Soldier.Id, scanner.Id, 2), (scanned.UnitId, scanned.ItemId, scanned.Direction));
         // Within nine tiles of (10, 10): the buddy west (12 / 5 = 2) and the alien east (40 / 5 capped at 5); the unit at 25 is beyond the reach and the user has not moved.
         Assert.Equal([new BattleScanBlip(new BattlePosition(5, 10, 0), 2), new BattleScanBlip(new BattlePosition(15, 10, 0), 5)], scanned.Blips.OrderBy(static blip => blip.Position.X));
+        // Whom the scanner showed has a mark for this turn (setScannedTurn), and no one else.
+        Assert.Equal((arena.Battle.Turn, arena.Battle.Turn, -1, -1), (buddy.ScannedTurn, arena.Alien.ScannedTurn, far.ScannedTurn, arena.Soldier.ScannedTurn));
     }
 
     [Fact]
@@ -746,6 +748,7 @@ public sealed class BattleItemUseTests
         // (The pass after the screen knocks out a unit this arena set up with more stun than health, as any use of an item does; the scan is the one ItemScanned.)
         var scanned = Assert.Single(arena.Battle.Events.Drain().OfType<ItemScanned>());
         Assert.Equal([new BattleScanBlip(new BattlePosition(12, 8, 1), 4)], scanned.Blips);
+        Assert.Equal((arena.Battle.Turn, -1), (upstairs.ScannedTurn, negative.ScannedTurn));
     }
 
     [Fact]

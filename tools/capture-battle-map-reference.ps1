@@ -1,4 +1,4 @@
-# Phase 8 branch 3 S11, S13, S14: the reference's own Map::drawTerrain, UnitSprite and ItemSprite over the active-battle saves of the private corpus.
+# Phase 8 branch 3 S11, S13, S14, S15: the reference's own Map::drawTerrain, UnitSprite and ItemSprite over the active-battle saves of the private corpus.
 # Links fixtures/reference-probes/battle/battle_map_probe.cpp with the reference's objects, which tools/capture-battle-oracle-reference.ps1 -BuildOnly compiles out of tree into
 # artifacts/reference-battle-oracle/, and runs it on each save with the scenario file that the battle oracle's capture wrote for it. The expected files and their manifests go under
 # fixtures/private/ (the mods and the saves are not redistributable); the reference tree is not written.
@@ -79,7 +79,7 @@ foreach ($file in $files) {
     $manifest = [ordered]@{
         schemaVersion = 1
         id = "battle-map-$name"
-        description = "Hashes of the indexed pixels that the reference's Map::drawTerrain draws of $relative at 48 random places, sizes, levels, cursors, fogs and steps of the animation, 96 times around a unit between two tiles, and around items on forgotten floors, and of single units, items and armors in random poses."
+        description = "Hashes of the indexed pixels that the reference's Map::drawTerrain draws of $relative at 48 random places, sizes, levels, cursors, fogs and steps of the animation, 96 times around a unit between two tiles, around items on forgotten floors, and 160 times with a cursor that aims or a path that is previewed, and of single units, items and armors in random poses."
         reference = [ordered]@{ kind = 'cpp-reference'; repository = 'oxce-bai'; commit = $commit
             buildOptions = [ordered]@{ harness = 'fixtures/reference-probes/battle/battle_map_probe.cpp'; capture = 'tools/capture-battle-map-reference.ps1'
                 compiler = 'MSVC x64 /std:c++17 /O2, every source of src/CMakeLists.txt but main.cpp, SDL dummy video and audio drivers' } }

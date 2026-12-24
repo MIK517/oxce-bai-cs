@@ -219,7 +219,8 @@ Gathered from the branches' "Next" sections and the plan's branch 8 "Out of scop
   capacity or a negative speed, refused with its Phase 8 sentence (ADR 0045, S15f; branch audit X-M2).
 - **For the clients:** `QueryAim` has no spray argument, so a client passes a spray action's state itself; the
   realistic cursor's display cases are the client's: no text at the shooter's own tile (the query answers 0) and the
-  exposure with Ctrl held, which the query does not report (`Map.cpp:1691-1705`; branch audit C-L2); the battle
+  exposure with Ctrl held, which the query does not report (`Map.cpp:1691-1705`; branch audit C-L2; since Phase 8
+  branch 3 S15 `QueryCursor` answers all of it, the spray included); the battle
   queries take a viewer the client chooses (the remote client derives it from the player).
 - **Later tuning (Phase 9):** the AI turn's cost on the large maps (caching `visibleTilesFrom` per position and
   direction).

@@ -164,6 +164,9 @@ internal sealed partial class BattleUnit
     public int SpawnUnitFaction { get; set => Set(ref field, value); } = (int)BattleFaction.Hostile;
 
     public int MotionPoints { get; set => Set(ref field, value); }
+
+    /// <summary><c>BattleUnit::_scannedTurn</c>: the turn in which a motion scanner last showed the unit, -1 for never. Not saved, as in the reference.</summary>
+    public int ScannedTurn { get; set => Set(ref field, value); } = -1;
     public int CustomMarker { get; set => Set(ref field, value); }
     public bool AlreadyRespawned { get; set => Set(ref field, value); }
     public string ActiveHand { get; set => SetShown(ref field, value); } = "STR_RIGHT_HAND";

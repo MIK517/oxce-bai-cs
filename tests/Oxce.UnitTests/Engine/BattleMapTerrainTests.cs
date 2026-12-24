@@ -14,7 +14,7 @@ namespace Oxce.UnitTests.Engine;
 /// in its order. <c>PrivateBattleMapTests</c> compares whole real battles with the reference's own drawing.
 /// </summary>
 [Collection(AllocationMeasurement.Name)]
-public sealed class BattleMapTerrainTests
+public sealed partial class BattleMapTerrainTests
 {
     private const byte Background = 77;
 
@@ -33,6 +33,8 @@ public sealed class BattleMapTerrainTests
               - {type: STR_HEAVY, floorSprite: 2}
               - {type: STR_NONE_SHOWN, floorSprite: -1}
               - {type: STR_MISSING, floorSprite: 9}
+            extraSprites:
+              - {type: Pathfinding, width: 768, height: 40, subX: 32, subY: 40, files: {0: path.png}}
             MCDPatches:
               - type: ROOM
                 data:
@@ -45,9 +47,13 @@ public sealed class BattleMapTerrainTests
         Write("TERRAIN/BLANKS", 1, 0);
         Write("TERRAIN/ROOM", SpriteCount, 0);
         Write("TERRAIN/SHORT", 1, 0);
-        Write("UFOGRAPH/CURSOR", 11, 3);
+        Write("UFOGRAPH/CURSOR", 17, 3);
         Write("UFOGRAPH/SMOKE", 24, 5);
         Write("UNITS/FLOOROB", 3, 9);
+        // Each arrow has a pixel of its own.
+        var arrows = new IndexedSurface(24 * 32, 40);
+        for (var frame = 0; frame < 24; frame++) arrows.SetPixel(frame * 32 + 1 + frame, 12, (byte)(frame % 12 * 16 + 5));
+        File.WriteAllBytes(Path.Combine(root, "path.png"), ScreenHarness.EncodePng(arrows, new ScreenHarness().Compositor.Palette));
         byte[][] records =
         [
             Record(0), Record(1), Record(2), Record(3), Record(4, (33, 6)), Record(-1), Record(-1, (30, 1)), Record(-1, (30, 1), (59, 1)), Record(5, (35, 1)),
@@ -58,7 +64,7 @@ public sealed class BattleMapTerrainTests
         var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
         var sprites = new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true);
         // Read while the files are there.
-        foreach (var name in new[] { "BLANKS.PCK", "CURSOR.PCK", "SMOKE.PCK", "FLOOROB.PCK" }) sprites.Set(name);
+        foreach (var name in new[] { "BLANKS.PCK", "CURSOR.PCK", "SMOKE.PCK", "FLOOROB.PCK", "Pathfinding" }) sprites.Set(name).Frame(0);
         for (var index = 0; index < records.Length; index++) sprites.TerrainObject("ROOM", index);
         Assert.Equal("MCD SHORT has no object 1", Assert.Throws<InvalidDataException>(() => sprites.TerrainObject("SHORT", 0)).Message);
         return sprites;
@@ -524,7 +530,7 @@ public sealed class BattleMapTerrainTests
         for (var step = 0; step < 10; step++)
         {
             map.SetCursorType(CursorType.Throw);
-            AssertDraws(map, Of("CURSOR.PCK", step % 2, at: taken), Of("CURSOR.PCK", 3 + step % 2, at: taken));
+            AssertDraws(map, Of("CURSOR.PCK", step % 2, at: taken), Of("CURSOR.PCK", 3 + step % 2, at: taken), Of("CURSOR.PCK", 15 + step / 4 % 2, at: taken));
             map.SetCursorType(CursorType.Aim);
             AssertDraws(map, Of("CURSOR.PCK", 7 + step / 2 % 4, at: taken));
             map.Animate(false);

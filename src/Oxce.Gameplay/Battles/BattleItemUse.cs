@@ -362,7 +362,9 @@ internal sealed partial class BattleState
                     var at = new BattlePosition(origin.X + x, origin.Y + y, z);
                     if (!Contains(at) || UnitOnTile(Map.TileIndex(at)) is not { MotionPoints: not 0 } unit) continue;
                     var frame = Math.Min(unit.MotionPoints / 5, 5);
-                    if (frame >= 0) blips.Add(new BattleScanBlip(at, frame));
+                    if (frame < 0) continue;
+                    unit.ScannedTurn = Turn;
+                    blips.Add(new BattleScanBlip(at, frame));
                 }
         Events.Insert(place, new ItemScanned(user.Id, weapon.Id, user.Direction, blips));
         NonTargetUse(user, weapon);

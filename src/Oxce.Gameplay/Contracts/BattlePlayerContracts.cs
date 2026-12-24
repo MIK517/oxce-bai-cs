@@ -7,7 +7,7 @@ namespace Oxce.Gameplay.Contracts;
 /// slots, so a client never chooses whose view it reads. A player that controls no unit gets nothing (null, an empty answer)
 /// and <see cref="Refusal"/> says why.
 /// </summary>
-public interface IBattlePlayerQueries
+public interface IBattlePlayerQueries : IBattleCursorQueries
 {
     /// <summary>The viewer the answers are for, or null while the player controls no unit.</summary>
     BattleViewer? Viewer { get; }
@@ -39,12 +39,9 @@ public interface IBattlePlayerQueries
     /// <summary>The refusal code a move would get, or null when it would go through; nothing changes.</summary>
     string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY);
 
-    /// <summary>True while a background command runs (ADR 0043): every other query answers null, the refusal is <c>session.command-running</c> and the viewer is the one snapshotted at the submit.</summary>
-    bool Busy { get; }
-
     /// <summary>
     /// The AI's progress through the turn being run, filtered for the viewer (ADR 0037 rule 4): the side on turn always, the counts only for a side the viewer's faction
-    /// plays. The one battle value readable while <see cref="Busy"/>; null when nothing runs or no progress was published.
+    /// plays. The one battle value readable while <see cref="IBattleCursorQueries.Busy"/>; null when nothing runs or no progress was published.
     /// </summary>
     BattleAiProgress? QueryRunProgress();
 }

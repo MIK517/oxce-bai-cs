@@ -7,7 +7,10 @@
 //
 // No save has an item on a floor that X-COM has not discovered. So up to 24 tiles with an item have their floor forgotten after that, and one more draw for each has it in its middle.
 //
-// What the port draws in a later slice is taken out first: no unit is selected or has an arrow.
+// Half of the units between two tiles are the selected one, whose arrow goes with it.
+//
+// Then come 160 draws of a player who plans (S15): one of X-COM's units is selected, the pointer is on a tile, and the action is of any item of the battle, with the cursors that aim, under random options of the accuracy; or a path is
+// previewed with every setting of battleNewPreviewPath. Waypoints, Alt and Ctrl come at random, as do the places where the other sides' units were seen or scanned. The number under the crosshair and the arrows are off in the draws before.
 //
 // After the map come single sprites on a small patterned surface: UnitSprite::draw of every unit of the save, in random poses (so also those that no save has), and
 // ItemSprite::draw and drawShadow of every item on a known floor or in a hand, all with the mod's scripts. A game without such scripts has all its armors drawn as well, on one unit with random weapons in its hands.
@@ -24,6 +27,7 @@
 #include "Battlescape/Camera.h"
 #include "Battlescape/ItemSprite.h"
 #include "Battlescape/Map.h"
+#include "Battlescape/Pathfinding.h"
 #include "Battlescape/UnitSprite.h"
 #include "Engine/GraphSubset.h"
 #include "Mod/Armor.h"
@@ -49,6 +53,15 @@ template struct StealAuto<&Map::_anyIndicator, MapIndicatorTag>;
 struct BattleFrameTag { friend auto Get(BattleFrameTag); };
 template struct StealAuto<&SavedBattleGame::_animFrame, BattleFrameTag>;
 #define STEAL_UNIT(Name, Field) struct Name { friend auto Get(Name); }; template struct StealAuto<&BattleUnit::Field, Name>;
+struct MapInfoTag { friend auto Get(MapInfoTag); };
+template struct StealAuto<&Map::_showInfoOnCursor, MapInfoTag>;
+struct MapPathArrowsTag { friend auto Get(MapPathArrowsTag); };
+template struct StealAuto<&Map::_previewSettingArrows, MapPathArrowsTag>;
+struct MapPathTimeTag { friend auto Get(MapPathTimeTag); };
+template struct StealAuto<&Map::_previewSettingTu, MapPathTimeTag>;
+struct MapPathEnergyTag { friend auto Get(MapPathEnergyTag); };
+template struct StealAuto<&Map::_previewSettingEnergy, MapPathEnergyTag>;
+STEAL_UNIT(UnitSeenTag, _turnsSinceSeenByPlayer)
 STEAL_UNIT(UnitSpottedTag, _tileLastSpottedByPlayer)
 STEAL_UNIT(UnitScannedTag, _scannedTurn)
 STEAL_UNIT(UnitDirectionTag, _direction)
@@ -305,12 +318,228 @@ std::string sprites(Mod *mod, SavedBattleGame *battle, bool scripted)
 	return out.str();
 }
 
+// The planning player's draws, on the maps of the draws before.
+std::string plans(Game &game, SavedBattleGame *battle, std::map<int, Map*> &maps, const int (*sizes)[2], const std::vector<const Armor*> &largeArmors, bool scripted)
+{
+	step("plans");
+	Pathfinding *pathfinding = battle->getPathfinding();
+	BattleAction *action = battle->getBattleGame()->getCurrentAction();
+	std::vector<BattleUnit*> own, seen, strangers;
+	for (BattleUnit *unit : *battle->getUnits())
+	{
+		if (unit->isOut() || !unit->getTile()) continue;
+		if (unit->getFaction() == FACTION_PLAYER) own.push_back(unit);
+		else strangers.push_back(unit);
+		if (unit->getFaction() != FACTION_PLAYER && unit->getVisible()) seen.push_back(unit);
+	}
+	std::vector<BattleItem*> weapons, amps, launchers;
+	for (BattleItem *item : *battle->getItems())
+	{
+		const BattleType type = item->getRules()->getBattleType();
+		if (type == BT_FIREARM || type == BT_GRENADE || type == BT_PROXIMITYGRENADE || type == BT_PSIAMP || type == BT_MELEE) weapons.push_back(item);
+		if (type == BT_PSIAMP) amps.push_back(item);
+		if (type == BT_FIREARM && item->getRules()->getWaypoints() != 0) launchers.push_back(item);
+	}
+	if (own.empty() || weapons.empty()) throw std::runtime_error("no unit to plan with, or no weapon");
+	std::ostringstream out;
+	std::map<int, int> types;
+	int paths = 0, large = 0, falls = 0, marks = 0, texts = 0, enlarged = 0;
+	const char *dump = std::getenv("ORACLE_MAP_DUMP");
+	const int draws = 160;
+	const int frames[] = {0, 2};
+	for (int draw = 0; draw < draws; ++draw)
+	{
+		step(("plan " + std::to_string(draw)).c_str());
+		const int which = frames[next(2)];
+		const int width = sizes[which][0], height = sizes[which][1];
+		Map *map = maps.at(which);
+		Camera *camera = map->getCamera();
+		BattleUnit *unit = own[next(static_cast<int>(own.size()))];
+		const bool walks = draw % 4 == 3;
+		// The port refuses the path of an armor that does not move, as its walk is none (docs/battle-movement-status.md).
+		for (int tries = 0; walks && !unit->getArmor()->allowsMoving() && tries < 200; ++tries) unit = own[next(static_cast<int>(own.size()))];
+		battle->setSelectedUnit(unit);
+		// No side of a save has a large unit of its own: in the plain games some have a large armor where it has the room.
+		const Armor *worn = unit->getArmor();
+		if (!scripted && next(walks ? 4 : 3) < (walks ? 3 : 1) && worn->getSize() == 1)
+		{
+			bool fits = true;
+			for (int x = 0; x < 2; ++x)
+				for (int y = 0; y < 2; ++y)
+				{
+					const Tile *tile = battle->getTile(unit->getPosition() + Position(x, y, 0));
+					fits = fits && tile && (!tile->getUnit() || tile->getUnit() == unit);
+				}
+			if (fits)
+			{
+				unit->setTile(nullptr, battle);
+				(unit->*Get(UnitArmorTag())) = largeArmors[next(static_cast<int>(largeArmors.size()))];
+				unit->setTile(battle->getTile(unit->getPosition()), battle);
+				++enlarged;
+			}
+		}
+		const Position from = unit->getPosition();
+		Position target;
+		const int choice = next(20);
+		if (choice == 0) target = from;
+		else if (choice < 7 && !seen.empty() && !walks) target = seen[next(static_cast<int>(seen.size()))]->getPosition();
+		// Few saves see a stranger, so that X-COM's own are aimed at too.
+		else if (choice < 12 && !walks) target = own[next(static_cast<int>(own.size()))]->getPosition();
+		else
+		{
+			const int reach = choice < 16 ? 7 : 25;
+			do
+			{
+				target = from + Position(next(2 * reach + 1) - reach, next(2 * reach + 1) - reach, 0);
+				target.z = next(3) == 0 ? next(battle->getMapSizeZ()) : from.z;
+				// Somewhere to go, as a rule.
+				if (walks && battle->getTile(target)) pathfinding->calculate(unit, target, BAM_NORMAL);
+			} while (!battle->getTile(target) || (walks && pathfinding->getPath().empty() && next(200)));
+		}
+		camera->centerOnPosition(target, false);
+		if (camera->getShowAllLayers()) camera->toggleShowAllLayers();
+		if (camera->getShowSingleLayer()) camera->toggleShowSingleLayer();
+		const int steps = 1 + next(5);
+		for (int step = 0; step < steps; ++step) map->animate(false);
+		Options::oxceFOW = 0;
+		(map->*Get(MapNightTag())) = 0;
+		map->resetObstacles();
+		(map->*Get(MapInfoTag())) = next(5) != 0;
+		Options::oxceDisableInfoOnThrowCursor = next(3) == 0;
+		Options::battleRealisticAccuracy = next(2) != 0;
+		Options::battleRealisticImprovedAimed = next(2) != 0;
+		Options::battleRealisticCoverEfficiency = next(4);
+		Options::battleUFOExtenderAccuracy = next(2) != 0;
+		Options::useChanceToHit = next(2) != 0;
+		Options::forceFire = next(3) != 0;
+		Options::strafe = true;
+		const bool alt = next(2) != 0, ctrl = next(3) == 0;
+		SDL_SetModState(static_cast<SDLMod>((alt ? KMOD_LALT : 0) | (ctrl ? KMOD_LCTRL : 0)));
+		// The action, for any item, and the cursor that BattlescapeGame::setupCursor gives it.
+		*action = BattleAction();
+		action->actor = unit;
+		action->targeting = true;
+		const int pick = next(6);
+		action->weapon = pick == 0 && !amps.empty() ? amps[next(static_cast<int>(amps.size()))] : pick == 1 && !launchers.empty() ? launchers[next(static_cast<int>(launchers.size()))] : weapons[next(static_cast<int>(weapons.size()))];
+		const RuleItem *rule = action->weapon->getRules();
+		const BattleActionType shots[] = {BA_SNAPSHOT, BA_AUTOSHOT, BA_AIMEDSHOT, BA_THROW}, psi[] = {BA_MINDCONTROL, BA_PANIC, BA_USE};
+		action->type = next(5) == 0 ? BA_THROW : rule->getBattleType() == BT_PSIAMP || next(10) == 0 ? psi[next(3)] : rule->getWaypoints() != 0 || next(8) == 0 ? BA_LAUNCH : shots[next(rule->getBattleType() == BT_FIREARM ? 3 : 4)];
+		action->sprayTargeting = action->type == BA_AUTOSHOT && next(4) == 0;
+		int cursor = action->type == BA_THROW ? CT_THROW : action->type == BA_MINDCONTROL || action->type == BA_PANIC || action->type == BA_USE ? CT_PSI : action->type == BA_LAUNCH ? CT_WAYPOINT : CT_AIM;
+		if (walks && next(4) != 0) cursor = next(6) == 0 ? CT_NONE : CT_NORMAL;
+		map->setCursorType(static_cast<CursorType>(cursor), 1);
+		++types[action->type];
+		texts += cursor >= CT_AIM;
+		Position place;
+		camera->convertMapToScreen(target, &place);
+		place += camera->getMapOffset();
+		const int mouseX = place.x + 16, mouseY = place.y + 22;
+		map->setSelectorPosition(mouseX, mouseY);
+		out << (draw ? "," : "") << "{\"width\":" << width << ",\"height\":" << height << ",\"x\":" << camera->getMapOffset().x << ",\"y\":" << camera->getMapOffset().y << ",\"z\":" << camera->getMapOffset().z
+			<< ",\"steps\":" << steps << ",\"cursor\":" << cursor << ",\"mouseX\":" << mouseX << ",\"mouseY\":" << mouseY << ",\"alt\":" << flag(alt) << ",\"ctrl\":" << flag(ctrl) << ",\"selected\":" << unit->getId() << ",\"armor\":\"" << unit->getArmor()->getType() << "\""
+			<< ",\"item\":" << action->weapon->getId() << ",\"type\":" << static_cast<int>(action->type) << ",\"spray\":" << flag(action->sprayTargeting) << ",\"info\":" << flag(map->*Get(MapInfoTag())) << ",\"throwPlain\":" << flag(Options::oxceDisableInfoOnThrowCursor)
+			<< ",\"realistic\":" << flag(Options::battleRealisticAccuracy) << ",\"improvedAimed\":" << flag(Options::battleRealisticImprovedAimed) << ",\"cover\":" << Options::battleRealisticCoverEfficiency << ",\"extender\":" << flag(Options::battleUFOExtenderAccuracy)
+			<< ",\"chanceToHit\":" << flag(Options::useChanceToHit) << ",\"forceFire\":" << flag(Options::forceFire) << ",\"breaths\":[";
+		bool first = true;
+		for (BattleUnit *breather : *battle->getUnits())
+		{
+			if (breather->isOut() || !breather->getArmor()->drawBubbles()) continue;
+			(breather->*Get(UnitBreathesTag())) = false;
+			(breather->*Get(UnitBreathTag())) = 0;
+			out << (first ? "" : ",") << "[" << breather->getId() << ",0]";
+			first = false;
+		}
+		// Where the others were seen last: often in the level shown, seldom longer ago than the last turn.
+		out << "],\"contacts\":[";
+		first = true;
+		for (BattleUnit *stranger : strangers)
+		{
+			Position last = stranger->getPosition();
+			if (next(2)) last.z = camera->getViewLevel();
+			const int spotted = next(4) == 0 ? 0 : battle->getTileIndex(last), turns = next(4), scanned = next(3) == 0 ? battle->getTurn() - next(2) : -1;
+			(stranger->*Get(UnitSpottedTag())) = spotted;
+			(stranger->*Get(UnitSeenTag())) = static_cast<Uint8>(turns);
+			(stranger->*Get(UnitScannedTag())) = scanned;
+			marks += alt && cursor != CT_NONE && ((spotted && turns <= 1 && last.z == camera->getViewLevel()) || scanned == battle->getTurn());
+			out << (first ? "" : ",") << "[" << stranger->getId() << "," << spotted << "," << turns << "," << scanned << "]";
+			first = false;
+		}
+		out << "],\"waypoints\":[";
+		std::vector<Position> *waypoints = map->getWaypoints();
+		waypoints->clear();
+		if (next(3) == 0)
+			for (int count = 1 + next(16); count > 0; --count)
+			{
+				const Position at = next(3) ? target : target + Position(next(5) - 2, next(5) - 2, 0);
+				if (!battle->getTile(at)) continue;
+				out << (waypoints->empty() ? "" : ",") << battle->getTileIndex(at);
+				waypoints->push_back(at);
+			}
+		const int preview = next(8);
+		(map->*Get(MapPathArrowsTag())) = (preview & 1) != 0;
+		(map->*Get(MapPathTimeTag())) = (preview & 2) != 0;
+		(map->*Get(MapPathEnergyTag())) = (preview & 4) != 0;
+		out << "],\"preview\":" << preview;
+		bool previewed = false;
+		if (walks)
+		{
+			// BattlescapeGame::primaryAction's way to a move.
+			pathfinding->calculate(unit, target, BAM_NORMAL);
+			const Armor *armor = unit->getArmor();
+			const bool longer = pathfinding->getPath().size() > 1 || alt;
+			const BattleActionMove move = ctrl ? longer ? armor->allowsRunning(unit->isSmallUnit()) ? BAM_RUN : BAM_NORMAL : armor->allowsStrafing(unit->isSmallUnit()) ? BAM_STRAFE : BAM_NORMAL
+				: alt && armor->allowsSneaking(unit->isSmallUnit()) ? BAM_SNEAK : BAM_NORMAL;
+			if (move != BAM_NORMAL) pathfinding->calculate(unit, target, move);
+			// The preview takes the move from the keys anew, by the length of this other path.
+			const bool runs = ctrl && armor->allowsRunning(unit->isSmallUnit()) && (pathfinding->getPath().size() > 1 || alt);
+			const bool strafes = !runs && ctrl && armor->allowsStrafing(unit->isSmallUnit()) && pathfinding->getPath().size() == 1;
+			const bool sneaks = !runs && alt && armor->allowsSneaking(unit->isSmallUnit());
+			if (move == (strafes ? BAM_STRAFE : runs ? BAM_RUN : sneaks ? BAM_SNEAK : BAM_NORMAL)) previewed = pathfinding->previewPath();
+			if (previewed)
+			{
+				++paths;
+				large += unit->isBigUnit();
+				for (int index = 0; index < battle->getMapSizeXYZ(); ++index) falls += battle->getTile(index)->getPreview() == Pathfinding::DIR_DOWN;
+				out << ",\"path\":{\"target\":" << battle->getTileIndex(target) << ",\"move\":" << static_cast<int>(move) << "}";
+			}
+		}
+		map->drawRect(0, 0, width, height, 15);
+		(map->*Get(MapDrawTag()))(map);
+		SDL_Surface *surface = map->getSurface();
+		uint64_t hash = 14695981039346656037ull;
+		std::ofstream pixels;
+		if (dump) pixels.open(std::string(dump) + "/plan-" + std::to_string(draw) + ".bin", std::ios::binary);
+		for (int y = 0; y < height; ++y)
+		{
+			const Uint8 *row = static_cast<const Uint8*>(surface->pixels) + y * surface->pitch;
+			for (int x = 0; x < width; ++x) hash = (hash ^ row[x]) * 1099511628211ull;
+			if (dump) pixels.write(reinterpret_cast<const char*>(row), width);
+		}
+		out << ",\"hash\":\"" << hashOf(hash) << "\"}";
+		if (previewed) pathfinding->removePreview();
+		if (unit->getArmor() != worn)
+		{
+			unit->setTile(nullptr, battle);
+			(unit->*Get(UnitArmorTag())) = worn;
+			unit->setTile(battle->getTile(unit->getPosition()), battle);
+		}
+		waypoints->clear();
+	}
+	SDL_SetModState(KMOD_NONE);
+	*action = BattleAction();
+	battle->setSelectedUnit(nullptr);
+	std::cout << "planning: " << texts << " draws with a cursor that aims, actions";
+	for (const auto &pair : types) std::cout << " " << pair.first << " (" << pair.second << ")";
+	std::cout << ", " << weapons.size() << " weapons, " << amps.size() << " psi amps, " << launchers.size() << " launchers, " << paths << " paths, " << large << " of large units (" << enlarged << " draws with one), " << falls << " tiles to fall from, " << marks << " contacts" << std::endl;
+	return out.str();
+}
+
 std::string drawings(Game &game, SavedBattleGame *battle)
 {
 	step("drawings");
 	Mod *mod = game.getMod();
 	const Position size(battle->getMapSizeX(), battle->getMapSizeY(), battle->getMapSizeZ());
-	// The number under the crosshair (S15) needs the selected unit.
+	// The number under the crosshair needs an action: plans() has it.
 	Options::oxceShowAccuracyOnCrosshair = 0;
 	battle->setSelectedUnit(nullptr);
 	std::string shades;
@@ -349,7 +578,7 @@ std::string drawings(Game &game, SavedBattleGame *battle)
 		if (top && marks && top->getUnit() && top->getUnit()->getStatus() == STATUS_UNCONSCIOUS && top->getUnit()->indicatorsAreEnabled() && tile->isDiscovered(O_FLOOR)) marked.push_back(tile->getPosition());
 		if (top && !own && tile->isDiscovered(O_FLOOR) && dark.size() < 24) dark.push_back(tile->getPosition());
 	}
-	// The arrows that Alt shows over the units that were seen or scanned come with S15.
+	// The arrows that Alt shows over the units that were seen or scanned come in plans() too.
 	for (BattleUnit *unit : *battle->getUnits())
 	{
 		(unit->*Get(UnitSpottedTag())) = 0;
@@ -505,6 +734,9 @@ std::string drawings(Game &game, SavedBattleGame *battle)
 			moved.insert(walker->getId());
 			movedRoutines.insert(walker->getArmor()->getDrawingRoutine());
 		}
+		BattleUnit *selected = walker && next(2) ? walker : nullptr;
+		battle->setSelectedUnit(selected);
+		out << ",\"selected\":" << (selected ? selected->getId() : -1);
 		step("terrain");
 		map->drawRect(0, 0, width, height, 15);
 		(map->*Get(MapDrawTag()))(map);
@@ -542,7 +774,7 @@ std::string drawings(Game &game, SavedBattleGame *battle)
 	for (size_t index = 0; index < dark.size(); ++index) out << (index ? "," : "") << battle->getTileIndex(dark[index]);
 	std::cout << "on the map: " << moves << " moving poses of " << moved.size() << " units (drawing routines " << listOf(movedRoutines) << "; " << upright << " straight up or down, " << levels << " to another level, " << enlarged << " in a large armor), " << marked.size()
 		<< " marked bodies, " << breaths << " breaths, " << dark.size() << " items on forgotten floors" << std::endl;
-	out << "]" << sprites(mod, battle, scripted) << "}";
+	out << "],\"plans\":[" << plans(game, battle, maps, sizes, large, scripted) << "]" << sprites(mod, battle, scripted) << "}";
 	return out.str();
 }
 }

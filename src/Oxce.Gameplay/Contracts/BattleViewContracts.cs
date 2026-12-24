@@ -322,7 +322,11 @@ public enum BattlePathMarker
 /// One tile of a previewed path: where the unit stands after the step, the direction it took (0-7, 8 up, 9 down), and the time units and
 /// energy the unit would have left (not below 0) as the reference shows them over the tile.
 /// </summary>
-public readonly record struct BattlePathStepView(BattlePosition Position, int Direction, int TimeUnitsLeft, int EnergyLeft, BattlePathMarker Marker);
+public readonly record struct BattlePathStepView(BattlePosition Position, int Direction, int TimeUnitsLeft, int EnergyLeft, BattlePathMarker Marker)
+{
+    /// <summary>The unit falls in this step, which costs nothing: the arrow of the tile above may turn down (<c>Pathfinding::refreshPath</c>).</summary>
+    public bool Falls { get; init; }
+}
 
 /// <summary>
 /// A path as a player would see it previewed (<c>Pathfinding::calculate</c> then <c>refreshPath</c>): the steps, the time units and energy the whole walk
@@ -384,6 +388,15 @@ public interface IBattleViewQuery
     /// its weapon may be anywhere the unit carries it and the aim shows the skill's time units and costs, not the weapon's own.
     /// </summary>
     BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "");
+
+    /// <summary>
+    /// What the map's cursor says of a tile that the viewer's unit aims at (<see cref="BattleCursorView"/>), or null when the unit is not the viewer's side's live unit on turn, does not hold the
+    /// item or does not offer the skill, or the tile is outside the map. As in the reference, the tile need not be discovered.
+    /// </summary>
+    BattleCursorView? QueryCursor(BattleViewer viewer, BattleCursorAim aim, BattlePosition target, bool ctrl);
+
+    /// <summary>Where X-COM last saw or scanned the other sides' units (<see cref="BattleContactMark"/>), or null for another side's viewer, on another side's turn or without a battle.</summary>
+    IReadOnlyList<BattleContactMark>? QueryContacts(BattleViewer viewer);
 }
 
 /// <summary>The reasons selection refuses.</summary>

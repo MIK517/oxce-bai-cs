@@ -88,7 +88,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
                 return new BattleObstacleView(new BattlePosition(tile % model.Width, tile / model.Width % model.Length, tile / model.Width / model.Length), part < 4 ? (BattleTilePart)part : null);
             }));
             if (Flag("obstaclesShown")) map.EnableObstacles();
-            model.Screen = new BattleScreenState(map.AnimationFrame, Flag("alt"), Flag("ctrl"));
+            model.Screen = new BattleScreenState(map.AnimationFrame, Flag("alt"), Flag("ctrl"), SelectedUnitId: Value("selected"));
             foreach (var breath in draw.GetProperty("breaths").EnumerateArray())
             {
                 var (id, frame) = (breath[0].GetInt32(), breath[1].GetInt32());
@@ -108,6 +108,196 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         }
         Assert.Equal(forgets - still, moves);
         Assert.True(different.Count == 0, $"{different.Count} draws of {name} differ: {string.Join(", ", different)}");
+    }
+
+    /// <summary>
+    /// The map of a player who plans (S15): one of X-COM's units is selected, and the pointer aims any item of the battle at a tile, or a path is previewed; with the numbers of the cursor by random options, waypoints, and the
+    /// marks of where the others were seen or scanned. The questions change nothing of the battle, nor its random stream, and a second frame asks nothing.
+    /// </summary>
+    [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(Saves))]
+    public void TheCursorAndThePreviewsAreDrawnAsTheReferenceDrawsThem(string family, string save)
+    {
+        var name = BattleOracleRun.NameOf(family, save);
+        using var oracle = TestFixtures.ReadVerifiedExpected("battle-map-" + name, privateOracle: true);
+        var root = oracle.RootElement;
+        var (sprites, scripts, model, battle) = Load(family, save, root);
+        // The texts are in the mod's own fonts.
+        var harness = new ScreenHarness(BattleOracleTests.PrivateContent(family).Content.Presentation);
+        var ui = harness.Context.Ui;
+        var campaign = battle.CampaignLink!.Campaign!;
+        var research = new BattleResearchGate(campaign.ArcResearch.IsResearched, campaign.DebugModeEnabled);
+        var maps = new Dictionary<int, Map>();
+        var before = root.GetProperty("draws").EnumerateArray().Sum(static draw => draw.GetProperty("steps").GetInt32());
+        var different = new List<string>();
+        var (index, asked, texts, damages, unknown, exposures, paths, marks) = (0, 0, 0, 0, 0, 0, 0, 0);
+        foreach (var draw in root.GetProperty("plans").EnumerateArray())
+        {
+            int Value(string property) => draw.GetProperty(property).GetInt32();
+            bool Flag(string property) => draw.GetProperty(property).GetBoolean();
+            BattlePosition At(int tile) => battle.Map.PositionOf(tile);
+            before += Value("steps");
+            if (!maps.TryGetValue(Value("width"), out var map))
+            {
+                map = new Map(harness.Context, sprites, scripts, model, root.GetProperty("tftd").GetBoolean(), Value("width"), Value("height"));
+                map.Init();
+                maps.Add(Value("width"), map);
+            }
+            while (map.AnimationFrame != (root.GetProperty("animationFrame").GetInt32() + before) % (64 * 3 * 3 * 5 * 5 * 7 * 7)) map.Animate(false);
+            foreach (var unit in model.Units.Keys) model.SetMotion(unit, model.MotionOf(unit) with { BreathExhaleFrame = -1, BreathInhaleFrame = -1 });
+            map.Camera.MapOffset = new BattlePosition(Value("x"), Value("y"), Value("z"));
+            (ui.BattleCursorInfo, ui.BattleThrowCursorPlain, ui.BattlePathPreview) = (Flag("info"), Flag("throwPlain"), (BattlePathPreview)Value("preview"));
+            battle.Options = battle.Options with
+            {
+                RealisticAccuracy = Flag("realistic"),
+                RealisticImprovedAimed = Flag("improvedAimed"),
+                RealisticCoverEfficiency = Value("cover"),
+                ExtenderAccuracy = Flag("extender"),
+                UseChanceToHit = Flag("chanceToHit"),
+                ForceFire = Flag("forceFire"),
+            };
+            foreach (var contact in draw.GetProperty("contacts").EnumerateArray())
+            {
+                var unit = battle.UnitById(contact[0].GetInt32())!;
+                (unit.TileLastSpottedBy[0], unit.TurnsSinceSeenBy[0], unit.ScannedTurn) = (contact[1].GetInt32(), contact[2].GetInt32(), contact[3].GetInt32());
+            }
+            var actor = battle.UnitById(Value("selected"))!;
+            var (worn, seen) = ((actor.ArmorId, actor.ArmorSize), model.Units[actor.Id]);
+            var armor = draw.GetProperty("armor").GetString()!;
+            if (armor != actor.ArmorId)
+            {
+                var size = battle.Rules!.Armors.GetRequiredValue(armor).Size;
+                Wear(battle, model, actor, (armor, size), actor.Position!.Value);
+                model.Apply(new BattleUnitsChanged(BattleFaction.Player, [seen with { Look = seen.Look! with { ArmorId = armor, Size = size } }]));
+            }
+            model.Screen = new BattleScreenState(map.AnimationFrame, Flag("alt"), Flag("ctrl"), SelectedUnitId: actor.Id);
+            map.SetCursorType((CursorType)Value("cursor"));
+            map.SetSelectorPosition(Value("mouseX"), Value("mouseY"));
+            map.Aim = new BattleCursorAim(actor.Id, Value("item"), Enum.GetValues<BattleAimKind>().First(kind => (int)BattleState.AimType(kind) == Value("type")), Flag("spray"));
+            map.Waypoints.Clear();
+            foreach (var waypoint in draw.GetProperty("waypoints").EnumerateArray()) map.Waypoints.Add(At(waypoint.GetInt32()));
+            map.Path = draw.TryGetProperty("path", out var path) ? battle.PathPreview(actor, At(path.GetProperty("target").GetInt32()), (BattleMoveType)path.GetProperty("move").GetInt32()) : null;
+            if (map.Path is not null)
+            {
+                Assert.Equal("", map.Path.NoPathReason);
+                paths++;
+            }
+            var queries = new Queries(battle, research);
+            map.Queries = queries;
+            var (random, revision) = (campaign.Random.State, battle.Changes);
+            map.Draw();
+            Assert.Equal((random, revision), (campaign.Random.State, battle.Changes));
+            var hash = HashOf(map.Buffer!);
+            var questions = queries.Questions;
+            map.Invalidate();
+            map.Draw();
+            Assert.Equal((questions, hash), (queries.Questions, HashOf(map.Buffer!)));
+            if (actor.ArmorId != worn.ArmorId)
+            {
+                Wear(battle, model, actor, worn, actor.Position!.Value);
+                model.Apply(new BattleUnitsChanged(BattleFaction.Player, [seen]));
+            }
+            asked += questions;
+            if (queries.Last is { } view)
+            {
+                texts++;
+                damages += view.Damage is null ? 0 : 1;
+                unknown += view.NumbersKnown ? 0 : 1;
+                exposures += view.Exposure is null ? 0 : 1;
+            }
+            marks += queries.Marks;
+            if (Environment.GetEnvironmentVariable("OXCE_MAP_DUMP") is { Length: > 0 } folder) File.WriteAllBytes(Path.Combine(folder, $"{name}-plan-{index}.bin"), map.Buffer!.Pixels.ToArray());
+            if (draw.GetProperty("hash").GetString() != hash) different.Add($"{index} ({map.CursorType}, {map.Aim}, {queries.Last}, preview {ui.BattlePathPreview}, path {map.Path?.Steps.Count})");
+            index++;
+        }
+        output.WriteLine($"{name}: {index} draws, {asked} questions, {texts} answers for the cursor, {damages} with a damage, {unknown} with unknown numbers, {exposures} with an exposure, {paths} paths, {marks} marks");
+        Assert.True(index == 160 && texts > 60 && damages > 20 && paths > 10 && marks > 0);
+        Assert.True(different.Count == 0, $"{different.Count} plans of {name} differ: {string.Join("; ", different.Take(8))}");
+    }
+
+    /// <summary>TFTD's interface has other colours for the cursor's classic text (6, 2 and 12), which the realistic one does not take (4, 10 and 3). No save has a realistic text in red.</summary>
+    [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(Saves))]
+    public void TheModsColoursAreThoseOfTheClassicTextOnly(string family, string save)
+    {
+        var tftd = family == "vanilla-tftd";
+        if (!tftd && save != "battlescape.sav") return;
+        var (sprites, scripts, model, _) = Load(family, save, null);
+        var harness = new ScreenHarness(BattleOracleTests.PrivateContent(family).Content.Presentation);
+        harness.Context.Ui.BattleCursorInfo = true;
+        var map = new Map(harness.Context, sprites, scripts, model, tftd, 320, 200) { Aim = new(1, 1, BattleAimKind.SnapShot) };
+        map.Init();
+        map.SetCursorType(CursorType.Aim);
+        var center = new BattlePosition(model.Width / 2, model.Length / 2, 0);
+        map.Camera.CenterOnPosition(center);
+        map.SetSelectorPosition(160, 100);
+        foreach (var (color, plain, dark) in new[] { (BattleCursorColor.Green, 4, 6), (BattleCursorColor.Yellow, 10, 2), (BattleCursorColor.Red, 3, 12) })
+        {
+            Assert.Equal(Written(plain), Drawn(color, true));
+            Assert.Equal(Written(tftd ? dark : plain), Drawn(color, false));
+        }
+
+        // The colours of the text's pixels.
+        byte[] Written(int color)
+        {
+            var text = new Oxce.Engine.Widgets.Text(44, 18);
+            text.InitText(harness.Context.Content.GetFont("FONT_BIG"), harness.Context.Content.GetFont("FONT_SMALL"), harness.Context.Language!, harness.Context.Ui);
+            text.SetHighContrast(true);
+            text.SetColor((byte)(color * 16 - 17));
+            text.SetText("50%");
+            text.Draw();
+            return [.. text.Buffer!.Pixels.ToArray().Where(static pixel => pixel != 0).Distinct().Order()];
+        }
+
+        byte[] Drawn(BattleCursorColor color, bool realistic)
+        {
+            var without = Shown(null);
+            return [.. Shown(new BattleCursorView(center, 50, color, true) { Realistic = realistic }).Where((pixel, index) => pixel != without[index]).Distinct().Order()];
+        }
+
+        byte[] Shown(BattleCursorView? answer)
+        {
+            map.Queries = new OneAnswer(answer);
+            map.SetCursorType(CursorType.Aim);
+            map.Invalidate();
+            map.Draw();
+            return map.Buffer!.Pixels.ToArray();
+        }
+    }
+
+    private sealed class OneAnswer(BattleCursorView? answer) : IBattleCursorQueries
+    {
+        public bool Busy => false;
+        public BattleCursorView? QueryCursor(BattleCursorAim aim, BattlePosition target, bool ctrl) => answer;
+        public IReadOnlyList<BattleContactMark>? QueryContacts() => null;
+    }
+
+    /// <summary>The battle's answers, also for a weapon that the unit does not hold.</summary>
+    private sealed class Queries(BattleState battle, BattleResearchGate research) : IBattleCursorQueries
+    {
+        public int Questions { get; private set; }
+        public int Marks { get; private set; }
+        public BattleCursorView? Last { get; private set; }
+        public bool Busy => false;
+
+        public BattleCursorView? QueryCursor(BattleCursorAim aim, BattlePosition target, bool ctrl)
+        {
+            Questions++;
+            var (unit, item) = (battle.UnitById(aim.UnitId)!, battle.ItemById(aim.ItemId)!);
+            Last = battle.CursorAt(research, BattleFaction.Player, unit, item, aim, target, ctrl);
+            var held = battle.CursorView(research, BattleViewer.LocalPlayer, aim, target, ctrl);
+            if (item.OwnerUnitId != unit.Id) Assert.Null(held);
+            else if (held is not null) Assert.Equal(Last, held);
+            return Last;
+        }
+
+        public IReadOnlyList<BattleContactMark>? QueryContacts()
+        {
+            Questions++;
+            var marks = battle.ContactMarks(BattleViewer.LocalPlayer);
+            Marks += marks?.Count ?? 0;
+            return marks;
+        }
     }
 
     /// <summary>
@@ -270,11 +460,8 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
 
         void Wear((string Armor, int Size) other, BattlePosition place)
         {
-            battle.Field.Leave(unit);
-            (unit.ArmorId, unit.ArmorSize) = other;
-            battle.Field.Occupy(unit);
             size = other.Size;
-            Show(place);
+            PrivateBattleMapTests.Wear(battle, model, unit, other, place);
         }
 
         void Stand(BattlePosition place)
@@ -284,15 +471,24 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
             unit.Position = place;
             battle.Field.Occupy(unit);
             model.Apply(new UnitStepped(unit.Id, from, place, 0, 0, 0));
-            Show(place);
+            Show(battle, model, size, place);
         }
+    }
 
-        void Show(BattlePosition place)
-        {
-            var tiles = battle.LevelView(BattleViewer.LocalPlayer, place.Z)!.Tiles.Where(tile => tile.Position.X - place.X is var x && tile.Position.Y - place.Y is var y && x >= 0 && x < size && y >= 0 && y < size).ToArray();
-            Assert.Equal(size * size, tiles.Length);
-            model.Apply(new BattleSightChanged(BattleFaction.Player, tiles, [], []));
-        }
+    /// <summary>Gives a unit an armor, also a large one, and tells the client the tiles.</summary>
+    private static void Wear(BattleState battle, BattlePresentationModel model, BattleUnit unit, (string Armor, int Size) other, BattlePosition place)
+    {
+        battle.Field.Leave(unit);
+        (unit.ArmorId, unit.ArmorSize) = other;
+        battle.Field.Occupy(unit);
+        Show(battle, model, other.Size, place);
+    }
+
+    private static void Show(BattleState battle, BattlePresentationModel model, int size, BattlePosition place)
+    {
+        var tiles = battle.LevelView(BattleViewer.LocalPlayer, place.Z)!.Tiles.Where(tile => tile.Position.X - place.X is var x && tile.Position.Y - place.Y is var y && x >= 0 && x < size && y >= 0 && y < size).ToArray();
+        Assert.Equal(size * size, tiles.Length);
+        model.Apply(new BattleSightChanged(BattleFaction.Player, tiles, [], []));
     }
 
     private static IndexedSurface Patch(int seed)

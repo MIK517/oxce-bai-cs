@@ -87,7 +87,9 @@ internal sealed partial class BattleState
             total += step.Cost.Time;
             var check = CheckReservedTimeUnits(unit, total, unit.Energy - energy, true, reserved);
             var marker = timeUnits >= 0 && energy >= 0 ? check.Allowed ? BattlePathMarker.Affordable : BattlePathMarker.ReservedTimeUnits : BattlePathMarker.Unaffordable;
-            steps.Add(new BattlePathStepView(position, direction, Math.Max(0, timeUnits), Math.Max(0, energy), marker));
+            // refreshPath's test of a unit that fell: a step that costs nothing, but for one that flies (Pathfinding::getMovementType: who sneaks does not).
+            var falls = step.Cost.Time == 0 && (move == BattleMoveType.Sneak || unit.MovementType != MovementTypeFly);
+            steps.Add(new BattlePathStepView(position, direction, Math.Max(0, timeUnits), Math.Max(0, energy), marker) { Falls = falls });
         }
         return new BattlePathView(unit.Id, target, move, steps, total, unit.Energy - energy, "");
     }

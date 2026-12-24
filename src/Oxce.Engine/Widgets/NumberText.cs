@@ -49,7 +49,9 @@ public class NumberText : Surface
         var buffer = Buffer;
         if (buffer is null) return;
         var x = 0;
-        foreach (var digit in Value.ToString(CultureInfo.InvariantCulture))
+        Span<char> digits = stackalloc char[10];
+        Value.TryFormat(digits, out var count, provider: CultureInfo.InvariantCulture);
+        foreach (var digit in digits[..count])
         {
             buffer.BlitShaded((Bordered ? BorderedDigits : Digits)[digit - '0'], x, 0, 0);
             x += 3 + 1;

@@ -8,6 +8,9 @@ namespace Oxce.Engine.Widgets;
 /// </summary>
 public sealed class UiOptions
 {
+    /// <summary>How often <see cref="Apply"/> took options, for what a widget keeps of an answer that depends on them.</summary>
+    public int Revision { get; private set; }
+
     /// <summary>Options::debugUi: every text draws its bounds.</summary>
     public bool DebugUi { get; set; }
 
@@ -56,6 +59,15 @@ public sealed class UiOptions
     /// <summary>Options::oxceFOWColor: the colour of what the fog covers, a group of the palette counted from 1; 0 keeps the sprites' own.</summary>
     public int BattleFogOfWarColor { get; set; } = 1;
 
+    /// <summary>Options::battleNewPreviewPath (<see cref="Battlescape.BattlePathPreview"/>): what the battle's map shows of a path; <c>traceAI</c> makes it the arrows and the time units (Map's constructor).</summary>
+    public Battlescape.BattlePathPreview BattlePathPreview { get; set; }
+
+    /// <summary>Map's <c>_showInfoOnCursor</c>: Options::oxceShowAccuracyOnCrosshair, 1 for only with <c>battleUFOExtenderAccuracy</c>, 2 for always.</summary>
+    public bool BattleCursorInfo { get; set; }
+
+    /// <summary>Options::oxceDisableInfoOnThrowCursor.</summary>
+    public bool BattleThrowCursorPlain { get; set; }
+
     /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
     public int SaveOrder { get; private set; } = 3;
 
@@ -67,11 +79,12 @@ public sealed class UiOptions
     }
 
     /// <summary>
-    /// Takes the options' values (<c>debugUi</c>, the wheel's, the scrolling's of the maps, the fog of war's and the saves' order) at start and after an options change.
+    /// Takes the options' values (<c>debugUi</c>, the wheel's, the scrolling's of the maps, the fog of war's, the battle cursor's and path's and the saves' order) at start and after an options change.
     /// </summary>
     public void Apply(UserOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        Revision++;
         DebugUi = options.GetBool("debugUi");
         MousewheelSpeed = options.GetInt("mousewheelSpeed");
         ChangeValueByMouseWheel = options.GetInt("changeValueByMouseWheel");
@@ -84,6 +97,9 @@ public sealed class UiOptions
         BattleEdgeScroll = options.GetInt("battleEdgeScroll");
         BattleFogOfWar = options.GetInt("oxceFOW");
         BattleFogOfWarColor = options.GetInt("oxceFOWColor");
+        BattlePathPreview = options.GetBool("traceAI") ? Battlescape.BattlePathPreview.Arrows | Battlescape.BattlePathPreview.TimeUnits : (Battlescape.BattlePathPreview)options.GetInt("battleNewPreviewPath");
+        BattleCursorInfo = options.GetInt("oxceShowAccuracyOnCrosshair") switch { 1 => options.GetBool("battleUFOExtenderAccuracy"), 2 => true, _ => false };
+        BattleThrowCursorPlain = options.GetBool("oxceDisableInfoOnThrowCursor");
         SaveOrder = options.GetInt("saveOrder");
     }
 }

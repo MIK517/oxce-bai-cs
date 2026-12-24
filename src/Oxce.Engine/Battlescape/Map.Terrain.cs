@@ -129,6 +129,20 @@ public sealed partial class Map
                         DrawTile(surface, new BattlePosition(x, y, z), screenX, screenY, nightVision, topLayer: z == endZ);
                 }
         NightVisionColor = nightVision;
+
+        // The path's numbers and its arrows once more, over everything.
+        if (Path is not null)
+            for (var z = beginZ; z <= endZ; z++)
+                for (var x = beginX; x <= Math.Min(endX, Model.Width - 1); x++)
+                    for (var y = beginY; y <= Math.Min(endY, Model.Length - 1); y++)
+                    {
+                        var (screenX, screenY) = Camera.ConvertMapToScreen(new BattlePosition(x, y, z));
+                        screenX += offset.X;
+                        screenY += offset.Y;
+                        if (screenX > -_spriteWidth && screenX < surface.Width + _spriteWidth && screenY > -_spriteHeight && screenY < surface.Height + _spriteHeight)
+                            DrawPathOverlay(surface, IndexOf(new BattlePosition(x, y, z)), z, screenX, screenY);
+                    }
+        DrawArrows(surface);
     }
 
     /// <summary>
@@ -201,9 +215,14 @@ public sealed partial class Map
         if (nearMover)
             foreach (var (across, along) in BeforeTile) DrawUnit(surface, new(at.X + across, at.Y + along, at.Z), at, x, y, topLayer);
         if (view is { Smoke: > 0, FloorKnown: true }) DrawSmoke(surface, view, x, y, tileShade);
-        // The path's preview comes here with S15.
+        if (floorKnown) DrawPathArrow(surface, tile, at.Z, x, y, over: false);
         if (!back) DrawPart(ObjectPart, tileShade);
-        if (cursor) DrawCursor(surface, at.Z, Model.UnitAt(tile) is not null, x, y, front: true);
+        if (cursor)
+        {
+            DrawCursor(surface, at.Z, Model.UnitAt(tile) is not null, x, y, front: true);
+            if (at.Z == Camera.ViewLevel && CursorType >= CursorType.Aim) DrawAim(surface, at, x, y);
+        }
+        if (Waypoints.Count != 0) DrawWaypoints(surface, at, x, y);
 
         void DrawPart(int part, int shade, bool half = false)
         {

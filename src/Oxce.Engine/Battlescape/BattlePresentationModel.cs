@@ -110,6 +110,9 @@ public sealed class BattlePresentationModel : IBattleScriptScene
     /// <inheritdoc/>
     public long MotionRevision { get; private set; }
 
+    /// <summary>Goes up when the battle is told anew, by an event or a view, and not when only the screen changes: an answer of the host's is as old as this.</summary>
+    internal long EventRevision { get; private set; }
+
     /// <summary>What of the screen the scripts ask for, which the map's widget keeps.</summary>
     public BattleScreenState Screen
     {
@@ -181,6 +184,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
     public void Apply(ICampaignEvent raised)
     {
         Revision++;
+        EventRevision++;
         switch (raised)
         {
             case BattleFirstTurnStarted:
@@ -291,6 +295,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
         TakeDark(next.DarkTerrain);
         TerrainRevision++;
         Revision++;
+        EventRevision++;
         ScriptBattleValues = next.ScriptBattleValues;
         Copy(next._scriptUnits, _scriptUnits);
         Copy(next._scriptItems, _scriptItems);

@@ -173,6 +173,28 @@ this turn (size and kneeling, no height). A mark has no unit ID. These are the o
 its viewer does not see, and they are what the reference shows. The marks are read when they are drawn; they are not
 part of the client's model or its comparison with the view.
 
+A unit that was never spotted has no mark, as in the reference, where its count of turns is 255. (Only a save that has a
+count of 0 or 1 without a tile would have the reference draw an arrow outside the map; the port draws none.) As in the
+reference, the map's first tile (0) counts as none. The turn of a scan (`BattleUnit.ScannedTurn`) is not
+saved, as there. The client asks when Alt goes down and when the battle is told anew, not for every frame.
+
+**The cursor's text** (S15) has a query of its own, `QueryCursor`: numbers, flags and a colour's name, of which the client
+makes the text by its options and by Alt and Ctrl. It answers for a tile that the side has not discovered too, as the
+reference does, where `QueryAim` answers nothing. Only a unit that the side is shown counts for the target's size, sight
+and exposure. The query changes nothing and draws no random number. The client asks again only when the aim, the tile, Ctrl
+or the battle is another, when it takes new options (the reference's new `Map` has an empty cache), or when the cursor is
+set anew, and not while a command runs. Differences from the reference:
+
+- With the realistic accuracy the reference keeps its number for a tile, but not the distance. Without Ctrl, from the second
+  frame on, Alt shows the damage without what it loses over the distance. The port always shows the first frame's. While Ctrl
+  is held the reference works everything out in each frame, so there is no difference.
+- The number that the reference worked out with Ctrl (forced fire's) stays after Ctrl is released over the same tile. The
+  port asks again, so that the number is that of the shot which a click would fire.
+- The reference keeps whether the tile is in sight until the pointer moves or the cursor is set. The port asks again after each
+  event.
+- A path that a unit may not walk because its armor does not move has no preview (`battle.walk-not-allowed`); the reference
+  shows it, and the walk then ends at once.
+
 **Presentation scripts** (S12). One runner in `Oxce.Gameplay` (`BattlePresentationScripts`) runs the seven kinds of program over the client's model. The Engine sees it
 as an interface (`IBattlePresentationScripts`), which `Oxce.App` gives it with the content, because the Engine may reference neither scripting nor the battle's internals.
 

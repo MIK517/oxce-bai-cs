@@ -292,17 +292,15 @@ internal sealed partial class BattleState
     /// voxels exposed, else the point of the tile a shot would aim at), times the no line of sight penalty, scaled by the exposure of the target unit with the cover efficiency (not for a
     /// shotgun, an arcing shot or a spray's: <paramref name="sprayTargeting"/>, <c>action->sprayTargeting</c>), through the hit chance table of the target's size, plus half of an excess above 100 (<c>battleRealisticImprovedAimed</c>), 0 out of range. A
     /// shot at the shooter's own tile shows nothing: the reference's text is empty (<c>targetSelf</c>, <c>Map.cpp:1701-1705</c>), the query answers (0, 0), and a client shows no text when the
-    /// target tile is the shooter's. With Ctrl held and voxels exposed the reference shows the exposure instead ("&gt; N% &lt;", <c>Map.cpp:1691-1700</c>); the query does not report the exposure,
-    /// which is Phase 8's client (branch audit C-L2; <c>docs/phase-7-status.md</c>, "What Phase 8 inherits").
+    /// target tile is the shooter's. With Ctrl held and voxels exposed the reference shows the exposure instead ("&gt; N% &lt;", <c>Map.cpp:1691-1700</c>), which <see cref="CursorView"/> tells.
     /// </summary>
-    private (int Accuracy, int HitChance) RealisticCursor(BattleUnit shooter, BattleItem weapon, BattleActionType type, BattlePosition target, BattleUnit? unitOnTile, BattleSight sight, int distanceSquared, bool sprayTargeting)
+    private CursorNumbers RealisticCursor(BattleUnit shooter, BattleItem weapon, BattleActionType type, BattlePosition target, BattleUnit? unitOnTile, bool visible, BattleSight sight, int distanceSquared, bool sprayTargeting, bool forceFire)
     {
-        if (unitOnTile == shooter) return (0, 0);
+        if (unitOnTile == shooter) return new(0, 0, BattleCursorColor.Unchanged, 0);
         var damageItem = weapon.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.PsiAmpBattleType ? weapon : AmmoForActionType(weapon, type);
         var disableRealistic = damageItem is { } ammo && ammo.BattleRule.Combat.ShotgunPellets != 0 && ammo.Rule.Damage.IsDirect || ArcingShot(weapon, type) || sprayTargeting;
         var targetTile = Map.TileIndex(target);
-        var cursor = new BattleAimAction(shooter, type, weapon, target);
-        var visible = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules);
+        var cursor = new BattleAimAction(shooter, type, weapon, target) { ForceFire = forceFire && Options.ForceFire, CtrlPressed = forceFire };
         var targetSize = 1;
         var maxVoxels = 0;
         var maxExposure = 0.0;
@@ -339,13 +337,15 @@ internal sealed partial class BattleState
         double accuracy = FiringAccuracy(shooter, weapon, type);
         var distanceFloat = (double)distanceVoxels / BattleGeometry.VoxelsPerTile;
         var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit, Options.ExtenderAccuracy, Depth);
+        var color = BattleCursorColor.Yellow;
         if (distanceFloat > upperLimit) accuracy -= (distanceFloat - upperLimit) * dropoff;
         else if (distanceFloat < lowerLimit) accuracy -= (lowerLimit - distanceFloat) * dropoff;
+        else color = BattleCursorColor.Green;
         var noLosPenalty = weapon.BattleRule.Combat.NoLosAccuracyPenalty;
         if (noLosPenalty != -1)
         {
             var hasLos = visible ? sight.Visible(shooter, targetTile) : sight.IsTileInLos(cursor, targetTile, false);
-            if (!hasLos) accuracy *= noLosPenalty / 100.0;
+            if (!hasLos) (accuracy, color) = (accuracy * (noLosPenalty / 100.0), BattleCursorColor.Yellow);
         }
         var sniping = Round(accuracy) > 100 ? Round((accuracy - 100) / 2) : 0;
         var sniperShot = sniping > 0 && !disableRealistic;
@@ -359,9 +359,52 @@ internal sealed partial class BattleState
         var distance = Math.Max(Round(distanceFloat), 1);
         var hitChance = HitChance(distance, accuracyInteger, RequiredRules.Campaign.Combat.HitChances(targetSize));
         if (Options.RealisticImprovedAimed && sniperShot) hitChance += sniping;
-        if (IsOutOfRange(weapon, distanceSquared)) hitChance = 0;
-        return (accuracyInteger, hitChance);
+        if (sniperShot) color = BattleCursorColor.White;
+        if (IsOutOfRange(weapon, distanceSquared)) (hitChance, color) = (0, BattleCursorColor.Brown);
+        else if (visible && maxVoxels == 0) color = BattleCursorColor.Brown;
+        return new(accuracyInteger, hitChance, color, distance)
+        {
+            Exposure = maxVoxels > 0 ? Round(maxExposure * 100) : null,
+            ExposureColor = disableRealistic ? BattleCursorColor.Brown : maxExposure > 0.65 ? BattleCursorColor.Green : maxExposure > 0.35 ? BattleCursorColor.Yellow : BattleCursorColor.Red,
+        };
     }
+
+    /// <summary>What the cursor's number is made of: the accuracy, the chance that it becomes, the number's colour and the distance in tiles that the damage loses power over.</summary>
+    private readonly record struct CursorNumbers(int Accuracy, int HitChance, BattleCursorColor Color, int Distance)
+    {
+        public int? Exposure { get; init; }
+        public BattleCursorColor ExposureColor { get; init; }
+    }
+
+    /// <summary>The number of <c>Map::drawTerrain</c>'s cursor under the classic accuracy (<c>Map.cpp:1422-1504</c>), for a shot or a throw.</summary>
+    private CursorNumbers ClassicCursor(BattleAimAction action, BattleUnit? unitOnTile, bool visible, BattleSight sight, int distanceSquared)
+    {
+        var (unit, weapon, type) = (action.Actor, action.Weapon, action.Type);
+        var targetTile = Map.TileIndex(action.Target);
+        var distance = CursorDistance(distanceSquared);
+        var accuracy = FiringAccuracy(unit, weapon, type);
+        var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit, Options.ExtenderAccuracy, Depth);
+        var color = BattleCursorColor.Yellow;
+        if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
+        else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
+        else color = BattleCursorColor.Green;
+        // The penalty for the tile out of the unit's sight (the cursor does not ask for a tile outside the unit's view, the shot does not either).
+        var noLosPenalty = weapon.BattleRule.Combat.NoLosAccuracyPenalty;
+        if (noLosPenalty != -1)
+        {
+            var hasLos = visible ? sight.Visible(unit, targetTile) : sight.IsTileInLos(action, targetTile, true);
+            if (!hasLos) (accuracy, color) = (accuracy * noLosPenalty / 100, BattleCursorColor.Yellow);
+        }
+        if (accuracy <= 0 || !InCursorRange(weapon, type, distanceSquared)) (accuracy, color) = (0, BattleCursorColor.Red);
+        // (the chance to hit replaces the accuracy only under Options::useChanceToHit, on by default)
+        var hitChance = Options.UseChanceToHit ? HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(visible ? unitOnTile!.ArmorSize : 1)) : accuracy;
+        return new(accuracy, hitChance, color, distance);
+    }
+
+    private static int CursorDistance(int distanceSquared) => (int)Math.Ceiling(MathF.Sqrt(distanceSquared));
+
+    private bool InCursorRange(BattleItem weapon, BattleActionType type, int distanceSquared) =>
+        type == BattleActionType.Throw ? !IsOutOfThrowRange(weapon, distanceSquared, Depth) : !IsOutOfRange(weapon, distanceSquared);
 
     private static readonly BattleActionOrigin[] SideOrigins = [BattleActionOrigin.Left, BattleActionOrigin.Right];
 
@@ -393,26 +436,12 @@ internal sealed partial class BattleState
         var sight = Sight();
 
         var distanceSquared = BattleSight.DistanceSquared(unit, target);
-        var distance = (int)Math.Ceiling(MathF.Sqrt(distanceSquared));
-        var accuracy = FiringAccuracy(unit, weapon, type);
-        var dropoff = CalculateLimits(weapon, type, out var upperLimit, out var lowerLimit, Options.ExtenderAccuracy, Depth);
-        if (distance > upperLimit) accuracy -= (distance - upperLimit) * dropoff;
-        else if (distance < lowerLimit) accuracy -= (lowerLimit - distance) * dropoff;
-        // The penalty for the tile out of the unit's sight (the cursor does not ask for a tile outside the unit's view, the shot does not either).
         var unitOnTile = UnitOnTile(targetTile);
-        var noLosPenalty = weapon.BattleRule.Combat.NoLosAccuracyPenalty;
-        if (noLosPenalty != -1)
-        {
-            var hasLos = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules) ? sight.Visible(unit, targetTile) : sight.IsTileInLos(action, targetTile, true);
-            if (!hasLos) accuracy = accuracy * noLosPenalty / 100;
-        }
-        var outOfRange = type == BattleActionType.Throw ? IsOutOfThrowRange(weapon, distanceSquared, Depth) : IsOutOfRange(weapon, distanceSquared);
-        if (accuracy <= 0 || outOfRange) accuracy = 0;
-        var size = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules) ? unitOnTile.ArmorSize : 1;
-        // (the chance to hit replaces the accuracy only under Options::useChanceToHit, on by default)
-        var hitChance = Options.UseChanceToHit ? HitChance(distance, accuracy, RequiredRules.Campaign.Combat.HitChances(size)) : accuracy;
-        // The realistic cursor (Map.cpp:1506): the number is its own (the range the view reports and the line of fire below stay the action's).
-        if (Options.RealisticAccuracy) (accuracy, hitChance) = RealisticCursor(unit, weapon, type, target, unitOnTile, sight, distanceSquared, sprayTargeting);
+        var visible = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules);
+        var outOfRange = !InCursorRange(weapon, type, distanceSquared);
+        // The realistic cursor's number is its own (the range the view reports and the line of fire below stay the action's).
+        var numbers = Options.RealisticAccuracy ? RealisticCursor(unit, weapon, type, target, unitOnTile, visible, sight, distanceSquared, sprayTargeting, forceFire)
+            : ClassicCursor(action, unitOnTile, visible, sight, distanceSquared);
 
         bool lineOfFire;
         var obstacles = Side == BattleFaction.Player ? new List<BattleObstacle>() : null;
@@ -442,7 +471,7 @@ internal sealed partial class BattleState
         }
 
         return new BattleAimView(unit.Id, weapon.Id, kind, target, usable.Usable, usable.Usable ? "" : usable.Message, cost.Time, canPay, ShortfallMessage(shortfall),
-            !outOfRange, lineOfFire, accuracy, hitChance)
+            !outOfRange, lineOfFire, numbers.Accuracy, numbers.HitChance)
         {
             Obstacles = lineOfFire || outOfRange || obstacles is null ? [] : ObstaclesKnownTo(unit.Faction, obstacles),
         };
