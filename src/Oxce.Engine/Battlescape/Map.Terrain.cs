@@ -65,6 +65,7 @@ public sealed partial class Map
         _animationFrame = (_animationFrame + 1) % AnimationFrameLimit;
         _terrain.Sync();
         _terrain.Animate();
+        Breathe();
         if (redraw) Invalidate();
     }
 
@@ -177,24 +178,32 @@ public sealed partial class Map
 
         DrawPart(Floor, tileShade);
         var cursor = CursorType != CursorType.None && _selectorX > at.X - CursorSize && _selectorY > at.Y - CursorSize && _selectorX < at.X + 1 && _selectorY < at.Y + 1 && !MouseOverIcons;
-        if (cursor) DrawCursor(surface, at.Z, view?.UnitId is not null, x, y, front: false);
+        if (cursor) DrawCursor(surface, at.Z, Model.UnitAt(tile) is not null, x, y, front: false);
 
-        // The units that move behind the tile come here with S14 and S19.
+        // The unit that moves lies on several tiles, and each of them draws its part of it, first what is behind the tile's walls.
+        var nearMover = MovingUnitId is { } mover && Model.Units.TryGetValue(mover, out var moving) && moving.Position is { } around && Math.Abs(around.X - at.X) <= 2 && Math.Abs(around.Y - at.Y) <= 2;
+        if (nearMover)
+            foreach (var (across, along) in BehindTile) DrawUnit(surface, new(at.X + across, at.Y + along, at.Z), at, x, y, topLayer);
         if (_terrain.Object(tile, WestWall) is not null) DrawPart(WestWall, WallShade(tile, view, floorKnown, WestWall) + (_tileVisible ? 0 : fogShade));
         if (_terrain.Object(tile, NorthWall) is not null)
             DrawPart(NorthWall, WallShade(tile, view, floorKnown, NorthWall) + (_tileVisible ? 0 : fogShade), _terrain.Object(tile, WestWall)?.Frame(_terrain.Step(tile, WestWall)) is not null);
         var back = _terrain.Object(tile, ObjectPart)?.Look.IsBackObject == true;
         if (back) DrawPart(ObjectPart, tileShade);
         if (floorKnown && view is not null) DrawTopItem(surface, view, x, y, tileShade);
-        else if (!floorKnown && Model.DarkTerrain is { } dark && dark.Items.Span[tile] is { Sprite: >= 0 } item)
-            surface.BlitShaded(_sprites.FloorItem(item.Sprite), x, y + item.TerrainLevel, tileShade);
+        else if (!floorKnown && Model.DarkTerrain is { } dark && dark.Items.Span[tile] is var item && item != BattleDarkItem.None)
+        {
+            if (item.Sprite >= 0) surface.BlitShaded(_sprites.FloorItem(item.Sprite), x, y + item.TerrainLevel, tileShade);
+            DrawMark(surface, item.Mark, x, y + item.TerrainLevel, tileShade);
+        }
 
-        // The marks over a body, the shot and the vapour come here with S14 and S20.
-        DrawUnit(surface, tile, at, x, y, topLayer);
+        // The shot and the vapour come here with S20.
+        DrawUnit(surface, at, at, x, y, topLayer, nearMover);
+        if (nearMover)
+            foreach (var (across, along) in BeforeTile) DrawUnit(surface, new(at.X + across, at.Y + along, at.Z), at, x, y, topLayer);
         if (view is { Smoke: > 0, FloorKnown: true }) DrawSmoke(surface, view, x, y, tileShade);
         // The path's preview comes here with S15.
         if (!back) DrawPart(ObjectPart, tileShade);
-        if (cursor) DrawCursor(surface, at.Z, view?.UnitId is not null, x, y, front: true);
+        if (cursor) DrawCursor(surface, at.Z, Model.UnitAt(tile) is not null, x, y, front: true);
 
         void DrawPart(int part, int shade, bool half = false)
         {
@@ -214,8 +223,15 @@ public sealed partial class Map
         {
             if (!items[index].Top) continue;
             _itemSprite.Draw(surface, items[index].ItemId, items[index].ItemType, x, y + view.TerrainLevel, shade, _animationFrame);
+            if (Model.Items.TryGetValue(items[index].ItemId, out var item)) DrawMark(surface, item.Mark, x, y + view.TerrainLevel, shade);
             return;
         }
+    }
+
+    /// <summary>What is wrong with the unconscious unit whose body lies there.</summary>
+    private void DrawMark(IndexedSurface surface, BattleBodyMark mark, int x, int y, int shade)
+    {
+        if (mark != BattleBodyMark.None) surface.BlitShaded(_sprites.BodyMark(mark, Model.EnviroEffectsId), x, y, shade);
     }
 
     private void DrawSmoke(IndexedSurface surface, BattleTileView view, int x, int y, int tileShade)

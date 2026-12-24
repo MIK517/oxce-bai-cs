@@ -544,6 +544,45 @@ public sealed class BattlePresentationScriptTests
         Assert.Equal((4, 61, 5), (Color("TURN"), Color("HEALTH"), Color("DIRECTION")));
     }
 
+    /// <summary>A phase of a walk or a breath asks again only for the colours of programs that look at a motion.</summary>
+    [Fact]
+    public void AMotionAsksAgainOnlyForTheColoursThatItCanChange()
+    {
+        var there = Duel().Alien.Position!.Value;
+        var arena = Scripted(
+        [
+            ("PLAIN", "recolorUnitSprite", "var int r; battle_game.getTurn r; return new_pixel;"),
+            ("OWN", "recolorUnitSprite", "var int r; battle_game.getTurn r; unit.getWalkingPhase r; set new_pixel r; return new_pixel;"),
+            ("OTHER", "recolorUnitSprite", $"var int r; var ptr Tile t; var ptr BattleUnit u; battle_game.getTurn r; battle_game.getTile t {there.X} {there.Y} {there.Z}; t.getUnit u; u.getWalkingPhase r; set new_pixel r; return new_pixel;"),
+            ("STANDS", "recolorUnitSprite", $"var int r; var ptr Tile t; var ptr BattleUnit u; battle_game.getTurn r; battle_game.getTile t {there.X} {there.Y} {there.Z}; t.getUnit u; u.isStanding r; add r 30; set new_pixel r; return new_pixel;"),
+        ]);
+        arena.Battle.SetSpotted(arena.Alien, BattleFaction.Player, true);
+        var (_, model, warnings, content) = Over(arena);
+        var proxy = System.Reflection.DispatchProxy.Create<IBattleScriptScene, SceneThatCounts>();
+        var counted = (SceneThatCounts)(object)proxy;
+        counted.Scene = model;
+        var scripts = (BattleSceneScripts)content.Over(proxy);
+        var (soldier, alien) = (arena.Soldier.Id, arena.Alien.Id);
+        (int Color, int Runs) Ask(string owner)
+        {
+            counted.Turns = 0;
+            var color = scripts.UnitColors(owner, soldier, 0, 0, 0, 0)[50, 70];
+            return (color, counted.Turns);
+        }
+        Assert.Equal([(50, 1), (70, 1), (70, 1), (31, 1)], Colors());
+        Assert.Equal([(50, 0), (70, 0), (70, 0), (31, 0)], Colors());
+        model.SetMotion(alien, new BattleUnitMotion(BattleMotion.Walking, 3));
+        Assert.Equal([(50, 0), (70, 1), (3, 1), (30, 1)], Colors());
+        model.SetMotion(soldier, new BattleUnitMotion(BattleMotion.Walking, 5));
+        Assert.Equal([(50, 0), (5, 1), (3, 1), (30, 1)], Colors());
+        // Any other change of the battle may change them all.
+        model.Apply(new BattleSideChanged(4, BattleFaction.Player));
+        Assert.Equal([(50, 1), (5, 1), (3, 1), (30, 1)], Colors());
+        Assert.Empty(warnings);
+
+        (int, int)[] Colors() => [Ask("PLAIN"), Ask("OWN"), Ask("OTHER"), Ask("STANDS")];
+    }
+
     /// <summary>The follower compares the values of the model with the view's after every command.</summary>
     [Fact]
     public void TheValuesAreToldWhenTheyChangeAndToTheSideThatSeesThem()
@@ -659,6 +698,19 @@ public class SceneWithoutTurn : System.Reflection.DispatchProxy
 
     protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) =>
         targetMethod!.Name == "get_Turn" ? throw new InvalidOperationException("No turn.") : targetMethod.Invoke(Scene, args);
+}
+
+/// <summary>A scene that counts how often it is asked which turn it is.</summary>
+public class SceneThatCounts : System.Reflection.DispatchProxy
+{
+    public IBattleScriptScene? Scene { get; set; }
+    public int Turns { get; set; }
+
+    protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+    {
+        if (targetMethod!.Name == "get_Turn") Turns++;
+        return targetMethod.Invoke(Scene, args);
+    }
 }
 
 /// <summary>A frame's scripts, alone in their collection (they assert exactly zero bytes on their thread).</summary>

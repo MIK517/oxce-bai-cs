@@ -17,6 +17,9 @@ internal sealed partial class BattleSceneScripts
 
     private static readonly Dictionary<string, SceneHandler> Handlers = new(StringComparer.Ordinal);
 
+    /// <summary>The handlers that ask for a unit's motion.</summary>
+    private static readonly HashSet<string> MotionNames = new(StringComparer.Ordinal);
+
     /// <summary>One object for each unit, item and tile, since a script compares pointers.</summary>
     private readonly Dictionary<int, SceneUnit> _units = [];
     private readonly Dictionary<int, SceneItem> _items = [];
@@ -97,6 +100,9 @@ internal sealed partial class BattleSceneScripts
         if (!_tiles.TryGetValue(at, out var tile)) _tiles[at] = tile = new SceneTile(at);
         return tile;
     }
+
+    /// <summary>Whether a binding asks for a unit's motion (<see cref="IBattleScriptScene.MotionOf"/>).</summary>
+    internal static bool IsOfMotion(string name) => name == BattleScriptFields.Standing || MotionNames.Contains(name);
 
     /// <summary>Whether the scene itself answers a binding.</summary>
     internal static bool Answers(string name) => Handlers.ContainsKey(name);
@@ -266,16 +272,20 @@ internal sealed partial class BattleSceneScripts
         Handlers.Add("BattleUnit.getMaxViewDistance", static (_, args) => args[1] = ScriptRuntimeValue.FromScalar(args[0].Reference is SceneUnit ? BattleSight.MaxViewDistance(args[2].Scalar, args[3].Scalar, args[4].Scalar) : 0));
 
         // Its status is its animation's. (Whether one at rest stands or its panic waits is the host's: isStanding, in ProvidersOf.)
-        Motion("isWalking", BattleMotion.Walking);
-        Motion("isFlying", BattleMotion.Flying);
-        Motion("isAiming", BattleMotion.Aiming);
-        Motion("isCollapsing", BattleMotion.Collapsing);
-        Int<SceneUnit>("BattleUnit.getWalkingPhase", static (_, unit) => unit.Motion.WalkingPhase);
-        Flag<SceneUnit>("BattleUnit.isFloorAbove", static (_, unit) => unit.Motion.FloorAbove);
-        Int<SceneUnit>("BattleUnit.getBreathExhaleFrame", static (_, unit) => unit.Motion.BreathExhaleFrame);
-        Int<SceneUnit>("BattleUnit.getBreathInhaleFrame", static (_, unit) => unit.Motion.BreathInhaleFrame);
+        Motion("isWalking", static motion => motion.Motion == BattleMotion.Walking ? 1 : 0);
+        Motion("isFlying", static motion => motion.Motion == BattleMotion.Flying ? 1 : 0);
+        Motion("isAiming", static motion => motion.Motion == BattleMotion.Aiming ? 1 : 0);
+        Motion("isCollapsing", static motion => motion.Motion == BattleMotion.Collapsing ? 1 : 0);
+        Motion("getWalkingPhase", static motion => motion.WalkingPhase);
+        Motion("isFloorAbove", static motion => motion.FloorAbove ? 1 : 0);
+        Motion("getBreathExhaleFrame", static motion => motion.BreathExhaleFrame);
+        Motion("getBreathInhaleFrame", static motion => motion.BreathInhaleFrame);
 
-        static void Motion(string name, BattleMotion motion) => Flag<SceneUnit>("BattleUnit." + name, (_, unit) => unit.Motion.Motion == motion);
+        static void Motion(string name, Func<BattleUnitMotion, int> get)
+        {
+            MotionNames.Add("BattleUnit." + name);
+            Int<SceneUnit>("BattleUnit." + name, (_, unit) => get(unit.Motion));
+        }
     }
 
     /// <summary><c>burnShadeScript</c> (<c>helper::BurnShade</c> with the pixel as source and target): a body burnt by overkill darkens to black, and past that the pixel is as it was; without a burn it is <c>StandardShade</c>.</summary>

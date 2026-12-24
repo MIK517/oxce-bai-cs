@@ -7,7 +7,7 @@ namespace Oxce.Engine.Battlescape;
 /// <summary>
 /// The reference's <c>UnitSprite</c>: a unit put together from the frames of its armor's sheet and of what it holds, by the drawing routine of the armor. The scripts choose each part's frame and its colours.
 /// </summary>
-/// <remarks>One is kept for a map and drawn with again and again. The drawing routines 4 to 9, 11, 12 and 16 to 21 come with Phase 8 branch 3 S14; until then a unit with one of them is refused.</remarks>
+/// <remarks>One is kept for a map and drawn with again and again.</remarks>
 /// <param name="sprites">The battle's sprites.</param>
 /// <param name="scripts">The scripts over the battle that is drawn.</param>
 /// <param name="underwater">The battle is in the depths (<c>_helmet</c>): aquanauts wear their helmets, and units breathe bubbles.</param>
@@ -82,7 +82,21 @@ public sealed partial class UnitSprite(BattleSprites sprites, IBattleSceneScript
             case 1: DrawFloater(); break;
             case 2: DrawTank(); break;
             case 3 or 22: DrawCyberdisc(); break;
-            case >= 0 and <= LastRoutine: throw new NotSupportedException($"The drawing routine {_armor.Look.DrawingRoutine} of armor {_armor.Type} is not ported (UnitSprite.cpp, Phase 8 branch 3 S14).");
+            case 4 or 17 or 18: DrawCivilian(); break;
+            // Sectopods and reapers, whose walk has four frames.
+            case 5: DrawLargeBody(Walks ? 32 + _tile * 4 : _tile * Directions, Walks ? 16 * unit.Direction + motion.WalkingPhase / 2 : unit.Direction); break;
+            case 6: DrawSnakeman(); break;
+            case 7: DrawChryssalid(); break;
+            case 8: DrawBlob(die: 6); break;
+            case 9: DrawBlob(die: 25); break;
+            case 11: DrawDepthsTank(); break;
+            // Hallucinoids.
+            case 12: DrawLargeBody(tile * Directions, animationFrame % Directions); break;
+            case 16: DrawBlob(die: 8); break;
+            case 19: DrawTentaculat(); break;
+            // Triscenes, five frames for each tile and phase, and xarquids.
+            case 20: DrawLargeBody(tile * 5, 20 * unit.Direction + (Walks ? motion.WalkingPhase / 2 : 0)); break;
+            case 21: DrawLargeBody(tile * 4, 16 * unit.Direction + animationFrame % 4); break;
             // The reference reads past its table of routines there (ADR 0055).
             default: throw new InvalidOperationException($"Armor '{_armor.Type}' has the drawing routine {_armor.Look.DrawingRoutine}, and there are only 0 to {LastRoutine}.");
         }

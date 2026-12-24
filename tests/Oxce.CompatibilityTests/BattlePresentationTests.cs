@@ -246,6 +246,37 @@ public sealed class BattlePresentationTests
         Assert.Equal(BattleBodyMark.None, Item(plain, unmarked).Mark);
     }
 
+    /// <summary>The reference draws the mark of a body that lies on an undiscovered floor too, in black.</summary>
+    [Fact]
+    public void ABodyOnAnUnknownFloorHasTheBlackShapeOfItsMark()
+    {
+        var (arena, _) = Body(Images("FloorStunIndicator", "FloorBurnIndicator"));
+        var place = arena.Battle.RestingPosition(arena.Alien)!.Value;
+        var tile = arena.Map.TileIndex(place);
+        BattleBodyMark Mark() => arena.Battle.DarkTerrain(BattleViewer.LocalPlayer).Items.Span[tile].Mark;
+        Assert.Equal(BattleBodyMark.None, Mark());
+        foreach (var part in Enum.GetValues<BattleTilePart>()) arena.Map.RestoreDiscovered(tile, part, false);
+        Assert.Equal(BattleBodyMark.Stunned, Mark());
+        BattleDarkTile Told(Action<BattleState> change) => Assert.Single(Assert.Single(Follow(arena, change).OfType<BattleDarkTerrainChanged>(), static dark => dark.Side == BattleFaction.Player).Tiles);
+        var burning = Told(_ => arena.Alien.Fire = 2);
+        Assert.Equal((place, BattleBodyMark.Burning), (burning.Position, burning.Item.Mark));
+        Assert.Equal(BattleBodyMark.None, Told(_ => arena.Alien.DisableIndicators = true).Item.Mark);
+    }
+
+    /// <summary>The client starts the bubbles of a unit itself (<c>BattleUnit::breathe</c>), also a stranger's, whose morale it is not told.</summary>
+    [Fact]
+    public void WhoeverSeesAUnitThatBreathesBubblesKnowsHowLikelyItIs()
+    {
+        var arena = Shared(Duel(alienExtra: "    drawBubbles: true\n"));
+        arena.Battle.SetSpotted(arena.Alien, BattleFaction.Player, true);
+        arena.Alien.Morale = 100;
+        Assert.Equal((5, null), (Unit(arena, arena.Alien)!.BreathChance, Unit(arena, arena.Soldier)!.BreathChance));
+        Assert.Null(Unit(arena, arena.Alien)!.Values);
+        var told = Follow(arena, _ => arena.Alien.Morale = 30).OfType<BattleUnitsChanged>().ToArray();
+        Assert.Equal([75, 75], told.Select(static raised => Assert.Single(raised.Units).BreathChance));
+        Assert.DoesNotContain(Follow(arena, _ => arena.Soldier.Morale = 30), static raised => raised is BattleUnitsChanged { Side: BattleFaction.Hostile });
+    }
+
     [Fact]
     public void AnotherSideIsNotToldThatABodyBurnsButByItsMark()
     {
@@ -288,11 +319,15 @@ public sealed class BattlePresentationTests
         const string Loses = "    recovery: {health: {flatOne: -5}}\n";
         var (own, body) = Body(Images("EnvShock", "FloorBurnIndicator"), Loses, "mapShockIndicator: EnvShock");
         Assert.Equal(BattleBodyMark.Shocked, Item(own, body).Mark);
+        // The client finds the image in its own content, by the rule that the overview names.
+        Assert.Equal("ENV_SUIT", own.Battle.Overview(BattleViewer.LocalPlayer).EnviroEffectsId);
+        Assert.Equal("EnvShock", own.Battle.Rules!.Battle.EnviroShockMarks["ENV_SUIT"]);
         // Map::Map asks for any of the mod's four images before it takes the environment's, so that alone is never drawn.
         var (alone, bare) = Body(Images("EnvShock"), Loses, "mapShockIndicator: EnvShock");
         Assert.Equal(BattleBodyMark.None, Item(alone, bare).Mark);
         var (missing, other) = Body(Images("FloorShockIndicator", "FloorStunIndicator"), Loses, "mapShockIndicator: NoSuchImage");
         Assert.Equal(BattleBodyMark.Stunned, Item(missing, other).Mark);
+        Assert.Null(missing.Battle.Rules!.Battle.EnviroShockMarks["ENV_SUIT"]);
     }
 
     [Fact]

@@ -32,13 +32,33 @@ public sealed partial class UnitSprite
     private static ReadOnlySpan<sbyte> FloaterLeftX => [-8, 3, 7, 13, 6, -3, -5, -13];
     private static ReadOnlySpan<sbyte> FloaterLeftY => [1, -4, -1, 0, 3, 3, 5, 0];
 
+    // A snakeman's: a rifle that is aimed and a weapon in the left hand, and the height of a weapon for one hand in the right.
+    private static ReadOnlySpan<sbyte> SnakemanAimedX => [8, 10, 5, 2, -8, -10, -5, -2];
+    private static ReadOnlySpan<sbyte> SnakemanAimedY => [-6, -3, 0, 0, 2, -3, -7, -9];
+    private static ReadOnlySpan<sbyte> SnakemanLeftX => [-8, 2, 7, 13, 7, 0, -3, -15];
+    private static ReadOnlySpan<sbyte> SnakemanPistolY => [2, 1, 1, 0, 0, 0, 0, 0];
+
     // How a walk moves all but the legs up and down.
     private static ReadOnlySpan<sbyte> Bob => [1, 0, -1, 0, 1, 0, -1, 0];
     private static ReadOnlySpan<sbyte> MutonBob => [1, 1, 0, 0, 1, 1, 0, 0];
     private static ReadOnlySpan<sbyte> AquatoidBob => [1, 0, 0, 1, 2, 1, 0, 0];
 
+    // A snakeman sways as well: to the right on its way east, to the left on its way west.
+    private static ReadOnlySpan<sbyte> SnakemanBob => [3, 3, 2, 1, 0, 0, 1, 2];
+    private static ReadOnlySpan<sbyte> SnakemanSway => [0, 0, 1, 2, 3, 3, 2, 1];
+
     private static ReadOnlySpan<sbyte> HoverTurretX => [-2, -7, -5, 0, 5, 7, 2, 0];
     private static ReadOnlySpan<sbyte> HoverTurretY => [-1, -3, -4, -5, -4, -3, -1, -1];
+
+    // The turret of a tank of the depths, which lies over its first and its last tile.
+    private static ReadOnlySpan<sbyte> DepthsTurretX => [-2, -6, -5, 0, 5, 6, 2, 0];
+    private static ReadOnlySpan<sbyte> DepthsTurretYOfFirst => [5, 3, 0, 0, 0, 3, 5, 4];
+    private static ReadOnlySpan<sbyte> DepthsTurretYOfLast => [-11, -13, -16, -16, -16, -13, -11, -12];
+
+    /// <summary>The standing frames of the first of TFTD's sheets of civilians, which go the other way round.</summary>
+    private static ReadOnlySpan<byte> TurnedStand => [3, 2, 1, 0, 7, 6, 5, 4];
+
+    private static ReadOnlySpan<byte> Pulse => [0, 1, 2, 3, 4, 3, 2, 1];
 
     /// <summary>
     /// UnitSprite::drawRoutine0: soldiers in overalls and sectoids (0), mutons (10), aquanauts (13), calcinites, deep ones, gill men, lobster men and tasoths (14), and aquatoids (15).
@@ -248,5 +268,183 @@ public sealed partial class UnitSprite
         var part = new Part(DrawnPart.LargePropulsion + _tile);
         SelectUnit(ref part, _tile > 0 ? first + (_tile - 1) * Directions : InvalidSprite, _animationFrame % Directions);
         BlitBody(part);
+    }
+
+    /// <summary>UnitSprite::drawRoutine4: civilians, ethereals and zombies (4), and those of TFTD in two sheets (17, 18): a body of one sprite, and the items.</summary>
+    private void DrawCivilian()
+    {
+        var (stand, walk, die) = _armor.Look.DrawingRoutine switch { 17 => (64, 0, 72), 18 => (140, 76, 148), _ => (0, 8, 72) };
+        if (DrawCollapse(die)) return;
+        Part body = new(DrawnPart.Torso), itemR = new(DrawnPart.ItemRightHand), itemL = new(DrawnPart.ItemLeftHand);
+        var direction = _unit.Direction;
+        if (Walks) SelectUnit(ref body, walk, Directions * direction + _motion.WalkingPhase);
+        else SelectUnit(ref body, stand, _armor.Look.DrawingRoutine == 17 ? TurnedStand[direction] : direction);
+
+        SortRifles();
+        // A built-in weapon is never drawn here, whatever its rule says.
+        if (_right is { Look.Fixed: false } right)
+        {
+            if (Aims && right.Look.TwoHanded)
+            {
+                SelectItem(ref itemR, right, (direction + 2) % Directions);
+                (itemR.X, itemR.Y) = (AimedX[direction], AimedY[direction]);
+            }
+            else
+            {
+                SelectItem(ref itemR, right, direction);
+                // Of two weapons for two hands the left hand's may be the one that is drawn, and it lies there.
+                if (ReferenceEquals(right.View, _unit.LeftHand)) (itemR.X, itemR.Y) = (LeftX[direction], LeftY[direction]);
+            }
+        }
+        if (_left is { Look.Fixed: false } left)
+        {
+            SelectItem(ref itemL, left, direction);
+            if (!left.Look.TwoHanded) (itemL.X, itemL.Y) = (LeftX[direction], LeftY[direction]);
+            else if (Aims)
+            {
+                SelectItem(ref itemL, left, (direction + 2) % Directions);
+                (itemL.X, itemL.Y) = (AimedLeftX[direction], AimedLeftY[direction]);
+            }
+        }
+
+        switch (direction)
+        {
+            case 0: BlitItem(itemL); BlitItem(itemR); BlitBody(body); break;
+            case 1: BlitItem(itemL); BlitBody(body); BlitItem(itemR); break;
+            case 2: BlitBody(body); BlitItem(itemL); BlitItem(itemR); break;
+            case 3 or 4: BlitBody(body); BlitItem(itemR); BlitItem(itemL); break;
+            case 5 or 6: BlitItem(itemR); BlitBody(body); BlitItem(itemL); break;
+            case 7: BlitItem(itemR); BlitItem(itemL); BlitBody(body); break;
+        }
+    }
+
+    /// <summary>UnitSprite::drawRoutine6: snakemen.</summary>
+    private void DrawSnakeman()
+    {
+        const int larmStand = 0, rarmStand = 8, legsStand = 16, torsoStand = 24, legsWalk = 32, die = 96, rarm1H = 99, larm2H = 107, rarm2H = 115, rarmShoot = 123;
+        if (DrawCollapse(die)) return;
+        Part torso = new(DrawnPart.Torso), legs = new(DrawnPart.Legs), leftArm = new(DrawnPart.LeftArm), rightArm = new(DrawnPart.RightArm), itemR = new(DrawnPart.ItemRightHand), itemL = new(DrawnPart.ItemLeftHand);
+        var direction = _unit.Direction;
+        SelectUnit(ref torso, torsoStand, direction);
+        SelectUnit(ref leftArm, larmStand, direction);
+        SelectUnit(ref rightArm, rarmStand, direction);
+        var bob = 0;
+        if (Walks)
+        {
+            var phase = _motion.WalkingPhase;
+            bob = SnakemanBob[phase];
+            torso.X = leftArm.X = rightArm.X = direction switch { < 3 => SnakemanSway[phase], > 3 and < 7 => -SnakemanSway[phase], _ => 0 };
+            torso.Y = leftArm.Y = rightArm.Y = bob;
+            SelectUnit(ref legs, legsWalk, Directions * direction + phase);
+        }
+        else SelectUnit(ref legs, legsStand, direction);
+
+        SortRifles();
+        if (_right is { } right)
+        {
+            var aimed = Aims && right.Look.TwoHanded;
+            SelectItem(ref itemR, right, aimed ? (direction + 2) % Directions : direction);
+            if (aimed) (itemR.X, itemR.Y) = (SnakemanAimedX[direction], SnakemanAimedY[direction]);
+            else if (Walks) itemR.Y = bob;
+            else if (!right.Look.TwoHanded) itemR.Y = SnakemanPistolY[direction];
+            if (right.Look.TwoHanded)
+            {
+                SelectUnit(ref leftArm, larm2H, direction);
+                SelectUnit(ref rightArm, Aims ? rarmShoot : rarm2H, direction);
+            }
+            else SelectUnit(ref rightArm, rarm1H, direction);
+        }
+        if (_left is { } left)
+        {
+            SelectUnit(ref leftArm, larm2H, direction);
+            SelectItem(ref itemL, left, direction);
+            if (!left.Look.TwoHanded) (itemL.X, itemL.Y) = (SnakemanLeftX[direction], LeftY[direction]);
+            else SelectUnit(ref rightArm, rarm2H, direction);
+            if (Aims && left.Look.TwoHanded)
+            {
+                SelectItem(ref itemL, left, (direction + 2) % Directions);
+                (itemL.X, itemL.Y) = (AimedLeftX[direction], AimedLeftY[direction]);
+                SelectUnit(ref rightArm, rarmShoot, direction);
+            }
+            // Also a weapon for two hands, which has no such place while the unit stands.
+            if (Walks) itemL.Y = LeftY[direction] + bob;
+        }
+
+        switch (direction)
+        {
+            case 0: BlitItem(itemR); BlitItem(itemL); BlitBody(leftArm); BlitBody(legs); BlitBody(torso); BlitBody(rightArm); break;
+            case 1: BlitBody(leftArm); BlitBody(legs); BlitItem(itemL); BlitBody(torso); BlitItem(itemR); BlitBody(rightArm); break;
+            case 2: BlitBody(leftArm); BlitBody(legs); BlitBody(torso); BlitBody(rightArm); BlitItem(itemR); BlitItem(itemL); break;
+            case 3: BlitBody(legs); BlitBody(torso); BlitBody(leftArm); BlitBody(rightArm); BlitItem(itemR); BlitItem(itemL); break;
+            case 4 or 5: BlitBody(rightArm); BlitBody(legs); BlitBody(torso); BlitBody(leftArm); BlitItem(itemR); BlitItem(itemL); break;
+            case 6: BlitBody(rightArm); BlitBody(legs); BlitItem(itemR); BlitItem(itemL); BlitBody(torso); BlitBody(leftArm); break;
+            case 7: BlitItem(itemR); BlitItem(itemL); BlitBody(leftArm); BlitBody(rightArm); BlitBody(legs); BlitBody(torso); break;
+        }
+    }
+
+    /// <summary>UnitSprite::drawRoutine7: chryssalids.</summary>
+    private void DrawChryssalid()
+    {
+        const int larmStand = 0, rarmStand = 8, legsStand = 16, torsoStand = 24, larmWalk = 32, rarmWalk = 40, legsWalk = 48, die = 224;
+        if (DrawCollapse(die)) return;
+        Part torso = new(DrawnPart.Torso), legs = new(DrawnPart.Legs), leftArm = new(DrawnPart.LeftArm), rightArm = new(DrawnPart.RightArm);
+        var direction = _unit.Direction;
+        var phase = _motion.WalkingPhase;
+        SelectUnit(ref torso, torsoStand, direction);
+        if (Walks) torso.Y = Bob[phase];
+        SelectUnit(ref legs, Walks ? legsWalk : legsStand, Walks ? WalkFrames * direction + phase : direction);
+        SelectUnit(ref leftArm, Walks ? larmWalk : larmStand, Walks ? WalkFrames * direction + phase : direction);
+        SelectUnit(ref rightArm, Walks ? rarmWalk : rarmStand, Walks ? WalkFrames * direction + phase : direction);
+
+        switch (direction)
+        {
+            case 0 or 1 or 2: BlitBody(leftArm); BlitBody(legs); BlitBody(torso); BlitBody(rightArm); break;
+            case 3: BlitBody(legs); BlitBody(torso); BlitBody(leftArm); BlitBody(rightArm); break;
+            case 4 or 5 or 6: BlitBody(rightArm); BlitBody(legs); BlitBody(torso); BlitBody(leftArm); break;
+            case 7: BlitBody(leftArm); BlitBody(rightArm); BlitBody(legs); BlitBody(torso); break;
+        }
+    }
+
+    /// <summary>UnitSprite::drawRoutine8, 9 and 16: silacoids, which pulse and stiffen to aim, celatids and biodrones, which look the same from all sides.</summary>
+    private void DrawBlob(int die)
+    {
+        const int aim = 5;
+        var silacoid = _armor.Look.DrawingRoutine == 8;
+        var body = new Part(DrawnPart.Torso);
+        var step = _animationFrame % Directions;
+        SelectUnit(ref body, 0, silacoid ? Pulse[step] : step);
+        if (DrawCollapse(die)) return;
+        if (silacoid && Aims) SelectUnit(ref body, aim, 0);
+        BlitBody(body);
+    }
+
+    /// <summary>UnitSprite::drawRoutine19: tentaculats.</summary>
+    private void DrawTentaculat()
+    {
+        const int stand = 0, move = 8, die = 16;
+        if (DrawCollapse(die)) return;
+        var body = new Part(DrawnPart.Torso);
+        SelectUnit(ref body, Walks ? move : stand, _unit.Direction);
+        BlitBody(body);
+    }
+
+    /// <summary>UnitSprite::drawRoutine11: X-COM's tanks of TFTD, which crawl or hover, with a turret that lies over all of their tiles and that a floor above them hides.</summary>
+    private void DrawDepthsTank()
+    {
+        const int hoverSheet = 128, turrets = 256, lower = 4;
+        var hovers = _look.OriginallyFlies;
+        DrawLargeBody((hovers ? hoverSheet : 0) + _tile * 4, 16 * _unit.Direction + (hovers ? _animationFrame : _motion.WalkingPhase) % 4, lower);
+        if (_tile is not (0 or 3) || _look.TurretType == -1 || _motion.FloorAbove) return;
+        var turret = new Part(DrawnPart.LargeTurret) { X = DepthsTurretX[_unit.Direction], Y = (_tile == 3 ? DepthsTurretYOfLast : DepthsTurretYOfFirst)[_unit.Direction] };
+        SelectUnit(ref turret, turrets + _look.TurretType * Directions, _unit.TurretDirection);
+        BlitBody(turret);
+    }
+
+    /// <summary>A tile of a large unit that is one sprite.</summary>
+    private void DrawLargeBody(int first, int offset, int lower = 0)
+    {
+        var body = new Part(DrawnPart.LargeTorso + _tile) { Y = lower };
+        SelectUnit(ref body, first, offset);
+        BlitBody(body);
     }
 }

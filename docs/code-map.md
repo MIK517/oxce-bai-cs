@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 21 | - |
-| [Oxce.Engine](#oxceengine) | 123 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 124 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 37 | Core |
@@ -27,7 +27,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Scripting](#oxcescripting) | 26 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 471 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 178 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 179 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -151,7 +151,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 123 files.
+`src/Oxce.Engine` - 124 files.
 
 ### `Oxce.Engine`
 
@@ -222,7 +222,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `Camera` (class) [Camera.cs](../src/Oxce.Engine/Battlescape/Camera.cs) - The reference's `Camera` (Camera.cpp): where the battle's map is on the screen, which level is shown, and the scrolling by the screen's e...
 - `ItemSprite` (class) [ItemSprite.cs](../src/Oxce.Engine/Battlescape/ItemSprite.cs) - The reference's `ItemSprite`: an item on a floor, whose scripts choose its frame of `FLOOROB.PCK` and its colours.
 - `Map` (class) [Map.Terrain.cs](../src/Oxce.Engine/Battlescape/Map.Terrain.cs) - Map::drawTerrain and what it needs beside the units (`Map.Units.cs`): the shades, the animation's step and the obstacles' marks.
-- `Map` (class) [Map.Units.cs](../src/Oxce.Engine/Battlescape/Map.Units.cs) - Map::drawUnit of a unit that stands.
+- `Map` (class) [Map.Units.cs](../src/Oxce.Engine/Battlescape/Map.Units.cs) - Map::drawUnit, with the unit that moves between tiles, and the units' part of Map::animate.
 - `CursorType` (enum) [Map.cs](../src/Oxce.Engine/Battlescape/Map.cs) - Map.h's `CursorType`: what the cursor on the map is drawn as; `None` also keeps the map from scrolling by the edge and the keys.
 - `Map` (class) [Map.cs](../src/Oxce.Engine/Battlescape/Map.cs) - The reference's `Map` (Map.cpp): the battle's map as a widget of the whole screen, drawn from the client's model (`BattlePresentationMode...
 - `MapDragScroll` (class) [MapDragScroll.cs](../src/Oxce.Engine/Battlescape/MapDragScroll.cs) - The dragging of the battle's map with a mouse button (`battleDragScrollButton`), which the reference has in `BattlescapeState` (`mapPress...
@@ -2279,7 +2279,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 178 files.
+`tests/Oxce.UnitTests` - 179 files.
 
 ### `Oxce.UnitTests.App`
 
@@ -2307,7 +2307,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 - `PlainBattleScripts` (internal class) [PlainBattleScripts.cs](../tests/Oxce.UnitTests/Engine/PlainBattleScripts.cs) - The presentation scripts of a game without any, as the drawing asks for them; a test may answer itself.
 
-<details><summary>175 test classes</summary>
+<details><summary>176 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2328,6 +2328,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleMapTests` ([BattleMapTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapTests.cs))
 - `BattleMessageStateTests` ([BattleMessageStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleMessageStateTests.cs))
 - `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))
+- `BattleUnitSpriteTests` ([BattleUnitSpriteTests.Motion.cs](../tests/Oxce.UnitTests/Engine/BattleUnitSpriteTests.Motion.cs))
 - `BattleUnitSpriteTests` ([BattleUnitSpriteTests.cs](../tests/Oxce.UnitTests/Engine/BattleUnitSpriteTests.cs))
 - `CampaignLogisticsClientTests` ([CampaignLogisticsClientTests.cs](../tests/Oxce.UnitTests/Engine/CampaignLogisticsClientTests.cs))
 - `ConfirmLoadStateTests` ([ConfirmLoadStateTests.cs](../tests/Oxce.UnitTests/Engine/ConfirmLoadStateTests.cs))

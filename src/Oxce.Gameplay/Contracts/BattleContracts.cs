@@ -206,6 +206,12 @@ public sealed record BattleUnitView(int Id, BattleFaction Faction, BattlePositio
     /// <summary>How far the unit sees in the dark, in tiles, for a viewer of its side (<c>Map::reShade</c>'s local night vision); null for any other.</summary>
     public int? DarkViewDistance { get; init; }
 
+    /// <summary>
+    /// The chance in percent, at each step of the map's animation, that a unit whose armor breathes bubbles starts to (<c>BattleUnit::breathe</c>): 105 less its morale. Null for any other unit. Whoever sees
+    /// the unit is told, as the reference shows it by the bubbles.
+    /// </summary>
+    public int? BreathChance { get; init; }
+
     /// <summary>The turns it still burns (<c>BattleUnit::getFire</c>), 0 when it does not: the flames are drawn on every unit that is seen. Also 0 for a viewer of another side while the unit is out, as nothing is drawn on a body but its <see cref="BattleBodyMark"/>.</summary>
     public int Fire { get; init; }
 
@@ -260,6 +266,9 @@ public sealed record BattleOverview(
 
     /// <summary>Whether X-COM's units carry their personal light now, for X-COM's viewers; null for any other. <see cref="PersonalLightToggled"/> changes it.</summary>
     public bool? PersonalLight { get; init; }
+
+    /// <summary>The rule of the battle's enviro effects, empty for none, whose image marks the bodies that lose health (<see cref="BattleBodyMark.Shocked"/>).</summary>
+    public string EnviroEffectsId { get; init; } = "";
 }
 
 /// <summary>The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).</summary>

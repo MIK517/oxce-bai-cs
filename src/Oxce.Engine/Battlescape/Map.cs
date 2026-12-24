@@ -19,7 +19,7 @@ public enum CursorType
 /// The reference's <c>Map</c> (Map.cpp): the battle's map as a widget of the whole screen, drawn from the client's model
 /// (<see cref="BattlePresentationModel"/>), with its <see cref="Camera"/> and the tile under the pointer. The panel covers its bottom.
 /// </summary>
-/// <remarks>So far it draws the terrain, what lies on it, the units that stand, the smoke and the cursor's box; no screen shows the widget before Phase 8 branch 3 S17.</remarks>
+/// <remarks>So far it draws the terrain, what lies on it, the units, the smoke and the cursor's box; no screen shows the widget before Phase 8 branch 3 S17.</remarks>
 public sealed partial class Map : InteractiveSurface
 {
     /// <summary>Map::SCROLL_INTERVAL: the milliseconds between two steps of the edge's or the keys' scroll.</summary>
@@ -76,6 +76,7 @@ public sealed partial class Map : InteractiveSurface
         ArgumentNullException.ThrowIfNull(scripts);
         var scene = scripts.Over(model);
         (_itemSprite, _unitSprite) = (new ItemSprite(sprites, scene), new UnitSprite(sprites, scene, model.Depth != 0, tftd));
+        _breath = new UnitBreath(model);
         _animationFrame = model.AnimationFrame;
         _obstacleTimer = new WidgetTimer(ObstacleInterval, () => Context.Clock());
         _disableObstacles = DisableObstacles;

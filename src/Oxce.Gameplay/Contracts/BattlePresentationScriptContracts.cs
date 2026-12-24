@@ -60,6 +60,18 @@ public readonly record struct BattleUnitMotion(BattleMotion Motion, int WalkingP
     public int Overkill { get; init; }
     public int MaxHealth { get; init; }
 
+    /// <summary>
+    /// Of a unit that walks or flies: 8 in the second half of a diagonal step (<c>getDiagonalWalkingPhase</c>), 8 or 9 for one straight up or down (<c>getVerticalDirection</c>), and where the step leads and began
+    /// (<c>getDestination</c>, <c>getLastPosition</c>). The unit itself moves to the destination in the middle of the step (<c>BattleUnit::keepWalking</c>).
+    /// </summary>
+    public int DiagonalPhase { get; init; }
+    public int VerticalDirection { get; init; }
+    public BattlePosition Destination { get; init; }
+    public BattlePosition LastPosition { get; init; }
+
+    /// <summary>It is between two tiles.</summary>
+    public bool IsMoving => Motion is BattleMotion.Walking or BattleMotion.Flying;
+
     public static BattleUnitMotion Rest { get; } = new(BattleMotion.None);
 }
 
@@ -75,8 +87,11 @@ public interface IBattleScriptScene
     bool? PersonalLight { get; }
     BattleScreenState Screen { get; }
 
-    /// <summary>Another number after every change of the scene but the screen's.</summary>
+    /// <summary>Another number after every change of the scene but the screen's animation frame and the units' motions.</summary>
     long Revision { get; }
+
+    /// <summary>Another number after every change of a unit's motion (<see cref="MotionOf"/>).</summary>
+    long MotionRevision { get; }
 
     /// <summary><see cref="BattleScriptValuesView.Battle"/>; the same list while no value changes.</summary>
     IReadOnlyList<int> ScriptBattleValues { get; }

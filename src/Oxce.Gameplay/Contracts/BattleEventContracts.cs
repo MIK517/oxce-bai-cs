@@ -72,7 +72,7 @@ public sealed record TileDoorChanged(BattlePosition Position, BattleTilePart Par
 /// </summary>
 public sealed record BattleSightChanged(BattleFaction Side, IReadOnlyList<BattleTileView> Tiles, IReadOnlyList<BattleUnitView> ShownUnits, IReadOnlyList<int> HiddenUnitIds) : ICampaignEvent
 {
-    /// <summary>The tiles with nothing to show, and so without a view, of which the side knows or sees something else than before: the black shapes on them go, and the fog of war asks for their sight.</summary>
+    /// <summary>The tiles with nothing to show, and so without a view, of which the side knows or sees something else than before, or whose light changed: the black shapes on them go, the fog of war asks for their sight, and a unit that flies there has their shade.</summary>
     public IReadOnlyList<BattleBareTile> BareTiles { get; init; } = [];
 }
 

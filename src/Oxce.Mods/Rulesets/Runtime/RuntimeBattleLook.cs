@@ -30,6 +30,9 @@ public sealed class RuntimeBattleLook
         return new(rule.Battle.Presentation.SpriteSheet, rule.Battle.Presentation.ForcedTorso, rule.Script.DrawingRoutine, rule.Script.DeathFrames, rule.Script.DrawBubbles);
     }
 
+    /// <summary>The image of the mark over the body of a unit that loses health (<c>Map::Map</c>): the environment's own, if it names one. <paramref name="enviroEffectsId"/> is empty for a battle without enviro effects.</summary>
+    public string ShockMarkImage(string enviroEffectsId) => _rules.Battle.EnviroShockMarks.GetValueOrDefault(enviroEffectsId) ?? "FloorShockIndicator";
+
     /// <summary>MapDataSet::loadData's objects of a terrain's data set, with the rules' patch.</summary>
     public IReadOnlyList<RuntimeTerrainObject> TerrainObjects(string dataSet) => _presentation.LoadTerrainObjects(dataSet, _rules.Battle.McdPatches.GetValueOrDefault(dataSet));
 }

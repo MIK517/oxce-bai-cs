@@ -331,9 +331,16 @@ internal sealed partial class BattleState
     private BattleDarkPart DarkPartOf(BattleTileSight known, int tile, BattleTilePart part) => !known.Knows(part) && Map.Part(tile, part) is { Id: >= 0, Set: >= 0 } object_
         ? new BattleDarkPart(checked((short)object_.Set), Map.IsUfoDoorOpen(tile, part), object_.Id) : BattleDarkPart.None;
 
-    private BattleDarkItem DarkItemOf(BattleTileSight known, int tile, BattlePosition place) =>
-        !known.FloorKnown && ItemsOnTile(place).ToList() is { Count: > 0 } lying && TopItem(lying) is { HasRule: true } top && top.BattleRule.Presentation.FloorSprite is >= 0 and var sprite
-            ? new BattleDarkItem(sprite, Map.TerrainLevel(tile)) : BattleDarkItem.None;
+    private BattleDarkItem DarkItemOf(BattleTileSight known, int tile, BattlePosition place)
+    {
+        if (known.FloorKnown || ItemsOnTile(place).ToList() is not { Count: > 0 } lying || TopItem(lying) is not { HasRule: true } top) return BattleDarkItem.None;
+        var mark = MarkOf(top, ShownMarks);
+        return Math.Max(-1, top.BattleRule.Presentation.FloorSprite) is var sprite && (sprite >= 0 || mark != BattleBodyMark.None) ? new BattleDarkItem(sprite, Map.TerrainLevel(tile), mark) : BattleDarkItem.None;
+    }
+
+    /// <summary>The tiles with a body whose mark may have changed since the last settling.</summary>
+    private IEnumerable<int> TilesOfWrittenBodies() => WroteBodies
+        ? _items.Where(item => item.CorpseUnitId is { } body && _unitWatch!.Written.Contains(body) && LiesAt(item) is not null).Select(item => Map.TileIndex(LiesAt(item)!.Value)) : [];
 
     /// <summary>
     /// Tells a watched side the black shapes that changed: what the reference draws black is what stands there now, so a wall destroyed out of sight is gone at once. (Players trust each other: ADR 0037.)
@@ -341,7 +348,7 @@ internal sealed partial class BattleState
     void IBattleFieldOutput.DarkTerrainChanged(BattleFaction side, IReadOnlyCollection<int> tiles)
     {
         List<BattleDarkTile>? changed = null;
-        foreach (var tile in _itemWatch is { Changed.Count: > 0 } items ? new SortedSet<int>(tiles.Concat(items.Changed)) : tiles)
+        foreach (var tile in new SortedSet<int>(tiles.Concat(_itemWatch?.Changed ?? []).Concat(TilesOfWrittenBodies())))
         {
             var known = SightOf(side, tile);
             if (known.FloorKnown) continue;

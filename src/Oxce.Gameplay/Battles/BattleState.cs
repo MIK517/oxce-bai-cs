@@ -372,6 +372,7 @@ internal sealed partial class BattleState
             MapBackgroundColor = EnviroEffectsId.Length != 0 && Rules?.Battle.EnviroMapBackgroundColors.TryGetValue(EnviroEffectsId, out var color) == true
                 ? color : BattleOverview.DefaultMapBackgroundColor,
             PersonalLight = viewer.Faction == BattleFaction.Player ? Field.PersonalLighting : null,
+            EnviroEffectsId = EnviroEffectsId,
         };
     }
 

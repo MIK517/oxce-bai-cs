@@ -530,7 +530,7 @@ public sealed class BattleViewTests
             var floor = battle.Field.Knows(BattleFaction.Player, tile, BattleTilePart.Floor);
             var (west, north) = (battle.Field.Knows(BattleFaction.Player, tile, BattleTilePart.WestWall), battle.Field.Knows(BattleFaction.Player, tile, BattleTilePart.NorthWall));
             Assert.Equal(new BattleTileSight(floor, battle.Field.SeesTile(BattleFaction.Player, tile), map.LastExplored(tile, BattleFaction.Player),
-                (west ? BattleKnownWalls.West : 0) | (north ? BattleKnownWalls.North : 0)), dark.Sight.Span[tile]);
+                (west ? BattleKnownWalls.West : 0) | (north ? BattleKnownWalls.North : 0), floor ? map.Shade(tile) : 0), dark.Sight.Span[tile]);
             if (!floor && (west || north)) walls++;
             for (var part = BattleTilePart.Floor; part <= BattleTilePart.ObjectPart; part++)
             {

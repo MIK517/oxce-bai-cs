@@ -58,22 +58,15 @@ internal sealed partial class BattleField
             foreach (var side in watch.Sides)
             {
                 var changed = new SortedSet<int>();
-                var above = new List<int>();
-                foreach (var (tile, before) in side.Tiles.TakeChanged())
-                {
-                    changed.Add(tile);
-                    if (before.Discovered != Map.DiscoveredFlags(tile, side.Faction) || before.LastExplored == 0) above.Add(tile);
-                }
+                foreach (var (tile, _) in side.Tiles.TakeChanged()) changed.Add(tile);
                 var known = changed.ToHashSet();
                 foreach (var (tile, _) in shades)
                 {
                     if (KnowsAnything(side.Faction, tile)) changed.Add(tile);
+                    // The light of the air is part of what a side knows of it (BattleTileSight.Shade).
+                    if (Knows(side.Faction, tile, BattleTilePart.Floor)) known.Add(tile);
                     AddDoorsLitBy(tile, side.Faction, changed);
-                    above.Add(tile);
                 }
-                // The tile below has the shade of one that the side knows (BattleTileView.ShadeAbove).
-                foreach (var tile in above)
-                    if (tile - Map.Width * Map.Length is >= 0 and var below && Knows(side.Faction, tile, BattleTilePart.Floor) && KnowsAnything(side.Faction, below)) changed.Add(below);
                 // A tile that had nothing to show is in no view, so the side does not have its shade: it is told whole. So is one whose terrain level changed with a part, known or not.
                 foreach (var (tile, before) in content)
                     if (WasBare(side.Faction, tile, before) || before.Level != Map.TerrainLevel(tile) && KnowsAnything(side.Faction, tile)) changed.Add(tile);
@@ -115,10 +108,6 @@ internal sealed partial class BattleField
         var behind = part == BattleTilePart.NorthWall ? Map.TileAt(at.X - 1, at.Y, at.Z) : Map.TileAt(at.X, at.Y - 1, at.Z);
         return behind < 0 ? null : Map.Shade(behind);
     }
-
-    /// <summary><see cref="BattleTileView.ShadeAbove"/>.</summary>
-    internal int? ShadeAbove(BattleFaction side, int tile) =>
-        tile + Map.Width * Map.Length is var above && above < Map.TileCount && Knows(side, above, BattleTilePart.Floor) ? Map.Shade(above) : null;
 
     /// <summary>The doors that a tile's shade lights from behind (<see cref="ShadeBehind"/>) and that the side knows join the changed tiles.</summary>
     private void AddDoorsLitBy(int tile, BattleFaction side, SortedSet<int> changed)

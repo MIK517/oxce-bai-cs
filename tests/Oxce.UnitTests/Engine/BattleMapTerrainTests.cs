@@ -545,6 +545,9 @@ public sealed class BattleMapTerrainTests
         PointAt(map, free with { Z = 1 });
         var above = free with { Z = 1 };
         AssertDraws(map, Of("CURSOR.PCK", 2, at: free), Of("CURSOR.PCK", 5, at: free), Of("CURSOR.PCK", 6, at: above));
+        // A unit that has just flown there counts before the side's sight has told the air.
+        map.Model.Apply(new UnitStepped(5, taken, above, 0, 0, 0));
+        AssertDraws(map, Of("CURSOR.PCK", 2, at: free), Of("CURSOR.PCK", 5, at: free), Of("CURSOR.PCK", 7 + map.AnimationFrame / 2 % 4, at: above));
     }
 
     [Fact]

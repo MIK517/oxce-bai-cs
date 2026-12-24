@@ -111,7 +111,16 @@ internal sealed partial class BattleState
         LeftHandActive = unit.ActiveHand == LeftHand,
         Rank = unit.Faction == side ? unit.Rank : null,
         DarkViewDistance = unit.Faction == side ? unit.Vision.MaxViewDistanceAtDark : null,
+        BreathChance = BreathChanceOf(unit),
     };
+
+    /// <summary><see cref="BattleUnitView.BreathChance"/>, after <c>BattleUnit::breathe</c>.</summary>
+    private int? BreathChanceOf(BattleUnit unit)
+    {
+        if (Rules is not { } rules) return null;
+        unit.EnsureBound(rules);
+        return unit.Armor?.Script.DrawBubbles == true ? 105 - unit.Morale : null;
+    }
 
     /// <summary>The unit's look, null for one without rules, as a view is no place to fail at.</summary>
     private BattleUnitLook? LookOf(BattleUnit unit)
@@ -158,10 +167,9 @@ internal sealed partial class BattleState
         {
             FloorKnown = sight.FloorKnown,
             KnownWalls = sight.KnownWalls,
-            ShadeAbove = Field.ShadeAbove(side, tile),
         };
     }
 
     private BattleTileSight SightOf(BattleFaction side, int tile) => new(Field.Knows(side, tile, BattleTilePart.Floor), Field.SeesTile(side, tile), Map.LastExplored(tile, side),
-        (Field.Knows(side, tile, BattleTilePart.WestWall) ? BattleKnownWalls.West : 0) | (Field.Knows(side, tile, BattleTilePart.NorthWall) ? BattleKnownWalls.North : 0));
+        (Field.Knows(side, tile, BattleTilePart.WestWall) ? BattleKnownWalls.West : 0) | (Field.Knows(side, tile, BattleTilePart.NorthWall) ? BattleKnownWalls.North : 0), Field.Knows(side, tile, BattleTilePart.Floor) ? Map.Shade(tile) : 0);
 }

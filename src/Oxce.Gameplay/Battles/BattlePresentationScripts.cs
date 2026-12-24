@@ -88,6 +88,9 @@ internal sealed partial class BattleSceneScripts : IBattleSceneScripts
         Screen = 4,
         Frame = 8,
         OtherObjects = 16,
+
+        /// <summary>A unit's motion: its own, or with <see cref="OtherObjects"/> perhaps another's.</summary>
+        Motion = 32,
     }
 
     /// <summary>An owner's script of a parser: null programs run nothing.</summary>
@@ -249,7 +252,7 @@ internal sealed partial class BattleSceneScripts : IBattleSceneScripts
     }
 
     /// <summary>What a table was made from beside the animation's frame: with the same it is still good.</summary>
-    private readonly record struct Made(object? View, object? Values, BattleUnitMotion Motion, object? Battle, BattleScreenState Screen, long Revision, int? Burn, int Version);
+    private readonly record struct Made(object? View, object? Values, BattleUnitMotion Motion, object? Battle, BattleScreenState Screen, long Revision, long MotionRevision, int? Burn, int Version);
 
     private sealed class PixelColors(BattleSceneScripts scripts, OwnedScript script, string kind) : BattlePixelColors(scripts.ColorPages)
     {
@@ -263,11 +266,11 @@ internal sealed partial class BattleSceneScripts : IBattleSceneScripts
             var scene = scripts._scene;
             var reads = script.Reads;
             var made = new Made(null, null, default, (reads & Reads.BattleValues) != 0 ? scene.ScriptBattleValues : null, (reads & Reads.Screen) != 0 ? scene.Screen with { AnimationFrame = 0 } : default,
-                (reads & Reads.OtherObjects) != 0 ? scene.Revision : 0, burn, script.Version);
+                (reads & Reads.OtherObjects) != 0 ? scene.Revision : 0, (reads & (Reads.OtherObjects | Reads.Motion)) == (Reads.OtherObjects | Reads.Motion) ? scene.MotionRevision : 0, burn, script.Version);
             if ((reads & Reads.Object) != 0)
                 made = drawn switch
                 {
-                    SceneUnit unit => made with { View = unit.View, Values = unit.Values, Motion = scene.MotionOf(unit.Id) },
+                    SceneUnit unit => made with { View = unit.View, Values = unit.Values, Motion = (reads & Reads.Motion) != 0 ? scene.MotionOf(unit.Id) : default },
                     SceneItem item => made with { Values = item.Values },
                     _ => made,
                 };
@@ -369,6 +372,7 @@ internal sealed partial class BattleSceneScripts : IBattleSceneScripts
         if (name is "BattleGame.isAltPressed" or "BattleGame.isCtrlPressed" or "BattleGame.isShiftPressed" or "BattleGame.getDebugVisionMode" or "BattleGame.isNightVisionEnabled" or "BattleGame.getNightVisionColor") return Reads.Screen;
         if (name == AnimationFrameBinding) return Reads.Frame;
         if (name is "BattleGame.getTag" or "RuleMod.getTag" || name.StartsWith("GeoscapeGame.", StringComparison.Ordinal) || name.StartsWith("Time.", StringComparison.Ordinal)) return Reads.BattleValues;
+        if (IsOfMotion(name)) return Reads.Object | Reads.Motion;
         if (name.StartsWith("BattleGame.", StringComparison.Ordinal) || name.StartsWith("Tile.", StringComparison.Ordinal) || name == "BattleUnit.getTileShade") return Reads.OtherObjects | Reads.BattleValues;
         if (!name.StartsWith("Battle", StringComparison.Ordinal) && !name.StartsWith("GeoscapeSoldier.", StringComparison.Ordinal)) return Reads.Nothing;
         return BattleScriptFields.ReferenceOf(binding) is "BattleUnit" or "BattleItem" ? Reads.Object | Reads.OtherObjects : Reads.Object;

@@ -15,8 +15,8 @@ namespace Oxce.CompatibilityTests;
 
 /// <summary>
 /// The battle's map drawn of real battles (Phase 8 branch 3 S11), against the reference's own <c>Map::drawTerrain</c> (<c>tools/capture-battle-map-reference.ps1</c>,
-/// <c>fixtures/reference-probes/battle/battle_map_probe.cpp</c>): 48 draws of each save, whose places, sizes, levels, cursors, fogs and animation steps the probe chose, and one
-/// around each of up to 24 items after X-COM forgot the floors under them. The units of the ported drawing routines stand on it, and are drawn alone as well in random poses, as are the items (S13). The UFO autosave is left out, as a
+/// <c>fixtures/reference-probes/battle/battle_map_probe.cpp</c>): 48 draws of each save, whose places, sizes, levels, cursors, fogs and animation steps the probe chose, 96 with a unit between two tiles (S14), and one
+/// around each of up to 24 items after X-COM forgot the floors under them. The units are drawn alone as well in random poses, as are the items (S13). The UFO autosave is left out, as a
 /// unit panics when it loads and flees at random. The expected files are private.
 /// </summary>
 public sealed class PrivateBattleMapTests(ITestOutputHelper output)
@@ -45,16 +45,18 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         var steps = 0;
         var draws = oracle.RootElement.GetProperty("draws").EnumerateArray().ToArray();
         var forgotten = oracle.RootElement.GetProperty("forgotten").EnumerateArray().Select(static tile => tile.GetInt32()).ToArray();
-        Assert.Equal(48 + forgotten.Length, draws.Length);
+        const int still = 48, forgets = still + 96;
+        Assert.Equal(forgets + forgotten.Length, draws.Length);
+        var moves = 0;
         // Rosigma has scripts for the sprites of all items, which the black shape of one on an unknown floor does not have (ADR 0055).
         Assert.Equal(family == "modded/rosigma", forgotten.Length == 0);
         for (var index = 0; index < draws.Length; index++)
         {
             var draw = draws[index];
-            if (index == 48)
+            if (index == forgets)
             {
                 foreach (var tile in forgotten) battle.Map.RestoreDiscovered(tile, BattleTilePart.Floor, false);
-                model = ModelOf(battle, sprites, oracle.RootElement);
+                model = ModelOf(battle, oracle.RootElement);
                 maps.Clear();
             }
             int Value(string property) => draw.GetProperty(property).GetInt32();
@@ -69,9 +71,10 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
                 maps.Add(size, map);
             }
             steps += Value("steps");
-            foreach (var other in maps.Values)
-                for (var step = 0; step < Value("steps"); step++) other.Animate(false);
             map.Camera.MapOffset = new BattlePosition(Value("x"), Value("y"), Value("z"));
+            // Whether a floor lies over a unit is the last map's word, by its own camera.
+            foreach (var other in maps.Values.Where(other => other != map).Append(map))
+                for (var step = 0; step < Value("steps"); step++) other.Animate(false);
             if (map.Camera.ShowAllLayers != Flag("all")) map.Camera.ToggleShowAllLayers();
             if (map.Camera.ShowSingleLayer != Flag("single")) map.Camera.ToggleShowSingleLayer();
             (harness.Context.Ui.BattleFogOfWar, harness.Context.Ui.BattleFogOfWarColor) = (Value("fog"), Value("fogColor"));
@@ -86,16 +89,29 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
             }));
             if (Flag("obstaclesShown")) map.EnableObstacles();
             model.Screen = new BattleScreenState(map.AnimationFrame, Flag("alt"), Flag("ctrl"));
+            foreach (var breath in draw.GetProperty("breaths").EnumerateArray())
+            {
+                var (id, frame) = (breath[0].GetInt32(), breath[1].GetInt32());
+                if (model.Units.ContainsKey(id)) model.SetMotion(id, model.MotionOf(id) with { BreathExhaleFrame = frame >= 3 ? frame - 3 : -1, BreathInhaleFrame = frame is > 0 and <= 3 ? 3 - frame : -1 });
+            }
+            Action? goBack = null;
+            if (draw.TryGetProperty("mover", out var mover))
+            {
+                goBack = Walk(battle, model, map, mover);
+                moves++;
+            }
             map.Invalidate();
             map.Draw();
+            goBack?.Invoke();
             if (Environment.GetEnvironmentVariable("OXCE_MAP_DUMP") is { Length: > 0 } folder) File.WriteAllBytes(Path.Combine(folder, $"{name}-{index}.bin"), map.Buffer!.Pixels.ToArray());
             if (draw.GetProperty("hash").GetString() != HashOf(map.Buffer!)) different.Add(index.ToString(CultureInfo.InvariantCulture));
         }
+        Assert.Equal(forgets - still, moves);
         Assert.True(different.Count == 0, $"{different.Count} draws of {name} differ: {string.Join(", ", different)}");
     }
 
     /// <summary>
-    /// <c>UnitSprite::draw</c> of every unit of a ported routine in sixteen random poses, and <c>ItemSprite</c> of the items on the floors and in hands, each with the mod's scripts;
+    /// <c>UnitSprite::draw</c> of every unit in sixteen random poses, and <c>ItemSprite</c> of the items on the floors and in hands, each with the mod's scripts;
     /// in the plain games also of all their armors, with random weapons.
     /// </summary>
     [Theory(SkipTestWithoutData = true)]
@@ -108,7 +124,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         var (sprites, scripts, model, battle) = Load(family, save, null);
         var tftd = root.GetProperty("tftd").GetBoolean();
         // A unit that X-COM does not see is drawn as its own side sees it.
-        var scenes = new[] { model, ModelOf(battle, sprites, null, new BattleViewer(BattleFaction.Hostile)), ModelOf(battle, sprites, null, new BattleViewer(BattleFaction.Neutral)) }.Select(scene =>
+        var scenes = new[] { model, ModelOf(battle, null, new BattleViewer(BattleFaction.Hostile)), ModelOf(battle, null, new BattleViewer(BattleFaction.Neutral)) }.Select(scene =>
         {
             var posed = new PosedScene(scene);
             return (Scene: posed, Scripts: scripts.Over(posed));
@@ -207,6 +223,78 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// Takes a unit to where the probe's stands between two tiles, by what the host tells of a step (the unit, its new place and the tiles there), and gives what takes it back.
+    /// </summary>
+    private static Action Walk(BattleState battle, BattlePresentationModel model, Map map, JsonElement mover)
+    {
+        int Value(string property) => mover.GetProperty(property).GetInt32();
+        BattlePosition At(string property)
+        {
+            var tile = Value(property);
+            return new(tile % model.Width, tile / model.Width % model.Length, tile / model.Width / model.Length);
+        }
+        var unit = battle.UnitById(Value("unit"))!;
+        var before = model.Units[unit.Id];
+        var (from, at) = (unit.Position!.Value, At("at"));
+        Assert.Equal(from, At("from"));
+        var worn = (unit.ArmorId, unit.ArmorSize);
+        var armor = mover.GetProperty("armor").GetString()!;
+        // In the plain games it may be a large one, which no unit that X-COM sees has.
+        var size = battle.Rules!.Armors.GetRequiredValue(armor).Size;
+        Wear((armor, size), from);
+        model.Apply(new BattleUnitsChanged(BattleFaction.Player, [before with { Look = before.Look! with { ArmorId = armor, Size = size }, Direction = Value("dir"), Floating = mover.GetProperty("floating").GetBoolean(), Kneeled = false }]));
+        Stand(at);
+        map.HoldBreath(unit.Id);
+        var rest = model.MotionOf(unit.Id);
+        var (diagonal, phase) = Math.DivRem(Value("phase"), 8);
+        model.SetMotion(unit.Id, rest with
+        {
+            // The statuses from walking on are the motions, in their order.
+            Motion = (BattleMotion)Value("status"),
+            WalkingPhase = phase,
+            DiagonalPhase = diagonal * 8,
+            VerticalDirection = Value("vertical"),
+            Destination = At("to"),
+            LastPosition = At("from"),
+        });
+        map.MovingUnitId = mover.GetProperty("registered").GetBoolean() ? unit.Id : null;
+        return () =>
+        {
+            map.MovingUnitId = null;
+            model.SetMotion(unit.Id, rest);
+            Stand(from);
+            Wear(worn, from);
+            model.Apply(new BattleUnitsChanged(BattleFaction.Player, [before]));
+        };
+
+        void Wear((string Armor, int Size) other, BattlePosition place)
+        {
+            battle.Field.Leave(unit);
+            (unit.ArmorId, unit.ArmorSize) = other;
+            battle.Field.Occupy(unit);
+            size = other.Size;
+            Show(place);
+        }
+
+        void Stand(BattlePosition place)
+        {
+            if (unit.Position == place) return;
+            battle.Field.Leave(unit);
+            unit.Position = place;
+            battle.Field.Occupy(unit);
+            model.Apply(new UnitStepped(unit.Id, from, place, 0, 0, 0));
+            Show(place);
+        }
+
+        void Show(BattlePosition place)
+        {
+            var tiles = battle.LevelView(BattleViewer.LocalPlayer, place.Z)!.Tiles.Where(tile => tile.Position.X - place.X is var x && tile.Position.Y - place.Y is var y && x >= 0 && x < size && y >= 0 && y < size).ToArray();
+            Assert.Equal(size * size, tiles.Length);
+            model.Apply(new BattleSightChanged(BattleFaction.Player, tiles, [], []));
+        }
+    }
+
     private static IndexedSurface Patch(int seed)
     {
         var patch = new IndexedSurface(96, 112);
@@ -238,6 +326,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         public bool? PersonalLight => model.PersonalLight;
         public BattleScreenState Screen { get; private set; }
         public long Revision { get; private set; }
+        public long MotionRevision => Revision;
         public IReadOnlyList<int> ScriptBattleValues => model.ScriptBattleValues;
 
         public void Pose(BattleUnitView? unit, BattleUnitMotion motion, int frame)
@@ -255,7 +344,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         public int? UnitOn(BattlePosition position) => ((IBattleScriptScene)model).UnitOn(position);
     }
 
-    /// <summary>The save's battle as the player is shown it, without what the probe took out.</summary>
+    /// <summary>The save's battle as the player is shown it, at the probe's step of the animation.</summary>
     internal static (BattleSprites Sprites, BattlePresentationScripts Scripts, BattlePresentationModel Model, BattleState Battle) Load(string family, string save, JsonElement? oracle)
     {
         var (content, loadOptions) = BattleOracleTests.PrivateContent(family);
@@ -264,34 +353,15 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         var battle = BattleScenario.Battle(loaded.Campaign);
         var sprites = new BattleSprites(content.Presentation, content.BattleLook, options.GetBool("battleHairBleach"));
         var scripts = new BattlePresentationScripts(battle.CampaignLink!.Campaign!.ScriptTags, static warning => Assert.Fail(warning));
-        return (sprites, scripts, ModelOf(battle, sprites, oracle), battle);
+        return (sprites, scripts, ModelOf(battle, oracle), battle);
     }
 
-    private static BattlePresentationModel ModelOf(BattleState battle, BattleSprites sprites, JsonElement? oracle, BattleViewer? side = null)
+    private static BattlePresentationModel ModelOf(BattleState battle, JsonElement? oracle, BattleViewer? side = null)
     {
         var viewer = side ?? BattleViewer.LocalPlayer;
         var overview = battle.Overview(viewer);
         var levels = Enumerable.Range(0, battle.Height).Select(level => battle.LevelView(viewer, level)!);
-        var dark = battle.DarkTerrain(viewer);
-        if (oracle is { } taken)
-        {
-            var removed = taken.GetProperty("removed").EnumerateArray().Select(static tile => tile.GetInt32()).ToHashSet();
-            overview = overview with { AnimationFrame = taken.GetProperty("animationFrame").GetInt32(), MapBackgroundColor = 15 };
-            var items = dark.Items.ToArray();
-            foreach (var tile in removed) items[tile] = BattleDarkItem.None;
-            dark = dark with { Items = items };
-            levels = levels.Select(level => level with
-            {
-                Tiles = [.. level.Tiles.Select(tile => tile with
-                {
-                    // Those that S14 brings stand on no tile, as in the probe.
-                    UnitId = tile.UnitId is { } id && IsPorted(sprites.Armor(battle.UnitById(id)!.ArmorId).Look.DrawingRoutine) ? id : null,
-                    Items = removed.Contains((tile.Position.Z * battle.Length + tile.Position.Y) * battle.Width + tile.Position.X) ? [] : tile.Items,
-                })],
-            });
-        }
-        return new BattlePresentationModel(viewer, overview, levels, battle.ItemViews(viewer), dark, battle.ScriptValuesView(viewer));
+        if (oracle is { } taken) overview = overview with { AnimationFrame = taken.GetProperty("animationFrame").GetInt32(), MapBackgroundColor = 15 };
+        return new BattlePresentationModel(viewer, overview, levels, battle.ItemViews(viewer), battle.DarkTerrain(viewer), battle.ScriptValuesView(viewer));
     }
-
-    private static bool IsPorted(int routine) => routine is <= 3 or 10 or (>= 13 and <= 15) or 22;
 }

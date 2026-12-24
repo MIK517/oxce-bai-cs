@@ -26,7 +26,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
     private readonly Dictionary<int, BattleItemView> _items;
 
     /// <summary>The unit shown on each tile, by the tile's index; a tile that is not held can have one until the side's sight tells the tile.</summary>
-    private readonly Dictionary<int, int> _standing = [];
+    private int?[] _standing;
 
     public BattlePresentationModel(BattleViewer viewer, BattleOverview overview, IEnumerable<BattleLevelView> levels, IEnumerable<BattleItemView> items,
         BattleDarkTerrain? dark = null, BattleScriptValuesView? scriptValues = null)
@@ -36,10 +36,11 @@ public sealed class BattlePresentationModel : IBattleScriptScene
         ArgumentNullException.ThrowIfNull(items);
         Viewer = viewer;
         TakeDark(dark);
-        AnimationFrame = overview.AnimationFrame;
+        (AnimationFrame, EnviroEffectsId) = (overview.AnimationFrame, overview.EnviroEffectsId);
         (Width, Length, Height) = (overview.Width, overview.Length, overview.Height);
         (Turn, Side, Depth, MapBackgroundColor, PersonalLight) = (overview.Turn, overview.Side, overview.Depth, overview.MapBackgroundColor, overview.PersonalLight);
         _tiles = new BattleTileView?[Width * Length * Height];
+        _standing = new int?[_tiles.Length];
         _sight = dark is null ? new BattleTileSight[_tiles.Length] : dark.Sight.ToArray();
         foreach (var level in levels)
             foreach (var tile in level.Tiles)
@@ -89,6 +90,9 @@ public sealed class BattlePresentationModel : IBattleScriptScene
     /// <summary><see cref="BattleOverview.AnimationFrame"/>.</summary>
     public int AnimationFrame { get; }
 
+    /// <summary><see cref="BattleOverview.EnviroEffectsId"/>.</summary>
+    public string EnviroEffectsId { get; private set; }
+
     private BattleDarkPart[] _darkParts = [];
     private BattleDarkItem[] _darkItems = [];
 
@@ -102,6 +106,9 @@ public sealed class BattlePresentationModel : IBattleScriptScene
 
     /// <inheritdoc/>
     public long Revision { get; private set; }
+
+    /// <inheritdoc/>
+    public long MotionRevision { get; private set; }
 
     /// <summary>What of the screen the scripts ask for, which the map's widget keeps.</summary>
     public BattleScreenState Screen
@@ -125,7 +132,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
 
     BattleTileSight IBattleScriptScene.SightAt(BattlePosition position) => Contains(position) ? _sight[IndexOf(position)] : default;
 
-    int? IBattleScriptScene.UnitOn(BattlePosition position) => Contains(position) && _standing.TryGetValue(IndexOf(position), out var unit) ? unit : null;
+    int? IBattleScriptScene.UnitOn(BattlePosition position) => Contains(position) ? _standing[IndexOf(position)] : null;
 
     /// <summary>How a unit's animation stands; one that plays none is at rest.</summary>
     public BattleUnitMotion MotionOf(int unitId) => _motions.GetValueOrDefault(unitId, BattleUnitMotion.Rest);
@@ -135,7 +142,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
         if (motion == MotionOf(unitId)) return;
         if (motion == BattleUnitMotion.Rest) _motions.Remove(unitId);
         else _motions[unitId] = motion;
-        Revision++;
+        MotionRevision++;
     }
 
     /// <summary>What the viewer's side knows of a tile, by its index.</summary>
@@ -151,6 +158,9 @@ public sealed class BattlePresentationModel : IBattleScriptScene
 
     /// <summary>What the viewer was told of a tile, by its index (level, row, column); null for nothing.</summary>
     internal BattleTileView? TileAt(int index) => _tiles[index];
+
+    /// <summary>The unit that stands on a tile, by its index, also on one without a view: a step tells where the unit is before the side's sight tells the tile.</summary>
+    internal int? UnitAt(int index) => _standing[index];
 
     /// <summary>The units without an allocation for the loop.</summary>
     internal Dictionary<int, BattleUnitView>.ValueCollection UnitViews => _units.Values;
@@ -253,7 +263,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
                     _sight[index] = bare.Sight;
                     // One that became bare is still held.
                     if (_tiles[index] is { } held)
-                        _tiles[index] = held with { FloorKnown = bare.Sight.FloorKnown, KnownWalls = bare.Sight.KnownWalls, Visible = bare.Sight.Visible, LastExplored = bare.Sight.LastExplored };
+                        _tiles[index] = held with { FloorKnown = bare.Sight.FloorKnown, KnownWalls = bare.Sight.KnownWalls, Visible = bare.Sight.Visible, LastExplored = bare.Sight.LastExplored, Shade = bare.Sight.FloorKnown ? bare.Sight.Shade : held.Shade };
                     TerrainRevision++;
                 }
                 break;
@@ -271,12 +281,13 @@ public sealed class BattlePresentationModel : IBattleScriptScene
         for (var index = 0; sameMap && index < _tiles.Length; index++)
             if (Shown(index) != next.Shown(index) || comparesSight && (_sight[index] != next._sight[index] || !SameDark(next, index))) tiles.Add(new(index % Width, index / Width % Length, index / Width / Length));
         var differences = new BattleModelDifferences(tiles, [.. Different(_units, next._units).Union(Different(_scriptUnits, next._scriptUnits))], [.. Different(_items, next._items).Union(Different(_scriptItems, next._scriptItems))],
-            !sameMap || !ScriptBattleValues.SequenceEqual(next.ScriptBattleValues) || (Turn, Side, Depth, MapBackgroundColor, PersonalLight) != (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.PersonalLight));
+            !sameMap || !ScriptBattleValues.SequenceEqual(next.ScriptBattleValues) || (Turn, Side, Depth, MapBackgroundColor, EnviroEffectsId, PersonalLight) != (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.EnviroEffectsId, next.PersonalLight));
 
         (Viewer, Width, Length, Height) = (next.Viewer, next.Width, next.Length, next.Height);
-        (Turn, Side, Depth, MapBackgroundColor, PersonalLight) = (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.PersonalLight);
+        (Turn, Side, Depth, MapBackgroundColor, EnviroEffectsId, PersonalLight) = (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.EnviroEffectsId, next.PersonalLight);
         _tiles = [.. next._tiles];
         _sight = [.. next._sight];
+        _standing = [.. next._standing];
         TakeDark(next.DarkTerrain);
         TerrainRevision++;
         Revision++;
@@ -285,7 +296,6 @@ public sealed class BattlePresentationModel : IBattleScriptScene
         Copy(next._scriptItems, _scriptItems);
         Copy(next._units, _units);
         Copy(next._items, _items);
-        Copy(next._standing, _standing);
         return differences;
     }
 
@@ -338,7 +348,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
     {
         if (!Contains(tile.Position)) return;
         var index = IndexOf(tile.Position);
-        int? unit = _standing.TryGetValue(index, out var id) ? id : null;
+        var unit = _standing[index];
         _tiles[index] = tile.UnitId == unit ? tile : tile with { UnitId = unit };
         TerrainRevision++;
     }
@@ -366,8 +376,8 @@ public sealed class BattlePresentationModel : IBattleScriptScene
         foreach (var at in Under(unit))
         {
             // Another unit may have come there since.
-            if (!_standing.TryGetValue(IndexOf(at), out var standing) || standing != unit.Id) continue;
-            _standing.Remove(IndexOf(at));
+            if (_standing[IndexOf(at)] != unit.Id) continue;
+            _standing[IndexOf(at)] = null;
             if (Held(at) is { } tile) Put(tile);
         }
     }

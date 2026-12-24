@@ -14,7 +14,7 @@ namespace Oxce.UnitTests.Engine;
 /// reference's drawing routines; <c>PrivateBattleMapTests</c> compares thousands of real ones with the reference's own pixels.
 /// </summary>
 [Collection(AllocationMeasurement.Name)]
-public sealed class BattleUnitSpriteTests
+public sealed partial class BattleUnitSpriteTests
 {
     private const byte Background = 77;
     private const byte Solid = 0x21;
@@ -40,8 +40,20 @@ public sealed class BattleUnitSpriteTests
               - {type: DISC, spriteSheet: SHEET.PCK, drawingRoutine: 3, size: 2}
               - {type: COPTER, spriteSheet: SHEET.PCK, drawingRoutine: 22, size: 2}
               - {type: SHORT, spriteSheet: SHORT.PCK, drawingRoutine: 0}
+              - {type: CIVILIAN, spriteSheet: SHEET.PCK, drawingRoutine: 4}
+              - {type: DIVING_CIVILIAN, spriteSheet: SHEET.PCK, drawingRoutine: 17}
+              - {type: OTHER_CIVILIAN, spriteSheet: SHEET.PCK, drawingRoutine: 18}
+              - {type: SECTOPOD, spriteSheet: SHEET.PCK, drawingRoutine: 5, size: 2}
               - {type: SNAKEMAN, spriteSheet: SHEET.PCK, drawingRoutine: 6}
-              - {type: LAST_ROUTINE, spriteSheet: SHEET.PCK, drawingRoutine: 21}
+              - {type: CHRYSSALID, spriteSheet: SHEET.PCK, drawingRoutine: 7}
+              - {type: SILACOID, spriteSheet: SHEET.PCK, drawingRoutine: 8}
+              - {type: CELATID, spriteSheet: SHEET.PCK, drawingRoutine: 9}
+              - {type: DEPTHS_TANK, spriteSheet: SHEET.PCK, drawingRoutine: 11, size: 2}
+              - {type: HALLUCINOID, spriteSheet: SHEET.PCK, drawingRoutine: 12, size: 2}
+              - {type: BIODRONE, spriteSheet: SHEET.PCK, drawingRoutine: 16}
+              - {type: TENTACULAT, spriteSheet: SHEET.PCK, drawingRoutine: 19}
+              - {type: TRISCENE, spriteSheet: SHEET.PCK, drawingRoutine: 20, size: 2}
+              - {type: XARQUID, spriteSheet: SHEET.PCK, drawingRoutine: 21, size: 2}
               - {type: NO_ROUTINE, spriteSheet: SHEET.PCK, drawingRoutine: 23}
               - {type: BELOW_ROUTINES, spriteSheet: SHEET.PCK, drawingRoutine: -1}
               - {type: BLOCK, spriteSheet: SOLID.PCK, drawingRoutine: 3}
@@ -54,7 +66,15 @@ public sealed class BattleUnitSpriteTests
               - {type: STR_BUILT_IN_SHOWN, handSprite: 0, fixedWeapon: true, fixedWeaponShow: true}
               - {type: STR_NO_HANDOB, handSprite: 20, floorSprite: 2}
             MCDPatches:
-              - {type: ROOM, data: [{MCDIndex: 1, noFloor: true}]}
+              - {type: ROOM, data: [{MCDIndex: 1, noFloor: true}, {MCDIndex: 2, terrainHeight: -16}, {MCDIndex: 3, terrainHeight: -20}, {MCDIndex: 4, terrainHeight: -24}]}
+            enviroEffects:
+              - {type: STR_COLD, mapShockIndicator: ColdMark}
+            extraSprites:
+              - {type: FloorBurnIndicator, singleImage: true, files: {0: burn.png}}
+              - {type: FloorWoundIndicator, singleImage: true, files: {0: wound.png}}
+              - {type: FloorShockIndicator, singleImage: true, files: {0: shock.png}}
+              - {type: FloorStunIndicator, singleImage: true, files: {0: stun.png}}
+              - {type: ColdMark, singleImage: true, files: {0: cold.png}}
             """);
         var root = Path.Combine(fixture.Root, "fixture");
         // The first pixel tells where the part lies by what is under it, the second how high.
@@ -70,8 +90,14 @@ public sealed class BattleUnitSpriteTests
         Write("UFOGRAPH/CURSOR", 11, Dot(3));
         Write("TERRAIN/BLANKS", 1, Dot(4));
         Write("TERRAIN/ROOM", 1, Dot(5));
-        // A floor that holds, and one that a patch makes a hole.
-        File.WriteAllBytes(Path.Combine(root, "TERRAIN", "ROOM.MCD"), new byte[62 * 2]);
+        // A floor that holds, one that a patch makes a hole and three that it raises.
+        File.WriteAllBytes(Path.Combine(root, "TERRAIN", "ROOM.MCD"), new byte[62 * 5]);
+        foreach (var (name, color) in new[] { ("burn", 0x41), ("wound", 0x42), ("shock", 0x43), ("stun", 0x44), ("cold", 0x45) })
+        {
+            var mark = new IndexedSurface(32, 40);
+            mark.SetPixel(6, 10, (byte)color);
+            File.WriteAllBytes(Path.Combine(root, name + ".png"), ScreenHarness.EncodePng(mark, new ScreenHarness().Compositor.Palette));
+        }
         File.WriteAllBytes(Path.Combine(root, "UFOGRAPH", "DETBLOB.DAT"), [.. Enumerable.Range(0, 16).SelectMany(static frame => Enumerable.Repeat((byte)(0x10 + frame), 256))]);
         var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
         var sprites = new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true);
@@ -81,6 +107,8 @@ public sealed class BattleUnitSpriteTests
             for (var frame = 0; frame < 330; frame++) set.Frame(frame);
         }
         sprites.TerrainObject("ROOM", 0);
+        sprites.BodyMark(BattleBodyMark.Shocked, "STR_COLD");
+        foreach (var mark in new[] { BattleBodyMark.Burning, BattleBodyMark.Wounded, BattleBodyMark.Shocked, BattleBodyMark.Stunned }) sprites.BodyMark(mark, "");
         return sprites;
 
         static byte[] Dot(int column)
@@ -344,9 +372,6 @@ public sealed class BattleUnitSpriteTests
     {
         Assert.Equal("Frame(s) missing in 'SHORT.PCK' for armor 'SHORT'", Assert.Throws<InvalidOperationException>(() => Parts(Unit("SHORT"))).Message);
         Assert.Equal("Frame(s) missing in 'HANDOB.PCK' for item 'STR_NO_HANDOB'", Assert.Throws<InvalidOperationException>(() => Parts(Unit("SOLDIER", 5, "STR_NO_HANDOB"))).Message);
-        // The routines of the next slice.
-        Assert.Contains("The drawing routine 6 of armor SNAKEMAN is not ported", Assert.Throws<NotSupportedException>(() => Parts(Unit("SNAKEMAN"))).Message, StringComparison.Ordinal);
-        Assert.Contains("The drawing routine 21 of armor LAST_ROUTINE is not ported", Assert.Throws<NotSupportedException>(() => Parts(Unit("LAST_ROUTINE"))).Message, StringComparison.Ordinal);
         Assert.Equal("", Parts(Unit("SNAKEMAN") with { IsOut = true }));
         // A number that the reference has no routine for.
         Assert.Equal("Armor 'NO_ROUTINE' has the drawing routine 23, and there are only 0 to 22.", Assert.Throws<InvalidOperationException>(() => Parts(Unit("NO_ROUTINE"))).Message);
@@ -435,18 +460,29 @@ public sealed class BattleUnitSpriteTests
 
     // ---- on the map ----
 
-    private static BattleTileView Tile(BattlePosition at, int? unit = null, int shade = 0, int level = 0, int? above = null, params int[] parts) =>
-        new(at, [.. parts.Select(static part => new BattleTilePartView((BattleTilePart)part, "ROOM", 0))], 0, 0, [], unit, shade, true, 1, level) { FloorKnown = true, ShadeAbove = above };
+    /// <summary>A tile the side knows; one with a height and no parts named has a floor, as only a part gives it one.</summary>
+    private static BattleTileView Tile(BattlePosition at, int? unit = null, int shade = 0, int level = 0, params int[] parts) =>
+        new(at, [.. (level != 0 && parts.Length == 0 ? [0] : parts).Select(static part => new BattleTilePartView((BattleTilePart)part, "ROOM", 0))], 0, 0, [], unit, shade, true, 1, level) { FloorKnown = true };
 
-    private static Map NewMap(BattleUnitView unit, params BattleTileView[] tiles)
+    private static Map NewMap(BattleUnitView unit, params BattleTileView[] tiles) => NewMap(null, unit, tiles);
+
+    private static Map NewMap(BattleDarkTerrain? dark, BattleUnitView unit, params BattleTileView[] tiles)
     {
         var overview = new BattleOverview("STR_MISSION", "STR_DEPLOYMENT", 4, 4, 3, 1, BattleFaction.Player, 0, 0, [unit]) { MapBackgroundColor = Background };
-        var map = new Map(new ScreenHarness().Context, Sprites.Value, new PlainBattleScripts(), new BattlePresentationModel(BattleViewer.LocalPlayer, overview, [new BattleLevelView(0, 4, 4, 3, tiles, 0)], []), false, 320, 200);
+        var map = new Map(new ScreenHarness().Context, Sprites.Value, new PlainBattleScripts(), new BattlePresentationModel(BattleViewer.LocalPlayer, overview, [new BattleLevelView(0, 4, 4, 3, tiles, 0)], [], dark), false, 320, 200);
         map.Init();
         map.SetCursorType(CursorType.None);
         map.Camera.CenterOnPosition(new(1, 1, 0));
+        // The air is known, and lit.
+        var given = tiles.Select(static tile => tile.Position).ToHashSet();
+        for (var index = 0; index < 4 * 4 * 3; index++)
+            if (new BattlePosition(index % 4, index / 4 % 4, index / 16) is var at && !given.Contains(at)) Air(map, at, 0);
         return map;
     }
+
+    /// <summary>A tile without a view, of a shade, or with null of which the side knows nothing.</summary>
+    private static void Air(Map map, BattlePosition at, int? shade) =>
+        map.Model.Apply(new BattleSightChanged(BattleFaction.Player, [], [], []) { BareTiles = [new(at, shade is { } known ? new(true, false, 1, Shade: known) : default)] });
 
     /// <summary>The rectangle of the unit's solid sprite and its shade.</summary>
     private static (int Left, int Top, int Right, int Bottom, int Shade) Block(Map map, BattlePosition at)
@@ -468,23 +504,23 @@ public sealed class BattleUnitSpriteTests
         var block = Unit("BLOCK");
         Assert.Equal((0, 0, 32, 40, 0), Block(NewMap(block, Tile(at, 1)), at));
         // Up to 16 rows above its tile where another tile lies over it, and 32 on the highest level shown.
-        Assert.Equal((0, -24, 32, 16, 0), Block(NewMap(block, Tile(at, 1, level: -24, above: 0)), at));
-        var roofed = NewMap(block, Tile(at, 1, level: -20, above: 0), Tile(above, parts: 0));
+        Assert.Equal((0, -24, 32, 16, 0), Block(NewMap(block, Tile(at, 1, level: -24)), at));
+        var roofed = NewMap(block, Tile(at, 1, level: -20), Tile(above, parts: 0));
         roofed.Camera.ToggleShowAllLayers();
         Assert.Equal((0, -16, 32, 20, 0), Block(roofed, at));
 
         // Without a floor between them the tile above draws the rest: the unit's own ends 8 rows below its top, the other's begins 16 above its own.
-        var open = NewMap(block, Tile(at, 1, level: -20, above: 0));
+        var open = NewMap(block, Tile(at, 1, level: -20));
         open.Camera.ToggleShowAllLayers();
         Assert.Equal((0, -20, 32, 20, 0), Block(open, at));
-        var hole = NewMap(block, Tile(at, 1, level: -20, above: 0), Tile(above) with { Parts = [new(BattleTilePart.Floor, "ROOM", 1)] });
+        var hole = NewMap(block, Tile(at, 1, level: -20), Tile(above) with { Parts = [new(BattleTilePart.Floor, "ROOM", 1)] });
         hole.Camera.ToggleShowAllLayers();
         Assert.Equal((0, -20, 32, 20, 0), Block(hole, at));
         // An object above, or a unit that stands at the very top, is as good as a floor.
-        var blocked = NewMap(block, Tile(at, 1, level: -20, above: 0), Tile(above, parts: 3));
+        var blocked = NewMap(block, Tile(at, 1, level: -20), Tile(above, parts: 3));
         blocked.Camera.ToggleShowAllLayers();
         Assert.Equal((0, -16, 32, 20, 0), Block(blocked, at));
-        var atTop = NewMap(block, Tile(at, 1, level: -24, above: 0));
+        var atTop = NewMap(block, Tile(at, 1, level: -24));
         atTop.Camera.ToggleShowAllLayers();
         Assert.Equal((0, -16, 32, 16, 0), Block(atTop, at));
     }
@@ -499,7 +535,9 @@ public sealed class BattleUnitSpriteTests
     public void AUnitThatStandsHighHasSomeOfTheShadeAbove(int level, int shade, int? above, int expected)
     {
         BattlePosition at = new(1, 1, 0);
-        Assert.Equal(expected, Block(NewMap(Unit("BLOCK"), Tile(at, 1, shade, level, above)), at).Shade);
+        var map = NewMap(Unit("BLOCK"), Tile(at, 1, shade, level));
+        Air(map, new(1, 1, 1), above);
+        Assert.Equal(expected, Block(map, at).Shade);
         Assert.Equal(16, Block(NewMap(Unit("BLOCK"), Tile(at, 1, shade) with { FloorKnown = false }), at).Shade);
     }
 
@@ -508,10 +546,21 @@ public sealed class BattleUnitSpriteTests
     public void AUnitOnAFloorThatTheSideDoesNotKnowStandsAsHighAsItIs()
     {
         BattlePosition at = new(1, 1, 0);
-        Assert.Equal((0, -20, 32, 20, 16), Block(NewMap(Unit("BLOCK"), Tile(at, 1, level: -20) with { FloorKnown = false }), at));
-        var atTop = NewMap(Unit("BLOCK"), Tile(at, 1, level: -24) with { FloorKnown = false });
+        var raised = NewMap(Dark(3), Unit("BLOCK"), Tile(at, 1, level: -20) with { FloorKnown = false, Parts = [] });
+        Air(raised, new(1, 1, 1), null);
+        Assert.Equal((0, -20, 32, 20, 16), Block(raised, at));
+        var atTop = NewMap(Dark(4), Unit("BLOCK"), Tile(at, 1, level: -24) with { FloorKnown = false, Parts = [] });
+        Air(atTop, new(1, 1, 1), null);
         atTop.Camera.ToggleShowAllLayers();
         Assert.Equal((0, -16, 32, 16, 16), Block(atTop, at));
+
+        // The host tells the shapes of all that the side has not discovered.
+        BattleDarkTerrain Dark(int floor)
+        {
+            var parts = Enumerable.Repeat(BattleDarkPart.None, 4 * 4 * 3 * 4).ToArray();
+            parts[(at.Y * 4 + at.X) * 4] = new BattleDarkPart(0, false, floor);
+            return new BattleDarkTerrain(["ROOM"], parts, Enumerable.Repeat(BattleDarkItem.None, 48).ToArray(), new BattleTileSight[48]);
+        }
     }
 
     /// <summary><c>_debugVisionMode</c>: 1 halves every shade and lets no unit be darker than the night vision does, 2 lights all that is discovered.</summary>
@@ -536,8 +585,8 @@ public sealed class BattleUnitSpriteTests
         BattlePosition at = new(1, 1, 0);
         var unit = Unit("BIG_BLOCK") with { Look = Look("BIG_BLOCK", 2) };
         var map = NewMap(unit, Tile(at, 1), Tile(new(2, 1, 0), 1), Tile(new(1, 2, 0), 1, level: -10), Tile(new(2, 2, 0), 1));
-        // Its four tiles make a rectangle of 64 by 56, ten rows higher, and each has as much of the dark above it.
-        Assert.Equal((-16, -10, 48, 46, 16 * 10 / 24), Block(map, at));
+        // Its four tiles make a rectangle of 64 by 56, ten rows higher.
+        Assert.Equal((-16, -10, 48, 46, 0), Block(map, at));
     }
 
     [Fact]
@@ -559,9 +608,6 @@ public sealed class BattleUnitSpriteTests
             Block(map, at);
             Assert.Equal(shown, map.Buffer!.Pixels.Contains((byte)0x18));
         }
-        map.Model.SetMotion(1, new BattleUnitMotion(BattleMotion.Walking));
-        map.Invalidate();
-        Assert.Contains("S14", Assert.Throws<NotSupportedException>(map.Draw).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -584,7 +630,7 @@ public sealed class BattleUnitSpriteTests
     {
         BattlePosition at = new(1, 1, 0);
         var unit = Unit("SOLDIER", 3, "STR_RIFLE", "STR_PISTOL") with { Fire = 1 };
-        var map = NewMap(unit, Tile(at, 1, level: -8, above: 3) with { Items = [new(11, "STR_PISTOL", Top: true)] });
+        var map = NewMap(unit, Tile(at, 1, level: -8) with { Items = [new(11, "STR_PISTOL", Top: true)] });
         map.Model.Screen = new BattleScreenState(0, Alt: true);
         for (var step = 0; step < 16; step++) Frame();
         var before = GC.GetAllocatedBytesForCurrentThread();

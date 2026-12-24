@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 
@@ -22,6 +23,7 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
     private readonly Dictionary<string, IReadOnlyList<RuntimeTerrainObject>> _objectRules = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IndexedSurface?> _floorItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RuntimeHeldItemLook> _heldItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IndexedSurface> _marks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ArmorSprites> _armors = new(StringComparer.Ordinal);
 
     /// <summary>Mod::getSurfaceSet with <c>error</c>: a set that neither the game nor a mod has is the reference's exception.</summary>
@@ -90,7 +92,7 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
         return sprite;
     }
 
-    /// <summary>The frame of <c>FLOOROB.PCK</c> of an item that is told by its black shape alone (<see cref="Oxce.Gameplay.Contracts.BattleDarkItem"/>).</summary>
+    /// <summary>The frame of <c>FLOOROB.PCK</c> of an item that is told by its black shape alone (<see cref="BattleDarkItem"/>).</summary>
     public IndexedSurface FloorItem(int sprite) => Set("FLOOROB.PCK").Frame(sprite) ?? throw new InvalidOperationException($"Image {sprite} missing in 'FLOOROB.PCK'");
 
     /// <summary>A frame of <c>FLOOROB.PCK</c>, null for one that it lacks.</summary>
@@ -105,6 +107,25 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
         _terrains.Clear();
         _objects.Clear();
         _objectRules.Clear();
+    }
+
+    /// <summary>The image of a mark over a body (<c>Map::Map</c>'s indicators).</summary>
+    /// <param name="mark">The mark, not <see cref="BattleBodyMark.None"/>. The host tells only those that the mod has an image for.</param>
+    /// <param name="enviroEffectsId">The battle's enviro effects, empty for none.</param>
+    public IndexedSurface BodyMark(BattleBodyMark mark, string enviroEffectsId)
+    {
+        var name = mark switch
+        {
+            BattleBodyMark.Burning => "FloorBurnIndicator",
+            BattleBodyMark.Wounded => "FloorWoundIndicator",
+            BattleBodyMark.Shocked => _look.ShockMarkImage(enviroEffectsId),
+            BattleBodyMark.Stunned => "FloorStunIndicator",
+            _ => throw new ArgumentOutOfRangeException(nameof(mark)),
+        };
+        if (_marks.TryGetValue(name, out var known)) return known;
+        var image = Surface(name);
+        _marks.Add(name, known = IndexedSurface.Over(image.Width, image.Height, image.Memory));
+        return known;
     }
 
     /// <summary>Mod::getSurface: a panel such as <c>ICONS.PCK</c>, or another image of the battle's screens.</summary>

@@ -1,15 +1,19 @@
-// The reference's own Map::drawTerrain over a battle save (Phase 8 branch 3 S11, S13), linked and run by tools/capture-battle-map-reference.ps1.
+// The reference's own Map::drawTerrain over a battle save (Phase 8 branch 3 S11, S13, S14), linked and run by tools/capture-battle-map-reference.ps1.
 // The battle is loaded as the battle oracle's harness does, whose file is included with its main renamed. Then the probe draws the map at random places, sizes, levels, cursors, fogs and
 // steps of the animation, and writes each draw's parameters with a hash (FNV-1a, 64 bits) of its indexed pixels; the port's test makes the same draws.
 //
-// No save has an item on a floor that X-COM has not discovered. So up to 24 tiles with an item have their floor forgotten after the 48th draw, and one more draw for each has it in its middle.
+// In the 96 draws after the first 48 a unit that X-COM sees is between two tiles, in the middle of the map: BattleUnit::startWalking and keepWalking take it there, in a random direction and to a random phase, now and then to
+// another level or straight up or down. No side of a save sees a large unit, so that in the plain games every third of these draws gives the unit a large armor first, where it has the room. Most are the tile engine's moving unit, as in a walk, and some are not, as in a fall. The units whose armor breathes bubbles are at a random frame of their breath in every draw.
 //
-// What the port draws in a later slice is taken out first: a unit of a drawing routine that is not ported stands on no tile, no unit is selected, breathes or has an arrow, and the body of an unconscious unit that would have a mark lies on none.
+// No save has an item on a floor that X-COM has not discovered. So up to 24 tiles with an item have their floor forgotten after that, and one more draw for each has it in its middle.
 //
-// After the map come single sprites on a small patterned surface: UnitSprite::draw of every unit of the save with a ported routine, in random poses (so also those that no save has), and
+// What the port draws in a later slice is taken out first: no unit is selected or has an arrow.
+//
+// After the map come single sprites on a small patterned surface: UnitSprite::draw of every unit of the save, in random poses (so also those that no save has), and
 // ItemSprite::draw and drawShadow of every item on a known floor or in a hand, all with the mod's scripts. A game without such scripts has all its armors drawn as well, on one unit with random weapons in its hands.
 //
 // Usage: battle_map_probe -scenario <file> -output <file> -data <folder> -user <folder>, with ORACLE_MAP_DUMP=<folder> for the pixels of each draw.
+#include <set>
 #include <SDL.h>
 #undef main
 #define main oracleMain
@@ -68,6 +72,10 @@ STEAL_UNIT(UnitMovementTag, _movementType)
 STEAL_UNIT(UnitFirstMovementTag, _originalMovementType)
 STEAL_UNIT(UnitFirstFactionTag, _originalFaction)
 STEAL_UNIT(UnitInventoryTag, _inventory)
+STEAL_UNIT(UnitVerticalTag, _verticalDirection)
+STEAL_UNIT(UnitPositionTag, _pos)
+STEAL_UNIT(UnitLastPositionTag, _lastPos)
+STEAL_UNIT(UnitDestinationTag, _destination)
 
 struct ScriptCurrentTag { friend auto Get(ScriptCurrentTag); };
 template struct StealAuto<&ScriptContainerEventsBase::_current, ScriptCurrentTag>;
@@ -111,14 +119,14 @@ int animationOffset(Position at, int smoke, int fire)
 	return static_cast<int>((mixed ^ mixed >> 15) * 0x9E3779B1u >> 30);
 }
 
-// The drawing routines of the port so far (S13); the others come with S14.
-bool isPorted(const Armor *armor)
-{
-	const int routine = armor->getDrawingRoutine();
-	return routine <= 3 || routine == 10 || (routine >= 13 && routine <= 15) || routine == 22;
-}
-
 const char *flag(bool value) { return value ? "true" : "false"; }
+
+std::string listOf(const std::set<int> &numbers)
+{
+	std::string text;
+	for (int number : numbers) text += (text.empty() ? "" : " ") + std::to_string(number);
+	return text;
+}
 
 std::string hashOf(uint64_t hash)
 {
@@ -193,7 +201,8 @@ std::string sprites(Mod *mod, SavedBattleGame *battle, bool scripted)
 	bool tftd = false;
 	for (const auto &pair : Options::mods) tftd = tftd || (pair.second && pair.first == "xcom2");
 	out << ",\"tftd\":" << flag(tftd) << ",\"items\":[";
-	int units = 0, others = 0, armors = 0;
+	int units = 0, armors = 0;
+	std::set<int> routines, armorRoutines;
 	// The items on the known floors, and those in the units' hands, which would lie on one if they were dropped.
 	std::vector<std::pair<const BattleItem*, int>> shown;
 	for (int index = 0; index < battle->getMapSizeXYZ(); ++index)
@@ -233,8 +242,8 @@ std::string sprites(Mod *mod, SavedBattleGame *battle, bool scripted)
 	for (BattleUnit *unit : *battle->getUnits())
 	{
 		if (unit->isOut()) continue;
-		if (!isPorted(unit->getArmor())) { ++others; continue; }
 		++units;
+		routines.insert(unit->getArmor()->getDrawingRoutine());
 		carrier = unit;
 		for (int pose = 0; pose < 16; ++pose)
 		{
@@ -256,8 +265,8 @@ std::string sprites(Mod *mod, SavedBattleGame *battle, bool scripted)
 		for (const std::string &type : mod->getArmorsList())
 		{
 			const Armor *armor = mod->getArmor(type);
-			if (!isPorted(armor)) continue;
 			++armors;
+			armorRoutines.insert(armor->getDrawingRoutine());
 			for (int pose = 0; pose < 40; ++pose)
 			{
 				inventory.clear();
@@ -292,7 +301,7 @@ std::string sprites(Mod *mod, SavedBattleGame *battle, bool scripted)
 		}
 	}
 	out << "],\"carrier\":" << (carrier ? carrier->getId() : -1);
-	std::cout << "compared: " << units << " units (" << others << " of other drawing routines left out), " << onFloors << " items on floors, " << shown.size() - onFloors << " in hands, " << armors << " armors" << std::endl;
+	std::cout << "compared: " << units << " units in 16 poses each (drawing routines " << listOf(routines) << "), " << onFloors << " items on floors, " << shown.size() - onFloors << " in hands, " << armors << " armors in 40 poses each (drawing routines " << listOf(armorRoutines) << ")" << std::endl;
 	return out.str();
 }
 
@@ -304,8 +313,9 @@ std::string drawings(Game &game, SavedBattleGame *battle)
 	// The number under the crosshair (S15) needs the selected unit.
 	Options::oxceShowAccuracyOnCrosshair = 0;
 	battle->setSelectedUnit(nullptr);
-	std::string removed, shades;
-	std::vector<Position> dark;
+	std::string shades;
+	std::vector<Position> dark, marked;
+	std::vector<BattleUnit*> walkers;
 	const int sizes[][2] = {{320, 200}, {640, 400}, {427, 240}, {1280, 720}};
 	std::map<int, Map*> maps;
 	const auto newMap = [&](int which)
@@ -326,7 +336,6 @@ std::string drawings(Game &game, SavedBattleGame *battle)
 	for (int index = 0; index < battle->getMapSizeXYZ(); ++index)
 	{
 		Tile *tile = battle->getTile(index);
-		if (tile->getUnit() && !isPorted(tile->getUnit()->getArmor())) tile->setUnit(nullptr);
 		shades += "0123456789ABCDEF"[tile->getShade()];
 		(tile->*Get(TileAnimationTag())) = static_cast<Uint8>(animationOffset(tile->getPosition(), tile->getSmoke(), tile->getFire()));
 		for (int part = O_FLOOR; part < O_MAX; ++part)
@@ -337,26 +346,31 @@ std::string drawings(Game &game, SavedBattleGame *battle)
 		auto *top = tile->getTopItem();
 		const bool own = top && (hasOwnScript<ModScript::SelectItemSprite>(mod, top->getRules()) || hasOwnScript<ModScript::RecolorItemSprite>(mod, top->getRules()));
 		scripted = scripted || own;
-		if (top && marks && top->getUnit() && top->getUnit()->getStatus() == STATUS_UNCONSCIOUS && top->getUnit()->indicatorsAreEnabled())
-		{
-			tile->getInventory()->clear();
-			removed += (removed.empty() ? "" : ",") + std::to_string(index);
-		}
-		else if (top && !own && tile->isDiscovered(O_FLOOR) && dark.size() < 24) dark.push_back(tile->getPosition());
+		if (top && marks && top->getUnit() && top->getUnit()->getStatus() == STATUS_UNCONSCIOUS && top->getUnit()->indicatorsAreEnabled() && tile->isDiscovered(O_FLOOR)) marked.push_back(tile->getPosition());
+		if (top && !own && tile->isDiscovered(O_FLOOR) && dark.size() < 24) dark.push_back(tile->getPosition());
 	}
 	// The arrows that Alt shows over the units that were seen or scanned come with S15.
 	for (BattleUnit *unit : *battle->getUnits())
 	{
 		(unit->*Get(UnitSpottedTag())) = 0;
 		(unit->*Get(UnitScannedTag())) = -1;
+		if (!unit->isOut() && unit->getTile() && (unit->getFaction() == FACTION_PLAYER || unit->getVisible())) walkers.push_back(unit);
 	}
+	int moves = 0, upright = 0, levels = 0, breaths = 0, enlarged = 0;
+	std::vector<const Armor*> large;
+	for (const std::string &type : mod->getArmorsList())
+		if (mod->getArmor(type)->getSize() > 1) large.push_back(mod->getArmor(type));
+	std::set<int> moved, movedRoutines;
 	std::ostringstream out;
-	out << "{\"animationFrame\":" << battle->getAnimFrame() << ",\"removed\":[" << removed << "],\"shades\":\"" << shades << "\",\"draws\":[";
+	out << "{\"animationFrame\":" << battle->getAnimFrame() << ",\"shades\":\"" << shades << "\",\"draws\":[";
 	const char *dump = std::getenv("ORACLE_MAP_DUMP");
-	const int draws = 48 + static_cast<int>(dark.size());
+	const int still = 48, forgets = still + 96;
+	const int draws = forgets + static_cast<int>(dark.size());
 	for (int draw = 0; draw < draws; ++draw)
 	{
-		const int which = next(4);
+		const bool moving = draw >= still && draw < forgets && !walkers.empty();
+		// Small ones, with the unit in the middle.
+		const int which = moving ? next(2) * 2 : next(4);
 		step(("draw " + std::to_string(draw)).c_str());
 		const int width = sizes[which][0], height = sizes[which][1];
 		if (!maps[which]) maps[which] = newMap(which);
@@ -366,9 +380,12 @@ std::string drawings(Game &game, SavedBattleGame *battle)
 		middleOfDraw.x = next(size.x);
 		middleOfDraw.y = next(size.y);
 		middleOfDraw.z = next(size.z);
-		if (draw == 48)
+		if (draw < still && draw % 6 == 5 && !marked.empty()) middleOfDraw = marked[draw / 6 % marked.size()];
+		if (draw == forgets)
 			for (const Position &at : dark) battle->getTile(at)->setDiscovered(false, O_FLOOR);
-		if (draw >= 48) middleOfDraw = dark[draw - 48];
+		if (draw >= forgets) middleOfDraw = dark[draw - forgets];
+		BattleUnit *walker = moving ? walkers[next(static_cast<int>(walkers.size()))] : nullptr;
+		if (walker) middleOfDraw = walker->getPosition();
 		camera->centerOnPosition(middleOfDraw, false);
 		const bool all = next(6) == 0, single = next(8) == 0;
 		if (camera->getShowAllLayers() != all) camera->toggleShowAllLayers();
@@ -376,7 +393,7 @@ std::string drawings(Game &game, SavedBattleGame *battle)
 		const int steps = 1 + next(5);
 		for (int step = 0; step < steps; ++step) map->animate(false);
 		// Under the fog a forgotten floor that a unit still sees would be lit, which no battle has.
-		Options::oxceFOW = draw < 48 ? draw % 3 : 0;
+		Options::oxceFOW = draw < forgets ? draw % 3 : 0;
 		Options::oxceFOWColor = next(17);
 		const int night = next(4) == 0 ? 1 + next(16) : 0;
 		const int fade = 4 + next(13);
@@ -412,8 +429,82 @@ std::string drawings(Game &game, SavedBattleGame *battle)
 		const int keys = next(3);
 		SDL_SetModState(static_cast<SDLMod>(keys == 0 ? KMOD_LALT : keys == 1 && next(3) == 0 ? KMOD_LALT | KMOD_LCTRL : KMOD_NONE));
 		const bool alt = (SDL_GetModState() & KMOD_ALT) != 0, ctrl = (SDL_GetModState() & KMOD_CTRL) != 0;
-		// The breath is drawn at random (Map::animate); it comes with S14.
-		for (BattleUnit *unit : *battle->getUnits()) (unit->*Get(UnitBreathesTag())) = false;
+		out << "],\"breaths\":[";
+		// Map::animate starts the breaths at random, so each has its frame here: 0 for none, and the last is never drawn.
+		bool firstBreath = true;
+		for (BattleUnit *unit : *battle->getUnits())
+		{
+			if (unit->isOut() || !unit->getArmor()->drawBubbles()) continue;
+			const int frame = next(3) == 0 ? 0 : 1 + next(18);
+			(unit->*Get(UnitBreathesTag())) = frame != 0;
+			(unit->*Get(UnitBreathTag())) = frame;
+			breaths += frame != 0;
+			out << (firstBreath ? "" : ",") << "[" << unit->getId() << "," << frame << "]";
+			firstBreath = false;
+		}
+		out << "]";
+		Position start;
+		const UnitStatus stood = walker ? walker->getStatus() : STATUS_STANDING;
+		const int faced = walker ? walker->getDirection() : 0;
+		const bool kneeled = walker && walker->isKneeled(), floating = walker && walker->isFloating();
+		const Armor *worn = walker ? walker->getArmor() : nullptr;
+		bool registered = false;
+		if (walker)
+		{
+			start = walker->getPosition();
+			if (!scripted && draw % 3 == 0)
+			{
+				bool fits = true;
+				for (int x = 0; x < 2; ++x)
+					for (int y = 0; y < 2; ++y)
+					{
+						const Tile *tile = battle->getTile(start + Position(x, y, 0));
+						fits = fits && tile && (!tile->getUnit() || tile->getUnit() == walker);
+					}
+				if (fits)
+				{
+					walker->setTile(nullptr, battle);
+					(walker->*Get(UnitArmorTag())) = large[next(static_cast<int>(large.size()))];
+					walker->setTile(battle->getTile(start), battle);
+					++enlarged;
+				}
+			}
+			const int bulk = walker->getArmor()->getSize();
+			static const int alongX[] = {0, 1, 1, 1, 0, -1, -1, -1}, alongY[] = {-1, -1, 0, 1, 1, 1, 0, -1};
+			Position to;
+			int direction;
+			for (int tries = 0; ; ++tries)
+			{
+				direction = next(10);
+				to = start;
+				if (direction < 8) { to.x += alongX[direction]; to.y += alongY[direction]; if (next(3) == 0) to.z += next(2) ? 1 : -1; }
+				else to.z += direction == 8 ? 1 : -1;
+				bool fits = true;
+				for (int x = 0; x < bulk; ++x)
+					for (int y = 0; y < bulk; ++y)
+					{
+						const Tile *tile = battle->getTile(to + Position(x, y, 0));
+						fits = fits && tile && (!tile->getUnit() || tile->getUnit() == walker);
+					}
+				if (fits) break;
+				if (tries == 200) throw std::runtime_error("a unit has no tile to go to");
+			}
+			registered = next(5) != 0;
+			walker->startWalking(direction, to, battle);
+			const int phases = direction >= 8 || direction % 2 == 0 ? 8 : 16;
+			const int phase = next(phases);
+			for (int step = 0; step < phase; ++step) walker->keepWalking(battle, true);
+			if (registered) battle->getTileEngine()->addMovingUnit(walker);
+			const auto index = [&](const Position &at) { return battle->getTileIndex(at); };
+			out << ",\"mover\":{\"unit\":" << walker->getId() << ",\"armor\":\"" << walker->getArmor()->getType() << "\"" << ",\"registered\":" << flag(registered) << ",\"dir\":" << walker->getDirection() << ",\"vertical\":" << walker->*Get(UnitVerticalTag())
+				<< ",\"status\":" << static_cast<int>(walker->getStatus()) << ",\"phase\":" << phase << ",\"at\":" << index(walker->getPosition()) << ",\"to\":" << index(walker->getDestination()) << ",\"from\":" << index(walker->getLastPosition())
+				<< ",\"floating\":" << flag(walker->isFloating()) << "}";
+			++moves;
+			upright += direction >= 8;
+			levels += direction < 8 && to.z != start.z;
+			moved.insert(walker->getId());
+			movedRoutines.insert(walker->getArmor()->getDrawingRoutine());
+		}
 		step("terrain");
 		map->drawRect(0, 0, width, height, 15);
 		(map->*Get(MapDrawTag()))(map);
@@ -427,12 +518,30 @@ std::string drawings(Game &game, SavedBattleGame *battle)
 			for (int x = 0; x < width; ++x) hash = (hash ^ row[x]) * 1099511628211ull;
 			if (dump) pixels.write(reinterpret_cast<const char*>(row), width);
 		}
-		out << "],\"obstaclesShown\":" << flag(shown) << ",\"alt\":" << flag(alt) << ",\"ctrl\":" << flag(ctrl) << ",\"hash\":\"" << hashOf(hash) << "\"}";
+		if (walker)
+		{
+			if (registered) battle->getTileEngine()->removeMovingUnit(walker);
+			walker->setTile(nullptr, battle);
+			(walker->*Get(UnitArmorTag())) = worn;
+			walker->setTile(battle->getTile(start), battle);
+			(walker->*Get(UnitPositionTag())) = start;
+			(walker->*Get(UnitLastPositionTag())) = start;
+			(walker->*Get(UnitDestinationTag())) = start;
+			(walker->*Get(UnitDirectionTag())) = faced;
+			(walker->*Get(UnitVerticalTag())) = 0;
+			(walker->*Get(UnitWalkTag())) = 0;
+			(walker->*Get(UnitStatusTag())) = stood;
+			(walker->*Get(UnitKneeledTag())) = kneeled;
+			(walker->*Get(UnitFloatingTag())) = floating;
+		}
+		out << ",\"obstaclesShown\":" << flag(shown) << ",\"alt\":" << flag(alt) << ",\"ctrl\":" << flag(ctrl) << ",\"hash\":\"" << hashOf(hash) << "\"}";
 	}
 	SDL_SetModState(KMOD_NONE);
 	for (const Position &at : dark) battle->getTile(at)->setDiscovered(true, O_FLOOR);
 	out << "],\"forgotten\":[";
 	for (size_t index = 0; index < dark.size(); ++index) out << (index ? "," : "") << battle->getTileIndex(dark[index]);
+	std::cout << "on the map: " << moves << " moving poses of " << moved.size() << " units (drawing routines " << listOf(movedRoutines) << "; " << upright << " straight up or down, " << levels << " to another level, " << enlarged << " in a large armor), " << marked.size()
+		<< " marked bodies, " << breaths << " breaths, " << dark.size() << " items on forgotten floors" << std::endl;
 	out << "]" << sprites(mod, battle, scripted) << "}";
 	return out.str();
 }

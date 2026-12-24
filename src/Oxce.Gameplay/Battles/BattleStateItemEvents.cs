@@ -59,7 +59,7 @@ internal sealed partial class BattleState
     /// </summary>
     private RuntimeBodyMarks ShownMarks => Rules is not { Battle: var rules } || rules.Presentation.BodyMarks == RuntimeBodyMarks.None ? RuntimeBodyMarks.None
         : !rules.EnviroShockMarks.TryGetValue(EnviroEffectsId, out var shock) ? rules.Presentation.BodyMarks
-        : shock ? rules.Presentation.BodyMarks | RuntimeBodyMarks.Shocked : rules.Presentation.BodyMarks & ~RuntimeBodyMarks.Shocked;
+        : shock is not null ? rules.Presentation.BodyMarks | RuntimeBodyMarks.Shocked : rules.Presentation.BodyMarks & ~RuntimeBodyMarks.Shocked;
 
     /// <summary>The mark over an item on a floor (<c>Map::drawTerrain</c>): that of the unconscious unit it is the body of, unless a script turned the unit's off (<c>indicatorsAreEnabled</c>). The recovery's scripts
     /// write nothing and have no random stream (<c>BonusStatsBaseParser</c>), so that looking changes no play.</summary>

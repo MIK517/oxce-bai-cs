@@ -184,21 +184,15 @@ public sealed record BattleTileView(
     /// <summary>The walls that the side knows, also where there is none (any more): such a one has no black shape either.</summary>
     public BattleKnownWalls KnownWalls { get; init; }
 
-    /// <summary>
-    /// The shade of the tile above, null where the side does not know that tile's floor or there is no tile: a unit that stands high on a slope takes some of it (<c>Map::drawUnit</c>), and the air above most units has no
-    /// view of its own that could tell it.
-    /// </summary>
-    public int? ShadeAbove { get; init; }
-
     /// <summary>What the side knows of the tile.</summary>
-    public BattleTileSight Sight => new(FloorKnown, Visible, LastExplored, KnownWalls);
+    public BattleTileSight Sight => new(FloorKnown, Visible, LastExplored, KnownWalls, FloorKnown ? Shade : 0);
 
     /// <summary>Whether the tile shows nothing of its own: it is in the view for the unit on it alone.</summary>
     public bool IsBare => Parts.Count == 0 && Items.Count == 0 && Smoke == 0 && Fire == 0;
 
     /// <summary>Equal by the values, the parts and items included.</summary>
-    public bool Equals(BattleTileView? other) => other is not null && Position == other.Position && (Smoke, Fire, UnitId, Shade, Visible, LastExplored, TerrainLevel, FloorKnown, KnownWalls, ShadeAbove) ==
-        (other.Smoke, other.Fire, other.UnitId, other.Shade, other.Visible, other.LastExplored, other.TerrainLevel, other.FloorKnown, other.KnownWalls, other.ShadeAbove) && Parts.SequenceEqual(other.Parts) && Items.SequenceEqual(other.Items);
+    public bool Equals(BattleTileView? other) => other is not null && Position == other.Position && (Smoke, Fire, UnitId, Shade, Visible, LastExplored, TerrainLevel, FloorKnown, KnownWalls) ==
+        (other.Smoke, other.Fire, other.UnitId, other.Shade, other.Visible, other.LastExplored, other.TerrainLevel, other.FloorKnown, other.KnownWalls) && Parts.SequenceEqual(other.Parts) && Items.SequenceEqual(other.Items);
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(Position, Smoke, Fire, UnitId, Shade);
@@ -212,9 +206,9 @@ public readonly record struct BattleDarkPart(short DataSet, bool Open, int Objec
 
 /// <summary>
 /// The black shape of the item that a tile shows (<c>Tile::getTopItem</c>) where the viewer's side does not know the floor: the frame of <c>FLOOROB.PCK</c>, -1 for none, and the terrain level that moves it. It says
-/// neither which item it is nor of what type.
+/// neither which item it is nor of what type. A body's mark is a black shape over it.
 /// </summary>
-public readonly record struct BattleDarkItem(int Sprite, int TerrainLevel)
+public readonly record struct BattleDarkItem(int Sprite, int TerrainLevel, BattleBodyMark Mark = BattleBodyMark.None)
 {
     public static BattleDarkItem None { get; } = new(-1, 0);
 }
@@ -244,7 +238,8 @@ public enum BattleKnownWalls
 }
 
 /// <summary>What a side knows of a tile (<see cref="BattleTileView.FloorKnown"/>, <see cref="BattleTileView.Visible"/>, <see cref="BattleTileView.LastExplored"/>, <see cref="BattleTileView.KnownWalls"/>).</summary>
-public readonly record struct BattleTileSight(bool FloorKnown, bool Visible, int LastExplored, BattleKnownWalls KnownWalls = BattleKnownWalls.None)
+/// <remarks><c>Shade</c> is the tile's, or 0 where the side does not know the floor. The air has one too, though no view: a unit that stands high on a slope or flies through it takes some of it (<c>Map::drawUnit</c>).</remarks>
+public readonly record struct BattleTileSight(bool FloorKnown, bool Visible, int LastExplored, BattleKnownWalls KnownWalls = BattleKnownWalls.None, int Shade = 0)
 {
     /// <summary>Whether the side knows what is in the part's place, be it nothing. With the floor it knows all.</summary>
     public bool Knows(BattleTilePart part) => FloorKnown || part switch

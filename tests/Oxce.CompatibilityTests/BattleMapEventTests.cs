@@ -124,33 +124,37 @@ public sealed class BattleMapEventTests
         }
     }
 
-    /// <summary>A unit on a slope has some of the shade of the tile above it (<c>Map::drawUnit</c>), which is in no view where that tile is empty.</summary>
+    /// <summary>A unit on a slope has some of the shade of the tile above it, and one that flies that of the air (<c>Map::drawUnit</c>): it is told though an empty tile has no view.</summary>
     [Fact]
-    public void ATileIsToldWithTheShadeOfTheOneAboveOnceTheSideKnowsThat()
+    public void TheShadeOfTheAirIsToldOnceTheSideKnowsTheTile()
     {
         var arena = Night();
-        var (tile, above) = (arena.Tile(12, 11, 0), arena.Tile(12, 11, 1));
-        arena.Map.SetDiscovered(tile, BattleTilePart.Floor, true);
+        var above = arena.Tile(12, 11, 1);
         arena.Map.SetDiscovered(above, BattleTilePart.Floor, false);
-        Assert.Null(Above());
-        // The side learns what the tile above is, though it holds nothing.
-        Told(battle => battle.Field.Reveal(arena.Soldier, above));
-        var before = Above();
-        Assert.Equal(arena.Map.Shade(above), before);
+        Assert.Equal(0, Known().Shade);
+        // Light that comes to a tile of which the side knows nothing is not its concern.
+        Assert.DoesNotContain(Told(Light(6)), static bare => bare.Position == At(12, 11, 1));
+        var learnt = Told(battle => battle.Field.Reveal(arena.Soldier, above));
+        var before = arena.Map.Shade(above);
+        Assert.Equal(before, learnt.Single(static bare => bare.Position == At(12, 11, 1)).Sight.Shade);
+        Assert.Equal(before, Known().Shade);
         // Its light changes alone.
-        Told(battle =>
-        {
-            battle.Field.CalculateLighting(BattleLightLayer.Items, At(12, 11, 1));
-            battle.Map.AddLight(above, 15, BattleLightLayer.Items);
-        });
-        Assert.Equal(arena.Map.Shade(above), Above());
-        Assert.NotEqual(before, Above());
+        var lit = Told(Light(15)).Single(static bare => bare.Position == At(12, 11, 1)).Sight.Shade;
+        Assert.Equal(arena.Map.Shade(above), lit);
+        Assert.NotEqual(before, arena.Map.Shade(above));
+        Assert.Equal(arena.Map.Shade(above), Known().Shade);
 
         // The follower compares the client's model with the next view.
-        void Told(Action<BattleState> change) =>
-            Assert.Contains(At(12, 11), Follow(arena, change).OfType<BattleSightChanged>().Single(static sight => sight.Side == BattleFaction.Player).Tiles.Select(static told => told.Position));
+        IReadOnlyList<BattleBareTile> Told(Action<BattleState> change) =>
+            [.. Follow(arena, change).OfType<BattleSightChanged>().Where(static sight => sight.Side == BattleFaction.Player).SelectMany(static sight => sight.BareTiles)];
 
-        int? Above() => arena.Battle.LevelView(BattleViewer.LocalPlayer, 0)!.Tiles.Single(static view => view.Position == At(12, 11)).ShadeAbove;
+        Action<BattleState> Light(int power) => battle =>
+        {
+            battle.Field.CalculateLighting(BattleLightLayer.Items, At(12, 11, 1));
+            battle.Map.AddLight(above, power, BattleLightLayer.Items);
+        };
+
+        BattleTileSight Known() => arena.Battle.DarkTerrain(BattleViewer.LocalPlayer).Sight.Span[above];
     }
 
     /// <summary>A unit is drawn as high as it stands (<c>Map::getTerrainLevel</c>), also on a floor that its viewer does not know: seeing it discovers none.</summary>
@@ -248,7 +252,7 @@ public sealed class BattleMapEventTests
     public void ABareTileThatGetsAPartIsToldWholeAndAScriptsDiscoveryToo()
     {
         var arena = Night();
-        // Known, and nothing on it: it is in no view, so its shade is not either.
+        // Known, and nothing on it: it is in no view.
         var air = arena.Tile(10, 11, 1);
         arena.Map.SetDiscovered(air, BattleTilePart.Floor, true);
         var events = Follow(arena, battle => battle.Field.SetSmoke(air, 4));
@@ -277,19 +281,13 @@ public sealed class BattleMapEventTests
         });
         var sight = Assert.IsType<BattleSightChanged>(Assert.Single(found));
         Assert.Empty(sight.Tiles);
-        Assert.Equal([new(At(10, 11, 1), new(false, false, 0, BattleKnownWalls.West)), new(At(12, 11, 1), new(true, false, 1, BattleKnownWalls.West | BattleKnownWalls.North))], sight.BareTiles);
+        Assert.Equal([new(At(10, 11, 1), new(false, false, 0, BattleKnownWalls.West)), new(At(12, 11, 1), new(true, false, 1, BattleKnownWalls.West | BattleKnownWalls.North, arena.Map.Shade(air)))], sight.BareTiles);
 
         // The fog of war asks whether the side sees such a tile and when it last did: a turn tells it (BattleSideModel compares the rest).
         arena.Map.SetPart(arena.Tile(12, 10), BattleTilePart.Floor, -1, -1);
-        Assert.Contains(new(At(12, 10), new(true, true, 1, BattleKnownWalls.West | BattleKnownWalls.North)), BareIn(Follow(arena, new TurnUnit(arena.Soldier.Id, At(10, 5)))));
-        Assert.Contains(new(At(12, 10), new(true, false, 1, BattleKnownWalls.West | BattleKnownWalls.North)), BareIn(Follow(arena, battle => battle.Field.ClearVisibleTiles(arena.Soldier))));
-        // Its shade is no concern of the side's.
-        var lit = Follow(arena, battle =>
-        {
-            battle.Field.CalculateLighting(BattleLightLayer.Items, At(12, 11, 1));
-            battle.Map.AddLight(air, 15, BattleLightLayer.Items);
-        });
-        Assert.Empty(BareIn(lit));
+        var shade = arena.Map.Shade(arena.Tile(12, 10));
+        Assert.Contains(new(At(12, 10), new(true, true, 1, BattleKnownWalls.West | BattleKnownWalls.North, shade)), BareIn(Follow(arena, new TurnUnit(arena.Soldier.Id, At(10, 5)))));
+        Assert.Contains(new(At(12, 10), new(true, false, 1, BattleKnownWalls.West | BattleKnownWalls.North, shade)), BareIn(Follow(arena, battle => battle.Field.ClearVisibleTiles(arena.Soldier))));
 
         static IEnumerable<BattleBareTile> BareIn(IEnumerable<ICampaignEvent> events) =>
             events.OfType<BattleSightChanged>().Where(static told => told.Side == BattleFaction.Player).SelectMany(static told => told.BareTiles);
