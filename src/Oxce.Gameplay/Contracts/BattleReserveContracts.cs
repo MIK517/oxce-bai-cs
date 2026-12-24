@@ -22,6 +22,15 @@ public sealed record SetTimeUnitReserve(int UnitId, BattleReserveKind Kind) : IB
 public sealed record ToggleKneelReserve(int UnitId) : IBattleCommand, IUnitCommand;
 
 /// <summary>
+/// The right click on the unit's numbers (<c>btnStatsClick</c>, <c>SavedBattleGame::setNameDisplay</c>): the battlescape shows the soldiers' names with their stat strings, or their
+/// callsigns. It is the whole battle's and is saved with it, so every player of X-COM's side may set it, in X-COM's turn, with a unit of theirs.
+/// </summary>
+public sealed record SetNameDisplay(int UnitId, bool Names) : IBattleCommand, IUnitCommand;
+
+/// <summary>The battlescape shows the soldiers' names now, or their callsigns.</summary>
+public sealed record NameDisplayChanged(int UnitId, bool Names) : ICampaignEvent;
+
+/// <summary>
 /// The hand buttons' first step (<c>btnLeftHandItemClick</c>, <c>btnRightHandItemClick</c>: <c>setActiveLeftHand</c>, <c>setActiveRightHand</c>): the unit's active hand becomes the one clicked.
 /// It picks the weapon of a unit with two of equal cost (<c>getMainHandWeapon</c>) and is saved.
 /// </summary>

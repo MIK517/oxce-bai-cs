@@ -42,6 +42,7 @@ public sealed partial class BattlescapeState
             Commands.Refresh();
             if (Model.Side == Model.Viewer.Faction)
             {
+                ShowTouchButtons(TouchButtonsChange.Restore);
                 if (Commands.SelectedUnitId is null && Commands.Selection?.SelectableUnitIds is [var first, ..]) Commands.Select(first);
                 ShowSelection();
                 Center();
@@ -60,7 +61,7 @@ public sealed partial class BattlescapeState
     private void Play()
     {
         if (_battle is null) return;
-        var modifiers = Context.Modifiers;
+        var modifiers = Context.Modifiers | TouchModifiers;
         var screen = Model.Screen with
         {
             Ctrl = (modifiers & Input.InputKeyModifiers.Control) != 0,
@@ -78,7 +79,11 @@ public sealed partial class BattlescapeState
         if (Commands.EndTurnOpen)
         {
             if (!Commands.TryFinishEndTurn(out var ran)) return;
-            if (!ran) ShowRefusal();
+            if (!ran)
+            {
+                ShowRefusal();
+                ShowTouchButtons(TouchButtonsChange.Restore);
+            }
             playing = true;
         }
         if (!Hear()) return;
@@ -275,6 +280,7 @@ public sealed partial class BattlescapeState
     private void SetupCursor()
     {
         if (_battle is null) return;
+        FollowPreview();
         var aim = Commands.CursorAim;
         if (Map.Aim != aim) Map.Aim = aim;
         if (!Map.Waypoints.SequenceEqual(Commands.Waypoints))

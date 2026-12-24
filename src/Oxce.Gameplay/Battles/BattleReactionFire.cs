@@ -158,7 +158,7 @@ internal sealed partial class BattleState
     {
         var (from, to) = turretAlone ? (turret, unit.DirectionTurret) : (body, unit.Direction);
         var difference = Math.Abs(to - from);
-        if (difference != 0) Events.Insert(place, new UnitTurned(unit.Id, to, Math.Min(difference, 8 - difference), 0, BattleTurnStop.Arrived));
+        if (difference != 0) Events.Insert(place, new UnitTurned(unit.Id, to, Math.Min(difference, 8 - difference), 0, BattleTurnStop.Arrived) { Turret = turretAlone });
     }
 
     /// <summary>

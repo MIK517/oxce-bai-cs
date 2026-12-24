@@ -464,7 +464,7 @@ public sealed class BattleUnitEventTests
         turret.See();
         var aimed = Follow(turret, new KneelUnit(turret.Soldier.Id));
         Assert.Equal((6, 6), (turret.Alien.Direction, turret.Alien.DirectionTurret));
-        Assert.Equal(new UnitTurned(turret.Alien.Id, 6, 1, 0, BattleTurnStop.Arrived), Assert.Single(aimed.OfType<UnitTurned>()));
+        Assert.Equal(new UnitTurned(turret.Alien.Id, 6, 1, 0, BattleTurnStop.Arrived) { Turret = true }, Assert.Single(aimed.OfType<UnitTurned>()));
         Assert.True(Index(aimed, static raised => raised is UnitTurned) < Index(aimed, raised => raised is UnitFired fired && fired.UnitId == turret.Alien.Id));
 
         var berserk = Shared(BattlePanicTests.Make(gun: "tuSnap: 20\naccuracySnap: 100"));

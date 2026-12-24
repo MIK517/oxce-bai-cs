@@ -352,10 +352,14 @@ public readonly record struct BattlePathStepView(BattlePosition Position, int Di
 /// <summary>
 /// A path as a player would see it previewed (<c>Pathfinding::calculate</c> then <c>refreshPath</c>): the steps, the time units and energy the whole walk
 /// would cost (the kneel's standing up and the turn before the first step included in the time units), or the refusal code when there is no walk
-/// (<see cref="Steps"/> empty). The query reads the battle and changes nothing.
+/// (<see cref="Steps"/> empty). The query reads the battle and changes nothing. A path into what the side does not know has only the steps before the first such tile, and their cost.
 /// </summary>
 public sealed record BattlePathView(int UnitId, BattlePosition Target, BattleMoveType Move, IReadOnlyList<BattlePathStepView> Steps, int TimeUnitsCost,
-    int EnergyCost, string NoPathReason);
+    int EnergyCost, string NoPathReason)
+{
+    /// <summary>The direction in which the path goes on after <see cref="Steps"/>, onto a tile that the viewer's side does not know (its length and cost are not told); null for a whole path.</summary>
+    public int? GoesOn { get; init; }
+}
 
 /// <summary>The tiles a unit can reach with its time units and energy that the viewer has discovered, cheapest first (the first is its own).</summary>
 public sealed record BattleReachableView(int UnitId, IReadOnlyList<BattlePosition> Tiles);
@@ -388,8 +392,8 @@ public interface IBattleViewQuery
 
     /// <summary>
     /// The path the unit would walk to a tile (<c>Pathfinding::calculate</c> and <c>refreshPath</c>), or null when the unit is not the viewer's
-    /// side's live unit on turn, the tile is outside the map, or the viewer has not discovered the tile (the preview must not tell what the
-    /// viewer cannot see). A path that does not exist is a view with no steps and the reason.
+    /// side's live unit on turn or the tile is outside the map. Of a path over tiles that the viewer has not discovered it has the steps before the first of them
+    /// (<see cref="BattlePathView.GoesOn"/>), as the rest must not tell what the viewer cannot see. A path that does not exist is a view with no steps and the reason, as the walk's refusal tells it.
     /// </summary>
     BattlePathView? QueryPath(BattleViewer viewer, int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal);
 

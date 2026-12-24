@@ -79,8 +79,8 @@ internal static class BattleAcceptanceDriver
                 model.Preview(null, null);
                 model.Preview(candidate.X, candidate.Y);
                 var path = model.Path;
-                // A route through tiles the viewer has not discovered has no preview (the query keeps what the viewer cannot see to itself).
-                if (path is null || path.Steps.Count == 0) continue;
+                // Of a route through tiles the viewer has not discovered only the beginning is told (the query keeps what the viewer cannot see to itself).
+                if (path is not { Steps.Count: > 0, GoesOn: null }) continue;
                 // Time units are left to turn, kneel and stand after the walk (the reserve of the kneel, its standing and a turn).
                 if (path.TimeUnitsCost > unit.TimeUnits - kept) continue;
                 if (walks++ == tries) break;
@@ -180,7 +180,7 @@ internal static class BattleAcceptanceDriver
         var from = battle.Units.Single(candidate => candidate.Id == unit).Position;
         // The farthest tile that has a path the viewer may see.
         var target = reach!.Tiles.OrderByDescending(tile => from is { } f ? Distance(tile, f) : 0)
-            .Select(tile => (Tile: tile, Path: view.QueryPath(viewer, unit.Value, tile))).FirstOrDefault(static pair => pair.Path is { Steps.Count: > 0 });
+            .Select(tile => (Tile: tile, Path: view.QueryPath(viewer, unit.Value, tile))).FirstOrDefault(static pair => pair.Path is { Steps.Count: > 0, GoesOn: null });
         // A unit with no tile that has a visible path measures no path query.
         if (target.Path is null) return;
         var pathSteps = target.Path.Steps.Count;

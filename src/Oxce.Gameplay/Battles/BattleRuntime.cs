@@ -144,7 +144,7 @@ internal sealed class BattleRuntime
     /// <summary>The commands that change no unit's health, status or side and no objective, so they never reach <see cref="BattleState.AutoEndBattle"/>.</summary>
     private static bool CannotEndTheMission(IBattleCommand command) =>
         command is Contracts.AbortMission or Contracts.SelectUnit or Contracts.SelectNextUnit or Contracts.SkipUnit or Contracts.ReselectSkippedUnit or Contracts.SelectSpotter
-            or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.ClearTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
+            or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.SetNameDisplay or Contracts.ClearTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
             or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem;
 
     /// <summary>
@@ -247,6 +247,8 @@ internal sealed class BattleRuntime
         Register<KneelUnit>(KneelUnit);
         Register<SetTimeUnitReserve>(command => Reserve(command.UnitId, command.Kind));
         Register<ToggleKneelReserve>(command => Reserve(command.UnitId, null));
+        Register<SetNameDisplay>(command => State.SetNameDisplay(command.UnitId, command.Names) is { } refusal
+            ? Blocked(refusal) : new CampaignCommandResult([new NameDisplayChanged(command.UnitId, command.Names)]));
         Register<ClearTimeUnits>(command => State.ClearTimeUnitsOf(command.UnitId) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new TimeUnitsCleared(command.UnitId)]));
         Register<SetActiveHand>(command => State.SetActiveHand(command.UnitId, command.RightHand) is { } refusal
@@ -376,10 +378,11 @@ internal sealed class BattleRuntime
 
     private CampaignCommandResult TurnUnit(TurnUnit command)
     {
-        if (State.TurnTowards(command.UnitId, command.Target, out var turn) is { } refusal) return Blocked(refusal);
+        if (State.TurnTowards(command.UnitId, command.Target, out var turn, command.Turret, command.Aiming) is { } refusal) return Blocked(refusal);
         return new CampaignCommandResult([new UnitTurned(command.UnitId, turn.Direction, turn.Eighths, turn.TimeUnitsSpent, turn.Stop, turn.Door, turn.DoorsOpened, turn.DoorCentre)
         {
             Result = turn.Result,
+            Turret = turn.Turret,
             Sound = State.UnitById(command.UnitId) is { } unit ? State.DoorSound(unit, turn.Door) : null,
         }]);
     }

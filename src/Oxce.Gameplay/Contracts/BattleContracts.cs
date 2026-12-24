@@ -272,6 +272,9 @@ public sealed record BattleOverview(
 
     /// <summary><c>BattlescapeState</c>'s <c>_manaBarVisible</c>: the mod has the mana's bar (<c>mana.battleUI</c>) and the feature, and its research is done.</summary>
     public bool ManaBar { get; init; }
+
+    /// <summary><c>SavedBattleGame::isNameDisplay</c>: the soldiers' names are shown and not their callsigns; <see cref="SetNameDisplay"/> changes it.</summary>
+    public bool NamesShown { get; init; }
 }
 
 /// <summary>The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).</summary>

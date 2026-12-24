@@ -21,9 +21,6 @@ public sealed partial class BattlescapeState
     public const string MeleePreviewCode = "battle.melee-preview-unsupported (Phase 8 branch 4)";
     public const string MusicTrackCode = "battle.music-track-unsupported (Phase 8 branch 5, SelectMusicTrackState)";
 
-    /// <summary>The right click on the unit's numbers (<c>setNameDisplay</c>).</summary>
-    public const string NameDisplayCode = "battle.name-display-unsupported (Phase 8 S17b)";
-
     private const byte MiddleMouseButton = 2;
 
     // SDL 1.2's numbers of the thumb buttons, which the application gives the actions.
@@ -63,7 +60,8 @@ public sealed partial class BattlescapeState
     /// <summary>BattlescapeState::playableUnitSelected.</summary>
     private bool UnitPlayable => PlayableUnit is not null && AllowsButtons;
 
-    private bool Held(InputKeyModifiers key) => (Context.Modifiers & key) != 0;
+    /// <summary>Game::isCtrlPressed and the others with <c>considerTouchButtons</c>.</summary>
+    private bool Held(InputKeyModifiers key) => ((Context.Modifiers | TouchModifiers) & key) != 0;
 
     private void HookMap(MapDragScroll drag)
     {
@@ -98,7 +96,7 @@ public sealed partial class BattlescapeState
         {
             if (UnitPlayable) Center();
         }, "keyBattleCenterUnit");
-        On(NextUnitButton, () => SelectNext(backwards: false), "keyBattleNextUnit");
+        On(NextUnitButton, SelectNextOrTouched, "keyBattleNextUnit");
         On(NextUnitButton, () => SelectNext(backwards: true), "keyBattlePrevUnit", InteractiveSurface.RightButton);
         // btnNextStopClick, btnReselectSoldierClick and btnPrevStopClick, whose places oxceSwapDontReselectActions changes.
         NextStopButton.OnMouseClick(_ => Skip(byDistance: Context.Ui.SwapSkipActions));
@@ -134,7 +132,7 @@ public sealed partial class BattlescapeState
         });
         StatsButton.OnMouseClick(_ =>
         {
-            if (UnitPlayable) WarnRaw(NameDisplayCode);
+            if (UnitPlayable) Act(static commands => commands.ToggleNames());
         }, InteractiveSurface.RightButton);
         Reserve(ReserveNoneButton, BattleReserveKind.None, "keyBattleReserveNone");
         Reserve(ReserveSnapButton, BattleReserveKind.SnapShot, "keyBattleReserveSnap");
@@ -152,14 +150,15 @@ public sealed partial class BattlescapeState
         {
             if (AllowsButtons) Act(static commands => commands.PsiButton());
         });
-        OverMap(SpecialButton, () => UseSpecial(middle: false));
+        OverMap(SpecialButton, () => UseSpecial(TouchedButton(InteractiveSurface.LeftButton) == MiddleMouseButton));
         OverMap(SpecialButton, () => UseSpecial(middle: true), MiddleMouseButton);
         OverMap(SkillsButton, UseSkills);
+        HookTouchButtons();
         // Both consume their key, but for the special weapon's when it ends an aim (btnSpecialClick, btnSkillsClick).
         Bind("keyBattleUseSpecial", SpecialButton, () =>
         {
             var aimed = UnitPlayable && Commands.Aiming is not null;
-            UseSpecial(middle: false);
+            UseSpecial(TouchedButton(InteractiveSurface.LeftButton) == MiddleMouseButton);
             return !aimed;
         });
         Bind("keyBattleUseSpecial", SkillsButton, () =>
@@ -171,6 +170,7 @@ public sealed partial class BattlescapeState
         void ShowStats()
         {
             if (!UnitPlayable) return;
+            RemovePreview();
             Commands.CancelAim();
             SetupCursor();
             WarnRaw(UnitStatsCode);
@@ -209,7 +209,7 @@ public sealed partial class BattlescapeState
 
         void Hand(HandPanel hand, string key, bool right)
         {
-            On(hand.Picture, () => UseHand(right, InteractiveSurface.LeftButton), key);
+            On(hand.Picture, () => UseHand(right, TouchedButton(InteractiveSurface.LeftButton)), key);
             foreach (var button in new[] { MiddleMouseButton, InteractiveSurface.RightButton }) hand.Picture.OnMouseClick(_ => UseHand(right, button), button);
         }
     }
@@ -262,11 +262,12 @@ public sealed partial class BattlescapeState
         if ((action.Modifiers & InputKeyModifiers.Shift) != 0)
         {
             // Selects without centring.
-            if (Context.Keys.Is(action, "keyBattleNextUnit")) SelectNext(backwards: false);
+            if (Context.Keys.Is(action, "keyBattleNextUnit")) SelectNextOrTouched();
             else if (Context.Keys.Is(action, "keyBattlePrevUnit")) SelectNext(backwards: true);
         }
         if ((action.Modifiers & InputKeyModifiers.Control) == 0) return;
         if (action.Key == 'b') WarnRaw(BattlescapeClient.BriefingAgainCode);
+        else if (action.Key == 'f') ShowFatalWounds();
         else if (action.Key == 'h' && Model.Side == BattleFaction.Player) WarnRaw(HitLogCode);
         else if (action.Key == 'e') WarnRaw(ExperienceCode);
         else if (action.Key == 'm' && PlayableUnit is not null) WarnRaw(MeleePreviewCode);
@@ -276,7 +277,7 @@ public sealed partial class BattlescapeState
     private void MapClick(byte button)
     {
         var right = button == InteractiveSurface.RightButton;
-        if (right && !IsBusy && Commands.CancelLast())
+        if (right && !IsBusy && (CancelPreview() || Commands.CancelLast()))
         {
             SetupCursor();
             return;
@@ -284,14 +285,16 @@ public sealed partial class BattlescapeState
         if (Map.MouseOverIcons || Map.CursorType == CursorType.None || IsBusy) return;
         var at = Map.SelectorPosition;
         if (at.X < 0 || at.Y < 0 || at.X >= Model.Width || at.Y >= Model.Length) return;
-        if (right)
+        button = TouchedButton(button);
+        if (button == InteractiveSurface.RightButton)
         {
-            if (UnitPlayable) Act(commands => commands.Turn(at.X, at.Y));
+            var turret = Context.Ui.Strafe && Held(InputKeyModifiers.Control);
+            if (UnitPlayable) Act(commands => commands.Turn(at.X, at.Y, turret));
         }
         else if (button == InteractiveSurface.LeftButton) PrimaryAction(at);
         else if (button == MiddleMouseButton)
         {
-            Commands.CancelLast();
+            if (!CancelPreview()) Commands.CancelLast();
             SetupCursor();
             if (Model.Tile(at)?.UnitId is not null) WarnRaw(BattlescapeClient.AlienInventoryCode);
         }
@@ -305,16 +308,18 @@ public sealed partial class BattlescapeState
         if (Commands.CursorAim is { } aim)
         {
             // An attack that is refused has raised no event with what stands in its way.
-            if (!Act(commands => commands.Target(at.X, at.Y, ctrl, alt, shift)) && aim.Kind is not BattleAimKind.Hit
+            if (!Act(commands => commands.Target(at.X, at.Y, ctrl, alt, shift, Context.Ui.ConfirmFire)) && aim.Kind is not BattleAimKind.Hit
                 && Battle.Queries.QueryAim(aim.UnitId, aim.ItemId, aim.Kind, at, ctrl, aim.Skill) is { } stopped) ShowObstacles(stopped.Obstacles);
             return;
         }
         if (Model.Tile(at)?.UnitId is { } id && id != Model.Screen.SelectedUnitId && Model.Units.TryGetValue(id, out var unit))
         {
-            if (unit.Faction == Model.Side) Act(commands => commands.Select(id));
+            if (unit.Faction != Model.Side) return;
+            RemovePreview();
+            Act(commands => commands.Select(id));
             return;
         }
-        if (UnitPlayable) Act(commands => commands.Walk(at.X, at.Y, shift));
+        if (UnitPlayable) WalkTo(at, ctrl, alt, shift);
     }
 
     /// <summary>Sends what a click or key asks for at the level the map shows, and shows what came of it.</summary>
@@ -339,7 +344,10 @@ public sealed partial class BattlescapeState
 
     private void MoveUpDown(bool up)
     {
-        if (UnitPlayable) Act(commands => commands.MoveUpDown(up));
+        if (!UnitPlayable) return;
+        // cancelAllActions once validateUpDown passed, also when the walk itself then cannot be paid.
+        if (Commands.CanMoveUpDown(up)) RemovePreview();
+        Act(commands => commands.MoveUpDown(up));
     }
 
     private void ChangeLevel(bool up)
@@ -357,6 +365,9 @@ public sealed partial class BattlescapeState
         if (AllowsButtons) SelectAndCenter(commands => commands.Next(backwards));
     }
 
+    /// <summary>btnNextSoldierClick by the left button or a key, which goes back while the right button is touched.</summary>
+    private void SelectNextOrTouched() => SelectNext(backwards: TouchedButton(InteractiveSurface.LeftButton) == InteractiveSurface.RightButton);
+
     private void Skip(bool byDistance)
     {
         if (AllowsButtons) SelectAndCenter(commands => commands.Skip(byDistance));
@@ -369,6 +380,7 @@ public sealed partial class BattlescapeState
 
     private void SelectAndCenter(Func<BattleViewModel, bool> command)
     {
+        RemovePreview();
         if (Act(command) && !Held(InputKeyModifiers.Shift)) Center();
     }
 
@@ -384,6 +396,7 @@ public sealed partial class BattlescapeState
     {
         // hasInventory, which the host answers with the other things the unit may do.
         if (!UnitPlayable || Commands.SelectedUnitId is not { } unit || Battle.Queries.QueryLegalActions(unit)?.Actions.Contains(BattleActionKind.OpenInventory) != true) return;
+        RemovePreview();
         Commands.CancelAim();
         SetupCursor();
         Battle.Screens.Push(new BattleInventoryScreen(Battle, preBattle: false));
@@ -399,7 +412,8 @@ public sealed partial class BattlescapeState
 
     private void UseHand(bool right, byte button)
     {
-        if (!UnitPlayable) return;
+        // cancelCurrentAction ends the preview first, and an aim only without one.
+        if (!UnitPlayable || CancelPreview() && Commands.Aiming is not null) return;
         var ctrl = Held(InputKeyModifiers.Control);
         Act(commands => commands.OpenMenu(right, button, ctrl));
         OpenActionMenu();
@@ -407,7 +421,7 @@ public sealed partial class BattlescapeState
 
     private void UseSpecial(bool middle)
     {
-        if (!UnitPlayable) return;
+        if (!UnitPlayable || CancelPreview() && Commands.Aiming is not null) return;
         Act(commands => commands.OpenSpecialMenu(middle));
         OpenActionMenu();
     }
@@ -434,6 +448,7 @@ public sealed partial class BattlescapeState
             Show(ActionMenuState.LinesOf(this, skills), (state, line) =>
             {
                 state.Close();
+                RemovePreview();
                 Act(commands => commands.ChooseSkill(skills.Items[line].SkillId));
             }, Commands.CloseSkillMenu);
         }
@@ -493,6 +508,7 @@ public sealed partial class BattlescapeState
     private void EndTurn()
     {
         if (!AllowsButtons) return;
+        ShowTouchButtons(TouchButtonsChange.Hide);
         Tooltip.SetText("");
         SendEndTurn();
     }
@@ -500,6 +516,7 @@ public sealed partial class BattlescapeState
     private void SendEndTurn()
     {
         Map.Camera.StopKeyScrolling();
+        RemovePreview();
         Commands.BeginEndTurn();
         SetupCursor();
         Follow();

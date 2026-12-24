@@ -6,7 +6,7 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>What <see cref="BattleState.TurnTowards"/> did.</summary>
 internal readonly record struct BattleTurnResult(int Direction, int Eighths, int TimeUnitsSpent, BattleTurnStop Stop,
-    BattleDoorResult Door = BattleDoorResult.None, int DoorsOpened = 0, BattlePosition? DoorCentre = null, string Result = "");
+    BattleDoorResult Door = BattleDoorResult.None, int DoorsOpened = 0, BattlePosition? DoorCentre = null, string Result = "", bool Turret = false);
 
 /// <summary>
 /// Turning and kneeling (Phase 7 branch 4 S5): <c>UnitTurnBState</c> (<c>init</c> and <c>think</c>, the eighths collapsed into one command),
@@ -16,38 +16,43 @@ internal readonly record struct BattleTurnResult(int Direction, int Eighths, int
 internal sealed partial class BattleState
 {
     /// <summary>
-    /// <c>BattlescapeGame::secondaryAction</c> and <c>UnitTurnBState</c> for a unit of the side on turn (a player's turn: the targeting and strafe
-    /// forms and the AI's turn-then-kneel are not commands). The unit looks at the tile; when that turns it, each eighth pays the turn cost
-    /// (reserved time units checked first, as <c>think</c> does), turns, and updates the unit's field of view, and the turn stops on a new
-    /// sighting or when the next eighth cannot be paid. Nothing changes when the first eighth cannot be paid.
+    /// <c>BattlescapeGame::secondaryAction</c> and <c>UnitTurnBState</c> for a unit of the side on turn (a player's turn: the AI's turn-then-kneel is no command). The unit looks at the
+    /// tile; when that turns it, each eighth pays the turn cost (reserved time units checked first, as <c>think</c> does), turns, and updates the unit's field of view, and the turn stops on a
+    /// new sighting or when the next eighth cannot be paid. Nothing changes when the first eighth cannot be paid. With <paramref name="withTurret"/> (the strafe flag) or
+    /// <paramref name="aiming"/> (the targeting flag) a unit that has a turret turns it alone, for one time unit an eighth. While the player aims, the turn asks for no reserve, tries no door and does
+    /// not stop at a new sighting.
     /// </summary>
-    internal CampaignReason? TurnTowards(int unitId, BattlePosition target, out BattleTurnResult result)
+    internal CampaignReason? TurnTowards(int unitId, BattlePosition target, out BattleTurnResult result, bool withTurret = false, bool aiming = false)
     {
         result = default;
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
         var unit = found!;
-        ClearStrafeOf(unit.Controller);
+        var strafe = withTurret && unit.TurretType > -1;
+        SetStrafeOf(unit.Controller, strafe);
+        var turret = strafe || aiming && unit.TurretType != -1;
         if (unit.Position is not { } position) return BattleSelectionReasons.UnitUnknown;
         if (!Contains(target)) return BattleMovementReasons.TurnTargetOutside;
 
         // lookAt: only a different direction turns the unit.
-        var turns = position != target && unit.DirectionTo(target) != unit.Direction;
+        var turns = position != target && unit.DirectionTo(target) != (turret ? unit.DirectionTurret : unit.Direction);
         if (!turns)
         {
+            result = new BattleTurnResult(turret ? unit.DirectionTurret : unit.Direction, 0, 0, BattleTurnStop.NoTurn, Turret: turret);
+            if (aiming) return null;
             // init: a unit that is not turning tries the door in front of it (unitOpensDoor with the right click).
             if (UnitOpensDoor(unit, true, -1, out var door) is { } unsupported) return unsupported;
             if (door.Changed) MarkChanged();
-            result = new BattleTurnResult(unit.Direction, 0, door.TimeUnitsSpent, BattleTurnStop.NoTurn, door.Result, door.DoorsOpened, door.Centre, door.Warning);
+            result = result with { TimeUnitsSpent = door.TimeUnitsSpent, Door = door.Result, DoorsOpened = door.DoorsOpened, DoorCentre = door.Centre, Result = door.Warning };
             return null;
         }
 
-        var cost = unit.TurnCost(RequiredRules);
+        var cost = turret ? 1 : unit.TurnCost(RequiredRules);
         // The first eighth: nothing changes when it is refused.
-        if (CheckReservedTimeUnits(unit, cost, 0, false) is { Allowed: false } kept) return BattleMovementReasons.TurnTimeUnitsReserved with { TextKey = kept.Key };
+        if (!aiming && CheckReservedTimeUnits(unit, cost, 0, false) is { Allowed: false } kept) return BattleMovementReasons.TurnTimeUnitsReserved with { TextKey = kept.Key };
         if (unit.TimeUnits < cost) return BattleMovementReasons.TurnNotEnoughTimeUnits;
 
         var sight = Sight();
-        unit.LookAt(target, turret: false);
+        unit.LookAt(target, turret);
         var eighths = 0;
         var spent = 0;
         BattleTurnStop stop;
@@ -55,7 +60,7 @@ internal sealed partial class BattleState
         while (true)
         {
             // think
-            if (eighths > 0 && CheckReservedTimeUnits(unit, cost, 0, false) is { Allowed: false } reserved)
+            if (!aiming && eighths > 0 && CheckReservedTimeUnits(unit, cost, 0, false) is { Allowed: false } reserved)
             {
                 why = reserved.Key;
                 unit.AbortTurn();
@@ -71,10 +76,10 @@ internal sealed partial class BattleState
             }
             spent += cost;
             var spotted = unit.UnitsSpottedThisTurn.Count;
-            unit.Turn(turret: false);
+            unit.Turn(turret);
             eighths++;
             sight.CalculateFov(unit);
-            if (unit.UnitsSpottedThisTurn.Count > spotted)
+            if (!aiming && unit.UnitsSpottedThisTurn.Count > spotted)
             {
                 // The brutal units of the side learn of it.
                 ReactivateBrutalAllies(unit);
@@ -89,7 +94,7 @@ internal sealed partial class BattleState
             }
         }
         MarkChanged();
-        result = new BattleTurnResult(unit.Direction, eighths, spent, stop, Result: why);
+        result = new BattleTurnResult(turret ? unit.DirectionTurret : unit.Direction, eighths, spent, stop, Result: why, Turret: turret);
         return null;
     }
 

@@ -129,8 +129,8 @@ bound step limit of the first section apply). The decisions of the slice:
   an action no skill chose. A reaction's `skill` is the skill of the unit that drew it, its `action_target` the unit on the original action's target
   tile and its `move` the original action's move type.
 - **`moveUpDown`'s move type.** The reference walks up and down with the current action's flags, which keep what the last walk command set. The
-  battle keeps the move type of each player's last walk command (a command the armor does not allow resets it to normal, a turn command clears a strafe, as
-  `secondaryAction` sets the flag again) and `MoveUpDown` plans and walks with it. The reference has one client and one such action; the port keeps one per commanding player (the unit's
+  battle keeps the move type of each player's last walk command (what the armor does not allow resets it to normal; a turn command sets or clears the strafe over a run or sneak, as
+  `secondaryAction` sets that flag again) and whether it ignored spotted units, and `MoveUpDown` plans and walks with them. The reference has one client and one such action; the port keeps one per commanding player (the unit's
   controller), as the host-authoritative design asks. It is not saved: a loaded battle starts normal, as a restarted client's current action would.
 - **The action of a player's walk.** The reference's walk state keeps the client's current action: its type is none (only the AI's walk is `BA_WALK`), its target the walk's destination, its
   weapon the last item the player clicked and its skill whatever was left there. The port gives the reaction scripts the type none, the destination as `action_target` and the move type, but a

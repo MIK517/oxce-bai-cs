@@ -160,19 +160,36 @@ public sealed class BattleClientMovementTests
         Assert.Null(query.QueryPath(BattleViewer.LocalPlayer, 9999, At(13, 10)));
         Assert.Null(query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(-1, 10)));
         Assert.Null(query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10, 9)));
-        var hidden = arena.Tile(2, 2);
-        arena.Map.SetDiscovered(hidden, BattleTilePart.Floor, false, BattleFaction.Player);
-        Assert.Null(query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(2, 2)));
-        arena.Map.SetDiscovered(hidden, BattleTilePart.Floor, true, BattleFaction.Player);
-        // A route over a tile the viewer has not discovered shows how passable it is: no preview.
-        var onTheWay = arena.Tile(12, 10);
-        arena.Map.SetDiscovered(onTheWay, BattleTilePart.Floor, false, BattleFaction.Player);
-        Assert.Null(query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10)));
-        arena.Map.SetDiscovered(onTheWay, BattleTilePart.Floor, true, BattleFaction.Player);
-        Assert.NotNull(query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10)));
+        // Of a route over tiles the viewer has not discovered it is told the steps before the first of them, what those cost, and where it goes on: not how long or dear the rest is.
+        var whole = query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10))!;
+        Assert.Equal((3, null), (whole.Steps.Count, whole.GoesOn));
+        foreach (var unknown in new[] { 13, 12, 11 })
+        {
+            arena.Map.SetDiscovered(arena.Tile(unknown, 10), BattleTilePart.Floor, false, BattleFaction.Player);
+            var part = query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10))!;
+            var known = unknown - 11;
+            Assert.Equal(whole.Steps.Take(known), part.Steps);
+            Assert.Equal((At(13, 10), 4 * known, 2 * known, "", 2), (part.Target, part.TimeUnitsCost, part.EnergyCost, part.NoPathReason, part.GoesOn));
+        }
+        for (var x = 11; x <= 13; x++) arena.Map.SetDiscovered(arena.Tile(x, 10), BattleTilePart.Floor, true, BattleFaction.Player);
+        Assert.Null(query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10))!.GoesOn);
         // Not X-COM's turn: nothing to preview.
         arena.Battle.Side = BattleFaction.Hostile;
         Assert.Null(query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10)));
+    }
+
+    /// <summary>What a step of a large unit costs follows from all the tiles it stands on.</summary>
+    [Fact]
+    public void ThePathOfALargeUnitIsToldWhileAllItsTilesAreKnown()
+    {
+        var arena = Make();
+        arena.Soldier.ArmorSize = 2;
+        for (var tile = 0; tile < arena.Map.TileCount; tile++) arena.Map.SetDiscovered(tile, BattleTilePart.Floor, true, BattleFaction.Player);
+        arena.Map.SetDiscovered(arena.Tile(13, 11), BattleTilePart.Floor, false, BattleFaction.Player);
+        var path = Queries(arena).QueryPath(BattleViewer.LocalPlayer, arena.Soldier.Id, At(10, 13))!;
+        Assert.Equal((3, null), (path.Steps.Count, path.GoesOn));
+        path = Queries(arena).QueryPath(BattleViewer.LocalPlayer, arena.Soldier.Id, At(13, 10))!;
+        Assert.Equal((At(11, 10), 2), (Assert.Single(path.Steps).Position, path.GoesOn));
     }
 
     [Fact]
@@ -185,7 +202,7 @@ public sealed class BattleClientMovementTests
         var known = query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10))!;
         var onTheWay = arena.Tile(12, 10);
         arena.Map.SetDiscovered(onTheWay, BattleTilePart.Floor, false, BattleFaction.Player);
-        Assert.Null(query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10)));
+        Assert.Equal(known.Steps.Take(1), query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(13, 10))!.Steps);
         Assert.DoesNotContain(At(12, 10), query.QueryReachable(BattleViewer.LocalPlayer, soldier.Id)!.Tiles);
         var preview = arena.Battle.PathPreview(soldier, At(13, 10), BattleMoveType.Normal);
         Assert.Equal(known.Steps, preview.Steps);
@@ -200,7 +217,7 @@ public sealed class BattleClientMovementTests
     }
 
     [Fact]
-    public void ANoPathViewNamesItsReasonAndAnArmorThatCannotMoveOrRunHasNone()
+    public void ANoPathViewNamesItsReasonAndAnArmorThatCannotMoveHasNone()
     {
         var arena = Make();
         var query = Queries(arena);
@@ -208,7 +225,10 @@ public sealed class BattleClientMovementTests
         // The soldier's own tile is no walk.
         Assert.Equal(("battle.walk-no-path", 0), (query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(10, 10))!.NoPathReason, query.QueryPath(BattleViewer.LocalPlayer, soldier.Id, At(10, 10))!.Steps.Count));
         var refused = Make(suitExtra: "    allowsRunning: false\n");
-        Assert.Equal("battle.walk-move-not-allowed", Queries(refused).QueryPath(BattleViewer.LocalPlayer, refused.Soldier.Id, At(13, 10), BattleMoveType.Run)!.NoPathReason);
+        // An armor that does not run walks: 4 per step.
+        var walking = Queries(refused).QueryPath(BattleViewer.LocalPlayer, refused.Soldier.Id, At(13, 10), BattleMoveType.Run)!;
+        Assert.Equal((BattleMoveType.Normal, 3, 12), (walking.Move, walking.Steps.Count, walking.TimeUnitsCost));
+        Assert.Equal("battle.walk-move-not-allowed", Queries(refused).QueryPath(BattleViewer.LocalPlayer, refused.Soldier.Id, At(13, 10), (BattleMoveType)5)!.NoPathReason);
         var runner = Make(suitExtra: "    allowsRunning: true\n");
         var running = Queries(runner).QueryPath(BattleViewer.LocalPlayer, runner.Soldier.Id, At(13, 10), BattleMoveType.Run)!;
         // A run costs three quarters of the time units: 3 per step.
@@ -615,12 +635,15 @@ public sealed class BattleClientMovementTests
         // The first step is yellow (kneeling is reserved for), the next ones red.
         Assert.Equal(BattleUiContext.Color.PathReserved, Pixel(screen, 11, 10));
         Assert.Equal(BattleUiContext.Color.PathUnaffordable, Pixel(screen, 12, 10));
-        // Off the map area the preview is gone, and a tile the viewer has not discovered has none.
+        Assert.True(Numbers());
+        // Off the map area the preview is gone, and the way to a tile the viewer has not discovered ends before it.
         context.Screens.HandleInput(GameInputEvent.PointerMotion(0, 0, BattlescapeClient.MapWidth + 10, 10, 0, 0, 0));
         Assert.Null(model.Path);
-        arena.Map.SetDiscovered(arena.Tile(2, 2), BattleTilePart.Floor, false, BattleFaction.Player);
-        context.Screens.HandleInput(Over(screen, 2, 2));
-        Assert.Null(model.Path);
+        arena.Map.SetDiscovered(arena.Tile(12, 12), BattleTilePart.Floor, false, BattleFaction.Player);
+        context.Screens.HandleInput(Over(screen, 12, 12));
+        Assert.Equal((1, 3), (model.Path!.Steps.Count, model.Path.GoesOn));
+        // The numbers of its known steps are not the walk's, so there are none.
+        Assert.False(Numbers());
         // The reachable overlay.
         Assert.Null(model.Reachable);
         context.Screens.HandleInput(Key(BattlescapeClient.ReachableKey));
@@ -629,6 +652,9 @@ public sealed class BattleClientMovementTests
         Assert.Equal(BattleUiContext.Color.ReachableTile, Pixel(screen, 11, 10));
         context.Screens.HandleInput(Key(BattlescapeClient.ReachableKey));
         Assert.Null(model.Reachable);
+
+        // The panel's line at y 300.
+        bool Numbers() => Enumerable.Range(BattlescapeClient.MapWidth + 4, 150).SelectMany(x => Enumerable.Range(300, 9).Select(y => screen.Frame.GetPixel(x, y))).Distinct().Skip(1).Any();
     }
 
     [Fact]

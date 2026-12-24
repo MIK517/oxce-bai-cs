@@ -175,7 +175,7 @@ public sealed class BattleWalkTests
     }
 
     [Fact]
-    public void ARunningWalkPaysItsOwnCostsAndTheArmorMustAllowRunning()
+    public void ARunningWalkPaysItsOwnCostsAndAnArmorThatDoesNotAllowItWalks()
     {
         var arena = Make(suitExtra: "    allowsRunning: true\n    moveCost: {runPercent: [50, 300]}\n");
         var soldier = arena.Soldier;
@@ -187,28 +187,67 @@ public sealed class BattleWalkTests
         var plain = Make(suitExtra: "    allowsRunning: true\n");
         Assert.Equal(new UnitStepped(plain.Soldier.Id, At(10, 10), At(11, 10), 2, 3, 3), Walk(plain, At(12, 10), BattleMoveType.Run)[0]);
         var refused = Make(suitExtra: "    allowsRunning: false\n");
+        Assert.Equal(new UnitStepped(refused.Soldier.Id, At(10, 10), At(11, 10), 2, 4, 2), Walk(refused, At(12, 10), BattleMoveType.Run)[0]);
+        // What is no way of moving is refused before any change.
         var state = State(refused);
-        Assert.Equal("battle.walk-move-not-allowed", Refusal(refused.Campaign.Execute(new WalkUnit(refused.Soldier.Id, At(12, 10), BattleMoveType.Run))));
+        Assert.Equal("battle.walk-move-not-allowed", Refusal(refused.Campaign.Execute(new WalkUnit(refused.Soldier.Id, At(14, 10), (BattleMoveType)5))));
         Assert.Equal(state, State(refused));
     }
 
     [Fact]
     public void ARunWithTheExtendedRunningCostDoesNotStopOnANewlySpottedUnit()
     {
-        foreach (var extended in new[] { false, true })
+        // Ctrl alone runs too, and what the armor does not run is a walk, which stops.
+        foreach (var (extended, runs, asked) in new[] { (false, true, BattleMoveType.Run), (true, true, BattleMoveType.Run), (true, true, BattleMoveType.RunOrStrafe), (true, false, BattleMoveType.Run) })
         {
-            var arena = Make(suitExtra: "    allowsRunning: true\n", rulesExtra: extended ? "constants:\n  - extendedRunningCost: true" : "");
+            var arena = Make(suitExtra: $"    allowsRunning: {(runs ? "true" : "false")}\n", rulesExtra: extended ? "constants:\n  - extendedRunningCost: true" : "");
             arena.Stand(arena.Alien, 14, 8, 6);
             arena.Put(12, 9, 0, BattleTilePart.ObjectPart, Wall);
             arena.See();
             Assert.False(Arena.Sees(arena.Soldier, arena.Alien));
-            var end = End(Walk(arena, At(16, 10), BattleMoveType.Run));
-            Assert.Equal(extended ? BattleWalkStop.Arrived : BattleWalkStop.SpottedUnits, end.Stop);
+            var end = End(Walk(arena, At(16, 10), asked));
+            Assert.Equal(extended && runs ? BattleWalkStop.Arrived : BattleWalkStop.SpottedUnits, end.Stop);
         }
     }
 
+    /// <summary>moveUpDown walks with the current action, whose ignoreSpottedEnemies is that of the last click: Shift, or a run with extendedRunningCost.</summary>
+    [Theory]
+    [InlineData(BattleMoveType.Normal, false, BattleWalkStop.SpottedUnits)]
+    [InlineData(BattleMoveType.Normal, true, BattleWalkStop.Arrived)]
+    [InlineData(BattleMoveType.Run, false, BattleWalkStop.Arrived)]
+    public void AMoveUpIgnoresSpottedUnitsAsTheLastWalkDid(BattleMoveType move, bool shift, BattleWalkStop expected)
+    {
+        var arena = Make(suitExtra: "    allowsRunning: true\n", rulesExtra: "constants:\n  - extendedRunningCost: true");
+        // The alien stands behind walls, over which the soldier sees from the top of the lift.
+        for (var y = 8; y <= 12; y++) arena.Put(11, y, 0, BattleTilePart.ObjectPart, Wall);
+        for (var z = 0; z < 2; z++) arena.Put(10, 10, z, BattleTilePart.Floor, GravLift);
+        arena.See();
+        Assert.False(Arena.Sees(arena.Soldier, arena.Alien));
+        // A click on the unit's own tile walks nowhere, but it is the last click; a turn is none.
+        Assert.Equal("battle.walk-no-path", Refusal(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, At(10, 10), BattleMoveType.Normal, !shift && move == BattleMoveType.Normal))));
+        Assert.Equal("battle.walk-no-path", Refusal(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, At(10, 10), move, shift))));
+        arena.Campaign.Execute(new TurnUnit(arena.Soldier.Id, At(15, 10)));
+        var end = End(Events(arena.Campaign.Execute(new MoveUnitUpDown(arena.Soldier.Id, true))));
+        Assert.True(Arena.Sees(arena.Soldier, arena.Alien));
+        Assert.Equal((expected, At(10, 10, 1)), (end.Stop, end.Position));
+    }
+
+    /// <summary>primaryAction asks the armor with isSmallUnit: without a value of its own only a small unit's runs, strafes or sneaks.</summary>
+    [Theory]
+    [InlineData(1, "", true)]
+    [InlineData(2, "", false)]
+    [InlineData(2, "    allowsRunning: true\n    allowsStrafing: true\n    allowsSneaking: true\n", true)]
+    public void AnArmorThatSaysNothingLetsOnlySmallUnitsRunStrafeAndSneak(int size, string suit, bool allowed)
+    {
+        var arena = Make(suitExtra: suit);
+        arena.Soldier.ArmorSize = size;
+        var query = ((ICampaignQueryProvider)arena.Campaign).GetQuery<IBattleViewQuery>()!;
+        foreach (var move in new[] { BattleMoveType.Run, BattleMoveType.Strafe, BattleMoveType.Sneak })
+            Assert.Equal(allowed ? move : BattleMoveType.Normal, query.QueryPath(BattleViewer.LocalPlayer, arena.Soldier.Id, At(10, 12), move)!.Move);
+    }
+
     [Fact]
-    public void AStrafingStepKeepsTheFacingAndAnUnsupportedWayOfMovingIsRefused()
+    public void AStrafingStepKeepsTheFacingAndAnArmorThatDoesNotSneakWalks()
     {
         var arena = Make(suitExtra: "    allowsStrafing: true\n");
         var soldier = arena.Soldier;
@@ -217,11 +256,28 @@ public sealed class BattleWalkTests
         Assert.Equal(BattleWalkStop.Arrived, End(events).Stop);
         Assert.DoesNotContain(events, static @event => @event is UnitWalkTurned);
         Assert.Equal((At(10, 11), 2), (soldier.Position!.Value, soldier.Direction));
-        // The plain armor does not allow sneaking (a non-soldier default) and the move is refused before any change.
         var arena2 = Make(suitExtra: "    allowsSneaking: false\n");
-        var state = State(arena2);
-        Assert.Equal("battle.walk-move-not-allowed", Refusal(arena2.Campaign.Execute(new WalkUnit(arena2.Soldier.Id, At(12, 10), BattleMoveType.Sneak))));
-        Assert.Equal(state, State(arena2));
+        Assert.Equal((BattleWalkStop.Arrived, 8), End(Walk(arena2, At(12, 10), BattleMoveType.Sneak)) is var end ? (end.Stop, end.TimeUnitsSpent) : default);
+    }
+
+    /// <summary>primaryAction with Ctrl alone: a run over more than one step, else a strafe, each only where the armor allows it.</summary>
+    [Theory]
+    [InlineData(true, true, 12, BattleMoveType.Run)]
+    [InlineData(true, true, 11, BattleMoveType.Strafe)]
+    [InlineData(false, true, 12, BattleMoveType.Normal)]
+    [InlineData(true, false, 11, BattleMoveType.Normal)]
+    public void ARunOrStrafeIsDecidedByTheLengthOfThePath(bool runs, bool strafes, int x, BattleMoveType expected)
+    {
+        Arena Suited() => Make(suitExtra: $"    allowsRunning: {(runs ? "true" : "false")}\n    allowsStrafing: {(strafes ? "true" : "false")}\n");
+        var (asked, named) = (Suited(), Suited());
+        // The one step is a diagonal beside the unit, which a strafe takes without a turn.
+        var target = At(x, x == 11 ? 11 : 10);
+        var path = ((ICampaignQueryProvider)asked.Campaign).GetQuery<IBattleViewQuery>()!.QueryPath(BattleViewer.LocalPlayer, asked.Soldier.Id, target, BattleMoveType.RunOrStrafe)!;
+        Assert.Equal(expected, path.Move);
+        var events = Walk(asked, target, BattleMoveType.RunOrStrafe);
+        Assert.Equal(Walk(named, target, expected), events);
+        Assert.Equal(path.TimeUnitsCost, events.OfType<UnitStepped>().Sum(static step => step.TimeUnitsSpent));
+        Assert.Equal(expected == BattleMoveType.Strafe ? 2 : expected == BattleMoveType.Normal && x == 11 ? 3 : 2, asked.Soldier.Direction);
     }
 
     [Fact]
@@ -747,7 +803,7 @@ public sealed class BattleWalkTests
         Assert.False(arena.Soldier.IsSpottedBy(BattleFaction.Hostile));
         Assert.False(arena.Soldier.IsSpottedBy(BattleFaction.Neutral));
         var state = State(arena);
-        Assert.Equal("battle.walk-move-not-allowed", Refusal(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, At(14, 10), (BattleMoveType)4))));
+        Assert.Equal("battle.walk-move-not-allowed", Refusal(arena.Campaign.Execute(new WalkUnit(arena.Soldier.Id, At(14, 10), (BattleMoveType)5))));
         Assert.Equal(state, State(arena));
     }
 

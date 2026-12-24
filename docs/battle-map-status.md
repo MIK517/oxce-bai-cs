@@ -31,7 +31,7 @@ rules.
 | S15 the cursor and the previews | Done, audited (2026-12-24): 0 High, 9 Medium, 2 Low, all closed |
 | S16 `BattlescapeState`'s panel | Done, audited (2026-12-24): 0 High, 5 Medium, 2 Low, all closed; the AI's progress bar is left to S22 |
 | S17 `BattlescapeState` takes the game over | Done, audited (2026-12-24): 5 High, 2 Medium, 4 Low, all closed; the battle is played on it; the rest of its keys is S17b |
-| S17b The rest of `BattlescapeState`'s play | Not started |
+| S17b The rest of `BattlescapeState`'s play | Done, audited twice (2026-12-24): 3 High, 6 Medium, 4 Low, and of the fixes 1 High, 1 Medium, 5 Low, all closed |
 | S18 the unit buttons, night vision and the remaining keys | Not started |
 | S18b the walk step by step, for a cancelled walk | Not started |
 | S19 the sequencer and the units' steps | Not started |
@@ -714,7 +714,19 @@ the 256 colours; and the place and size of every surface, at the start and after
 
 **Cost.** The whole screen (map and panel, everything drawn again), the median of 200 frames in Release, for the same frame and after an animation step: in Rosigma's saves 1.0 to 1.5 ms at 640x360 and 6.4 to 8.7 ms at 3840x2160, at most 2.9 and 13.6 ms; in `vanilla-ufo` 0.9 to 1.0 and 6.1 to 6.3 ms. Each frame allocates 8 bytes. What an event costs, when the panel asks the host again, is not in it.
 
-**Left out, by owner.** S17b: see "Next". S18: the buttons of the units in sight, and the keys of the plan's row. S18b and S19: the steps of a walk, and its cancelling. S19 to S21: the animations, which are one beat each here. S22: the hidden movement's screen and the AI's progress. Branch 4: `UnitInfoState`, `MiniMapState`, `AlienInventoryState`, `ExtendedBattlescapeLinksState`, the briefing again, the hit log and turn diary, the experience list, the melee damage preview and the reload key, which name themselves on the panel, the keys that ready an item or clear the left hand, and the fuse window in the inventory. Branch 5: the choice of the music's track, which names itself too. Branch 10: the Ufopaedia. Branch 11: the debug mode's play of the other sides.
+**Left out, by owner.** S17b: the next section. S18: the buttons of the units in sight, and the keys of the plan's row. S18b and S19: the steps of a walk, and its cancelling. S19 to S21: the animations, which are one beat each here. S22: the hidden movement's screen and the AI's progress. Branch 4: `UnitInfoState`, `MiniMapState`, `AlienInventoryState`, `ExtendedBattlescapeLinksState`, the briefing again, the hit log and turn diary, the experience list, the melee damage preview and the reload key, which name themselves on the panel, the keys that ready an item or clear the left hand, and the fuse window in the inventory. Branch 5: the choice of the music's track, which names itself too. Branch 10: the Ufopaedia. Branch 11: the debug mode's play of the other sides.
+
+## S17b — The rest of `BattlescapeState`'s play (2026-12-24)
+
+**The ways of moving** (`BattlescapeState.Walk.cs`). With the option `strafe` Ctrl, Alt or both with a click run, strafe or sneak. The client says which keys are held and the host decides, as `primaryAction` does: `BattleMoveType.RunOrStrafe` (Ctrl) is a run over more than one step and else a strafe, and what the armor does not allow is a normal walk (it was refused before). `TurnUnit.Turret` is Ctrl with the right button: a turret turns alone, for one time unit an eighth. `TurnUnit.Aiming` is a turn during an aim, which only the touched right button reaches: the turret alone too, without the reserve, the door or a stop at a new sighting. It ends the aim of a throw or a launch as `popState` does, unless it could not be paid or a skill's choice had left a result. A move up or down goes on with the way of moving of the last click and its `ignoreSpottedEnemies` (`_currentActions`).
+
+**The path's preview.** With `battleNewPreviewPath` the first click shows `QueryPath` on the map and the same click with the same keys walks it. Of a path into the unknown the host tells the steps before the first unknown tile and the direction in which it goes on (`BattlePathView.GoesOn`). It follows a kneel, a reserve and whatever else happens (`refreshPath`), and goes with what ends an action (`removePreview`): the right or middle button, which then do nothing more to an aim, a selection, a hand, the inventory, the statistics, a skill, a move up or down (also one that cannot be paid) and the turn's end. `traceAI` shows no path by itself (`UiOptions.PreviewsWalks`).
+
+**The others.** `battleConfirmFireMode`: a first click marks the tile, a second on it fires, the right button takes the mark away before the aim, and a spray does not fire by itself at its last waypoint; a mind probe and the psi actions ask for no second click. The right click on the numbers sends `SetNameDisplay` (`NameDisplayChanged`, `BattleOverview.NamesShown`): the reference saves it with the battle (`nameDisplay`), so it is the whole battle's, and any player of X-COM's side sets it with a unit of theirs in X-COM's turn. Ctrl and F name the wounded parts. The touch buttons stand for the keys and mouse buttons where the reference asks for them (`considerTouchButtons`), also for the keys of the next unit, the hands and the special weapon, go at the turn's end and come back with the next.
+
+**Tests.** `BattlescapePlayTests.Walk.cs` through the application, a session and the rules; `BattleWalkTests`, `BattleTurnKneelTests` and `BattleClientCombatTests` for the rules. Fifty-odd deliberate faults, one for each branch, fail a test but one that changes nothing: `RemovePreview` at the click on another unit, which `FollowPreview` would do too.
+
+**Left out.** The window in which a player turns the touch buttons on or off is `ExtendedBattlescapeLinksState` (branch 4), which calls `ShowTouchButtons`; until then the option in `options.cfg` alone shows them.
 
 ## Left to build on
 
@@ -763,9 +775,10 @@ own](menus-saves-options-status.md#left-to-build-on)):
   (phase 4 of 8, or 8 of 16 for a diagonal; a large unit's differ). It is enough to move the unit in the picture, also to a tile without a view; the sight that it showed may follow. The unit faces the way it walks while it strafes. `Map.Seedless` for a test's draws. `PrivateBattleMapTests.Walk` shows all of it.
 - **S15:** `Map.Queries` (`IBattlePlayerQueries` is one), `Aim`, `Waypoints`, `Path` (from `QueryPath`; null after the walk or another click) and `SetCursorType`, which also lets the host's answers go, so it belongs after every action as `setupCursor` does. New options let the cursor's answer go by themselves (`UiOptions.Revision`), as long as the host has them before the screens' `Apply`, as the options screens do; a client whose host's options change elsewhere has to do it itself. `Model.Screen.SelectedUnitId` for the arrow.
   `BattleCursorView.Chance` is null at the unit's own tile. The probe's `plans` for any further thing the player's own turn shows.
-- **S16:** `BattlescapeState`, whose constructor takes the model and `IBattlePlayerQueries`; `Refresh` follows the selection, the model's events and the options by itself, so a command that raises an event needs no call. One that raises none does: a refused reserve leaves the button pressed that `BattlescapeButton.MousePress` moved, until `Refresh` is made to ask again. The names and callsigns (`BattleState.NameDisplay`) have neither a command nor an event yet (S17b). `Warn` and `WarnRaw` for a refusal, `HandPanel` for the hands' buttons, `ResetPalettes` at the battle's end, `LaunchButton` for `showLaunchButton`, `AllowsButtons` to extend by what plays.
+- **S16:** `BattlescapeState`, whose constructor takes the model and `IBattlePlayerQueries`; `Refresh` follows the selection, the model's events and the options by itself, so a command that raises an event needs no call. One that raises none does: a refused reserve leaves the button pressed that `BattlescapeButton.MousePress` moved, until `Refresh` is made to ask again. `Warn` and `WarnRaw` for a refusal, `HandPanel` for the hands' buttons, `ResetPalettes` at the battle's end, `LaunchButton` for `showLaunchButton`, `AllowsButtons` to extend by what plays.
   For S18: `VisibleUnits` has its buttons; for Ctrl and Home `ResetPalettes` alone changes nothing on the screen, as `init` then sets the palette by the depth and gives it to every surface (`BattlescapeState.cpp:781`). `ScreenContext.ChangedPalettes` for any screen that takes a palette by another way than `SetStandardPalette`. `BattlescapeStateTests.Load` for a mod with the panel's images. The probe's `panels` for anything more of the panel (it has the whole screen but the map); a change of it needs a new capture.
 - **S17:** `BattlescapeState.Show` for what an event does: S18b to S21 replace its beat by their animation. `IsBusy` and `SetupCursor` follow by themselves after `Act`, which every command goes through. `BattlescapePlayTests.Playing` for a test that plays, `BattlePanelFixture` for its mod.
+- **S17b:** `UnitTurned.Turret` for S19: the turret turned alone, and `Direction` is its own. `BattlescapeState.Held` and `TouchedButton` for a key or button that a touch button may stand for (S18's visible units: `isRightClick(action, true)`), `RemovePreview` for whatever calls `cancelAllActions`, `CancelPreview` for `cancelCurrentAction`; `ShowTouchButtons(Toggle)` for the extended links (branch 4).
 - **Options (S16 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
@@ -773,15 +786,9 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S17b — the rest of `BattlescapeState`'s play.** S17 was over its size, so these are left of its row in the [plan](phase-8-plan.md#branch-3--the-battle-map), about 600 lines. The battle is played on the new screen already; each of these is added to `BattlescapeState.Play.cs`:
+**S18 — the unit buttons, night vision and the remaining keys**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) lists them: the buttons of the visible, wounded and passing-out units (`oxceShowBurningAsWounded`), night vision and brightness with what is saved of them, `oxceAutoNightVisionThreshold` and `oxceNightVisionColor`, the personal light's toggle as a command, the custom marker (`Alt` + `C`), the single-layer and quick-speed keys, the debug vision (`Ctrl` + `End`) and the palettes' reset (`Ctrl` + `Home`). The zero time units have their key since S17. The keys go into `HandleKey` of `BattlescapeState.Play.cs`.
 
-- *Run, strafe and sneak*: Ctrl, Shift and Alt with a click (`WalkUnit.Move`), and the turret's turn with Ctrl and the right button (`secondaryAction`).
-- *The path's preview*: `battleNewPreviewPath`, where the first click shows `Map.Path` (`QueryPath`) and the second walks.
-- *The names or callsigns*: the right click on the numbers (`btnStatsClick`, `setNameDisplay`), a new command and its event, which checks its sender and value as the others do. Until then `NameDisplayCode` is shown.
-- *An infobox*: the fatal wounds (`Ctrl` + `F`).
-- *`battleConfirmFireMode`*, and the touch buttons' toggling (`oxceBattleTouchButtonsEnabled`).
-
-The entries of "Left to build on" that it uses: "The battle's client", "S15", "S16", "S17", "Tests".
+The entries of "Left to build on" that it uses: "S11", "S16", "S17", "S17b", "Tests".
 
 The AI's progress bar (`BattlescapeMessage`, `refreshAIProgress`) is S22's, with the message on which it is drawn.
 

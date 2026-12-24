@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 21 | - |
-| [Oxce.Engine](#oxceengine) | 131 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 132 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 37 | Core |
@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 26 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 476 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 477 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 182 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -151,7 +151,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 131 files.
+`src/Oxce.Engine` - 132 files.
 
 ### `Oxce.Engine`
 
@@ -226,6 +226,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattlescapeState.HandPanel` (class) [BattlescapeState.Panel.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Panel.cs) - A hand of the panel: the item's picture, which is a button, with its numbers.
 - `BattlescapeState` (class) [BattlescapeState.Play.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Play.cs) - What the player does: the clicks on the map, the panel's buttons and the keys, each a command of `BattleViewModel` or a change of what th...
 - `BattlescapeState` (class) [BattlescapeState.Turns.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Turns.cs) - What the battle does: the events of the session, which bring the model forward one beat a step of the application, the windows they open...
+- `BattlescapeState` (class) [BattlescapeState.Walk.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Walk.cs) - The player's walk with its preview, the buttons of a touch screen and the fatal wounds.
+- `BattlescapeState.TouchButtonsChange` (enum) [BattlescapeState.Walk.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Walk.cs) - What `toggleTouchButtons` does: at the end of a turn, at the start of one, or by the player's choice.
 - `BattlescapeState` (class) [BattlescapeState.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.cs) - The reference's `BattlescapeState`: the battle's screen, with the `Map` and the panel over its bottom.
 - `BattleEdgeScroll` (enum) [Camera.cs](../src/Oxce.Engine/Battlescape/Camera.cs) - Options::battleEdgeScroll (`ScrollType`).
 - `Camera` (class) [Camera.cs](../src/Oxce.Engine/Battlescape/Camera.cs) - The reference's `Camera` (Camera.cpp): where the battle's map is on the screen, which level is shown, and the scrolling by the screen's e...
@@ -994,7 +996,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IBattleInventoryQuery` (interface) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - What the inventory screen reads (ADR 0038: a viewer sees only its own faction's inventory).
 - `TurnUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Turning a unit towards a tile (`BattlescapeGame::secondaryAction`, the right click: `UnitTurnBState`): the unit turns one eighth at a tim...
 - `KneelUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The kneel button (`BattlescapeState::btnKneelClick`, `BattlescapeGame::kneel`): the unit kneels, or stands up when it kneels, for the tim...
-- `BattleMoveType` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - How a unit moves along a path (`BattleActionMove` without the guided missile): the player's client sends `Normal`.
+- `BattleMoveType` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - How a unit moves along a path (`BattleActionMove` without the guided missile), as a player asks for it: what the armor does not allow is...
 - `WalkUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Walking, or flying, to a tile (`BattlescapeGame::primaryAction`'s "start walking" and `UnitWalkBState`): the path is calculated for the m...
 - `MoveUnitUpDown` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The unit up and down buttons (`BattlescapeGame::moveUpDown`): a flying unit, or one on a ladder or a lift, moves one level.
 - `BattleWalkStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Why a walk ended.
@@ -1048,6 +1050,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleReserveKind` (enum) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The time units a side keeps for a shot (`btnReserveClick`'s four buttons: none, snap, aimed and auto).
 - `SetTimeUnitReserve` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A reserve button of the battlescape (`BattlescapeState::btnReserveClick` calling `BattlescapeGame::setTUReserved`): the saved time unit r...
 - `ToggleKneelReserve` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The kneel reserve button (`btnReserveKneelClick`): the saved `kneelReserved` is flipped.
+- `SetNameDisplay` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The right click on the unit's numbers (`btnStatsClick`, `SavedBattleGame::setNameDisplay`): the battlescape shows the soldiers' names wit...
+- `NameDisplayChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The battlescape shows the soldiers' names now, or their callsigns.
 - `SetActiveHand` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The hand buttons' first step (`btnLeftHandItemClick`, `btnRightHandItemClick`: `setActiveLeftHand`, `setActiveRightHand`): the unit's act...
 - `ToggleHandForReactions` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The hand buttons' right click (`toggleRightHandForReactions`, `toggleLeftHandForReactions`): without `Ctrl` the hand becomes the preferre...
 - `HandForReactionsChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A hand's reaction flags were toggled: the unit's preferred hand now, and whether each hand's reactions are disabled.
@@ -1808,7 +1812,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 476 files.
+`tests/Oxce.CompatibilityTests` - 477 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1834,7 +1838,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>456 test classes</summary>
+<details><summary>457 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1947,6 +1951,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleVisibilityScriptTests` ([BattleVisibilityScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleVisibilityScriptTests.cs))
 - `BattleWalkTests` ([BattleWalkTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkTests.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Input.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Input.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Walk.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Walk.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Weapons.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Weapons.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.cs))
 - `BinaryFixtureTests` ([BinaryFixtureTests.cs](../tests/Oxce.CompatibilityTests/BinaryFixtureTests.cs))

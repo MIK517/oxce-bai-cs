@@ -17,30 +17,36 @@ internal sealed partial class BattleState
     internal readonly record struct BattleWalkResult(BattleWalkStop Stop, int Steps, int TimeUnitsSpent, int EnergySpent);
 
     /// <summary>
-    /// Why the armor stops the unit from moving this way: it does not allow moving, or not the move type (running, strafing and sneaking by the
-    /// unit's size; a normal walk always). Null when it may.
+    /// <c>primaryAction</c>'s run, strafe and sneak flags: how the unit moves when a player asks for <paramref name="asked"/>. What its armor does not allow by its size is a normal
+    /// walk. Refused for an armor that does not move at all, and for a value that is no way of moving.
     /// </summary>
-    private static CampaignReason? MoveRefusal(RuntimeBattleArmor armor, BattleUnit unit, BattleMoveType move)
+    private CampaignReason? ResolveMove(BattleUnit unit, BattlePosition target, BattleMoveType asked, out BattleMoveType move)
     {
+        move = BattleMoveType.Normal;
+        var armor = ArmorOf(unit);
         if (!armor.AllowsMoving) return BattleMovementReasons.WalkNotAllowed;
+        if (!Enum.IsDefined(asked)) return BattleMovementReasons.WalkMoveNotAllowed;
+        // The path that a normal walk would take decides between the two.
+        if (asked == BattleMoveType.RunOrStrafe)
+            asked = new BattlePathfinder(this, RequiredRules).Calculate(unit, target, BattleActionMove.Normal).Count > 1 ? BattleMoveType.Run : BattleMoveType.Strafe;
         var small = !unit.IsBigUnit;
-        var allowed = move switch
+        var allowed = asked switch
         {
-            BattleMoveType.Normal => true,
             BattleMoveType.Run => RuntimeBattleArmor.Allows(armor.AllowsRunning, small),
             BattleMoveType.Strafe => RuntimeBattleArmor.Allows(armor.AllowsStrafing, small),
             BattleMoveType.Sneak => RuntimeBattleArmor.Allows(armor.AllowsSneaking, small),
             _ => false,
         };
-        return allowed ? null : BattleMovementReasons.WalkMoveNotAllowed;
+        if (allowed) move = asked;
+        return null;
     }
 
     /// <summary>
     /// The walk command (<c>primaryAction</c>): the path to <paramref name="target"/> for the move type, then <see cref="RunWalk"/>. Refused, before
-    /// any change, when the armor does not allow moving (or the move type), there is no path, or the first step cannot be taken. Ordered events are
+    /// any change, when the armor does not allow moving, there is no path, or the first step cannot be taken. Ordered events are
     /// raised through <see cref="Events"/>.
     /// </summary>
-    internal CampaignReason? Walk(int unitId, BattlePosition target, BattleMoveType move, bool ignoreSpottedEnemies)
+    internal CampaignReason? Walk(int unitId, BattlePosition target, BattleMoveType asked, bool ignoreSpottedEnemies)
     {
         var events = Events;
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
@@ -51,15 +57,15 @@ internal sealed partial class BattleState
         if (unit.Status != BattleUnitStatus.Standing) return BattleMovementReasons.WalkUnitBusy;
         if (!Contains(target)) return BattleMovementReasons.WalkTargetOutside;
         // primaryAction sets the current action's run, strafe and sneak flags from what the armor allows before it plans the walk; moveUpDown reuses them (the action is the same object).
-        var notAllowed = MoveRefusal(ArmorOf(unit), unit, move);
-        _currentActionMoves[unit.Controller] = notAllowed is null ? (BattleActionMove)move : BattleActionMove.Normal;
+        var notAllowed = ResolveMove(unit, target, asked, out var move);
+        // if running or shifting, ignore spotted enemies (i.e. don't stop)
+        var ignore = ignoreSpottedEnemies || move == BattleMoveType.Run && RequiredRules.Campaign.ExtendedRunningCost;
+        _currentActions[unit.Controller] = move == BattleMoveType.Strafe ? new(BattleActionMove.Normal, true, ignore) : new((BattleActionMove)move, false, ignore);
         if (notAllowed is not null) return notAllowed;
         var bam = (BattleActionMove)move;
         var pathfinder = new BattlePathfinder(this, RequiredRules);
         pathfinder.Calculate(unit, target, bam);
         if (pathfinder.StartDirection == -1) return BattleMovementReasons.WalkNoPath;
-        // if running or shifting, ignore spotted enemies (i.e. don't stop)
-        var ignore = ignoreSpottedEnemies || move == BattleMoveType.Run && RequiredRules.Campaign.ExtendedRunningCost;
         var refusal = RunWalk(unit, pathfinder, bam, move == BattleMoveType.Strafe, ignore, events, playerTarget: target);
         // The explosions a unit that blows itself up pushed, and the reactions the walk drew, run behind the walk state; the falls they start follow.
         RunStates();
@@ -68,15 +74,18 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// The move type of each player's current action (<c>BattleAction::getMoveType</c>): what its last walk command left, which <c>moveUpDown</c> walks with, and a turn command clears a strafe from
-    /// (<c>secondaryAction</c> sets the strafe flag again, false without the turret and Ctrl). The reference's one client keeps one; the port keeps one per commanding player, the unit's controller (ADR 0045). Never saved: a loaded battle starts normal.
+    /// What each player's current action keeps from its last walk command, with which <c>moveUpDown</c> walks: the run or sneak, the strafe over it (<c>BattleAction::getMoveType</c>), which every
+    /// turn command sets again (<c>secondaryAction</c>, true for a turret's turn alone), and <c>ignoreSpottedEnemies</c>. The reference's one client keeps one; the port keeps one per commanding
+    /// player, the unit's controller (ADR 0045). Never saved: a loaded battle starts with a normal walk that stops.
     /// </summary>
-    private readonly Dictionary<BattleController, BattleActionMove> _currentActionMoves = [];
+    private readonly Dictionary<BattleController, CurrentAction> _currentActions = [];
 
-    private void ClearStrafeOf(BattleController player)
+    private readonly record struct CurrentAction(BattleActionMove Below, bool Strafe, bool IgnoreSpotted)
     {
-        if (_currentActionMoves.TryGetValue(player, out var move) && move == BattleActionMove.Strafe) _currentActionMoves[player] = BattleActionMove.Normal;
+        public BattleActionMove Move => Strafe ? BattleActionMove.Strafe : Below;
     }
+
+    private void SetStrafeOf(BattleController player, bool strafe) => _currentActions[player] = _currentActions.GetValueOrDefault(player) with { Strafe = strafe };
 
     /// <summary>
     /// <c>BattlescapeGame::moveUpDown</c> behind the unit up and down buttons (<c>validateUpDown</c> first): a kneeling unit stands up, the path to
@@ -112,12 +121,13 @@ internal sealed partial class BattleState
             ResolveFalls(raise: true);
             return null;
         }
-        // The walk is planned and run with the current action's move type: the one of the last walk command (the reference's _currentAction keeps its flags), normal before any.
-        var bam = _currentActionMoves.GetValueOrDefault(unit.Controller);
+        // The walk is planned and run with the current action's flags: those of the last walk command (the reference's _currentAction keeps them), a normal walk before any.
+        var current = _currentActions.GetValueOrDefault(unit.Controller);
+        var bam = current.Move;
         pathfinder.Calculate(unit, target, bam);
         // The reactions of the kneel run first (the list's front); the walk state behind them then finds a unit that was shot out and pops.
         RunStates();
-        var refusal = RunWalk(unit, pathfinder, bam, bam == BattleActionMove.Strafe, false, events, kneeled, kneelSpent, playerTarget: target);
+        var refusal = RunWalk(unit, pathfinder, bam, bam == BattleActionMove.Strafe, current.IgnoreSpotted, events, kneeled, kneelSpent, playerTarget: target);
         RunStates();
         if (refusal is null) ResolveFalls(raise: true);
         return refusal;

@@ -197,6 +197,7 @@ internal static class BattleEventAudience
         Add<HandForReactionsChanged>(e => [e.UnitId], own: true);
         Add<ActiveHandChanged>(e => [e.UnitId], own: true);
         Add<TimeUnitReserveChanged>(e => [e.UnitId], own: true);
+        Add<NameDisplayChanged>(e => [e.UnitId], own: true);
         Add<TimeUnitsCleared>(e => [e.UnitId], own: true);
         Add<UnitSelected>(e => [e.UnitId], own: true);
         Add<UnitSkipped>(e => [e.UnitId, e.SelectedUnitId], own: true);

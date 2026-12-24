@@ -986,7 +986,8 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
         Text(Port("PORT_ZERO_TUS"), ZeroTimeUnitsX + 4, TurnButtonsY + 2);
         Frame.FillRectangle(AbortX, TurnButtonsY, AbortWidth, TurnButtonHeight, BattleUiContext.Color.Frame);
         Text(Context.Localize("STR_ABORT_MISSION"), AbortX + 4, TurnButtonsY + 2);
-        if (Model.Path is { } path)
+        // Of a path into the unknown (GoesOn) only the known steps are on the map: their numbers are not the walk's.
+        if (Model.Path is { GoesOn: null } path)
         {
             Text(path.Steps.Count == 0 ? path.NoPathReason : Port("PORT_BATTLE_PATH", path.Steps.Count, path.TimeUnitsCost, path.EnergyCost), x, 300,
                 path.Steps.Count == 0 ? BattleUiContext.Color.Orange : BattleUiContext.Color.Green);

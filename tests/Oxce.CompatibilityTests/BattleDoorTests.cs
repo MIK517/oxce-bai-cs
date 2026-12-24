@@ -29,6 +29,18 @@ public sealed class BattleDoorTests
 
     // ---- the swinging door ----
 
+    /// <summary>UnitTurnBState::init tries the door only without an action.</summary>
+    [Fact]
+    public void AUnitThatDoesNotTurnWhileThePlayerAimsLeavesTheDoor()
+    {
+        var arena = Make();
+        arena.Put(11, 10, 0, BattleTilePart.WestWall, SwingDoorCost);
+        var (units, revision) = (arena.Soldier.TimeUnits, arena.Battle.Revision);
+        Assert.Equal([new UnitTurned(arena.Soldier.Id, 2, 0, 0, BattleTurnStop.NoTurn)], Actions(arena.Campaign.Execute(new TurnUnit(arena.Soldier.Id, At(15, 10), Aiming: true)).Events));
+        Assert.Equal((units, revision), (arena.Soldier.TimeUnits, arena.Battle.Revision));
+        Assert.Equal(BattleDoorResult.Opened, TurnEast(arena).Door);
+    }
+
     [Fact]
     public void ASwingingDoorInFrontOfAUnitThatDoesNotTurnOpensIntoItsAlternativeAndPaysThatPartsCost()
     {

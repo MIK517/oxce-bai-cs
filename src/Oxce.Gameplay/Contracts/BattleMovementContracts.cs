@@ -6,9 +6,11 @@ namespace Oxce.Gameplay.Contracts;
 /// Turning a unit towards a tile (<c>BattlescapeGame::secondaryAction</c>, the right click: <c>UnitTurnBState</c>): the unit turns one eighth
 /// at a time, paying its armor's turn cost for each, until it faces the tile, runs out of time units or reserved time units, or sees a unit
 /// it had not seen this turn. A unit that already faces the tile tries the door in front of it (<c>unitOpensDoor</c>): a swinging door or a
-/// UFO door in the tiles its direction looks at opens for the door's time units.
+/// UFO door in the tiles its direction looks at opens for the door's time units. <see cref="Turret"/> is Ctrl with the option <c>strafe</c>, which is the player's own: the
+/// client asks and the host takes it, as with the way of a walk. A unit with a turret then turns that alone, for one time unit an eighth. <see cref="Aiming"/> is a turn while the player aims
+/// (<c>BattleAction::targeting</c>): it turns a turret alone too, and it asks for no reserve, tries no door and does not stop at a new sighting.
 /// </summary>
-public sealed record TurnUnit(int UnitId, BattlePosition Target) : IBattleCommand, IUnitCommand;
+public sealed record TurnUnit(int UnitId, BattlePosition Target, bool Turret = false, bool Aiming = false) : IBattleCommand, IUnitCommand;
 
 /// <summary>
 /// The kneel button (<c>BattlescapeState::btnKneelClick</c>, <c>BattlescapeGame::kneel</c>): the unit kneels, or stands up when it kneels,
@@ -16,13 +18,19 @@ public sealed record TurnUnit(int UnitId, BattlePosition Target) : IBattleComman
 /// </summary>
 public sealed record KneelUnit(int UnitId) : IBattleCommand, IUnitCommand;
 
-/// <summary>How a unit moves along a path (<c>BattleActionMove</c> without the guided missile): the player's client sends <see cref="Normal"/>.</summary>
+/// <summary>
+/// How a unit moves along a path (<c>BattleActionMove</c> without the guided missile), as a player asks for it: what the armor does not allow is a normal walk
+/// (<c>BattlescapeGame::primaryAction</c>).
+/// </summary>
 public enum BattleMoveType
 {
     Normal = 0,
     Run = 1,
     Strafe = 2,
     Sneak = 3,
+
+    /// <summary>Ctrl alone: a run over a path of more than one step, else a strafe.</summary>
+    RunOrStrafe = 4,
 }
 
 /// <summary>
@@ -142,6 +150,10 @@ public sealed record UnitTurned(int UnitId, int Direction, int Eighths, int Time
 
     /// <summary>As <see cref="UnitWalkEnded.Result"/>.</summary>
     public string Result { get; init; } = "";
+
+    /// <summary>The turret turned (or was to turn) alone: <see cref="Direction"/> is the turret's, and the body stays as it was. Otherwise <see cref="Direction"/> is the body's,
+    /// and a turret turns along by the same eighths, so that it keeps its angle to the body.</summary>
+    public bool Turret { get; init; }
 }
 
 /// <summary>A unit kneeled or stood up (<see cref="Kneeling"/> is whether it kneels now), paying <see cref="TimeUnitsSpent"/>.</summary>
@@ -183,7 +195,7 @@ internal static class BattleMovementReasons
         "The unit's armor does not allow moving.");
 
     internal static readonly CampaignReason WalkMoveNotAllowed = new("battle.walk-move-not-allowed",
-        "The unit's armor does not allow this way of moving (running, strafing or sneaking).");
+        "The way of moving is none of those that a player can ask for.");
 
     internal static readonly CampaignReason WalkNoPath = new("battle.walk-no-path",
         "There is no path to the tile.");

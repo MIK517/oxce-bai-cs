@@ -617,7 +617,7 @@ public sealed class BattleShootingTests
         Assert.Equal((2, 3), (arena.Soldier.Direction, arena.Soldier.DirectionTurret));
         Assert.Equal(100 - 1 - 30, arena.Soldier.TimeUnits);
         var turned = arena.Battle.Events.Drain().OfType<UnitTurned>().Single();
-        Assert.Equal((3, 1, 1), (turned.Direction, turned.Eighths, turned.TimeUnitsSpent));
+        Assert.Equal((3, 1, 1, true), (turned.Direction, turned.Eighths, turned.TimeUnitsSpent, turned.Turret));
         // The neighbour made no check on a turret unit.
         Assert.Equal((60, 60), (arena.Alien.TimeUnits, arena.Alien.Energy));
     }

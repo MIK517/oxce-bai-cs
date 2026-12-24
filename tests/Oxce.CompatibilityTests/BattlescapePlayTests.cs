@@ -54,6 +54,8 @@ public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods)
                 File.WriteAllBytes(Path.Combine(units, sheet + ".PCK"), [.. Enumerable.Range(0, 300).SelectMany(static _ => new byte[] { 0, 1, 255 })]);
                 File.WriteAllBytes(Path.Combine(units, sheet + ".TAB"), [.. Enumerable.Repeat((byte)1, 600)]);
             }
+            // The arrow of the facing, which Alt shows.
+            File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(files.ModRoot, "UFOGRAPH")).FullName, "DETBLOB.DAT"), new byte[4096]);
             var terrain = Directory.CreateDirectory(Path.Combine(files.ModRoot, "TERRAIN")).FullName;
             foreach (var set in arena.Map.DataSets.Select(static set => set.Name).Where(static set => set != "BLANKS"))
             {
@@ -382,8 +384,6 @@ public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods)
         Assert.Equal(BattlescapeState.MinimapCode, play.Warning);
         play.Click(screen.StatsButton);
         Assert.Equal(BattlescapeState.UnitStatsCode, play.Warning);
-        play.Click(screen.StatsButton, Right);
-        Assert.Equal(BattlescapeState.NameDisplayCode, play.Warning);
         play.Key('b', InputKeyModifiers.Control);
         Assert.Equal(BattlescapeClient.BriefingAgainCode, play.Warning);
         play.Key("keyGeoUfopedia");

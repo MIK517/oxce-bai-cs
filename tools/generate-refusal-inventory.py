@@ -215,6 +215,7 @@ OVERRIDES = {
     'The craft carries too many items.': 'action',
     'Craft weapon slot is outside its range.': 'action',
     'The screen shows the cleanup button only for an overcrowded prison type with prisoners under interrogation or on their way that exceed its space.': 'action',
+    'The way of moving is none of those that a player can ask for.': 'action',
     'The mod has no such inventory section.': 'action',
     'Priming and unpriming are the PrimeItem and UnprimeItem commands, not attacks.': 'action',
     # Caller invariants: the outcome's own UFO, craft and mission, a sale the preflight measured, the save's restore order, the

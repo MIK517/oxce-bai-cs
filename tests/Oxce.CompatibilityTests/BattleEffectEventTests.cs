@@ -613,14 +613,17 @@ public sealed class BattleEffectEventTests
         Assert.Equal(new UnitTurned(arena.Alien.Id, 0, 2, 0, BattleTurnStop.Arrived), events.Skip(last).OfType<UnitTurned>().First());
     }
 
-    [Fact]
-    public void ASpraysTurnsBetweenItsShotsAreTold()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASpraysTurnsBetweenItsShotsAreTold(bool turret)
     {
         var (arena, gun, _) = BattleShootingTests.Load(gun: "costAuto: {time: 40}\naccuracyAuto: 100\nsprayWaypoints: 3", distance: 8);
+        if (turret) (arena.Soldier.TurretType, arena.Soldier.DirectionTurret) = (0, arena.Soldier.Direction);
         Assert.Null(arena.Battle.ShootAction(BattleResearchGate.Everything, arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, default, false, [At(14, 10), At(10, 14)]));
         var events = arena.Battle.Events.Drain().Where(static raised => raised is UnitFired or UnitTurned).ToList();
         // East, south-east and south: the unit turns before each further shot, for free.
         Assert.Equal([typeof(UnitFired), typeof(UnitTurned), typeof(UnitFired), typeof(UnitTurned), typeof(UnitFired)], events.Select(static raised => raised.GetType()));
-        Assert.Equal([new UnitTurned(arena.Soldier.Id, 3, 1, 0, BattleTurnStop.Arrived), new UnitTurned(arena.Soldier.Id, 4, 1, 0, BattleTurnStop.Arrived)], events.OfType<UnitTurned>());
+        Assert.Equal([new UnitTurned(arena.Soldier.Id, 3, 1, 0, BattleTurnStop.Arrived) { Turret = turret }, new UnitTurned(arena.Soldier.Id, 4, 1, 0, BattleTurnStop.Arrived) { Turret = turret }], events.OfType<UnitTurned>());
     }
 }

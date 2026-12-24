@@ -272,6 +272,8 @@ public sealed partial class BattleMapTerrainTests
         AssertDraws(Shown(path, lit), [.. Arrows(high, down, 0), .. Arrows(low, end, 0)]);
         AssertDraws(Shown(way, lit), [.. Arrows(high, down, 0), .. Arrows(low, end, 0)]);
         AssertDraws(Shown(way with { Steps = [way.Steps[0], way.Steps[1] with { Falls = false }] }, lit), [.. Arrows(high, 0, 0), .. Arrows(low, end, 0)]);
+        // A path that goes on where the side knows nothing shows the way there.
+        AssertDraws(Shown(path with { GoesOn = 3 }, lit), [.. Arrows(high, down, 0), .. Arrows(low, 3, 0)]);
         // What stands as high as the level is the floor of the tile above.
         AssertDraws(Shown(path, lit with { TerrainLevel = -24 }), [.. Arrows(high, down, 0, floor: true), .. Arrows(low, end, -24)]);
 

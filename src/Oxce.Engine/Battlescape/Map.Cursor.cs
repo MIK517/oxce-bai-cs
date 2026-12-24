@@ -219,7 +219,7 @@ public sealed partial class Map
         for (var index = 0; index < path.Steps.Count; index++)
         {
             var step = path.Steps[index];
-            var preview = index + 1 < path.Steps.Count ? path.Steps[index + 1].Direction : PathEnd;
+            var preview = index + 1 < path.Steps.Count ? path.Steps[index + 1].Direction : path.GoesOn ?? PathEnd;
             var color = step.Marker switch { BattlePathMarker.Affordable => _pathColors.Green, BattlePathMarker.ReservedTimeUnits => _pathColors.Yellow, _ => _pathColors.Red };
             for (var x = last; x >= 0; x--)
                 for (var y = last; y >= 0; y--)

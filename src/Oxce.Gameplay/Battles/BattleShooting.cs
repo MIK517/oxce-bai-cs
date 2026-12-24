@@ -269,7 +269,7 @@ internal sealed partial class BattleState
         /// <summary>The turn is over: what the unit turned and paid is reported when it did anything, before what the turn showed (ADR 0055).</summary>
         private void Done(BattleTurnStop stop)
         {
-            if (_eighths != 0) battle.Events.Insert(_place, new UnitTurned(unit.Id, _turret ? unit.DirectionTurret : unit.Direction, _eighths, _spent, stop));
+            if (_eighths != 0) battle.Events.Insert(_place, new UnitTurned(unit.Id, _turret ? unit.DirectionTurret : unit.Direction, _eighths, _spent, stop) { Turret = _turret });
             battle.PopState();
         }
     }

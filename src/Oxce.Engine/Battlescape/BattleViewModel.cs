@@ -103,6 +103,9 @@ public sealed class BattleViewModel
     /// </summary>
     private bool _turnOnly;
 
+    /// <summary>The result that a skill's choice left in the action (<c>BattleAction::result</c>), with which every state of that action ends, or "".</summary>
+    private string _aimResult = "";
+
     /// <summary>The events of the last command that ran (empty after a refusal): what the screen replays.</summary>
     public IReadOnlyList<ICampaignEvent> LastEvents { get; private set; } = [];
 
@@ -295,6 +298,7 @@ public sealed class BattleViewModel
         AimingSkill = skillId;
         _hostSkillAim = true;
         _turnOnly = false;
+        _aimResult = used.Message;
         _skillUnit = unitId;
         Path = null;
         _waypoints.Clear();
@@ -371,7 +375,7 @@ public sealed class BattleViewModel
     /// <summary>Closes the menu and ends the aim and its waypoints (<c>cancelCurrentAction</c>).</summary>
     public void CancelAim()
     {
-        (Menu, Aiming, Aim, _aimTile, SkillMenu, AimingSkill, _turnOnly) = (null, null, null, null, null, "", false);
+        (Menu, Aiming, Aim, _aimTile, SkillMenu, AimingSkill, _turnOnly, _aimResult) = (null, null, null, null, null, "", false, "");
         _waypoints.Clear();
         _spraying = false;
         // The hovered tile's path preview comes back with the next refresh.
@@ -391,9 +395,10 @@ public sealed class BattleViewModel
     /// <summary>
     /// The click of an aim (<c>primaryAction</c> while targeting): a shot or a throw goes at the tile; a launch adds a waypoint (a click beyond the weapon's limit is ignored), and the launch
     /// button then fires it; Ctrl and Shift with the first click of an auto shot of a weapon with spray waypoints start the spray, whose clicks collect the waypoints and fire early with
-    /// Ctrl and Shift or at the last one. A shot leaves the aim as it was, so the player can shoot again; a refusal leaves it too, and a throw or a launch that was done ends it.
+    /// Ctrl and Shift or at the last one. With <paramref name="confirm"/> (<c>battleConfirmFireMode</c>) a first click only marks the tile of a shot or a throw and a second on it fires, and a
+    /// spray does not fire by itself at its last waypoint. A shot leaves the aim as it was, so the player can shoot again; a refusal leaves it too, and a throw or a launch that was done ends it.
     /// </summary>
-    public bool Target(int x, int y, bool force, bool alt = false, bool shift = false)
+    public bool Target(int x, int y, bool force, bool alt = false, bool shift = false, bool confirm = false)
     {
         Refresh();
         if (Aiming is not { } aiming || _selected is not { } unit) return false;
@@ -408,7 +413,7 @@ public sealed class BattleViewModel
         if (_spraying)
         {
             // At the limit, or with Ctrl and Shift, or at the last free waypoint, the spray fires (with one more waypoint when it is early).
-            if (_waypoints.Count >= _sprayMax || force && shift || _waypoints.Count == _sprayMax - 1)
+            if (_waypoints.Count >= _sprayMax || force && shift || !confirm && _waypoints.Count == _sprayMax - 1)
             {
                 if (_waypoints.Count < _sprayMax) _waypoints.Add(target);
                 var spray = _waypoints.ToArray();
@@ -425,6 +430,17 @@ public sealed class BattleViewModel
             _waypoints.Add(target);
             return true;
         }
+        // primaryAction handles a mind probe and the psi actions before it asks for a confirmation.
+        if (confirm && (_turnOnly || aiming.Kind is not (BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use)))
+        {
+            var marked = _waypoints.Count != 0 && _waypoints[0] == target;
+            _waypoints.Clear();
+            if (!marked)
+            {
+                _waypoints.Add(target);
+                return true;
+            }
+        }
         return SendAction(new Attack(unit, aiming.ItemId, aiming.Kind, alt, target, force, Skill: AimingSkill, TurnOnly: _turnOnly));
     }
 
@@ -437,13 +453,13 @@ public sealed class BattleViewModel
     }
 
     /// <summary>
-    /// The right click or Esc while aiming (<c>cancelCurrentAction</c>): the last waypoint of a launch or a spray goes first (the spray ends with its last one), else the aim ends (a skill's aim
+    /// The right click or Esc while aiming (<c>cancelCurrentAction</c>): the last waypoint of a launch or a spray, or the mark of a shot to confirm, goes first (the spray ends with its last one), else the aim ends (a skill's aim
     /// at the host too, <see cref="CancelAction"/>). False when nothing was aimed.
     /// </summary>
     public bool CancelLast()
     {
         if (Menu is null && Aiming is null) return false;
-        if (_waypoints.Count != 0 && (_spraying || Aiming is { Kind: BattleAimKind.Launch }))
+        if (_waypoints.Count != 0)
         {
             _waypoints.RemoveAt(_waypoints.Count - 1);
             if (_waypoints.Count == 0) _spraying = false;
@@ -492,6 +508,9 @@ public sealed class BattleViewModel
 
     /// <summary>The kneel reserve button (<c>btnReserveKneelClick</c>).</summary>
     public bool ToggleKneelReserve() => SendReserve(static unit => new ToggleKneelReserve(unit));
+
+    /// <summary>The right click on the unit's numbers (<c>btnStatsClick</c>): the soldiers' names instead of their callsigns, or the other way round.</summary>
+    public bool ToggleNames() => SendMovement(unit => new SetNameDisplay(unit, Overview?.NamesShown != true), follow: false);
 
     /// <summary>The zero time units button (<c>btnZeroTUsClick</c>): the selected unit gives up its time units. An aim in progress stays.</summary>
     public bool ClearTimeUnits()
@@ -649,27 +668,44 @@ public sealed class BattleViewModel
 
     /// <summary>
     /// A click on a tile (<c>BattlescapeGame::primaryAction</c>'s "start walking"): the selected unit walks to the tile at the camera's level;
-    /// <paramref name="ignoreSpottedEnemies"/> is the Shift key. The camera follows the unit.
+    /// <paramref name="ignoreSpottedEnemies"/> is the Shift key, <paramref name="move"/> what Ctrl and Alt ask for. The camera follows the unit.
     /// </summary>
-    public bool Walk(int x, int y, bool ignoreSpottedEnemies) =>
-        SendMovement(unit => new WalkUnit(unit, new BattlePosition(x, y, Camera.ViewLevel), BattleMoveType.Normal, ignoreSpottedEnemies), follow: true);
+    public bool Walk(int x, int y, bool ignoreSpottedEnemies, BattleMoveType move = BattleMoveType.Normal) =>
+        SendMovement(unit => new WalkUnit(unit, new BattlePosition(x, y, Camera.ViewLevel), move, ignoreSpottedEnemies), follow: true);
 
-    /// <summary>The right click on a tile (<c>secondaryAction</c>): the selected unit turns towards it, or tries the door it faces.</summary>
-    public bool Turn(int x, int y) => SendMovement(unit => new TurnUnit(unit, new BattlePosition(x, y, Camera.ViewLevel)), follow: false);
+    /// <summary>The right click on a tile (<c>secondaryAction</c>): the selected unit turns towards it, or tries the door it faces; with <paramref name="turret"/> its turret alone, if it has one. An aim stays,
+    /// but that of a throw or a launch ends with the turn as with the action itself (<c>popState</c>; a throw's mark to confirm goes first), unless the turn could not be paid.</summary>
+    public bool Turn(int x, int y, bool turret = false)
+    {
+        if (!SendMovement(unit => new TurnUnit(unit, new BattlePosition(x, y, Camera.ViewLevel), turret, Aiming is not null), follow: false)) return false;
+        if (Aiming is not { } aiming || LastEvents.OfType<UnitTurned>().Any(static turned => turned.Stop == BattleTurnStop.NotEnoughTimeUnits)) return true;
+        if (_aimResult.Length != 0) (Message, MessageKey) = (_aimResult, _aimResult);
+        else if (aiming.Kind is BattleAimKind.Throw or BattleAimKind.Launch)
+        {
+            if (aiming.Kind == BattleAimKind.Launch) _waypoints.Clear();
+            CancelLast();
+        }
+        return true;
+    }
 
     /// <summary>The kneel button (<c>btnKneelClick</c>).</summary>
     public bool Kneel() => SendMovement(static unit => new KneelUnit(unit), follow: false);
 
     /// <summary>
-    /// The unit up and down buttons (<c>btnUnitUpClick</c>, <c>btnUnitDownClick</c>); the camera follows the unit to its level. A move the rules take
-    /// ends an aim (<c>cancelAllActions</c> once <c>validateUpDown</c> passed).
+    /// The unit up and down buttons (<c>btnUnitUpClick</c>, <c>btnUnitDownClick</c>); the camera follows the unit to its level. A way that is there
+    /// ends an aim (<c>cancelAllActions</c> once <c>validateUpDown</c> passed), also when the walk then cannot be paid.
     /// </summary>
     public bool MoveUpDown(bool up)
     {
-        if (!SendMovement(unit => new MoveUnitUpDown(unit, up), follow: true)) return false;
-        CancelAim();
+        if (CanMoveUpDown(up)) CancelAim();
+        return SendMovement(unit => new MoveUnitUpDown(unit, up), follow: true);
+    }
+
+    /// <summary><c>Pathfinding::validateUpDown</c> for the selected unit.</summary>
+    public bool CanMoveUpDown(bool up)
+    {
         Refresh();
-        return true;
+        return Actions?.Actions.Contains(up ? BattleActionKind.MoveUp : BattleActionKind.MoveDown) == true;
     }
 
     private bool SendMovement(Func<int, ICampaignCommand> command, bool follow)

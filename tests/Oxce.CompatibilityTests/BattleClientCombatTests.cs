@@ -785,6 +785,24 @@ public sealed class BattleClientCombatTests
         Assert.Single(model.Waypoints);
     }
 
+    /// <summary>SavedBattleGame::setNameDisplay: the whole battle's, saved with it, which any player of X-COM's side sets with a live unit in X-COM's turn.</summary>
+    [Fact]
+    public void TheNamesAreShownForTheWholeBattleByAnyPlayerOfTheSide()
+    {
+        var (arena, _, _) = BattleShootingTests.Load();
+        var runtime = new BattleRuntime(arena.Battle, arena.Rules, new ScriptedDraws(0), null);
+        arena.Battle.AddUnit(new BattleUnit(912, BattleFaction.Player, BattleController.Human(1)) { Stats = arena.Soldier.Stats, Health = 10, ArmorId = arena.Soldier.ArmorId });
+        var revision = arena.Battle.Revision;
+        Assert.Equal(new NameDisplayChanged(912, true), Assert.Single(runtime.Execute(new SetNameDisplay(912, true)).Events));
+        Assert.True(arena.Battle.NameDisplay && arena.Battle.Overview(BattleViewer.LocalPlayer).NamesShown && arena.Battle.Capture().NameDisplay && arena.Battle.Revision > revision);
+        foreach (var refused in new[] { arena.Alien.Id, 9999 })
+            Assert.Equal("battle.selection-unit-unknown", Assert.IsType<CampaignActionBlocked>(Assert.Single(runtime.Execute(new SetNameDisplay(refused, false)).Events)).Code);
+        arena.Battle.Side = BattleFaction.Hostile;
+        Assert.IsType<CampaignActionBlocked>(Assert.Single(runtime.Execute(new SetNameDisplay(arena.Alien.Id, false)).Events));
+        Assert.IsType<CampaignActionBlocked>(Assert.Single(runtime.Execute(new SetNameDisplay(912, false)).Events));
+        Assert.True(arena.Battle.NameDisplay);
+    }
+
     [Fact]
     public void AReserveFromAUnitThatIsNotTheWritingSlotChangesNothingAndTheKneelReserveReportsItsState()
     {

@@ -41,6 +41,18 @@ internal sealed partial class BattleState
         return null;
     }
 
+    /// <summary>
+    /// <c>btnStatsClick</c>'s right button (<c>SavedBattleGame::setNameDisplay</c>): the soldiers' names or their callsigns, for the whole battle and saved with it. It needs a selected
+    /// unit in X-COM's turn (<c>playableUnitSelected</c>), whose soldiers alone have either.
+    /// </summary>
+    internal CampaignReason? SetNameDisplay(int unitId, bool names)
+    {
+        if (SelectionUnit(unitId, out _) is { } refusal) return refusal;
+        NameDisplay = names;
+        MarkChanged();
+        return null;
+    }
+
     /// <summary><c>btnZeroTUsClick</c>: <c>BattleUnit::clearTimeUnits</c> on a live unit of the side on turn (the button needs a selected unit; the command names it).</summary>
     internal CampaignReason? ClearTimeUnitsOf(int unitId)
     {
