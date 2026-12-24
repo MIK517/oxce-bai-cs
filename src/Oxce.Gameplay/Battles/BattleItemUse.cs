@@ -51,6 +51,16 @@ internal sealed partial class BattleState
 
     // ---- the medikit ----
 
+    /// <summary>What the hands' tooltips say of the unit a medikit would be used on.</summary>
+    internal BattleMedikitAimView? MedikitAim(BattleViewer viewer, int unitId, int itemId)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        if (UnitById(unitId) is not { IsOut: false, Position: not null } user || user.Faction != viewer.Faction || ItemById(itemId) is not { HasRule: true } weapon ||
+            weapon.Rule.BattleType != RuntimeBattleItem.MedikitBattleType ||
+            weapon != HandItem(user, right: true) && weapon != HandItem(user, right: false) && weapon != SpecialIconWeapon(user) || MedikitTarget(user, weapon) is not { } target) return null;
+        return new BattleMedikitAimView(target.OriginalFaction, target.IsOut, target == user);
+    }
+
     /// <summary>
     /// The unit a medikit is used on (<c>ActionMenuState::handleAction</c>): an unconscious unit on the user's tile that can bleed (or the medikit allows the immune), is no big unit and is of a
     /// faction the medikit allows on the ground; else the unit the user could strike in front of it (<c>validMeleeRange</c>, no enemy preferred) of a faction the medikit allows standing;

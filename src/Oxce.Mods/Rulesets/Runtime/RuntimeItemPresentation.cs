@@ -34,6 +34,12 @@ public sealed record RuntimeItemPresentation
     /// <summary>RuleItem::getHandSprite: the first of the eight frames of <c>HANDOB.PCK</c>, one for each direction, that a unit holds the item with.</summary>
     public int HandSprite { get; init; } = 120;
 
+    /// <summary>RuleItem::getBigSprite: the frame of <c>BIGOBS.PCK</c> that the item is shown with in a hand of the panel and in an inventory, -1 for none.</summary>
+    public int BigSprite { get; init; } = -1;
+
+    /// <summary>RuleItem::getSpecialIconSprite: the frame of <c>SPICONS.DAT</c> of the special weapon's button, -1 for none.</summary>
+    public int SpecialIconSprite { get; init; } = -1;
+
     /// <summary>RuleItem::getFixedShow (<c>fixedWeaponShow</c>): a built-in weapon is drawn in the hand.</summary>
     public bool ShowsFixed { get; init; }
 
@@ -92,6 +98,8 @@ public sealed record RuntimeItemPresentation
         {
             FloorSprite = Sprite(rule.ResourceIndexes["floorSprite"], "FLOOROB.PCK", resources),
             HandSprite = Sprite(rule.ResourceIndexes["handSprite"], "HANDOB.PCK", resources),
+            BigSprite = Sprite(rule.ResourceIndexes["bigSprite"], "BIGOBS.PCK", resources),
+            SpecialIconSprite = Sprite(rule.ResourceIndexes["specialIconSprite"], "SPICONS.DAT", resources),
             ShowsFixed = values.Boolean("fixedWeaponShow"),
             BulletSprite = Sprite(rule.ResourceIndexes["bulletSprite"], "Projectiles", resources, BulletFrames),
             BulletSpeed = values.GetInteger("bulletSpeed"),

@@ -128,6 +128,10 @@ public sealed class NamespaceLayeringTests
         // What a unit is drawn from (branch 3 S13).
         "Oxce.Mods.Rulesets.Runtime.RuntimeArmorLook",
         "Oxce.Mods.Rulesets.Runtime.RuntimeHeldItemLook",
+        // What the battle's panel shows of a unit and its hands (branch 3 S16).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeAvatarLook",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeHandItemLook",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeSoldierLook",
         // What the screen base and its surfaces read (branch 1 S8).
         "Oxce.Mods.Rulesets.Runtime.RuntimeFont",
         "Oxce.Mods.Rulesets.Runtime.RuntimeInterface",

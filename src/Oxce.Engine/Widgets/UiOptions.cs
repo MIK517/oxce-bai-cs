@@ -68,6 +68,12 @@ public sealed class UiOptions
     /// <summary>Options::oxceDisableInfoOnThrowCursor.</summary>
     public bool BattleThrowCursorPlain { get; set; }
 
+    /// <summary>Options::battleTooltips: the panel's buttons say what they do.</summary>
+    public bool BattleTooltips { get; set; } = true;
+
+    /// <summary>Options::oxceLinks: the panel's button for the levels shown opens the extended links.</summary>
+    public bool ExtendedLinks { get; set; }
+
     /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
     public int SaveOrder { get; private set; } = 3;
 
@@ -79,7 +85,7 @@ public sealed class UiOptions
     }
 
     /// <summary>
-    /// Takes the options' values (<c>debugUi</c>, the wheel's, the scrolling's of the maps, the fog of war's, the battle cursor's and path's and the saves' order) at start and after an options change.
+    /// Takes the options' values (<c>debugUi</c>, the wheel's, the scrolling's of the maps, the fog of war's, the battle cursor's, path's and panel's and the saves' order) at start and after an options change.
     /// </summary>
     public void Apply(UserOptions options)
     {
@@ -100,6 +106,8 @@ public sealed class UiOptions
         BattlePathPreview = options.GetBool("traceAI") ? Battlescape.BattlePathPreview.Arrows | Battlescape.BattlePathPreview.TimeUnits : (Battlescape.BattlePathPreview)options.GetInt("battleNewPreviewPath");
         BattleCursorInfo = options.GetInt("oxceShowAccuracyOnCrosshair") switch { 1 => options.GetBool("battleUFOExtenderAccuracy"), 2 => true, _ => false };
         BattleThrowCursorPlain = options.GetBool("oxceDisableInfoOnThrowCursor");
+        BattleTooltips = options.GetBool("battleTooltips");
+        ExtendedLinks = options.GetBool("oxceLinks");
         SaveOrder = options.GetInt("saveOrder");
     }
 }

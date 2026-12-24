@@ -112,6 +112,9 @@ public sealed record CampaignCombatSettings
     public bool ManaEnabled { get; init; }
     public string ManaUnlockResearch { get; init; } = "";
 
+    /// <summary>Mod::isManaBarEnabled (<c>mana.battleUI</c>, off): the battle's panel has a bar for the mana when the feature is on and unlocked.</summary>
+    public bool ManaBar { get; init; }
+
     /// <summary>The hit chance table of a unit size, or null.</summary>
     public IReadOnlyList<int>? HitChances(int unitSize) => HitChancesTable.GetValueOrDefault(unitSize);
 }

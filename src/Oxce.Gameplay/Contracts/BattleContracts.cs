@@ -269,6 +269,9 @@ public sealed record BattleOverview(
 
     /// <summary>The rule of the battle's enviro effects, empty for none, whose image marks the bodies that lose health (<see cref="BattleBodyMark.Shocked"/>).</summary>
     public string EnviroEffectsId { get; init; } = "";
+
+    /// <summary><c>BattlescapeState</c>'s <c>_manaBarVisible</c>: the mod has the mana's bar (<c>mana.battleUI</c>) and the feature, and its research is done.</summary>
+    public bool ManaBar { get; init; }
 }
 
 /// <summary>The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).</summary>

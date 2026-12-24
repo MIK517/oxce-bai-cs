@@ -301,9 +301,30 @@ public sealed record BattleUnitInfo(
     bool HasSkills = false,
     BattlePsiButtonView? PsiButton = null)
 {
+    /// <summary>
+    /// <c>BattleUnit::getName</c> as the panel shows it: a soldier's name with its stat string, or its callsign in quotes while the battle shows callsigns; empty for a unit whose name is
+    /// <see cref="NameId"/>. Text that a player wrote: the client shows it as it is and never translates it.
+    /// </summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>The string of the name of a unit that is no soldier: its type's, or its race's where the type is no string's ID.</summary>
+    public string NameId { get; init; } = "";
+
+    /// <summary>What the panel draws of a soldier (<c>getGeoscapeSoldier</c>), null for any other unit.</summary>
+    public BattleSoldierLook? Soldier { get; init; }
+
     /// <summary><c>updateUiButton</c>: the special-weapon button shows for an icon weapon of a usable type, or for a unit with the skills menu (the reference's skills button; the client's buttons are <c>BattlescapeClient.SpecialButtons</c>, and the special button's own click falls back on the skills menu).</summary>
     public bool SpecialButtonShown => SpecialIconItem is not null || HasSkills;
 }
+
+/// <summary>A soldier's type, rank (0 for a rookie), armor and face (<c>Soldier::getLook</c>, <c>getLookVariant</c>), by which the client's own content has the images.</summary>
+public sealed record BattleSoldierLook(string SoldierType, int Rank, string Armor, bool Female, int Look, int LookVariant);
+
+/// <summary>
+/// Whom a medikit in the unit's hand, or of its special button, would treat now (<c>BattlescapeState::txtTooltipInExtra</c>): the original side of that unit, whether it lies on the ground, and whether
+/// it is the user.
+/// </summary>
+public sealed record BattleMedikitAimView(BattleFaction Side, bool OnGround, bool Self);
 
 /// <summary>How a previewed step stands against the unit's time units, energy and reserve (<c>Pathfinding::refreshPath</c>'s marker colours).</summary>
 public enum BattlePathMarker
@@ -358,6 +379,9 @@ public interface IBattleViewQuery
 
     /// <summary>The unit's soldier info, or null for a unit that is not the viewer's side's, is out, or when there is no battle.</summary>
     BattleUnitInfo? QueryUnitInfo(BattleViewer viewer, int unitId);
+
+    /// <summary>Whom a medikit would treat (<see cref="BattleMedikitAimView"/>), or null when it is nobody, the item is no medikit in a hand or of the special button of the unit, or the unit is not the viewer's side's live unit.</summary>
+    BattleMedikitAimView? QueryMedikitAim(BattleViewer viewer, int unitId, int itemId);
 
     /// <summary>The actions the rules accept for the viewer's unit now, or null when the unit is not the viewer's side's live unit.</summary>
     BattleLegalActions? QueryLegalActions(BattleViewer viewer, int unitId);

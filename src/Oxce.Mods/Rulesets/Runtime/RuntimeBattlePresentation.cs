@@ -118,6 +118,30 @@ public sealed record RuntimeArmorPresentation(string SpriteSheet, int ForcedTors
 {
     public static RuntimeArmorPresentation Default { get; } = new("", 0, -1, RuntimeDeathSounds.None);
 
+    /// <summary>Armor::getSpriteInventory: the start of the name of the images of a soldier in the armor.</summary>
+    public string SpriteInventory { get; init; } = "";
+
+    /// <summary>Armor::getLayersDefinition when hasLayersDefinition: the images of a soldier, one above the other, by gender and look; null for an armor whose images are whole.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? Layers { get; init; }
+
     internal static RuntimeArmorPresentation Of(ArmorRule rule, ResolvedResourceCatalog resources) => new(rule.Strings["spriteSheet"], rule.Integers["forcedTorso"],
-        RuntimeItemPresentation.Sound(rule.ResourceIndexes["moveSound"], resources), RuntimeDeathSounds.Of(rule.ResourceIndexLists, resources));
+        RuntimeItemPresentation.Sound(rule.ResourceIndexes["moveSound"], resources), RuntimeDeathSounds.Of(rule.ResourceIndexLists, resources))
+    {
+        SpriteInventory = rule.Strings["spriteInv"],
+        Layers = rule.Strings["layersDefaultPrefix"].Length == 0 ? null
+            : rule.LayerDefinitions.Keys.ToDictionary(static version => version, rule.EffectiveLayers, StringComparer.Ordinal).AsReadOnly(),
+    };
+}
+
+/// <summary>
+/// What the battle's panel reads of a soldier's type (<c>RuleSoldier</c>): the first frames of the rank in <c>SMOKE.PCK</c> and in <c>TinyRanks</c>, the frame of <c>SPICONS.DAT</c> of the skills'
+/// button, the armor whose images the avatar is cut from (empty for the soldier's own) and the avatar's place in them.
+/// </summary>
+public sealed record RuntimeSoldierLook(int RankSprite, int TinyRankSprite, int SkillIconSprite, string AvatarArmor, int AvatarX, int AvatarY)
+{
+    internal static RuntimeSoldierLook Default { get; } = new(20, 0, 1, "", 67, 48);
+
+    internal static RuntimeSoldierLook Of(SoldierRule rule, ResolvedResourceCatalog resources) => new(RuntimeItemPresentation.Sprite(rule.Sprites["rankBattleSprite"], "SMOKE.PCK", resources),
+        RuntimeItemPresentation.Sprite(rule.Sprites["rankTinySprite"], "TinyRanks", resources), RuntimeItemPresentation.Sprite(rule.Sprites["skillIconSprite"], "SPICONS.DAT", resources),
+        rule.Strings["armorForAvatar"], rule.Integers["avatarOffsetX"], rule.Integers["avatarOffsetY"]);
 }

@@ -507,6 +507,10 @@ public sealed record RuntimeSoldierRule(
     public RuntimePurchaseRequirements Purchase { get; init; } = new(0, "", "", [], []);
     /// <summary>RuleSoldier::getRankStrings (<c>rankStrings</c>), which name a soldier's rank.</summary>
     public IReadOnlyList<string> RankStrings { get; init; } = [];
+    /// <summary>RuleSoldier::getStatStrings (<c>statStrings</c>): the type's own, which take the place of the mod's when there are any.</summary>
+    public IReadOnlyList<CampaignStatString> StatStrings { get; init; } = [];
+    /// <summary>What only the screens read (<see cref="RuntimeSoldierLook"/>).</summary>
+    public RuntimeSoldierLook Look { get; init; } = RuntimeSoldierLook.Default;
     public IReadOnlyDictionary<string, short> MinimumStats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public IReadOnlyDictionary<string, short> MaximumStats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public int FemaleFrequency { get; init; } = 50;

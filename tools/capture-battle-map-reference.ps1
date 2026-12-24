@@ -1,4 +1,4 @@
-# Phase 8 branch 3 S11, S13, S14, S15: the reference's own Map::drawTerrain, UnitSprite and ItemSprite over the active-battle saves of the private corpus.
+# Phase 8 branch 3 S11, S13, S14, S15, S16: the reference's own Map::drawTerrain, UnitSprite, ItemSprite and BattlescapeState's panel over the active-battle saves of the private corpus.
 # Links fixtures/reference-probes/battle/battle_map_probe.cpp with the reference's objects, which tools/capture-battle-oracle-reference.ps1 -BuildOnly compiles out of tree into
 # artifacts/reference-battle-oracle/, and runs it on each save with the scenario file that the battle oracle's capture wrote for it. The expected files and their manifests go under
 # fixtures/private/ (the mods and the saves are not redistributable); the reference tree is not written.

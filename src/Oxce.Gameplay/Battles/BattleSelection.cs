@@ -271,6 +271,7 @@ internal sealed partial class BattleState
         var indicated = _units.Where(other => other.Faction == viewer.Faction && other.Status is not (BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe) && !other.DisableIndicators).ToArray();
         var wounded = indicated.Where(static other => other.FatalWounds.Sum() > 0).Select(static other => other.Id).ToArray();
         var burning = indicated.Where(static other => other.Fire > 0).Select(static other => other.Id).ToArray();
+        var soldier = unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId) : null;
         return new BattleUnitInfo(unit.Id, unit.SoldierId, unit.UnitType, unit.TimeUnits, unit.Stats.TimeUnits, unit.Energy, unit.Stats.Stamina,
             unit.Health, unit.Stats.Health, unit.StunLevel, unit.Morale, unit.Mana, unit.Stats.Mana, unit.Kneeled,
             Hand(right: true), Hand(right: false), visible, wounded, burning, unit.FatalWounds.Sum(),
@@ -278,8 +279,16 @@ internal sealed partial class BattleState
             EmptyHandSpecialWeapon(unit) is { } empty ? new BattleTileItemView(empty.Id, empty.ItemType) : null,
             SpecialWeapons(unit).Select(static special => special.Id).ToArray(),
             unit.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand,
-            EmptyHandSpecialWeapon(unit, shown: true) is { } shown ? new BattleTileItemView(shown.Id, shown.ItemType) : null, HasSkills(unit), PsiButton(unit));
+            EmptyHandSpecialWeapon(unit, shown: true) is { } shown ? new BattleTileItemView(shown.Id, shown.ItemType) : null, HasSkills(unit), PsiButton(unit))
+        {
+            Name = soldier is null ? "" : soldier.Personal.Callsign.Length != 0 && !NameDisplay ? $"\"{SoldierNames.Cut(soldier.Personal.Callsign, SoldierNames.MaximumLength)}\"" : SoldierNames.WithStats(soldier, RequiredRules, StatStringPsi()),
+            NameId = soldier is not null || unit.SoldierId is not null ? "" : unit.UnitType.Contains("STR_", StringComparison.Ordinal) ? unit.UnitType : unit.UnitRule?.Race ?? "",
+            Soldier = soldier is null ? null : new BattleSoldierLook(soldier.SoldierType, soldier.Personal.Rank, soldier.Personal.Armor, soldier.Personal.Gender != 0, soldier.Personal.Look, soldier.Personal.LookVariant),
+        };
     }
+
+    /// <summary>The <c>psiStrengthEval</c> of <c>Soldier::calcStatString</c>: the option, once the research of the psi laboratory is done.</summary>
+    private bool StatStringPsi() => CampaignLink is { Campaign.Options.PsiStrengthEval: true } link && RequiredRules.Campaign.Debriefing.PsiRequirements.All(link.Research.IsResearched);
 
     /// <summary>
     /// <c>updateUiButton</c>'s psi button: the unit's psi amp special weapon unless it is the special button's one, when its rule has a panic or a use cost; <c>psiButtonAction</c> aims the panic

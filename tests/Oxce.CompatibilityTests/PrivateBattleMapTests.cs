@@ -3,9 +3,11 @@ using System.Text.Json;
 using Oxce.Core.Options;
 using Oxce.Core.Random;
 using Oxce.Engine.Battlescape;
+using Oxce.Engine.Widgets;
 using Oxce.FixtureSupport;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.Rendering;
 using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
@@ -16,7 +18,7 @@ namespace Oxce.CompatibilityTests;
 /// <summary>
 /// The battle's map drawn of real battles (Phase 8 branch 3 S11), against the reference's own <c>Map::drawTerrain</c> (<c>tools/capture-battle-map-reference.ps1</c>,
 /// <c>fixtures/reference-probes/battle/battle_map_probe.cpp</c>): 48 draws of each save, whose places, sizes, levels, cursors, fogs and animation steps the probe chose, 96 with a unit between two tiles (S14), and one
-/// around each of up to 24 items after X-COM forgot the floors under them. The units are drawn alone as well in random poses, as are the items (S13). The UFO autosave is left out, as a
+/// around each of up to 24 items after X-COM forgot the floors under them. The units are drawn alone as well in random poses, as are the items (S13). The panel over the map has a comparison of its own (S16). The UFO autosave is left out, as a
 /// unit panics when it loads and flees at random. The expected files are private.
 /// </summary>
 public sealed class PrivateBattleMapTests(ITestOutputHelper output)
@@ -108,6 +110,108 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         }
         Assert.Equal(forgets - still, moves);
         Assert.True(different.Count == 0, $"{different.Count} draws of {name} differ: {string.Join(", ", different)}");
+    }
+
+    /// <summary>
+    /// The battle's panel (S16): the reference's <c>BattlescapeState::updateSoldierInfo</c> of each of X-COM's units in random states, <c>drawItem</c> of each item that they carry, the warning at steps of its fading, the
+    /// palette after the environment's changes, and where the constructor and <c>resize</c> put every surface.
+    /// </summary>
+    [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(Saves))]
+    public void ThePanelIsDrawnAsTheReferenceDrawsIt(string family, string save)
+    {
+        var name = BattleOracleRun.NameOf(family, save);
+        using var oracle = TestFixtures.ReadVerifiedExpected("battle-map-" + name, privateOracle: true);
+        var panel = oracle.RootElement.GetProperty("panel");
+        var (sprites, scripts, _, battle) = Load(family, save, oracle.RootElement);
+        var options = UserOptions.Defaults.With("battleTooltips", panel.GetProperty("tooltips").GetBoolean() ? "true" : "false").With("oxceLinks", panel.GetProperty("links").GetBoolean() ? "true" : "false")
+            .With("displayWidth", "1366").With("displayHeight", "1001").With("battlescapeScale", ((int)DisplayScaleType.ScreenDiv2).ToString(CultureInfo.InvariantCulture));
+        var strings = panel.GetProperty("strings").EnumerateArray().ToDictionary(static pair => pair[0].GetString()!, static pair => pair[1].GetString()!);
+        var harness = new ScreenHarness(BattleOracleTests.PrivateContent(family).Content.Presentation, options, strings, panel.GetProperty("width").GetInt32(), panel.GetProperty("height").GetInt32());
+        long now = 0;
+        harness.Context.Clock = () => now;
+        BattlePresentationModel NewModel() => ModelOf(battle, oracle.RootElement);
+        var model = NewModel();
+        model.Screen = model.Screen with { SelectedUnitId = panel.GetProperty("selected").GetInt32() };
+        var campaign = battle.CampaignLink!.Campaign!;
+        var screen = new BattlescapeState(harness.Context, sprites, scripts, model, BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), oracle.RootElement.GetProperty("tftd").GetBoolean());
+        Assert.Equal(panel.GetProperty("mana").GetBoolean(), screen.ManaBar is not null);
+        Assert.Equal(panel.GetProperty("places").GetString(), Places());
+        var colors = 14695981039346656037UL;
+        for (var index = 0; index < IndexedPalette.ColorCount; index++)
+            foreach (var part in new[] { screen.Palette[(byte)index].Red, screen.Palette[(byte)index].Green, screen.Palette[(byte)index].Blue }) colors = unchecked((colors ^ part) * 1099511628211UL);
+        Assert.Equal(panel.GetProperty("palette").GetString(), colors.ToString("X16", CultureInfo.InvariantCulture));
+        screen.Init();
+        screen.Rank.Buffer!.Clear();
+        screen.RankTiny.Buffer!.Clear();
+
+        var different = new List<string>();
+        var pictures = 0;
+        foreach (var draw in panel.GetProperty("units").EnumerateArray())
+        {
+            bool Flag(string property) => draw.GetProperty(property).GetBoolean();
+            var id = draw.GetProperty("unit").GetInt32();
+            battle.NameDisplay = Flag("nameDisplay");
+            var unit = battle.UnitById(id);
+            var was = unit is null ? default : (unit.Kneeled, unit.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand);
+            if (unit is not null)
+                (unit.Kneeled, unit.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand) = (Flag("kneeled"), draw.GetProperty("hand").GetString()!, Flag("noLeft"), Flag("noRight"));
+            model.Take(NewModel());
+            Animate(draw.GetProperty("frame").GetInt32());
+            model.Screen = model.Screen with { SelectedUnitId = id };
+            screen.Refresh();
+            Assert.Equal(draw.GetProperty("name").GetString(), screen.UnitName.Content);
+            Compare(draw, $"unit {id}", screen.Surfaces.Where(surface => surface != screen.Map));
+            if (unit is not null) (unit.Kneeled, unit.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand) = was;
+        }
+        foreach (var draw in panel.GetProperty("items").EnumerateArray())
+        {
+            var item = battle.ItemById(draw.GetProperty("item").GetInt32())!;
+            Assert.Equal(draw.GetProperty("type").GetString(), item.ItemType);
+            var was = (item.FuseTimer, item.FuseEnabled);
+            (item.FuseTimer, item.FuseEnabled) = (draw.GetProperty("fuse").GetInt32(), draw.GetProperty("enabled").GetBoolean());
+            model.Take(NewModel());
+            Animate(draw.GetProperty("frame").GetInt32());
+            var hand = draw.GetProperty("left").GetBoolean() ? screen.LeftHand : screen.RightHand;
+            hand.Picture.SetVisible(true);
+            hand.Draw((item.Id, item.ItemType), draw.GetProperty("reacts").GetBoolean(), draw.GetProperty("never").GetBoolean());
+            Compare(draw, $"item {item.Id} {item.ItemType}", [hand.Picture, .. hand.Ammo, .. hand.Medikit, hand.TwoHanded]);
+            (item.FuseTimer, item.FuseEnabled) = was;
+        }
+        foreach (var draw in panel.GetProperty("warnings").EnumerateArray())
+        {
+            screen.WarnRaw("Not enough Time Units! 12");
+            for (var step = 0; step < draw.GetProperty("steps").GetInt32(); step++)
+            {
+                now += 50;
+                screen.Warning.Think();
+            }
+            Compare(draw, $"warning {draw.GetProperty("steps")}", [screen.Warning]);
+        }
+        Assert.True(different.Count == 0, $"{different.Count} pictures of {name} differ: {string.Join(", ", different)}");
+
+        var resized = panel.GetProperty("resized");
+        harness.App.Display.UpdateBattlescapeScale(change: false);
+        var (deltaX, deltaY) = (0, 0);
+        screen.Resize(ref deltaX, ref deltaY);
+        Assert.Equal((resized.GetProperty("dX").GetInt32(), resized.GetProperty("dY").GetInt32()), (deltaX, deltaY));
+        Assert.Equal(resized.GetProperty("places").GetString(), Places());
+
+        string Places() => string.Join(' ', screen.Surfaces.Select(static surface => FormattableString.Invariant($"{surface.X},{surface.Y},{surface.Width},{surface.Height}")));
+
+        void Animate(int frame)
+        {
+            while (screen.Map.AnimationFrame != frame) screen.Map.Animate(false);
+        }
+
+        void Compare(JsonElement draw, string what, IEnumerable<Surface> surfaces)
+        {
+            var target = new IndexedSurface(harness.Context.BaseWidth, harness.Context.BaseHeight);
+            foreach (var surface in surfaces) surface.Blit(target);
+            if (Environment.GetEnvironmentVariable("OXCE_MAP_DUMP") is { Length: > 0 } folder) File.WriteAllBytes(Path.Combine(folder, $"{name}-panel-{pictures}.bin"), target.Pixels.ToArray());
+            if (draw.GetProperty("hash").GetString() != HashOf(target)) different.Add($"{pictures} ({what})");
+            pictures++;
+        }
     }
 
     /// <summary>

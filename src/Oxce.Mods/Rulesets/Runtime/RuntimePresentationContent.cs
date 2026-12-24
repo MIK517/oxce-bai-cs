@@ -180,6 +180,9 @@ public sealed class RuntimePresentationContent
     /// </summary>
     public RuntimeImage GetSurface(string name) => _surfaces(name) ?? throw RuntimeSurfaces.SpriteNotFound(name);
 
+    /// <summary>Mod::getSurface without <c>error</c>: null for an image that neither the game nor a mod has.</summary>
+    public RuntimeImage? FindSurface(string name) => _surfaces(name);
+
     /// <summary>
     /// Mod::getSurfaceSet with <c>error</c>: a set of the game's or the mods' sprites, loaded on first use. An unknown name is the
     /// reference's missing-rule exception.

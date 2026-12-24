@@ -15,6 +15,10 @@
 // After the map come single sprites on a small patterned surface: UnitSprite::draw of every unit of the save, in random poses (so also those that no save has), and
 // ItemSprite::draw and drawShadow of every item on a known floor or in a hand, all with the mod's scripts. A game without such scripts has all its armors drawn as well, on one unit with random weapons in its hands.
 //
+// Before all of it comes the panel (S16), with random numbers of its own, so that the rest does not depend on it: BattlescapeState::updateSoldierInfo of each of X-COM's units, kneeling or not and with random choices for
+// reactions, everything of the state drawn but the map and the buttons of the units in sight; BattlescapeState::drawItem of each item that X-COM's units carry, primed or not; the warning at random steps of its fading; the
+// colours of the palette; and where BattlescapeState::resize puts every surface.
+//
 // Usage: battle_map_probe -scenario <file> -output <file> -data <folder> -user <folder>, with ORACLE_MAP_DUMP=<folder> for the pixels of each draw.
 #include <set>
 #include <SDL.h>
@@ -29,7 +33,12 @@
 #include "Battlescape/Map.h"
 #include "Battlescape/Pathfinding.h"
 #include "Battlescape/UnitSprite.h"
+#include "Battlescape/WarningMessage.h"
 #include "Engine/GraphSubset.h"
+#include "Engine/InteractiveSurface.h"
+#include "Interface/Bar.h"
+#include "Interface/NumberText.h"
+#include "Interface/Text.h"
 #include "Mod/Armor.h"
 #include "Mod/RuleInventory.h"
 #include "Mod/ModScript.h"
@@ -89,6 +98,34 @@ STEAL_UNIT(UnitVerticalTag, _verticalDirection)
 STEAL_UNIT(UnitPositionTag, _pos)
 STEAL_UNIT(UnitLastPositionTag, _lastPos)
 STEAL_UNIT(UnitDestinationTag, _destination)
+
+STEAL_UNIT(UnitReactsTag, _preferredHandForReactions)
+STEAL_UNIT(UnitNoLeftTag, _reactionsDisabledForLeftHand)
+STEAL_UNIT(UnitNoRightTag, _reactionsDisabledForRightHand)
+#define STEAL_STATE(Name, Field) struct Name { friend auto Get(Name); }; template struct StealAuto<&BattlescapeState::Field, Name>;
+STEAL_STATE(StateMapTag, _map)
+STEAL_STATE(StateRankTag, _rank)
+STEAL_STATE(StateTinyTag, _rankTiny)
+STEAL_STATE(StateNameTag, _txtName)
+STEAL_STATE(StateSightTag, _btnVisibleUnit)
+STEAL_STATE(StateSightNumberTag, _numVisibleUnit)
+STEAL_STATE(StateHealthTag, _barHealth)
+STEAL_STATE(StateHealthColorTag, _barHealthColor)
+STEAL_STATE(StateWarningTag, _warning)
+STEAL_STATE(StateLeftTag, _btnLeftHandItem)
+STEAL_STATE(StateRightTag, _btnRightHandItem)
+STEAL_STATE(StateLeftAmmoTag, _numAmmoLeft)
+STEAL_STATE(StateRightAmmoTag, _numAmmoRight)
+STEAL_STATE(StateLeftMedikitTag, _numMedikitLeft)
+STEAL_STATE(StateRightMedikitTag, _numMedikitRight)
+STEAL_STATE(StateLeftTwoTag, _numTwoHandedIndicatorLeft)
+STEAL_STATE(StateRightTwoTag, _numTwoHandedIndicatorRight)
+STEAL_STATE(StateItemTag, drawItem)
+STEAL_STATE(StateManaTag, _manaBarVisible)
+struct StateSurfacesTag { friend auto Get(StateSurfacesTag); };
+template struct StealAuto<&State::_surfaces, StateSurfacesTag>;
+struct StatePaletteTag { friend auto Get(StatePaletteTag); };
+template struct StealAuto<&State::_palette, StatePaletteTag>;
 
 struct ScriptCurrentTag { friend auto Get(ScriptCurrentTag); };
 template struct StealAuto<&ScriptContainerEventsBase::_current, ScriptCurrentTag>;
@@ -534,6 +571,185 @@ std::string plans(Game &game, SavedBattleGame *battle, std::map<int, Map*> &maps
 	return out.str();
 }
 
+std::string quoted(const std::string &text)
+{
+	std::string result = "\"";
+	for (char c : text)
+	{
+		if (c == '"' || c == '\\') result += '\\';
+		result += c;
+	}
+	return result + '"';
+}
+
+std::string surfaceHash(Surface &surface)
+{
+	uint64_t hash = 14695981039346656037ull;
+	for (int y = 0; y < surface.getHeight(); ++y)
+		for (int x = 0; x < surface.getWidth(); ++x) hash = (hash ^ surface.getPixel(x, y)) * 1099511628211ull;
+	return hashOf(hash);
+}
+
+// With ORACLE_MAP_DUMP, the picture's pixels as panel-<number>.bin.
+std::string panelHash(Surface &target)
+{
+	static int pictures = 0;
+	const std::string number = std::to_string(pictures++);
+	if (const char *dump = std::getenv("ORACLE_MAP_DUMP"))
+	{
+		std::ofstream pixels(std::string(dump) + "/panel-" + number + ".bin", std::ios::binary);
+		for (int y = 0; y < target.getHeight(); ++y)
+			for (int x = 0; x < target.getWidth(); ++x) pixels.put(static_cast<char>(target.getPixel(x, y)));
+	}
+	return surfaceHash(target);
+}
+
+std::string places(BattlescapeState &screen)
+{
+	std::ostringstream out;
+	for (Surface *surface : screen.*Get(StateSurfacesTag()))
+		out << (out.tellp() ? " " : "") << surface->getX() << "," << surface->getY() << "," << surface->getWidth() << "," << surface->getHeight();
+	return out.str();
+}
+
+std::string panels(Game &game, BattlescapeState &screen, SavedBattleGame *battle)
+{
+	step("panels");
+	const uint32_t before = state;
+	state = 16;
+	const int frame = battle->getAnimFrame();
+	int shownFrame = frame;
+	BattleUnit *selected = battle->getSelectedUnit();
+	const bool names = battle->isNameDisplay();
+	auto &surfaces = screen.*Get(StateSurfacesTag());
+	std::ostringstream out;
+	out << "{\"width\":" << Options::baseXResolution << ",\"height\":" << Options::baseYResolution << ",\"selected\":" << (selected ? selected->getId() : -1)
+		<< ",\"mana\":" << flag(screen.*Get(StateManaTag())) << ",\"tooltips\":" << flag(Options::battleTooltips) << ",\"links\":" << flag(Options::oxceLinks) << ",\"strings\":[";
+	std::set<std::string> types;
+	for (BattleUnit *unit : *battle->getUnits())
+		if (!unit->getGeoscapeSoldier()) { types.insert(unit->getType()); types.insert(unit->getUnitRules()->getRace()); }
+	bool first = true;
+	for (const std::string &type : types)
+	{
+		out << (first ? "" : ",") << "[" << quoted(type) << "," << quoted(game.getLanguage()->getString(type)) << "]";
+		first = false;
+	}
+	SDL_Color *colors = screen.*Get(StatePaletteTag());
+	uint64_t palette = 14695981039346656037ull;
+	for (int i = 0; i < 256; ++i)
+		for (Uint8 part : {colors[i].r, colors[i].g, colors[i].b}) palette = (palette ^ part) * 1099511628211ull;
+	out << "],\"palette\":\"" << hashOf(palette) << "\",\"places\":\"" << places(screen) << "\",\"units\":[";
+	(screen.*Get(StateRankTag()))->clear();
+	(screen.*Get(StateTinyTag()))->clear();
+	(screen.*Get(StateHealthTag()))->setColor(screen.*Get(StateHealthColorTag()));
+	const auto draw = [&]
+	{
+		Surface target(Options::baseXResolution, Options::baseYResolution);
+		target.setPalette(colors);
+		for (Surface *surface : surfaces)
+			if (surface != screen.*Get(StateMapTag())) surface->blit(target.getSurface());
+		return panelHash(target);
+	};
+	std::vector<BattleUnit*> shown = {nullptr};
+	for (BattleUnit *unit : *battle->getUnits())
+		if (unit->getFaction() == FACTION_PLAYER && !unit->isOut()) for (int round = 0; round < 3; ++round) shown.push_back(unit);
+	first = true;
+	for (BattleUnit *unit : shown)
+	{
+		const char *hands[] = {"", "STR_LEFT_HAND", "STR_RIGHT_HAND"};
+		const int at = shownFrame += next(24), kneeled = next(2), hand = next(3), noLeft = next(2), noRight = next(2), display = next(2);
+		(battle->*Get(BattleFrameTag())) = at;
+		battle->setNameDisplay(display);
+		battle->setSelectedUnit(unit);
+		bool wasKneeled = false, wasNoLeft = false, wasNoRight = false;
+		std::string wasHand;
+		if (unit)
+		{
+			wasKneeled = std::exchange(unit->*Get(UnitKneeledTag()), kneeled != 0);
+			wasHand = std::exchange(unit->*Get(UnitReactsTag()), hands[hand]);
+			wasNoLeft = std::exchange(unit->*Get(UnitNoLeftTag()), noLeft != 0);
+			wasNoRight = std::exchange(unit->*Get(UnitNoRightTag()), noRight != 0);
+		}
+		screen.updateSoldierInfo(false);
+		for (auto *button : screen.*Get(StateSightTag())) button->setVisible(false);
+		for (auto *number : screen.*Get(StateSightNumberTag())) number->setVisible(false);
+		out << (first ? "" : ",") << "{\"unit\":" << (unit ? unit->getId() : -1) << ",\"frame\":" << at << ",\"kneeled\":" << flag(kneeled) << ",\"hand\":\"" << hands[hand] << "\",\"noLeft\":" << flag(noLeft)
+			<< ",\"noRight\":" << flag(noRight) << ",\"nameDisplay\":" << flag(display) << ",\"name\":" << quoted((screen.*Get(StateNameTag()))->getText()) << ",\"hash\":\"" << draw() << "\"}";
+		first = false;
+		if (unit)
+		{
+			(unit->*Get(UnitKneeledTag())) = wasKneeled;
+			(unit->*Get(UnitReactsTag())) = wasHand;
+			(unit->*Get(UnitNoLeftTag())) = wasNoLeft;
+			(unit->*Get(UnitNoRightTag())) = wasNoRight;
+		}
+	}
+	out << "],\"items\":[";
+	first = true;
+	for (BattleItem *item : *battle->getItems())
+	{
+		if (!item->getOwner() || item->getOwner()->getFaction() != FACTION_PLAYER || item->getOwner()->isOut()) continue;
+		const int at = shownFrame += next(24), left = next(2), reacts = next(4) == 0, never = next(4) == 0, fuse = next(3) - 1, enabled = next(2);
+		(battle->*Get(BattleFrameTag())) = at;
+		const int wasFuse = item->getFuseTimer();
+		const bool wasEnabled = item->isFuseEnabled();
+		item->setFuseTimer(fuse);
+		item->setFuseEnabled(enabled != 0);
+		std::vector<Surface*> parts;
+		const auto drawIn = [&](InteractiveSurface *hand, std::vector<NumberText*> &ammo, std::vector<NumberText*> &medikit, NumberText *two)
+		{
+			(screen.*Get(StateItemTag()))(item, hand, ammo, medikit, two, reacts != 0, never != 0);
+			hand->setVisible(true);
+			parts.push_back(hand);
+			for (auto *number : ammo) parts.push_back(number);
+			for (auto *number : medikit) parts.push_back(number);
+			parts.push_back(two);
+		};
+		if (left) drawIn(screen.*Get(StateLeftTag()), screen.*Get(StateLeftAmmoTag()), screen.*Get(StateLeftMedikitTag()), screen.*Get(StateLeftTwoTag()));
+		else drawIn(screen.*Get(StateRightTag()), screen.*Get(StateRightAmmoTag()), screen.*Get(StateRightMedikitTag()), screen.*Get(StateRightTwoTag()));
+		Surface target(Options::baseXResolution, Options::baseYResolution);
+		target.setPalette(colors);
+		for (Surface *part : parts) part->blit(target.getSurface());
+		out << (first ? "" : ",") << "{\"item\":" << item->getId() << ",\"type\":" << quoted(item->getRules()->getType()) << ",\"frame\":" << at << ",\"left\":" << flag(left) << ",\"reacts\":" << flag(reacts)
+			<< ",\"never\":" << flag(never) << ",\"fuse\":" << fuse << ",\"enabled\":" << flag(enabled) << ",\"hash\":\"" << panelHash(target) << "\"}";
+		first = false;
+		item->setFuseTimer(wasFuse);
+		item->setFuseEnabled(wasEnabled);
+	}
+	out << "],\"warnings\":[";
+	WarningMessage *warning = screen.*Get(StateWarningTag());
+	for (int i = 0; i < 12; ++i)
+	{
+		const int steps = i == 0 ? 0 : i == 1 ? 24 : next(24);
+		screen.warningRaw("Not enough Time Units! 12");
+		for (int at = 0; at < steps; ++at) warning->fade();
+		Surface target(Options::baseXResolution, Options::baseYResolution);
+		target.setPalette(colors);
+		warning->blit(target.getSurface());
+		out << (i ? "," : "") << "{\"steps\":" << steps << ",\"hash\":\"" << panelHash(target) << "\"}";
+	}
+	warning->setVisible(false);
+	const int options[] = {Options::displayWidth, Options::displayHeight, Options::battlescapeScale, Options::baseXResolution, Options::baseYResolution};
+	Options::displayWidth = 1366;
+	Options::displayHeight = 1001;
+	Options::battlescapeScale = SCALE_SCREEN_DIV_2;
+	int dX = 0, dY = 0;
+	screen.resize(dX, dY);
+	out << "],\"resized\":{\"dX\":" << dX << ",\"dY\":" << dY << ",\"places\":\"" << places(screen) << "\"}}";
+	Options::displayWidth = options[3];
+	Options::displayHeight = options[4];
+	Options::battlescapeScale = SCALE_SCREEN;
+	screen.resize(dX, dY);
+	Options::displayWidth = options[0];
+	Options::displayHeight = options[1];
+	Options::battlescapeScale = options[2];
+	(battle->*Get(BattleFrameTag())) = frame;
+	battle->setNameDisplay(names);
+	battle->setSelectedUnit(selected);
+	state = before;
+	return out.str();
+}
+
 std::string drawings(Game &game, SavedBattleGame *battle)
 {
 	step("drawings");
@@ -832,7 +1048,8 @@ int main(int argc, char *argv[])
 		settle(*game, initialised);
 		if (drive(*game, initialised)) throw std::runtime_error("the battle ended in the first think");
 		std::ofstream out(named["-output"], std::ios::binary);
-		out << drawings(*game, battle) << "\n";
+		const std::string panel = panels(*game, *battlescape, battle);
+		out << "{\"panel\":" << panel << "," << drawings(*game, battle).substr(1) << "\n";
 		out.close();
 		std::fflush(nullptr);
 		std::_Exit(0);

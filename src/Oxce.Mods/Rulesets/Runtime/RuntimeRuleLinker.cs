@@ -379,6 +379,8 @@ public static class RuntimeRuleLinker
                 SpawnedTemplate = RuntimeSoldierTemplateLoader.Read(rule.Value.SpawnedSoldierTemplate),
                 RankCount = rule.Value.RankStrings.Count,
                 RankStrings = rule.Value.RankStrings,
+                StatStrings = Array.AsReadOnly(CampaignStartSettingsComposer.ReadStatStrings(rule.Value.StatStrings).ToArray()),
+                Look = RuntimeSoldierLook.Of(rule.Value, resources),
                 PanicSounds = Array.AsReadOnly(PanicSoundKeys
                     .Where(key => rule.Value.Sounds[key].Count != 0).ToArray()),
                 Salaries = Array.AsReadOnly(new[] { rule.Value.Integers["costSalary"], rule.Value.Integers["costSalarySquaddie"],

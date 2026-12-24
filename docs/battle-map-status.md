@@ -29,7 +29,7 @@ rules.
 | S13 `UnitSprite`, first part, `ItemSprite`, and standing units on the map | Done, audited (2026-12-23): 1 High, 4 Medium, 6 Low, all closed |
 | S14 `UnitSprite`, the other routines, moving units, the marks and the breath | Done, audited (2026-12-24): 1 High, 1 Medium, 4 Low, all closed |
 | S15 the cursor and the previews | Done, audited (2026-12-24): 0 High, 9 Medium, 2 Low, all closed |
-| S16 `BattlescapeState`'s panel | Not started |
+| S16 `BattlescapeState`'s panel | Done, audited (2026-12-24): 0 High, 5 Medium, 2 Low, all closed; the AI's progress bar is left to S22 |
 | S17 `BattlescapeState` takes the game over | Not started |
 | S18 the unit buttons, night vision and the remaining keys | Not started |
 | S18b the walk step by step, for a cancelled walk | Not started |
@@ -670,6 +670,30 @@ No save's views reach these branches, so tests of their own have them: a fall's 
 
 **Left out, by owner.** S17: what sets the cursor's type, `Aim`, `Path`, `Waypoints`, `Queries` and `Model.Screen.SelectedUnitId`. Branch 8: the arrows over the craft's tiles in a deployment's preview (`Map.cpp:2059`). Branch 11: the units that the debug mode shows. ADR 0055 has the differences from the reference.
 
+## S16 — `BattlescapeState`'s panel (2026-12-24)
+
+**The screen** (`BattlescapeState.cs`, `BattlescapeState.Panel.cs`) has the reference's surfaces in its order and places, with the map below. Only tests open it. `Refresh` is `updateSoldierInfo`, `toggleKneelButton`, the special, skills and psi buttons and the reserve; `Animate` is `animate` with `blinkHealthBar` and `drawHandsItems`. `HandPanel.Draw` is `drawItem`: the picture by the item's scripts, the rounds
+by slot, a medikit's charges, the 2 of a two-handed item, the marks of the reactions and the pulse of a primed grenade. The avatar is a soldier's image, or its layers, over `AvatarBackground`. The tooltips follow `battleTooltips`; a medikit's names whom it would treat. `WarningMessage`, `resize` and the palettes of the enviro effects are whole.
+
+**What the host tells for it.** `BattleUnitInfo` has the name (`SoldierNames`: the stat string or the callsign, as `Soldier::getName`), the string's ID of a unit that is no soldier, and the soldier's look (`BattleSoldierLook`: type, rank, armor and face, for which the client finds the images). `QueryMedikitAim` tells whose side the medikit's target is on, whether it lies on the ground and whether it is the user, and no more.
+`BattleOverview.ManaBar` is `_manaBarVisible` (`mana.battleUI`). The rules' projection has the frames of the hands, special buttons and ranks with the mod's offset, an armor's images and layers, and the palettes of the enviro effects (the cache's compiler revision is 85).
+
+**The comparison with the reference** (`PrivateBattleMapTests.ThePanelIsDrawnAsTheReferenceDrawsIt`, no difference). The probe runs the reference's own `BattlescapeState` in the seven saves before the map's views, whose numbers it leaves as they were: `updateSoldierInfo` of nobody and of each of X-COM's units three times, kneeling or not and with random reactions, names and steps of the animation; `drawItem` of each item that they carry, primed or not; twelve steps of the warning's fading;
+the 256 colours; and the place and size of every surface, at the start and after a `resize` to a divided 1366x1001. The buttons of the units in sight are left out (S18).
+
+| Save | Panels | Items | Mana's bar |
+|---|---|---|---|
+| Rosigma autobattle, battlescape 1, battlescape 2 | 37 each | 60 each | yes |
+| TFTD battlescape 1, 2 | 31, 31 | 52, 51 | no |
+| UFO battlescape, battlescape 2 | 25, 22 | 33, 28 | no |
+
+**Tests.** `BattlescapeStateTests` has when the panel changes and asks, a host that is busy, and what no save shows: the buttons' order, the reserve, the tooltips and the medikit's colours, an avatar's nearest image and its layers, the slots whose rounds are shown, the marks of a mod's own, the chain of palettes, the blinking, the warning's time. `BattlePanelQueryTests` has the names, the look, the medikit's target, the questions without an answer and the mana;
+`SoldierNamesTests` the stat strings. About sixty lines were broken on purpose, one by one. Each but one, which changes nothing that is seen (the warning's timer that is not stopped), fails a unit or query test, or, for five (the kneel button and the transparent pixel of TFTD, the last unit button's number, the icons' place and the end of the warning's fading), the comparison with the reference.
+
+**Left out, by owner.** S17: every click and key, `allowButtons` while something plays, `setupCursor`, the centring at the start, the touch buttons' toggling, the levels' number after a change of the view, the debug mode's play of other sides, who calls `ResetPalettes` at the battle's end, the right click on the numbers that turns the names and callsigns over (`setNameDisplay`), `init`'s selection of the next unit when none is selected and its autosave, `showLaunchButton`, and `_map->animate(!isBusy())`: until then `Animate` always draws the map anew. S18: what the buttons of the units in sight show, the night vision, and the palettes' reset by Ctrl and Home. S20: `animate` leaves the hands as they are while a projectile flies. S22: `BattlescapeMessage` with the AI's progress bar, which this slice's scope named: it is drawn by the map in the other side's turn. Branch 5: the music. ADR 0055 has the differences from the reference.
+
+**Size.** About 2,300 changed lines with the probe, over the estimate of 1,300: the tests need a mod of their own, and the host's names and look were not in the plan.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -717,6 +741,8 @@ own](menus-saves-options-status.md#left-to-build-on)):
   (phase 4 of 8, or 8 of 16 for a diagonal; a large unit's differ). It is enough to move the unit in the picture, also to a tile without a view; the sight that it showed may follow. The unit faces the way it walks while it strafes. `Map.Seedless` for a test's draws. `PrivateBattleMapTests.Walk` shows all of it.
 - **S15:** for S17: `Map.Queries` (`IBattlePlayerQueries` is one), `Aim`, `Waypoints`, `Path` (from `QueryPath`; null after the walk or another click) and `SetCursorType`, which also lets the host's answers go, so it belongs after every action as `setupCursor` does. New options let the cursor's answer go by themselves (`UiOptions.Revision`), as long as the host has them before the screens' `Apply`, as the options screens do; a client whose host's options change elsewhere has to do it itself. `Model.Screen.SelectedUnitId` for the arrow.
   `BattleCursorView.Chance` is null at the unit's own tile. The probe's `plans` for any further thing the player's own turn shows.
+- **S16:** for S17: `BattlescapeState`, whose constructor takes the model and `IBattlePlayerQueries`; `Refresh` follows the selection, the model's events and the options by itself, so a command that raises an event needs no call. One that raises none does: a refused reserve leaves the button pressed that `BattlescapeButton.MousePress` moved, until `Refresh` is made to ask again. The names and callsigns (`BattleState.NameDisplay`) have neither a command nor an event yet; S17 adds both. `Warn` and `WarnRaw` for a refusal, `HandPanel` for the hands' buttons, `ResetPalettes` at the battle's end, `LaunchButton` for `showLaunchButton`, `AllowsButtons` to extend by what plays. The levels' number stays 1 until S17 sets it with the view.
+  For S18: `VisibleUnits` has its buttons; for Ctrl and Home `ResetPalettes` alone changes nothing on the screen, as `init` then sets the palette by the depth and gives it to every surface (`BattlescapeState.cpp:781`). `ScreenContext.ChangedPalettes` for any screen that takes a palette by another way than `SetStandardPalette`. `BattlescapeStateTests.Load` for a mod with the panel's images. The probe's `panels` for anything more of the panel (it has the whole screen but the map); a change of it needs a new capture.
 - **Options (S16 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
@@ -724,13 +750,14 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S16 — `BattlescapeState`'s panel**, in the harness only. Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map); estimated at 1,300 lines.
+**S17 — `BattlescapeState` takes the game over.** Its scope is in the [plan](phase-8-plan.md#branch-3--the-battle-map); estimated at 1,400 lines. S16's screen exists, and only tests open it.
 
-- *The panel*: its interface elements, buttons and images, the reserve buttons (`TFTDReserve`), the special, psi, launch and skills buttons, the tooltips (`battleTooltips`).
-- *`updateSoldierInfo`*: the bars, rank, avatar and hands (`drawHandsItems`).
-- *Beside it*: `WarningMessage`, the AI's progress bar, the enviro effects' palettes, and `resize` with `Map.Resize`.
+- *The screen in the game*: `BattlescapeState` where `CreateScreen` and `BattleInventoryScreen` make a `BattlescapeClient`; the battle's end (`ResetPalettes`, `ReleaseTerrains`).
+- *Its play*: the clicks and keys of the panel and the map, `MapDragScroll`, `setupCursor` with the map's `Aim`, `Path` and `Waypoints`, `allowButtons`, the levels' number, the centring at the start with the next unit selected when none is, the autosave there, the launch button, the touch buttons, and a command with its event for the names and callsigns (a right click on the numbers).
 
-S17 connects it to the game and gives the map what S15 draws. "Left to build on" has the entry points ("Widgets and input", "S7", "S10", "Tests").
+The entries of "Left to build on" that it uses: "Host and stack", "The battle's client", "S5", "S9", "S10", "S11", "S15", "S16", "Tests".
+
+The AI's progress bar (`BattlescapeMessage`, `refreshAIProgress`) was in S16's scope and is not built: S22 has it, with the message on which it is drawn.
 
 S6's "Left out" lists the sounds that no event has yet, by the branch that owns them. This branch's (a medikit's, a mind probe's, priming's, `aggroSound`) are cheap for a slice that touches their events, and S21 needs them at the latest.
 

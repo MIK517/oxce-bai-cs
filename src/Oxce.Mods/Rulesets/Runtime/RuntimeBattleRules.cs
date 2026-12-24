@@ -60,6 +60,10 @@ public sealed class RuntimeBattleRules
     /// <summary>The enviro effects with a <c>mapShockIndicator</c>, which takes the place of <c>FloorShockIndicator</c> in their battles, and the image it names, null where no mod has it.</summary>
     public IReadOnlyDictionary<string, string?> EnviroShockMarks { get; private init; } = new ReadOnlyDictionary<string, string?>(new Dictionary<string, string?>(StringComparer.Ordinal));
 
+    /// <summary>RuleEnviroEffects::getPaletteTransformations (<c>paletteTransformations</c>), by enviro effects ID: the palettes that take another's colours in the battle, in the order they do.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, string>>> EnviroPalettes { get; private init; } =
+        new ReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, string>>>(new Dictionary<string, IReadOnlyList<KeyValuePair<string, string>>>(StringComparer.Ordinal));
+
     /// <summary>The Ufopaedia's articles that a research opens or closes (<c>ArticleDefinition::_requires</c>, <c>disabledBy</c>), by their ID. One that is not here is open from the start, or does not exist.</summary>
     public IReadOnlyDictionary<string, RuntimeArticleResearch> ArticleResearch { get; private init; } =
         new ReadOnlyDictionary<string, RuntimeArticleResearch>(new Dictionary<string, RuntimeArticleResearch>(StringComparer.Ordinal));
@@ -99,6 +103,8 @@ public sealed class RuntimeBattleRules
                 static rule => rule.Id, static rule => rule.Value.MapBackgroundColor, StringComparer.Ordinal)),
             EnviroShockMarks = new ReadOnlyDictionary<string, string?>(content.EnviroEffects.Rules.Where(static rule => rule.Value.MapShockIndicator.Length != 0).ToDictionary(
                 static rule => rule.Id, rule => RuntimeBattlePresentation.HasImage(special, rule.Value.MapShockIndicator) ? rule.Value.MapShockIndicator : null, StringComparer.Ordinal)),
+            EnviroPalettes = new ReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, string>>>(content.EnviroEffects.Rules.Where(static rule => rule.Value.PaletteTransformations.Count != 0).ToDictionary(
+                static rule => rule.Id, static rule => (IReadOnlyList<KeyValuePair<string, string>>)List(rule.Value.PaletteTransformations.OrderBy(static change => change.Key, StringComparer.Ordinal)), StringComparer.Ordinal)),
             ArticleResearch = new ReadOnlyDictionary<string, RuntimeArticleResearch>((articles ?? new Dictionary<string, UfopaediaArticleRule>())
                 .Where(static article => article.Value.Requires.Count + article.Value.DisabledBy.Count != 0).ToDictionary(
                     static article => article.Key, static article => new RuntimeArticleResearch(List(article.Value.Requires), List(article.Value.DisabledBy)), StringComparer.Ordinal)),

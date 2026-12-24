@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Oxce.Core.Graphics;
 using Oxce.Core.Text;
 using Oxce.Mods.Rulesets.Runtime;
@@ -111,6 +112,15 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// <see cref="Surface.InitText(RuntimeFont, RuntimeFont, RuntimeLanguage, UiOptions)"/>.
     /// </summary>
     public UiOptions Ui { get; } = new();
+
+    /// <summary>
+    /// The palettes that a battle's environment changes (<c>BattlescapeState</c>'s palette transformations), by name, for every screen that takes one while the battle lasts. The
+    /// reference changes the mod's own palettes and puts them back; here the content stays as it is.
+    /// </summary>
+    public IReadOnlyDictionary<string, ImmutableArray<Rgba32>> ChangedPalettes { get; set; } = ImmutableDictionary<string, ImmutableArray<Rgba32>>.Empty;
+
+    /// <summary>Mod::getPalette, with the battle's changes.</summary>
+    internal ImmutableArray<Rgba32> PaletteColors(string name) => ChangedPalettes.TryGetValue(name, out var changed) ? changed : Content.GetPalette(name).Colors;
 
     /// <summary>
     /// The reference's <c>Game::getScreen</c> as a state reaches it: the base resolution and the reset a state asks for
@@ -390,7 +400,7 @@ public abstract class ScreenState
     /// </summary>
     public void SetStandardPalette(string palette, int backgroundBlock = -1)
     {
-        var standard = Context.Content.GetPalette(palette).Colors;
+        var standard = Context.PaletteColors(palette);
         // Every game palette has 256 colours; the reference reads past a shorter one's array (BACKPALS.DAT's 128).
         if (standard.Length != IndexedPalette.ColorCount)
             throw new InvalidOperationException($"Palette '{palette}' has {standard.Length} colours, not {IndexedPalette.ColorCount}.");
@@ -420,7 +430,7 @@ public abstract class ScreenState
     protected void SetBackgroundPalette(int block)
     {
         var offset = unchecked((byte)(unchecked((byte)block) * 16));
-        var colors = Context.Content.GetPalette(RuntimePalettes.BackgroundPalettes).Colors;
+        var colors = Context.PaletteColors(RuntimePalettes.BackgroundPalettes);
         if (offset + BackgroundPaletteColors > colors.Length)
             throw new InvalidOperationException(
                 $"Background palette block {block} is outside '{RuntimePalettes.BackgroundPalettes}' of {colors.Length} colours.");

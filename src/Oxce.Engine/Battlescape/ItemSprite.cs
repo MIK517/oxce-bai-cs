@@ -16,6 +16,7 @@ internal enum DrawnPart
     ItemRightHand = 8,
     ItemLeftHand = 9,
     ItemFloor = 10,
+    ItemInventory = 11,
     LargeTorso = 12,
     LargePropulsion = 16,
     LargeTurret = 20,

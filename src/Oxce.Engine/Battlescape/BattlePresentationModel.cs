@@ -37,6 +37,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
         Viewer = viewer;
         TakeDark(dark);
         (AnimationFrame, EnviroEffectsId) = (overview.AnimationFrame, overview.EnviroEffectsId);
+        (TurnLimit, ManaBar) = (overview.TurnLimit, overview.ManaBar);
         (Width, Length, Height) = (overview.Width, overview.Length, overview.Height);
         (Turn, Side, Depth, MapBackgroundColor, PersonalLight) = (overview.Turn, overview.Side, overview.Depth, overview.MapBackgroundColor, overview.PersonalLight);
         _tiles = new BattleTileView?[Width * Length * Height];
@@ -92,6 +93,12 @@ public sealed class BattlePresentationModel : IBattleScriptScene
 
     /// <summary><see cref="BattleOverview.EnviroEffectsId"/>.</summary>
     public string EnviroEffectsId { get; private set; }
+
+    /// <summary><see cref="BattleOverview.TurnLimit"/>, 0 for none.</summary>
+    public int TurnLimit { get; private set; }
+
+    /// <summary><see cref="BattleOverview.ManaBar"/>.</summary>
+    public bool ManaBar { get; private set; }
 
     private BattleDarkPart[] _darkParts = [];
     private BattleDarkItem[] _darkItems = [];
@@ -289,6 +296,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
 
         (Viewer, Width, Length, Height) = (next.Viewer, next.Width, next.Length, next.Height);
         (Turn, Side, Depth, MapBackgroundColor, EnviroEffectsId, PersonalLight) = (next.Turn, next.Side, next.Depth, next.MapBackgroundColor, next.EnviroEffectsId, next.PersonalLight);
+        (TurnLimit, ManaBar) = (next.TurnLimit, next.ManaBar);
         _tiles = [.. next._tiles];
         _sight = [.. next._sight];
         _standing = [.. next._standing];

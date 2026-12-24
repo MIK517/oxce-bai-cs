@@ -373,6 +373,7 @@ internal sealed partial class BattleState
                 ? color : BattleOverview.DefaultMapBackgroundColor,
             PersonalLight = viewer.Faction == BattleFaction.Player ? Field.PersonalLighting : null,
             EnviroEffectsId = EnviroEffectsId,
+            ManaBar = Rules?.Campaign.Combat is { ManaEnabled: true, ManaBar: true } && ManaUnlocked(CampaignLink?.Research ?? BattleResearchGate.Everything),
         };
     }
 

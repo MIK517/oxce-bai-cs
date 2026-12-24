@@ -23,6 +23,7 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
     private readonly Dictionary<string, IReadOnlyList<RuntimeTerrainObject>> _objectRules = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IndexedSurface?> _floorItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RuntimeHeldItemLook> _heldItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RuntimeHandItemLook> _handItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IndexedSurface> _marks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ArmorSprites> _armors = new(StringComparer.Ordinal);
 
@@ -69,6 +70,25 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
         if (!_heldItems.TryGetValue(itemType, out var look)) _heldItems.Add(itemType, look = _look.HeldItem(itemType));
         return look;
     }
+
+    /// <summary>An item in a hand of the panel.</summary>
+    internal RuntimeHandItemLook HandItem(string itemType)
+    {
+        if (!_handItems.TryGetValue(itemType, out var look)) _handItems.Add(itemType, look = _look.HandItem(itemType));
+        return look;
+    }
+
+    /// <summary>The frame of <c>SPICONS.DAT</c> of a special weapon's button.</summary>
+    internal int SpecialIcon(string itemType) => _look.Item(itemType).SpecialIconSprite;
+
+    /// <summary>What the panel draws of a soldier's type.</summary>
+    internal RuntimeSoldierLook Soldier(string soldierType) => _look.Soldier(soldierType);
+
+    /// <summary>An armor's images of a soldier.</summary>
+    internal RuntimeAvatarLook Avatar(string armorType) => _look.Avatar(armorType);
+
+    /// <summary>The palettes that take another's colours in a battle with those enviro effects.</summary>
+    internal IReadOnlyList<KeyValuePair<string, string>> EnviroPalettes(string enviroEffectsId) => _look.EnviroPalettes(enviroEffectsId);
 
     /// <summary>An armor with its sheet.</summary>
     public ArmorSprites Armor(string armorType)
@@ -130,6 +150,14 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
 
     /// <summary>Mod::getSurface: a panel such as <c>ICONS.PCK</c>, or another image of the battle's screens.</summary>
     public RuntimeImage Surface(string name) => _content.GetSurface(name);
+
+    /// <summary>The same to draw from; it is the content's own image, so nothing is drawn on it.</summary>
+    internal IndexedSurface Panel(string name) => Over(_content.GetSurface(name));
+
+    /// <summary>Mod::getSurface without <c>error</c>.</summary>
+    internal IndexedSurface? FindPanel(string name) => _content.FindSurface(name) is { } image ? Over(image) : null;
+
+    private static IndexedSurface Over(RuntimeImage image) => IndexedSurface.Over(image.Width, image.Height, image.Memory);
 
     /// <summary>Map's <c>_transparencies</c>: the vapour's table at the battle's depth; null when no vapour is drawn.</summary>
     public RuntimeTransparencyTable? Transparencies(int depth) => _content.FindTransparencies(depth);
