@@ -6,7 +6,7 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>What <see cref="BattleState.TurnTowards"/> did.</summary>
 internal readonly record struct BattleTurnResult(int Direction, int Eighths, int TimeUnitsSpent, BattleTurnStop Stop,
-    BattleDoorResult Door = BattleDoorResult.None, int DoorsOpened = 0, BattlePosition? DoorCentre = null);
+    BattleDoorResult Door = BattleDoorResult.None, int DoorsOpened = 0, BattlePosition? DoorCentre = null, string Result = "");
 
 /// <summary>
 /// Turning and kneeling (Phase 7 branch 4 S5): <c>UnitTurnBState</c> (<c>init</c> and <c>think</c>, the eighths collapsed into one command),
@@ -37,13 +37,13 @@ internal sealed partial class BattleState
             // init: a unit that is not turning tries the door in front of it (unitOpensDoor with the right click).
             if (UnitOpensDoor(unit, true, -1, out var door) is { } unsupported) return unsupported;
             if (door.Changed) MarkChanged();
-            result = new BattleTurnResult(unit.Direction, 0, door.TimeUnitsSpent, BattleTurnStop.NoTurn, door.Result, door.DoorsOpened, door.Centre);
+            result = new BattleTurnResult(unit.Direction, 0, door.TimeUnitsSpent, BattleTurnStop.NoTurn, door.Result, door.DoorsOpened, door.Centre, door.Warning);
             return null;
         }
 
         var cost = unit.TurnCost(RequiredRules);
         // The first eighth: nothing changes when it is refused.
-        if (!CheckReservedTimeUnits(unit, cost, 0, false).Allowed) return BattleMovementReasons.TurnTimeUnitsReserved;
+        if (CheckReservedTimeUnits(unit, cost, 0, false) is { Allowed: false } kept) return BattleMovementReasons.TurnTimeUnitsReserved with { TextKey = kept.Key };
         if (unit.TimeUnits < cost) return BattleMovementReasons.TurnNotEnoughTimeUnits;
 
         var sight = Sight();
@@ -51,17 +51,20 @@ internal sealed partial class BattleState
         var eighths = 0;
         var spent = 0;
         BattleTurnStop stop;
+        var why = "";
         while (true)
         {
             // think
-            if (eighths > 0 && !CheckReservedTimeUnits(unit, cost, 0, false).Allowed)
+            if (eighths > 0 && CheckReservedTimeUnits(unit, cost, 0, false) is { Allowed: false } reserved)
             {
+                why = reserved.Key;
                 unit.AbortTurn();
                 stop = BattleTurnStop.ReservedTimeUnits;
                 break;
             }
             if (!unit.SpendTimeUnits(cost))
             {
+                why = BattleMovementReasons.TimeUnitsKey;
                 unit.AbortTurn();
                 stop = BattleTurnStop.NotEnoughTimeUnits;
                 break;
@@ -86,7 +89,7 @@ internal sealed partial class BattleState
             }
         }
         MarkChanged();
-        result = new BattleTurnResult(unit.Direction, eighths, spent, stop);
+        result = new BattleTurnResult(unit.Direction, eighths, spent, stop, Result: why);
         return null;
     }
 
@@ -107,8 +110,8 @@ internal sealed partial class BattleState
         var cost = unit.KneelChangeCost;
         if (!AllowsKneeling(unit)) return BattleMovementReasons.KneelNotAllowed;
         if (unit.Floating) return BattleMovementReasons.KneelFloating;
-        if (!(!unit.Kneeled && KneelReserved) && !CheckReservedTimeUnits(unit, cost, 0, false).Allowed)
-            return BattleMovementReasons.KneelTimeUnitsReserved;
+        if (!(!unit.Kneeled && KneelReserved) && CheckReservedTimeUnits(unit, cost, 0, false) is { Allowed: false } kept)
+            return BattleMovementReasons.KneelTimeUnitsReserved with { TextKey = kept.Key };
         if (unit.TimeUnits < cost) return BattleMovementReasons.KneelNotEnoughTimeUnits;
         var sight = Sight();
         var place = Events.Count;

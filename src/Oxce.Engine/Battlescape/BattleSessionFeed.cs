@@ -12,7 +12,7 @@ namespace Oxce.Engine.Battlescape;
 public sealed class BattleSessionFeed
 {
     private readonly object _gate = new();
-    private readonly List<ICampaignEvent> _heard = [];
+    private readonly List<SessionEvents> _heard = [];
     private readonly ISessionPort _port;
 
     /// <summary>A feed that reads <paramref name="port"/>'s event stream, asked for here so that every event from now on is kept.</summary>
@@ -27,14 +27,19 @@ public sealed class BattleSessionFeed
     public void OnEvents(SessionEvents batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        if (batch.Actor == _port.Player) return;
         // The host's own steps that are no battle command (the clock, an extension's change of the campaign) have nothing to replay here.
         if (batch.Actor == PlayerId.Host && batch.Command is not IBattleCommand) return;
-        lock (_gate) _heard.AddRange(batch.Events);
+        lock (_gate) _heard.Add(batch);
     }
 
-    /// <summary>The events heard since the last call, in order.</summary>
-    public IReadOnlyList<ICampaignEvent> Take()
+    /// <summary>The events of other players' and the host's commands heard since the last call, in order; those of this client's own are dropped.</summary>
+    public IReadOnlyList<ICampaignEvent> Take() => [.. TakeAll().Where(batch => !IsOwn(batch)).SelectMany(static batch => batch.Events)];
+
+    /// <summary>Whether a command of this client caused the batch.</summary>
+    internal bool IsOwn(SessionEvents batch) => batch.Actor == _port.Player;
+
+    /// <summary>The batches heard since the last call in the order the host ran their commands, this client's own too: what <see cref="BattlePresentationModel"/> is advanced by.</summary>
+    internal IReadOnlyList<SessionEvents> TakeAll()
     {
         foreach (var batch in _port.TakeEvents()) OnEvents(batch);
         lock (_gate)

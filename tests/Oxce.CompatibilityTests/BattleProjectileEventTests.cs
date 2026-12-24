@@ -252,7 +252,7 @@ public sealed class BattleProjectileEventTests
     private static readonly BattlePosition North = new(10, 5, 0);
 
     /// <summary>The alien stands five tiles north, so that a shot at it turns the soldier first, behind something at (10, 7).</summary>
-    private static (Arena Arena, BattleItem Gun) Blocked(Action<Arena> block)
+    internal static (Arena Arena, BattleItem Gun) Blocked(Action<Arena> block)
     {
         var (arena, gun, _) = BattleShootingTests.Load();
         arena.Stand(arena.Alien, North.X, North.Y, 4);

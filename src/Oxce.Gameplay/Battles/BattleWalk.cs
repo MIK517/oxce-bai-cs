@@ -151,9 +151,13 @@ internal sealed partial class BattleState
         // The explosions the proximity check starts: statePushNext puts them behind the walk state, which pops when it finds one.
         var proximity = new List<QueuedState>();
 
+        // The action's result, or the warning of what is kept in reserve, which the battlescape shows.
+        var result = "";
+
         // cancelCurentMove: a unit that stopped without a floor keeps falling first; otherwise the path is dropped and the state pops.
-        bool Cancel(BattleWalkStop why)
+        bool Cancel(BattleWalkStop why, string warning = "")
         {
+            if (warning.Length != 0) result = warning;
             if (fallingWhenStopped && !falling)
             {
                 falling = true;
@@ -308,12 +312,12 @@ internal sealed partial class BattleState
                 var step = pathfinder.GetTuCost(unit.Position!.Value, direction, unit, bam);
                 int tu = step.Cost.Time, energy = step.Cost.Energy;
                 if (!step.IsValid) return Cancel(BattleWalkStop.PathBlocked);
-                if (tu > unit.TimeUnits) return Cancel(BattleWalkStop.NotEnoughTimeUnits);
-                if (energy > unit.Energy) return Cancel(BattleWalkStop.NotEnoughEnergy);
+                if (tu > unit.TimeUnits) return Cancel(BattleWalkStop.NotEnoughTimeUnits, BattleMovementReasons.TimeUnitsKey);
+                if (energy > unit.Energy) return Cancel(BattleWalkStop.NotEnoughEnergy, BattleMovementReasons.EnergyKey);
                 // A panicking unit's flight keeps no reserve (getPanicHandled is false while the panics run).
                 if (!falling && !panic)
                 {
-                    if (!CheckReservedTimeUnits(unit, tu, energy, false).Allowed) return Cancel(BattleWalkStop.ReservedTimeUnits);
+                    if (CheckReservedTimeUnits(unit, tu, energy, false) is { Allowed: false } kept) return Cancel(BattleWalkStop.ReservedTimeUnits, kept.Key);
                 }
 
                 // we are looking in the wrong way, turn first (unless strafing); turning during walking costs no tu
@@ -332,6 +336,7 @@ internal sealed partial class BattleState
                         refusal = doorRefusal;
                         return true;
                     }
+                    if (door.Result == BattleDoorResult.ReservedTimeUnits) result = door.Warning;
                     if (door.Changed)
                     {
                         MarkChanged();
@@ -461,7 +466,7 @@ internal sealed partial class BattleState
                 BattleWalkStop.PathBlocked => BattleMovementReasons.WalkPathBlocked,
                 BattleWalkStop.NotEnoughTimeUnits => BattleMovementReasons.WalkNotEnoughTimeUnits,
                 BattleWalkStop.NotEnoughEnergy => BattleMovementReasons.WalkNotEnoughEnergy,
-                BattleWalkStop.ReservedTimeUnits => BattleMovementReasons.WalkTimeUnitsReserved,
+                BattleWalkStop.ReservedTimeUnits => BattleMovementReasons.WalkTimeUnitsReserved with { TextKey = result },
                 BattleWalkStop.UnitInTheWay => BattleMovementReasons.WalkUnitInTheWay,
                 _ => null,
             };
@@ -474,7 +479,7 @@ internal sealed partial class BattleState
         if (stop == BattleWalkStop.SpottedUnits)
             events.Add(new UnitsSpotted(unit.Id, [.. unit.UnitsSpottedThisTurn.Skip(numUnitsSpotted)]));
         // (A unit a proximity blast took out has no tile: the walk ended where it lies.)
-        events.Add(new UnitWalkEnded(unit.Id, stop, steps, timeUnitsSpent, energySpent, RestingPosition(unit) ?? new BattlePosition(-1, -1, -1)));
+        events.Add(new UnitWalkEnded(unit.Id, stop, steps, timeUnitsSpent, energySpent, RestingPosition(unit) ?? new BattlePosition(-1, -1, -1)) { Result = result });
         MarkChanged();
         // The reactions the walk drew go to the back of the list once the end of the walk is reported (the reference's walk state has popped): the caller runs them.
         if (holdsBack) ReleaseBackPushes();

@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 21 | - |
-| [Oxce.Engine](#oxceengine) | 128 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 131 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 37 | Core |
@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 26 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 473 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 476 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 182 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -151,7 +151,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 128 files.
+`src/Oxce.Engine` - 131 files.
 
 ### `Oxce.Engine`
 
@@ -191,6 +191,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleMedikitScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - `MedikitState` (Phase 7 branch 6 S27): the screen a medikit's use line opens on the unit it chose.
 - `BattleScannerScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - `ScannerState` and `ScannerView`: the 19 by 19 tiles around the unit that used a motion scanner, with a blip for each unit that moved (it...
 - `BattleMindProbeScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - The page a mind probe shows (`UnitInfoState` in the reference): the unit's bars, fatal wounds, statistics and the armor on each side, as...
+- `ActionMenuItem` (class) [BattleMenuStates.cs](../src/Oxce.Engine/Battlescape/BattleMenuStates.cs) - `ActionMenuItem`: a line of the action menu in a frame of its own.
+- `ActionMenuState` (class) [BattleMenuStates.cs](../src/Oxce.Engine/Battlescape/BattleMenuStates.cs) - `ActionMenuState` and `SkillMenuState`: what a weapon, or a soldier's skills, can do, a line each from the panel upwards.
+- `PrimeGrenadeState` (class) [BattleMenuStates.cs](../src/Oxce.Engine/Battlescape/BattleMenuStates.cs) - `PrimeGrenadeState` over the action menu: 24 buttons with the turns until a grenade goes off.
 - `InfoboxState` (class) [BattleMessageStates.cs](../src/Oxce.Engine/Battlescape/BattleMessageStates.cs) - `InfoboxState`: the battlescape's message in a high-contrast frame (a panic, a berserk unit, a death, a mind control), closed by any key...
 - `InfoboxOKState` (class) [BattleMessageStates.cs](../src/Oxce.Engine/Battlescape/BattleMessageStates.cs) - `InfoboxOKState`: the battlescape's message with an OK button (a soldier that died of a fatal wound or fell unconscious), closed by the b...
 - `ConfirmEndMissionState` (class) [BattleMessageStates.cs](../src/Oxce.Engine/Battlescape/BattleMessageStates.cs) - `ConfirmEndMissionState`: ending the turn with soldiers whose wounds are fatal (the rules' `EndMissionConfirmationAsked`).
@@ -213,6 +216,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BriefingState` (class) [BattleTurnStates.cs](../src/Oxce.Engine/Battlescape/BattleTurnStates.cs) - `BriefingState`: the mission's title, target and craft lines and description on the deployment's background and palette, at the geoscape'...
 - `NextTurnState` (class) [BattleTurnStates.cs](../src/Oxce.Engine/Battlescape/BattleTurnStates.cs) - `NextTurnState`: the screen that hides the map when a side's turn starts, lined up with the hidden movement screen at `Map::getMessageY`,...
 - `BattleAfterHooks` (record) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - What the windows after the debriefing need beyond the battle's queries (Phase 7 branch 7 S10b): the pending containment decisions, the op...
+- `BattleScreenContent` (record) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - What `BattlescapeState` draws with: the battle's sprites, the mods' presentation scripts, the look of the rules, and whether the mod `xco...
 - `BattleUiContext` (class) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - What the battle screens share (Phase 7 branch 3 S6): the command target, the queries for one viewer, the font, the language and the stack...
 - `BattleUiContext.Color` (class) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - Palette indices of the placeholder drawing.
 - `BattleViewModel` (class) [BattleViewModel.cs](../src/Oxce.Engine/Battlescape/BattleViewModel.cs) - A battlescape client's view of the battle (Phase 7 branch 3 S5): what the battle's queries answer for its viewer, its own selection and i...
@@ -220,6 +224,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattlescapeClient.SpecialButtonKind` (enum) [BattlescapeClient.cs](../src/Oxce.Engine/Battlescape/BattlescapeClient.cs) - The buttons `updateUiButton` shows after the reserve buttons: the special weapon's, the skills' and the psi amp's.
 - `BattlescapeState` (class) [BattlescapeState.Panel.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Panel.cs)
 - `BattlescapeState.HandPanel` (class) [BattlescapeState.Panel.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Panel.cs) - A hand of the panel: the item's picture, which is a button, with its numbers.
+- `BattlescapeState` (class) [BattlescapeState.Play.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Play.cs) - What the player does: the clicks on the map, the panel's buttons and the keys, each a command of `BattleViewModel` or a change of what th...
+- `BattlescapeState` (class) [BattlescapeState.Turns.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Turns.cs) - What the battle does: the events of the session, which bring the model forward one beat a step of the application, the windows they open...
 - `BattlescapeState` (class) [BattlescapeState.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.cs) - The reference's `BattlescapeState`: the battle's screen, with the `Map` and the panel over its bottom.
 - `BattleEdgeScroll` (enum) [Camera.cs](../src/Oxce.Engine/Battlescape/Camera.cs) - Options::battleEdgeScroll (`ScrollType`).
 - `Camera` (class) [Camera.cs](../src/Oxce.Engine/Battlescape/Camera.cs) - The reference's `Camera` (Camera.cpp): where the battle's map is on the screen, which level is shown, and the scrolling by the screen's e...
@@ -1802,7 +1808,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 473 files.
+`tests/Oxce.CompatibilityTests` - 476 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1828,7 +1834,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>453 test classes</summary>
+<details><summary>456 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1940,6 +1946,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleViewTests` ([BattleViewTests.cs](../tests/Oxce.CompatibilityTests/BattleViewTests.cs))
 - `BattleVisibilityScriptTests` ([BattleVisibilityScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleVisibilityScriptTests.cs))
 - `BattleWalkTests` ([BattleWalkTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkTests.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Input.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Input.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Weapons.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Weapons.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.cs))
 - `BinaryFixtureTests` ([BinaryFixtureTests.cs](../tests/Oxce.CompatibilityTests/BinaryFixtureTests.cs))
 - `CampaignFoundationFixtureTests` ([CampaignFoundationFixtureTests.cs](../tests/Oxce.CompatibilityTests/CampaignFoundationFixtureTests.cs))
 - `CampaignSaveRegressionFixtureTests` ([CampaignSaveRegressionFixtureTests.cs](../tests/Oxce.CompatibilityTests/CampaignSaveRegressionFixtureTests.cs))
@@ -2322,11 +2331,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-### `Oxce.UnitTests.Engine`
-
-- `PlainBattleScripts` (internal class) [PlainBattleScripts.cs](../tests/Oxce.UnitTests/Engine/PlainBattleScripts.cs) - The presentation scripts of a game without any, as the drawing asks for them; a test may answer itself.
-
-<details><summary>179 test classes</summary>
+<details><summary>180 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2346,6 +2351,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleMapTerrainTests` ([BattleMapCursorTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapCursorTests.cs))
 - `BattleMapTerrainTests` ([BattleMapTerrainTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapTerrainTests.cs))
 - `BattleMapTests` ([BattleMapTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapTests.cs))
+- `BattleMenuStatesTests` ([BattleMenuStatesTests.cs](../tests/Oxce.UnitTests/Engine/BattleMenuStatesTests.cs))
 - `BattleMessageStateTests` ([BattleMessageStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleMessageStateTests.cs))
 - `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))
 - `BattleUnitSpriteTests` ([BattleUnitSpriteTests.Motion.cs](../tests/Oxce.UnitTests/Engine/BattleUnitSpriteTests.Motion.cs))
@@ -2696,16 +2702,15 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `PlantedAllowed` (class)
 - members: `Field`, `Value`, `Take`, `Items`, `Make`, `Count`, `Make`, `Is`, `Campaign`, `Count`, `Read`, `Count`, `Marker`, `Player`, `Event`
 
-### [tests/Oxce.UnitTests/Engine/PlainBattleScripts.cs](../tests/Oxce.UnitTests/Engine/PlainBattleScripts.cs)
-
-- `PlainBattleScripts` (class) - The presentation scripts of a game without any, as the drawing asks for them; a test may answer itself.
-- `PlainBattleScripts.PartColors` (class)
-- members: `Select`, `Color`, `Over`, `UnitSprite`, `ItemSprite`, `UnitColors`, `ItemColors`, `MoveSound`, `Vapor`, `Take`
-
 ### [tests/Shared/AllocationMeasurement.cs](../tests/Shared/AllocationMeasurement.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
 - `AllocationMeasurement` (class)
 - members: `Name`
+
+### [tests/Shared/BattlePanelFixture.cs](../tests/Shared/BattlePanelFixture.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
+
+- `BattlePanelFixture` (class) - The harness's mod with what the battle's panel needs: each frame of a set is filled with one colour, its number after the set's first.
+- members: `IconPixel`, `MenuText`, `Load`, `Write`, `Rules`, `WriteImages`
 
 ### [tests/Shared/BattleScreensInput.cs](../tests/Shared/BattleScreensInput.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
@@ -2721,6 +2726,12 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 
 - `ManualSessionScheduler` (class) - A scheduler that holds the work until the test runs it, so a test can pin the session's busy state between the submit and the run (ADR 00...
 - members: `Pending`, `Start`, `RunNext`
+
+### [tests/Shared/PlainBattleScripts.cs](../tests/Shared/PlainBattleScripts.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
+
+- `PlainBattleScripts` (class) - The presentation scripts of a game without any, as the drawing asks for them; a test may answer itself.
+- `PlainBattleScripts.PartColors` (class)
+- members: `Select`, `Color`, `Over`, `UnitSprite`, `ItemSprite`, `UnitColors`, `ItemColors`, `MoveSound`, `Vapor`, `Take`
 
 ### [tests/Shared/ScreenHarness.cs](../tests/Shared/ScreenHarness.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
@@ -2910,7 +2921,7 @@ A test is listed when it names the manifest id or its expected file.
 | `mods/resource-resolution` | `ResourceResolutionFixtureTests` ([ResourceResolutionFixtureTests.cs](../tests/Oxce.CompatibilityTests/ResourceResolutionFixtureTests.cs)) |
 | `mods/rule-operations` | `Phase3ContentCorpusTests` ([Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs))<br>`RulesetCompositionFixtureTests` ([RulesetCompositionFixtureTests.cs](../tests/Oxce.CompatibilityTests/RulesetCompositionFixtureTests.cs)) |
 | `mods/runtime-rule-linking` | `RuntimeRuleLinkingBenchmarks (benchmark)` ([RuntimeRuleLinkingBenchmarks.cs](../benchmarks/Oxce.Benchmarks/RuntimeRuleLinkingBenchmarks.cs))<br>`CompiledResourceDependencyTests` ([CompiledResourceDependencyTests.cs](../tests/Oxce.CompatibilityTests/CompiledResourceDependencyTests.cs))<br>`RuntimeRuleLinkingFixtureTests` ([RuntimeRuleLinkingFixtureTests.cs](../tests/Oxce.CompatibilityTests/RuntimeRuleLinkingFixtureTests.cs))<br>`StartingPersonnelFixtureTests` ([StartingPersonnelFixtureTests.cs](../tests/Oxce.CompatibilityTests/StartingPersonnelFixtureTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`RuntimeRuleLinkerTests` ([RuntimeRuleLinkerTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeRuleLinkerTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
-| `mods/screen-harness` | `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))<br>`BattlescapeStateTests` ([BattlescapeStateTests.cs](../tests/Oxce.UnitTests/Engine/BattlescapeStateTests.cs))<br>`OptionsPageTests` ([OptionsPageTests.cs](../tests/Oxce.UnitTests/Engine/OptionsPageTests.cs))<br>`OptionsVideoStateTests` ([OptionsVideoStateTests.cs](../tests/Oxce.UnitTests/Engine/OptionsVideoStateTests.cs))<br>`ScreenHarness (helper)` ([ScreenHarness.cs](../tests/Shared/ScreenHarness.cs)) |
+| `mods/screen-harness` | `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))<br>`OptionsPageTests` ([OptionsPageTests.cs](../tests/Oxce.UnitTests/Engine/OptionsPageTests.cs))<br>`OptionsVideoStateTests` ([OptionsVideoStateTests.cs](../tests/Oxce.UnitTests/Engine/OptionsVideoStateTests.cs))<br>`BattlePanelFixture (helper)` ([BattlePanelFixture.cs](../tests/Shared/BattlePanelFixture.cs))<br>`ScreenHarness (helper)` ([ScreenHarness.cs](../tests/Shared/ScreenHarness.cs)) |
 | `mods/script-content` | `Phase3ContentBenchmarks (benchmark)` ([Phase3ContentBenchmarks.cs](../benchmarks/Oxce.Benchmarks/Phase3ContentBenchmarks.cs)) |
 | `mods/strategic-logistics` | `PublicCampaignFixtures (benchmark)` ([PublicCampaignFixtures.cs](../benchmarks/Oxce.Benchmarks/PublicCampaignFixtures.cs))<br>`StrategicLogisticsFixtureTests` ([StrategicLogisticsFixtureTests.cs](../tests/Oxce.CompatibilityTests/StrategicLogisticsFixtureTests.cs))<br>`StrategicReadinessTestContent (helper)` ([StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs))<br>`StrategicWorldOptionalBaseCraftTests` ([StrategicWorldOptionalBaseCraftTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseCraftTests.cs))<br>`GeoscapeClientTests` ([GeoscapeClientTests.cs](../tests/Oxce.UnitTests/Engine/GeoscapeClientTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`InstalledModsTests` ([InstalledModsTests.cs](../tests/Oxce.UnitTests/Mods/InstalledModsTests.cs))<br>`OxceSaveAdapterTests` ([OxceSaveAdapterTests.cs](../tests/Oxce.UnitTests/Savegames/OxceSaveAdapterTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
 | `mods/terrain-deployment-rules` | `TerrainDeploymentRulesFixtureTests` ([TerrainDeploymentRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainDeploymentRulesFixtureTests.cs)) |

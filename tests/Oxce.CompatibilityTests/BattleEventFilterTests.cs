@@ -570,8 +570,8 @@ public sealed class BattleEventFilterTests
         battle.SetSpotted(vehicle, BattleFaction.Hostile, true);
         battle.SetSpotted(alien, BattleFaction.Player, true);
         var stopped = new UnitAttackStopped(FirstVehicle, 9, BattleAimKind.AimedShot, "STR_NO_AMMUNITION_LOADED");
-        var end = new UnitWalkEnded(FirstVehicle, BattleWalkStop.NotEnoughTimeUnits, 2, 8, 4, new BattlePosition(3, 1, 0));
-        var turn = new UnitTurned(FirstVehicle, 3, 2, 2, BattleTurnStop.ReservedTimeUnits);
+        var end = new UnitWalkEnded(FirstVehicle, BattleWalkStop.NotEnoughTimeUnits, 2, 8, 4, new BattlePosition(3, 1, 0)) { Result = "STR_NOT_ENOUGH_TIME_UNITS" };
+        var turn = new UnitTurned(FirstVehicle, 3, 2, 2, BattleTurnStop.ReservedTimeUnits) { Result = "STR_TIME_UNITS_RESERVED_FOR_AIMED_SHOT" };
         var step = new UnitStepped(FirstVehicle, new BattlePosition(1, 1, 0), new BattlePosition(2, 1, 0), 2, 4, 3);
         var walkTurn = new UnitWalkTurned(FirstVehicle, 3, 1);
         var door = new UnitWalkOpenedDoor(FirstVehicle, BattleDoorResult.None, 1, null, 4);
@@ -584,8 +584,8 @@ public sealed class BattleEventFilterTests
         Assert.Equal<ICampaignEvent>(
         [
             step with { TimeUnitsSpent = 0, EnergySpent = 0 }, walkTurn with { TimeUnitsSpent = 0 }, door with { TimeUnitsSpent = 0 },
-            turn with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived },
-            end with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0 }, kneel with { TimeUnitsSpent = 0 },
+            turn with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived, Result = "" },
+            end with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0, Result = "" }, kneel with { TimeUnitsSpent = 0 },
         ], hostile);
         // The alien's stop reason is the hostile side's only.
         var alienStopped = new UnitAttackStopped(alien.Id, 9, BattleAimKind.AimedShot, "STR_NO_LINE_OF_FIRE");

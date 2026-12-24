@@ -68,6 +68,12 @@ public sealed class UiOptions
     /// <summary>Options::oxceDisableInfoOnThrowCursor.</summary>
     public bool BattleThrowCursorPlain { get; set; }
 
+    /// <summary>Options::oxceSwapDontReselectActions: the left and the middle click of the battle's "next and stop" button in each other's place.</summary>
+    public bool SwapSkipActions { get; set; }
+
+    /// <summary>Options::oxceThumbButtons: the mouse's thumb buttons select the battle's next and last unit.</summary>
+    public bool ThumbButtons { get; set; }
+
     /// <summary>Options::battleTooltips: the panel's buttons say what they do.</summary>
     public bool BattleTooltips { get; set; } = true;
 
@@ -106,6 +112,8 @@ public sealed class UiOptions
         BattlePathPreview = options.GetBool("traceAI") ? Battlescape.BattlePathPreview.Arrows | Battlescape.BattlePathPreview.TimeUnits : (Battlescape.BattlePathPreview)options.GetInt("battleNewPreviewPath");
         BattleCursorInfo = options.GetInt("oxceShowAccuracyOnCrosshair") switch { 1 => options.GetBool("battleUFOExtenderAccuracy"), 2 => true, _ => false };
         BattleThrowCursorPlain = options.GetBool("oxceDisableInfoOnThrowCursor");
+        SwapSkipActions = options.GetBool("oxceSwapDontReselectActions");
+        ThumbButtons = options.GetBool("oxceThumbButtons");
         BattleTooltips = options.GetBool("battleTooltips");
         ExtendedLinks = options.GetBool("oxceLinks");
         SaveOrder = options.GetInt("saveOrder");

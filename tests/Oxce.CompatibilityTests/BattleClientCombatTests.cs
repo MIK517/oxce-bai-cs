@@ -108,7 +108,7 @@ public sealed class BattleClientCombatTests
     private const string Fist = "- type: FIST\n    battleType: 3\n    clipSize: 1\n    weight: 1\n    specialIconSprite: 7\n    specialUseEmptyHand: true\n    costThrow: {time: 25}\n    costMelee: {time: 20}\n    accuracyMelee: 100\n    power: 5\n    damageType: 1\n  ";
 
     /// <summary>The shooting arena with a built-in FIST (a melee special weapon with an icon that uses an empty hand) on the soldier.</summary>
-    private static (Arena Arena, BattleItem Fist) WithFist(bool icon = true, bool emptyHand = true, int battleType = 3, bool show = false, string skills = "")
+    internal static (Arena Arena, BattleItem Fist) WithFist(bool icon = true, bool emptyHand = true, int battleType = 3, bool show = false, string skills = "")
     {
         var (arena, _, _) = BattleShootingTests.Load(more: FistRules(icon, emptyHand, battleType, show, skills));
         return (arena, AddFist(arena));

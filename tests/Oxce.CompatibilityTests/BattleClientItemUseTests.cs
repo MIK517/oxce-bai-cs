@@ -24,11 +24,11 @@ public sealed class BattleClientItemUseTests
     private const string Medikit = "- type: GRENADE\n    battleType: 6\n    costUse: {time: 10}\n    heal: 3\n    stimulant: 2\n    painKiller: 2\n    medikitTargetSelf: true\n";
     private const string Scanner = "- type: GRENADE\n    battleType: 7\n    costUse: {time: 8}\n";
     private const string Probe = "- type: GRENADE\n    battleType: 8\n    costUse: {time: 12}\n";
-    private const string Amp = "- type: GRENADE\n    battleType: 9\n    costMindControl: {time: 25}\n    costPanic: {time: 20}\n    accuracyMindControl: 30\n    accuracyPanic: 30\n    psiAttackName: STR_PSI_STUFF\n    costUse: {time: 30}\n";
+    internal const string Amp = "- type: GRENADE\n    battleType: 9\n    costMindControl: {time: 25}\n    costPanic: {time: 20}\n    accuracyMindControl: 30\n    accuracyPanic: 30\n    psiAttackName: STR_PSI_STUFF\n    costUse: {time: 30}\n";
 
     private const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
 
-    private static (Arena Arena, BattleItem Held) Holding(string item)
+    internal static (Arena Arena, BattleItem Held) Holding(string item)
     {
         var (arena, held) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE" + Nl + "    battleType: 4" + Nl, item.Replace("\n", Nl, StringComparison.Ordinal)));
         arena.Soldier.Stats = arena.Soldier.Stats with { PsiSkill = 50 };
@@ -203,7 +203,7 @@ public sealed class BattleClientItemUseTests
         Assert.Null(ClientOf(free).Model.SelectedUnit!.PsiButton);
     }
 
-    private static (Arena Arena, BattleItem Gun) WithSkill(string skill)
+    internal static (Arena Arena, BattleItem Gun) WithSkill(string skill)
     {
         var names = string.Join(", ", skill.Split('\n').Where(static line => line.StartsWith("  - type: ", StringComparison.Ordinal)).Select(static line => line[10..]));
         var (arena, gun, _) = BattleShootingTests.Load(gun: Rifle, more: rules => rules + "\nsoldiers:\n  - type: RECRUIT\n    skills: [" + names + "]\nskills:\n" + skill);

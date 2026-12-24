@@ -16,6 +16,9 @@ namespace Oxce.Engine.Battlescape;
 /// </summary>
 public sealed record BattleAfterHooks(IContainmentQuery Containment, ICampaignEventWindowQuery EventWindows, Func<int, string> BaseName, Action<int> OpenBase, Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog? Rules, Func<int?> FirstBaseId);
 
+/// <summary>What <see cref="BattlescapeState"/> draws with: the battle's sprites, the mods' presentation scripts, the look of the rules, and whether the mod <c>xcom2</c> is active.</summary>
+public sealed record BattleScreenContent(BattleSprites Sprites, IBattlePresentationScripts Scripts, RuntimeBattleLook Look, bool Tftd);
+
 /// <summary>
 /// What the battle screens share (Phase 7 branch 3 S6): the command target, the queries for one viewer, the font, the language and
 /// the stack the screens sit on. Screens lay out what the queries answer and send commands; they decide nothing.
@@ -141,8 +144,33 @@ public sealed class BattleUiContext
         {
             BattlePhase.Briefing => CreateBriefing(targetName, craftOrBaseName),
             BattlePhase.Inventory => Screens.State(new BattleInventoryScreen(this, preBattle: true)),
-            _ => Screens.State(new BattlescapeClient(this)),
+            _ => CreateBattlescape(),
         };
+    }
+
+    /// <summary>What the battle's screen draws with; null leaves the battle to the 640x400 <see cref="BattlescapeClient"/>, whose tests go with it in Phase 8 branch 3 S23.</summary>
+    public BattleScreenContent? Content { get; init; }
+
+    /// <summary>The battlescape of a battle whose first turn has started, at the base resolution it is laid out in.</summary>
+    internal ScreenState CreateBattlescape()
+    {
+        if (Content is null) return Screens.State(new BattlescapeClient(this));
+        Screens.UseBattlescapeBase();
+        return new BattlescapeState(this);
+    }
+
+    /// <summary>
+    /// <c>NextTurnState</c> over the battlescape, at the map's message y, with <c>skipNextTurnScreen</c>; its close is the battlescape's to notice. A wave's "tell me more" opens its
+    /// <see cref="BriefingState"/>, information only and custom.
+    /// </summary>
+    internal void ShowNextTurn(BattleTurnNotice notice)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        ChangeHiddenMovementBackground(notice);
+        var battle = Model.Overview;
+        Screens.Push(new NextTurnState(Layer, notice, static () => { }, battle?.TurnLimit ?? 0, MessageY(Layer), HiddenMovementBackground,
+            battle?.MapBackgroundColor ?? BattleOverview.DefaultMapBackgroundColor, VersionDisplay, SkipNextTurnScreen,
+            () => Screens.Push(new BriefingState(Layer, notice.ReinforcementBriefing!, infoOnly: true, customBriefing: true)), battle?.Depth ?? 0));
     }
 
     /// <summary>The option <c>skipNextTurnScreen</c>, which the host sets from the user options.</summary>

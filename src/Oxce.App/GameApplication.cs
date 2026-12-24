@@ -604,7 +604,7 @@ internal static class GameCommand
     /// and answers the question after the OK with No, restarts from the mod list with its list as it was and measures the memory and
     /// whether the old content was released, opens a new campaign from the main menu by the mouse, places its base, saves it from the
     /// pause menu, changes a geoscape option over it, abandons it, loads its save from the main menu, then, when the master has a battle
-    /// save, abandons again and loads one of them (the folder's first, not the load screen's order), whose battle has to be on the stack at its own base resolution, aborts the battle and
+    /// save, abandons again and loads one of them (the folder's first, not the load screen's order), whose battle has to be on the stack at its own base resolution, saves and loads it there, ends its turn, aborts the battle in the next and
     /// closes the debriefing and the windows after it, and ends one second after the last geoscape opened; a save of the command line is
     /// loaded alone. It fails when a load, the campaign, its save or the restart's release did or it took too long.
     /// </param>
@@ -633,10 +633,12 @@ internal static class GameCommand
         long memoryBefore = 0, memoryAfter = 0;
         WeakReference? oldContent = null;
         string? battleSave = null;
+        int battleStep = 0, battleTurn = 0;
+        BattlescapeState? savedBattle = null;
         var host = new SdlScreenHost(game.App, new SdlWindowOptions(GameVersion.Title)
         {
             Icon = ReadIcon(start.DataFolder),
-            MaximumRunTime = smoke ? TimeSpan.FromSeconds(150) : null,
+            MaximumRunTime = smoke ? TimeSpan.FromSeconds(200) : null,
         })
         {
             WindowOpened = game.Open,
@@ -645,7 +647,7 @@ internal static class GameCommand
         var result = Play(start, game, () => host.Run(), out var crashed);
         if (!smoke || crashed) return result;
         var run = host.LastRunDiagnostics;
-        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; mod list restart: {restarted}; new campaign reached: {geoscape}; saved: {saved}; options over it: {optionsChanged}; save loaded: {loaded}; battle save: {battleSave ?? "(none)"}, loaded: {battleLoaded}, ended after {battleWindows} windows: {battleEnded}");
+        Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; mod list restart: {restarted}; new campaign reached: {geoscape}; saved: {saved}; options over it: {optionsChanged}; save loaded: {loaded}; battle save: {battleSave ?? "(none)"}, loaded: {battleLoaded}, played to turn {battleTurn + 1}, ended after {battleWindows} windows: {battleEnded}");
         if (released is { } free)
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Managed memory before the restart: {memoryBefore / 1048576.0:F1} MB; after it: {memoryAfter / 1048576.0:F1} MB; the old content released: {free}"));
         if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign, its save or a load failed; openxcom.log has the reason.");
@@ -791,11 +793,20 @@ internal static class GameCommand
                 case ConfirmLoadState confirm:
                     Click(confirm.Yes);
                     return false;
-                case LegacyLoopState { Client: BattlescapeClient } when battleLoad && !battleLoaded:
+                case BattlescapeState battlescape when battleLoad && !battleLoaded:
                     // LoadGameState's battle: its own state above the geoscape's, with the battlescape's base resolution.
                     if (game.Session!.Campaign.Capture().Battle is null || game.App.Display.GeoscapeBase == game.App.Display.BattlescapeBase || !HasBase(game.App.Display.BattlescapeBase)) return failed = true;
                     battleLoaded = true;
-                    PressKey(BattlescapeClient.AbortKey);
+                    Click(battlescape.NextUnitButton);
+                    return false;
+                case BattlescapeState battlescape when battleLoad && !aborted:
+                    PlayBattle(battlescape);
+                    return failed;
+                case ActionMenuState when battleLoaded:
+                    PressKey(27);
+                    return false;
+                case NextTurnState or InfoboxState or InfoboxOKState when battleLoaded && !aborted:
+                    PressKey(ScreenApp.ReturnKey);
                     return false;
                 case AbortMissionState abort when battleLoaded && !aborted:
                     aborted = true;
@@ -843,6 +854,39 @@ internal static class GameCommand
                     }
                 default:
                     return failed = true;
+            }
+        }
+
+        // A turn on the battle's screen, with a save and its load in it.
+        void PlayBattle(BattlescapeState battlescape)
+        {
+            if (battlescape.IsPlaying) return;
+            var model = battlescape.Map.Model;
+            switch (battleStep++)
+            {
+                case 0:
+                    Click(battlescape.RightHand.Picture);
+                    break;
+                case 1:
+                    PressKey(unchecked((uint)game.App.Context.Keys["keyQuickSave"]));
+                    break;
+                case 2:
+                    savedBattle = battlescape;
+                    PressKey(unchecked((uint)game.App.Context.Keys["keyQuickLoad"]));
+                    break;
+                case 3:
+                    // The load has opened the battle anew; an ironman campaign has no quick saves.
+                    failed = ReferenceEquals(savedBattle, battlescape) != game.Ironman;
+                    Click(battlescape.KneelButton);
+                    break;
+                case 4:
+                    battleTurn = model.Turn;
+                    Click(battlescape.EndTurnButton);
+                    break;
+                default:
+                    // The other sides are done and it is the player's turn again.
+                    if (model.Turn > battleTurn && model.Side == BattleFaction.Player) Click(battlescape.AbortButton);
+                    break;
             }
         }
 

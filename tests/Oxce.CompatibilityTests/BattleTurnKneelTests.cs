@@ -162,7 +162,7 @@ public sealed class BattleTurnKneelTests
         // 3 time units: one eighth of 2, then 1 left is not enough.
         soldier.TimeUnits = 3;
         var turned = Event<UnitTurned>(Run(arena, new TurnUnit(soldier.Id, At(5, 10))));
-        Assert.Equal(new UnitTurned(soldier.Id, 3, 1, 2, BattleTurnStop.NotEnoughTimeUnits), turned);
+        Assert.Equal(new UnitTurned(soldier.Id, 3, 1, 2, BattleTurnStop.NotEnoughTimeUnits) { Result = "STR_NOT_ENOUGH_TIME_UNITS" }, turned);
         Assert.Equal((3, 1, BattleUnitStatus.Standing), (soldier.Direction, soldier.TimeUnits, soldier.Status));
         // Not even the first eighth: refused, nothing changes.
         var revision = arena.Battle.Revision;
@@ -182,7 +182,7 @@ public sealed class BattleTurnKneelTests
         // The reserve plus two eighths minus one: the first eighth fits, the second does not.
         soldier.TimeUnits = reserve + 3;
         var turned = Event<UnitTurned>(Run(arena, new TurnUnit(soldier.Id, At(5, 10))));
-        Assert.Equal(new UnitTurned(soldier.Id, 3, 1, 2, BattleTurnStop.ReservedTimeUnits), turned);
+        Assert.Equal(new UnitTurned(soldier.Id, 3, 1, 2, BattleTurnStop.ReservedTimeUnits) { Result = "STR_TIME_UNITS_RESERVED_FOR_AIMED_SHOT" }, turned);
         Assert.Equal((3, reserve + 1), (soldier.Direction, soldier.TimeUnits));
         // The first eighth already past the reserve: refused, nothing changes.
         var revision = arena.Battle.Revision;

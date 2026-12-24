@@ -188,15 +188,14 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
         // the inventory walk stopped on.
         if (result.Events.OfType<BattleFirstTurnStarted>().FirstOrDefault() is { } started) Context.Model.FollowSelection(started.SelectedUnitId);
         Context.Model.Refresh();
-        var battlescape = new BattlescapeClient(Context);
-        Context.Screens.Replace(battlescape);
+        Context.Screens.Replace(Context.CreateBattlescape());
         // The turn-1 autosave, which NextTurnState::close sets and BattlescapeState::init opens: asked for before the turn's screen goes on top, the save is made when that has closed.
         Context.FirstTurnStarted?.Invoke();
         // The briefing's NextTurnState, under the inventory in the reference, shows once the inventory has closed.
         if (Context.FirstTurnNotice is { } notice)
         {
             Context.FirstTurnNotice = null;
-            battlescape.OpenNextTurn(notice);
+            Context.ShowNextTurn(notice);
         }
     }
 

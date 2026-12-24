@@ -222,6 +222,8 @@ public sealed class InstallationContentLoaderTests
               - type: PLAIN_LOOK
               - type: OWN_LOOK
                 bulletSprite: 11
+                primeActionMessage: STR_ARMED
+                unprimeActionMessage: STR_SAFE
                 vaporColor: 2
                 vaporDensity: 6
                 vaporProbability: 7
@@ -263,7 +265,10 @@ public sealed class InstallationContentLoaderTests
         Assert.Equal((RuntimeItemAnimation.None, RuntimeItemAnimation.None, RuntimeItemAnimation.None), (shared.HitMiss, shared.MeleeMiss, shared.PsiMiss));
         Assert.Equal((new RuntimeItemAnimation(0, -1), new RuntimeItemAnimation(0, -1)), (shared.Hit, shared.Melee));
         Assert.Equal(-1, Of("PLAIN_LOOK").BulletSprite);
+        // RuleItem's own.
+        Assert.Equal(("STR_GRENADE_IS_ACTIVATED", "STR_GRENADE_IS_DEACTIVATED"), (shared.PrimedMessage, shared.UnprimedMessage));
         var own = Of("OWN_LOOK");
+        Assert.Equal(("STR_ARMED", "STR_SAFE"), (own.PrimedMessage, own.UnprimedMessage));
         Assert.Equal(385 + 1000, own.BulletSprite);
         Assert.Equal((new RuntimeItemVapor(12, 6, 7), new RuntimeItemVapor(10, 0, 15)), (own.VaporAt(3), own.VaporAt(0)));
         Assert.Equal([1, 1002], own.FireSounds);

@@ -22,7 +22,7 @@ public sealed class InterfaceAction
 {
     private InterfaceAction(InterfaceActionKind kind) => Kind = kind;
 
-    public InterfaceActionKind Kind { get; }
+    public InterfaceActionKind Kind { get; private set; }
 
     /// <summary>The mouse button (1 left, 2 middle, 3 right, as SDL numbers them); a list button rewrites it.</summary>
     public byte Button { get; internal set; }
@@ -104,6 +104,9 @@ public sealed class InterfaceAction
 
     /// <summary>An event no surface reacts to (Action over any other SDL event).</summary>
     public static InterfaceAction Other() => new(InterfaceActionKind.Other);
+
+    /// <summary>The surfaces below do not react to the event any more (<c>SDL_NOEVENT</c>).</summary>
+    internal void Consume() => Kind = InterfaceActionKind.Other;
 
     /// <summary>The action that hands <paramref name="source"/> to a legacy client.</summary>
     internal static InterfaceAction FromEvent(in GameInputEvent source) => new(InterfaceActionKind.Other) { Source = source };

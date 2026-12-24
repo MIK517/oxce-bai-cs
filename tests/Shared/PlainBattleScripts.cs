@@ -1,7 +1,7 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Contracts;
 
-namespace Oxce.UnitTests.Engine;
+namespace Oxce.TestSupport;
 
 /// <summary>The presentation scripts of a game without any, as the drawing asks for them; a test may answer itself.</summary>
 internal sealed class PlainBattleScripts : IBattlePresentationScripts, IBattleSceneScripts

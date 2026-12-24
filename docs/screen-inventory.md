@@ -8,14 +8,14 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 33, not ported 10, not started 162.
+States: 205; ported 37, not ported 10, not started 158.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
 | 2 `claude/menus-saves-options` | 27 | 27 | 0 | 0 |
-| 3 `claude/battle-map` | 11 | 0 | 10 | 1 |
-| 4 `claude/battle-screens-inventory` | 24 | 0 | 0 | 24 |
+| 3 `claude/battle-map` | 11 | 1 | 10 | 0 |
+| 4 `claude/battle-screens-inventory` | 24 | 3 | 0 | 21 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
 | 7 `claude/geoscape-screens` | 39 | 0 | 0 | 39 |
 | 8 `claude/base-personnel-craft-screens` | 40 | 0 | 0 | 40 |
@@ -185,11 +185,11 @@ States: 205; ported 33, not ported 10, not started 162.
 | State | Branch | State of the port |
 |---|---|---|
 | `AbortMissionState` | 1 | ported: `AbortMissionState`, tested by `BattleMessageStateTests` |
-| `ActionMenuState` | 4 | not started |
+| `ActionMenuState` | 4 | ported: `ActionMenuState`, tested by `BattlescapePlayTests` |
 | `AlienInventoryState` | 4 | not started |
 | `AliensCrashState` | 4 | not started |
 | `BattleState` | 3 | not ported: the base class of the battle's animation states, which become the sequencer's steps ([ADR 0050](decisions/0050-battle-presentation.md)) |
-| `BattlescapeState` | 3 | not started |
+| `BattlescapeState` | 3 | ported: `BattlescapeState`, tested by `BattlescapeStateTests` |
 | `BriefingLightState` | 4 | not started |
 | `BriefingState` | 1 | ported: `BriefingState`, tested by `BattleTurnStateTests` |
 | `CannotReequipState` | 4 | not started |
@@ -212,12 +212,12 @@ States: 205; ported 33, not ported 10, not started 162.
 | `MiniMapState` | 4 | not started |
 | `NextTurnState` | 1 | ported: `NextTurnState`, tested by `BattleTurnStateTests` |
 | `NoExperienceState` | 4 | not started |
-| `PrimeGrenadeState` | 4 | not started |
+| `PrimeGrenadeState` | 4 | ported: `PrimeGrenadeState`, tested by `BattleMenuStatesTests` |
 | `ProjectileFlyBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `PromotionsState` | 4 | not started |
 | `PsiAttackBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `ScannerState` | 4 | not started |
-| `SkillMenuState` | 4 | not started |
+| `SkillMenuState` | 4 | ported: `ActionMenuState`, tested by `BattlescapePlayTests` |
 | `TurnDiaryState` | 4 | not started |
 | `UnitDieBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `UnitFallBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |

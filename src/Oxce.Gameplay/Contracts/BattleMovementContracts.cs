@@ -104,7 +104,11 @@ public sealed record UnitsSpotted(int UnitId, IReadOnlyList<int> Spotted) : ICam
 /// A walk ended: why, how many steps it took and what it cost in all (the kneel, the doors, the turns before the first step and the steps). <c>Position</c> is the tile the unit stands on, or lies
 /// on when it is out (a <see cref="BattleWalkStop.ProximityExplosion"/> can take the unit out); it is (-1, -1, -1) only for a unit that has no tile at all to report.
 /// </summary>
-public sealed record UnitWalkEnded(int UnitId, BattleWalkStop Stop, int Steps, int TimeUnitsSpent, int EnergySpent, BattlePosition Position) : ICampaignEvent;
+public sealed record UnitWalkEnded(int UnitId, BattleWalkStop Stop, int Steps, int TimeUnitsSpent, int EnergySpent, BattlePosition Position) : ICampaignEvent
+{
+    /// <summary>The language key that the battlescape warns with (<c>BattleAction::result</c>, or the reserve's own warning), or "". The unit's own side alone is told.</summary>
+    public string Result { get; init; } = "";
+}
 
 /// <summary>Why a turn ended.</summary>
 public enum BattleTurnStop
@@ -135,6 +139,9 @@ public sealed record UnitTurned(int UnitId, int Direction, int Eighths, int Time
 {
     /// <summary>The door's sound, as <see cref="UnitWalkOpenedDoor.Sound"/>.</summary>
     public BattleSound? Sound { get; init; }
+
+    /// <summary>As <see cref="UnitWalkEnded.Result"/>.</summary>
+    public string Result { get; init; } = "";
 }
 
 /// <summary>A unit kneeled or stood up (<see cref="Kneeling"/> is whether it kneels now), paying <see cref="TimeUnitsSpent"/>.</summary>
@@ -143,6 +150,9 @@ public sealed record UnitKneeled(int UnitId, bool Kneeling, int TimeUnitsSpent) 
 /// <summary>The reasons turning and kneeling refuse.</summary>
 internal static class BattleMovementReasons
 {
+    /// <summary>The reference's results of a turn, a step or a kneel that the unit cannot pay.</summary>
+    internal const string TimeUnitsKey = "STR_NOT_ENOUGH_TIME_UNITS", EnergyKey = "STR_NOT_ENOUGH_ENERGY";
+
     internal static readonly CampaignReason TurnTargetOutside = new("battle.turn-target-outside-map",
         "The tile to turn towards lies outside the map.");
 
@@ -150,7 +160,8 @@ internal static class BattleMovementReasons
         "Turning would use the time units reserved for the unit's weapon or for kneeling.");
 
     internal static readonly CampaignReason TurnNotEnoughTimeUnits = new("battle.turn-not-enough-time-units",
-        "The unit has not enough time units to turn.");
+        "The unit has not enough time units to turn.")
+    { TextKey = TimeUnitsKey };
 
     internal static readonly CampaignReason KneelNotAllowed = new("battle.kneel-not-allowed",
         "The unit's armor does not allow kneeling.");
@@ -162,7 +173,8 @@ internal static class BattleMovementReasons
         "Changing stance would use the time units reserved for the unit's weapon or for kneeling.");
 
     internal static readonly CampaignReason KneelNotEnoughTimeUnits = new("battle.kneel-not-enough-time-units",
-        "The unit has not enough time units to change its stance.");
+        "The unit has not enough time units to change its stance.")
+    { TextKey = TimeUnitsKey };
 
     internal static readonly CampaignReason WalkTargetOutside = new("battle.walk-target-outside-map",
         "The tile to walk to lies outside the map.");
@@ -180,10 +192,12 @@ internal static class BattleMovementReasons
         "The first step of the path cannot be taken.");
 
     internal static readonly CampaignReason WalkNotEnoughTimeUnits = new("battle.walk-not-enough-time-units",
-        "The unit has not enough time units for the first step.");
+        "The unit has not enough time units for the first step.")
+    { TextKey = TimeUnitsKey };
 
     internal static readonly CampaignReason WalkNotEnoughEnergy = new("battle.walk-not-enough-energy",
-        "The unit has not enough energy for the first step.");
+        "The unit has not enough energy for the first step.")
+    { TextKey = EnergyKey };
 
     internal static readonly CampaignReason WalkTimeUnitsReserved = new("battle.walk-time-units-reserved",
         "The first step would use the time units reserved for the unit's weapon or for kneeling.");

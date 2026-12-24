@@ -486,6 +486,93 @@ public sealed class PrivateBattleGenerationTests
     }
 
     /// <summary>
+    /// Phase 8 branch 3 S17: a generated battle passes its briefing, inventory and first turn's screen to <see cref="BattlescapeState"/> with the installation's own pictures; a soldier kneels by the
+    /// panel's button and walks by a click, the turns go round once, and an abort ends in the debriefing.
+    /// </summary>
+    [Fact]
+    public void AGeneratedBattleIsPlayedOnTheBattlescape()
+    {
+        WithFamily(TestFixtures.RequirePrivateInstallation(), "vanilla-ufo", loaded =>
+        {
+            var campaign = LoadSave(loaded, "vanilla-ufo", "Begining.sav");
+            Assert.NotNull(RunToDeployment(campaign, dispatch: true).Request);
+            var battle = Start(campaign);
+            var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
+            session.UseCampaign(campaign);
+            using var local = session.Attach(PlayerId.Local);
+            long now = 0;
+            var content = loaded.Content;
+            var context = new BattleUiContext(local, local.Battle!, ScreenHarness.BattleLayer(clock: () => now, content: content.Presentation))
+            {
+                Feed = new BattleSessionFeed(local),
+                Content = new BattleScreenContent(new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true),
+                    new BattlePresentationScripts(campaign.ScriptTags, static warning => Assert.Fail(warning)), content.BattleLook, Tftd: false),
+            };
+            Assert.True(context.Open("Target", "Craft"));
+            // Off the edges, which scroll the map.
+            Move(100, 60);
+            Press(context.Screens, 13);
+            Press(context.Screens, 27);
+            Press(context.Screens, 27);
+            var screen = Assert.IsType<BattlescapeState>(context.Screens.Top);
+            Finish();
+            var soldier = battle.Units.Single(unit => unit.Id == screen.Map.Model.Screen.SelectedUnitId);
+            Assert.Equal((BattleFaction.Player, soldier.Position), (soldier.Faction, screen.Map.Camera.CenterPosition));
+            Assert.True(context.Layer.Screens!.Draw().Pixels.ToArray().Distinct().Count() > 50);
+            Click(screen.KneelButton.X + 5, screen.KneelButton.Y + 5);
+            Finish();
+            Assert.True(soldier.Kneeled);
+            var from = soldier.Position!.Value;
+            // The first place on the screen from which a click takes the soldier somewhere.
+            for (var place = 0; place < 40 && soldier.Position == from; place++)
+            {
+                Click(100 + place % 8 * 16, 40 + place / 8 * 14);
+                Finish();
+            }
+            Assert.NotEqual(from, soldier.Position);
+            Click(screen.EndTurnButton.X + 5, screen.EndTurnButton.Y + 5);
+            for (var guard = 0; guard < 5000 && (battle.Turn < 2 || context.Screens.Top != screen || screen.IsPlaying); guard++)
+            {
+                Tick();
+                if (context.Screens.Top != screen) Press(context.Screens, 13);
+            }
+            Assert.Equal((2, BattleFaction.Player), (screen.Map.Model.Turn, screen.Map.Model.Side));
+            Click(screen.AbortButton.X + 5, screen.AbortButton.Y + 5);
+            var abort = Assert.IsType<AbortMissionState>(context.Screens.Top);
+            Click(abort.Ok.X + 5, abort.Ok.Y + 5);
+            Finish();
+            Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+
+            void Tick()
+            {
+                now += 16;
+                context.Screens.Tick(TimeSpan.FromMilliseconds(16));
+            }
+
+            void Finish()
+            {
+                Tick();
+                for (var guard = 0; guard < 500 && screen.IsPlaying && context.Screens.Top == screen; guard++) Tick();
+                Tick();
+            }
+
+            void Click(int x, int y)
+            {
+                Move(x, y);
+                var press = ScreenHarness.LayerPress(context.Layer, x, y);
+                context.Screens.HandleInput(press);
+                context.Screens.HandleInput(press with { Kind = GameInputEventKind.PointerReleased, PointerButtons = 0 });
+            }
+
+            void Move(int x, int y)
+            {
+                var press = ScreenHarness.LayerPress(context.Layer, x, y);
+                context.Screens.HandleInput(GameInputEvent.PointerMotion(0, 0, press.X, press.Y, 1, 1, 0));
+            }
+        });
+    }
+
+    /// <summary>
     /// The screens' context over a session: the commands go through the local player's handle, so unit commands are authorized against the
     /// battle's controllers as in the host (the session lives as long as the campaign it wraps).
     /// </summary>

@@ -231,7 +231,7 @@ public sealed class BattleWalkTests
         var soldier = arena.Soldier;
         soldier.TimeUnits = 9;
         var events = Walk(arena, At(14, 10));
-        Assert.Equal(new UnitWalkEnded(soldier.Id, BattleWalkStop.NotEnoughTimeUnits, 2, 8, 4, At(12, 10)), End(events));
+        Assert.Equal(new UnitWalkEnded(soldier.Id, BattleWalkStop.NotEnoughTimeUnits, 2, 8, 4, At(12, 10)) { Result = "STR_NOT_ENOUGH_TIME_UNITS" }, End(events));
         Assert.Equal(1, soldier.TimeUnits);
         var state = State(arena);
         Assert.Equal("battle.walk-not-enough-time-units", Refusal(arena.Campaign.Execute(new WalkUnit(soldier.Id, At(14, 10)))));
@@ -245,7 +245,7 @@ public sealed class BattleWalkTests
         var soldier = arena.Soldier;
         soldier.Energy = 3;
         var events = Walk(arena, At(14, 10));
-        Assert.Equal(new UnitWalkEnded(soldier.Id, BattleWalkStop.NotEnoughEnergy, 1, 4, 2, At(11, 10)), End(events));
+        Assert.Equal(new UnitWalkEnded(soldier.Id, BattleWalkStop.NotEnoughEnergy, 1, 4, 2, At(11, 10)) { Result = "STR_NOT_ENOUGH_ENERGY" }, End(events));
         soldier.Energy = 1;
         var state = State(arena);
         Assert.Equal("battle.walk-not-enough-energy", Refusal(arena.Campaign.Execute(new WalkUnit(soldier.Id, At(14, 10)))));
@@ -262,7 +262,7 @@ public sealed class BattleWalkTests
         var reserve = BattleActionCost.For(arena.Rules, BattleActionType.AimedShot, soldier, gun).Time;
         soldier.TimeUnits = reserve + 9;
         var events = Walk(arena, At(14, 10));
-        Assert.Equal(new UnitWalkEnded(soldier.Id, BattleWalkStop.ReservedTimeUnits, 2, 8, 4, At(12, 10)), End(events));
+        Assert.Equal(new UnitWalkEnded(soldier.Id, BattleWalkStop.ReservedTimeUnits, 2, 8, 4, At(12, 10)) { Result = "STR_TIME_UNITS_RESERVED_FOR_AIMED_SHOT" }, End(events));
         Assert.Equal(reserve + 1, soldier.TimeUnits);
         var state = State(arena);
         Assert.Equal("battle.walk-time-units-reserved", Refusal(arena.Campaign.Execute(new WalkUnit(soldier.Id, At(14, 10)))));

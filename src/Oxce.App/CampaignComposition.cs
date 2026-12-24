@@ -56,6 +56,7 @@ internal static class CampaignComposition
         {
             VersionDisplay = content.VersionDisplay,
             CurrencySymbol = presentation.Constants.CurrencySymbol,
+            BattleContent = content.BattleScripts is { } scripts ? new(content.BattleSprites, scripts, content.Content.BattleLook, content.ActiveMods.Contains("xcom2")) : null,
             // ~SavedBattleGame: MapDataSet::unloadData of its terrains.
             BattleEnded = content.BattleSprites.ReleaseTerrains,
         }, content);

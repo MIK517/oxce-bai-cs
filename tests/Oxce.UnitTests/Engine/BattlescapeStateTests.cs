@@ -23,9 +23,9 @@ public sealed class BattlescapeStateTests
     /// <summary>BODYPART_ITEM_INVENTORY.</summary>
     private const int InInventory = 11;
 
-    private const byte IconPixel = 9, OwnGreen = 36, OwnRed = 52;
+    private const byte IconPixel = BattlePanelFixture.IconPixel, OwnGreen = BattlePanelFixture.OwnGreen, OwnRed = BattlePanelFixture.OwnRed;
 
-    private static readonly Lazy<(RuntimePresentationContent Content, BattleSprites Sprites)> Plain = new(static () => Load([]));
+    private static readonly Lazy<(RuntimePresentationContent Content, BattleSprites Sprites)> Plain = new(static () => BattlePanelFixture.Load([]));
 
     private static readonly Dictionary<string, string> Strings = new()
     {
@@ -42,109 +42,6 @@ public sealed class BattlescapeStateTests
         ["STR_TANK"] = "THE TANK",
         ["STR_WARN"] = "WARNED",
     };
-
-    /// <summary>The harness's mod with what the panel needs: each frame of a set is filled with one colour, its number after the set's first.</summary>
-    private static (RuntimePresentationContent Content, BattleSprites Sprites) Load((string Name, int Width, int Height, byte Color)[] images, string layers = "{M0: [ONE, TWO], F0: [ONE]}")
-    {
-        (string Name, int Width, int Height, int Count, byte First)[] sets =
-        [
-            ("SPICONS.DAT", 32, 24, 8, 1), ("KneelButton", 32, 16, 2, 40), ("Touch", 32, 24, 10, 60), ("SCANG.DAT", 4, 4, 8, 80), ("BIGOBS.PCK", 32, 48, 6, 100), ("SMOKE.PCK", 32, 40, 30, 120),
-            ("TinyRanks", 7, 7, 4, 160), ("BLANKS.PCK", 32, 40, 1, 1), ("CURSOR.PCK", 32, 40, 17, 1),
-        ];
-        // Those that are the game's own files; the others are a mod's images.
-        var files = new Dictionary<string, string>
-        {
-            ["SPICONS.DAT"] = "UFOGRAPH",
-            ["SCANG.DAT"] = "GEODATA",
-            ["BIGOBS.PCK"] = "UNITS",
-            ["SMOKE.PCK"] = "UFOGRAPH",
-            ["BLANKS.PCK"] = "TERRAIN",
-            ["CURSOR.PCK"] = "UFOGRAPH",
-        };
-        (string Name, int Width, int Height, byte Color)[] singles = [("ICONS.PCK", 320, 200, IconPixel), .. images];
-        var pictures = string.Join('\n', [
-            .. sets.Where(set => !files.ContainsKey(set.Name)).Select(static set => $"  - {{type: {set.Name}, width: {set.Width}, height: {set.Height * set.Count}, subX: {set.Width}, subY: {set.Height}, files: {{0: {set.Name}.png}}}}"),
-            .. singles.Select(static image => $"  - {{typeSingle: {image.Name}, fileSingle: {image.Name}.png}}"),
-        ]);
-        using var fixture = new TemporaryModFixture(("battle.rul", $$"""
-            interfaces:
-              - type: battlescape
-                elements:
-                  - {id: visibleUnits, pos: [300, -16], color: 16}
-                  - {id: warning, color: 16, color2: 32}
-                  - {id: twoHandedGreen, color: {{OwnGreen}} }
-                  - {id: twoHandedRed, color: {{OwnRed}} }
-                  - {id: textTooltip, color: 7}
-                  - {id: medikitRed, color: 2}
-                  - {id: medikitGreen, color: 4}
-                  - {id: medikitBlue, color: 13}
-                  - {id: medikitOrange, color: 6}
-                  - {id: barHealth, color: 21, color2: 30}
-                  - {id: rank, size: [20, 20]}
-            extraSprites:
-            {{pictures}}
-            items:
-              - {type: STR_GUN, battleType: 1, bigSprite: 1, invWidth: 2, invHeight: 3, twoHanded: true, compatibleAmmo: [STR_CLIP], accuracySnap: 50, tuSnap: 20, specialIconSprite: 5}
-              - {type: STR_CLIP, battleType: 2, bigSprite: 0, invWidth: 1, invHeight: 1, clipSize: 20}
-              - {type: STR_KIT, battleType: 6, bigSprite: 2, invWidth: 1, invHeight: 2}
-              - {type: STR_GRENADE, battleType: 4, bigSprite: 3, invWidth: 1, invHeight: 1}
-              - {type: STR_CANNON, battleType: 1, bigSprite: 4, invWidth: 2, invHeight: 3, twoHanded: true, blockBothHands: true, clipSize: 7, accuracySnap: 50, tuSnap: 20}
-              - {type: STR_LANCE, battleType: 3, bigSprite: -1, invWidth: 1, invHeight: 3, specialIconSprite: 6}
-              - {type: STR_MANY, battleType: 1, bigSprite: 4, invWidth: 2, invHeight: 3, clipSize: 5, ammo: {0: {compatibleAmmo: [STR_CLIP]}, 2: {compatibleAmmo: [STR_CLIP]} }, confAuto: {ammoSlot: 1}, confSnap: {ammoSlot: 2}, confAimed: {ammoSlot: 3} }
-              - {type: STR_BROKEN, battleType: 0, bigSprite: 77}
-            armors:
-              - {type: STR_PLAIN, spriteInv: MAN_}
-              - {type: STR_WHOLE, spriteInv: WHOLE}
-              - {type: STR_LAYERED, spriteInv: MAN_, layersDefaultPrefix: LAY, layersDefinition: {{layers}} }
-            soldiers:
-              - {type: STR_SOLDIER, armor: STR_PLAIN, minStats: {tu: 50}, maxStats: {tu: 60}, statCaps: {tu: 80}, skillIconSprite: 3}
-              - {type: STR_MASKED, armor: STR_PLAIN, minStats: {tu: 50}, maxStats: {tu: 60}, statCaps: {tu: 80}, armorForAvatar: STR_LAYERED, avatarOffsetX: 0, avatarOffsetY: 50}
-            enviroEffects:
-              - type: STR_FOG
-                paletteTransformations: {PAL_UFOPAEDIA: PAL_BATTLESCAPE, PAL_GEOSCAPE: PAL_BASESCAPE, PAL_BATTLESCAPE: PAL_GEOSCAPE, PAL_BASESCAPE: PAL_MISSING, PAL_A_MISSING: PAL_BATTLESCAPE}
-              - type: STR_SHORT
-                paletteTransformations: {PAL_GEOSCAPE: BACKPALS.DAT}
-            """));
-        var root = Path.Combine(fixture.Root, "fixture");
-        var source = Path.Combine(TestFixtures.PublicModsPath("screen-harness"), "fixture");
-        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            var target = Path.Combine(root, Path.GetRelativePath(source, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target, overwrite: true);
-        }
-        foreach (var set in sets)
-        {
-            if (files.TryGetValue(set.Name, out var folder))
-            {
-                var path = Path.Combine(root, folder, set.Name);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                var packed = set.Name.EndsWith(".PCK", StringComparison.Ordinal);
-                var frames = Enumerable.Range(0, set.Count).Select(frame => Enumerable.Repeat((byte)(set.First + frame), set.Width * set.Height));
-                File.WriteAllBytes(path, [.. frames.SelectMany(frame => packed ? [0, .. frame, 255] : frame)]);
-                if (packed) File.WriteAllBytes(Path.ChangeExtension(path, ".TAB"), [.. Enumerable.Repeat((byte)1, set.Count * 2)]);
-                continue;
-            }
-            var picture = new IndexedSurface(set.Width, set.Height * set.Count);
-            for (var frame = 0; frame < set.Count; frame++) picture.FillRectangle(0, frame * set.Height, set.Width, set.Height, (byte)(set.First + frame));
-            Save(set.Name, picture);
-        }
-        foreach (var image in singles)
-        {
-            var picture = new IndexedSurface(image.Width, image.Height);
-            picture.Clear(image.Color);
-            Save(image.Name, picture);
-        }
-        var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
-        var sprites = new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true);
-        // Read while the files are there.
-        foreach (var set in sets) Assert.NotNull(sprites.Set(set.Name).Frame(set.Count - 1));
-        foreach (var image in singles) Assert.NotNull(content.Presentation.GetSurface(image.Name));
-        foreach (var font in new[] { "FONT_BIG", "FONT_SMALL" }) Assert.NotNull(content.Presentation.GetFont(font));
-        return (content.Presentation, sprites);
-
-        void Save(string name, IndexedSurface picture) => File.WriteAllBytes(Path.Combine(root, name + ".png"), ScreenHarness.EncodePng(picture, new ScreenHarness().Compositor.Palette));
-    }
 
     /// <summary>The host's answers, which a test gives; what the panel does not ask for is refused.</summary>
     private sealed class Host : IBattlePlayerQueries
@@ -435,7 +332,7 @@ public sealed class BattlescapeStateTests
         shown.Select(Second);
         Assert.Equal((86, 80), Marks());
 
-        var own = Load([("reactionIndicator", 32, 48, 200), ("noReactionIndicator", 32, 48, 201)]);
+        var own = BattlePanelFixture.Load([("reactionIndicator", 32, 48, 200), ("noReactionIndicator", 32, 48, 201)]);
         shown = Show(mod: own, answers: static host => host.Units[First] = Info(First) with { PreferredHandForReactions = "STR_LEFT_HAND", RightHandDisabledForReactions = true });
         Assert.Equal((200, 201), Marks());
 
@@ -710,7 +607,7 @@ public sealed class BattlescapeStateTests
     [Fact]
     public void ASoldiersFaceIsOfTheNearestImageThatTheModHas()
     {
-        var mod = Load([("AvatarBackground", 26, 23, 210), ("MAN_M1.SPK", 320, 200, 211), ("MAN_F13.SPK", 320, 200, 212), ("MAN_.SPK", 320, 200, 213), ("LAY__0__ONE", 80, 60, 214), ("LAY__1__TWO", 70, 200, 215), ("WHOLE", 320, 200, 216)]);
+        var mod = BattlePanelFixture.Load([("AvatarBackground", 26, 23, 210), ("MAN_M1.SPK", 320, 200, 211), ("MAN_F13.SPK", 320, 200, 212), ("MAN_.SPK", 320, 200, 213), ("LAY__0__ONE", 80, 60, 214), ("LAY__1__TWO", 70, 200, 215), ("WHOLE", 320, 200, 216)]);
         var shown = Show(mod: mod, answers: static host => host.Units[First] = Info(First) with { Soldier = Look("STR_PLAIN", false, 1, 0) });
         var state = shown.State;
         Assert.True(state.HasAvatar);
@@ -733,7 +630,7 @@ public sealed class BattlescapeStateTests
         Assert.Equal((215, 215), (state.Rank.Buffer!.GetPixel(0, 0), state.Rank.Buffer.GetPixel(19, 19)));
 
         // Layers for neither the look nor the gender.
-        var bare = Load([("AvatarBackground", 26, 23, 210)], layers: "{M7: [ONE]}");
+        var bare = BattlePanelFixture.Load([("AvatarBackground", 26, 23, 210)], layers: "{M7: [ONE]}");
         Assert.Equal("Layered armor sprite definition (STR_LAYERED) not found!", Assert.Throws<InvalidOperationException>(() =>
             Show(mod: bare, answers: static host => host.Units[First] = Info(First) with { Soldier = Look("STR_LAYERED", false, 1, 0) })).Message);
 
@@ -752,7 +649,7 @@ public sealed class BattlescapeStateTests
     [Fact]
     public void AModsLinksTakeThePlaceOfTheLevelsNumber()
     {
-        var mod = Load([("oxceLinks", 32, 16, 220), ("TFTDReserve", 58, 24, 221)]);
+        var mod = BattlePanelFixture.Load([("oxceLinks", 32, 16, 220), ("TFTDReserve", 58, 24, 221)]);
         foreach (var links in new[] { true, false })
         {
             var state = Show(mod: mod, options: UserOptions.Defaults.With("oxceLinks", links ? "true" : "false")).State;

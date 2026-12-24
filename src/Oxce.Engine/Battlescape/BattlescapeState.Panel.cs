@@ -36,12 +36,12 @@ public sealed partial class BattlescapeState
     private BattlePresentationModel Model => Map.Model;
 
     /// <summary>
-    /// BattlescapeGame::playableUnitSelected: the selected unit on its side's own turn, null for none. The debug mode's play of the other sides comes with S17.
+    /// BattlescapeGame::playableUnitSelected: the selected unit on its side's own turn, null for none. The debug mode's play of the other sides is Phase 8 branch 11's.
     /// </summary>
     private BattleUnitView? PlayableUnit => Model.Side == Model.Viewer.Faction && Model.Units.TryGetValue(Model.Screen.SelectedUnitId, out var unit) ? unit : null;
 
-    /// <summary>BattlescapeState::allowButtons: on the player's own turn, while the host runs no command. What plays on the client's screen adds to it with S17.</summary>
-    private bool AllowsButtons => Model.Side == Model.Viewer.Faction && !_queries.Busy;
+    /// <summary>BattlescapeState::allowButtons: on the player's own turn, while the host runs no command and the screen shows none.</summary>
+    private bool AllowsButtons => Model.Side == Model.Viewer.Faction && !IsBusy;
 
     /// <summary>
     /// Shows what the model and the host say now, when the selection, the battle or the options changed since. While the host runs a command it answers nothing: the panel keeps

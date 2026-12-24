@@ -1,6 +1,7 @@
 using System.Globalization;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Contracts;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 
 namespace Oxce.Engine.Battlescape;
@@ -93,6 +94,14 @@ public sealed partial class Map
         text.InitText(context.Content.GetFont("FONT_BIG"), context.Content.GetFont("FONT_SMALL"), language, context.Ui);
         text.SetHighContrast(true);
         return text;
+    }
+
+    /// <inheritdoc/>
+    public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language, UiOptions ui)
+    {
+        _aimText.InitText(big, small, language, ui);
+        _outOfRangeText.InitText(big, small, language, ui);
+        _aimTextOf = null;
     }
 
     /// <summary>Lets the host's answers go, so that the next frame asks for what it shows.</summary>

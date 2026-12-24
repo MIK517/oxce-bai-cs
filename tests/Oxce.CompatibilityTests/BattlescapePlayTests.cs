@@ -1,0 +1,732 @@
+using Oxce.Core.Options;
+using Oxce.Engine;
+using Oxce.Engine.Battlescape;
+using Oxce.Engine.Input;
+using Oxce.Engine.Menus;
+using Oxce.Engine.Widgets;
+using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
+using Oxce.FixtureSupport;
+using Oxce.Mods.Rulesets.Content;
+using Oxce.Mods.Rulesets.Runtime;
+using Oxce.TestSupport;
+using Xunit;
+using static Oxce.CompatibilityTests.BattleScenario;
+
+namespace Oxce.CompatibilityTests;
+
+/// <summary>The battle played on <see cref="BattlescapeState"/> (Phase 8 branch 3 S17): clicks, buttons and keys through the application, a session and the rules. What is expected is the reference's <c>BattlescapeState.cpp</c>, <c>BattlescapeGame.cpp</c> and <c>ActionMenuState.cpp</c>.</summary>
+public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods) : IClassFixture<BattlescapePlayTests.Mods>
+{
+    private const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
+    private const byte Middle = 2, Right = 3;
+
+    private static readonly Dictionary<string, string> Strings = new()
+    {
+        ["STR_ACCURACY_SHORT"] = "ACC {0}",
+        ["STR_TIME_UNITS_SHORT"] = "TU {0}",
+        ["STR_MANA_SHORT"] = "MANA {0}",
+    };
+
+    /// <summary>The panel's mod with the items, the soldiers and the terrain of a battle's rules; its files stay until the class is done, as the screens read more of them.</summary>
+    public sealed class Mods : IDisposable
+    {
+        private readonly Dictionary<string, (RuntimePresentationContent Presentation, BattleScreenContent Screen)> _loaded = [];
+        private readonly List<TemporaryModFixture> _files = [];
+
+        internal (RuntimePresentationContent Presentation, BattleScreenContent Screen) Of(Arena arena)
+        {
+            var rules = "items:\n" + string.Join('\n', arena.Rules.Items.Rules.Select(static item => $"  - {{type: {item.Id}, battleType: {(int)item.Value.BattleType}, bigSprite: 1, handSprite: 0, floorSprite: 0, specialIconSprite: 5, invWidth: 1, invHeight: 1}}"));
+            rules += "\narmors:\n" + string.Join('\n', arena.Rules.Armors.Rules.Select(static armor => $"  - {{type: {armor.Id}, spriteSheet: XCOM_0.PCK, spriteInv: MAN_, size: {armor.Value.Size}}}"));
+            rules += "\nsoldiers:\n" + string.Join('\n', arena.Rules.Soldiers.Rules.Where(static soldier => soldier.Id != "STR_SOLDIER")
+                .Select(static soldier => $"  - {{type: {soldier.Id}, armor: STR_PLAIN, minStats: {{tu: 50}}, maxStats: {{tu: 60}}, statCaps: {{tu: 80}}}}"));
+            var key = rules + string.Join('|', arena.Map.DataSets.Select(set => set.Name + arena.Campaign.BattleTerrainFiles!.Read($"TERRAIN/{set.Name}.MCD")!.Value.Length));
+            if (_loaded.TryGetValue(key, out var loaded)) return loaded;
+            var files = BattlePanelFixture.Write([]);
+            files.WriteResource("Ruleset/more.rul", rules + "\n");
+            _files.Add(files);
+            var units = Directory.CreateDirectory(Path.Combine(files.ModRoot, "UNITS")).FullName;
+            foreach (var sheet in new[] { "XCOM_0", "HANDOB", "FLOOROB" })
+            {
+                // Frames of one pixel, as many as a drawing routine asks for.
+                File.WriteAllBytes(Path.Combine(units, sheet + ".PCK"), [.. Enumerable.Range(0, 300).SelectMany(static _ => new byte[] { 0, 1, 255 })]);
+                File.WriteAllBytes(Path.Combine(units, sheet + ".TAB"), [.. Enumerable.Repeat((byte)1, 600)]);
+            }
+            var terrain = Directory.CreateDirectory(Path.Combine(files.ModRoot, "TERRAIN")).FullName;
+            foreach (var set in arena.Map.DataSets.Select(static set => set.Name).Where(static set => set != "BLANKS"))
+            {
+                File.WriteAllBytes(Path.Combine(terrain, set + ".MCD"), arena.Campaign.BattleTerrainFiles!.Read($"TERRAIN/{set}.MCD")!.Value.ToArray());
+                // One frame of one pixel, which is all that these objects show.
+                File.WriteAllBytes(Path.Combine(terrain, set + ".PCK"), [0, 1, 255]);
+                File.WriteAllBytes(Path.Combine(terrain, set + ".TAB"), [0, 0]);
+            }
+            File.WriteAllBytes(Path.Combine(terrain, "BLANKS.MCD"), arena.Campaign.BattleTerrainFiles!.Read("TERRAIN/BLANKS.MCD")!.Value.ToArray());
+            var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(files.Root)).Content;
+            return _loaded[key] = (content.Presentation,
+                new BattleScreenContent(new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true), new PlainBattleScripts(), content.BattleLook, Tftd: false));
+        }
+
+        public void Dispose() => _files.ForEach(static files => files.Dispose());
+    }
+
+    private sealed class Playing : IDisposable
+    {
+        public Playing(Mods mods, Arena arena, UserOptions? options = null, CampaignSession? existing = null, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, bool select = true)
+        {
+            Arena = arena;
+            var session = existing ?? new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
+            session.UseCampaign(arena.Campaign);
+            Handle = session.Attach(PlayerId.Local);
+            var ui = CampaignUiSession.ForCampaign(Handle, Handle, Handle);
+            Target = new(ui.Commands, answer);
+            var content = mods.Of(arena);
+            var layer = ScreenHarness.BattleLayer(Strings, () => Now, content.Presentation, options: options);
+            Context = new BattleUiContext(answer is null ? ui.Commands : Target, ui.Battle!, layer) { Feed = new BattleSessionFeed(Handle), Content = content.Screen };
+            Context.AutosaveRequested = () => Saves.Add(Top);
+            Context.Menu = (menu, state) => Menus.Add((menu, state));
+            Assert.True(Context.Open());
+            Context.Screens.Cycle();
+            Screen = Assert.IsType<BattlescapeState>(Top);
+            Move(100, 60);
+            if (select) Assert.Equal(arena.Soldier.Id, Screen.Map.Model.Screen.SelectedUnitId);
+        }
+
+        public Arena Arena { get; }
+        public SessionHandle Handle { get; }
+        public Intercepting Target { get; }
+        public BattleUiContext Context { get; }
+        public BattlescapeState Screen { get; }
+        public long Now { get; set; } = 1000;
+        public List<object?> Saves { get; } = [];
+        public List<(CampaignMenu Menu, BattleMenuState State)> Menus { get; } = [];
+        public object? Top => Context.Screens.Top;
+        public BattleViewModel Commands => Context.Model;
+        public Cursor Cursor => Context.Layer.Screens!.Cursor;
+
+        public int Selected => Screen.Map.Model.Screen.SelectedUnitId;
+
+        /// <summary>The warning that is on the panel, or "".</summary>
+        public string Warning => Screen.Warning.Visible ? Screen.Warning.Content : "";
+
+        public void Tick(int steps = 1)
+        {
+            for (var step = 0; step < steps; step++)
+            {
+                Now += 16;
+                Context.Screens.Tick(TimeSpan.FromMilliseconds(16));
+            }
+        }
+
+        /// <summary>All that is shown of the last command.</summary>
+        public void Finish()
+        {
+            for (var guard = 0; guard < 500 && Screen.IsPlaying && ReferenceEquals(Top, Screen); guard++) Tick();
+            Tick();
+        }
+
+        public void Move(int x, int y)
+        {
+            var press = ScreenHarness.LayerPress(Context.Layer, x, y);
+            Context.Screens.HandleInput(GameInputEvent.PointerMotion(0, 0, press.X, press.Y, 1, 1, 0));
+        }
+
+        public void Down(int x, int y, byte button = 1)
+        {
+            Move(x, y);
+            Context.Screens.HandleInput(ScreenHarness.LayerPress(Context.Layer, x, y) with { PointerButton = button });
+        }
+
+        public void Click(int x, int y, byte button = 1)
+        {
+            Down(x, y, button);
+            Context.Screens.HandleInput(ScreenHarness.LayerPress(Context.Layer, x, y) with { Kind = GameInputEventKind.PointerReleased, PointerButton = button, PointerButtons = 0 });
+        }
+
+        public void Click(Surface surface, byte button = 1) => Click(surface.X + surface.Width / 2, surface.Y + surface.Height / 2, button);
+
+        public void Key(string option, InputKeyModifiers modifiers = InputKeyModifiers.None)
+        {
+            var code = Context.Layer.Keys[option];
+            Assert.NotEqual(0, code);
+            Key(unchecked((uint)code), modifiers);
+        }
+
+        public void Key(uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) => Context.Screens.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers));
+
+        /// <summary>The place of a tile of the level shown on the screen.</summary>
+        public (int X, int Y) PlaceOf(int x, int y)
+        {
+            for (var down = 6; down < Screen.Icons.Y - 6; down += 2)
+                for (var across = 6; across < Screen.Map.Width - 6; across += 2)
+                    if (Screen.Map.Camera.ConvertScreenToMap(across, down + 10) == (x, y)) return (across, down);
+            throw new InvalidOperationException($"The tile {x}, {y} is not on the screen.");
+        }
+
+        public void ClickTile(int x, int y, byte button = 1)
+        {
+            var (across, down) = PlaceOf(x, y);
+            Click(across, down, button);
+        }
+
+        /// <summary>Opens the right hand's menu and chooses a line by its description.</summary>
+        public void Pick(string description)
+        {
+            Click(Screen.RightHand.Picture);
+            Click(Assert.Single(Assert.IsType<ActionMenuState>(Top).Items, item => item.Description.Content == description));
+        }
+
+        public void Hear(params ICampaignEvent[] events)
+        {
+            Context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, events));
+            Tick();
+        }
+
+        public void Dispose() => Handle.Dispose();
+    }
+
+    private sealed class Intercepting(ICampaignCommandTarget inner, Func<ICampaignCommand, CampaignCommandResult?>? answer) : ICampaignCommandTarget
+    {
+        public CampaignCommandResult Execute(ICampaignCommand command) => answer?.Invoke(command) ?? inner.Execute(command);
+    }
+
+    private static Arena Armed(string gun = Rifle, string global = "")
+    {
+        var arena = Duel(gun: gun, global: global);
+        arena.Soldier.Stats = arena.Soldier.Stats with { TimeUnits = 100, Stamina = 100, Firing = 100 };
+        (arena.Soldier.TimeUnits, arena.Soldier.Energy) = (100, 100);
+        return arena;
+    }
+
+    private static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
+
+    // ---- the map ----
+
+    [Fact]
+    public void TheBattleOpensOnTheSelectedUnitAndAClickWalksItStepByStepWithoutTheCursor()
+    {
+        using var play = new Playing(mods, Armed());
+        var (map, soldier) = (play.Screen.Map, play.Arena.Soldier);
+        Assert.Equal((At(10, 10), CursorType.Normal, 1, true), (map.Camera.CenterPosition, map.CursorType, map.CursorSize, play.Cursor.Visible));
+        play.ClickTile(13, 10);
+        // The host has walked it; the screen shows the first step and takes no click yet.
+        Assert.Equal(At(13, 10), soldier.Position);
+        Assert.Equal(At(11, 10), map.Model.Units[soldier.Id].Position);
+        Assert.Equal((true, CursorType.None, false), (play.Screen.IsPlaying, map.CursorType, play.Cursor.Visible));
+        play.Tick();
+        Assert.Equal(At(12, 10), map.Model.Units[soldier.Id].Position);
+        play.Finish();
+        Assert.Equal((At(13, 10), false, CursorType.Normal, true), (map.Model.Units[soldier.Id].Position, play.Screen.IsPlaying, map.CursorType, play.Cursor.Visible));
+        // A walk leaves the camera, and so does a click on the unit itself.
+        Assert.Equal(At(10, 10), map.Camera.CenterPosition);
+        Assert.Equal((uint)soldier.TimeUnits, play.Screen.TimeUnits.Value);
+    }
+
+    [Fact]
+    public void APressWhileAWalkIsShownEndsItAndDoesNothingElse()
+    {
+        using var play = new Playing(mods, Armed());
+        var soldier = play.Arena.Soldier;
+        play.ClickTile(14, 10);
+        Assert.True(play.Screen.IsPlaying);
+        play.Key("keyBattleKneel");
+        Assert.False(play.Screen.IsPlaying);
+        Assert.Equal((At(14, 10), false), (play.Screen.Map.Model.Units[soldier.Id].Position, soldier.Kneeled));
+        play.Key("keyBattleKneel");
+        Assert.True(soldier.Kneeled);
+    }
+
+    [Fact]
+    public void TheRightButtonTurnsAndTheMiddleOneNamesTheAliensInventory()
+    {
+        using var play = new Playing(mods, Armed());
+        play.ClickTile(10, 13, Right);
+        play.Finish();
+        Assert.Equal((4, At(10, 10)), (play.Arena.Soldier.Direction, play.Arena.Soldier.Position));
+        play.ClickTile(10, 13, Middle);
+        Assert.Equal("", play.Warning);
+        play.ClickTile(15, 10, Middle);
+        Assert.Equal(BattlescapeClient.AlienInventoryCode, play.Warning);
+    }
+
+    [Fact]
+    public void AClickOnAFriendSelectsItWithoutTheCameraAndOneOnAnEnemyDoesNothing()
+    {
+        var arena = Armed();
+        var friend = BattleAbortTests.Xcom(arena, 50, 12, 12);
+        using var play = new Playing(mods, arena);
+        play.ClickTile(15, 10);
+        Assert.Equal((arena.Soldier.Id, At(10, 10)), (play.Selected, arena.Soldier.Position));
+        play.ClickTile(12, 12);
+        Assert.Equal((friend.Id, At(10, 10)), (play.Selected, play.Screen.Map.Camera.CenterPosition));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnActionThatTheUnitCannotPayWarnsAsTheReference(bool whileWalking)
+    {
+        using var play = new Playing(mods, Armed());
+        var soldier = play.Arena.Soldier;
+        soldier.TimeUnits = whileWalking ? 5 : 1;
+        play.ClickTile(14, 10);
+        play.Finish();
+        Assert.Equal(At(whileWalking ? 11 : 10, 10), soldier.Position);
+        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", play.Warning);
+    }
+
+    [Fact]
+    public void TheReserveWarnsOfWhatItIsKeptFor()
+    {
+        using var play = new Playing(mods, Armed());
+        play.Click(play.Screen.ReserveSnapButton);
+        Assert.Equal((int)BattleActionType.SnapShot, play.Arena.Battle.TimeUnitsReserved);
+        play.Arena.Soldier.TimeUnits = 26;
+        play.ClickTile(14, 10);
+        play.Finish();
+        Assert.Equal((At(11, 10), "STR_TIME_UNITS_RESERVED_FOR_SNAP_SHOT"), (play.Arena.Soldier.Position, play.Warning));
+    }
+
+    // ---- the buttons and keys ----
+
+    [Fact]
+    public void TheUnitButtonsSelectAndCenterAndShiftKeepsTheCamera()
+    {
+        var arena = Armed();
+        BattleAbortTests.Xcom(arena, 50, 14, 14);
+        BattleAbortTests.Xcom(arena, 51, 6, 6);
+        using var play = new Playing(mods, arena, UserOptions.Defaults.With("oxceThumbButtons", "true"));
+        var (first, camera) = (arena.Soldier.Id, play.Screen.Map.Camera);
+        play.Click(play.Screen.NextUnitButton);
+        Assert.Equal((50, At(14, 14)), (play.Selected, camera.CenterPosition));
+        play.Click(play.Screen.NextUnitButton, Right);
+        Assert.Equal((first, At(10, 10)), (play.Selected, camera.CenterPosition));
+        play.Key("keyBattleNextUnit", InputKeyModifiers.Shift);
+        Assert.Equal((50, At(10, 10)), (play.Selected, camera.CenterPosition));
+        play.Click(play.Screen.CenterButton);
+        Assert.Equal(At(14, 14), camera.CenterPosition);
+        // The thumb buttons: the host's 4 and 5 are SDL 1.2's 6 and 7.
+        play.Down(100, 60, 5);
+        Assert.Equal(first, play.Selected);
+        play.Down(100, 60, 4);
+        Assert.Equal(50, play.Selected);
+        play.Context.Layer.Ui.ThumbButtons = false;
+        play.Down(100, 60, 4);
+        Assert.Equal(50, play.Selected);
+        // Next and stop leaves the unit out of the round; the right button takes that back.
+        play.Click(play.Screen.NextStopButton);
+        Assert.Equal(51, play.Selected);
+        play.Click(play.Screen.NextStopButton, Right);
+        Assert.Equal(50, play.Selected);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheNextStopButtonsClicksAreSwappedByTheOption(bool swapped)
+    {
+        var sent = new List<ICampaignCommand>();
+        using var play = new Playing(mods, Armed(), UserOptions.Defaults.With("oxceSwapDontReselectActions", swapped ? "true" : "false"), answer: command =>
+        {
+            sent.Add(command);
+            return null;
+        });
+        void Skips(Action act, bool byDistance)
+        {
+            Assert.True(play.Arena.Campaign.Execute(new SelectUnit(play.Arena.Soldier.Id)).Events.Count != 0);
+            play.Commands.FollowSelection(play.Arena.Soldier.Id);
+            sent.Clear();
+            act();
+            Assert.Equal(byDistance, Assert.Single(sent.OfType<SkipUnit>()).ByDistance);
+        }
+
+        Skips(() => play.Click(play.Screen.NextStopButton), swapped);
+        Skips(() => play.Click(play.Screen.NextStopButton, Middle), !swapped);
+        Skips(() => play.Key("keyBattleDeselectUnit"), swapped);
+    }
+
+    [Fact]
+    public void ThePanelsButtonsAndTheirKeysReachTheHost()
+    {
+        using var play = new Playing(mods, Armed());
+        var (screen, battle, soldier) = (play.Screen, play.Arena.Battle, play.Arena.Soldier);
+        play.Click(screen.KneelButton);
+        play.Finish();
+        Assert.True(soldier.Kneeled);
+        play.Click(screen.ReserveAutoButton);
+        Assert.Equal(((int)BattleActionType.AutoShot, true, false), (battle.TimeUnitsReserved, screen.ReserveAutoButton.Inverted, screen.ReserveNoneButton.Inverted));
+        play.Key("keyBattleReserveNone");
+        Assert.Equal(((int)BattleActionType.None, false, true), (battle.TimeUnitsReserved, screen.ReserveAutoButton.Inverted, screen.ReserveNoneButton.Inverted));
+        play.Click(screen.ReserveAimedButton);
+        Assert.Equal((int)BattleActionType.AimedShot, battle.TimeUnitsReserved);
+        play.Click(screen.ReserveKneelButton);
+        Assert.True(battle.KneelReserved);
+        // The time units go by the right button or the key alone.
+        play.Click(screen.ZeroTimeUnitsButton);
+        Assert.True(soldier.TimeUnits > 0);
+        play.Click(screen.ZeroTimeUnitsButton, Right);
+        play.Tick();
+        Assert.Equal((0, 0u), (soldier.TimeUnits, screen.TimeUnits.Value));
+
+        play.Click(screen.MapUpButton);
+        Assert.Equal(1, screen.Map.Camera.ViewLevel);
+        play.Key("keyBattleLevelDown");
+        Assert.Equal(0, screen.Map.Camera.ViewLevel);
+        play.Click(screen.LayersButton);
+        Assert.Equal((true, (uint)battle.Map.Height), (screen.Map.Camera.ShowAllLayers, screen.LayerNumber.Value));
+        play.Click(screen.LayersButton);
+        Assert.Equal((false, 1u), (screen.Map.Camera.ShowAllLayers, screen.LayerNumber.Value));
+
+        play.Click(screen.MinimapButton);
+        Assert.Equal(BattlescapeState.MinimapCode, play.Warning);
+        play.Click(screen.StatsButton);
+        Assert.Equal(BattlescapeState.UnitStatsCode, play.Warning);
+        play.Click(screen.StatsButton, Right);
+        Assert.Equal(BattlescapeState.NameDisplayCode, play.Warning);
+        play.Key('b', InputKeyModifiers.Control);
+        Assert.Equal(BattlescapeClient.BriefingAgainCode, play.Warning);
+        play.Key("keyGeoUfopedia");
+        Assert.Equal(BattleViewModel.UfopaediaCode, play.Warning);
+        play.Click(screen.OptionsButton);
+        play.Key("keyQuickSave");
+        Assert.Equal([(CampaignMenu.Pause, new BattleMenuState(0, true, false)), (CampaignMenu.QuickSave, new BattleMenuState(0, true, false))], play.Menus);
+        // A key with Ctrl is no key of a button.
+        play.Key("keyBattleInventory", InputKeyModifiers.Control);
+        Assert.Same(screen, play.Top);
+        play.Key("keyBattleInventory");
+        Assert.IsType<BattleInventoryScreen>(play.Top);
+    }
+
+    // ---- the action menu ----
+
+    [Fact]
+    public void TheHandsMenuHasALineForEachActionFromThePanelUp()
+    {
+        using var play = new Playing(mods, Armed());
+        play.Click(play.Screen.RightHand.Picture);
+        var menu = Assert.IsType<ActionMenuState>(play.Top);
+        Assert.False(menu.IsScreen);
+        Assert.Equal(["STR_THROW", "STR_AUTO_SHOT", "STR_SNAP_SHOT", "STR_AIMED_SHOT"], menu.Items.Select(static item => item.Description.Content));
+        var shown = play.Context.Queries.QueryAimMenu(play.Arena.Soldier.Id, play.Commands.SelectedUnit!.RightHand!.Value.ItemId)!.Items;
+        Assert.Equal(shown.Select(static item => $"ACC {item.Accuracy}%"), menu.Items.Select(static item => item.Accuracy.Content));
+        Assert.Equal(shown.Select(static item => $"TU {item.TimeUnits}"), menu.Items.Select(static item => item.Cost.Content));
+        // ActionMenuItem's 272x40 at x + 24 and y - 40 for each line, y 16 below the panel's top.
+        Assert.Equal((play.Screen.Icons.X + 24, play.Screen.Icons.Y + 16, 272, 40), (menu.Items[0].X, menu.Items[0].Y, menu.Items[0].Width, menu.Items[0].Height));
+        Assert.Equal(menu.Items[0].Y - 120, menu.Items[3].Y);
+        Assert.Equal(BattlePanelFixture.MenuFill, menu.Items[1].FillColor);
+        play.Move(menu.Items[1].X + 20, menu.Items[1].Y + 20);
+        Assert.Equal(BattlePanelFixture.MenuFill - 3, menu.Items[1].FillColor);
+        play.Move(menu.Items[2].X + 20, menu.Items[2].Y + 20);
+        Assert.Equal((BattlePanelFixture.MenuFill, BattlePanelFixture.MenuFill - 3), (menu.Items[1].FillColor, menu.Items[2].FillColor));
+        // The menu is over the battle: its keys do not reach it. The right button closes, as Escape and the hands' keys.
+        play.Key("keyBattleKneel");
+        Assert.False(play.Arena.Soldier.Kneeled);
+        play.Down(5, 5, Right);
+        Assert.Same(play.Screen, play.Top);
+        foreach (var key in new[] { "keyCancel", "keyBattleUseLeftHand", "keyBattleUseRightHand" })
+        {
+            play.Key("keyBattleUseRightHand");
+            Assert.IsType<ActionMenuState>(play.Top);
+            play.Key(key);
+            Assert.Same(play.Screen, play.Top);
+            Assert.Null(play.Commands.Menu);
+        }
+    }
+
+    [Theory]
+    [InlineData("keyBattleActionItem1", BattleAimKind.AimedShot, CursorType.Aim)]
+    [InlineData("keyBattleActionItem2", BattleAimKind.SnapShot, CursorType.Aim)]
+    [InlineData("keyBattleActionItem3", BattleAimKind.AutoShot, CursorType.Aim)]
+    [InlineData("keyBattleActionItem5", BattleAimKind.Throw, CursorType.Throw)]
+    public void AMenusKeyAimsTheActionAndTheRightButtonEndsTheAim(string key, BattleAimKind kind, CursorType cursor)
+    {
+        using var play = new Playing(mods, Armed());
+        play.Key("keyBattleUseRightHand");
+        play.Key(key);
+        Assert.Same(play.Screen, play.Top);
+        Assert.Equal((kind, cursor, (BattleAimKind?)kind), (play.Commands.Aiming!.Value.Kind, play.Screen.Map.CursorType, play.Screen.Map.Aim?.Kind));
+        play.ClickTile(12, 13, Right);
+        Assert.Equal((CursorType.Normal, (BattleCursorAim?)null, 2), (play.Screen.Map.CursorType, play.Screen.Map.Aim, play.Arena.Soldier.Direction));
+        // The hand's button ends an aim too, and opens no menu then.
+        play.Key("keyBattleUseRightHand");
+        play.Key(key);
+        play.Click(play.Screen.RightHand.Picture);
+        Assert.Same(play.Screen, play.Top);
+        Assert.Null(play.Commands.Aiming);
+    }
+
+    [Fact]
+    public void AShotStaysAimedAndARefusedOneSaysWhy()
+    {
+        using var play = new Playing(mods, Armed());
+        play.Pick("STR_SNAP_SHOT");
+        play.ClickTile(15, 10);
+        Assert.Equal(80, play.Arena.Soldier.TimeUnits);
+        play.Finish();
+        Assert.Equal((CursorType.Aim, BattleAimKind.SnapShot), (play.Screen.Map.CursorType, play.Commands.Aiming!.Value.Kind));
+        play.Arena.Soldier.TimeUnits = 5;
+        play.ClickTile(15, 10);
+        Assert.Equal((5, "STR_NOT_ENOUGH_TIME_UNITS"), (play.Arena.Soldier.TimeUnits, play.Warning));
+    }
+
+    [Fact]
+    public void AGrenadeIsPrimedInItsWindowAndSaysSo()
+    {
+        var (arena, grenade) = BattleThrowingTests.Load();
+        using var play = new Playing(mods, arena);
+        play.Click(play.Screen.RightHand.Picture);
+        var menu = Assert.IsType<ActionMenuState>(play.Top);
+        play.Key("keyBattleActionItem1");
+        var window = Assert.IsType<PrimeGrenadeState>(play.Top);
+        Assert.Equal(24, window.Buttons.Count);
+        Assert.Equal((window.Buttons[0].X + 48, window.Buttons[0].Y + 25), (window.Buttons[10].X, window.Buttons[10].Y));
+        // The right button closes this window alone.
+        play.Down(5, 5, Right);
+        Assert.Same(menu, play.Top);
+        Assert.Equal(-1, grenade.FuseTimer);
+        play.Key("keyBattleActionItem1");
+        play.Click(((PrimeGrenadeState)play.Top!).Buttons[10]);
+        Assert.Same(play.Screen, play.Top);
+        play.Finish();
+        Assert.Equal((10, "STR_GRENADE_IS_ACTIVATED"), (grenade.FuseTimer, play.Warning));
+        play.Click(play.Screen.RightHand.Picture);
+        play.Key("keyBattleActionItem2");
+        play.Finish();
+        Assert.Equal((-1, "STR_GRENADE_IS_DEACTIVATED"), (grenade.FuseTimer, play.Warning));
+        // A number's key.
+        play.Click(play.Screen.RightHand.Picture);
+        play.Key("keyBattleActionItem1");
+        play.Key('3');
+        play.Finish();
+        Assert.Equal(3, grenade.FuseTimer);
+        // A throw that was done ends the aim.
+        play.Pick("STR_THROW");
+        Assert.Equal(CursorType.Throw, play.Screen.Map.CursorType);
+        play.ClickTile(15, 10);
+        play.Finish();
+        Assert.Equal((null, CursorType.Normal), (grenade.OwnerUnitId, play.Screen.Map.CursorType));
+    }
+
+    [Fact]
+    public void ALaunchTakesWaypointsAndItsButtonShowsWithTheFirst()
+    {
+        var (arena, _, clip) = BattleLaunchTests.Load();
+        using var play = new Playing(mods, arena);
+        play.Pick("STR_LAUNCH_MISSILE");
+        Assert.Equal((CursorType.Waypoint, false), (play.Screen.Map.CursorType, play.Screen.LaunchButton.Visible));
+        play.ClickTile(12, 10);
+        play.ClickTile(14, 11);
+        Assert.Equal([At(12, 10), At(14, 11)], play.Screen.Map.Waypoints);
+        Assert.True(play.Screen.LaunchButton.Visible);
+        play.ClickTile(14, 11, Right);
+        Assert.Equal([At(12, 10)], play.Screen.Map.Waypoints);
+        play.ClickTile(14, 11, Right);
+        Assert.Equal((0, false, CursorType.Waypoint), (play.Screen.Map.Waypoints.Count, play.Screen.LaunchButton.Visible, play.Screen.Map.CursorType));
+        play.ClickTile(13, 10);
+        play.Click(play.Screen.LaunchButton);
+        play.Finish();
+        Assert.Equal((2, 0, false, CursorType.Normal), (clip.AmmoQuantity, play.Screen.Map.Waypoints.Count, play.Screen.LaunchButton.Visible, play.Screen.Map.CursorType));
+    }
+
+    [Theory]
+    [InlineData(6, "    heal: 3\n    medikitTargetSelf: true\n", typeof(BattleMedikitScreen))]
+    [InlineData(7, "", typeof(BattleScannerScreen))]
+    [InlineData(8, "", typeof(BattleMindProbeScreen))]
+    public void AnItemsUseOpensItsScreen(int battleType, string more, Type screen)
+    {
+        var (arena, held) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE\n    battleType: 4\n", $"- type: GRENADE\n    battleType: {battleType}\n    costUse: {{time: 10}}\n{more}"));
+        held.HealQuantity = 3;
+        using var play = new Playing(mods, arena);
+        play.Click(play.Screen.RightHand.Picture);
+        play.Key("keyBattleActionItem1");
+        if (battleType == 8)
+        {
+            Assert.Equal(CursorType.Psi, play.Screen.Map.CursorType);
+            play.ClickTile(15, 10);
+        }
+        Assert.IsType(screen, play.Top);
+        Assert.True(play.Cursor.Visible);
+        play.Key(27);
+        Assert.Same(play.Screen, play.Top);
+        play.Finish();
+        // A medikit takes its time with each use of it.
+        Assert.Equal((CursorType.Normal, battleType == 6 ? 100 : 90), (play.Screen.Map.CursorType, arena.Soldier.TimeUnits));
+    }
+
+    // ---- the turn ----
+
+    private sealed class Walker(BattlePosition to) : IBattleAiDecider
+    {
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Number == 1) (action.Type, action.Target) = (BattleActionType.Walk, to);
+        }
+    }
+
+    private static Arena WithWalker()
+    {
+        var arena = Armed();
+        // Nothing to answer the walk with.
+        foreach (var item in arena.Battle.InventoryOf(arena.Soldier).ToList()) arena.Battle.RemoveItem(item);
+        arena.Alien.Stats = arena.Alien.Stats with { TimeUnits = 60, Stamina = 60, Strength = 200 };
+        (arena.Alien.TimeUnits, arena.Alien.Energy) = (60, 60);
+        arena.Battle.AiDecider = new Walker(At(18, 10));
+        return arena;
+    }
+
+    [Fact]
+    public void TheEndOfTheTurnShowsEachSidesScreenAndWhatItsUnitsDid()
+    {
+        var arena = WithWalker();
+        using var play = new Playing(mods, arena);
+        var map = play.Screen.Map;
+        map.Camera.CenterOnPosition(At(14, 10));
+        play.Click(play.Screen.EndTurnButton);
+        Assert.Equal((BattleFaction.Hostile, 1), (Assert.IsType<NextTurnState>(play.Top).Notice.Side, map.Model.Turn));
+        Assert.Equal((At(15, 10), true), (map.Model.Units[arena.Alien.Id].Position, play.Cursor.Visible));
+        play.Key(' ');
+        for (var guard = 0; guard < 10 && map.Model.Units[arena.Alien.Id].Position == At(15, 10); guard++) play.Tick();
+        Assert.Equal((At(16, 10), CursorType.None), (map.Model.Units[arena.Alien.Id].Position, map.CursorType));
+        play.Finish();
+        Assert.Equal(At(18, 10), map.Model.Units[arena.Alien.Id].Position);
+        Assert.Equal((BattleFaction.Player, 2), (Assert.IsType<NextTurnState>(play.Top).Notice.Side, map.Model.Turn));
+        play.Key(' ');
+        play.Finish();
+        // btnCenterClick, and the turn is the player's.
+        Assert.Equal((At(10, 10), CursorType.Normal, true, arena.Soldier.Id), (map.Camera.CenterPosition, map.CursorType, play.Cursor.Visible, play.Selected));
+        play.Key("keyBattleKneel");
+        Assert.True(arena.Soldier.Kneeled);
+    }
+
+    [Fact]
+    public void WhileTheHostThinksTheScreenStaysAndOnlyTheMenusOpen()
+    {
+        var arena = WithWalker();
+        var scheduler = new ManualSessionScheduler();
+        using var play = new Playing(mods, arena, existing: new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero) { Scheduler = scheduler });
+        play.Key("keyBattleEndTurn");
+        Assert.Same(play.Screen, play.Top);
+        Assert.Equal((CursorType.None, 100u), (play.Screen.Map.CursorType, play.Screen.TimeUnits.Value));
+        play.Tick(3);
+        play.Key("keyBattleKneel");
+        play.ClickTile(12, 10);
+        play.Click(play.Screen.OptionsButton);
+        play.Key("keyBattleOptions");
+        Assert.Equal(Enumerable.Repeat((CampaignMenu.Pause, new BattleMenuState(0, true, true)), 2), play.Menus);
+        Assert.Same(play.Screen, play.Top);
+        while (scheduler.RunNext()) { }
+        play.Tick(2);
+        Assert.Equal(BattleFaction.Hostile, Assert.IsType<NextTurnState>(play.Top).Notice.Side);
+        Assert.Equal((false, At(10, 10)), (arena.Soldier.Kneeled, arena.Soldier.Position));
+    }
+
+    [Fact]
+    public void AnotherPlayersTurnIsShownWithItsInfoboxesAndNoSaveOfThisClients()
+    {
+        var arena = Armed();
+        using var play = new Playing(mods, arena);
+        play.Hear(new BattleSideChanged(3, BattleFaction.Player), new NextTurnScreenPushed(3, BattleFaction.Player), new UnitPanicked(arena.Alien.Id, false, false) { Position = At(20, 20) },
+            new CampaignSaveRequested(CampaignSaveKind.BattleTurnOne, 3), new BugHuntModeActive());
+        Assert.Equal(3, Assert.IsType<NextTurnState>(play.Top).Notice.Turn);
+        play.Key(' ');
+        play.Tick();
+        Assert.Empty(play.Saves);
+        Assert.IsType<InfoboxState>(play.Top);
+        Assert.Equal(At(20, 20), play.Screen.Map.Camera.CenterPosition);
+        Assert.Equal("", play.Screen.Debug.Content);
+        play.Key(' ');
+        play.Finish();
+        Assert.Equal(("STR_BUG_HUNT_ACTIVATED", CursorType.Normal), (play.Screen.Debug.Content, play.Screen.Map.CursorType));
+    }
+
+    [Fact]
+    public void ThisPlayersTurnAsksForTheSaveBeforeTheirScreen()
+    {
+        var arena = Armed();
+        using var play = new Playing(mods, arena);
+        play.Context.Feed!.OnEvents(new SessionEvents(PlayerId.Local, null, [new NextTurnScreenPushed(1, BattleFaction.Hostile), new NextTurnScreenPushed(2, BattleFaction.Player),
+            new CampaignSaveRequested(CampaignSaveKind.BattleTurnOne, 2)]));
+        play.Tick();
+        Assert.IsType<NextTurnState>(play.Top);
+        Assert.Empty(play.Saves);
+        play.Key(' ');
+        play.Tick();
+        Assert.IsType<NextTurnState>(play.Top);
+        Assert.Same(play.Screen, Assert.Single(play.Saves));
+        // Once for each time it is asked.
+        play.Key(' ');
+        play.Finish();
+        play.Hear(new NextTurnScreenPushed(3, BattleFaction.Player));
+        Assert.IsType<NextTurnState>(play.Top);
+        Assert.Single(play.Saves);
+    }
+
+    [Fact]
+    public void FatalWoundsAskBeforeTheMissionEndsAndOnlyWhomTheyConcern()
+    {
+        using var play = new Playing(mods, Armed());
+        play.Hear(new UnitKneeled(play.Arena.Alien.Id, true, 0), new EndMissionConfirmationAsked(2));
+        play.Finish();
+        Assert.Same(play.Screen, play.Top);
+        play.Context.Feed!.OnEvents(new SessionEvents(PlayerId.Local, null, [new EndMissionConfirmationAsked(2)]));
+        play.Tick();
+        play.Click(Assert.IsType<ConfirmEndMissionState>(play.Top).Cancel);
+        play.Tick(3);
+        Assert.Same(play.Screen, play.Top);
+        play.Context.Feed!.OnEvents(new SessionEvents(PlayerId.Local, null, [new EndMissionConfirmationAsked(2)]));
+        play.Tick();
+        play.Click(Assert.IsType<ConfirmEndMissionState>(play.Top).Ok);
+        Assert.IsType<NextTurnState>(play.Top);
+    }
+
+    // ---- the end ----
+
+    [Fact]
+    public void AnAbortedBattleEndsInTheDebriefingOnceTheHostTakesIt()
+    {
+        var refused = 1;
+        using var play = new Playing(mods, BattleAbortTests.Areas(), answer: command => command is FinishBattle && refused-- > 0
+            ? new CampaignCommandResult([new CampaignActionBlocked("later") { Code = "battle.later" }]) : null);
+        play.Context.Layer.ChangedPalettes = new Dictionary<string, System.Collections.Immutable.ImmutableArray<Core.Graphics.Rgba32>> { ["PAL_GEOSCAPE"] = [] };
+        play.Click(play.Screen.AbortButton);
+        play.Click(Assert.IsType<AbortMissionState>(play.Top).Cancel);
+        Assert.Same(play.Screen, play.Top);
+        play.Key("keyBattleAbort");
+        play.Click(Assert.IsType<AbortMissionState>(play.Top).Ok);
+        play.Tick(5);
+        // Refused once: the code is on the panel, nothing else can be done, and the next press tries again.
+        Assert.Same(play.Screen, play.Top);
+        Assert.Equal("battle.later", play.Warning);
+        play.Key("keyBattleKneel");
+        Assert.False(play.Arena.Soldier.Kneeled);
+        play.Tick();
+        Assert.IsType<BattleDebriefingScreen>(play.Top);
+        Assert.Empty(play.Context.Layer.ChangedPalettes);
+        Assert.True(play.Cursor.Visible);
+    }
+
+    [Fact]
+    public void ABattleThatAnotherPlayerFinishedGoesToItsDebriefing()
+    {
+        using var play = new Playing(mods, BattleAbortTests.Areas());
+        Assert.NotEmpty(play.Arena.Campaign.Execute(new AbortMission(play.Arena.Soldier.Id)).Events);
+        var finished = play.Arena.Campaign.Execute(new FinishBattle()).Events;
+        play.Hear([.. finished]);
+        Assert.IsType<BattleDebriefingScreen>(play.Top);
+    }
+
+    // ---- the options ----
+
+    [Fact]
+    public void AnotherBaseResolutionFitsThePanelWhenTheScreenShowsAgain()
+    {
+        using var play = new Playing(mods, Armed());
+        var (screen, layer) = (play.Screen, play.Context.Layer);
+        play.Click(screen.RightHand.Picture);
+        (layer.BaseWidth, layer.BaseHeight) = (640, 400);
+        play.Key("keyCancel");
+        Assert.Equal((640, 400, 160, 400 - screen.Icons.Height), (screen.Map.Width, screen.Map.Height, screen.Icons.X, screen.Icons.Y));
+    }
+}

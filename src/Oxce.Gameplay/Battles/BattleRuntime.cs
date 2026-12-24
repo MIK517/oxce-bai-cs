@@ -379,6 +379,7 @@ internal sealed class BattleRuntime
         if (State.TurnTowards(command.UnitId, command.Target, out var turn) is { } refusal) return Blocked(refusal);
         return new CampaignCommandResult([new UnitTurned(command.UnitId, turn.Direction, turn.Eighths, turn.TimeUnitsSpent, turn.Stop, turn.Door, turn.DoorsOpened, turn.DoorCentre)
         {
+            Result = turn.Result,
             Sound = State.UnitById(command.UnitId) is { } unit ? State.DoorSound(unit, turn.Door) : null,
         }]);
     }

@@ -163,7 +163,7 @@ internal static class BattleEventAudience
         Add<UnitStepped>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0, EnergySpent = 0 });
         Add<UnitWalkTurned>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0 });
         Add<UnitWalkOpenedDoor>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(e.Sound) : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0 });
-        Add<UnitTurned>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(e.Sound) : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived });
+        Add<UnitTurned>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(e.Sound) : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived, Result = "" });
         // A message a script flashed is shown on X-COM's screen, the only one the reference has: it names no unit, and the viewers of the other sides never get it.
         Add<BattleMessageFlashed>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
         Add<PersonalLightToggled>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
@@ -179,7 +179,7 @@ internal static class BattleEventAudience
         Add<UnitRevived>(e => [e.UnitId]);
         Add<UnitFell>(e => [e.UnitId]);
         Add<UnitWalkEnded>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
-            : v.Owns(e.UnitId) ? e : e with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0 });
+            : v.Owns(e.UnitId) ? e : e with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0, Result = "" });
         // handlePanickingUnit shows every unit's infobox on X-COM's screen, seen or not, with the camera where it stands (ADR 0042, "The panic message"); noAlienPanicMessages, which
         // hides the unseen ones, is the client's. The reference tells nothing more of an unseen unit: neither which it is nor that it flees. Another side's viewer gets the units it sees.
         Add<UnitPanicked>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) >= 0 ? e

@@ -1,0 +1,303 @@
+using Oxce.Engine.Widgets;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
+
+namespace Oxce.Engine.Battlescape;
+
+/// <summary>
+/// What the battle does: the events of the session, which bring the model forward one beat a step of the application, the windows they open (the turns' screens, the infoboxes, a medikit's), and the
+/// battle's end. The rules have finished a command before the first of its events is shown (ADR 0037).
+/// </summary>
+public sealed partial class BattlescapeState
+{
+    /// <summary>An event to show. <paramref name="Ends"/>: it may ask whether to end the mission, as one of this player's commands or of the run that opens this player's turn does.</summary>
+    private readonly record struct Heard(ICampaignEvent Event, bool Own, bool Ends);
+
+    private readonly Queue<Heard> _events = new();
+    private BattleOutcomePending? _outcome;
+    private bool _finishRefused, _autosaveAsked, _opensTurn, _endTurnConfirmed;
+    private EndMissionConfirmationAsked? _endConfirmation;
+    private BattleMedikitScreen? _medikit;
+    private long _refreshed = -1;
+
+    /// <summary>Whether events of the last commands are still to be shown.</summary>
+    public bool IsPlaying => _events.Count != 0;
+
+    /// <summary>BattlescapeGame::isBusy, with the turn of another side that the host still thinks through and the battle's end.</summary>
+    private bool IsBusy => _battle is not null && (_battle.Model.EndTurnOpen || IsPlaying || _outcome is not null) || _queries.Busy;
+
+    /// <summary>The first turn, a turn that opens, and what closed over the battlescape.</summary>
+    private void Revealed()
+    {
+        // MedikitState: a use that could not be paid closed it, and the battlescape says why.
+        if (_medikit is { ExitRequested: true } closed)
+        {
+            _medikit = null;
+            if (closed.ClosedWith.Length != 0) Warn(closed.ClosedWith);
+        }
+        // NextTurnState::close (btnCenterClick), and the first opening.
+        if (_opensTurn && !_queries.Busy)
+        {
+            _opensTurn = false;
+            Commands.Refresh();
+            if (Model.Side == Model.Viewer.Faction)
+            {
+                if (Commands.SelectedUnitId is null && Commands.Selection?.SelectableUnitIds is [var first, ..]) Commands.Select(first);
+                ShowSelection();
+                Center();
+            }
+        }
+        if (_endTurnConfirmed)
+        {
+            _endTurnConfirmed = false;
+            SendEndTurn();
+            return;
+        }
+        SetupCursor();
+    }
+
+    /// <summary>One step of the application: the end of a turn that the host finished, what the session told, and the next beat of it.</summary>
+    private void Play()
+    {
+        if (_battle is null) return;
+        var modifiers = Context.Modifiers;
+        var screen = Model.Screen with
+        {
+            Ctrl = (modifiers & Input.InputKeyModifiers.Control) != 0,
+            Alt = (modifiers & Input.InputKeyModifiers.Alt) != 0,
+            Shift = (modifiers & Input.InputKeyModifiers.Shift) != 0,
+        };
+        if (screen != Model.Screen) Model.Screen = screen;
+        Follow();
+    }
+
+    /// <summary>Takes what the session told since and shows the next beat; with nothing left to show, the battle is the player's again.</summary>
+    private void Follow()
+    {
+        var playing = IsPlaying;
+        if (Commands.EndTurnOpen)
+        {
+            if (!Commands.TryFinishEndTurn(out var ran)) return;
+            if (!ran) ShowRefusal();
+            playing = true;
+        }
+        if (!Hear()) return;
+        playing |= IsPlaying;
+        ShowBeat();
+        if (!IsTop || _queries.Busy) return;
+        if (IsPlaying)
+        {
+            SetupCursor();
+            return;
+        }
+        if (playing || _refreshed != Model.EventRevision)
+        {
+            _refreshed = Model.EventRevision;
+            Commands.Refresh();
+        }
+        ShowSelection();
+        SetupCursor();
+        if (_endConfirmation is { } asked && _outcome is null)
+        {
+            _endConfirmation = null;
+            Push(new ConfirmEndMissionState(Context, asked.Soldiers, () => _endTurnConfirmed = true, Model.Depth));
+        }
+        else FinishIfOver();
+    }
+
+    /// <summary>Queues what the session told.</summary>
+    /// <returns>False when another player finished the battle, and what follows took this screen's place.</returns>
+    private bool Hear()
+    {
+        foreach (var batch in Battle.Feed!.TakeAll())
+        {
+            var own = Battle.Feed.IsOwn(batch);
+            if (!own && BattleEnding.Next(Battle, batch.Events) is { } next)
+            {
+                ShowGameCursor(true);
+                Battle.Screens.Replace(next);
+                return false;
+            }
+            var ends = own || batch.Events.OfType<NextTurnScreenPushed>().Any(pushed => pushed.Side == Model.Viewer.Faction);
+            // Only the player who ended the turn asks the host to save.
+            _autosaveAsked |= own && batch.Events.OfType<CampaignSaveRequested>().Any();
+            foreach (var raised in batch.Events) _events.Enqueue(new(raised, own, ends));
+        }
+        return true;
+    }
+
+    /// <summary>Applies the events up to the next beat, which the model then shows, or up to one that opens a window.</summary>
+    private bool ShowBeat()
+    {
+        while (IsTop && _events.TryDequeue(out var heard))
+            if (Show(heard)) return true;
+        return false;
+    }
+
+    /// <summary>A press while something is shown: all of it is done at once, but a window still opens and the rest waits for it.</summary>
+    private void FinishPlaying()
+    {
+        while (IsTop && IsPlaying) ShowBeat();
+        if (IsTop) Follow();
+    }
+
+    /// <returns>Whether the event is a beat of its own.</returns>
+    private bool Show(Heard heard)
+    {
+        var raised = heard.Event;
+        // A step shows the unit where it goes: seen before, so that the camera knows whose it is.
+        Model.Apply(raised);
+        switch (raised)
+        {
+            case NextTurnScreenPushed pushed:
+                ShowNextTurn(pushed);
+                return true;
+            case UnitStepped step:
+                FollowStep(step);
+                return true;
+            case UnitWalkEnded ended:
+                Warned(heard, ended.UnitId, ended.Result);
+                break;
+            case UnitTurned turned:
+                Warned(heard, turned.UnitId, turned.Result);
+                break;
+            case UnitAttackStopped stopped:
+                Warned(heard, stopped.UnitId, stopped.Reason);
+                if (heard.Own) ShowObstacles(stopped.Obstacles);
+                break;
+            case ItemPrimed primed:
+                Warned(heard, primed.UnitId, MessageOf(primed.ItemId, primed: true));
+                break;
+            case ItemUnprimed unprimed:
+                Warned(heard, unprimed.UnitId, MessageOf(unprimed.ItemId, primed: false));
+                break;
+            case BugHuntModeActive:
+                Debug.SetText(Tr("STR_BUG_HUNT_ACTIVATED").Text);
+                break;
+            case BattleOutcomePending outcome:
+                _outcome = outcome;
+                break;
+            case EndMissionConfirmationAsked asked when heard.Ends:
+                _endConfirmation = asked;
+                break;
+            case MedikitOpened { Screen: { } view } opened when heard.Own:
+                ShowGameCursor(true);
+                Battle.Screens.Push(_medikit = new BattleMedikitScreen(Battle, opened.UnitId, opened.ItemId, view));
+                return true;
+            case ItemScanned scan when heard.Own:
+                ShowGameCursor(true);
+                Battle.Screens.Push(new BattleScannerScreen(Battle, scan));
+                return true;
+            case MindProbed probed when heard.Own:
+                ShowGameCursor(true);
+                Battle.Screens.Push(new BattleMindProbeScreen(Battle, probed.Probe));
+                return true;
+        }
+        // The rest that the reference animates is a beat here, until S18b and later bring the animations.
+        if (BattleReplay.From([raised], Battle.Localize, Battle.HideUnseenPanics, Battle.LayerText) is not [var frame]) return false;
+        if (!frame.Infobox) return true;
+        // handlePanickingUnit centres on the unit before its infobox.
+        if (frame.CenterOn is { } at) Map.Camera.CenterOnPosition(at);
+        Push(frame.NeedsOk ? new InfoboxOKState(Context, frame.InfoboxText, Model.Depth) : new InfoboxState(Context, frame.InfoboxText, Model.Depth));
+        return true;
+    }
+
+    /// <summary>BattlescapeGame::popState: what stopped an action of the player's unit on its own turn.</summary>
+    private void Warned(Heard heard, int unitId, string key)
+    {
+        if (heard.Own && key.Length != 0 && Model.Side == Model.Viewer.Faction && Model.Units.TryGetValue(unitId, out var unit) && unit.Faction == Model.Side) Warn(key);
+    }
+
+    /// <summary>What stops a shot or a throw pulses on the map.</summary>
+    private void ShowObstacles(IReadOnlyList<BattleObstacleView> obstacles)
+    {
+        if (obstacles.Count == 0) return;
+        Map.MarkObstacles(obstacles);
+        Map.EnableObstacles();
+    }
+
+    private string MessageOf(int itemId, bool primed)
+    {
+        if (Model.Items.GetValueOrDefault(itemId) is not { } item) return "";
+        var look = ContentOf(Battle).Look.Item(item.ItemType);
+        return primed ? look.PrimedMessage : look.UnprimedMessage;
+    }
+
+    /// <summary>UnitWalkBState::think after a step: a unit of another side that the screen does not show is centred on, and the map shows the walker's level.</summary>
+    private void FollowStep(UnitStepped step)
+    {
+        if (!Model.Units.TryGetValue(step.UnitId, out var unit)) return;
+        if (unit.Faction != BattleFaction.Player && !Map.Camera.IsOnScreen(step.To, true, (unit.Look?.Size ?? 1) - 1, false)) Map.Camera.CenterOnPosition(step.To);
+        Map.Camera.SetViewLevel(step.To.Z);
+    }
+
+    /// <summary>NextTurnState over the battlescape, with what the rules raised for the turn after it, and before X-COM's the autosave, which the application makes when the screen has closed.</summary>
+    private void ShowNextTurn(NextTurnScreenPushed pushed)
+    {
+        var turn = _events.Select(static heard => heard.Event).TakeWhile(static raised => raised is not NextTurnScreenPushed).ToArray();
+        _drag?.Clear();
+        _opensTurn = pushed.Side == Model.Viewer.Faction;
+        if (_autosaveAsked && pushed.Side == BattleFaction.Player)
+        {
+            _autosaveAsked = false;
+            Battle.AutosaveRequested?.Invoke();
+        }
+        ShowGameCursor(true);
+        Battle.ShowNextTurn(BattleTurnNotice.From(pushed.Turn, pushed.Side, turn));
+    }
+
+    /// <summary>BattlescapeState::finishBattle, once the outcome is recorded and nothing is left to show. What the rules refuse is said, and the next press tries again.</summary>
+    private void FinishIfOver()
+    {
+        if (_outcome is null || _finishRefused || IsPlaying || !IsTop) return;
+        ShowGameCursor(true);
+        if (BattleEnding.Finish(Battle, out var refusal)) return;
+        _finishRefused = true;
+        WarnRaw(refusal);
+    }
+
+    private void Push(ScreenState window)
+    {
+        ShowGameCursor(true);
+        Context.Screens!.Push(window);
+    }
+
+    private void ShowGameCursor(bool visible) => Context.Screens?.Cursor.SetVisible(visible);
+
+    /// <summary>The unit that this client has selected is the one that the map and the panel show.</summary>
+    private void ShowSelection()
+    {
+        var selected = Commands.SelectedUnitId ?? NoUnit;
+        if (Model.Screen.SelectedUnitId != selected) Model.Screen = Model.Screen with { SelectedUnitId = selected };
+    }
+
+    /// <summary>BattlescapeGame::setupCursor: the map's cursor by what is aimed, with its waypoints and the launch button; none while the battle is busy.</summary>
+    private void SetupCursor()
+    {
+        if (_battle is null) return;
+        var aim = Commands.CursorAim;
+        if (Map.Aim != aim) Map.Aim = aim;
+        if (!Map.Waypoints.SequenceEqual(Commands.Waypoints))
+        {
+            Map.Waypoints.Clear();
+            foreach (var waypoint in Commands.Waypoints) Map.Waypoints.Add(waypoint);
+            Map.Invalidate();
+        }
+        LaunchButton.SetVisible(Commands.Aiming is { Kind: BattleAimKind.Launch } && Commands.Waypoints.Count != 0);
+        var type = IsBusy ? CursorType.None : aim?.Kind switch
+        {
+            null => CursorType.Normal,
+            BattleAimKind.Throw => CursorType.Throw,
+            BattleAimKind.MindControl or BattleAimKind.Panic or BattleAimKind.Use => CursorType.Psi,
+            BattleAimKind.Launch => CursorType.Waypoint,
+            _ => CursorType.Aim,
+        };
+        var size = type == CursorType.Normal && Model.Units.TryGetValue(Model.Screen.SelectedUnitId, out var unit) ? unit.Look?.Size ?? 1 : 1;
+        if ((type, size) != (Map.CursorType, Map.CursorSize))
+        {
+            Map.SetCursorType(type, size);
+            Map.Invalidate();
+        }
+        if (IsTop) ShowGameCursor(type != CursorType.None);
+    }
+}

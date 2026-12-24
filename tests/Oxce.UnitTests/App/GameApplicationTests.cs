@@ -1208,6 +1208,9 @@ public sealed class GameApplicationTests : IDisposable
         InstallCampaign();
         Write("common/Language/en-US.yml", "en-US:\n  STR_SAMPLE: \"English\"\n");
         Write("common/Language/de.yml", "de:\n  STR_SAMPLE: \"Deutsch\"\n");
+        // What the battle's own screen draws.
+        Write("standard/xcom1/Ruleset/battle.rul", BattlePanelFixture.Rules([]));
+        BattlePanelFixture.WriteImages(Path.Combine(Data, "standard", "xcom1"), []);
         var game = Open();
         RunToMenu();
         WriteSave(game, "a.sav", "Alpha");
@@ -1221,9 +1224,9 @@ public sealed class GameApplicationTests : IDisposable
             session.Client.Tick(TimeSpan.Zero);
             Assert.Equal("English", session.Client.BattleContext!.Localize("STR_SAMPLE"));
             Cycle();
-            Assert.IsType<BattlescapeClient>(Assert.IsType<LegacyLoopState>(game.App.Compositor.Top).Client);
+            Assert.IsType<BattlescapeState>(game.App.Compositor.Top);
         }
-        Oxce.Engine.IIndexedLoopClient[] Clients() => [.. game.App.Compositor.States.Select(static state => Assert.IsType<LegacyLoopState>(state).Client)];
+        object[] Clients() => [.. game.App.Compositor.States.Select(static state => state is LegacyLoopState loop ? (object)loop.Client : Assert.IsType<BattlescapeState>(state))];
         var shown = Clients();
         Assert.Equal(inBattle ? 2 : 1, shown.Length);
         Assert.Same(game.App.Context, setup.Layer);

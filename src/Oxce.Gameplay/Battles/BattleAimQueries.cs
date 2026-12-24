@@ -224,6 +224,11 @@ internal sealed partial class BattleState
                 items.Add(new BattleAimMenuItem(BattleAimKind.Use, name, 0, unit.ActionCost(costs, BattleActionType.Use).Time));
             }
         }
+        var unready = items.Any(static item => item.Kind == BattleAimKind.Launch) ? LaunchPrecheck(unit, weapon) : null;
+        // handleAction asks canUseWeapon again with the line's action, whose ammunition may be for water or land alone. A throw needs no leave.
+        for (var index = 0; index < items.Count; index++)
+            if (items[index].Kind != BattleAimKind.Throw && CanUseWeapon(research, weapon, unit, false, AimType(items[index].Kind)) is { Usable: false } refused)
+                items[index] = items[index] with { Usable = false, Reason = refused.Message };
         return new BattleAimMenuView(unit.Id, weapon.Id, items, usable.Usable, usable.Usable ? "" : usable.Message)
         {
             Waypoints = CurrentWaypoints(weapon),
@@ -232,7 +237,8 @@ internal sealed partial class BattleState
             FuseDefault = FuseTimerDefault(battleRule),
             IsPsiAmp = rule.BattleType == RuntimeBattleItem.PsiAmpBattleType,
             UseAims = rule.BattleType is RuntimeBattleItem.PsiAmpBattleType or RuntimeBattleItem.MindProbeBattleType,
-            LaunchRefusal = items.Any(static item => item.Kind == BattleAimKind.Launch) && LaunchPrecheck(unit, weapon) is { } unready ? unready.Code : "",
+            LaunchRefusal = unready?.Code ?? "",
+            LaunchRefusalKey = unready?.TextKey ?? "",
         };
     }
 
@@ -470,10 +476,12 @@ internal sealed partial class BattleState
             }
         }
 
+        // ProjectileFlyBState::init stops on the cost and on the ammunition before it looks for a line.
+        var reachesLine = canPay && !outOfRange && (ActionIndex(type) is not { } shot || AmmoForActionWithMessage(weapon, shot, out _, out _) is not null);
         return new BattleAimView(unit.Id, weapon.Id, kind, target, usable.Usable, usable.Usable ? "" : usable.Message, cost.Time, canPay, ShortfallMessage(shortfall),
             !outOfRange, lineOfFire, numbers.Accuracy, numbers.HitChance)
         {
-            Obstacles = lineOfFire || outOfRange || obstacles is null ? [] : ObstaclesKnownTo(unit.Faction, obstacles),
+            Obstacles = lineOfFire || !reachesLine || obstacles is null ? [] : ObstaclesKnownTo(unit.Faction, obstacles),
         };
     }
 

@@ -77,7 +77,7 @@ public sealed class BattleViewModel
     /// <summary>The waypoints of a launch, in order (<c>BattleAction::waypoints</c>).</summary>
     public IReadOnlyList<BattlePosition> Waypoints => _waypoints;
 
-    /// <summary>The turns a primed item's fuse is set to (the prime grenade menu's buttons, 0 to 23), used by the menu's priming line.</summary>
+    /// <summary>The turns a primed item's fuse is set to (the prime grenade menu's buttons, 0 to 23), used by the menu's priming line and by a priming skill; -1 once that menu was closed without a choice (<c>BattleAction::value</c>).</summary>
     public int PrimeTurns { get; set; }
 
     private readonly List<BattlePosition> _waypoints = [];
@@ -103,14 +103,28 @@ public sealed class BattleViewModel
     /// </summary>
     private bool _turnOnly;
 
-    /// <summary>The reference's language key of the last refusal a command got (its result), or empty.</summary>
-    private string _blockedTextKey = "";
-
     /// <summary>The events of the last command that ran (empty after a refusal): what the screen replays.</summary>
     public IReadOnlyList<ICampaignEvent> LastEvents { get; private set; } = [];
 
     /// <summary>The refusal code of the last command, or "".</summary>
-    public string Message { get; private set; } = "";
+    public string Message
+    {
+        get;
+        private set => (field, MessageKey) = (value, "");
+    } = "";
+
+    /// <summary>The reference's language key of that refusal (its result), or "" where the reference says nothing.</summary>
+    public string MessageKey { get; private set; } = "";
+
+    private void Refused(CampaignCommandResult result)
+    {
+        var blocked = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault();
+        Message = blocked?.Code ?? "";
+        MessageKey = blocked?.TextKey ?? "";
+    }
+
+    /// <summary>What is aimed as the map's cursor asks for it (<c>BattlescapeGame::getCurrentAction</c>), or null.</summary>
+    internal BattleCursorAim? CursorAim => Aiming is var (item, kind) && _selected is { } unit ? new(unit, item, kind, _spraying, AimingSkill) : null;
 
     /// <summary>Forgets what the client held of the battle it showed (another battle follows, the next stage): the selection and the revision gate.</summary>
     public void Forget()
@@ -186,14 +200,14 @@ public sealed class BattleViewModel
         CancelAim();
         if (SelectedUnit is not { } unit) return false;
         var result = _commands.Execute(new SetActiveHand(unit.UnitId, rightHand));
-        Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
+        Refused(result);
         if (Message.Length != 0) return false;
         _gate.Reset();
         Refresh();
         if (button == 3)
         {
             var toggled = _commands.Execute(new ToggleHandForReactions(unit.UnitId, rightHand, ctrl));
-            Message = toggled.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
+            Refused(toggled);
             _gate.Reset();
             Refresh();
             return Message.Length == 0;
@@ -254,14 +268,18 @@ public sealed class BattleViewModel
         LastEvents = [];
         // A priming skill primes with the value the current action last held (the prime grenade menu's choice, which the client keeps as PrimeTurns).
         var result = _commands.Execute(new UseSkill(menu.UnitId, skillId, PrimeTurns, aiming));
-        Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
+        Refused(result);
         if (Message.Length != 0) return false;
         LastEvents = result.Events;
         _gate.Reset();
         Refresh();
         var used = result.Events.OfType<SkillUsed>().LastOrDefault();
         // A script that paid and could not go on answers in the event (STR_SKILL_NEEDS_ITEM), and so does a skill chosen during an aim that the rules could not carry out (the aim goes on).
-        if (used is { Message.Length: > 0 }) Message = used.Message;
+        if (used is { Message.Length: > 0 })
+        {
+            Message = used.Message;
+            MessageKey = used.Message;
+        }
         if (used is not { Kind: { } kind, ItemId: >= 0 and var itemId }) return true;
         if (kind == BattleAimKind.Hit && !aiming) return SendAction(new Attack(menu.UnitId, itemId, kind, Skill: skillId));
         AimSkill(menu.UnitId, kind, skillId, used);
@@ -330,7 +348,7 @@ public sealed class BattleViewModel
                 // The value is set once the research and use checks passed (handleAction's BA_PRIME branch) and the time units are paid after: a prime refused for what it costs still leaves it, one
                 // refused by a check before it leaves it as it was.
                 var primed = SendAction(new PrimeItem(menu.UnitId, menu.ItemId, menu.FuseSettable ? Math.Clamp(PrimeTurns, 0, 23) : 0));
-                if (!menu.FuseSettable && (primed || _blockedTextKey.StartsWith("STR_NOT_ENOUGH_", StringComparison.Ordinal))) PrimeTurns = menu.FuseDefault;
+                if (!menu.FuseSettable && (primed || MessageKey.StartsWith("STR_NOT_ENOUGH_", StringComparison.Ordinal))) PrimeTurns = menu.FuseDefault;
                 return primed;
             case BattleAimKind.Unprime: return SendAction(new UnprimeItem(menu.UnitId, menu.ItemId));
             case BattleAimKind.Hit: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Hit, alt));
@@ -338,6 +356,7 @@ public sealed class BattleViewModel
             case BattleAimKind.Use when !menu.UseAims: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Use));
             case BattleAimKind.Launch when menu.LaunchRefusal.Length != 0:
                 Message = menu.LaunchRefusal;
+                MessageKey = menu.LaunchRefusalKey;
                 return false;
         }
         Aiming = (menu.ItemId, kind);
@@ -456,9 +475,7 @@ public sealed class BattleViewModel
         Message = "";
         LastEvents = [];
         var result = _commands.Execute(command);
-        var blocked = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault();
-        Message = blocked?.Code ?? "";
-        _blockedTextKey = blocked?.TextKey ?? "";
+        Refused(result);
         if (Message.Length != 0) return false;
         LastEvents = result.Events;
         // popState's actionFailed: a throw or launch that stopped with a result keeps the aim and the waypoints.
@@ -544,7 +561,7 @@ public sealed class BattleViewModel
 
     private bool FinishEndTurn(CampaignCommandResult result)
     {
-        Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
+        Refused(result);
         if (Message.Length != 0) return false;
         LastEvents = result.Events;
         _gate.Reset();
@@ -556,7 +573,7 @@ public sealed class BattleViewModel
     }
 
     /// <summary>A unit of this client's slot (the selected one is better); the reference needs none for the buttons that act on the side.</summary>
-    private int SlotUnit() =>
+    internal int SlotUnit() =>
         Overview?.Units.FirstOrDefault(own => own.Faction == Viewer.Faction && own.ControllerSlot == Viewer.PlayerSlot)?.Id ?? -1;
 
     /// <summary>
@@ -569,7 +586,7 @@ public sealed class BattleViewModel
         Message = "";
         var unit = _selected ?? SlotUnit();
         var result = _commands.Execute(command(unit));
-        Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
+        Refused(result);
         if (Message.Length != 0) return false;
         _gate.Reset();
         Refresh();
@@ -662,7 +679,7 @@ public sealed class BattleViewModel
         LastEvents = [];
         // With nothing selected the command names no unit and the rules refuse it (as the selection buttons do).
         var result = _commands.Execute(command(_selected ?? -1));
-        Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
+        Refused(result);
         if (Message.Length != 0) return false;
         LastEvents = result.Events;
         _gate.Reset();
@@ -698,7 +715,7 @@ public sealed class BattleViewModel
     private bool Send(ICampaignCommand command, bool centerOnSelection)
     {
         var result = _commands.Execute(command);
-        Message = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
+        Refused(result);
         if (Message.Length != 0) return false;
         foreach (var raised in result.Events)
             switch (raised)

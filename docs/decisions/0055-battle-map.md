@@ -314,6 +314,12 @@ model at that moment; it keeps no reference to the host's state. What the drawin
 - *The palettes of the environment* (S16). The reference writes the new colours into the mod's own palettes and restores them after the battle, those with a backup only. Here the content never changes: `ScreenContext.ChangedPalettes` has the battle's palettes for every screen, a new battle's screen sets them anew, and `ResetPalettes` empties them. The order is the reference's (by name), so a palette
   that took another's colours passes them on. A palette that no mod has is passed over.
 - *The panel's picture* (S16). The reference draws `TFTDReserve` and the links' button into the mod's `ICONS.PCK`, once for the program. Here each screen draws them into its own surface. The step of the health bar's blinking is the screen's too, not the program's.
+- *The battle's play* (S17). The reference's state machine runs an action while it is drawn. Here the rules have finished it, and its events are shown one beat a step of the application. A press while something is shown finishes it and does nothing else, as decided above; the keys of the options and saves work at any time, as the reference's options button does. The map's animation goes on while the
+  battle is busy, where the reference stops it (`animate(!isBusy())`) because its states redraw the map themselves.
+- *What is said of a refusal* (S17). A refusal has the reference's warning where the reference has one. Of the others it says nothing, and neither does the port, but for what the port cannot do yet: its code is shown on the panel. When the reserve stops a walk at a door, the warning comes at the walk's end instead of at the door.
+- *The special weapon's button during an aim* (S17). The reference ends the aim and lets the click through to the map below the button, which then walks the unit there. The port keeps the click from the map, as the reference does for every other click on that button.
+- *A key that two buttons share* (S17). As in the reference the surface that was added last gets it first. Once one has opened a window the others do not get it, where the reference goes on and may open a second window over the first.
+- *A refused end of the battle* (S17), which the reference cannot have, is shown on the panel, and the next press tries again.
 - *The animation.* The frame goes on from the save's; what is drawn after that is the client's count. The parts' steps start at 0 at
   a load, as in the reference.
 

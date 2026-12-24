@@ -5,7 +5,7 @@ using Oxce.Mods.Rulesets.Runtime;
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>What <see cref="BattleState.UnitOpensDoor"/> did.</summary>
-internal readonly record struct BattleDoorAttempt(BattleDoorResult Result, int DoorsOpened, BattlePosition? Centre, int TimeUnitsSpent, bool Changed)
+internal readonly record struct BattleDoorAttempt(BattleDoorResult Result, int DoorsOpened, BattlePosition? Centre, int TimeUnitsSpent, bool Changed, string Warning = "")
 {
     /// <summary>Nothing happened.</summary>
     internal static readonly BattleDoorAttempt None = new(BattleDoorResult.None, 0, null, 0, false);
@@ -58,7 +58,7 @@ internal sealed partial class BattleState
     private BattleDoorAttempt FinishDoor(BattleUnit unit, int tile, BattlePosition at, BattleTilePart part, BattleDoorAnswer answer, bool rightClick)
     {
         if (answer == BattleDoorAnswer.NotEnoughTimeUnits)
-            return new(BattleDoorResult.NotEnoughTimeUnits, 0, null, 0, false);
+            return new(BattleDoorResult.NotEnoughTimeUnits, 0, null, 0, false, BattleMovementReasons.TimeUnitsKey);
         var movement = unit.MovementType;
         // Result 1 is worked out with the door closed: the reference reads the cost with the door at frame 1, which still costs.
         var cost = answer == BattleDoorAnswer.UfoDoorOpens ? Map.TimeUnitCost(tile, part, movement) : 0;
@@ -82,10 +82,10 @@ internal sealed partial class BattleState
             centre = adjacentCentre;
         }
 
-        if (!CheckReservedTimeUnits(unit, cost, 0, false).Allowed)
-            return new(BattleDoorResult.ReservedTimeUnits, doorsOpened, centre, 0, true);
+        if (CheckReservedTimeUnits(unit, cost, 0, false) is { Allowed: false } kept)
+            return new(BattleDoorResult.ReservedTimeUnits, doorsOpened, centre, 0, true, kept.Key);
         if (!unit.SpendTimeUnits(cost))
-            return new(BattleDoorResult.NotEnoughTimeUnits, doorsOpened, centre, 0, true);
+            return new(BattleDoorResult.NotEnoughTimeUnits, doorsOpened, centre, 0, true, BattleMovementReasons.TimeUnitsKey);
         Field.CalculateLighting(BattleLightLayer.Fire, centre, doorsOpened, true);
         // Update the field of view through the doorway.
         Sight().CalculateFov(centre, doorsOpened, true, true);

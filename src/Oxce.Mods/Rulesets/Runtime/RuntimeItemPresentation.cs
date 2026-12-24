@@ -43,6 +43,10 @@ public sealed record RuntimeItemPresentation
     /// <summary>RuleItem::getFixedShow (<c>fixedWeaponShow</c>): a built-in weapon is drawn in the hand.</summary>
     public bool ShowsFixed { get; init; }
 
+    /// <summary>RuleItem::getPrimeActionMessage and getUnprimeActionMessage: what the battlescape says of an item that was primed or unprimed.</summary>
+    public string PrimedMessage { get; init; } = "STR_GRENADE_IS_ACTIVATED";
+    public string UnprimedMessage { get; init; } = "STR_GRENADE_IS_DEACTIVATED";
+
     /// <summary>RuleItem::getBulletSprite: the first of the 35 particle frames of the bullet, -1 for none.</summary>
     public int BulletSprite { get; init; } = -1;
 
@@ -101,6 +105,8 @@ public sealed record RuntimeItemPresentation
             BigSprite = Sprite(rule.ResourceIndexes["bigSprite"], "BIGOBS.PCK", resources),
             SpecialIconSprite = Sprite(rule.ResourceIndexes["specialIconSprite"], "SPICONS.DAT", resources),
             ShowsFixed = values.Boolean("fixedWeaponShow"),
+            PrimedMessage = values.GetString("primeActionMessage"),
+            UnprimedMessage = values.GetString("unprimeActionMessage"),
             BulletSprite = Sprite(rule.ResourceIndexes["bulletSprite"], "Projectiles", resources, BulletFrames),
             BulletSpeed = values.GetInteger("bulletSpeed"),
             ExplosionSpeed = values.GetInteger("explosionSpeed"),

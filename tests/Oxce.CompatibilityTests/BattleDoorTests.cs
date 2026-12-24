@@ -284,7 +284,7 @@ public sealed class BattleDoorTests
         soldier.TimeUnits = 4;
         var revision = arena.Battle.Revision;
         var turned = TurnEast(arena);
-        Assert.Equal(new UnitTurned(soldier.Id, 2, 0, 0, BattleTurnStop.NoTurn, BattleDoorResult.NotEnoughTimeUnits), turned);
+        Assert.Equal(new UnitTurned(soldier.Id, 2, 0, 0, BattleTurnStop.NoTurn, BattleDoorResult.NotEnoughTimeUnits) { Result = "STR_NOT_ENOUGH_TIME_UNITS" }, turned);
         Assert.Equal((4, revision, SwingDoorCost), (soldier.TimeUnits, arena.Battle.Revision, arena.Map.Part(arena.Tile(11, 10), BattleTilePart.WestWall).Id));
         // Five is enough for the check (the door's own cost), whatever the open door costs.
         soldier.TimeUnits = 5;
@@ -322,7 +322,7 @@ public sealed class BattleDoorTests
         soldier.TimeUnits = reserve + 7;
         var revision = arena.Battle.Revision;
         var turned = TurnEast(arena);
-        Assert.Equal(new UnitTurned(soldier.Id, 2, 0, 0, BattleTurnStop.NoTurn, BattleDoorResult.ReservedTimeUnits, 1, At(11, 10)), turned);
+        Assert.Equal(new UnitTurned(soldier.Id, 2, 0, 0, BattleTurnStop.NoTurn, BattleDoorResult.ReservedTimeUnits, 1, At(11, 10)) { Result = "STR_TIME_UNITS_RESERVED_FOR_AIMED_SHOT" }, turned);
         // Result 5 leaves the door open, with nothing paid.
         Assert.Equal((reserve + 7, revision + 1), (soldier.TimeUnits, arena.Battle.Revision));
         Assert.Equal(CostlyOpenDoor, arena.Map.Part(arena.Tile(11, 10), BattleTilePart.NorthWall).Id);
@@ -339,7 +339,7 @@ public sealed class BattleDoorTests
         var revision = arena.Battle.Revision;
         var turned = TurnEast(arena);
         // No reserve, so Tile::openDoor had nothing to check; spending the open door's 8 then fails, after the door moved.
-        Assert.Equal(new UnitTurned(soldier.Id, 2, 0, 0, BattleTurnStop.NoTurn, BattleDoorResult.NotEnoughTimeUnits), turned with { DoorsOpened = 0, DoorCentre = null });
+        Assert.Equal(new UnitTurned(soldier.Id, 2, 0, 0, BattleTurnStop.NoTurn, BattleDoorResult.NotEnoughTimeUnits) { Result = "STR_NOT_ENOUGH_TIME_UNITS" }, turned with { DoorsOpened = 0, DoorCentre = null });
         // The port still reports the door that opened: one part, at the door's tile.
         Assert.Equal((1, (BattlePosition?)At(11, 10)), (turned.DoorsOpened, turned.DoorCentre));
         Assert.Equal((5, revision + 1), (soldier.TimeUnits, arena.Battle.Revision));

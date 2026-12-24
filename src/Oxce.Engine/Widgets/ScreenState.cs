@@ -119,6 +119,9 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// </summary>
     public IReadOnlyDictionary<string, ImmutableArray<Rgba32>> ChangedPalettes { get; set; } = ImmutableDictionary<string, ImmutableArray<Rgba32>>.Empty;
 
+    /// <summary>BattlescapeState::resetPalettes: the battle, or its screen, is gone, and the palettes that its environment changed are the content's again.</summary>
+    public void ResetPalettes() => ChangedPalettes = ImmutableDictionary<string, ImmutableArray<Rgba32>>.Empty;
+
     /// <summary>Mod::getPalette, with the battle's changes.</summary>
     internal ImmutableArray<Rgba32> PaletteColors(string name) => ChangedPalettes.TryGetValue(name, out var changed) ? changed : Content.GetPalette(name).Colors;
 
@@ -503,6 +506,9 @@ public abstract class ScreenState
             if (_surfaces[index] is InteractiveSurface interactive) interactive.Handle(action);
         }
     }
+
+    /// <summary>The surfaces take the language's fonts again, for a state that stays while the language changes.</summary>
+    protected void InitTexts() => _surfaces.ForEach(InitText);
 
     /// <summary>State::redrawText: the texts, text buttons, text edits and text lists drawn again at once.</summary>
     public void RedrawText()

@@ -43,6 +43,8 @@ internal static class BattleEnding
     /// </summary>
     public static ScreenState? Next(BattleUiContext context, IReadOnlyList<ICampaignEvent> events)
     {
+        // ~BattlescapeState, whose place the screen that follows takes.
+        if (events.Any(static raised => raised is MissionDebriefed or BattleStarted or CampaignEnded)) context.Layer.ResetPalettes();
         if (events.OfType<MissionDebriefed>().FirstOrDefault() is { } debriefed) return Over(context, new BattleDebriefingScreen(context, debriefed.Report));
         if (events.OfType<BattleStarted>().Any())
         {

@@ -1,0 +1,520 @@
+using Oxce.Engine.Geoscape;
+using Oxce.Engine.Input;
+using Oxce.Engine.Menus;
+using Oxce.Engine.Widgets;
+using Oxce.Gameplay.Contracts;
+
+namespace Oxce.Engine.Battlescape;
+
+/// <summary>What the player does: the clicks on the map, the panel's buttons and the keys, each a command of <see cref="BattleViewModel"/> or a change of what the screen shows.</summary>
+public sealed partial class BattlescapeState
+{
+    /// <summary>What a button of the panel opens that Phase 8 branch 4 brings; the screen shows the text where the reference opens the window.</summary>
+    public const string MinimapCode = "battle.minimap-unsupported (Phase 8, MiniMapState)";
+    public const string UnitStatsCode = "battle.unit-stats-unsupported (Phase 8, UnitInfoState)";
+    public const string ExtendedLinksCode = "battle.extended-links-unsupported (Phase 8, ExtendedBattlescapeLinksState)";
+
+    /// <summary>What a key asks for that another branch of Phase 8 brings, with the reload, the logs and the preview in 4 and the music in 5.</summary>
+    public const string ReloadCode = "battle.reload-key-unsupported (Phase 8 branch 4)";
+    public const string HitLogCode = "battle.hit-log-unsupported (Phase 8 branch 4, TurnDiaryState)";
+    public const string ExperienceCode = "battle.experience-list-unsupported (Phase 8 branch 4, ExperienceOverviewState)";
+    public const string MeleePreviewCode = "battle.melee-preview-unsupported (Phase 8 branch 4)";
+    public const string MusicTrackCode = "battle.music-track-unsupported (Phase 8 branch 5, SelectMusicTrackState)";
+
+    /// <summary>The right click on the unit's numbers (<c>setNameDisplay</c>).</summary>
+    public const string NameDisplayCode = "battle.name-display-unsupported (Phase 8 S17b)";
+
+    private const byte MiddleMouseButton = 2;
+
+    // SDL 1.2's numbers of the thumb buttons, which the application gives the actions.
+    private const byte FirstThumbButton = 6, SecondThumbButton = 7;
+
+    private readonly BattleUiContext? _battle;
+    private readonly MapDragScroll? _drag;
+    /// <summary>The keys of the surfaces (<c>onKeyboardPress</c>), in the reference's order; a press says whether it keeps the key from the surfaces below (<c>SDL_NOEVENT</c>).</summary>
+    private readonly List<(string Option, InteractiveSurface Surface, Func<bool> Press)> _keys = [];
+
+    /// <summary>The battlescape that the player plays the battle on.</summary>
+    internal BattlescapeState(BattleUiContext battle)
+        : this(battle.Layer, ContentOf(battle).Sprites, ContentOf(battle).Scripts, ModelOf(battle), battle.Queries, ContentOf(battle).Tftd)
+    {
+        _battle = battle;
+        _drag = new MapDragScroll(Map, SetupCursor);
+        HookMap(_drag);
+        HookButtons();
+    }
+
+    private static BattleScreenContent ContentOf(BattleUiContext battle) => battle.Content ?? throw new InvalidOperationException("The battlescape needs the content it is drawn with.");
+
+    private static BattlePresentationModel ModelOf(BattleUiContext battle)
+    {
+        // What the feed heard before this screen existed is in what the host answers now.
+        (battle.Feed ?? throw new InvalidOperationException("The battlescape follows the session's events.")).TakeAll();
+        battle.Model.Refresh();
+        return BattlePresentationModel.From(battle.Queries) ?? throw new InvalidOperationException("The battlescape opens on a battle that the host answers for.");
+    }
+
+    private BattleUiContext Battle => _battle ?? throw new InvalidOperationException("Only the battlescape of a session is played on.");
+
+    private BattleViewModel Commands => Battle.Model;
+
+    private bool IsTop => ReferenceEquals(Context.Screens?.Top, this);
+
+    /// <summary>BattlescapeState::playableUnitSelected.</summary>
+    private bool UnitPlayable => PlayableUnit is not null && AllowsButtons;
+
+    private bool Held(InputKeyModifiers key) => (Context.Modifiers & key) != 0;
+
+    private void HookMap(MapDragScroll drag)
+    {
+        Map.OnMouseOver(drag.Over);
+        Map.OnMousePress(action =>
+        {
+            if (!Map.MouseOverIcons) drag.Press(action);
+        });
+        Map.OnMouseClick(action =>
+        {
+            if (!drag.Click(action)) MapClick(action.Button);
+        }, 0);
+        Map.OnMouseIn(_ => drag.In());
+    }
+
+    private void HookButtons()
+    {
+        On(UnitUpButton, () => MoveUpDown(up: true), "keyBattleUnitUp");
+        On(UnitDownButton, () => MoveUpDown(up: false), "keyBattleUnitDown");
+        On(MapUpButton, () => ChangeLevel(up: true), "keyBattleLevelUp");
+        On(MapDownButton, () => ChangeLevel(up: false), "keyBattleLevelDown");
+        On(MinimapButton, () =>
+        {
+            if (AllowsButtons) WarnRaw(MinimapCode);
+        }, "keyBattleMap");
+        On(KneelButton, () =>
+        {
+            if (UnitPlayable) Act(static commands => commands.Kneel());
+        }, "keyBattleKneel");
+        On(InventoryButton, OpenInventory, "keyBattleInventory");
+        On(CenterButton, () =>
+        {
+            if (UnitPlayable) Center();
+        }, "keyBattleCenterUnit");
+        On(NextUnitButton, () => SelectNext(backwards: false), "keyBattleNextUnit");
+        On(NextUnitButton, () => SelectNext(backwards: true), "keyBattlePrevUnit", InteractiveSurface.RightButton);
+        // btnNextStopClick, btnReselectSoldierClick and btnPrevStopClick, whose places oxceSwapDontReselectActions changes.
+        NextStopButton.OnMouseClick(_ => Skip(byDistance: Context.Ui.SwapSkipActions));
+        NextStopButton.OnMouseClick(_ => Skip(byDistance: !Context.Ui.SwapSkipActions), MiddleMouseButton);
+        NextStopButton.OnMouseClick(_ => Reselect(), InteractiveSurface.RightButton);
+        OnKey("keyBattleDeselectUnit", NextStopButton, () => Skip(byDistance: Context.Ui.SwapSkipActions));
+        // btnShowLayersClick and, for the key, btnShowLayersClickOrig: neither asks allowButtons.
+        On(LayersButton, () =>
+        {
+            if (Context.Ui.ExtendedLinks) WarnRaw(ExtendedLinksCode);
+            else ToggleLayers();
+        }, null);
+        OnKey("keyBattleShowLayers", LayersButton, ToggleLayers);
+        OnKey("keyGeoUfopedia", LayersButton, () =>
+        {
+            if (AllowsButtons) WarnRaw(BattleViewModel.UfopaediaCode);
+        });
+        On(OptionsButton, () => OpenMenu(CampaignMenu.Pause), null);
+        On(EndTurnButton, EndTurn, "keyBattleEndTurn");
+        On(AbortButton, Abort, "keyBattleAbort");
+        On(StatsButton, () =>
+        {
+            if (!ReleasedOnBorder()) ShowStats();
+        }, null);
+        OnKey("keyBattleStats", StatsButton, ShowStats);
+        OnKey("keyBattleReload", StatsButton, () =>
+        {
+            if (UnitPlayable) WarnRaw(ReloadCode);
+        });
+        OnKey("keySelectMusicTrack", StatsButton, () =>
+        {
+            if (AllowsButtons) WarnRaw(MusicTrackCode);
+        });
+        StatsButton.OnMouseClick(_ =>
+        {
+            if (UnitPlayable) WarnRaw(NameDisplayCode);
+        }, InteractiveSurface.RightButton);
+        Reserve(ReserveNoneButton, BattleReserveKind.None, "keyBattleReserveNone");
+        Reserve(ReserveSnapButton, BattleReserveKind.SnapShot, "keyBattleReserveSnap");
+        Reserve(ReserveAimedButton, BattleReserveKind.AimedShot, "keyBattleReserveAimed");
+        Reserve(ReserveAutoButton, BattleReserveKind.AutoShot, "keyBattleReserveAuto");
+        On(ReserveKneelButton, () => Pressed(ReserveKneelButton, static commands => commands.ToggleKneelReserve()), "keyBattleReserveKneel");
+        On(ZeroTimeUnitsButton, () => Pressed(ZeroTimeUnitsButton, static commands => commands.ClearTimeUnits()), "keyBattleZeroTUs", InteractiveSurface.RightButton);
+        Hand(LeftHand, "keyBattleUseLeftHand", right: false);
+        Hand(RightHand, "keyBattleUseRightHand", right: true);
+        OverMap(LaunchButton, () =>
+        {
+            if (AllowsButtons && Commands.Waypoints.Count != 0) Act(static commands => commands.Launch());
+        });
+        OverMap(PsiButton, () =>
+        {
+            if (AllowsButtons) Act(static commands => commands.PsiButton());
+        });
+        OverMap(SpecialButton, () => UseSpecial(middle: false));
+        OverMap(SpecialButton, () => UseSpecial(middle: true), MiddleMouseButton);
+        OverMap(SkillsButton, UseSkills);
+        // Both consume their key, but for the special weapon's when it ends an aim (btnSpecialClick, btnSkillsClick).
+        Bind("keyBattleUseSpecial", SpecialButton, () =>
+        {
+            var aimed = UnitPlayable && Commands.Aiming is not null;
+            UseSpecial(middle: false);
+            return !aimed;
+        });
+        Bind("keyBattleUseSpecial", SkillsButton, () =>
+        {
+            UseSkills();
+            return true;
+        });
+
+        void ShowStats()
+        {
+            if (!UnitPlayable) return;
+            Commands.CancelAim();
+            SetupCursor();
+            WarnRaw(UnitStatsCode);
+        }
+
+        void UseSkills()
+        {
+            if (UnitPlayable && Commands.OpenSkills()) OpenActionMenu();
+        }
+
+        // The buttons beside the panel lie on the map, which must not get their clicks too.
+        void OverMap(BattlescapeButton button, Action press, byte mouse = InteractiveSurface.LeftButton)
+        {
+            button.OnMouseClick(action =>
+            {
+                press();
+                action.Consume();
+            }, mouse);
+        }
+
+        void On(InteractiveSurface surface, Action press, string? key, byte button = InteractiveSurface.LeftButton)
+        {
+            surface.OnMouseClick(_ => press(), button);
+            if (key is not null) OnKey(key, surface, press);
+        }
+
+        void Bind(string option, InteractiveSurface surface, Func<bool> press) => _keys.Add((option, surface, press));
+
+        void OnKey(string option, InteractiveSurface surface, Action press) => Bind(option, surface, () =>
+        {
+            press();
+            return false;
+        });
+
+        void Reserve(BattlescapeButton button, BattleReserveKind kind, string key) => On(button, () => Pressed(button, commands => commands.Reserve(kind)), key);
+
+        void Hand(HandPanel hand, string key, bool right)
+        {
+            On(hand.Picture, () => UseHand(right, InteractiveSurface.LeftButton), key);
+            foreach (var button in new[] { MiddleMouseButton, InteractiveSurface.RightButton }) hand.Picture.OnMouseClick(_ => UseHand(right, button), button);
+        }
+    }
+
+    /// <summary>BattlescapeState::handle.</summary>
+    public override void Handle(InterfaceAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (_battle is null)
+        {
+            base.Handle(action);
+            return;
+        }
+        var pressed = action.Kind is InterfaceActionKind.MouseButtonDown or InterfaceActionKind.KeyDown;
+        // The menus' keys work at any time, as the options' button.
+        if (action.Kind == InterfaceActionKind.KeyDown && GeoscapeClient.MenuFor(Context, unchecked((uint)action.Key), action.Modifiers, "keyBattleOptions") is { } menu)
+        {
+            OpenMenu(menu);
+            return;
+        }
+        if (pressed && IsPlaying)
+        {
+            // A press ends what is shown of the last command, and does nothing else (ADR 0055).
+            FinishPlaying();
+            return;
+        }
+        if (pressed && _outcome is not null) _finishRefused = false;
+        base.Handle(action);
+        _drag?.Handled();
+        if (!pressed || !IsTop) return;
+        if (action.Kind == InterfaceActionKind.KeyDown) HandleKey(action);
+        else if (Context.Ui.ThumbButtons && action.Button is FirstThumbButton or SecondThumbButton) SelectNext(backwards: action.Button == SecondThumbButton);
+    }
+
+    private void HandleKey(InterfaceAction action)
+    {
+        const InputKeyModifiers blocking = InputKeyModifiers.Control | InputKeyModifiers.Alt | InputKeyModifiers.Shift;
+        if ((action.Modifiers & blocking) == 0)
+        {
+            // The bindings are read at each press, so that new options count at once. A hidden widget has no keys, and neither has a screen under another. As in State::handle the surface that
+            // was added last is the first to get the key, and a surface has one handler for a key, the last that it was given.
+            for (var index = Surfaces.Count - 1; index >= 0; index--)
+            {
+                if (Surfaces[index] is not InteractiveSurface { Visible: true } surface) continue;
+                var bound = _keys.FindLastIndex(key => key.Surface == surface && Context.Keys.Is(action, key.Option));
+                if (bound >= 0 && (_keys[bound].Press() || !IsTop)) return;
+            }
+            return;
+        }
+        if ((action.Modifiers & InputKeyModifiers.Shift) != 0)
+        {
+            // Selects without centring.
+            if (Context.Keys.Is(action, "keyBattleNextUnit")) SelectNext(backwards: false);
+            else if (Context.Keys.Is(action, "keyBattlePrevUnit")) SelectNext(backwards: true);
+        }
+        if ((action.Modifiers & InputKeyModifiers.Control) == 0) return;
+        if (action.Key == 'b') WarnRaw(BattlescapeClient.BriefingAgainCode);
+        else if (action.Key == 'h' && Model.Side == BattleFaction.Player) WarnRaw(HitLogCode);
+        else if (action.Key == 'e') WarnRaw(ExperienceCode);
+        else if (action.Key == 'm' && PlayableUnit is not null) WarnRaw(MeleePreviewCode);
+    }
+
+    /// <summary>BattlescapeState::mapClick, once the click is no end of a drag.</summary>
+    private void MapClick(byte button)
+    {
+        var right = button == InteractiveSurface.RightButton;
+        if (right && !IsBusy && Commands.CancelLast())
+        {
+            SetupCursor();
+            return;
+        }
+        if (Map.MouseOverIcons || Map.CursorType == CursorType.None || IsBusy) return;
+        var at = Map.SelectorPosition;
+        if (at.X < 0 || at.Y < 0 || at.X >= Model.Width || at.Y >= Model.Length) return;
+        if (right)
+        {
+            if (UnitPlayable) Act(commands => commands.Turn(at.X, at.Y));
+        }
+        else if (button == InteractiveSurface.LeftButton) PrimaryAction(at);
+        else if (button == MiddleMouseButton)
+        {
+            Commands.CancelLast();
+            SetupCursor();
+            if (Model.Tile(at)?.UnitId is not null) WarnRaw(BattlescapeClient.AlienInventoryCode);
+        }
+    }
+
+    /// <summary>BattlescapeGame::primaryAction: the aimed action's click, the selection of a unit, or a walk.</summary>
+    private void PrimaryAction(BattlePosition at)
+    {
+        var (ctrl, alt, shift) = (Held(InputKeyModifiers.Control), Held(InputKeyModifiers.Alt), Held(InputKeyModifiers.Shift));
+        Map.ResetObstacles();
+        if (Commands.CursorAim is { } aim)
+        {
+            // An attack that is refused has raised no event with what stands in its way.
+            if (!Act(commands => commands.Target(at.X, at.Y, ctrl, alt, shift)) && aim.Kind is not BattleAimKind.Hit
+                && Battle.Queries.QueryAim(aim.UnitId, aim.ItemId, aim.Kind, at, ctrl, aim.Skill) is { } stopped) ShowObstacles(stopped.Obstacles);
+            return;
+        }
+        if (Model.Tile(at)?.UnitId is { } id && id != Model.Screen.SelectedUnitId && Model.Units.TryGetValue(id, out var unit))
+        {
+            if (unit.Faction == Model.Side) Act(commands => commands.Select(id));
+            return;
+        }
+        if (UnitPlayable) Act(commands => commands.Walk(at.X, at.Y, shift));
+    }
+
+    /// <summary>Sends what a click or key asks for at the level the map shows, and shows what came of it.</summary>
+    /// <returns>Whether the host did it.</returns>
+    private bool Act(Func<BattleViewModel, bool> command)
+    {
+        Commands.Camera.SetViewLevel(Map.Camera.ViewLevel);
+        var done = command(Commands);
+        // The panel shows a refused button as it was before the press.
+        _shown = null;
+        ShowRefusal();
+        Follow();
+        return done;
+    }
+
+    /// <summary>The reference's own result, or what the port cannot do yet. Any other refusal is one of which the reference says nothing.</summary>
+    private void ShowRefusal()
+    {
+        if (Commands.MessageKey.Length != 0) Warn(Commands.MessageKey);
+        else if (Commands.Message.Contains("unsupported", StringComparison.Ordinal) || Commands.Message.Contains("unavailable", StringComparison.Ordinal)) WarnRaw(Commands.Message);
+    }
+
+    private void MoveUpDown(bool up)
+    {
+        if (UnitPlayable) Act(commands => commands.MoveUpDown(up));
+    }
+
+    private void ChangeLevel(bool up)
+    {
+        if (Model.Side != Model.Viewer.Faction) return;
+        if (up) Map.Camera.Up();
+        else Map.Camera.Down();
+    }
+
+    private void ToggleLayers() => LayerNumber.SetValue(unchecked((uint)Map.Camera.ToggleShowAllLayers()));
+
+    /// <summary>selectNextPlayerUnit and selectPreviousPlayerUnit: with Shift the camera stays.</summary>
+    private void SelectNext(bool backwards)
+    {
+        if (AllowsButtons) SelectAndCenter(commands => commands.Next(backwards));
+    }
+
+    private void Skip(bool byDistance)
+    {
+        if (AllowsButtons) SelectAndCenter(commands => commands.Skip(byDistance));
+    }
+
+    private void Reselect()
+    {
+        if (AllowsButtons) SelectAndCenter(static commands => commands.ReselectSkipped());
+    }
+
+    private void SelectAndCenter(Func<BattleViewModel, bool> command)
+    {
+        if (Act(command) && !Held(InputKeyModifiers.Shift)) Center();
+    }
+
+    /// <summary>The selected unit in the middle of the map, and the selector on the tile that is under the pointer then.</summary>
+    private void Center()
+    {
+        if (PlayableUnit?.Position is not { } position) return;
+        Map.Camera.CenterOnPosition(position);
+        Map.RefreshSelectorPosition();
+    }
+
+    private void OpenInventory()
+    {
+        // hasInventory, which the host answers with the other things the unit may do.
+        if (!UnitPlayable || Commands.SelectedUnitId is not { } unit || Battle.Queries.QueryLegalActions(unit)?.Actions.Contains(BattleActionKind.OpenInventory) != true) return;
+        Commands.CancelAim();
+        SetupCursor();
+        Battle.Screens.Push(new BattleInventoryScreen(Battle, preBattle: false));
+    }
+
+    /// <summary>A button that is shown pressed by its key too (<c>mousePress</c> of the sender).</summary>
+    private void Pressed(BattlescapeButton button, Func<BattleViewModel, bool> command)
+    {
+        if (!AllowsButtons) return;
+        button.MousePress(InterfaceAction.MouseButton(true, InteractiveSurface.LeftButton, 0, 0));
+        Act(command);
+    }
+
+    private void UseHand(bool right, byte button)
+    {
+        if (!UnitPlayable) return;
+        var ctrl = Held(InputKeyModifiers.Control);
+        Act(commands => commands.OpenMenu(right, button, ctrl));
+        OpenActionMenu();
+    }
+
+    private void UseSpecial(bool middle)
+    {
+        if (!UnitPlayable) return;
+        Act(commands => commands.OpenSpecialMenu(middle));
+        OpenActionMenu();
+    }
+
+    /// <summary>A left release at the map's edge that scrolls while the button is held: no click on what is there.</summary>
+    private bool ReleasedOnBorder()
+    {
+        if (Context.Ui.BattleEdgeScroll != (int)BattleEdgeScroll.Trigger) return false;
+        var (x, y) = CursorPosition();
+        return x is > 0 and < Camera.ScrollBorder || x > Map.Width - Camera.ScrollBorder || y is > 0 and < Camera.ScrollBorder || y > Map.Height - Camera.ScrollBorder;
+    }
+
+    /// <summary>handleItemClick's and btnSkillsClick's popup, for the menu that the last button opened.</summary>
+    private void OpenActionMenu()
+    {
+        if (!IsTop) return;
+        if (Commands.Menu is { } menu)
+        {
+            var thrownPrimed = Model.Items.GetValueOrDefault(menu.ItemId) is { } item && ContentOf(Battle).Look.IsThrownPrimed(item.ItemType);
+            Show(ActionMenuState.LinesOf(this, menu, thrownPrimed), (state, line) => Choose(state, menu, menu.Items[line]), Commands.CancelAim);
+        }
+        else if (Commands.SkillMenu is { } skills)
+        {
+            Show(ActionMenuState.LinesOf(this, skills), (state, line) =>
+            {
+                state.Close();
+                Act(commands => commands.ChooseSkill(skills.Items[line].SkillId));
+            }, Commands.CloseSkillMenu);
+        }
+
+        void Show(IReadOnlyList<BattleMenuLine> lines, Action<ActionMenuState, int> chosen, Action dismissed) =>
+            Context.Screens!.Push(new ActionMenuState(Context, lines, Icons.X, Icons.Y + 16, Model.Depth, chosen, () =>
+            {
+                dismissed();
+                SetupCursor();
+            }));
+    }
+
+    /// <summary>ActionMenuState::handleAction.</summary>
+    private void Choose(ActionMenuState state, BattleAimMenuView menu, BattleAimMenuItem item)
+    {
+        var kind = item.Kind;
+        if (!item.Usable)
+        {
+            state.Close();
+            Commands.CancelAim();
+            SetupCursor();
+            if (item.Reason.Length != 0) Warn(item.Reason);
+            return;
+        }
+        if (kind == BattleAimKind.Prime && menu.FuseSettable)
+        {
+            Context.Screens!.Push(new PrimeGrenadeState(Context, Model.Depth, turns =>
+            {
+                Commands.PrimeTurns = turns;
+                Send();
+            }, () => Commands.PrimeTurns = -1));
+            return;
+        }
+        Send();
+
+        void Send()
+        {
+            state.Close();
+            var alt = Held(InputKeyModifiers.Alt);
+            Act(commands => commands.Choose(kind, alt));
+        }
+    }
+
+    /// <summary>btnHelpClick and the keys of the saves, also while the battle is busy.</summary>
+    private void OpenMenu(CampaignMenu menu)
+    {
+        if (Battle.Menu is not { } open)
+        {
+            WarnRaw(BattlescapeClient.OptionsCode);
+            return;
+        }
+        ShowGameCursor(true);
+        open(menu, new BattleMenuState(Model.Depth, Model.Side == BattleFaction.Player, IsBusy));
+    }
+
+    /// <summary>btnEndTurnClick and requestEndTurn.</summary>
+    private void EndTurn()
+    {
+        if (!AllowsButtons) return;
+        Tooltip.SetText("");
+        SendEndTurn();
+    }
+
+    private void SendEndTurn()
+    {
+        Map.Camera.StopKeyScrolling();
+        Commands.BeginEndTurn();
+        SetupCursor();
+        Follow();
+    }
+
+    private void Abort()
+    {
+        if (!AllowsButtons) return;
+        // The reference asks for no unit; the command names one of this player's.
+        var unit = Commands.SelectedUnitId ?? Commands.SlotUnit();
+        if (Battle.Queries.QueryAbort() is not { } view || unit < 0)
+        {
+            WarnRaw(BattlescapeClient.AbortUnavailableCode);
+            return;
+        }
+        Context.Screens!.Push(new AbortMissionState(Context, view, Battle.Commands, unit, outcome => _outcome = outcome, Model.Depth, refused: code => WarnRaw(code)));
+    }
+}

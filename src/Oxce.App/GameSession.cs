@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Random;
 using Oxce.Engine;
+using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
@@ -170,12 +171,12 @@ internal sealed class GameSession : IDisposable
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         var app = _app ?? throw new InvalidOperationException("The campaign is not shown.");
-        if (!app.Compositor.States.Any(state => state is LegacyLoopState && state != _state))
+        if (!app.Compositor.States.Any(state => state != _state && state is LegacyLoopState or BattlescapeState))
         {
             Show(app);
             return;
         }
-        while (app.Compositor.Top is not LegacyLoopState)
+        while (app.Compositor.Top is not (LegacyLoopState or BattlescapeState))
             app.Compositor.Pop();
     }
 
@@ -217,7 +218,11 @@ internal sealed class GameSession : IDisposable
         _closed = true;
         // A battle left for the main menu or for another save goes without its end.
         _content.BattleSprites.ReleaseTerrains();
-        if (_app is not null) _app.HostStep = null;
+        if (_app is not null)
+        {
+            _app.HostStep = null;
+            _app.Context.ResetPalettes();
+        }
         // The worker holds the extension session's lock: wait for it before disposing.
         Host?.WaitForRun();
         _handle?.Dispose();

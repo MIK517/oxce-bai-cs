@@ -185,15 +185,7 @@ public sealed class BattlescapeClient : BattleScreenBase, IRevealedScreen
     /// <c>NextTurnState</c> over the battlescape (a side change's, and the first turn's that the briefing left under the inventory, <see cref="BattleUiContext.FirstTurnNotice"/>), at the map's message y, with <c>skipNextTurnScreen</c>; its close is
     /// <see cref="Revealed"/>'s. A wave's "tell me more" opens its <see cref="BriefingState"/>, information only and custom.
     /// </summary>
-    public void OpenNextTurn(BattleTurnNotice notice)
-    {
-        ArgumentNullException.ThrowIfNull(notice);
-        var layer = Context.Layer;
-        Context.ChangeHiddenMovementBackground(notice);
-        Context.Screens.Push(new NextTurnState(layer, notice, static () => { }, Model.Overview?.TurnLimit ?? 0, BattleUiContext.MessageY(layer),
-            Context.HiddenMovementBackground, Model.Overview?.MapBackgroundColor ?? BattleOverview.DefaultMapBackgroundColor, Context.VersionDisplay,
-            Context.SkipNextTurnScreen, () => Context.Screens.Push(new BriefingState(layer, notice.ReinforcementBriefing!, infoOnly: true, customBriefing: true)), Depth));
-    }
+    public void OpenNextTurn(BattleTurnNotice notice) => Context.ShowNextTurn(notice);
 
     /// <summary><c>SavedBattleGame::getDepth</c>, the palette of the layer's battle windows.</summary>
     private int Depth => Model.Overview?.Depth ?? 0;

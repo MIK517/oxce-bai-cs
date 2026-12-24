@@ -11,7 +11,7 @@ namespace Oxce.Engine.Battlescape;
 /// The reference's <c>BattlescapeState</c>: the battle's screen, with the <see cref="Map"/> and the panel over its bottom. It shows the client's model
 /// (<see cref="BattlePresentationModel"/>) and what the host answers of the selected unit, and decides nothing.
 /// </summary>
-/// <remarks>So far it is the panel alone, and only tests open it: the clicks and keys come with Phase 8 branch 3 S17, the buttons of the visible units and the night vision with S18.</remarks>
+/// <remarks>With a <see cref="BattleUiContext"/> it is the screen the battle is played on; without one, for tests, it shows the model alone. The buttons of the visible units and the night vision come with Phase 8 branch 3 S18.</remarks>
 public sealed partial class BattlescapeState : ScreenState
 {
     /// <summary>VISIBLE_MAX: the buttons of the units in sight.</summary>
@@ -39,6 +39,7 @@ public sealed partial class BattlescapeState : ScreenState
     private readonly int[] _specialPositions = new int[SpecialButtonCount];
     private readonly byte _twoHandedRed, _twoHandedGreen, _tooltipColor, _medikitRed, _medikitGreen, _medikitBlue, _medikitOrange, _healthColor;
     private bool _firstInit = true;
+    private RuntimeLanguage? _language;
 
     /// <param name="context">The application's context.</param>
     /// <param name="sprites">The battle's sprites.</param>
@@ -319,17 +320,26 @@ public sealed partial class BattlescapeState : ScreenState
 
     private readonly List<(InteractiveSurface Button, NumberText Number)> _visibleUnits = [];
 
-    /// <summary>BattlescapeState::init, without what the battle's play adds to it.</summary>
+    /// <summary>BattlescapeState::init.</summary>
     public override void Init()
     {
         base.Init();
+        // The options screens or an information screen may have changed the base resolution meanwhile.
+        if ((Map.Width, Map.Height) != (Context.BaseWidth, Context.BaseHeight)) Fit(Context.BaseWidth, Context.BaseHeight, Map.Width, Map.Height);
+        if (!ReferenceEquals(_language, Context.Language))
+        {
+            if (_language is not null) InitTexts();
+            _language = Context.Language;
+        }
         _animationTimer.Start();
         Map.SetFocus(true);
         if (_firstInit)
         {
             foreach (var button in new[] { ReserveNoneButton, ReserveSnapButton, ReserveAimedButton, ReserveAutoButton }) button.SetGroup(_reserve);
             _firstInit = false;
+            _opensTurn = _battle is not null;
         }
+        if (_battle is not null) Revealed();
         _shown = null;
         Refresh();
         Tooltip.SetText("");
@@ -338,6 +348,9 @@ public sealed partial class BattlescapeState : ScreenState
     /// <summary>BattlescapeState::think: the panel follows the battle, then the widgets' timers and the animation.</summary>
     public override void Think()
     {
+        Play();
+        // What follows the battle, or a window, may have come over it.
+        if (_battle is not null && !IsTop) return;
         Refresh();
         base.Think();
         _animationTimer.Think(_animate);
@@ -366,7 +379,13 @@ public sealed partial class BattlescapeState : ScreenState
         }
         (display.BaseWidth, display.BaseHeight) = size;
         (deltaX, deltaY) = (size.Width - oldWidth, size.Height - oldHeight);
-        Map.Resize(size.Width, size.Height, oldWidth, oldHeight);
+        Fit(size.Width, size.Height, oldWidth, oldHeight);
+    }
+
+    private void Fit(int width, int height, int oldWidth, int oldHeight)
+    {
+        var (deltaX, deltaY) = (width - oldWidth, height - oldHeight);
+        Map.Resize(width, height, oldWidth, oldHeight);
         foreach (var surface in Surfaces)
         {
             if (surface == Map || surface == Debug || surface == CtrlButton || surface == AltButton || surface == ShiftButton || surface == RightButton || surface == MiddleButton) continue;
@@ -382,7 +401,7 @@ public sealed partial class BattlescapeState : ScreenState
     }
 
     /// <summary>BattlescapeState::resetPalettes: the battle's end puts back the palettes that its environment changed.</summary>
-    public void ResetPalettes() => Context.ChangedPalettes = ImmutableDictionary<string, ImmutableArray<Rgba32>>.Empty;
+    public void ResetPalettes() => Context.ResetPalettes();
 
     /// <summary>The palette transformations of the battle's enviro effects, one after the other: a palette that took another's colours passes them on. One that does not exist changes nothing.</summary>
     private void ChangePalettes(string enviroEffectsId)

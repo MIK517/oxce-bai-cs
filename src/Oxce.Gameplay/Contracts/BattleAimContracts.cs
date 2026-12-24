@@ -99,7 +99,14 @@ public sealed record BattleMindProbeView(int UnitId, int? SoldierId, string Unit
 public sealed record MindProbed(int UnitId, int ItemId, int TargetUnitId, BattleMindProbeView Probe) : Campaigns.ICampaignEvent;
 
 /// <summary>One line of a weapon's action menu (<c>ActionMenuState::addItem</c>): the action, its name key, the accuracy it shows and the time units it costs.</summary>
-public sealed record BattleAimMenuItem(BattleAimKind Kind, string Name, int Accuracy, int TimeUnits);
+public sealed record BattleAimMenuItem(BattleAimKind Kind, string Name, int Accuracy, int TimeUnits)
+{
+    /// <summary>Whether the unit may use the weapon for this action (<c>handleAction</c>'s <c>canUseWeapon</c> with its type, which also asks the ammunition of the action); always so for a throw.</summary>
+    public bool Usable { get; init; } = true;
+
+    /// <summary>Why not (<c>canUseWeapon</c>'s message), or "".</summary>
+    public string Reason { get; init; } = "";
+}
 
 /// <summary>
 /// The aiming actions a weapon in a viewer's unit's hand offers (<c>ActionMenuState</c>'s constructor): a throw for an item that is not fixed, the
@@ -128,6 +135,9 @@ public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<Bat
 
     /// <summary>The refusal code of the launch line's time unit and ammunition checks (<c>ActionMenuState</c> runs them before targeting), or "".</summary>
     public string LaunchRefusal { get; init; } = "";
+
+    /// <summary>The reference's language key of <see cref="LaunchRefusal"/>, or "".</summary>
+    public string LaunchRefusalKey { get; init; } = "";
 }
 
 /// <summary>
@@ -138,7 +148,10 @@ public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<Bat
 public sealed record BattleAimView(int UnitId, int ItemId, BattleAimKind Kind, BattlePosition Target, bool Usable, string Reason, int TimeUnits, bool CanPay,
     string ShortfallReason, bool InRange, bool HasLineOfFire, int Accuracy, int HitChance)
 {
-    /// <summary>With no line of fire, the parts and units the viewer knows that stopped it, which the reference pulses once the shot is refused; else empty. Only X-COM's side has them.</summary>
+    /// <summary>
+    /// With no line of fire, the parts and units the viewer knows that stopped it, which the reference pulses once the shot is refused; else empty, also for a shot that its cost, its ammunition
+    /// or the range stops before. Only X-COM's side has them.
+    /// </summary>
     public IReadOnlyList<BattleObstacleView> Obstacles { get; init; } = [];
 }
 
