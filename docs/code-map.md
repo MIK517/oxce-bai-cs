@@ -2668,6 +2668,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 ### [tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 
 - `StrategicReadinessTestContent` (class)
+- `StrategicReadinessTestContent.Entry` (record)
 - members: `Load`, `Load`, `AssertSameContent`
 
 ### [tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs)

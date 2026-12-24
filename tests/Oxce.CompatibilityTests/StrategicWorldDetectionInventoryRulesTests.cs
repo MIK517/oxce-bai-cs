@@ -52,7 +52,7 @@ public sealed class StrategicWorldDetectionInventoryRulesTests
         code += "return DETECTION_RADAR 100;";
         RunInventoryScript(code, fromCraft);
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], InventoryRules);
-        var other = StrategicReadinessTestContent.Load(["strategic-world.rul"], InventoryRules);
+        var other = StrategicReadinessTestContent.Load(["strategic-world.rul"], InventoryRules + "\n# Another catalog of the same rules.\n");
         var handle = content.RuntimeRules.Inventories.GetRequired("STR_NONE");
         Assert.Equal("STR_NONE", content.RuntimeRules.Inventories[handle].Value.Id);
         Assert.Throws<InvalidOperationException>(() => content.RuntimeRules.Inventories.Validate(
