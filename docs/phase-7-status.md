@@ -222,6 +222,6 @@ Gathered from the branches' "Next" sections and the plan's branch 8 "Out of scop
   exposure with Ctrl held, which the query does not report (`Map.cpp:1691-1705`; branch audit C-L2; since Phase 8
   branch 3 S15 `QueryCursor` answers all of it, the spray included); the battle
   queries take a viewer the client chooses (the remote client derives it from the player).
-- **Later tuning (Phase 9):** the AI turn's cost on the large maps (caching `visibleTilesFrom` per position and
-  direction).
+- **Later tuning (Phase 9):** the AI turn's cost on the large maps (`visibleTilesFrom` is kept per position and
+  direction [since 2026-12-24](performance-baselines.md#the-brutal-ais-turns-with-kept-directions-and-views-2026-12-24)).
 - **Managed extension state:** unchanged from Phase 6 (`EXT1011`, ADR 0021).

@@ -71,6 +71,13 @@ internal static partial class BattleScenario
     internal static void Place(BattleState battle, BattlePosition position, BattleTilePart part, int id) =>
         battle.Map.SetPart(battle.Map.TileIndex(position), part, id, Set(battle, "TESTSET"));
 
+    /// <summary>The tiles that a brutal AI's peek scores (<see cref="BattleState.ScorePeek"/>): in the unit's view from the position, and new to its side.</summary>
+    internal static HashSet<int> PeekedTiles(BattleState battle, BattleUnit unit, BattlePosition position, int direction)
+    {
+        var sight = battle.Sight();
+        return [.. sight.TilesInView(unit, position, direction, battle.PeekDistance(unit)).Where(tile => sight.IsNewTile(tile, unit.Faction))];
+    }
+
     internal static BattlePosition East(BattlePosition position, int distance = 1) => position with { X = position.X + distance };
 
     private const string SuitBlock = "  - type: SUIT\n    movementType: 1\n    builtInWeapons: [GUN, CLIP, GRENADE]\n    specialWeapon: AMP\n    storeItem: SUPPLY\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]";

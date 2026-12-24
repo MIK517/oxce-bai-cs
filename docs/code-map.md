@@ -2621,7 +2621,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 
 - `BattleScenario` (class) - The battles the tests share (audit TD3), for a `using static`.
 - `BattleScenario.Arena` (record)
-- members: `Requested`, `Started`, `Battle`, `Open`, `Set`, `Place`, `East`, `SightRules`, `Map`, `Tile`, `Put`, `Clear`, `Stand`, `Relight`, `Forget`, `See`, `Sees`, `Flat`, `Front`, `Plain`, `Duel`, `Shot`, `Hurt`
+- members: `Requested`, `Started`, `Battle`, `Open`, `Set`, `Place`, `PeekedTiles`, `East`, `SightRules`, `Map`, `Tile`, `Put`, `Clear`, `Stand`, `Relight`, `Forget`, `See`, `Sees`, `Flat`, `Front`, `Plain`, `Duel`, `Shot`, `Hurt`
 
 ### [tests/Oxce.CompatibilityTests/BattleScenarioRules.cs](../tests/Oxce.CompatibilityTests/BattleScenarioRules.cs)
 

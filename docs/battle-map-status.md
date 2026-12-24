@@ -174,6 +174,20 @@ swinging door too swings again, uncounted, as `Tile::openDoor` does (no known co
 body in either hand; the visibility and light setters watched by the layering test, with `ClearVisibleTiles` moved to the
 field; tests for the map's edge and for a new map's squishyness; this section's lists.
 
+**What is kept from the terrain (pull request 89, 2026-12-24).** The brutal AI keeps two answers that depend on the terrain
+alone: the directions blocked from a tile (`BattlePathfinder`, for each movement type) and the tiles of a peek's view
+(`BattleField.PeekViews`, for each place, direction, distance and unit size). They are dropped when
+`BattleMap.TerrainRevision` moves; units, fire and explored turns are asked each time. So:
+
+- What changes a tile part, a door's frame or the light cache goes through `SetPart`, `SetDoorFrame`, `SetLightCache` or `Reset`, which
+  move the revision. A new array that decides what blocks a step or a tile line needs a setter that does so too.
+- A new thing that a kept answer depends on, such as another property of the unit, belongs in its key.
+- The revision is beside the change counter, not instead of it: `SetPart` and `SetDoorFrame` count for the clients through
+  `Set(ref ...)` as well.
+
+`BattleSightTests` and `BattlePathfindingTests` (`AKeptPeek...`, `ALargeUnitPeeks...`, `AKeptPathfinder...`) compare kept answers with those of a
+fresh battle or pathfinder. What it saves is in the [performance baselines](performance-baselines.md#the-brutal-ais-turns-with-kept-directions-and-views-2026-12-24).
+
 ## S3 — The map's events (2026-12-22)
 
 Four events (`BattleEventContracts.cs`): `TilePartChanged` (the part as the view has it, or none), `TileDoorChanged` (opened or

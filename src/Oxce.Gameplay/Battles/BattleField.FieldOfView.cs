@@ -17,6 +17,8 @@ internal sealed partial class BattleField
     /// <summary>The sight of this battle, for one operation.</summary>
     internal BattleSight Sight() => new(this, _input, _output);
 
+    internal BattlePeekViews PeekViews { get; } = new();
+
     /// <summary>TUO_IGNORE_SMALL: a unit below whose top pokes less than 2 voxels into the tile is not "in the way".</summary>
     internal const int OverlapIgnoreSmall = 26;
 

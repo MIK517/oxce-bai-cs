@@ -382,7 +382,7 @@ internal sealed partial class BattleState
                             {
                                 for (var i = 0; i < 8; i++)
                                 {
-                                    float currentVisibleTiles = ScoreVisibleTiles(unit, VisibleTilesFrom(unit, pos, i));
+                                    float currentVisibleTiles = ScorePeek(unit, pos, i);
                                     if (currentVisibleTiles > highestVisibleTiles)
                                     {
                                         highestVisibleTiles = (int)currentVisibleTiles;
@@ -607,7 +607,7 @@ internal sealed partial class BattleState
             memory.TimeUnitsToBreakLineOfSight = -1;
             memory.EnergyToBreakLineOfSight = -1;
         }
-        var newVisibleTilesDirect = ScoreVisibleTiles(unit, VisibleTilesFrom(unit, bestDirectPeakPosition, peakDirection));
+        var newVisibleTilesDirect = ScorePeek(unit, bestDirectPeakPosition, peakDirection);
         float bestPeekPreserveScore = -1.0f;
         var peekPreserveCompromise = myPosition;
         var indirectPeek = false;

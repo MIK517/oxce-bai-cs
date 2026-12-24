@@ -424,14 +424,14 @@ public sealed class BattleAiBrutalMoveScoreTests
         var arena = Build();
         var alien = arena.Alien;
         // The view reaches 20 tiles: the tile at 20 east is new.
-        Assert.Contains(arena.Tile(25, 10), arena.Battle.VisibleTilesFrom(alien, At(5, 10), 2));
+        Assert.Contains(arena.Tile(25, 10), PeekedTiles(arena.Battle, alien, At(5, 10), 2));
         arena.Battle.Options = arena.Battle.Options with { Pathing = arena.Battle.Options.Pathing with { AiPerformanceOptimization = true } };
-        Assert.Contains(arena.Tile(25, 10), arena.Battle.VisibleTilesFrom(alien, At(5, 10), 2));
+        Assert.Contains(arena.Tile(25, 10), PeekedTiles(arena.Battle, alien, At(5, 10), 2));
         // 4 * 60 * 60 * 30 over the tiles of the map and the side's units: with more units than the map has hundreds of tiles the view is shortened (to 19 tiles for 250 units).
         var id = 100;
         for (var y = 20; y < 30 && id < 350; y++)
             for (var x = 0; x < 30 && id < 350; x++) Extra(arena, id++, BattleFaction.Hostile, x, y);
-        var shortened = arena.Battle.VisibleTilesFrom(alien, At(5, 10), 2);
+        var shortened = PeekedTiles(arena.Battle, alien, At(5, 10), 2);
         Assert.DoesNotContain(arena.Tile(25, 10), shortened);
         Assert.Contains(arena.Tile(23, 10), shortened);
     }
@@ -758,7 +758,7 @@ public sealed class BattleAiBrutalMoveScoreTests
     private static IReadOnlyList<BattleReachableNode> PeekNodes() => [Node(15, 10, 0, null), Node(14, 10, 4, At(15, 10)), Node(14, 14, 20, At(15, 10)), Node(17, 12, 30, At(15, 10))];
 
     private static int BestView(Arena arena, BattlePosition position) =>
-        Enumerable.Range(0, 8).Max(direction => arena.Battle.ScoreVisibleTiles(arena.Alien, arena.Battle.VisibleTilesFrom(arena.Alien, position, direction)));
+        Enumerable.Range(0, 8).Max(direction => arena.Battle.ScorePeek(arena.Alien, position, direction));
 
     [Fact]
     public void ThePeekThatKeepsTimeUnitsIsTheBestByTheNormalizedTilesTimesTheNormalizedTimeUnitsLeftAndFacesWhereItLooks()
@@ -1026,7 +1026,7 @@ public sealed class BattleAiBrutalMoveScoreTests
             var best = (Direction: 0, Score: 0);
             for (var direction = 0; direction < 8; direction++)
             {
-                var score = arena.Battle.ScoreVisibleTiles(arena.Alien, arena.Battle.VisibleTilesFrom(arena.Alien, position, direction));
+                var score = arena.Battle.ScorePeek(arena.Alien, position, direction);
                 if (score > best.Score) best = (direction, score);
             }
             return best.Direction;
@@ -1058,8 +1058,8 @@ public sealed class BattleAiBrutalMoveScoreTests
         // The views: the first peek's best is south (4) with the old tile; the second's is west (6), not the unit's own facing (north); the direct peek sees the old tile to the south and nothing to the west.
         Assert.Equal(4, FirstBest(arena, first));
         Assert.Equal(6, FirstBest(arena, second));
-        Assert.True(arena.Battle.ScoreVisibleTiles(arena.Alien, arena.Battle.VisibleTilesFrom(arena.Alien, direct, 4)) > 0);
-        Assert.Equal(0, arena.Battle.ScoreVisibleTiles(arena.Alien, arena.Battle.VisibleTilesFrom(arena.Alien, direct, 6)));
+        Assert.True(arena.Battle.ScorePeek(arena.Alien, direct, 4) > 0);
+        Assert.Equal(0, arena.Battle.ScorePeek(arena.Alien, direct, 6));
         // The second peek's score (6 x 56 = 336) is more than the first's (10 x 24 = 240) but a tenth of it is not: the direction stays south, the direct peek sees new tiles and the unit goes there.
         Assert.Equal(direct, capped);
         // Without a threat the second peek keeps its direction (west): the direct peek would see nothing new, and the unit takes a peek that keeps its time units instead.

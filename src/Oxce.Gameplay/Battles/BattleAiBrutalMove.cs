@@ -169,19 +169,15 @@ internal sealed partial class BattleState
         return corpses;
     }
 
-    /// <summary><c>AIModule::scoreVisibleTiles</c>: the turns since the unit's side looked at each tile, summed.</summary>
-    internal int ScoreVisibleTiles(BattleUnit unit, IEnumerable<int> tiles)
-    {
-        var total = 0;
-        foreach (var tile in tiles) total += Turn - Map.LastExplored(tile, unit.Faction);
-        return total;
-    }
-
     /// <summary>
-    /// <c>TileEngine::visibleTilesFrom</c> for the brutal AI's peek: the tiles the unit's side has not looked at this turn that it would see from the position looking the direction, with no
-    /// air tile and no unit on it. With the performance option the view is cut by the map's size and the side's units.
+    /// The brutal AI's peek (<c>scoreVisibleTiles</c> of <c>visibleTilesFrom</c>): the turns since the unit's side looked at each tile that it has not looked at this turn and would see from the
+    /// position looking the direction, summed; no air tile and none with a unit on it.
     /// </summary>
-    internal HashSet<int> VisibleTilesFrom(BattleUnit unit, BattlePosition position, int direction)
+    internal int ScorePeek(BattleUnit unit, BattlePosition position, int direction) =>
+        Sight().ScoreNewTilesFrom(unit, position, direction, PeekDistance(unit));
+
+    /// <summary>How far a peek sees: with the performance option the view is cut by the map's size and the side's units.</summary>
+    internal int PeekDistance(BattleUnit unit)
     {
         var maxDistance = RequiredRules.Campaign.MaximumViewDistance;
         if (Options.Pathing.AiPerformanceOptimization)
@@ -193,7 +189,7 @@ internal sealed partial class BattleState
             maxDistance = Math.Min(60, maxDistance);
             if (scaleFactor < 1) maxDistance = (int)(maxDistance * scaleFactor);
         }
-        return Sight().VisibleTilesFrom(unit, position, direction, maxDistance, onlyNew: true);
+        return maxDistance;
     }
 
     /// <summary>

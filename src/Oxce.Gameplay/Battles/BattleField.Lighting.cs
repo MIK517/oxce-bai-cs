@@ -24,8 +24,29 @@ internal readonly record struct BattleMapSubset(int BeginX, int EndX, int BeginY
 /// </summary>
 internal static class BattleLines
 {
-    public static bool Walk((int X, int Y, int Z) origin, (int X, int Y, int Z) target, Func<(int X, int Y, int Z), bool> position,
-        Func<(int X, int Y, int Z), bool>? drift = null)
+    /// <summary>What a line does at each voxel; a struct, so the walk allocates nothing. True stops the line.</summary>
+    internal interface IVisitor
+    {
+        bool Visit(int x, int y, int z);
+
+        /// <summary>The voxel beside the line where it changes row or level between two steps.</summary>
+        bool Drift(int x, int y, int z);
+    }
+
+    private struct DelegateVisitor(Func<(int X, int Y, int Z), bool> position) : IVisitor
+    {
+        public readonly bool Visit(int x, int y, int z) => position((x, y, z));
+
+        public readonly bool Drift(int x, int y, int z) => false;
+    }
+
+    public static bool Walk((int X, int Y, int Z) origin, (int X, int Y, int Z) target, Func<(int X, int Y, int Z), bool> position)
+    {
+        var visitor = new DelegateVisitor(position);
+        return Walk(origin, target, ref visitor);
+    }
+
+    public static bool Walk<TVisitor>((int X, int Y, int Z) origin, (int X, int Y, int Z) target, ref TVisitor visitor) where TVisitor : struct, IVisitor
     {
         int x0 = origin.X, y0 = origin.Y, z0 = origin.Z;
         int x1 = target.X, y1 = target.Y, z1 = target.Z;
@@ -59,7 +80,8 @@ internal static class BattleLines
         }
         for (var x = x0; ; x += stepX)
         {
-            if (position(Unswap(x, y, z))) return true;
+            var (vx, vy, vz) = Unswap(x, y, z);
+            if (visitor.Visit(vx, vy, vz)) return true;
             if (x == x1) break;
             driftXy -= deltaY;
             driftXz -= deltaZ;
@@ -67,13 +89,15 @@ internal static class BattleLines
             {
                 y += stepY;
                 driftXy += deltaX;
-                if (drift?.Invoke(Unswap(x, y, z)) == true) return true;
+                (vx, vy, vz) = Unswap(x, y, z);
+                if (visitor.Drift(vx, vy, vz)) return true;
             }
             if (driftXz < 0)
             {
                 z += stepZ;
                 driftXz += deltaX;
-                if (drift?.Invoke(Unswap(x, y, z)) == true) return true;
+                (vx, vy, vz) = Unswap(x, y, z);
+                if (visitor.Drift(vx, vy, vz)) return true;
             }
         }
         return false;

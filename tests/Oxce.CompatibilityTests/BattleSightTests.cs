@@ -715,4 +715,138 @@ public sealed class BattleSightTests
         Assert.Equal(BattleHostReasons.GenerationFailedCode, failed.Code);
         Assert.Contains("LOFTEMPS", failed.Reason, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ThePeekScoreIsTheVisibleTilesScoreAndFollowsTheTerrainAndTheUnits()
+    {
+        var arena = Flat();
+        var from = new BattlePosition(15, 15, 0);
+        int[] Scores(Arena of) => [.. Enumerable.Range(0, 8).Select(direction =>
+        {
+            var score = of.Battle.ScorePeek(of.Alien, from, direction);
+            Assert.Equal(PeekedTiles(of.Battle, of.Alien, from, direction).Sum(tile => of.Battle.Turn - of.Map.LastExplored(tile, of.Alien.Faction)), score);
+            return score;
+        })];
+        static void Walls(Arena of)
+        {
+            for (var x = 10; x < 20; x++) of.Put(x, 13, 0, BattleTilePart.NorthWall, 4);
+            of.Relight();
+        }
+        arena.Forget();
+        var open = Scores(arena);
+        Assert.Equal(open, Scores(arena));
+        Walls(arena);
+        var walled = Scores(arena);
+        Assert.True(walled[0] < open[0]);
+        // As in a battle that had the walls before the first peek.
+        var fresh = Flat();
+        fresh.Forget();
+        Walls(fresh);
+        Assert.Equal(Scores(fresh), walled);
+        // A unit on a seen tile takes the tile out of the score though the view is kept.
+        var south = PeekedTiles(arena.Battle, arena.Alien, from, 4);
+        arena.Battle.SetTile(arena.Soldier, new BattlePosition(15, 18, 0));
+        Assert.Contains(arena.Tile(15, 18), south);
+        Assert.DoesNotContain(arena.Tile(15, 18), PeekedTiles(arena.Battle, arena.Alien, from, 4));
+    }
+
+    /// <summary>The peek's score and tiles in each direction from a place in the middle of <see cref="Room"/>'s walls.</summary>
+    private static (int Score, int[] Tiles)[] Peeks(Arena arena, BattleUnit unit) => [.. Enumerable.Range(0, 8).Select(direction =>
+        (arena.Battle.ScorePeek(unit, PeekFrom, direction), PeekedTiles(arena.Battle, unit, PeekFrom, direction).Order().ToArray()))];
+
+    private static readonly BattlePosition PeekFrom = new(15, 15, 0);
+
+    private static void AssertPeeks((int Score, int[] Tiles)[] expected, (int Score, int[] Tiles)[] actual)
+    {
+        Assert.Equal(expected.Select(static view => view.Score), actual.Select(static view => view.Score));
+        Assert.Equal(expected.Select(static view => view.Tiles), actual.Select(static view => view.Tiles));
+    }
+
+    /// <summary>An arena in its fifth turn, no unit near the middle and a wall south of it with a UFO door in it.</summary>
+    private static Arena Room(bool bigAlien = false)
+    {
+        var arena = Flat(bigAlien: bigAlien);
+        arena.Stand(arena.Soldier, 1, 1, 2);
+        arena.Stand(arena.Alien, 3, 1, 2);
+        for (var x = 10; x < 21; x++) arena.Put(x, 17, 0, x == 15 ? BattleTilePart.NorthWall : BattleTilePart.ObjectPart, x == 15 ? UfoDoorCost : Wall);
+        arena.Relight();
+        arena.Battle.Turn = 5;
+        return arena;
+    }
+
+    [Fact]
+    public void AKeptPeekFollowsAUfoDoorThatOpensAndCloses()
+    {
+        var arena = Room();
+        var closed = Peeks(arena, arena.Alien);
+        arena.Battle.Field.OpenDoor(arena.Tile(15, 17), BattleTilePart.NorthWall);
+        arena.Relight();
+        var open = Peeks(arena, arena.Alien);
+        Assert.Contains(arena.Tile(15, 20), open[4].Tiles);
+        Assert.DoesNotContain(arena.Tile(15, 20), closed[4].Tiles);
+        // As in a battle whose first peek finds the door open.
+        var fresh = Room();
+        fresh.Battle.Field.OpenDoor(fresh.Tile(15, 17), BattleTilePart.NorthWall);
+        fresh.Relight();
+        AssertPeeks(Peeks(fresh, fresh.Alien), open);
+        Assert.Equal(1, arena.Battle.Field.CloseUfoDoors());
+        arena.Relight();
+        AssertPeeks(closed, Peeks(arena, arena.Alien));
+    }
+
+    [Fact]
+    public void ALargeUnitPeeksWithItsOwnEyesWhereASmallOnePeekedBefore()
+    {
+        var arena = Room(bigAlien: true);
+        Assert.Equal((1, 2), (arena.Soldier.ArmorSize, arena.Alien.ArmorSize));
+        var small = Peeks(arena, arena.Soldier);
+        var large = Peeks(arena, arena.Alien);
+        Assert.NotEqual(small[4].Tiles, large[4].Tiles);
+        var fresh = Room(bigAlien: true);
+        AssertPeeks(Peeks(fresh, fresh.Alien), large);
+        AssertPeeks(small, Peeks(arena, arena.Soldier));
+    }
+
+    [Fact]
+    public void AKeptPeekFollowsWhatBlocksSightWhenTheLightIsComputedAfterIt()
+    {
+        // A peek between a change of the terrain and its light sees by the old light; the light alone must then let go of it.
+        var arena = Room();
+        arena.Clear(15, 17, 0, BattleTilePart.NorthWall);
+        var before = Peeks(arena, arena.Alien);
+        arena.Relight();
+        var after = Peeks(arena, arena.Alien);
+        Assert.DoesNotContain(arena.Tile(15, 20), before[4].Tiles);
+        Assert.Contains(arena.Tile(15, 20), after[4].Tiles);
+        // A big wall that blocks as before is itself seen by the line that ends at it.
+        var tile = arena.Tile(15, 16);
+        var south = arena.Map.LightCache(tile).WithBlock(4, 0, true);
+        arena.Map.SetLightCache(tile, south);
+        Assert.DoesNotContain(arena.Tile(15, 17), Peeks(arena, arena.Alien)[4].Tiles);
+        arena.Map.SetLightCache(tile, south.WithBigWall(4, true));
+        Assert.Contains(arena.Tile(15, 17), Peeks(arena, arena.Alien)[4].Tiles);
+        // Smoke and fire stop no tile line, so the views are kept.
+        var revision = arena.Map.TerrainRevision;
+        arena.Map.SetLightCache(tile, arena.Map.LightCache(tile).WithSmoke(true).WithFire(true));
+        Assert.Equal(revision, arena.Map.TerrainRevision);
+    }
+
+    [Fact]
+    public void AKeptPeekIsOfItsMapAndOfWhatTheMapHoldsAfterAReset()
+    {
+        // The next stage's map at the very revision at which the last map was peeked.
+        var arena = Room();
+        var old = Peeks(arena, arena.Alien);
+        var next = new BattleMap(30, 30, 2, arena.Map.DataSets);
+        for (var tile = 0; tile < 900; tile++) next.SetPart(tile, BattleTilePart.Floor, Floor, Set(arena.Battle, "TESTSET"));
+        for (var behind = arena.Map.TerrainRevision - next.TerrainRevision; behind > 0; behind--) next.SetPart(0, BattleTilePart.WestWall, -1, -1);
+        Assert.Equal(arena.Map.TerrainRevision, next.TerrainRevision);
+        arena.Battle.ReplaceMap(next);
+        var stage = Peeks(arena, arena.Alien);
+        Assert.DoesNotContain(arena.Tile(15, 20), old[4].Tiles);
+        Assert.Contains(arena.Tile(15, 20), stage[4].Tiles);
+        // Emptied, the map has no floor to look at.
+        next.Reset(30, 30, 2);
+        Assert.All(Peeks(arena, arena.Alien), static view => Assert.Equal(0, view.Score));
+    }
 }

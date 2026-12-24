@@ -153,20 +153,21 @@ public sealed class BattleAiBrutalMoveTests
         Assert.Equal([At(12, 10)], arena.Battle.CorpseTiles(nodes));
 
         var alien = arena.Alien;
-        var seen = arena.Battle.VisibleTilesFrom(alien, At(15, 10), 6);
+        var seen = PeekedTiles(arena.Battle, alien, At(15, 10), 6);
         Assert.NotEmpty(seen);
         Assert.DoesNotContain(arena.Tile(15, 10), seen);
         Assert.DoesNotContain(arena.Tile(10, 10), seen);
         Assert.Contains(arena.Tile(13, 10), seen);
         // A tile that the unit's side has looked at this turn, or that is behind its back, is not new.
         arena.Map.SetLastExplored(arena.Tile(13, 10), BattleFaction.Hostile, arena.Battle.Turn);
-        Assert.DoesNotContain(arena.Tile(13, 10), arena.Battle.VisibleTilesFrom(alien, At(15, 10), 6));
+        Assert.DoesNotContain(arena.Tile(13, 10), PeekedTiles(arena.Battle, alien, At(15, 10), 6));
         Assert.DoesNotContain(arena.Tile(18, 10), seen);
         // The score is the turns since each was looked at.
         arena.Battle.Turn = 5;
+        for (var tile = 0; tile < arena.Map.TileCount; tile++) arena.Map.SetLastExplored(tile, BattleFaction.Hostile, 5);
         arena.Map.SetLastExplored(arena.Tile(13, 10), BattleFaction.Hostile, 2);
         arena.Map.SetLastExplored(arena.Tile(12, 10), BattleFaction.Hostile, 4);
-        Assert.Equal(3 + 1, arena.Battle.ScoreVisibleTiles(alien, [arena.Tile(13, 10), arena.Tile(12, 10)]));
+        Assert.Equal(3 + 1, arena.Battle.ScorePeek(alien, At(15, 10), 6));
     }
 
     // ---- improveItemization ----

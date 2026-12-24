@@ -140,23 +140,30 @@ internal sealed partial class BattleSight
     public BattleVoxelType CalculateLineVoxel(BattlePosition origin, BattlePosition target, bool storeTrajectory, List<BattlePosition>? trajectory,
         BattleUnit? excludeUnit, BattleUnit? excludeAllBut = null, bool onlyVisible = false)
     {
-        var result = BattleVoxelType.Empty;
         // Units are not spotted before the pre-game inventory (a large unit on the craft inventory tile would crash).
-        var excludeAllUnits = _input.IsBeforeGame;
-        bool Check(BattlePosition point)
+        var line = new VoxelLine(this, storeTrajectory, trajectory, excludeUnit, _input.IsBeforeGame, onlyVisible, excludeAllBut);
+        return BattleLines.Walk((origin.X, origin.Y, origin.Z), (target.X, target.Y, target.Z), ref line) ? line.Result : BattleVoxelType.Empty;
+    }
+
+    private struct VoxelLine(BattleSight sight, bool store, List<BattlePosition>? trajectory, BattleUnit? excludeUnit, bool excludeAllUnits, bool onlyVisible,
+        BattleUnit? excludeAllBut) : BattleLines.IVisitor
+    {
+        public BattleVoxelType Result = BattleVoxelType.Empty;
+
+        public bool Visit(int x, int y, int z)
         {
-            result = VoxelCheck(point, excludeUnit, excludeAllUnits, onlyVisible, excludeAllBut);
-            if (result == BattleVoxelType.Empty) return false;
+            if (store) trajectory?.Add(new BattlePosition(x, y, z));
+            return Drift(x, y, z);
+        }
+
+        public bool Drift(int x, int y, int z)
+        {
+            var point = new BattlePosition(x, y, z);
+            Result = sight.VoxelCheck(point, excludeUnit, excludeAllUnits, onlyVisible, excludeAllBut);
+            if (Result == BattleVoxelType.Empty) return false;
             trajectory?.Add(point);
             return true;
         }
-        var hit = BattleLines.Walk((origin.X, origin.Y, origin.Z), (target.X, target.Y, target.Z), point =>
-        {
-            var position = new BattlePosition(point.X, point.Y, point.Z);
-            if (storeTrajectory) trajectory?.Add(position);
-            return Check(position);
-        }, point => Check(new BattlePosition(point.X, point.Y, point.Z)));
-        return hit ? result : BattleVoxelType.Empty;
     }
 
     /// <summary>
@@ -166,23 +173,31 @@ internal sealed partial class BattleSight
     /// </summary>
     public int CalculateLineTile(BattlePosition origin, BattlePosition target, List<BattlePosition> trajectory, int minLightBlock = 0)
     {
-        var last = origin;
-        var hit = BattleLines.Walk((origin.X, origin.Y, origin.Z), (target.X, target.Y, target.Z), tuple =>
+        var line = new TileLine(_map, origin, target, trajectory, minLightBlock);
+        return BattleLines.Walk((origin.X, origin.Y, origin.Z), (target.X, target.Y, target.Z), ref line) ? 256 : 0;
+    }
+
+    private struct TileLine(BattleMap map, BattlePosition last, BattlePosition target, List<BattlePosition> trajectory, int minLightBlock) : BattleLines.IVisitor
+    {
+        private BattlePosition _last = last;
+
+        public bool Visit(int x, int y, int z)
         {
-            var point = new BattlePosition(tuple.X, tuple.Y, tuple.Z);
+            var point = new BattlePosition(x, y, z);
             trajectory.Add(point);
-            var direction = BattleGeometry.VectorToDirection(point.X - last.X, point.Y - last.Y);
-            var lastTile = _map.TileIndex(last);
-            var result = _map.LightCache(lastTile).BlocksStep(direction, point.Z - last.Z, point == target);
+            var direction = BattleGeometry.VectorToDirection(point.X - _last.X, point.Y - _last.Y);
+            var lastTile = map.TileIndex(_last);
+            var result = map.LightCache(lastTile).BlocksStep(direction, point.Z - _last.Z, point == target);
             if (minLightBlock > 0 && result)
             {
-                if (_map.MapData(lastTile, BattleTilePart.ObjectPart) is { } lastObject && lastObject.Block(0) < minLightBlock) result = false;
-                else if (_map.MapData(_map.TileIndex(point), BattleTilePart.ObjectPart) is { } object2 && object2.Block(0) < minLightBlock) result = false;
+                if (map.MapData(lastTile, BattleTilePart.ObjectPart) is { } lastObject && lastObject.Block(0) < minLightBlock) result = false;
+                else if (map.MapData(map.TileIndex(point), BattleTilePart.ObjectPart) is { } object2 && object2.Block(0) < minLightBlock) result = false;
             }
-            last = point;
+            _last = point;
             return result;
-        });
-        return hit ? 256 : 0;
+        }
+
+        public readonly bool Drift(int x, int y, int z) => false;
     }
 
     /// <summary>TileEngine::trajectoryStepSize: the length one voxel of a trajectory stands for.</summary>

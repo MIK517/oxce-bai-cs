@@ -327,10 +327,13 @@ public sealed class BattleAbortTests
         Assert.DoesNotContain(alive, arena.Battle.Units);
         Assert.DoesNotContain(dead, arena.Battle.Units);
         Assert.DoesNotContain(carried, arena.Battle.Items);
+        Assert.Null(arena.Battle.UnitById(alive.Id));
+        Assert.Null(arena.Battle.UnitById(dead.Id));
         Assert.Null(arena.Battle.Map.UnitAt(arena.Battle.Map.TileIndex(At(20, 20))));
         // The unit that was not dead returns as a bare neutral unit on no tile, with the next ID after the last unit's.
         var fake = Assert.Single(arena.Battle.Units, static unit => unit.ResummonedFakeCivilian);
         Assert.Equal((next, BattleFaction.Neutral, arena.Alien.UnitType), (fake.Id, fake.OriginalFaction, fake.UnitType));
+        Assert.Same(fake, arena.Battle.UnitById(fake.Id));
         Assert.Null(fake.Position);
         // markAsResummonedFakeCivilian sets STATUS_IGNORE_ME.
         Assert.Equal((BattleUnitStatus.IgnoreMe, true), (fake.Status, fake.IsOut));

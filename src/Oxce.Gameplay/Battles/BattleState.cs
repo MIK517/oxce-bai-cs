@@ -20,6 +20,9 @@ internal sealed partial class BattleState
     internal const int MaximumMapHeight = 64;
 
     private readonly List<BattleUnit> _units = [];
+
+    /// <summary><see cref="_units"/> by ID (the IDs are unique).</summary>
+    private readonly Dictionary<int, BattleUnit> _unitsById = [];
     private readonly List<BattleItem> _items = [];
 
     internal BattleState(string missionType, string deploymentId, BattleMap map, int turnLimit, int chronoTrigger, int cheatTurn)
@@ -339,6 +342,7 @@ internal sealed partial class BattleState
         }
         if (Rules is { } unitRules && !unit.RulesBound) unit.BindRules(unitRules);
         _units.Add(unit);
+        _unitsById.Add(unit.Id, unit);
         unit.Options = _options;
         unit.Changes = _changes;
         // BattleUnit::setTile: every tile under the unit's armor, then updateTileFloorState (a unit on no tile has floor).
