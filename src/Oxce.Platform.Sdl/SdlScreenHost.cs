@@ -22,8 +22,7 @@ public sealed class SdlScreenHost : IGameHost
     private readonly SdlWindowOptions _options;
     private int _presented;
     private int _undrawn;
-    private bool _stale;
-    private PresentedFrame _shown;
+    private ShownFrame _shown = new();
     private TimeSpan _presentation;
     private TimeSpan _longestPresentation;
     private TimeSpan _upload;
@@ -47,13 +46,16 @@ public sealed class SdlScreenHost : IGameHost
     /// <summary>Called once the window is open and its size is the display's, before the first cycle: a state that takes a base resolution is opened here.</summary>
     public Action? WindowOpened { get; init; }
 
+    /// <summary>The frames presented so far in the current <see cref="Run"/>, or in the last.</summary>
+    internal int PresentedFrames => _presented;
+
     /// <summary>What the last <see cref="Run"/> did; null before one ended by itself.</summary>
     public SdlRunDiagnostics? LastRunDiagnostics { get; private set; }
 
     public int Run(CancellationToken cancellationToken = default)
     {
         LastRunDiagnostics = null;
-        (_presented, _undrawn, _stale) = (0, 0, true);
+        (_presented, _undrawn, _shown) = (0, 0, new ShownFrame());
         _presentation = _longestPresentation = _upload = _longestUpload = TimeSpan.Zero;
         var steps = _app.Steps;
         if (cancellationToken.IsCancellationRequested) return 0;
@@ -298,7 +300,7 @@ public sealed class SdlScreenHost : IGameHost
         var source = default(SdlEvent);
         while (SdlNative.SDL_PollEvent(ref source))
         {
-            _stale |= LosesFrame(source.Type);
+            if (LosesFrame(source.Type)) _shown.Lose();
             if (!SdlEventTranslator.TryTranslate(source, out var input))
             {
                 source = default;
@@ -344,8 +346,8 @@ public sealed class SdlScreenHost : IGameHost
         Require(SdlNative.SDL_GetRenderOutputSize(rendererHandle, out var outputWidth, out var outputHeight), "SDL_GetRenderOutputSize");
         var destination = ToPixels(_app.Placement, windowWidth, windowHeight, outputWidth, outputHeight);
         var palette = _app.Compositor.Palette;
-        var placed = new PresentedFrame(destination.X, destination.Y, destination.W, destination.H, outputWidth, outputHeight);
-        if (!texture.Take(rendererHandle, frame, palette) && !_stale && placed == _shown) return false;
+        if (!_shown.Take(frame, palette, new FramePlace(destination.X, destination.Y, destination.W, destination.H, outputWidth, outputHeight))) return false;
+        texture.Fit(rendererHandle, frame.Width, frame.Height);
         IndexedFrameConverter.ConvertToRgba32(frame, palette, texture.Rgba);
         Require(SdlNative.SDL_UpdateTexture(texture.Handle, IntPtr.Zero, texture.Address,
             checked(frame.Width * IndexedFrameConverter.RgbaBytesPerPixel)), "SDL_UpdateTexture");
@@ -355,15 +357,12 @@ public sealed class SdlScreenHost : IGameHost
         Require(SdlNative.SDL_RenderClear(rendererHandle), "SDL_RenderClear");
         Require(SdlNative.SDL_RenderTexture(rendererHandle, texture.Handle, IntPtr.Zero, in destination), "SDL_RenderTexture");
         Require(SdlNative.SDL_RenderPresent(rendererHandle), "SDL_RenderPresent");
-        (_shown, _stale) = (placed, false);
         _presented++;
         var elapsed = Stopwatch.GetElapsedTime(started);
         _presentation += elapsed;
         if (elapsed > _longestPresentation) _longestPresentation = elapsed;
         return true;
     }
-
-    private readonly record struct PresentedFrame(float X, float Y, float Width, float Height, int OutputWidth, int OutputHeight);
 
     private static void Require(bool success, string operation)
     {
@@ -378,8 +377,6 @@ public sealed class SdlScreenHost : IGameHost
         private GCHandle _pin;
         private int _width;
         private int _height;
-        private byte[] _pixels = [];
-        private IndexedPalette? _palette;
 
         public IntPtr Handle { get; private set; }
 
@@ -387,14 +384,10 @@ public sealed class SdlScreenHost : IGameHost
 
         public IntPtr Address => _pin.AddrOfPinnedObject();
 
-        /// <summary>Whether the frame is another than the last one taken, which it then is; a texture of its size is made when needed.</summary>
-        public bool Take(IntPtr renderer, IndexedSurface frame, IndexedPalette palette)
+        /// <summary>Makes a texture of the frame's size when there is none.</summary>
+        public void Fit(IntPtr renderer, int width, int height)
         {
-            if (NeedsTexture(Handle != IntPtr.Zero, _width, _height, frame.Width, frame.Height)) Create(renderer, frame.Width, frame.Height);
-            else if (frame.Pixels.SequenceEqual(_pixels) && palette.Colors.SequenceEqual(_palette!.Colors)) return false;
-            frame.Pixels.CopyTo(_pixels);
-            _palette = palette;
-            return true;
+            if (NeedsTexture(Handle != IntPtr.Zero, _width, _height, width, height)) Create(renderer, width, height);
         }
 
         private void Create(IntPtr renderer, int width, int height)
@@ -406,7 +399,6 @@ public sealed class SdlScreenHost : IGameHost
             Require(SdlNative.SDL_SetTextureScaleMode(Handle, SdlNative.ScaleModeNearest), "SDL_SetTextureScaleMode");
             Rgba = new byte[checked(width * height * IndexedFrameConverter.RgbaBytesPerPixel)];
             _pin = GCHandle.Alloc(Rgba, GCHandleType.Pinned);
-            _pixels = new byte[checked(width * height)];
             (_width, _height) = (width, height);
         }
 

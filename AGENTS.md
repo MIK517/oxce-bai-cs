@@ -134,7 +134,7 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
 - `StrategicReadinessTestContent.Load` builds each distinct ruleset fresh, restores it from the compiled
   cache and compares the two, and shares it among the tests that ask for the same input: never change a loaded
   rule, and ask for different rules where a test needs two catalogs. `OXCE_VERIFY_SHARED_CONTENT=1` checks at
-  every reuse that no test did.
+  every reuse that no test did; `verify-local.py` and CI's Linux tests set it.
   Do not add fresh/cache theory parameters.
 - Private-asset tests must skip when their assets are absent: use `TestFixtures.RequirePrivateMods`,
   `RequireOwnedData` or `RequirePrivateInstallation` (each returns the path), or `Assert.SkipUnless`
@@ -143,7 +143,7 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
 - Order file-system enumerations (`StringComparer.Ordinal`) before selecting
   entries.
 - Verify with `python tools/verify-local.py` from the repository root: the build, `dotnet format`, the code map,
-  the refusal inventory and every test suite in Release with the server GC; `--routine` leaves out the slow classes
+  the refusal inventory and every test suite in Release (the compatibility tests with the server GC); `--routine` leaves out the slow classes
   below, `--quick` runs the checks only, `--staging` stages every tick on a shadow copy (`OXCE_VERIFY_STAGING=1`,
   ADR 0035), `--fail-on-skip` fails on a skipped test (proves the private corpus was present). Each run writes a
   summary to `artifacts/verify/`. A plain `dotnet test` runs everything in Debug, over an hour; for a routine run by

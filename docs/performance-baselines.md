@@ -636,7 +636,9 @@ The Windows SDL smoke (`--campaign-sdl-smoke`, owned installation, Direct3D 11) 
 presentation of 7.2 ms over 151 frames. That figure includes `SDL_RenderPresent`, which can wait for
 the compositor, so it is not comparable with the 4 ms presentation target. The smoke now also prints
 the average and maximum conversion and upload time without the present call (the host keeps no
-per-frame samples, so no p95) and the client tick p50/p95/maximum.
+per-frame samples, so no p95) and the client tick p50/p95/maximum. Since 2026-12-24 the host presents a frame only when
+it changed or the window may have lost it, so the smokes' counts and average times cover changed frames only and are not
+comparable with the figures recorded before.
 
 ### Shared per-tick flight projection (branch 5 S1, 2026-10-12)
 

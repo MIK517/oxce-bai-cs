@@ -40,7 +40,7 @@ internal static class StrategicReadinessTestContent
         try { loaded = entry.Value; }
         catch
         {
-            // A failed or cancelled load is not kept.
+            // A failed load is not kept.
             lock (Recent)
                 if (Recent.TryGetValue(key, out var node) && ReferenceEquals(node.Value.Entry, entry))
                 {
@@ -50,7 +50,9 @@ internal static class StrategicReadinessTestContent
             throw;
         }
         if (VerifyShared && !built) Assert.Equal(loaded.Dump, ContentStateDump.Of(loaded.Content));
-        // A content of its own over the same immutable rules: the scripts' tag writes are kept by the content they belong to (ScriptTagTable.For).
+        // The one thing of the content that can be set. It would be told of the images of every test that shares the content.
+        Assert.Null(loaded.Content.Presentation.ImageWarning);
+        // A content of its own over the same immutable rules. What scripts write to tags is not in it: each campaign keeps its own (CampaignState.ScriptTags).
         return (RuntimeContent)Shell.Invoke(loaded.Content, null)!;
     }
 
@@ -125,9 +127,10 @@ internal static class StrategicReadinessTestContent
             var request = InstallationLoadRequest.ForMasterAndAddOn(root, "logistics", "-", TestFixtures.Engine);
             // Every load is built fresh, then restored from the compiled cache it wrote. The restored content
             // must be indistinguishable from the fresh build; tests then run against the restored content.
-            var fresh = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+            // No test's cancellation stops it: others may wait for the same content.
+            var fresh = InstallationContentLoader.Load(request, cancellationToken: CancellationToken.None);
             Assert.True(fresh.IsSuccess, fresh.DescribeFailure());
-            var loaded = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+            var loaded = InstallationContentLoader.Load(request, cancellationToken: CancellationToken.None);
             Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
             Assert.Equal(CompiledContentCacheStatus.Hit, loaded.CacheStatus);
             AssertSameContent(fresh.Content!, loaded.Content!);

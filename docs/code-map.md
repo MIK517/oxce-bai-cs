@@ -20,14 +20,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Formats](#oxceformats) | 37 | Core |
 | [Oxce.Gameplay](#oxcegameplay) | 371 | Core, Mods, Scripting |
 | [Oxce.Mods](#oxcemods) | 118 | Core, Formats, Scripting |
-| [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
+| [Oxce.Platform.Sdl](#oxceplatformsdl) | 12 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 26 | Core |
 | [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 477 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 182 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 183 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -1617,7 +1617,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Platform.Sdl
 
-`src/Oxce.Platform.Sdl` - 11 files.
+`src/Oxce.Platform.Sdl` - 12 files.
 
 ### `Oxce.Platform.Sdl`
 
@@ -2312,7 +2312,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 182 files.
+`tests/Oxce.UnitTests` - 183 files.
 
 ### `Oxce.UnitTests.App`
 
@@ -2336,7 +2336,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>180 test classes</summary>
+<details><summary>181 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2501,6 +2501,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `SdlAudioPlaybackDeviceTests` ([SdlAudioPlaybackDeviceTests.cs](../tests/Oxce.UnitTests/Platform/SdlAudioPlaybackDeviceTests.cs))
 - `SdlEventTranslatorTests` ([SdlEventTranslatorTests.cs](../tests/Oxce.UnitTests/Platform/SdlEventTranslatorTests.cs))
 - `SdlScreenHostTests` ([SdlScreenHostTests.cs](../tests/Oxce.UnitTests/Platform/SdlScreenHostTests.cs))
+- `ShownFrameTests` ([ShownFrameTests.cs](../tests/Oxce.UnitTests/Platform/ShownFrameTests.cs))
 - `IndexedFrameConverterTests` ([IndexedFrameConverterTests.cs](../tests/Oxce.UnitTests/Rendering/IndexedFrameConverterTests.cs))
 - `IndexedSpriteFontTests` ([IndexedSpriteFontTests.cs](../tests/Oxce.UnitTests/Rendering/IndexedSpriteFontTests.cs))
 - `IndexedSurfaceTests` ([IndexedSurfaceTests.cs](../tests/Oxce.UnitTests/Rendering/IndexedSurfaceTests.cs))

@@ -16,6 +16,7 @@ namespace Oxce.UnitTests.Engine;
 /// <summary>
 /// The battle screen's panel (Phase 8 branch 3 S16): when it changes and asks the host, and what no private save shows. <c>PrivateBattleMapTests</c> compares its pictures with the reference's own.
 /// </summary>
+[Collection(AllocationMeasurement.Name)]
 public sealed class BattlescapeStateTests
 {
     private const int First = 1, Second = 2, Alien = 3;

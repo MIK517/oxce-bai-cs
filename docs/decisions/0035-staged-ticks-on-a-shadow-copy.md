@@ -119,8 +119,8 @@ named restrictions that a forecast cannot prove.
   gone (Phase 8 branch 1 S17): the world copies its open and pending interceptions to the shadow, each with its craft, one copy of each
   UFO and its step view bound to the shadow (`CopyInterceptionsTo`), so a promoted tick plays with every dogfight minimized as the
   reference's timer does (`GeoscapeState.cpp:778-786`), a refused one leaves the campaign's windows as they were, and adoption
-  copies the shadow's windows back bound to the campaign. A tick that leaves something on the shadow that adoption cannot hand over registers `AdoptionGate`, which refuses
-  the tick after it ran; the world registers none since S15e. The base-defense window,
+  copies the shadow's windows back bound to the campaign. Everything a tick leaves on the shadow is handed over, so none is refused after it
+  ran (the `AdoptionGate` that did so had no user since S15e and is gone). The base-defense window,
   which parks its UFO with no destination and is not saved, is handed over with the live UFO record (`CopyTransientTo` copies
   the window; the shadow's validation lets that one UFO have no destination). A mark found after a stage point of a tick that
   had none is a refusal, as before.

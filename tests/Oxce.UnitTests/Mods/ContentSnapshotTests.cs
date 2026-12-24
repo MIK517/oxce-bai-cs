@@ -102,6 +102,50 @@ public sealed class ContentSnapshotTests
     }
 
     [Fact]
+    public void ATagGivenAgainHasTheValueReadLast()
+    {
+        // ScriptValuesBase::loadBase (Script.cpp:4316) sets each tag of the map in the map's order, over what the rule has, and leaves
+        // the tags that the map does not name. RuleItem::load reads refNode's tags first; an item listed again, and an item of a
+        // file read later, is loaded over the same rule; the files are read from the last name to the first.
+        using var fixture = new TemporaryModFixture(
+            ("z-first.rul", """
+                extended:
+                  tags:
+                    RuleMod: {GLOBAL: int}
+                    RuleItem: {POWER: int, KEPT: int}
+                  globals: {GLOBAL: 1}
+                items:
+                  - {type: ONE_MAP, tags: {POWER: 1, KEPT: 2, POWER: 3}}
+                  - {type: LISTED_TWICE, tags: {POWER: 4, KEPT: 5}}
+                  - {type: OTHER, tags: {POWER: 6}}
+                  - {type: LISTED_TWICE, tags: {POWER: 7}}
+                  - {type: TWO_FILES, tags: {KEPT: 8, POWER: 9}}
+                  - {type: OVER_PARENT, refNode: {tags: {POWER: 10, KEPT: 11}}, tags: {POWER: 12}}
+                """),
+            ("a-last.rul", """
+                extended:
+                  globals: {GLOBAL: 13}
+                items:
+                  - {type: TWO_FILES, tags: {POWER: 14}}
+                """));
+
+        var snapshot = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root));
+
+        Assert.True(snapshot.Capabilities.Has(ContentLoadStage.ScriptsCompiled), Diagnostics(snapshot));
+        Assert.Equal(
+            [
+                ("GLOBAL", "Tag.GLOBAL", 13),
+                ("LISTED_TWICE", "Tag.KEPT", 5), ("LISTED_TWICE", "Tag.POWER", 7),
+                ("ONE_MAP", "Tag.KEPT", 2), ("ONE_MAP", "Tag.POWER", 3),
+                ("OTHER", "Tag.POWER", 6),
+                ("OVER_PARENT", "Tag.KEPT", 11), ("OVER_PARENT", "Tag.POWER", 12),
+                ("TWO_FILES", "Tag.KEPT", 8), ("TWO_FILES", "Tag.POWER", 14),
+            ],
+            snapshot.InitialValues.Select(static value => (value.OwnerSection == "extended" ? "GLOBAL" : value.OwnerId, value.TagName, value.Value))
+                .Order());
+    }
+
+    [Fact]
     public void CountryNewMonthScriptsCompileOnTheirCountry()
     {
         // RuleCountry::load reads newMonthCountry from the rule's scripts node (ScriptGroup::load).
