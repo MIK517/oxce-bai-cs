@@ -13,6 +13,90 @@ internal static class StrategicReadinessTestContent
     public static RuntimeContent Load(IReadOnlyList<string> overlays, string? extraRules = null,
         bool extraRulesAfterOverlays = false, string? finalRules = null, IReadOnlyDictionary<string, byte[]>? files = null)
     {
+        var key = KeyOf(overlays, extraRules, extraRulesAfterOverlays, finalRules, files);
+        Lazy<Entry> entry;
+        var built = false;
+        lock (Recent)
+        {
+            if (Recent.TryGetValue(key, out var node)) Order.Remove(node);
+            else
+            {
+                node = new((key, new Lazy<Entry>(() =>
+                {
+                    built = true;
+                    return Build(overlays, extraRules, extraRulesAfterOverlays, finalRules, files);
+                })));
+                Recent.Add(key, node);
+                if (Order.Count >= MaximumRecent)
+                {
+                    Recent.Remove(Order.Last!.Value.Key);
+                    Order.RemoveLast();
+                }
+            }
+            Order.AddFirst(node);
+            entry = node.Value.Entry;
+        }
+        Entry loaded;
+        try { loaded = entry.Value; }
+        catch
+        {
+            // A failed or cancelled load is not kept.
+            lock (Recent)
+                if (Recent.TryGetValue(key, out var node) && ReferenceEquals(node.Value.Entry, entry))
+                {
+                    Recent.Remove(key);
+                    Order.Remove(node);
+                }
+            throw;
+        }
+        if (VerifyShared && !built) Assert.Equal(loaded.Dump, ContentStateDump.Of(loaded.Content));
+        // A content of its own over the same immutable rules: the scripts' tag writes are kept by the content they belong to (ScriptTagTable.For).
+        return (RuntimeContent)Shell.Invoke(loaded.Content, null)!;
+    }
+
+    private sealed record Entry(RuntimeContent Content, string? Dump);
+
+    private const int MaximumRecent = 128;
+
+    /// <summary><c>OXCE_VERIFY_SHARED_CONTENT=1</c>: every reuse checks that no earlier test changed the shared content.</summary>
+    private static readonly bool VerifyShared = Environment.GetEnvironmentVariable("OXCE_VERIFY_SHARED_CONTENT") == "1";
+
+    private static readonly System.Reflection.MethodInfo Shell =
+        typeof(object).GetMethod(nameof(MemberwiseClone), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+    /// <summary>The contents loaded last by their inputs, the most recent first: tests of a class ask for the same rules again and again.</summary>
+    private static readonly Dictionary<string, LinkedListNode<(string Key, Lazy<Entry> Entry)>> Recent = new(StringComparer.Ordinal);
+
+    private static readonly LinkedList<(string Key, Lazy<Entry> Entry)> Order = [];
+
+    private static string KeyOf(IReadOnlyList<string> overlays, string? extraRules, bool extraRulesAfterOverlays, string? finalRules, IReadOnlyDictionary<string, byte[]>? files)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        void Bytes(ReadOnlySpan<byte> data)
+        {
+            hash.AppendData(BitConverter.GetBytes(data.Length));
+            hash.AppendData(data);
+        }
+        void Text(string? text)
+        {
+            hash.AppendData([text is null ? (byte)0 : (byte)1]);
+            Bytes(System.Text.Encoding.UTF8.GetBytes(text ?? ""));
+        }
+        hash.AppendData(BitConverter.GetBytes(overlays.Count));
+        foreach (var overlay in overlays) Text(overlay);
+        Text(extraRules);
+        hash.AppendData([extraRulesAfterOverlays ? (byte)1 : (byte)0]);
+        Text(finalRules);
+        foreach (var (path, data) in (files ?? new Dictionary<string, byte[]>()).OrderBy(static file => file.Key, StringComparer.Ordinal))
+        {
+            Text(path);
+            Bytes(data);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static Entry Build(IReadOnlyList<string> overlays, string? extraRules, bool extraRulesAfterOverlays, string? finalRules, IReadOnlyDictionary<string, byte[]>? files)
+    {
         var repository = Oxce.FixtureSupport.FixturePaths.FindRepositoryRoot();
         var root = Path.Combine(Path.GetTempPath(), $"oxce-readiness-content-{Guid.NewGuid():N}");
         try
@@ -47,7 +131,7 @@ internal static class StrategicReadinessTestContent
             Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
             Assert.Equal(CompiledContentCacheStatus.Hit, loaded.CacheStatus);
             AssertSameContent(fresh.Content!, loaded.Content!);
-            return loaded.Content!;
+            return new Entry(loaded.Content!, VerifyShared ? ContentStateDump.Of(loaded.Content!) : null);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }

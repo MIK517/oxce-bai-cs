@@ -66,7 +66,7 @@ public sealed class BattleRuntimeTests
         return new BattleAttack(BattleActionType.Throw, arena.Soldier, grenade, grenade);
     }
 
-    private static Arena Armed() => Duel(grenade: "damageType: 3\ndamageAlter: {RandomType: 3}\npower: 80");
+    private static Arena Armed(int power = 80) => Duel(grenade: $"damageType: 3\ndamageAlter: {{RandomType: 3}}\npower: {power}");
 
     [Fact]
     public void TheRuntimeSetsTheStreamTheLinkAndTheHooksOnceAndItsEventsAreTheStates()
@@ -87,7 +87,8 @@ public sealed class BattleRuntimeTests
     public void TheRuntimeRefusesABattleThatHoldsAnotherCatalogThanTheCampaigns()
     {
         var arena = Armed();
-        var other = Armed();
+        // Other rules: the same ones may come from the one shared content.
+        var other = Armed(power: 81);
         Assert.NotSame(arena.Rules, other.Rules);
         Assert.Throws<ArgumentException>(() => RuntimeOf(arena with { Rules = other.Rules }));
         Assert.Same(arena.Rules, RuntimeOf(arena).State.Rules);
