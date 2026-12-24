@@ -72,8 +72,8 @@ internal sealed partial class BattleState
 
     /// <summary>SavedBattleGame's <c>_togglePersonalLight</c>, <c>_toggleNightVision</c> and <c>_toggleBrightness</c>.</summary>
     public bool TogglePersonalLight { get; internal set => Set(ref field, value); } = true;
-    public bool ToggleNightVision { get; internal set; }
-    public int ToggleBrightness { get; internal set; }
+    public bool ToggleNightVision { get; internal set => Set(ref field, value); }
+    public int ToggleBrightness { get; internal set => Set(ref field, value); }
 
     /// <summary>The root's script values (owner <c>BattleGame</c>); null only for a battle built without content.</summary>
     internal ScriptValueState? ScriptValues { get; set; }

@@ -42,6 +42,9 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// </summary>
     internal bool TogglePersonalLight { get; set; } = true;
 
+    /// <summary>SavedGame::_toggleNightVision and _toggleBrightness (off): how the player's map was last seen, where the options keep it per campaign (<see cref="Battles.BattleOptions.ToggleNightVisionType"/>).</summary>
+    internal BattleMapVision MapVision { get; set; }
+
     /// <summary>
     /// The user's options the host gave this campaign, after the mods' recommended and fixed options were applied to them (<see cref="Oxce.Core.Options.ModUserOptions.Apply"/>):
     /// every battle plays with them (<see cref="Battles.BattleOptions.For(Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog, Oxce.Core.Options.UserOptions?, CampaignOptions?)"/>, set again by <see cref="SetOptions"/>). Null until the host sets it: the battle then reads the defaults with the content's fixed options over
@@ -367,6 +370,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         DebugMode = _debugMode,
         Warned = Warned,
         TogglePersonalLight = TogglePersonalLight,
+        MapVision = MapVision,
         MissionStatistics = MissionStatistics,
         Options = Options,
     });
@@ -505,6 +509,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 _debugMode = snapshot.DebugMode,
                 Warned = snapshot.Warned,
                 TogglePersonalLight = snapshot.TogglePersonalLight,
+                MapVision = snapshot.MapVision,
                 MissionStatistics = CampaignSnapshot.ReadOnly(snapshot.MissionStatistics),
                 // Mods that fix user options override the options a save was made with.
                 Options = snapshot.Options.WithFixedUserOptions(content.RuntimeRules.Campaign.FixedUserOptions),

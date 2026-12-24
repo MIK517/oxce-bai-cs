@@ -55,7 +55,7 @@ public sealed class HostSaveGuardTests
     }
 
     [Fact]
-    public async Task TheCloseWaitsForTheRunOnItsWorkerAndCompletesItBeforeTheSave()
+    public void TheCloseWaitsForTheRunOnItsWorkerAndCompletesItBeforeTheSave()
     {
         using var started = new ManualResetEventSlim(false);
         using var release = new ManualResetEventSlim(false);
@@ -73,12 +73,19 @@ public sealed class HostSaveGuardTests
         one.Submit(new Background());
         Assert.True(started.Wait(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
 
-        // The exit runs on another thread while the worker still holds the command; the save sees the run done and completed.
-        var close = Task.Run(() => HostSaveGuard.Close(session, () => seen.Add((Volatile.Read(ref finished), session.Busy))), TestContext.Current.CancellationToken);
+        // The exit runs on another thread while the worker still holds the command; the save sees the run done and completed. A thread
+        // of its own: beside the other tests a turn on the thread pool can take longer than the limits here.
+        Exception? failure = null;
+        var close = new Thread(() => failure = Record.Exception(() => Assert.Null(HostSaveGuard.Close(session, () => seen.Add((Volatile.Read(ref finished), session.Busy))))))
+        {
+            IsBackground = true,
+        };
+        close.Start();
         // The close blocks on the held worker: it cannot end before the release.
-        Assert.NotSame(close, await Task.WhenAny(close, Task.Delay(200, TestContext.Current.CancellationToken)));
+        var early = close.Join(TimeSpan.FromMilliseconds(200));
+        Assert.False(early, $"The close did not wait for the run: {failure?.ToString() ?? "it returned"}");
         release.Set();
-        var failure = await close.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.True(close.Join(TimeSpan.FromSeconds(30)));
 
         Assert.Null(failure);
         Assert.Equal([(true, false)], seen);

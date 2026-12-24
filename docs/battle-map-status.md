@@ -32,7 +32,7 @@ rules.
 | S16 `BattlescapeState`'s panel | Done, audited (2026-12-24): 0 High, 5 Medium, 2 Low, all closed; the AI's progress bar is left to S22 |
 | S17 `BattlescapeState` takes the game over | Done, audited (2026-12-24): 5 High, 2 Medium, 4 Low, all closed; the battle is played on it; the rest of its keys is S17b |
 | S17b The rest of `BattlescapeState`'s play | Done, audited twice (2026-12-24): 3 High, 6 Medium, 4 Low, and of the fixes 1 High, 1 Medium, 5 Low, all closed |
-| S18 the unit buttons, night vision and the remaining keys | Not started |
+| S18 the unit buttons, night vision and the remaining keys | Done (2026-12-24), not audited |
 | S18b the walk step by step, for a cancelled walk | Not started |
 | S19 the sequencer and the units' steps | Not started |
 | S20 projectiles | Not started |
@@ -83,11 +83,7 @@ script. S17 needs S15 and S16. S19 to S21 need S5, S6 and S17.
 - `BattleState.FactionsKnowing` stamps a fire for the side on turn whether it knows the tile or not, and `LevelView`
   does not (S3).
 - A scanner does not record the turn it showed a unit (S15). The 1.0 data check of `CHRYS.PCK` is not ported (S7).
-- `BattleUnitInfo` has `WoundedUnitIds` and `BurningUnitIds`, not the units passing out (S18). `CustomMarker` is saved
-  and has no command; the personal light has its rule and no command (S18).
 - The battle's layer screens have a context of their own, fixed at 320x200 (S9).
-- The campaign's `toggleNightVision` and `toggleBrightness` (option type 2) are kept as unknown keys; the battle's (type
-  1) are typed and saved (`BattleSnapshot`). Neither has a write from a client (S18).
 - Twelve test files, 7,333 lines, name `BattlescapeClient`; S17 leaves them on the old client and S23 moves what they
   test.
 
@@ -397,7 +393,7 @@ The same two rules hold for `extraSounds` now: only `BATTLE.CAT`, `GEO.CAT` and 
 **Damaged PCK files.** Seven of Rosigma's terrains have images that end early. The reference plays them, so the codec now does in compatibility mode, which the game uses for installed mods; strict mode refuses them (ADR 0026).
 
 **What the start needs.** `RuntimePresentationContent.RequireGameResources` finds every file that `Mod` opens by name for its sets, `INTERWIN.DAT` and `TAC00.SCR`, with the offsets of each file of `UNITS`, and reads all that `modResources` asks for, which `lazyLoadResources` does not put
-off: the geoscape's backgrounds, `UNIBORD.PCK`, and every frame of `HANDOB.PCK`, `FLOOROB.PCK` and `BIGOBS.PCK`, on all cores. The game's load and the developer commands call it, so a missing file or a mod's broken image there is the load's failure with the reference's message. A rule-only
+off: the geoscape's backgrounds, `UNIBORD.PCK`, and every frame of `HANDOB.PCK`, `FLOOROB.PCK` and `BIGOBS.PCK`, on all cores (with `WaiterRunsTaskScheduler`, so that the load never waits for a turn on a busy thread pool). The game's load and the developer commands call it, so a missing file or a mod's broken image there is the load's failure with the reference's message. A rule-only
 build does not call it (ADR 0049).
 
 **PCX images** are read as SDL_image 1.2.13 reads them (`IndexedPcxCodec`, checked against the reference's own `SDL_image.dll`): a skipped one in a folder moved the images after it. TGA and TIFF images are unreadable in the reference too: the library does not recognise a TGA file by its
@@ -415,7 +411,7 @@ content, and gives a TIFF image as 32-bit, which `Surface::loadImage` refuses. A
 | All terrains' data sets | 19 in 22 ms | 52 in 15 ms | 312 in 91 ms |
 | All sets with every frame read | 39, 4.0 MiB | 40, 5.4 MiB | 1,477, 507 MiB |
 
-**Tests.** `RuntimeSurfaceSetTests`, `RuntimeTransparencyTableTests`, additions to `InstallationContentLoaderTests` and `IndexedImageCodecTests`, and `PrivateBattleResourcesTests`, which reads every frame, armor sheet, terrain and panel of UFO, TFTD and Rosigma.
+**Tests.** `RuntimeSurfaceSetTests`, `RuntimeTransparencyTableTests`, additions to `InstallationContentLoaderTests` and `IndexedImageCodecTests`, and `PrivateBattleResourcesTests`, which reads every frame, armor sheet, terrain and panel of UFO, TFTD and Rosigma. `WaiterRunsTaskSchedulerTests` holds the start's images to that scheduler.
 Changing 21 lines one at a time failed a test for each but one, which only spares the work on cells that a later pack replaced.
 
 **Left out.** A set with more frames than the descriptor limit (1,000,000) from one image is refused at the load (`OXCE-MOD-0028`).
@@ -742,6 +738,22 @@ the 256 colours; and the place and size of every surface, at the start and after
 
 **Left out.** The window in which a player turns the touch buttons on or off is `ExtendedBattlescapeLinksState` (branch 4), which calls `ShowTouchButtons`; until then the option in `options.cfg` alone shows them.
 
+## S18 — The unit buttons, night vision and the remaining keys (2026-12-24)
+
+**The buttons** (`BattlescapeState.Sight.cs`). At most ten, in the order of `updateSoldierInfo`: the enemies that the selected unit sees itself (a blinking red), those that others see (`squadsightUnits`), the wounded (`woundedUnits`; with `oxceShowBurningAsWounded` also those on fire), and those about to pass out (`passingOutUnits`): the unconscious that lose health, then the standing with a stun level of three quarters of their health. `BattleUnitInfo` has the lists.
+A click or its key (`keyBattleCenterEnemy1` to `10`) goes to the unit or to who carries it, also while the host thinks. The right button, touched or real, selects the unit that sees the target and has the most of its time units left, ends an aim and centres whether Shift is held or not; when nobody sees the target nothing changes. The buttons keep their clicks and keys from what is below them.
+
+**The vision** (`Map.Vision.cs`). `keyNightVisionToggle` turns the night vision on and off, and `keyNightVisionHold` turns the choice round while it is held; it fades by a shade every 23 ms (`fadeShade`) in the colour of `oxceNightVisionColor`. Ctrl and End goes through the brightness' three modes. Each of the two ends the other. A battle darker than `oxceAutoNightVisionThreshold` opens with the night vision, unless its environment has `ignoreAutoNightVisionUserSetting`. Each step invalidates the map, so it shows at once.
+What is kept is as `persistToggles` has it: `toggleNightVision` by `oxceToggleNightVisionType` (1) and `toggleBrightness` by `oxceToggleBrightnessType` (0), each with the battle (1), the campaign (2, new in `CampaignSnapshot`) or nowhere. The client sends `KeepMapVision` at once, also while another side's turn is shown; a choice made while the host still thinks through that turn goes when it has done, before the turn's autosave is asked for. After new options the vision, the levels shown and the environment's palettes start as on a new screen (`RestartView`).
+
+**The keys.** `keyBattlePersonalLighting` (`SetPersonalLight`), Alt and C (`MarkUnit`: the marker is saved, and as in the reference nothing draws it), Ctrl, Shift and Del (`ClearAllTimeUnits`), Ctrl and C (one level alone), Ctrl and S (the quick mode of the side on turn), Ctrl and Home (the game's own palettes). Ctrl with C, S, Home and End work in another side's turn and do not end what is played. Each command names a unit of the sender's slot and is taken in X-COM's turn only; the host refuses a brightness or a tile that does not exist.
+
+**Tests.** `BattlescapePlayTests.Sight.cs` through the application, a session and the rules; `BattlescapeStateTests` for the buttons' colours and the fade; `BattleLightingTests` for where the vision is kept. Seventy-odd deliberate faults each fail a test: 52 of the first round, which did not reach every branch, and 20 for what the audit found. The buttons are also compared with the reference's own `BattlescapeState`: `battle_map_probe.cpp` now calls `blinkVisibleUnitButtons` after each `updateSoldierInfo` and records the count of the buttons, the first one's colour and the hash of them all; the 108 states of Rosigma's three saves (7 or 9 buttons) have no difference, and the other saves show none.
+
+**Cost.** None that shows. The audit ran `vanilla-ufo/battlescape 2.sav` at 3840x2160 with S18 and without it, eight times each in turn, 3,000 frames a case (Release): the medians are 4.8 to 5.6 ms with it and 4.9 to 5.7 without, and one pair of runs of Rosigma shows no difference either. 8 bytes a frame, as before. A run's median moves by over 10 %, so the figures of 200 frames, S17's too, do not tell such a difference.
+
+**Left out, by owner.** S19: what the quick mode speeds up; until then a walk shows a step at each step of the application. Branch 5: Ctrl and X, which mutes the units' response sounds. Branch 11: the debug mode's keys.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -779,7 +791,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
   `Camera.StopKeyScrolling` for the end turn button. `BattleMapTests.MapState` shows the hooks.
 - **S7:** `GameContent.BattleSprites` for all that the battle draws with: `Set(name).Frame(index)` with the index that the rules' projection gives, `Terrain`, `Surface`, `Transparencies`; `ReleaseTerrains` when a battle ends (`GeoscapeClientSetup.BattleEnded`, S9);
   `RuntimeSurfaceSetTests.TwoMods` for a test with an add-on.
-- **S11:** `Map.Terrain.cs`' `DrawTile` for what S19 to S21 draw between the parts; `Animate`, `MarkObstacles` with `EnableObstacles`, `MouseOverIcons` (S17, S20), `NightVisionColor`, `NightVisionFade` and `Model.Screen.DebugVision` (S18);
+- **S11:** `Map.Terrain.cs`' `DrawTile` for what S19 to S21 draw between the parts; `Animate`, `MarkObstacles` with `EnableObstacles`, `MouseOverIcons` (S17, S20), `NightVisionColor` and `NightVisionFade`, which `Map.Vision.cs` sets;
   `BattleSprites.TerrainObject`, `FloorItem`, `SmokeFrame`; `RuntimeBattleLook` for any further rule that a sprite needs; `BattleDarkTerrain`, whose item's sprite is the rule's, without a script. `PrivateBattleMapTests` with `battle_map_probe.cpp` compares units and items too. A change of the probe, its script or the oracle's probe needs a new capture.
 - **S12:** `GameContent.BattleScripts` and its `Over(Map.Model)`; `Map.Model.Screen` for the keys, night vision and selected unit, `SetMotion` for a unit's animation; `BattlePixelColors[source, destination]`, where 0 as the source is never asked; `BattleVaporCloud`; `BattleScriptFields` for a binding that a mod may need;
   `BattleLiveScripts` (tests) for what a program says over the live battle.
@@ -790,9 +802,11 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **S15:** `Map.Queries` (`IBattlePlayerQueries` is one), `Aim`, `Waypoints`, `Path` (from `QueryPath`; null after the walk or another click) and `SetCursorType`, which also lets the host's answers go, so it belongs after every action as `setupCursor` does. New options let the cursor's answer go by themselves (`UiOptions.Revision`), as long as the host has them before the screens' `Apply`, as the options screens do; a client whose host's options change elsewhere has to do it itself. `Model.Screen.SelectedUnitId` for the arrow.
   `BattleCursorView.Chance` is null at the unit's own tile. The probe's `plans` for any further thing the player's own turn shows.
 - **S16:** `BattlescapeState`, whose constructor takes the model and `IBattlePlayerQueries`; `Refresh` follows the selection, the model's events and the options by itself, so a command that raises an event needs no call. One that raises none does: a refused reserve leaves the button pressed that `BattlescapeButton.MousePress` moved, until `Refresh` is made to ask again. `Warn` and `WarnRaw` for a refusal, `HandPanel` for the hands' buttons, `ResetPalettes` at the battle's end, `LaunchButton` for `showLaunchButton`, `AllowsButtons` to extend by what plays.
-  For S18: `VisibleUnits` has its buttons; for Ctrl and Home `ResetPalettes` alone changes nothing on the screen, as `init` then sets the palette by the depth and gives it to every surface (`BattlescapeState.cpp:781`). `ScreenContext.ChangedPalettes` for any screen that takes a palette by another way than `SetStandardPalette`. `BattlescapeStateTests.Load` for a mod with the panel's images. The probe's `panels` for anything more of the panel (it has the whole screen but the map); a change of it needs a new capture.
+  `ScreenContext.ChangedPalettes` for any screen that takes a palette by another way than `SetStandardPalette`. `BattlescapeStateTests.Load` for a mod with the panel's images. The probe's `panels` for anything more of the panel (it has the whole screen but the map); a change of it needs a new capture.
 - **S17:** `BattlescapeState.Show` for what an event does: S18b to S21 replace its beat by their animation. `IsBusy` and `SetupCursor` follow by themselves after `Act`, which every command goes through. `BattlescapePlayTests.Playing` for a test that plays, `BattlePanelFixture` for its mod.
-- **S17b:** `UnitTurned.Turret` for S19: the turret turned alone, and `Direction` is its own. `BattlescapeState.Held` and `TouchedButton` for a key or button that a touch button may stand for (S18's visible units: `isRightClick(action, true)`), `RemovePreview` for whatever calls `cancelAllActions`, `CancelPreview` for `cancelCurrentAction`; `ShowTouchButtons(Toggle)` for the extended links (branch 4).
+- **S17b:** `UnitTurned.Turret` for S19: the turret turned alone, and `Direction` is its own. `BattlescapeState.Held` and `TouchedButton` for a key or button that a touch button may stand for, `RemovePreview` for whatever calls `cancelAllActions`, `CancelPreview` for `cancelCurrentAction`; `ShowTouchButtons(Toggle)` for the extended links (branch 4).
+- **S18:** `UiOptions.PlayerSpeed` and `AlienSpeed` for the interval of every state that `battleXcomSpeed` and `battleAlienSpeed` time (S19 to S21): they hold the quick mode, so nothing reads the two options themselves. `ScreenContext.IsHeld` for a key option that is held down.
+  `Map.Vision` for the player's night vision and brightness; `BattlescapeState.PressViewKey` for a key that works in another side's turn too. `BattleViewModel.SendReserve` for a command that asks for no selected unit. Branch 5: Ctrl and X turns `oxceEnableUnitResponseSounds` over where the mod has such sounds.
 - **Options (S16 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
@@ -800,9 +814,9 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S18 — the unit buttons, night vision and the remaining keys**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) lists them: the buttons of the visible, wounded and passing-out units (`oxceShowBurningAsWounded`), night vision and brightness with what is saved of them, `oxceAutoNightVisionThreshold` and `oxceNightVisionColor`, the personal light's toggle as a command, the custom marker (`Alt` + `C`), the single-layer and quick-speed keys, the debug vision (`Ctrl` + `End`) and the palettes' reset (`Ctrl` + `Home`). The zero time units have their key since S17. The keys go into `HandleKey` of `BattlescapeState.Play.cs`.
+**S18b — the walk step by step, for a cancelled walk**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) and "A walk is cancelled between its steps" in [ADR 0055](decisions/0055-battle-map.md) have it: the rules' half of cancelling a walk with the right click. S19 builds the client's half and the animated steps.
 
-The entries of "Left to build on" that it uses: "S11", "S16", "S17", "S17b", "Tests".
+The entries of "Left to build on" that it uses: "S17", "S17b", "Tests".
 
 The AI's progress bar (`BattlescapeMessage`, `refreshAIProgress`) is S22's, with the message on which it is drawn.
 

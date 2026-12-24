@@ -521,6 +521,18 @@ public sealed class BattleViewModel
         return _selected is not null && SendMovement(static unit => new ClearTimeUnits(unit), follow: false);
     }
 
+    /// <summary>The personal light's key (<c>btnPersonalLightingClick</c>), which asks for no unit.</summary>
+    public bool TogglePersonalLight() => SendReserve(unit => new SetPersonalLight(unit, Overview?.PersonalLight == false));
+
+    /// <summary>What this player's map shows is kept for the next time (<c>Map::persistToggles</c>). A refusal changes nothing to show.</summary>
+    public void KeepVision(BattleMapVision vision) => _commands.Execute(new KeepMapVision(_selected ?? SlotUnit(), vision.NightVision, vision.Brightness));
+
+    /// <summary>Alt and C: the next marker of the unit on a tile.</summary>
+    public bool MarkUnit(BattlePosition at) => SendReserve(unit => new MarkUnit(unit, at));
+
+    /// <summary>Ctrl, Shift and Del: this player's units give up their time units.</summary>
+    public bool ClearAllTimeUnits() => SendReserve(static unit => new ClearAllTimeUnits(unit));
+
     private IPendingCommand? _endRun;
 
     /// <summary>True from <see cref="BeginEndTurn"/> until <see cref="TryFinishEndTurn"/> takes the result: the client keeps its last view meanwhile.</summary>

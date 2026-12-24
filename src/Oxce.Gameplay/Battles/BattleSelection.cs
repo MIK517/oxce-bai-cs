@@ -255,6 +255,9 @@ internal sealed partial class BattleState
         return new BattleLegalActions(unitId, actions, others);
     }
 
+    /// <summary>The stun level, as a percentage of the health left, from which a standing unit is shown as about to pass out.</summary>
+    private const int PassingOutPercent = 75;
+
     internal BattleUnitInfo? UnitInfo(BattleViewer viewer, int unitId)
     {
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
@@ -271,6 +274,9 @@ internal sealed partial class BattleState
         var indicated = _units.Where(other => other.Faction == viewer.Faction && other.Status is not (BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe) && !other.DisableIndicators).ToArray();
         var wounded = indicated.Where(static other => other.FatalWounds.Sum() > 0).Select(static other => other.Id).ToArray();
         var burning = indicated.Where(static other => other.Fire > 0).Select(static other => other.Id).ToArray();
+        // Its two lists of units about to pass out: the first asks for the side that a unit came with, the second for the one it is on.
+        var passingOut = _units.Where(other => other.OriginalFaction == viewer.Faction && other.Status == BattleUnitStatus.Unconscious && !other.DisableIndicators && HasNegativeHealthRegen(other))
+            .Concat(_units.Where(other => other.Faction == viewer.Faction && other is { IsOut: false, Health: > 0, DisableIndicators: false } && other.StunLevel * 100 / other.Health >= PassingOutPercent));
         var soldier = unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId) : null;
         return new BattleUnitInfo(unit.Id, unit.SoldierId, unit.UnitType, unit.TimeUnits, unit.Stats.TimeUnits, unit.Energy, unit.Stats.Stamina,
             unit.Health, unit.Stats.Health, unit.StunLevel, unit.Morale, unit.Mana, unit.Stats.Mana, unit.Kneeled,
@@ -283,6 +289,9 @@ internal sealed partial class BattleState
         {
             Name = soldier is null ? "" : soldier.Personal.Callsign.Length != 0 && !NameDisplay ? $"\"{SoldierNames.Cut(soldier.Personal.Callsign, SoldierNames.MaximumLength)}\"" : SoldierNames.WithStats(soldier, RequiredRules, StatStringPsi()),
             NameId = soldier is not null || unit.SoldierId is not null ? "" : unit.UnitType.Contains("STR_", StringComparison.Ordinal) ? unit.UnitType : unit.UnitRule?.Race ?? "",
+            DirectlyVisibleCount = direct.Count,
+            WoundedOrBurningUnitIds = [.. indicated.Where(static other => other.FatalWounds.Sum() > 0 || other.Fire > 0).Select(static other => other.Id)],
+            PassingOutUnitIds = [.. passingOut.Select(static other => other.Id)],
             Soldier = soldier is null ? null : new BattleSoldierLook(soldier.SoldierType, soldier.Personal.Rank, soldier.Personal.Armor, soldier.Personal.Gender != 0, soldier.Personal.Look, soldier.Personal.LookVariant),
         };
     }

@@ -47,6 +47,7 @@ public sealed partial class CampaignState
         _randomSaleRights = new(shadow._randomSaleRights);
         Warned = shadow.Warned;
         TogglePersonalLight = shadow.TogglePersonalLight;
+        MapVision = shadow.MapVision;
         MissionStatistics = shadow.MissionStatistics;
         try
         {

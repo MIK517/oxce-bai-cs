@@ -53,11 +53,11 @@ public sealed partial class Map
     /// <summary>BattlescapeState::getMouseOverIcons: over the panel the map has no cursor.</summary>
     public bool MouseOverIcons { get; set; }
 
-    /// <summary>Map's <c>_nvColor</c>: the colour of the night vision, a group of the palette counted from 1, or 0 while it is off. The screen sets it (S18).</summary>
+    /// <summary>Map's <c>_nvColor</c>: the colour of the night vision, a group of the palette counted from 1, or 0 while it is off.</summary>
     public int NightVisionColor { get; set; }
 
-    /// <summary>Map's <c>_fadeShade</c>: the darkest that the night vision shows a tile near one of the side's units (S18).</summary>
-    public int NightVisionFade { get; set; } = 16;
+    /// <summary>Map's <c>_fadeShade</c>: the darkest that the night vision shows a tile near one of the side's units.</summary>
+    public int NightVisionFade { get; set; } = DarkShade;
 
     /// <summary>Map::animate: the next step of the animation, eight for a part of the terrain.</summary>
     public void Animate(bool redraw)
@@ -283,12 +283,12 @@ public sealed partial class Map
     /// <summary>getShadePulseForFrame: what stopped a shot goes brighter and darker.</summary>
     private int ShadePulse(int shade) => Math.Clamp(shade, 2, 7) + ArrowBob[_animationFrame % 8] * 2 - 2;
 
-    /// <summary>Map::reShade: the tile's shade, or what the night vision or the debug vision (<see cref="BattleScreenState.DebugVision"/>, whose keys come with S18) makes of it.</summary>
+    /// <summary>Map::reShade: the tile's shade, or what the night vision or the debug vision (<see cref="BattleScreenState.DebugVision"/>) makes of it.</summary>
     private int ReShade(BattleTileView? view) => view is null ? DarkShade : ReShade(view.Shade, view.Position); // A tile without a view draws nothing that has a shade of its own.
 
     private int ReShade(int shade, BattlePosition at)
     {
-        if (Model.Screen.DebugVision is not 0 and var debug) return debug == 1 ? shade / 2 : 0;
+        if (Model.Screen.DebugVision is > 0 and var debug) return debug == 1 ? shade / 2 : 0;
         if (NightVisionColor == 0 || shade <= NightVisionShade) return shade;
         foreach (var unit in Model.UnitViews)
         {

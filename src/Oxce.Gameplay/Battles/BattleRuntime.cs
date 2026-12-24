@@ -100,6 +100,12 @@ internal sealed class BattleRuntime
             get => live.TogglePersonalLight;
             set { }
         }
+
+        public BattleMapVision MapVision
+        {
+            get => live.MapVision;
+            set { }
+        }
     }
 
     /// <summary>Registers the handler of one command type (exact type); a second handler is a defect.</summary>
@@ -144,7 +150,7 @@ internal sealed class BattleRuntime
     /// <summary>The commands that change no unit's health, status or side and no objective, so they never reach <see cref="BattleState.AutoEndBattle"/>.</summary>
     private static bool CannotEndTheMission(IBattleCommand command) =>
         command is Contracts.AbortMission or Contracts.SelectUnit or Contracts.SelectNextUnit or Contracts.SkipUnit or Contracts.ReselectSkippedUnit or Contracts.SelectSpotter
-            or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.SetNameDisplay or Contracts.ClearTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
+            or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.SetNameDisplay or Contracts.SetPersonalLight or Contracts.KeepMapVision or Contracts.MarkUnit or Contracts.ClearTimeUnits or Contracts.ClearAllTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
             or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem;
 
     /// <summary>
@@ -249,6 +255,10 @@ internal sealed class BattleRuntime
         Register<ToggleKneelReserve>(command => Reserve(command.UnitId, null));
         Register<SetNameDisplay>(command => State.SetNameDisplay(command.UnitId, command.Names) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new NameDisplayChanged(command.UnitId, command.Names)]));
+        Register<SetPersonalLight>(command => RunOnLiveBattle(battle => battle.SetPersonalLight(command.UnitId, command.On)));
+        Register<KeepMapVision>(command => RunOnLiveBattle(battle => battle.KeepMapVision(command.UnitId, new(command.NightVision, command.Brightness))));
+        Register<MarkUnit>(command => RunOnLiveBattle(battle => battle.MarkUnit(command.UnitId, command.Position)));
+        Register<ClearAllTimeUnits>(command => RunOnLiveBattle(battle => battle.ClearAllTimeUnits(command.UnitId)));
         Register<ClearTimeUnits>(command => State.ClearTimeUnitsOf(command.UnitId) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new TimeUnitsCleared(command.UnitId)]));
         Register<SetActiveHand>(command => State.SetActiveHand(command.UnitId, command.RightHand) is { } refusal

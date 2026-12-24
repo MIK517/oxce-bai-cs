@@ -383,7 +383,7 @@ public sealed class BattleEventFilterTests
         ICampaignEvent[] own =
         [
             new UnitSelected(FirstVehicle, true), new UnitSkipped(FirstVehicle, -1, true), new TimeUnitReserveChanged(FirstVehicle, BattleReserveKind.None, false, true),
-            new NameDisplayChanged(FirstVehicle, true),
+            new NameDisplayChanged(FirstVehicle, true), new UnitMarked(FirstVehicle, 1),
             new ItemPrimed(FirstVehicle, 9, 2), new UnitsSpotted(FirstVehicle, [alien.Id]), new ActiveHandChanged(FirstVehicle, true),
             new InventoryItemMoved(FirstVehicle, 9, "STR_RIGHT_HAND", "STR_BELT", 0, 0, 4),
         ];

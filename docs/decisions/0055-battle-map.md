@@ -330,6 +330,13 @@ model at that moment; it keeps no reference to the host's state. What the drawin
   next move up or down takes, which in the reference it does even when it was cancelled.
 - *The touch buttons after a refused end of the turn* (S17b), which the reference cannot have, come back. And a touched button stays touched while the options are open, where the reference makes the screen anew.
 - *A refused end of the battle* (S17), which the reference cannot have, is shown on the panel, and the next press tries again.
+- *Night vision and brightness in a session* (S18). They are each player's own view, as nothing in the rules depends on them, but the save has one place for them: the last player who chose is the one it keeps. Only X-COM's viewers are told what is kept.
+- *The night vision shows at once* (S18). Each step of the fade draws the map anew; the reference shows it with the next step of the animation.
+- *The options do not make the screen anew* (S18), but the vision, the levels shown and the environment's palettes start as if they did: what no option keeps is gone, and the threshold is asked again. While the host thinks through another side's turn it cannot say what is kept, so all this waits until it has done; a vision chosen in that time is kept then too, by the options of that moment.
+- *The quick mode* (S18). The reference writes a 1 into `battleXcomSpeed` or `battleAlienSpeed` and remembers the old value beside it. The port leaves the options alone and keeps the mode beside them, so that the options' screen shows the player's own speed and the file never gets the 1.
+- *Ctrl, Shift and Del* (S18) clears the time units of the sender's own units; the reference, with one player, those of the whole side. In another side's turn it does nothing, where the reference would clear the aliens'. The personal light is the battle's, so any player of the side turns it for all, and the command says on or off, so that two players who press at once ask for the same.
+- *Alt and C* (S18) gives a marker in X-COM's turn only and not while something is shown, where the reference does it in any side's turn. It changes the saved battle, so it is a command as the others, which the host takes in the turn of the sender's side; and nothing draws the marker, there or here.
+- *The held key of the night vision* (S18) does not end what is being shown, unlike every other press.
 - *The animation.* The frame goes on from the save's; what is drawn after that is the client's count. The parts' steps start at 0 at
   a load, as in the reference.
 

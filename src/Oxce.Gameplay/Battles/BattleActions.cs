@@ -142,6 +142,10 @@ internal sealed record BattleOptions
     /// </summary>
     public int TogglePersonalLightType { get; init; } = 1;
 
+    /// <summary><c>Options::oxceToggleNightVisionType</c> (1) and <c>oxceToggleBrightnessType</c> (0), HIDDEN too: where a player's night vision and brightness are kept, as <see cref="TogglePersonalLightType"/> has it (<c>Map::persistToggles</c>).</summary>
+    public int ToggleNightVisionType { get; init; } = 1;
+    public int ToggleBrightnessType { get; init; }
+
     /// <summary>
     /// The battle option the rules model at one value only that the options this set was read from give another (<see cref="UnportedFixed"/>), or null: a battle played under it
     /// is refused (<c>battle.fixed-option-unsupported</c>). Set by <see cref="WithFixedUserOptions"/> and <see cref="FromUserOptions"/>.
@@ -226,6 +230,8 @@ internal sealed record BattleOptions
                 "autosaveFrequency" => options with { AutosaveFrequency = Number(text) },
                 "forceFire" => options with { ForceFire = Flag(text) },
                 "oxceTogglePersonalLightType" => options with { TogglePersonalLightType = Number(text) },
+                "oxceToggleNightVisionType" => options with { ToggleNightVisionType = Number(text) },
+                "oxceToggleBrightnessType" => options with { ToggleBrightnessType = Number(text) },
                 "strictBlockedChecking" => options with { Pathing = options.Pathing with { StrictBlockedChecking = Flag(text) } },
                 "sneakyAI" => options with { Pathing = options.Pathing with { SneakyAi = Flag(text) } },
                 // (brutalAI and brutalCivilians are ints: 2 makes every unit of the side a Leeroy Jenkins, BattleUnit::isLeeroyJenkins)

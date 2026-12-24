@@ -15,6 +15,9 @@ internal static class BattlePanelFixture
     /// <summary>The action menu's colours.</summary>
     internal const byte MenuText = 5, MenuFill = 112, MenuBorder = 97;
 
+    /// <summary>The colours of the buttons of the units in sight.</summary>
+    internal const byte SquadSight = 54, Wounded = 134, PassingOut = 166;
+
     private static readonly (string Name, int Width, int Height, int Count, byte First)[] Sets =
     [
         ("SPICONS.DAT", 32, 24, 8, 1), ("KneelButton", 32, 16, 2, 40), ("Touch", 32, 24, 10, 60), ("SCANG.DAT", 4, 4, 8, 80), ("BIGOBS.PCK", 32, 48, 6, 100), ("SMOKE.PCK", 32, 40, 30, 120),
@@ -68,6 +71,9 @@ internal static class BattlePanelFixture
               - type: battlescape
                 elements:
                   - {id: visibleUnits, pos: [300, -16], color: 16}
+                  - {id: squadsightUnits, color: {{SquadSight}} }
+                  - {id: woundedUnits, color: {{Wounded}} }
+                  - {id: passingOutUnits, color: {{PassingOut}} }
                   - {id: warning, color: 16, color2: 32}
                   - {id: twoHandedGreen, color: {{OwnGreen}} }
                   - {id: twoHandedRed, color: {{OwnRed}} }

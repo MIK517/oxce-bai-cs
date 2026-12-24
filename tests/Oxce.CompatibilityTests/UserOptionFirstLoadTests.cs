@@ -94,7 +94,7 @@ public sealed class UserOptionFirstLoadTests
     [
         "allowPsionicCapture", "allowPsiStrengthImprovement", "strafe", "forcedAbsoluteCosts", "oxceReactionFireThreshold", "aiCheatMode", "avoidMines", "ignoreDelay", "allowPreprime",
         "battleUFOExtenderAccuracy", "battleExplosionHeight", "alienBleeding", "diagTerrainMelee", "shootingSpreadMode", "useChanceToHit", "battleAltGrenades", "battleTerrainSquishyness",
-        "updateTurnsSinceSeenByClue", "autosaveFrequency", "forceFire", "oxceTogglePersonalLightType", "strictBlockedChecking", "sneakyAI", "brutalAI", "brutalCivilians", "aiPeformance",
+        "updateTurnsSinceSeenByClue", "autosaveFrequency", "forceFire", "oxceTogglePersonalLightType", "oxceToggleNightVisionType", "oxceToggleBrightnessType", "strictBlockedChecking", "sneakyAI", "brutalAI", "brutalCivilians", "aiPeformance",
         "autoCombat", "battleRealisticAccuracy", "oxceEnableOffCentreShooting", "battleAutoEnd", "battleInstantGrenade", "weaponSelfDestruction", "instantPrime",
     ];
 

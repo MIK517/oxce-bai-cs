@@ -62,6 +62,92 @@ internal sealed partial class BattleState
         return null;
     }
 
+    /// <summary><c>btnPersonalLightingClick</c>, which asks for no unit (<c>allowButtons</c>), so any of the sender's names it.</summary>
+    internal CampaignReason? SetPersonalLight(int unitId, bool on)
+    {
+        if (Sender(unitId, out _) is { } refusal) return refusal;
+        if (Field.PersonalLighting == on) return null;
+        TogglePersonalLighting();
+        MarkChanged();
+        return null;
+    }
+
+    /// <summary>What <c>Map::Map</c> starts with: the night vision and the brightness, each from the campaign, the battle or nowhere by its option.</summary>
+    internal BattleMapVision KeptMapVision => new(
+        Options.ToggleNightVisionType switch
+        {
+            2 => CampaignLink?.MapVision.NightVision ?? false,
+            1 => ToggleNightVision,
+            _ => false,
+        },
+        Options.ToggleBrightnessType switch
+        {
+            2 => CampaignLink?.MapVision.Brightness ?? 0,
+            1 => ToggleBrightness,
+            _ => 0,
+        });
+
+    /// <summary><c>Map::persistToggles</c>.</summary>
+    internal CampaignReason? KeepMapVision(int unitId, BattleMapVision vision)
+    {
+        if (Sender(unitId, out _) is { } refusal) return refusal;
+        if (vision.Brightness is < 0 or >= BrightnessModes) return BattleSelectionReasons.VisionUnknown;
+        var before = KeptMapVision;
+        if (CampaignLink is { } link)
+        {
+            var kept = link.MapVision;
+            if (Options.ToggleNightVisionType == 2) kept = kept with { NightVision = vision.NightVision };
+            if (Options.ToggleBrightnessType == 2) kept = kept with { Brightness = vision.Brightness };
+            link.MapVision = kept;
+        }
+        if (Options.ToggleNightVisionType == 1) ToggleNightVision = vision.NightVision;
+        if (Options.ToggleBrightnessType == 1) ToggleBrightness = vision.Brightness;
+        // BattleOverview.Vision answers it, wherever it is kept.
+        if (KeptMapVision != before) MarkChanged();
+        return null;
+    }
+
+    /// <summary>The modes of <c>Map::toggleDebugVisionMode</c>.</summary>
+    private const int BrightnessModes = 3;
+
+    /// <summary>The states of a unit's custom marker, with none.</summary>
+    private const int Markers = 5;
+
+    /// <summary>BattlescapeState::handle's Alt and C.</summary>
+    internal CampaignReason? MarkUnit(int unitId, BattlePosition position)
+    {
+        if (Sender(unitId, out _) is { } refusal) return refusal;
+        if (!Map.Contains(position) || Field.OverlappingUnit(Map.TileIndex(position)) is not { IsOut: false } unit || unit.Faction != Side) return BattleSelectionReasons.UnitUnknown;
+        unit.CustomMarker = (unit.CustomMarker + 1) % Markers;
+        MarkChanged();
+        Events.Add(new UnitMarked(unit.Id, unit.CustomMarker));
+        return null;
+    }
+
+    /// <summary>BattlescapeState::handle's Ctrl, Shift and Del, for the units that the sender plays.</summary>
+    internal CampaignReason? ClearAllTimeUnits(int unitId)
+    {
+        if (Sender(unitId, out var sender) is { } refusal) return refusal;
+        foreach (var unit in _units)
+        {
+            if (unit.Faction != Side || unit.IsOut || unit.Controller != sender!.Controller) continue;
+            unit.TimeUnits = 0;
+            Events.Add(new TimeUnitsCleared(unit.Id));
+        }
+        MarkChanged();
+        return null;
+    }
+
+    /// <summary>A unit that only names the slot a command comes from: any of the side on turn, even one that is out (as for <see cref="SetReserve"/>).</summary>
+    private CampaignReason? Sender(int unitId, out BattleUnit? unit)
+    {
+        unit = null;
+        if (SelectionAvailable() is { } closed) return closed;
+        if (UnitById(unitId) is not { } found || found.Faction != Side) return BattleSelectionReasons.UnitUnknown;
+        unit = found;
+        return null;
+    }
+
     /// <summary>BattleUnit::toggleRightHandForReactions and toggleLeftHandForReactions for a live unit of the side on turn.</summary>
     internal CampaignReason? ToggleHandForReactions(int unitId, bool rightHand, bool ctrl, out BattleUnit? changed)
     {

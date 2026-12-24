@@ -92,6 +92,29 @@ public sealed class UiOptions
     /// <summary>Options::oxceLinks: the panel's button for the levels shown opens the extended links.</summary>
     public bool ExtendedLinks { get; set; }
 
+    /// <summary>Options::oxceNightVisionColor: the colour of the battle's night vision, a group of the palette counted from 1.</summary>
+    public int NightVisionColor { get; private set; } = 5;
+
+    /// <summary>Options::oxceAutoNightVisionThreshold: a battle opens with the night vision when its shade is above this.</summary>
+    public int AutoNightVisionThreshold { get; private set; } = 15;
+
+    /// <summary>Options::oxceShowBurningAsWounded: the battle's buttons for the wounded show those that burn too.</summary>
+    public bool ShowBurningAsWounded { get; private set; }
+
+    /// <summary>
+    /// The quick mode of Ctrl and S in the battle, for the player's units and for the others'. The reference sets <c>battleXcomSpeed</c> and <c>battleAlienSpeed</c> to 1 and remembers what
+    /// they were; here the options stay as the player set them, and are not saved with a 1.
+    /// </summary>
+    public bool QuickPlayer { get; set; }
+    public bool QuickAliens { get; set; }
+
+    /// <summary>Options::battleXcomSpeed and battleAlienSpeed, 1 in the quick mode: the milliseconds between two steps of a unit's walk (S19).</summary>
+    public int PlayerSpeed => QuickPlayer ? QuickSpeed : _playerSpeed;
+    public int AlienSpeed => QuickAliens ? QuickSpeed : _alienSpeed;
+
+    private const int QuickSpeed = 1;
+    private int _playerSpeed = 30, _alienSpeed = 30;
+
     /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
     public int SaveOrder { get; private set; } = 3;
 
@@ -140,6 +163,10 @@ public sealed class UiOptions
         ThumbButtons = options.GetBool("oxceThumbButtons");
         BattleTooltips = options.GetBool("battleTooltips");
         ExtendedLinks = options.GetBool("oxceLinks");
+        NightVisionColor = options.GetInt("oxceNightVisionColor");
+        AutoNightVisionThreshold = options.GetInt("oxceAutoNightVisionThreshold");
+        ShowBurningAsWounded = options.GetBool("oxceShowBurningAsWounded");
+        (_playerSpeed, _alienSpeed) = (options.GetInt("battleXcomSpeed"), options.GetInt("battleAlienSpeed"));
         SaveOrder = options.GetInt("saveOrder");
     }
 }

@@ -792,6 +792,8 @@ public sealed class BattleRuntimeTests
             () => battle.Side = BattleFaction.Neutral,
             () => battle.Turn = 8,
             () => battle.IsCheating = true,
+            () => battle.ToggleNightVision = true,
+            () => battle.ToggleBrightness = 2,
         ];
         var revision = battle.Revision;
         for (var index = 0; index < writes.Length; index++)

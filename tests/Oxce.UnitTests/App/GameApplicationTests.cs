@@ -45,10 +45,26 @@ public sealed class GameApplicationTests : IDisposable
 
     public void Dispose()
     {
-        _game?.Dispose();
+        DisposeGame();
         _log.Dispose();
         _console.Dispose();
         Directory.Delete(_root, recursive: true);
+    }
+
+    // The game waits for its load without a limit. One that never ends must fail its test, not hang the run; the folder and the log it
+    // still uses are then left. No campaign is open behind the start screen, so another thread may dispose of the game there.
+    private void DisposeGame()
+    {
+        if (_game?.App.Compositor.Top is not StartState)
+        {
+            _game?.Dispose();
+            return;
+        }
+        Exception? failure = null;
+        var dispose = new Thread(() => failure = Record.Exception(_game.Dispose)) { IsBackground = true };
+        dispose.Start();
+        Assert.True(dispose.Join(TimeSpan.FromSeconds(180)), "The load did not end after it was cancelled.");
+        Assert.Null(failure);
     }
 
     [Fact]
@@ -1954,13 +1970,20 @@ public sealed class GameApplicationTests : IDisposable
 
     private void RunUntil(Func<ScreenState?, bool> reached)
     {
-        // The worker runs beside the loop, as in the game.
-        Assert.True(SpinWait.SpinUntil(() =>
+        // The worker runs beside the loop, as in the game. The limit is for a load that never ends: 0.7 s alone, up to 30 s for the first
+        // load of the run when the full verify starts its suites together and gives this one the lower priority.
+        var limit = TimeSpan.FromSeconds(180);
+        var ended = SpinWait.SpinUntil(() =>
         {
             _now += 20;
             Cycle();
             return reached(_game!.App.Compositor.Top) || _game.App.Compositor.Top is StartState { Failed: true };
-        }, TimeSpan.FromSeconds(60)));
+        }, limit);
+        if (!ended)
+        {
+            var top = _game!.App.Compositor.Top;
+            Assert.Fail($"The screen was not reached in {limit.TotalSeconds:F0} s. The top is {top}: {(top as StartState)?.Output.Content}\nThe log:\n{string.Join('\n', Log)}");
+        }
         Assert.True(reached(_game!.App.Compositor.Top), (_game.App.Compositor.Top as StartState)?.Output.Content);
     }
 

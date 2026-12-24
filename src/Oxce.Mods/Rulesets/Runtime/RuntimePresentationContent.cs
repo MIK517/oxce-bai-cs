@@ -207,7 +207,7 @@ public sealed class RuntimePresentationContent
         var images = SetsOfTheStart.Select(name => GetSurfaceSet(name)).SelectMany(static set => set.Indexes.Select(index => (set, index)));
         try
         {
-            Parallel.ForEach(images, static image => image.set.Find(image.index));
+            Parallel.ForEach(images, AllCores, static image => image.set.Find(image.index));
         }
         catch (AggregateException error)
         {
@@ -215,6 +215,7 @@ public sealed class RuntimePresentationContent
         }
     }
 
+    private static readonly ParallelOptions AllCores = new() { TaskScheduler = new WaiterRunsTaskScheduler() };
     private static readonly string[] SurfacesOfTheStart = ["GEOBORD.SCR", "ALTGEOBORD.SCR", "BACK07.SCR", "ALTBACK07.SCR", "BACK06.SCR", "UNIBORD.PCK"];
     private static readonly string[] SetsOfTheStart = ["HANDOB.PCK", "FLOOROB.PCK", "BIGOBS.PCK"];
 

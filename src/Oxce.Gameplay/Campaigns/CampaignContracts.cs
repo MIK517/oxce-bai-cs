@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Campaigns;
@@ -304,6 +305,8 @@ public sealed record CampaignSnapshot(
     public bool Warned { get; init; }
     /// <summary>SavedGame::_togglePersonalLight (on): the personal light a battle keeps per campaign under <c>oxceTogglePersonalLightType</c> 2.</summary>
     public bool TogglePersonalLight { get; init; } = true;
+    /// <summary>SavedGame::_toggleNightVision and _toggleBrightness (off), kept per campaign under <c>oxceToggleNightVisionType</c> and <c>oxceToggleBrightnessType</c> 2.</summary>
+    public BattleMapVision MapVision { get; init; }
     /// <summary>SavedGame::_missionStatistics, in save order.</summary>
     public IReadOnlyList<MissionStatisticSnapshot> MissionStatistics { get; init; } = [];
     public CampaignOptions Options { get; init; } = new();

@@ -114,7 +114,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
 
     /// <summary>
     /// The battle's panel (S16): the reference's <c>BattlescapeState::updateSoldierInfo</c> of each of X-COM's units in random states, <c>drawItem</c> of each item that they carry, the warning at steps of its fading, the
-    /// palette after the environment's changes, and where the constructor and <c>resize</c> put every surface.
+    /// palette after the environment's changes, the buttons of the units in sight and of those that need help at each step of their blinking (S18), and where the constructor and <c>resize</c> put every surface.
     /// </summary>
     [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(Saves))]
@@ -146,7 +146,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         screen.RankTiny.Buffer!.Clear();
 
         var different = new List<string>();
-        var pictures = 0;
+        var (pictures, sights) = (0, 0);
         foreach (var draw in panel.GetProperty("units").EnumerateArray())
         {
             bool Flag(string property) => draw.GetProperty(property).GetBoolean();
@@ -161,6 +161,12 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
             model.Screen = model.Screen with { SelectedUnitId = id };
             screen.Refresh();
             Assert.Equal(draw.GetProperty("name").GetString(), screen.UnitName.Content);
+            CompareSight(draw.GetProperty("sight"), $"unit {id}");
+            foreach (var (button, number) in screen.VisibleUnits)
+            {
+                button.SetVisible(false);
+                number.SetVisible(false);
+            }
             Compare(draw, $"unit {id}", screen.Surfaces.Where(surface => surface != screen.Map));
             if (unit is not null) (unit.Kneeled, unit.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand) = was;
         }
@@ -188,6 +194,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
             }
             Compare(draw, $"warning {draw.GetProperty("steps")}", [screen.Warning]);
         }
+        if (family == "modded/rosigma") Assert.True(sights > 0);
         Assert.True(different.Count == 0, $"{different.Count} pictures of {name} differ: {string.Join(", ", different)}");
 
         var resized = panel.GetProperty("resized");
@@ -202,6 +209,24 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         void Animate(int frame)
         {
             while (screen.Map.AnimationFrame != frame) screen.Map.Animate(false);
+        }
+
+        // The buttons of the units in sight and of those that need help, at the step of the first one's blinking that the reference was at.
+        void CompareSight(JsonElement sight, string what)
+        {
+            Assert.Equal(sight[0].GetInt32(), screen.VisibleUnits.Count(static unit => unit.Button.Visible));
+            if (sight[0].GetInt32() == 0) return;
+            sights++;
+            var target = new IndexedSurface(harness.Context.BaseWidth, harness.Context.BaseHeight);
+            for (var step = 0; step < 30; step++)
+            {
+                screen.BlinkVisibleUnits();
+                target.Clear();
+                foreach (var (button, _) in screen.VisibleUnits) button.Blit(target);
+                foreach (var (_, number) in screen.VisibleUnits) number.Blit(target);
+                if (target.GetPixel(screen.VisibleUnits[0].Button.X + 1, screen.VisibleUnits[0].Button.Y + 1) == sight[1].GetInt32()) break;
+            }
+            if (sight[2].GetString() != HashOf(target)) different.Add($"the buttons of {what}");
         }
 
         void Compare(JsonElement draw, string what, IEnumerable<Surface> surfaces)

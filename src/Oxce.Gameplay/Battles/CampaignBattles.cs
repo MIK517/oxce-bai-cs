@@ -125,6 +125,10 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Command<SetTimeUnitReserve>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<ToggleKneelReserve>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<SetNameDisplay>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<SetPersonalLight>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<KeepMapVision>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<MarkUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<ClearAllTimeUnits>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<ClearTimeUnits>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<SetActiveHand>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<ToggleHandForReactions>(command => Forward(command, BattleSelectionReasons.Unavailable));
@@ -697,6 +701,12 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         {
             get => campaign.TogglePersonalLight;
             set => campaign.TogglePersonalLight = value;
+        }
+
+        public BattleMapVision MapVision
+        {
+            get => campaign.MapVision;
+            set => campaign.MapVision = value;
         }
 
         /// <summary>Soldier::getRankString: the soldier type's own rank names, or the defaults.</summary>

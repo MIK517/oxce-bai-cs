@@ -321,6 +321,9 @@ public sealed class Camera
         return ShowAllLayers ? 2 : 1;
     }
 
+    /// <summary>The levels as a new Camera shows them: up to the view level.</summary>
+    internal void ResetLayers() => (ShowAllLayers, ShowSingleLayer) = (false, false);
+
     /// <summary>Camera::toggleShowSingleLayer.</summary>
     public void ToggleShowSingleLayer() => ShowSingleLayer = !ShowSingleLayer;
 

@@ -31,6 +31,33 @@ public sealed record SetNameDisplay(int UnitId, bool Names) : IBattleCommand, IU
 public sealed record NameDisplayChanged(int UnitId, bool Names) : ICampaignEvent;
 
 /// <summary>
+/// The personal light's key (<c>btnPersonalLightingClick</c>, <c>TileEngine::togglePersonalLighting</c>): the light of all X-COM's units goes on or off, for the whole battle. It says which, so that
+/// two players who press at once ask for the same. <see cref="UnitId"/> names a unit of the sending slot, as in <see cref="SetTimeUnitReserve"/>. <see cref="PersonalLightToggled"/> follows a change.
+/// </summary>
+public sealed record SetPersonalLight(int UnitId, bool On) : IBattleCommand, IUnitCommand;
+
+/// <summary>
+/// <c>Map::persistToggles</c>: a player's night vision and brightness (<c>_debugVisionMode</c>, 0 to 2) as the player last set them. They change only how that player's map is drawn; the host keeps
+/// them where <c>oxceToggleNightVisionType</c> and <c>oxceToggleBrightnessType</c> say, for the next time the battle opens. <see cref="UnitId"/> names a unit of the sending slot.
+/// </summary>
+public sealed record KeepMapVision(int UnitId, bool NightVision, int Brightness) : IBattleCommand, IUnitCommand;
+
+/// <summary>
+/// Alt and C over the map: the unit of X-COM's side on the tile, or the one whose top reaches into it (<c>Tile::getOverlappingUnit</c>), takes the next of four markers, or none after the last
+/// (<c>BattleUnit::setCustomMarker</c>). It is saved with the unit. <see cref="UnitId"/> names a unit of the sending slot.
+/// </summary>
+public sealed record MarkUnit(int UnitId, BattlePosition Position) : IBattleCommand, IUnitCommand;
+
+/// <summary>A unit's custom marker now, 0 for none.</summary>
+public sealed record UnitMarked(int UnitId, int Marker) : ICampaignEvent;
+
+/// <summary>
+/// Ctrl, Shift and Del: the units of the side on turn that are not out give up their time units (<c>BattleUnit::clearTimeUnits</c>), those of the sending slot, which <see cref="UnitId"/> names.
+/// A <see cref="TimeUnitsCleared"/> for each follows.
+/// </summary>
+public sealed record ClearAllTimeUnits(int UnitId) : IBattleCommand, IUnitCommand;
+
+/// <summary>
 /// The hand buttons' first step (<c>btnLeftHandItemClick</c>, <c>btnRightHandItemClick</c>: <c>setActiveLeftHand</c>, <c>setActiveRightHand</c>): the unit's active hand becomes the one clicked.
 /// It picks the weapon of a unit with two of equal cost (<c>getMainHandWeapon</c>) and is saved.
 /// </summary>

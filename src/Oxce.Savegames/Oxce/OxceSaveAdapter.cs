@@ -266,6 +266,7 @@ public static partial class OxceSaveAdapter
             DebugMode = body.ReadBoolean("debug", false),
             Warned = body.ReadBoolean("warned", false),
             TogglePersonalLight = body.ReadBoolean("togglePersonalLight", true),
+            MapVision = new(body.ReadBoolean("toggleNightVision", false), body.ReadInt32("toggleBrightness", 0)),
             MissionStatistics = Array.AsReadOnly(Maps(body, "missionStatistics").Select(ReadMissionStatistic).ToArray()),
             Options = body.TryGet("oxcePortOptions", out var optionsNode)
                 ? ReadOptions(RequireMap(optionsNode!, "oxcePortOptions"))
@@ -618,6 +619,8 @@ public static partial class OxceSaveAdapter
             // SavedGame::save always writes it.
             Pair("warned", Boolean(snapshot.Warned)),
             Pair("togglePersonalLight", Boolean(snapshot.TogglePersonalLight)),
+            Pair("toggleNightVision", Boolean(snapshot.MapVision.NightVision)),
+            Pair("toggleBrightness", Integer(snapshot.MapVision.Brightness)),
             Pair("oxcePortOptions", BuildOptions(snapshot.Options)),
         ]);
     }

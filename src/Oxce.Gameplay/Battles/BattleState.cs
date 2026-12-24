@@ -378,6 +378,9 @@ internal sealed partial class BattleState
                 ? color : BattleOverview.DefaultMapBackgroundColor,
             PersonalLight = viewer.Faction == BattleFaction.Player ? Field.PersonalLighting : null,
             EnviroEffectsId = EnviroEffectsId,
+            GlobalShade = GlobalShade,
+            Vision = viewer.Faction == BattleFaction.Player ? KeptMapVision : default,
+            IgnoresAutoNightVision = Rules?.Battle.EnviroWithoutAutoNightVision.Contains(EnviroEffectsId) == true,
             ManaBar = Rules?.Campaign.Combat is { ManaEnabled: true, ManaBar: true } && ManaUnlocked(CampaignLink?.Research ?? BattleResearchGate.Everything),
         };
     }

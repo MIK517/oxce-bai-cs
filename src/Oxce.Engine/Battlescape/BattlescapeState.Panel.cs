@@ -59,7 +59,7 @@ public sealed partial class BattlescapeState
         (_shown, _answered) = (wanted, answered);
     }
 
-    /// <summary>BattlescapeState::updateSoldierInfo, but for the units in sight (S18).</summary>
+    /// <summary>BattlescapeState::updateSoldierInfo.</summary>
     private void UpdateSoldierInfo()
     {
         var unit = PlayableUnit;
@@ -69,6 +69,7 @@ public sealed partial class BattlescapeState
         DrawHands();
         ShowKneeling(unit is { Kneeled: true });
         ShowSpecialButtons(playable ? _info : null);
+        ShowVisibleUnits(playable ? _info : null);
         if (unit is null)
         {
             UnitName.SetText("");

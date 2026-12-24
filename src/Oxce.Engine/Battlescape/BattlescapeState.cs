@@ -11,7 +11,7 @@ namespace Oxce.Engine.Battlescape;
 /// The reference's <c>BattlescapeState</c>: the battle's screen, with the <see cref="Map"/> and the panel over its bottom. It shows the client's model
 /// (<see cref="BattlePresentationModel"/>) and what the host answers of the selected unit, and decides nothing.
 /// </summary>
-/// <remarks>With a <see cref="BattleUiContext"/> it is the screen the battle is played on; without one, for tests, it shows the model alone. The buttons of the visible units and the night vision come with Phase 8 branch 3 S18.</remarks>
+/// <remarks>With a <see cref="BattleUiContext"/> it is the screen the battle is played on; without one, for tests, it shows the model alone.</remarks>
 public sealed partial class BattlescapeState : ScreenState
 {
     /// <summary>VISIBLE_MAX: the buttons of the units in sight.</summary>
@@ -147,6 +147,8 @@ public sealed partial class BattlescapeState : ScreenState
         (CtrlButton, AltButton, ShiftButton, RightButton, MiddleButton) = (Touch(0), Touch(1), Touch(2), Touch(3), Touch(4));
 
         Map.Init();
+        (_squadSightColor, _woundedColor, _passingOutColor) = (Color("squadsightUnits"), Color("woundedUnits"), Color("passingOutUnits"));
+        StartVision(model.Vision);
         LayerNumber.SetColor(14);
         LayerNumber.SetValue(1);
         KneelButton.AllowToggleInversion();
@@ -210,7 +212,8 @@ public sealed partial class BattlescapeState : ScreenState
             number.SetValue((uint)index + 1);
             button.SetVisible(false);
             number.SetVisible(false);
-            Explain(button, $"STR_CENTER_ON_ENEMY_{index + 1}");
+            // Its text says whom it stands for (ShowVisibleUnits).
+            Explain(button, "");
             _visibleUnits.Add((button, number));
         }
 
@@ -315,7 +318,7 @@ public sealed partial class BattlescapeState : ScreenState
     /// <summary>Whether a mod has the image <c>AvatarBackground</c>, over which the panel shows a soldier's face.</summary>
     public bool HasAvatar { get; }
 
-    /// <summary>The buttons of the units in sight with their numbers, hidden until S18 lists them.</summary>
+    /// <summary>The buttons of the units in sight with their numbers, those of nobody hidden.</summary>
     public IReadOnlyList<(InteractiveSurface Button, NumberText Number)> VisibleUnits => _visibleUnits;
 
     private readonly List<(InteractiveSurface Button, NumberText Number)> _visibleUnits = [];
@@ -339,6 +342,7 @@ public sealed partial class BattlescapeState : ScreenState
             _firstInit = false;
             _opensTurn = _battle is not null;
         }
+        RestartView();
         if (_battle is not null) Revealed();
         _shown = null;
         Refresh();
@@ -360,6 +364,7 @@ public sealed partial class BattlescapeState : ScreenState
     public void Animate()
     {
         Map.Animate(redraw: true);
+        BlinkVisibleUnits();
         BlinkHealthBar();
         DrawHands();
     }

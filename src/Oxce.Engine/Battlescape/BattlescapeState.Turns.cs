@@ -86,6 +86,9 @@ public sealed partial class BattlescapeState
             }
             playing = true;
         }
+        // Before a turn's screen asks for the autosave, which has what the player chose in the other side's turn.
+        KeepVision();
+        RestartView();
         if (!Hear()) return;
         playing |= IsPlaying;
         ShowBeat();
@@ -242,6 +245,8 @@ public sealed partial class BattlescapeState
         var turn = _events.Select(static heard => heard.Event).TakeWhile(static raised => raised is not NextTurnScreenPushed).ToArray();
         _drag?.Clear();
         _opensTurn = pushed.Side == Model.Viewer.Faction;
+        // NextTurnState's constructor.
+        if (pushed.Side == BattleFaction.Player) Context.Ui.QuickAliens = false;
         if (_autosaveAsked && pushed.Side == BattleFaction.Player)
         {
             _autosaveAsked = false;

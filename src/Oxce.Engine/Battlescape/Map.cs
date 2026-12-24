@@ -89,6 +89,7 @@ public sealed partial class Map : InteractiveSurface
         _scrollMouseTimer = new WidgetTimer(ScrollInterval, () => Context.Clock());
         _scrollKeyTimer = new WidgetTimer(ScrollInterval, () => Context.Clock());
         Camera = new Camera(blank.Width, blank.Height, model.Width, model.Length, model.Height, this, _scrollMouseTimer, _scrollKeyTimer);
+        (_fadeTimer, _fade) = (new WidgetTimer(FadeInterval, () => Context.Clock()), FadeShade);
         (_scrollMouse, _scrollKey) = (Camera.ScrollMouse, Camera.ScrollKey);
     }
 
@@ -133,12 +134,13 @@ public sealed partial class Map : InteractiveSurface
         Projectiles = _sprites.Set(Model.Depth == 0 ? "Projectiles" : "UnderwaterProjectiles");
     }
 
-    /// <summary>Map::think: the scroll timers and the obstacles'.</summary>
+    /// <summary>Map::think: the scroll timers, the obstacles' and the night vision's.</summary>
     public override void Think()
     {
         _scrollMouseTimer.Think(_scrollMouse);
         _scrollKeyTimer.Think(_scrollKey);
         _obstacleTimer.Think(_disableObstacles);
+        _fadeTimer.Think(_fade);
     }
 
     /// <summary>

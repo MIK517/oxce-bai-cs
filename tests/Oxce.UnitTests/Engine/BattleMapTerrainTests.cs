@@ -362,7 +362,9 @@ public sealed partial class BattleMapTerrainTests
         map.NightVisionFade = 16;
         AssertDraws(map, Terrain(0, 14, color: 7, at: near), Terrain(0, 4, color: 7, at: bright), Terrain(0, 8, color: 7, at: far));
         Assert.Equal(7, map.NightVisionColor);
-        // Map::reShade asks for the debug vision first.
+        // Map::reShade asks for the debug vision first, one above 0: a save may have any number.
+        map.Model.Screen = new BattleScreenState(0, DebugVision: -1);
+        AssertDraws(map, Terrain(0, 14, color: 7, at: near), Terrain(0, 4, color: 7, at: bright), Terrain(0, 8, color: 7, at: far));
         map.Model.Screen = new BattleScreenState(0, DebugVision: 1);
         AssertDraws(map, Terrain(0, 7, color: 7, at: near), Terrain(0, 2, color: 7, at: bright), Terrain(0, 7, color: 7, at: far));
         map.Model.Screen = new BattleScreenState(0, DebugVision: 2);

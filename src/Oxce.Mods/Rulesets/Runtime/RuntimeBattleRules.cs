@@ -57,6 +57,9 @@ public sealed class RuntimeBattleRules
     public IReadOnlyDictionary<string, int> EnviroMapBackgroundColors { get; private init; } =
         new ReadOnlyDictionary<string, int>(new Dictionary<string, int>(StringComparer.Ordinal));
 
+    /// <summary>The enviro effects in whose battles the night vision does not go on by itself (<c>ignoreAutoNightVisionUserSetting</c>).</summary>
+    public IReadOnlyList<string> EnviroWithoutAutoNightVision { get; private init; } = [];
+
     /// <summary>The enviro effects with a <c>mapShockIndicator</c>, which takes the place of <c>FloorShockIndicator</c> in their battles, and the image it names, null where no mod has it.</summary>
     public IReadOnlyDictionary<string, string?> EnviroShockMarks { get; private init; } = new ReadOnlyDictionary<string, string?>(new Dictionary<string, string?>(StringComparer.Ordinal));
 
@@ -101,6 +104,7 @@ public sealed class RuntimeBattleRules
                     Condition(rule.Value, "STR_HOSTILE"), Condition(rule.Value, "STR_NEUTRAL")), StringComparer.Ordinal)),
             EnviroMapBackgroundColors = new ReadOnlyDictionary<string, int>(content.EnviroEffects.Rules.ToDictionary(
                 static rule => rule.Id, static rule => rule.Value.MapBackgroundColor, StringComparer.Ordinal)),
+            EnviroWithoutAutoNightVision = List(content.EnviroEffects.Rules.Where(static rule => rule.Value.IgnoreAutoNightVisionUserSetting).Select(static rule => rule.Id)),
             EnviroShockMarks = new ReadOnlyDictionary<string, string?>(content.EnviroEffects.Rules.Where(static rule => rule.Value.MapShockIndicator.Length != 0).ToDictionary(
                 static rule => rule.Id, rule => RuntimeBattlePresentation.HasImage(special, rule.Value.MapShockIndicator) ? rule.Value.MapShockIndicator : null, StringComparer.Ordinal)),
             EnviroPalettes = new ReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, string>>>(content.EnviroEffects.Rules.Where(static rule => rule.Value.PaletteTransformations.Count != 0).ToDictionary(

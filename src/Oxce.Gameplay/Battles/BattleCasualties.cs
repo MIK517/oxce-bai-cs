@@ -54,6 +54,13 @@ internal interface IBattleCampaignLink
         get => true;
         set { }
     }
+
+    /// <summary><c>SavedGame</c>'s <c>_toggleNightVision</c> and <c>_toggleBrightness</c>, kept per campaign (<c>oxceToggleNightVisionType</c> and <c>oxceToggleBrightnessType</c> 2).</summary>
+    BattleMapVision MapVision
+    {
+        get => default;
+        set { }
+    }
 }
 
 /// <summary>A geoscape soldier's name and rank string, as the kill statistics name it.</summary>

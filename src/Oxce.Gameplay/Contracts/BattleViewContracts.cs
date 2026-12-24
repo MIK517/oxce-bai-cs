@@ -313,6 +313,15 @@ public sealed record BattleUnitInfo(
     /// <summary>What the panel draws of a soldier (<c>getGeoscapeSoldier</c>), null for any other unit.</summary>
     public BattleSoldierLook? Soldier { get; init; }
 
+    /// <summary>How many of <see cref="VisibleUnitIds"/>, from the first, the unit sees itself (<c>_numberOfDirectlyVisibleUnits</c>).</summary>
+    public int DirectlyVisibleCount { get; init; }
+
+    /// <summary>The units of <see cref="WoundedUnitIds"/> and <see cref="BurningUnitIds"/> together, in the battle's order (<c>oxceShowBurningAsWounded</c>).</summary>
+    public IReadOnlyList<int> WoundedOrBurningUnitIds { get; init; } = [];
+
+    /// <summary>The units about to pass out: those that lie unconscious and lose health, then those that stand with a stun level of three quarters of their health.</summary>
+    public IReadOnlyList<int> PassingOutUnitIds { get; init; } = [];
+
     /// <summary><c>updateUiButton</c>: the special-weapon button shows for an icon weapon of a usable type, or for a unit with the skills menu (the reference's skills button; the client's buttons are <c>BattlescapeClient.SpecialButtons</c>, and the special button's own click falls back on the skills menu).</summary>
     public bool SpecialButtonShown => SpecialIconItem is not null || HasSkills;
 }
@@ -441,4 +450,7 @@ internal static class BattleSelectionReasons
 
     internal static readonly CampaignReason NothingToUndo = new("battle.selection-nothing-to-undo",
         "The unit is not the last one skipped, or it cannot be selected again.");
+
+    internal static readonly CampaignReason VisionUnknown = new("battle.selection-vision-unknown",
+        "The map has no such brightness.");
 }

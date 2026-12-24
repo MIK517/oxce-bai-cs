@@ -46,6 +46,12 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// <summary>SDL_GetModState: the modifiers of the last key event, which the app keeps.</summary>
     public Input.InputKeyModifiers Modifiers { get; set; }
 
+    /// <summary>SDL_GetKeyState: the codes of the keys that are down, which the app keeps.</summary>
+    public ISet<uint> HeldKeys { get; } = new HashSet<uint>();
+
+    /// <summary>Whether the key of a key option is down now.</summary>
+    public bool IsHeld(string option) => Keys[option] is not 0 and var code && HeldKeys.Contains(unchecked((uint)code));
+
     /// <summary>
     /// The reference's <c>slowTick</c> in milliseconds, which the widgets' timers (a window's popup) read; the system's
     /// tick count unless a test or the app's loop gives its own.

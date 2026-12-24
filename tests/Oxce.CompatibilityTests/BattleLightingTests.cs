@@ -880,6 +880,40 @@ public sealed class BattleLightingTests
         Assert.True(generated.TogglePersonalLight);
     }
 
+    /// <summary>Map::Map and persistToggles read and write each of the two at its own option's place: 1 the battle's, 2 the campaign's, any other none.</summary>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(2, 1)]
+    [InlineData(0, 2)]
+    [InlineData(3, 3)]
+    public void TheMapsVisionIsKeptWithTheBattleWithTheCampaignOrNowhere(int night, int brightness)
+    {
+        var rules = Rules + $"\nfixedUserOptions:\n  oxceToggleNightVisionType: {night}\n  oxceToggleBrightnessType: {brightness}\n";
+        var (campaign, battle, soldier, _) = Open(rules, Terrain);
+        Assert.Equal((night, brightness), (battle.Options.ToggleNightVisionType, battle.Options.ToggleBrightnessType));
+        Assert.Equal(default, battle.Overview(BattleViewer.LocalPlayer).Vision);
+        // What the host answers has changed exactly when its revision has.
+        Assert.Equal((night is 1 or 2, brightness is 1 or 2, false), (Keep(0), Keep(2), Keep(2)));
+        Assert.Equal((night == 1, brightness == 1 ? 2 : 0), (battle.ToggleNightVision, battle.ToggleBrightness));
+        Assert.Equal(new BattleMapVision(night == 2, brightness == 2 ? 2 : 0), campaign.MapVision);
+
+        var text = OxceSaveAdapter.EmitNewCampaign(campaign.Capture());
+        var loaded = OxceSaveAdapter.Load(text, "vision.sav", campaign.Content, new SplitMix64RandomSource(5),
+            new(campaign.Identity.MasterId, campaign.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal)) { BattleTerrainFiles = TerrainFiles(Terrain) }).Campaign;
+        Assert.Equal(campaign.MapVision, loaded.MapVision);
+        var kept = new BattleMapVision(night is 1 or 2, brightness is 1 or 2 ? 2 : 0);
+        Assert.Equal(kept, Battle(loaded).Overview(BattleViewer.LocalPlayer).Vision);
+        // Another side's viewer is told nothing of it.
+        Assert.Equal(default, Battle(loaded).Overview(new BattleViewer(BattleFaction.Hostile)).Vision);
+
+        bool Keep(int mode)
+        {
+            var revision = battle.Revision;
+            Assert.Empty(campaign.Execute(new KeepMapVision(soldier.Id, true, mode)).Events);
+            return battle.Revision != revision;
+        }
+    }
+
     [Fact]
     public void TheFirstTurnLightsTheItemsOnTheGroundWhenTheInventoryCloses()
     {

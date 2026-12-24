@@ -42,6 +42,9 @@ public sealed class BattlescapeStateTests
         ["STR_TARGET_ON_THE_GROUND"] = ":DOWN",
         ["STR_TANK"] = "THE TANK",
         ["STR_WARN"] = "WARNED",
+        ["STR_CENTER_ON_ENEMY_2"] = "ENEMY TWO",
+        ["STR_CENTER_ON_WOUNDED_FRIEND"] = "WOUNDED",
+        ["STR_CENTER_ON_DIZZY_FRIEND"] = "DIZZY",
     };
 
     /// <summary>The host's answers, which a test gives; what the panel does not ask for is refused.</summary>
@@ -480,10 +483,154 @@ public sealed class BattlescapeStateTests
         Assert.True(map.NeedsRedraw);
     }
 
+    /// <summary>updateSoldierInfo's five lists: whom the unit sees, whom others see, the wounded and the two of those about to pass out.</summary>
+    private static BattleUnitInfo InSight(int[] visible, int direct, int[] wounded, int[] burning, int[] passingOut) =>
+        Info(First) with { VisibleUnitIds = visible, DirectlyVisibleCount = direct, WoundedUnitIds = wounded, WoundedOrBurningUnitIds = burning, PassingOutUnitIds = passingOut };
+
+    [Fact]
+    public void TheUnitsInSightHaveButtonsInTheOrderAndTheColoursOfTheirKind()
+    {
+        const int Red = 32, Green = BattlePanelFixture.SquadSight, Blue = BattlePanelFixture.Wounded, Purple = BattlePanelFixture.PassingOut;
+        var shown = Show(answers: static host => host.Units[First] = InSight([11, 12], 1, [13], [13, 14], [15, 13]));
+        var (state, ui) = (shown.State, shown.Harness.Context.Ui);
+        state.Animate();
+        Assert.Equal([Red, Green, Blue, Purple, Purple], Colors());
+        Assert.Equal(["STR_CENTER_ON_ENEMY_1", "STR_CENTER_ON_ENEMY_2", "STR_CENTER_ON_WOUNDED_FRIEND", "STR_CENTER_ON_DIZZY_FRIEND", "STR_CENTER_ON_DIZZY_FRIEND"], Shown().Select(static button => button.Tooltip));
+        Point(1, "ENEMY TWO");
+        Point(2, "WOUNDED");
+        Point(3, "DIZZY");
+        shown.Harness.Move(100, 80);
+        Assert.Equal("", state.Tooltip.Content);
+        // The border is drawn around it, and the number over it stays.
+        var button = state.VisibleUnits[2].Button.Buffer!;
+        Assert.Equal((15, 15, Blue, Blue), (button.GetPixel(0, 0), button.GetPixel(14, 11), button.GetPixel(1, 1), button.GetPixel(13, 10)));
+        Assert.Equal(5, state.VisibleUnits.Count(static unit => unit.Number.Visible));
+
+        ui.Apply(UserOptions.Defaults.With("oxceShowBurningAsWounded", "true"));
+        shown.Harness.Cycle();
+        state.Animate();
+        Assert.Equal([33, Green, Blue, Blue, Purple, Purple], Colors());
+
+        // Ten at most, whichever list is cut.
+        shown.Host.Units[Second] = InSight([.. Enumerable.Range(20, 12)], 12, [13], [13], [15]);
+        shown.Select(Second);
+        state.Animate();
+        Assert.Equal(Enumerable.Repeat(34, 10), Colors());
+        shown.Tell(Model(side: BattleFaction.Hostile));
+        Assert.Empty(Shown());
+        Assert.DoesNotContain(state.VisibleUnits, static unit => unit.Number.Visible);
+
+        IEnumerable<InteractiveSurface> Shown() => state.VisibleUnits.Select(static unit => unit.Button).Where(static button => button.Visible);
+
+        int[] Colors() => [.. Shown().Select(static button => (int)button.Buffer!.GetPixel(7, 5))];
+
+        void Point(int index, string text)
+        {
+            var place = state.VisibleUnits[index].Button;
+            shown.Harness.Move(place.X + 3, place.Y + 3);
+            Assert.Equal(text, state.Tooltip.Content);
+        }
+    }
+
+    /// <summary>blinkVisibleUnitButtons: up by one to 44, down by two to 32.</summary>
+    [Fact]
+    public void WhomTheUnitSeesItselfBlinks()
+    {
+        var shown = Show(answers: static host => host.Units[First] = InSight([11], 1, [], [], []));
+        int[] expected = [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 42, 40, 38, 36, 34, 32, 33, 34];
+        Assert.Equal(expected, expected.Select(_ =>
+        {
+            shown.State.Animate();
+            return (int)shown.State.VisibleUnits[0].Button.Buffer!.GetPixel(5, 5);
+        }));
+    }
+
+    /// <summary>Map::fadeShade by the numbers of the reference: down to 4 from 16, and back up to the battle's shade, 6 here, before the colour goes.</summary>
+    [Fact]
+    public void TheNightVisionFadesInAndOutAndTheHeldKeyTurnsItRound()
+    {
+        var shown = Show(Night(shade: 6), options: UserOptions.Defaults.With("oxceNightVisionColor", "8"));
+        var (map, held) = (shown.State.Map, shown.Harness.Context.HeldKeys);
+        Fade(3);
+        Assert.Equal((16, 0, false), Now());
+        map.ToggleNightVision();
+        // Drawn at each step, not only with the animation.
+        Assert.Equal(4, Redrawn(4));
+        Assert.Equal((12, 8, true), Now());
+        Fade(7);
+        Assert.Equal((5, 8, true), Now());
+        Fade(5);
+        Assert.Equal((4, 8, true), Now());
+        // Nothing to draw anew once it is there but the animation's step.
+        Assert.InRange(Redrawn(4), 0, 1);
+        held.Add(' ');
+        Assert.Equal(3, Redrawn(3));
+        Assert.Equal((6, 0, false), Now());
+        held.Clear();
+        Fade(1);
+        Assert.Equal((5, 8, true), Now());
+        // Off, and on again while the key is held.
+        map.ToggleNightVision();
+        Fade(5);
+        Assert.Equal((6, 0, false), Now());
+        held.Add(' ');
+        Fade(1);
+        Assert.Equal((5, 8, true), Now());
+        Assert.False(map.Vision.NightVision);
+
+        (int, int, bool) Now()
+        {
+            Assert.Equal(map.NightVisionColor, map.Model.Screen.NightVisionColor);
+            return (map.NightVisionFade, map.NightVisionColor, map.Model.Screen.NightVision);
+        }
+
+        int Redrawn(int steps) => Enumerable.Range(0, steps).Count(_ =>
+        {
+            map.Invalidate(false);
+            Fade(1);
+            return map.NeedsRedraw;
+        });
+
+        void Fade(int steps)
+        {
+            for (var step = 0; step < steps; step++)
+            {
+                shown.Harness.Advance(Map.FadeInterval);
+                map.Think();
+            }
+        }
+    }
+
+    private static BattlePresentationModel Night(int shade, BattleMapVision vision = default, bool ignored = false) =>
+        new(BattleViewer.LocalPlayer, new BattleOverview("STR_MISSION", "STR_DEPLOYMENT", 4, 4, 1, 3, BattleFaction.Player, 0, 0, [Unit(First), Unit(Second)])
+        {
+            GlobalShade = shade,
+            Vision = vision,
+            IgnoresAutoNightVision = ignored,
+        }, [], Items);
+
+    [Fact]
+    public void TheMapStartsAsItWasKeptOrWithTheNightVisionOfADarkNight()
+    {
+        var options = UserOptions.Defaults.With("oxceAutoNightVisionThreshold", "10");
+        Assert.Equal(new BattleMapVision(false, 2), Vision(Night(10, new(false, 2))));
+        // It takes the brightness's place.
+        Assert.Equal(new BattleMapVision(true, 0), Vision(Night(11, new(false, 2))));
+        Assert.Equal(new BattleMapVision(false, 2), Vision(Night(11, new(false, 2), ignored: true)));
+        Assert.Equal(new BattleMapVision(true, 0), Vision(Night(3, new(true, 0))));
+
+        BattleMapVision Vision(BattlePresentationModel model)
+        {
+            var map = Show(model, options: options).State.Map;
+            Assert.Equal(map.Vision.Brightness, model.Screen.DebugVision);
+            return map.Vision;
+        }
+    }
+
     [Fact]
     public void AStepOfTheAnimationAllocatesNothing()
     {
-        var shown = Show(Model([Unit(First, Numbers with { FatalWounds = [0, 0, 2, 0, 0, 0] }, left: (Gun, "STR_GUN"), right: (Kit, "STR_KIT")), Unit(Second)]));
+        var shown = Show(answers: static host => host.Units[First] = InSight([11, 12], 1, [13], [13, 14], [15, 13]), model: Model([Unit(First, Numbers with { FatalWounds = [0, 0, 2, 0, 0, 0] }, left: (Gun, "STR_GUN"), right: (Kit, "STR_KIT")), Unit(Second)]));
         for (var step = 0; step < 50; step++) shown.State.Animate();
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var step = 0; step < 50; step++) shown.State.Animate();
@@ -496,6 +643,8 @@ public sealed class BattlescapeStateTests
         var model = Model();
         model.Take(Model(limit: 20, mana: true));
         Assert.Equal((20, true), (model.TurnLimit, model.ManaBar));
+        model.Take(Night(9, new(false, 2), ignored: true));
+        Assert.Equal((9, new BattleMapVision(false, 2), true), (model.GlobalShade, model.Vision, model.IgnoresAutoNightVision));
     }
 
     [Fact]

@@ -16,7 +16,7 @@
 // ItemSprite::draw and drawShadow of every item on a known floor or in a hand, all with the mod's scripts. A game without such scripts has all its armors drawn as well, on one unit with random weapons in its hands.
 //
 // Before all of it comes the panel (S16), with random numbers of its own, so that the rest does not depend on it: BattlescapeState::updateSoldierInfo of each of X-COM's units, kneeling or not and with random choices for
-// reactions, everything of the state drawn but the map and the buttons of the units in sight; BattlescapeState::drawItem of each item that X-COM's units carry, primed or not; the warning at random steps of its fading; the
+// reactions, everything of the state drawn but the map and the buttons of the units in sight, and these alone after a step of their blinking (S18); BattlescapeState::drawItem of each item that X-COM's units carry, primed or not; the warning at random steps of its fading; the
 // colours of the palette; and where BattlescapeState::resize puts every surface.
 //
 // Usage: battle_map_probe -scenario <file> -output <file> -data <folder> -user <folder>, with ORACLE_MAP_DUMP=<folder> for the pixels of each draw.
@@ -109,6 +109,7 @@ STEAL_STATE(StateTinyTag, _rankTiny)
 STEAL_STATE(StateNameTag, _txtName)
 STEAL_STATE(StateSightTag, _btnVisibleUnit)
 STEAL_STATE(StateSightNumberTag, _numVisibleUnit)
+STEAL_STATE(StateBlinkTag, blinkVisibleUnitButtons)
 STEAL_STATE(StateHealthTag, _barHealth)
 STEAL_STATE(StateHealthColorTag, _barHealthColor)
 STEAL_STATE(StateWarningTag, _warning)
@@ -671,10 +672,23 @@ std::string panels(Game &game, BattlescapeState &screen, SavedBattleGame *battle
 			wasNoRight = std::exchange(unit->*Get(UnitNoRightTag()), noRight != 0);
 		}
 		screen.updateSoldierInfo(false);
+		// The count of the buttons, the colour of the first and the hash of all of them.
+		(screen.*Get(StateBlinkTag()))();
+		std::ostringstream sight;
+		{
+			Surface target(Options::baseXResolution, Options::baseYResolution);
+			target.setPalette(colors);
+			auto &buttons = screen.*Get(StateSightTag());
+			auto &numbers = screen.*Get(StateSightNumberTag());
+			int count = 0;
+			for (auto *button : buttons) { count += button->getVisible(); button->blit(target.getSurface()); }
+			for (auto *number : numbers) number->blit(target.getSurface());
+			sight << "[" << count << "," << (count ? static_cast<int>(target.getPixel(buttons[0]->getX() + 1, buttons[0]->getY() + 1)) : 0) << ",\"" << surfaceHash(target) << "\"]";
+		}
 		for (auto *button : screen.*Get(StateSightTag())) button->setVisible(false);
 		for (auto *number : screen.*Get(StateSightNumberTag())) number->setVisible(false);
 		out << (first ? "" : ",") << "{\"unit\":" << (unit ? unit->getId() : -1) << ",\"frame\":" << at << ",\"kneeled\":" << flag(kneeled) << ",\"hand\":\"" << hands[hand] << "\",\"noLeft\":" << flag(noLeft)
-			<< ",\"noRight\":" << flag(noRight) << ",\"nameDisplay\":" << flag(display) << ",\"name\":" << quoted((screen.*Get(StateNameTag()))->getText()) << ",\"hash\":\"" << draw() << "\"}";
+			<< ",\"noRight\":" << flag(noRight) << ",\"nameDisplay\":" << flag(display) << ",\"name\":" << quoted((screen.*Get(StateNameTag()))->getText()) << ",\"sight\":" << sight.str() << ",\"hash\":\"" << draw() << "\"}";
 		first = false;
 		if (unit)
 		{

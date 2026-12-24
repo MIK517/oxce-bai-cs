@@ -275,7 +275,19 @@ public sealed record BattleOverview(
 
     /// <summary><c>SavedBattleGame::isNameDisplay</c>: the soldiers' names are shown and not their callsigns; <see cref="SetNameDisplay"/> changes it.</summary>
     public bool NamesShown { get; init; }
+
+    /// <summary><c>SavedBattleGame::getGlobalShade</c>: 0 by day to 15 in the darkest night.</summary>
+    public int GlobalShade { get; init; }
+
+    /// <summary>The night vision and brightness that <c>Map</c>'s constructor starts with, for X-COM's viewers; off for any other (<see cref="KeepMapVision"/>).</summary>
+    public BattleMapVision Vision { get; init; }
+
+    /// <summary><c>RuleEnviroEffects::ignoreAutoNightVisionUserSetting</c>: the battle's environment does not let the night vision go on by itself.</summary>
+    public bool IgnoresAutoNightVision { get; init; }
 }
+
+/// <summary>How a player sees the map: with night vision (<c>_nightVisionOn</c>), and the brightness mode (<c>_debugVisionMode</c>), 0 for none.</summary>
+public readonly record struct BattleMapVision(bool NightVision, int Brightness);
 
 /// <summary>The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).</summary>
 public interface IBattleQuery

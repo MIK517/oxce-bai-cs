@@ -437,7 +437,7 @@ public sealed class CampaignSessionRunTests
     /// return at once, and the command's own host-routed command (an extension's) is refused at once on the worker instead of waiting for the frame thread.
     /// </summary>
     [Fact]
-    public async Task WhileAWorkerHoldsTheCommandTheFrameThreadsCallsAndTheWorkersHostRoutedCommandReturnAtOnce()
+    public void WhileAWorkerHoldsTheCommandTheFrameThreadsCallsAndTheWorkersHostRoutedCommandReturnAtOnce()
     {
         using var started = new ManualResetEventSlim(false);
         using var release = new ManualResetEventSlim(false);
@@ -464,8 +464,10 @@ public sealed class CampaignSessionRunTests
             Assert.True(started.Wait(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
             Assert.Equal(SessionReasons.CommandRunning, Code(hostRouted!));
 
-            // Each call is made from another thread, so a lock-order regression fails here instead of hanging the run.
-            var calls = Task.Run(() =>
+            // Each call is made from another thread, so a lock-order regression fails here instead of hanging the run. A thread of its
+            // own: beside the other tests a turn on the thread pool can take longer than the limit.
+            Exception? failure = null;
+            var calls = new Thread(() => failure = Record.Exception(() =>
             {
                 session.Pump(TimeSpan.FromMilliseconds(16));
                 Assert.True(session.Busy);
@@ -474,10 +476,14 @@ public sealed class CampaignSessionRunTests
                 Assert.Equal(SessionReasons.CommandRunning, Code(two.Execute(new Plain())));
                 Assert.Equal(SessionReasons.CommandRunning, Code(session.ExecuteAsHost(new Plain())));
                 Assert.Throws<InvalidOperationException>(() => two.QueryOverview());
-                return true;
-            }, TestContext.Current.CancellationToken);
+            }))
+            {
+                IsBackground = true,
+            };
+            calls.Start();
             // A call that waited for the worker times out here instead of hanging the run.
-            Assert.True(await calls.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+            Assert.True(calls.Join(TimeSpan.FromSeconds(30)));
+            Assert.Null(failure);
             Assert.False(run.TryTake(out _));
         }
         finally { release.Set(); }

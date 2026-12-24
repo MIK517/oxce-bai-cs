@@ -39,6 +39,8 @@ public sealed partial class BattlescapeState
         _drag = new MapDragScroll(Map, SetupCursor);
         HookMap(_drag);
         HookButtons();
+        if (Map.Vision != Model.Vision) _unkept = Map.Vision;
+        Map.VisionChosen = ChooseVision;
     }
 
     private static BattleScreenContent ContentOf(BattleUiContext battle) => battle.Content ?? throw new InvalidOperationException("The battlescape needs the content it is drawn with.");
@@ -130,6 +132,14 @@ public sealed partial class BattlescapeState
         {
             if (AllowsButtons) WarnRaw(MusicTrackCode);
         });
+        OnKey("keyBattlePersonalLighting", StatsButton, () =>
+        {
+            if (AllowsButtons) Act(static commands => commands.TogglePersonalLight());
+        });
+        OnKey("keyNightVisionToggle", StatsButton, () =>
+        {
+            if (AllowsButtons) Map.ToggleNightVision();
+        });
         StatsButton.OnMouseClick(_ =>
         {
             if (UnitPlayable) Act(static commands => commands.ToggleNames());
@@ -154,6 +164,7 @@ public sealed partial class BattlescapeState
         OverMap(SpecialButton, () => UseSpecial(middle: true), MiddleMouseButton);
         OverMap(SkillsButton, UseSkills);
         HookTouchButtons();
+        HookVisibleUnits(Bind);
         // Both consume their key, but for the special weapon's when it ends an aim (btnSpecialClick, btnSkillsClick).
         Bind("keyBattleUseSpecial", SpecialButton, () =>
         {
@@ -232,6 +243,8 @@ public sealed partial class BattlescapeState
         }
         if (pressed && IsPlaying)
         {
+            // The mouse's cursor, and with it these keys, stays in another side's turn; the night vision's key is only held.
+            if (action.Kind == InterfaceActionKind.KeyDown && (OthersPlay && PressViewKey(action) || Context.Keys.Is(action, "keyNightVisionHold"))) return;
             // A press ends what is shown of the last command, and does nothing else (ADR 0055).
             FinishPlaying();
             return;
@@ -265,8 +278,17 @@ public sealed partial class BattlescapeState
             if (Context.Keys.Is(action, "keyBattleNextUnit")) SelectNextOrTouched();
             else if (Context.Keys.Is(action, "keyBattlePrevUnit")) SelectNext(backwards: true);
         }
-        if ((action.Modifiers & InputKeyModifiers.Control) == 0) return;
-        if (action.Key == 'b') WarnRaw(BattlescapeClient.BriefingAgainCode);
+        if ((action.Modifiers & InputKeyModifiers.Control) == 0)
+        {
+            if (action.Key == 'c' && (action.Modifiers & InputKeyModifiers.Alt) != 0 && !IsBusy) Act(commands => commands.MarkUnit(Map.SelectorPosition));
+            return;
+        }
+        if (PressViewKey(action)) return;
+        if (action.Key == TextEdit.KeyDelete)
+        {
+            if ((action.Modifiers & InputKeyModifiers.Shift) != 0 && AllowsButtons) Act(static commands => commands.ClearAllTimeUnits());
+        }
+        else if (action.Key == 'b') WarnRaw(BattlescapeClient.BriefingAgainCode);
         else if (action.Key == 'f') ShowFatalWounds();
         else if (action.Key == 'h' && Model.Side == BattleFaction.Player) WarnRaw(HitLogCode);
         else if (action.Key == 'e') WarnRaw(ExperienceCode);
@@ -387,7 +409,11 @@ public sealed partial class BattlescapeState
     /// <summary>The selected unit in the middle of the map, and the selector on the tile that is under the pointer then.</summary>
     private void Center()
     {
-        if (PlayableUnit?.Position is not { } position) return;
+        if (PlayableUnit?.Position is { } position) CenterOn(position);
+    }
+
+    private void CenterOn(BattlePosition position)
+    {
         Map.Camera.CenterOnPosition(position);
         Map.RefreshSelectorPosition();
     }
