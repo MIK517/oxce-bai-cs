@@ -13,14 +13,6 @@ namespace Oxce.Gameplay.Battles;
 /// </summary>
 internal sealed partial class BattleState
 {
-    /// <summary>The side after <paramref name="side"/>: X-COM, then the aliens, then the neutral side.</summary>
-    private static BattleFaction SideAfter(BattleFaction side) => side switch
-    {
-        BattleFaction.Player => BattleFaction.Hostile,
-        BattleFaction.Hostile => BattleFaction.Neutral,
-        _ => BattleFaction.Player,
-    };
-
     /// <summary>
     /// Whether a human plays the side: X-COM always, any other side while a player slot controls a unit that is on it now and is not out (a side whose slot units are all dead, down or
     /// held by another side has nobody to send its end turn command, so the AI plays it). <c>BattlescapeGame::think</c> gives every side but X-COM's to the AI, whoever holds its units.

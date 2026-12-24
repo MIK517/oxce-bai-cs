@@ -49,30 +49,6 @@ internal static class WorldDetectionRuleQueries
         _ => throw new InvalidOperationException("Detection immutable rule receiver was not preflighted."),
     };
 
-    internal static long CandidateCount(string name, RuntimeRuleCatalog rules) => Family(name) switch
-    {
-        1 => rules.Armors.Count,
-        2 => rules.Soldiers.Count,
-        3 => rules.Crafts.Count,
-        4 => rules.Ufos.Count,
-        5 => rules.Inventories.Count,
-        6 => rules.Research.Count,
-        7 => rules.Countries.Count,
-        _ => 1,
-    };
-
-    internal static IEnumerable<object?> Candidates(string name, RuntimeRuleCatalog rules) => Family(name) switch
-    {
-        1 => rules.Armors.Rules.Select(static rule => (object?)rule.Value),
-        2 => rules.Soldiers.Rules.Select(static rule => (object?)rule.Value),
-        3 => rules.Crafts.Rules.Select(static rule => (object?)rule.Value),
-        4 => rules.Ufos.Rules.Select(static rule => (object?)rule.Value),
-        5 => rules.Inventories.Rules.Select(static rule => (object?)rule.Value),
-        6 => rules.Research.Rules.Select(static rule => (object?)rule.Id),
-        7 => rules.Countries.Rules.Select(static rule => (object?)rule.Value),
-        _ => new object?[] { rules },
-    };
-
     private static int Family(string name) => name.StartsWith("RuleArmor.", StringComparison.Ordinal) ? 1 :
         name.StartsWith("RuleSoldier.", StringComparison.Ordinal) ? 2 :
         name.StartsWith("RuleCraft.", StringComparison.Ordinal) ? 3 :

@@ -81,13 +81,6 @@ public static class CraftLogistics
             UnitCapacity(raw.Vehicles, rule.EffectiveMaximumVehiclesAndLargeSoldiers));
     }
 
-    public static CraftServiceCapacities EffectiveServiceCapacities(RuntimeCraftRule rule,
-        IEnumerable<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules)
-    {
-        var raw = RawEffectiveStats(rule, weapons, rules);
-        return new(SupportedValue(raw.Fuel), SupportedValue(raw.Shield));
-    }
-
     public static int EffectiveSoldierCapacity(RuntimeCraftRule rule,
         IEnumerable<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules)
     {

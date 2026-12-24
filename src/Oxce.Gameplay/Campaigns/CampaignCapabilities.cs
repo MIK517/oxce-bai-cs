@@ -116,8 +116,6 @@ internal sealed class CampaignCapabilityRegistry
     private readonly List<Func<string?>> _saveGates = [];
     private readonly List<CampaignStagePoint> _stagePoints = [];
     private readonly List<CampaignTransientCopy> _transients = [];
-    private readonly List<Func<string?>> _adoptionGates = [];
-    private readonly List<Action> _afterAdoption = [];
 
     internal const int TriggerCount = (int)CampaignTimeTrigger.OneMonth + 1;
 
@@ -169,26 +167,6 @@ internal sealed class CampaignCapabilityRegistry
     {
         ArgumentNullException.ThrowIfNull(check);
         Add(_preflights, new Ordered<CampaignTimePreflight>(order, name, check, CampaignTimeProfile.PreflightPrefix + name, Promotable: true), "preflight");
-    }
-
-    /// <summary>
-    /// Reports, on the shadow after a promoted tick, state the tick left that adoption cannot hand to the real campaign
-    /// (a window a snapshot cannot hold, an object bound to the shadow): the tick is refused with the reason.
-    /// </summary>
-    public void AdoptionGate(Func<string?> refusal)
-    {
-        ArgumentNullException.ThrowIfNull(refusal);
-        _adoptionGates.Add(refusal);
-    }
-
-    /// <summary>
-    /// Runs on the real campaign after it has taken over a promoted tick's shadow (S15e): state the shadow's objects hold that is
-    /// bound to the shadow (an interception's world) is bound to this campaign.
-    /// </summary>
-    public void AfterAdoption(Action rebind)
-    {
-        ArgumentNullException.ThrowIfNull(rebind);
-        _afterAdoption.Add(rebind);
     }
 
     public void Timed(CampaignTimeTrigger trigger, int order, string name, Action<CampaignState.TimeEffects> handler)
@@ -275,9 +253,7 @@ internal sealed class CampaignCapabilityRegistry
         [.. _commandGates],
         [.. _saveGates],
         [.. _stagePoints],
-        [.. _transients],
-        [.. _adoptionGates],
-        [.. _afterAdoption]);
+        [.. _transients]);
 
     /// <summary>Internal operations run only within the caller's existing campaign transaction.</summary>
     public void Operation<TOperation>(TOperation implementation) where TOperation : class
@@ -321,24 +297,8 @@ internal sealed class CampaignHandlerTable(
     Func<ICampaignCommand, CampaignCommandResult?>[] commandGates,
     Func<string?>[] saveGates,
     CampaignStagePoint[] stagePoints,
-    CampaignTransientCopy[] transients,
-    Func<string?>[] adoptionGates,
-    Action[] afterAdoption)
+    CampaignTransientCopy[] transients)
 {
-    /// <summary>Binds what a taken-over shadow left bound to itself to this campaign (S15e).</summary>
-    public void AfterAdoption()
-    {
-        foreach (var rebind in afterAdoption) rebind();
-    }
-
-    /// <summary>The first reason a promoted tick's shadow cannot be adopted, or null.</summary>
-    public string? AdoptionRefusal()
-    {
-        foreach (var gate in adoptionGates)
-            if (gate() is { } reason) return reason;
-        return null;
-    }
-
     /// <summary>The stage points of the next tick as a bit per trigger level (ADR 0035).</summary>
     public int StagePoints(CampaignTime next, CampaignTimeTrigger highest)
     {

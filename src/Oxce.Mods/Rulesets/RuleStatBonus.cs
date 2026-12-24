@@ -235,13 +235,6 @@ public sealed record RuleStatBonus(IReadOnlyList<StatBonusTerm> Terms, string? S
         throw new InvalidDataException($"Unknown stat multiplier term '{name}'.");
     }
 
-    internal static bool IsKnown(string name)
-    {
-        foreach (var (statName, _) in StatDataMap)
-            if (string.Equals(statName, name, StringComparison.Ordinal)) return true;
-        return false;
-    }
-
     private static int Power(StatBonusTerm term, int index) =>
         index < term.Coefficients.Count ? Scaled(term.Coefficients[index]) : 0;
 

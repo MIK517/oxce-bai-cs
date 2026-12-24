@@ -382,13 +382,6 @@ internal sealed partial class CampaignWorld
         return work + crafts > MaximumWorldWork ? ForecastLimits.UfoArrivalFollowerChecksWork : null;
     }
 
-    private bool HasEscortFollowers(UfoSnapshot ufo)
-    {
-        foreach (var follower in _ufos)
-            if (FollowsUfo(follower.Destination, ufo)) return true;
-        return false;
-    }
-
     private bool HasArrivalContactFollowers(UfoSnapshot ufo)
     {
         // MovingTarget::setDestination registers both UFO and craft followers.
@@ -433,20 +426,6 @@ internal sealed partial class CampaignWorld
         // The reference's int product wraps; the port stops at a speed outside the range instead of overflowing (S15e).
         try { return trajectory.Speed(nextWaypoint, ufoRule.StatsForRace(mission.Race).SpeedMaximum) >= 0; }
         catch (OverflowException) { return false; }
-    }
-
-    /// <summary>
-    /// Ufo::setAltitude marks a damaged UFO CRASHED instead of LANDED on any ground
-    /// waypoint (Ufo::isCrashed). Site conversion replaces that transient status.
-    /// </summary>
-    private bool CrashesOnGroundArrival(UfoSnapshot ufo, AlienMissionSnapshot mission, RuntimeUfoTrajectoryRule trajectory)
-    {
-        var next = ufo.TrajectoryPoint + 1;
-        if (next >= trajectory.Waypoints.Count || trajectory.Altitude(next) != 0 ||
-            IsSiteConversion(ufo, mission, trajectory)) return false;
-        var rules = campaign.Content.RuntimeRules;
-        var ufoRule = rules.Ufos.GetRequiredValue(ufo.RuleId);
-        return IsCrashed(ufo, ufoRule, ufoRule.StatsForRace(mission.Race).DamageMaximum);
     }
 
     /// <summary>Ufo::isCrashed: destroyed, or past half damage unless kamikaze or unmanned.</summary>

@@ -12,15 +12,6 @@ public static class YamlCompatibilityWriter
         return new Writer(options).Write(documents);
     }
 
-    public static void EmitFile(
-        string path,
-        YamlDocumentSet documents,
-        YamlWriteOptions? options = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        File.WriteAllText(Path.GetFullPath(path), Emit(documents, options), new UTF8Encoding(false));
-    }
-
     private sealed class Writer
     {
         private readonly YamlWriteOptions _options;

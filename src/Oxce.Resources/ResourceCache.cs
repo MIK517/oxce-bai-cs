@@ -111,18 +111,6 @@ public sealed class ResourceRuntime : IDisposable
             return new ResourceDecodeResult<ReadOnlyMemory<byte>>(bytes, bytes.Length);
         });
 
-    public IndexedImageData LoadIndexedImage(ResourceHandle handle) => Load(
-        handle,
-        "indexed-image",
-        stream =>
-        {
-            var image = IndexedImageCodec.Decode(BinaryDataReader.FromStream(
-                stream,
-                checked((int)Math.Min(_options.MaximumEntryBytes, int.MaxValue))));
-            var size = checked((long)image.Pixels.Length + image.Palette.Count * 4L);
-            return new ResourceDecodeResult<IndexedImageData>(image, size);
-        });
-
     public T Load<T>(
         ResourceHandle handle,
         string variant,

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using Oxce.Scripting.Types;
 
 namespace Oxce.Scripting.Api;
@@ -143,6 +144,7 @@ public sealed class ScriptApiCatalog
     private readonly ReadOnlyDictionary<string, ScriptParserDeclaration> _parsersByName;
     private readonly ReadOnlyDictionary<ScriptTypeId, ScriptTypeDefinition> _typesById;
     private readonly ReadOnlyDictionary<string, ScriptTypeDefinition> _typesByName;
+    private Dictionary<string, ScriptConstantDeclaration>? _constantsByName;
 
     public ScriptApiCatalog(
         IEnumerable<ScriptBindingDeclaration> bindings,
@@ -302,6 +304,9 @@ public sealed class ScriptApiCatalog
 
     public bool TryGetType(string name, out ScriptTypeDefinition? definition) =>
         _typesByName.TryGetValue(name, out definition);
+
+    public bool TryGetConstant(string name, [NotNullWhen(true)] out ScriptConstantDeclaration? declaration) =>
+        (_constantsByName ??= Constants.ToDictionary(static constant => constant.Name, StringComparer.Ordinal)).TryGetValue(name, out declaration);
 
     public IEnumerable<ScriptConstantDeclaration> GetConstants(IReadOnlySet<string> parserGroups) =>
         Constants.Where(constant => constant.ParserGroups.Any(parserGroups.Contains));

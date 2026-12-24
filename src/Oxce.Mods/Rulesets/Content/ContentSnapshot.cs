@@ -420,6 +420,7 @@ internal sealed class ContentScriptCompiler
     private readonly List<ContentScriptArtifact> _otherScripts = [];
     private readonly List<ContentScriptEventPlan> _eventPlans = [];
     private readonly List<ContentInitialScriptValue> _initialValues = [];
+    private readonly HashSet<(string Section, string RuleId, string Tag)> _initialValueKeys = [];
     private int _compiledScriptCount;
     private int _tagCatalogBuildCount;
 
@@ -979,7 +980,7 @@ internal sealed class ContentScriptCompiler
             var name = entry.ScalarKey;
             var qualifiedName = "Tag." + name;
             if (name is null ||
-                !api.Constants.Any(constant => string.Equals(constant.Name, qualifiedName, StringComparison.Ordinal)) ||
+                !api.TryGetConstant(qualifiedName, out _) ||
                 !_tagBuilder.TryGetTag(ownerType, qualifiedName, out var tag))
             {
                 Invalid($"Rule '{section}/{ruleId}' references unknown script tag '{name}'.",
@@ -992,8 +993,9 @@ internal sealed class ContentScriptCompiler
                 "RuleList" => ResolveRuleList(YamlValueReader.ReadString(entry.Value), api),
                 _ => throw new InvalidOperationException($"Unsupported validated tag value type '{tag.ValueType}'."),
             };
-            _initialValues.RemoveAll(item => item.OwnerSection == section && item.OwnerId == ruleId &&
-                item.TagName == tag.Name);
+            // A later value of the same rule replaces the earlier one.
+            if (!_initialValueKeys.Add((section, ruleId, tag.Name)))
+                _initialValues.RemoveAll(item => item.OwnerSection == section && item.OwnerId == ruleId && item.TagName == tag.Name);
             _initialValues.Add(new ContentInitialScriptValue(
                 section, ruleId, owner, tag.Name, tag.ValueType, value,
                 sourcePath, entry.Value.Span.Start.Line));
@@ -1003,8 +1005,7 @@ internal sealed class ContentScriptCompiler
     private static int ResolveRuleList(string name, ScriptApiCatalog api)
     {
         var qualified = name.StartsWith("RuleList.", StringComparison.Ordinal) ? name : "RuleList." + name;
-        var constant = api.Constants.SingleOrDefault(item => string.Equals(item.Name, qualified, StringComparison.Ordinal));
-        return constant?.Value ?? throw new YamlFormatException($"Unknown RuleList value '{name}'.", default);
+        return api.TryGetConstant(qualified, out var constant) ? constant.Value : throw new YamlFormatException($"Unknown RuleList value '{name}'.", default);
     }
 
     private ContentScriptArtifact? CompileSource(

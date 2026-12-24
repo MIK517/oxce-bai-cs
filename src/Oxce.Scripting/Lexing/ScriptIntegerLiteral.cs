@@ -68,14 +68,4 @@ public static class ScriptIntegerLiteral
         }
         return true;
     }
-
-    public static int Parse(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return TryParse(text.AsSpan(), out var value)
-            ? value
-            : throw new FormatException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"'{text}' is not a signed 32-bit OXCE script integer."));
-    }
 }
