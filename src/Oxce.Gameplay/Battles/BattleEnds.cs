@@ -222,6 +222,7 @@ internal sealed partial class BattleState
             ClearTile(unit);
             ClearUnitSelection(unit);
             _units.Remove(unit);
+            _unitsById.Remove(unit.Id);
         }
         foreach (var type in resummon)
         {

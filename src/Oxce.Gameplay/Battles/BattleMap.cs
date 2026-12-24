@@ -37,6 +37,7 @@ internal sealed partial class BattleMap
     private readonly List<BattleMapDataSet> _dataSets;
     private int[] _ids = [];
     private int[] _sets = [];
+    private BattleMapData?[] _data = [];
     private byte[] _discovered = [];
     private byte[] _discoveredHostile = [];
     private byte[] _discoveredNeutral = [];
@@ -95,6 +96,7 @@ internal sealed partial class BattleMap
         var tiles = width * length * height;
         _ids = new int[tiles * PartCount];
         _sets = new int[tiles * PartCount];
+        _data = new BattleMapData?[tiles * PartCount];
         Array.Fill(_ids, -1);
         Array.Fill(_sets, -1);
         _discovered = new byte[tiles];
@@ -145,17 +147,15 @@ internal sealed partial class BattleMap
         (_ids[tile * PartCount + (int)part], _sets[tile * PartCount + (int)part]);
 
     /// <summary>The terrain object in a tile part, or null.</summary>
-    public BattleMapData? MapData(int tile, BattleTilePart part)
-    {
-        var (id, set) = Part(tile, part);
-        return id < 0 || set < 0 ? null : _dataSets[set].Objects[id];
-    }
+    public BattleMapData? MapData(int tile, BattleTilePart part) => _data[tile * PartCount + (int)part];
 
     /// <summary>Tile::setMapData; (-1, -1) clears the part.</summary>
     public void SetPart(int tile, BattleTilePart part, int id, int set)
     {
         if (id >= 0 && ((uint)set >= (uint)_dataSets.Count || (uint)id >= (uint)_dataSets[set].Objects.Count))
             throw new InvalidOperationException($"Tile part refers to missing map data {id} in set {set}.");
+        TerrainRevision++;
+        _data[tile * PartCount + (int)part] = id < 0 ? null : _dataSets[set].Objects[id];
         _ids[tile * PartCount + (int)part] = id < 0 ? -1 : id;
         _sets[tile * PartCount + (int)part] = id < 0 ? -1 : set;
     }
@@ -361,6 +361,7 @@ internal sealed partial class BattleMap
     {
         if (part is not (BattleTilePart.WestWall or BattleTilePart.NorthWall))
             throw new ArgumentOutOfRangeException(nameof(part), "Only walls keep a door frame in the save.");
+        TerrainRevision++;
         _doorFrames[tile] = open ? (byte)(_doorFrames[tile] | 1 << (int)part) : (byte)(_doorFrames[tile] & ~(1 << (int)part));
     }
 

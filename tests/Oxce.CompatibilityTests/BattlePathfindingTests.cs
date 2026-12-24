@@ -1088,4 +1088,19 @@ public sealed class BattlePathfindingTests
         Assert.True(step.IsValid);
         Assert.Equal(At(20, 12, 1), step.Position);
     }
+
+    [Fact]
+    public void AKeptPathfinderSeesAWallThatIsPutOrTakenAwayBetweenTwoSteps()
+    {
+        var arena = Flat();
+        var finder = arena.Finder();
+        var start = new BattlePosition(5, 5, 0);
+        Assert.True(finder.GetTuCost(start, 0, arena.Soldier, BattleActionMove.Normal).IsValid);
+        arena.Put(start, BattleTilePart.NorthWall, Impassable);
+        Assert.False(finder.GetTuCost(start, 0, arena.Soldier, BattleActionMove.Normal).IsValid);
+        // The tile to the north keeps its own answer about the same wall.
+        Assert.False(finder.GetTuCost(start with { Y = 4 }, 4, arena.Soldier, BattleActionMove.Normal).IsValid);
+        arena.Battle.Map.SetPart(arena.Battle.Map.TileIndex(start), BattleTilePart.NorthWall, -1, -1);
+        Assert.True(finder.GetTuCost(start, 0, arena.Soldier, BattleActionMove.Normal).IsValid);
+    }
 }

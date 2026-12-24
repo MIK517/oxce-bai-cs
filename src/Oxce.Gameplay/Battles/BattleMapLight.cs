@@ -69,8 +69,12 @@ internal sealed partial class BattleMap
     /// <summary><see cref="BattleLightCache"/>'s record of the tile, as <c>VisibilityBlockCache</c> holds it.</summary>
     public BattleLightCache LightCache(int tile) => new(_blockDirections[tile], _bigWalls[tile], _heights[tile]);
 
+    /// <summary>Moves with every change of a tile part or of what blocks sight, so what is computed from the terrain alone can be kept.</summary>
+    public int TerrainRevision { get; private set; }
+
     public void SetLightCache(int tile, BattleLightCache cache)
     {
+        if (!LightCache(tile).BlocksSightAs(cache)) TerrainRevision++;
         _blockDirections[tile] = cache.BlockDirections;
         _bigWalls[tile] = cache.BigWalls;
         _heights[tile] = cache.Height;
@@ -118,6 +122,10 @@ internal readonly record struct BattleLightCache(uint BlockDirections, byte BigW
         Blocks(direction, z) && !(z == 0 && direction >= 0 && IsBigWall(direction) && endsAtTarget);
     public bool BlocksUp => (BlockDirections & BlockUp) != 0;
     public bool BlocksDown => (BlockDirections & BlockDown) != 0;
+    /// <summary>The same directions blocked (the smoke and the fire do not stop a tile line).</summary>
+    public bool BlocksSightAs(BattleLightCache other) =>
+        BigWalls == other.BigWalls && ((BlockDirections ^ other.BlockDirections) & ~(FireBit | SmokeBit)) == 0;
+
     public bool HasFire => (BlockDirections & FireBit) != 0;
     public bool HasSmoke => (BlockDirections & SmokeBit) != 0;
     public bool IsBigWall(int direction) => (BigWalls & (1u << direction)) != 0;

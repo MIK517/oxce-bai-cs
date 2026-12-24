@@ -937,4 +937,38 @@ public sealed class BattleSightTests
         Assert.Equal(BattleHostReasons.GenerationFailedCode, failed.Code);
         Assert.Contains("LOFTEMPS", failed.Reason, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ThePeekScoreIsTheVisibleTilesScoreAndFollowsTheTerrainAndTheUnits()
+    {
+        var arena = Flat();
+        var from = new BattlePosition(15, 15, 0);
+        int[] Scores(Arena of) => [.. Enumerable.Range(0, 8).Select(direction =>
+        {
+            var score = of.Battle.ScorePeek(of.Alien, from, direction);
+            Assert.Equal(of.Battle.ScoreVisibleTiles(of.Alien, of.Battle.VisibleTilesFrom(of.Alien, from, direction)), score);
+            return score;
+        })];
+        static void Walls(Arena of)
+        {
+            for (var x = 10; x < 20; x++) of.Put(x, 13, 0, BattleTilePart.NorthWall, 4);
+            of.Relight();
+        }
+        arena.Forget();
+        var open = Scores(arena);
+        Assert.Equal(open, Scores(arena));
+        Walls(arena);
+        var walled = Scores(arena);
+        Assert.True(walled[0] < open[0]);
+        // As in a battle that had the walls before the first peek.
+        var fresh = Flat();
+        fresh.Forget();
+        Walls(fresh);
+        Assert.Equal(Scores(fresh), walled);
+        // A unit on a seen tile takes the tile out of the score though the view is kept.
+        var south = arena.Battle.VisibleTilesFrom(arena.Alien, from, 4);
+        arena.Battle.SetTile(arena.Soldier, new BattlePosition(15, 18, 0));
+        Assert.Contains(arena.Tile(15, 18), south);
+        Assert.DoesNotContain(arena.Tile(15, 18), arena.Battle.VisibleTilesFrom(arena.Alien, from, 4));
+    }
 }

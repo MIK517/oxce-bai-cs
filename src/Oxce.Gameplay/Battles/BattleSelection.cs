@@ -17,7 +17,7 @@ internal sealed partial class BattleState
         Phase == BattlePhase.Briefing || Side != BattleFaction.Player || Phase == BattlePhase.Inventory && !inventoryWalk
             ? BattleSelectionReasons.Unavailable : null;
 
-    internal BattleUnit? UnitById(int id) => _units.Find(unit => unit.Id == id);
+    internal BattleUnit? UnitById(int id) => _unitsById.GetValueOrDefault(id);
 
     /// <summary>Tile::getUnit: the unit standing on the tile (any tile of a big unit), or null.</summary>
     internal BattleUnit? UnitOnTile(int tile) => Map.UnitAt(tile) is { } id ? UnitById(id) : null;
