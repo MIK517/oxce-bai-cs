@@ -52,7 +52,6 @@ public sealed partial class CampaignState
         {
             _handlers.Restore(snapshot);
             shadow._handlers.CopyTransientTo(_handlers);
-            _handlers.AfterAdoption();
         }
         catch
         {

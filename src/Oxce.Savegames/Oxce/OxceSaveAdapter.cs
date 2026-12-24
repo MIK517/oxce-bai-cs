@@ -338,13 +338,6 @@ public static partial class OxceSaveAdapter
         : battle is YamlMappingNode map ? OxceBattleSave.Read(map, content, diagnostics)
         : throw new InvalidDataException("Battle save 'battleGame' is not a mapping.");
 
-    private static bool HasContents(YamlMappingNode map, string key) => map.TryGet(key, out var node) && node switch
-    {
-        YamlSequenceNode sequence => sequence.Items.Count != 0,
-        YamlMappingNode mapping => mapping.Entries.Count != 0,
-        _ => false,
-    };
-
     private static ReadOnlyCollection<CountrySnapshot> ReadCountries(YamlMappingNode body, RuntimeContent content, MissingRules missing) =>
         Array.AsReadOnly(Sequence(body, "countries").Select(node =>
         {

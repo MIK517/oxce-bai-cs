@@ -1213,12 +1213,6 @@ public static class RuntimeRuleLinker
         where TProjection : notnull => new(generation, source.Rules.Select(rule =>
             new RuntimeRule<TProjection>(rule.Id, project(rule), rule.CreationSource, rule.LastUpdateSource)));
 
-    private static RuntimeRuleFamily<TFamily, RuntimeIdentityRule> IdentityFamily<TFamily, TRule>(
-        ContentGenerationId generation,
-        TypedRuleSection<TRule> source)
-        where TRule : notnull => BuildFamily<TFamily, TRule, RuntimeIdentityRule>(
-            generation, source, static rule => new RuntimeIdentityRule(rule.Id));
-
     private static RuleHandle<TFamily>? OptionalRuntime<TFamily>(
         Dictionary<string, RuleHandle<TFamily>> handles,
         string id) => id.Length != 0 && handles.TryGetValue(id, out var handle) ? handle : null;

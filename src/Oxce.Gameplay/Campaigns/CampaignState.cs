@@ -621,8 +621,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                         shadowPaused |= effects.Apply(nextTime, (CampaignTimeTrigger)trigger);
                         if ((stages & (1 << trigger)) != 0) effects.Restage(nextTime, (CampaignTimeTrigger)(trigger - 1));
                     }
-                    // What the tick left that a snapshot or the real campaign cannot take over (the world's gates).
-                    if (shadow._handlers.AdoptionRefusal() is { } refusal) return refusal;
                     // A shadow that cannot stand as a campaign refuses the tick before anything real changes.
                     shadow.ValidateState();
                     shadow._handlers.Validate();

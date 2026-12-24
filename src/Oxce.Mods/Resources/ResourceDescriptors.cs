@@ -106,8 +106,6 @@ public sealed class ResolvedResourceCatalog
     /// <summary>Cells <see cref="Start"/>.. of one image: cell k is the template's cell moved k places, row by row.</summary>
     private sealed record CellBlock(int Start, int Count, ResolvedResourceDescriptor Template, int FirstColumn, int FirstRow, int Columns)
     {
-        public bool Contains(int index) => index >= Start && index < Start + Count;
-
         public int RuntimeIndexAt(int offset) => Template.RuntimeIndex!.Value + offset;
 
         public ResourceSubFrame SubFrameAt(int offset)

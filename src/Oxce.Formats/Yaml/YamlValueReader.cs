@@ -31,9 +31,6 @@ public static class YamlValueReader
     public static short ReadInt16(YamlNode node) =>
         TryReadInt16(node, out var value) ? value : throw TypeError(node, "Int16");
 
-    public static ushort ReadUInt16(YamlNode node) =>
-        TryReadUInt16(node, out var value) ? value : throw TypeError(node, "UInt16");
-
     public static int ReadInt32(YamlNode node) =>
         TryReadInt32(node, out var value) ? value : throw TypeError(node, "Int32");
 

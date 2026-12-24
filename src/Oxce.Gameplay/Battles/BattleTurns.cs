@@ -85,18 +85,6 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// Whether <c>SavedBattleGame::endTurn</c> runs a unit's own turn processing for it when <paramref name="next"/> begins: <c>prepareNewTurn</c> for
-    /// a unit of the side (a hostile unit turned neutral returns at X-COM's turn) and <c>updateUnitStats(false, true)</c> for one that began on the
-    /// side (a hostile unit turned neutral at the aliens' turn). A unit that is out of the game takes no part.
-    /// </summary>
-    private static bool StartsNewTurn(BattleUnit unit, BattleFaction next)
-    {
-        if (unit.Status == BattleUnitStatus.IgnoreMe) return false;
-        if (unit.Faction == BattleFaction.Neutral && unit.OriginalFaction == BattleFaction.Hostile) return next != BattleFaction.Neutral;
-        return unit.Faction == next || unit.OriginalFaction == next;
-    }
-
-    /// <summary>
     /// <c>BattlescapeGame::endTurn</c> and <c>SavedBattleGame::endTurn</c> for the side whose turn it is, run to the end: the next side's turn is
     /// current afterwards (or, when the end check finished the battle, <see cref="PendingOutcome"/> is set). The caller refuses with
     /// <see cref="TurnEndRefusal"/> first. What the reference's battlescape thinks after the turn's end is the caller's: the falls the turn started

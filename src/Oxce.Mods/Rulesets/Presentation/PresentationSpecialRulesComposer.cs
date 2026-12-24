@@ -218,10 +218,4 @@ internal static class PresentationSpecialRulesComposer
 
     private static bool OptionalBoolean(YamlMappingNode mapping, string key, bool defaultValue) =>
         mapping.TryGet(key, out var node) ? YamlValueReader.ReadBoolean(node!) : defaultValue;
-
-    private static SourceSpan UnknownSpan(string sourcePath)
-    {
-        var position = new SourcePosition(1, 1, 0);
-        return new SourceSpan(sourcePath, position, position);
-    }
 }

@@ -567,9 +567,3 @@ public sealed record RuntimeDeploymentData(
 
 /// <summary>Reference: <c>AlienDeployment::getAlienRaceEvolution</c> tuples.</summary>
 public sealed record RuntimeAlienRaceEvolution(int Month, string FromRace, string ToRace);
-
-internal static class RuntimeWorldReadOnly
-{
-    public static IReadOnlyDictionary<TKey, TValue> Dictionary<TKey, TValue>(IDictionary<TKey, TValue> source)
-        where TKey : notnull => new ReadOnlyDictionary<TKey, TValue>(new Dictionary<TKey, TValue>(source));
-}

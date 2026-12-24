@@ -485,17 +485,6 @@ public sealed class BattleViewModel
         return _selected is not null && SendMovement(static unit => new ClearTimeUnits(unit), follow: false);
     }
 
-    /// <summary>
-    /// The end turn button (<c>btnEndTurnClick</c>, <c>requestEndTurn(false)</c>: the button asks for no confirmation): an aim ends (<c>cancelCurrentAction</c>), the rules run every side change up
-    /// to the next human-played side, and the selection is the rules' again (the new turn selects its first unit). <see cref="LastEvents"/> is the whole run as the viewer sees it, and
-    /// <see cref="BattleTurnPlan"/> cuts it into the screens and replays the reference shows.
-    /// </summary>
-    public bool EndTurn()
-    {
-        BeginEndTurn();
-        return TryFinishEndTurn(out var ran) && ran;
-    }
-
     private IPendingCommand? _endRun;
 
     /// <summary>True from <see cref="BeginEndTurn"/> until <see cref="TryFinishEndTurn"/> takes the result: the client keeps its last view meanwhile.</summary>

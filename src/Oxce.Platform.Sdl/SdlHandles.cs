@@ -31,18 +31,3 @@ internal sealed class SdlRendererHandle : SafeHandleZeroOrMinusOneIsInvalid
         return true;
     }
 }
-
-internal sealed class SdlTextureHandle : SafeHandleZeroOrMinusOneIsInvalid
-{
-    internal SdlTextureHandle(IntPtr handle)
-        : base(ownsHandle: true)
-    {
-        SetHandle(handle);
-    }
-
-    protected override bool ReleaseHandle()
-    {
-        SdlNative.SDL_DestroyTexture(handle);
-        return true;
-    }
-}
