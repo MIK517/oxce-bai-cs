@@ -188,6 +188,9 @@ public sealed record UnitTurned(int UnitId, int Direction, int Eighths, int Time
     /// <summary>The turret turned (or was to turn) alone: <see cref="Direction"/> is the turret's, and the body stays as it was. Otherwise <see cref="Direction"/> is the body's,
     /// and a turret turns along by the same eighths, so that it keeps its angle to the body.</summary>
     public bool Turret { get; init; }
+
+    /// <summary>The unit faces the other way at once, as before a reaction or between the shots of a spray, instead of an eighth at a time (<c>UnitTurnBState</c>).</summary>
+    public bool AtOnce { get; init; }
 }
 
 /// <summary>A unit kneeled or stood up (<see cref="Kneeling"/> is whether it kneels now), paying <see cref="TimeUnitsSpent"/>.</summary>

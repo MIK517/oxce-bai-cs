@@ -36,6 +36,8 @@ public sealed partial class BattlescapeState : ScreenState
     private readonly WidgetGroup<BattlescapeButton> _reserve = new();
     private readonly WidgetTimer _animationTimer;
     private readonly Action _animate;
+    private readonly BattleAnimator _animator;
+    private readonly Action _tick;
     private readonly int[] _specialPositions = new int[SpecialButtonCount];
     private readonly byte _twoHandedRed, _twoHandedGreen, _tooltipColor, _medikitRed, _medikitGreen, _medikitBlue, _medikitOrange, _healthColor;
     private bool _firstInit = true;
@@ -167,6 +169,8 @@ public sealed partial class BattlescapeState : ScreenState
         Icons.OnMouseOut(_ => Map.MouseOverIcons = false);
         _animationTimer = new WidgetTimer(AnimationInterval, () => Context.Clock());
         _animate = Animate;
+        _animator = new BattleAnimator(Map, Play);
+        _tick = Tick;
 
         Bar StatBar(int row) => new(102, 3, x + 170, y + 41 + step * row);
 
@@ -335,6 +339,7 @@ public sealed partial class BattlescapeState : ScreenState
             _language = Context.Language;
         }
         _animationTimer.Start();
+        _animator.Start();
         Map.SetFocus(true);
         if (_firstInit)
         {

@@ -41,7 +41,7 @@ public sealed partial class BattlescapePlayTests
         Hold(play, InputKeyModifiers.Shift);
         play.ClickTile(12, 10);
         play.Finish();
-        Assert.True(Assert.Single(sent.OfType<WalkUnit>()).IgnoreSpottedEnemies);
+        Assert.Equal([true, true], sent.OfType<WalkUnit>().Select(static walk => walk.IgnoreSpottedEnemies));
         Hold(play, InputKeyModifiers.None);
         play.Pick("STR_SNAP_SHOT");
         Hold(play, InputKeyModifiers.Control);

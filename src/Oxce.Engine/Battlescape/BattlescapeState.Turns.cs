@@ -5,7 +5,7 @@ using Oxce.Gameplay.Contracts;
 namespace Oxce.Engine.Battlescape;
 
 /// <summary>
-/// What the battle does: the events of the session, which bring the model forward one beat a step of the application, the windows they open (the turns' screens, the infoboxes, a medikit's), and the
+/// What the battle does: the events of the session, which <see cref="BattleAnimator"/> plays or the model takes one beat a step of the application, the windows they open (the turns' screens, the infoboxes, a medikit's), and the
 /// battle's end. The rules have finished a command before the first of its events is shown (ADR 0037).
 /// </summary>
 public sealed partial class BattlescapeState
@@ -21,7 +21,13 @@ public sealed partial class BattlescapeState
     private long _refreshed = -1;
 
     /// <summary>Whether events of the last commands are still to be shown.</summary>
-    public bool IsPlaying => _events.Count != 0;
+    public bool IsPlaying => IsBehind || _rest is not null;
+
+    /// <summary>Whether the rules are further than what is shown.</summary>
+    private bool IsBehind => _events.Count != 0 || _animator.IsPlaying;
+
+    /// <summary>The event that is played.</summary>
+    private Heard _played;
 
     /// <summary>BattlescapeGame::isBusy, with the turn of another side that the host still thinks through and the battle's end.</summary>
     private bool IsBusy => _battle is not null && (_battle.Model.EndTurnOpen || IsPlaying || _outcome is not null) || _queries.Busy;
@@ -69,11 +75,31 @@ public sealed partial class BattlescapeState
             Shift = (modifiers & Input.InputKeyModifiers.Shift) != 0,
         };
         if (screen != Model.Screen) Model.Screen = screen;
-        Follow();
+        var plays = _animator.IsPlaying;
+        _animator.Think(_tick);
+        Follow(showsNext: !plays);
+    }
+
+    /// <summary>BattlescapeState::handleState: the next step of what is played, and once it is over what follows it.</summary>
+    private void Tick()
+    {
+        if (!_animator.Tick()) return;
+        Played();
+        ShowBeat();
+        _animator.EndThink();
+    }
+
+    /// <summary>What an event does when it has been played.</summary>
+    private void Played()
+    {
+        var played = _played;
+        // The animations of these two have moved the unit.
+        if (played.Event is not (UnitStepped or UnitFell)) Model.Apply(played.Event);
+        if (played.Event is UnitTurned turned) Warned(played, turned.UnitId, turned.Result);
     }
 
     /// <summary>Takes what the session told since and shows the next beat; with nothing left to show, the battle is the player's again.</summary>
-    private void Follow()
+    private void Follow(bool showsNext = true)
     {
         var playing = IsPlaying;
         if (Commands.EndTurnOpen)
@@ -91,7 +117,7 @@ public sealed partial class BattlescapeState
         RestartView();
         if (!Hear()) return;
         playing |= IsPlaying;
-        ShowBeat();
+        if (showsNext && !_animator.IsPlaying) ShowBeat();
         if (!IsTop || _queries.Busy) return;
         if (IsPlaying)
         {
@@ -134,18 +160,44 @@ public sealed partial class BattlescapeState
         return true;
     }
 
-    /// <summary>Applies the events up to the next beat, which the model then shows, or up to one that opens a window.</summary>
+    /// <summary>Applies the events up to the next beat, which is played or which the model then shows, or up to one that opens a window. When a step of the player's walk has been shown the next one is sent.</summary>
     private bool ShowBeat()
     {
-        while (IsTop && _events.TryDequeue(out var heard))
-            if (Show(heard)) return true;
+        while (IsTop)
+        {
+            if (_events.TryDequeue(out var heard))
+            {
+                if (Show(heard)) return true;
+            }
+            else if (_rest is not null && !_queries.Busy)
+            {
+                // What others did in the meantime comes first, as it may have ended the turn.
+                if (!Hear()) return false;
+                if (_events.Count != 0) continue;
+                WalkOn(_rest);
+                if (!Hear()) return false;
+            }
+            else
+            {
+                _animator.EndWalk();
+                return false;
+            }
+        }
         return false;
     }
 
     /// <summary>A press while something is shown: all of it is done at once, but a window still opens and the rest waits for it.</summary>
     private void FinishPlaying()
     {
-        while (IsTop && IsPlaying) ShowBeat();
+        while (IsTop && IsPlaying)
+        {
+            if (_animator.IsPlaying)
+            {
+                _animator.Finish();
+                Played();
+            }
+            else if (!ShowBeat()) break;
+        }
         if (IsTop) Follow();
     }
 
@@ -153,22 +205,34 @@ public sealed partial class BattlescapeState
     private bool Show(Heard heard)
     {
         var raised = heard.Event;
-        // A step shows the unit where it goes: seen before, so that the camera knows whose it is.
+        if (_animator.Begin(raised))
+        {
+            _played = heard;
+            return true;
+        }
         Model.Apply(raised);
         switch (raised)
         {
+            case BattleSideChanged:
+                // A walk ends in the turn that it began in.
+                (_walk, _rest) = (null, null);
+                break;
             case NextTurnScreenPushed pushed:
                 ShowNextTurn(pushed);
                 return true;
-            case UnitStepped step:
-                FollowStep(step);
-                return true;
             case UnitWalkEnded ended:
                 Warned(heard, ended.UnitId, ended.Result);
-                break;
+                if (heard.Own) WalkEnded(ended);
+                return false;
             case UnitTurned turned:
                 Warned(heard, turned.UnitId, turned.Result);
-                break;
+                if (turned.Sound is { } sound) Play(sound);
+                return false;
+            case BattleSoundHeard sounded:
+                Play(sounded.Sound);
+                return false;
+            case UnitStepped or UnitWalkTurned or UnitWalkOpenedDoor or UnitKneeled or UnitFell or UnitsSpotted:
+                return false;
             case UnitAttackStopped stopped:
                 Warned(heard, stopped.UnitId, stopped.Reason);
                 if (heard.Own) ShowObstacles(stopped.Obstacles);
@@ -201,7 +265,7 @@ public sealed partial class BattlescapeState
                 Battle.Screens.Push(new BattleMindProbeScreen(Battle, probed.Probe));
                 return true;
         }
-        // The rest that the reference animates is a beat here, until S18b and later bring the animations.
+        // The rest that the reference animates is a beat here, until S20 and S21 bring the animations.
         if (BattleReplay.From([raised], Battle.Localize, Battle.HideUnseenPanics, Battle.LayerText) is not [var frame]) return false;
         if (!frame.Infobox) return true;
         // handlePanickingUnit centres on the unit before its infobox.
@@ -231,13 +295,8 @@ public sealed partial class BattlescapeState
         return primed ? look.PrimedMessage : look.UnprimedMessage;
     }
 
-    /// <summary>UnitWalkBState::think after a step: a unit of another side that the screen does not show is centred on, and the map shows the walker's level.</summary>
-    private void FollowStep(UnitStepped step)
-    {
-        if (!Model.Units.TryGetValue(step.UnitId, out var unit)) return;
-        if (unit.Faction != BattleFaction.Player && !Map.Camera.IsOnScreen(step.To, true, (unit.Look?.Size ?? 1) - 1, false)) Map.Camera.CenterOnPosition(step.To);
-        Map.Camera.SetViewLevel(step.To.Z);
-    }
+    /// <summary>A sound is heard from its tile's place on the screen, one without a place from the middle.</summary>
+    private void Play(BattleSound sound) => _battle?.PlaySound?.Invoke(new BattleSoundCue(sound.Index, sound.Across is { } across ? Map.SoundAngle(across) : Map.MiddleAngle));
 
     /// <summary>NextTurnState over the battlescape, with what the rules raised for the turn after it, and before X-COM's the autosave, which the application makes when the screen has closed.</summary>
     private void ShowNextTurn(NextTurnScreenPushed pushed)

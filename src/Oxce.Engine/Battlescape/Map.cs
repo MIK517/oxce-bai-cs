@@ -74,8 +74,8 @@ public sealed partial class Map : InteractiveSurface
         (_spriteWidth, _spriteHeight) = (blank.Width, blank.Height);
         _terrain = new MapTerrain(model, sprites);
         ArgumentNullException.ThrowIfNull(scripts);
-        var scene = scripts.Over(model);
-        (_itemSprite, _unitSprite) = (new ItemSprite(sprites, scene), new UnitSprite(sprites, scene, model.Depth != 0, tftd));
+        Scripts = scripts.Over(model);
+        (_itemSprite, _unitSprite) = (new ItemSprite(sprites, Scripts), new UnitSprite(sprites, Scripts, model.Depth != 0, tftd));
         _breath = new UnitBreath(model);
         (_aimText, _outOfRangeText) = (NewAimText(context), NewAimText(context));
         _outOfRangeText.SetText("0%");
@@ -99,6 +99,22 @@ public sealed partial class Map : InteractiveSurface
     public BattlePresentationModel Model { get; }
 
     public Camera Camera { get; }
+
+    /// <summary>The content's scripts over the battle that is drawn.</summary>
+    internal IBattleSceneScripts Scripts { get; }
+
+    /// <summary>A UFO's door on the way of a unit's step is opening, whatever opened it (<c>TileEngine::unitOpensDoor</c>'s 3): the walk waits for it.</summary>
+    internal bool IsDoorOpening(BattlePosition from, int direction, int size)
+    {
+        _terrain.Sync();
+        // A unit on stairs goes through the doors of the level above.
+        var level = IndexOf(from) is >= 0 and var stands && TerrainLevel(stands) < -12 ? from.Z + 1 : from.Z;
+        for (var x = 0; x < size; x++)
+            for (var y = 0; y < size; y++)
+                foreach (var (dx, dy, part) in BattleDoorChecks.Of(direction, x, y, rightClick: false))
+                    if (IndexOf(new BattlePosition(from.X + x + dx, from.Y + y + dy, level)) is >= 0 and var tile && _terrain.IsDoorOpening(tile, (int)part)) return true;
+        return false;
+    }
 
     /// <summary>Map::getIconWidth: the panel's width.</summary>
     public int IconWidth { get; }
@@ -230,6 +246,9 @@ public sealed partial class Map : InteractiveSurface
         Camera.JumpXY((width - baseWidth) / 2, (height - baseHeight) / 2);
     }
 
+    /// <summary>The angle of a sound in the middle.</summary>
+    public const int MiddleAngle = 360;
+
     /// <summary>
     /// Map::getSoundAngle: the balance of a sound between left and right, 280 to 440 with 360 in the middle.
     /// </summary>
@@ -239,6 +258,6 @@ public sealed partial class Map : InteractiveSurface
         var middle = Width / 2;
         var place = Math.Clamp(Camera.ConvertMapToScreen(new BattlePosition(across, 0, 0)).X + Camera.MapOffset.X - middle, -middle, middle);
         // 80 degrees to each side, since 90 would mute the other speaker.
-        return (int)(360 + place / (middle / 80.0));
+        return (int)(MiddleAngle + place / (middle / 80.0));
     }
 }

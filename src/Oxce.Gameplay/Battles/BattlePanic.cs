@@ -263,7 +263,7 @@ internal sealed partial class BattleState
                 sight.CalculateFov(unit);
             }
             while (unit.Status == BattleUnitStatus.Turning);
-            battle.RaiseFreeTurn(unit, body, turret, place, turretAlone: false);
+            battle.RaiseFreeTurn(unit, body, turret, place, turretAlone: false, atOnce: false);
             battle.PopState();
         }
     }

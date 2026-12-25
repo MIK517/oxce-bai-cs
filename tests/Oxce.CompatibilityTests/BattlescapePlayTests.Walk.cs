@@ -38,7 +38,7 @@ public sealed partial class BattlescapePlayTests
         Hold(play, keys);
         play.ClickTile(12, 10);
         play.Finish();
-        Assert.Equal(new WalkUnit(play.Arena.Soldier.Id, At(12, 10), expected), Assert.Single(sent.OfType<WalkUnit>()));
+        Assert.Equal(new WalkUnit(play.Arena.Soldier.Id, At(12, 10), expected) { StepLimit = 1 }, sent.OfType<WalkUnit>().First());
         Assert.Equal(At(12, 10), play.Arena.Soldier.Position);
         play.ClickTile(12, 13, Right);
         Assert.Equal(strafe && (keys & InputKeyModifiers.Control) != 0, Assert.Single(sent.OfType<TurnUnit>()).Turret);
@@ -68,8 +68,9 @@ public sealed partial class BattlescapePlayTests
         Hold(play, InputKeyModifiers.Alt | InputKeyModifiers.Shift);
         play.ClickTile(12, 10);
         Assert.Null(map.Path);
-        Assert.Equal([new WalkUnit(play.Arena.Soldier.Id, At(12, 10), BattleMoveType.Sneak, true)], sent);
+        Assert.Equal([new WalkUnit(play.Arena.Soldier.Id, At(12, 10), BattleMoveType.Sneak, true) { StepLimit = 1 }], sent);
         play.Finish();
+        Assert.Equal(2, sent.Count);
         Assert.Equal(At(12, 10), play.Arena.Soldier.Position);
         // The unit's own tile has no path, and takes the shown one away.
         Hold(play, InputKeyModifiers.None);
@@ -78,7 +79,7 @@ public sealed partial class BattlescapePlayTests
         play.ClickTile(12, 10);
         play.ClickTile(12, 10);
         Assert.Null(map.Path);
-        Assert.Single(sent);
+        Assert.Equal(2, sent.Count);
     }
 
     /// <summary>Map's constructor shows a path for traceAI, but BattlescapeGame reads battleNewPreviewPath.</summary>
@@ -87,6 +88,7 @@ public sealed partial class BattlescapePlayTests
     {
         using var play = new Playing(mods, Mover(), With(("traceAI", "true")));
         play.ClickTile(12, 10);
+        play.Finish();
         Assert.Equal(At(12, 10), play.Arena.Soldier.Position);
     }
 
@@ -555,7 +557,7 @@ public sealed partial class BattlescapePlayTests
         Assert.Empty(sent);
         play.ClickTile(12, 10);
         play.Finish();
-        Assert.Equal(new WalkUnit(play.Arena.Soldier.Id, At(12, 10), BattleMoveType.RunOrStrafe, true), Assert.Single(sent));
+        Assert.Equal(new WalkUnit(play.Arena.Soldier.Id, At(12, 10), BattleMoveType.RunOrStrafe, true) { StepLimit = 1 }, sent[0]);
         play.Click(screen.CtrlButton);
         play.Click(screen.ShiftButton);
         play.Click(screen.AltButton);

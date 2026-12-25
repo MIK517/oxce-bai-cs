@@ -531,7 +531,7 @@ public sealed class PrivateBattleGenerationTests
             }
             Assert.NotEqual(from, soldier.Position);
             Click(screen.EndTurnButton.X + 5, screen.EndTurnButton.Y + 5);
-            for (var guard = 0; guard < 5000 && (battle.Turn < 2 || context.Screens.Top != screen || screen.IsPlaying); guard++)
+            for (var guard = 0; guard < 100_000 && (battle.Turn < 2 || context.Screens.Top != screen || screen.IsPlaying); guard++)
             {
                 Tick();
                 if (context.Screens.Top != screen) Press(context.Screens, 13);
@@ -552,7 +552,7 @@ public sealed class PrivateBattleGenerationTests
             void Finish()
             {
                 Tick();
-                for (var guard = 0; guard < 500 && screen.IsPlaying && context.Screens.Top == screen; guard++) Tick();
+                for (var guard = 0; guard < 5000 && screen.IsPlaying && context.Screens.Top == screen; guard++) Tick();
                 Tick();
             }
 

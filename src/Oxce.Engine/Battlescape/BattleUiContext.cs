@@ -126,6 +126,9 @@ public sealed class BattleUiContext
     /// <summary>What the windows after the debriefing read and open (<see cref="BattleAfterScreen"/>); null for a host that has none, which then closes the debriefing as before.</summary>
     public BattleAfterHooks? After { get; set; }
 
+    /// <summary>Called for each sound of what the battlescape shows, when it is heard; the audio branch (Phase 8 branch 5) plays them.</summary>
+    public Action<BattleSoundCue>? PlaySound { get; set; }
+
     /// <summary>The events other players' commands caused (the session's client of this one), replayed when the battlescape is idle; null for a host that attached none.</summary>
     public BattleSessionFeed? Feed { get; set; }
 

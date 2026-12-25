@@ -50,7 +50,8 @@ public sealed partial class BattlescapeState
     public void Refresh()
     {
         var wanted = (Model.Screen.SelectedUnitId, Model.EventRevision, Context.Ui.Revision);
-        var answered = !_queries.Busy;
+        // What the rules have done already is not told before it is shown.
+        var answered = !_queries.Busy && (_info is null || !IsBehind);
         if (_shown == wanted && (_answered || !answered)) return;
         if (_info?.UnitId != wanted.SelectedUnitId) _info = null;
         if (answered && PlayableUnit is { } unit && _queries.QueryUnitInfo(unit.Id) is { } info) _info = info;

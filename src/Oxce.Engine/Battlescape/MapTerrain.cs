@@ -87,6 +87,9 @@ internal sealed class MapTerrain
         }
     }
 
+    /// <summary>Whether a part is a UFO's door that stands between closed and open.</summary>
+    public bool IsDoorOpening(int tile, int part) => Step(tile, part) is > DoorClosed and < DoorOpen && Object(tile, part) is { Look.IsUfoDoor: true };
+
     private void Update(int tile, BattleTileView? view)
     {
         for (var part = 0; part < PartCount; part++)

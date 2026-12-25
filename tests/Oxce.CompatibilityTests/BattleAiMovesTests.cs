@@ -125,7 +125,7 @@ public sealed class BattleAiMovesTests
         Assert.False(arena.Map.Nodes[0].Allocated);
         Assert.True(arena.Map.Nodes[1].Allocated);
         // The window is to the north: it looked there before walking on, for free, which is told.
-        Assert.Equal([new UnitTurned(arena.Alien.Id, 0, 2, 0, BattleTurnStop.Arrived)], arena.Battle.Events.Of<UnitTurned>());
+        Assert.Equal([new UnitTurned(arena.Alien.Id, 0, 2, 0, BattleTurnStop.Arrived) { AtOnce = true }], arena.Battle.Events.Of<UnitTurned>());
         Assert.Equal((0, BattleUnitStatus.Standing), (arena.Alien.Direction, arena.Alien.Status));
     }
 

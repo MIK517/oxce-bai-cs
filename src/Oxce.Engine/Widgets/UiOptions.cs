@@ -108,7 +108,7 @@ public sealed class UiOptions
     public bool QuickPlayer { get; set; }
     public bool QuickAliens { get; set; }
 
-    /// <summary>Options::battleXcomSpeed and battleAlienSpeed, 1 in the quick mode: the milliseconds between two steps of a unit's walk (S19).</summary>
+    /// <summary>Options::battleXcomSpeed and battleAlienSpeed, 1 in the quick mode: the milliseconds between two calls of the state that is played (<see cref="Battlescape.BattleAnimator"/>).</summary>
     public int PlayerSpeed => QuickPlayer ? QuickSpeed : _playerSpeed;
     public int AlienSpeed => QuickAliens ? QuickSpeed : _alienSpeed;
 

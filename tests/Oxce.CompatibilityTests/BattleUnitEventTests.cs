@@ -449,7 +449,7 @@ public sealed class BattleUnitEventTests
         var events = Follow(arena, new KneelUnit(arena.Soldier.Id));
         Assert.Equal(6, arena.Alien.Direction);
         var turned = Index(events, static raised => raised is UnitTurned);
-        Assert.Equal(new UnitTurned(arena.Alien.Id, 6, 1, 0, BattleTurnStop.Arrived), events[turned]);
+        Assert.Equal(new UnitTurned(arena.Alien.Id, 6, 1, 0, BattleTurnStop.Arrived) { AtOnce = true }, events[turned]);
         Assert.True(turned < Index(events, raised => raised is UnitFired fired && fired.UnitId == arena.Alien.Id));
         // The turn is told before what it changed of the unit.
         Assert.True(turned < Index(events, raised => raised is BattleUnitsChanged changed && changed.Units.Any(unit => unit.Id == arena.Alien.Id && unit.Direction == 6)));
@@ -464,7 +464,7 @@ public sealed class BattleUnitEventTests
         turret.See();
         var aimed = Follow(turret, new KneelUnit(turret.Soldier.Id));
         Assert.Equal((6, 6), (turret.Alien.Direction, turret.Alien.DirectionTurret));
-        Assert.Equal(new UnitTurned(turret.Alien.Id, 6, 1, 0, BattleTurnStop.Arrived) { Turret = true }, Assert.Single(aimed.OfType<UnitTurned>()));
+        Assert.Equal(new UnitTurned(turret.Alien.Id, 6, 1, 0, BattleTurnStop.Arrived) { Turret = true, AtOnce = true }, Assert.Single(aimed.OfType<UnitTurned>()));
         Assert.True(Index(aimed, static raised => raised is UnitTurned) < Index(aimed, raised => raised is UnitFired fired && fired.UnitId == turret.Alien.Id));
 
         var berserk = Shared(BattlePanicTests.Make(gun: "tuSnap: 20\naccuracySnap: 100"));

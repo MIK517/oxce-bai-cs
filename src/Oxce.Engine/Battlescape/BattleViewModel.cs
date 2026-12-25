@@ -671,8 +671,11 @@ public sealed class BattleViewModel
     /// A click on a tile (<c>BattlescapeGame::primaryAction</c>'s "start walking"): the selected unit walks to the tile at the camera's level;
     /// <paramref name="ignoreSpottedEnemies"/> is the Shift key, <paramref name="move"/> what Ctrl and Alt ask for. The camera follows the unit.
     /// </summary>
-    public bool Walk(int x, int y, bool ignoreSpottedEnemies, BattleMoveType move = BattleMoveType.Normal) =>
-        SendMovement(unit => new WalkUnit(unit, new BattlePosition(x, y, Camera.ViewLevel), move, ignoreSpottedEnemies), follow: true);
+    public bool Walk(int x, int y, bool ignoreSpottedEnemies, BattleMoveType move = BattleMoveType.Normal, int stepLimit = 0) =>
+        SendMovement(unit => new WalkUnit(unit, new BattlePosition(x, y, Camera.ViewLevel), move, ignoreSpottedEnemies) { StepLimit = stepLimit }, follow: true);
+
+    /// <summary>The next part of a walk that is sent a step at a time (ADR 0055), or its end; whoever is selected by now.</summary>
+    internal bool GoOn(WalkUnit walk) => SendMovement(_ => walk, follow: false);
 
     /// <summary>The right click on a tile (<c>secondaryAction</c>): the selected unit turns towards it, or tries the door it faces; with <paramref name="turret"/> its turret alone, if it has one. An aim stays,
     /// but that of a throw or a launch ends with the turn as with the action itself (<c>popState</c>; a throw's mark to confirm goes first), unless the turn could not be paid.</summary>

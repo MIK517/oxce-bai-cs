@@ -610,7 +610,7 @@ public sealed class BattleEffectEventTests
         var events = Events(arena.Campaign.Execute(new EndTurn(arena.Soldier.Id))).ToList();
         Assert.Equal(0, arena.Alien.Direction);
         var last = events.FindLastIndex(raised => raised is UnitStepped step && step.UnitId == arena.Alien.Id);
-        Assert.Equal(new UnitTurned(arena.Alien.Id, 0, 2, 0, BattleTurnStop.Arrived), events.Skip(last).OfType<UnitTurned>().First());
+        Assert.Equal(new UnitTurned(arena.Alien.Id, 0, 2, 0, BattleTurnStop.Arrived) { AtOnce = true }, events.Skip(last).OfType<UnitTurned>().First());
     }
 
     [Theory]
@@ -624,6 +624,6 @@ public sealed class BattleEffectEventTests
         var events = arena.Battle.Events.Drain().Where(static raised => raised is UnitFired or UnitTurned).ToList();
         // East, south-east and south: the unit turns before each further shot, for free.
         Assert.Equal([typeof(UnitFired), typeof(UnitTurned), typeof(UnitFired), typeof(UnitTurned), typeof(UnitFired)], events.Select(static raised => raised.GetType()));
-        Assert.Equal([new UnitTurned(arena.Soldier.Id, 3, 1, 0, BattleTurnStop.Arrived) { Turret = turret }, new UnitTurned(arena.Soldier.Id, 4, 1, 0, BattleTurnStop.Arrived) { Turret = turret }], events.OfType<UnitTurned>());
+        Assert.Equal([new UnitTurned(arena.Soldier.Id, 3, 1, 0, BattleTurnStop.Arrived) { Turret = turret, AtOnce = true }, new UnitTurned(arena.Soldier.Id, 4, 1, 0, BattleTurnStop.Arrived) { Turret = turret, AtOnce = true }], events.OfType<UnitTurned>());
     }
 }

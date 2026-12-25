@@ -38,8 +38,43 @@ public sealed partial class BattlescapeState
             }
         }
         RemovePreview();
-        Act(commands => commands.Walk(at.X, at.Y, shift, move));
+        (_walk, _rest, _walkCancelled, _walkGoesOn) = (new OwnWalk(at, shift), null, false, false);
+        if (!Act(commands => commands.Walk(at.X, at.Y, shift, move, stepLimit: 1))) _walk = null;
     }
+
+    /// <summary>The walk of this player that is sent a step at a time (ADR 0055), until its last part has ended: its target, and whether it goes on when it sees an enemy.</summary>
+    private readonly record struct OwnWalk(BattlePosition Target, bool IgnoresSpotted);
+
+    private OwnWalk? _walk;
+
+    /// <summary>The part of the walk that is to be sent once the last step has been shown.</summary>
+    private WalkUnit? _rest;
+    private bool _walkCancelled;
+
+    /// <summary>A step of the walk has been shown, so that no turn is before the first one, also when what another player did came between two of them.</summary>
+    private bool _walkGoesOn;
+
+    /// <summary>What the end of a part leaves of the walk.</summary>
+    private void WalkEnded(UnitWalkEnded ended)
+    {
+        if (_walk is { } walk && ended.Rest is { } rest)
+            _rest = new WalkUnit(ended.UnitId, walk.Target, rest.Move, walk.IgnoresSpotted) { StepLimit = 1, Route = rest.Directions, KeepsFacing = rest.KeepsFacing };
+        else _walk = null;
+    }
+
+    /// <summary>Sends the next step, or the end of a walk that the player cancelled: without a way left it ends where the unit stands.</summary>
+    private void WalkOn(WalkUnit rest)
+    {
+        (_rest, _walkGoesOn) = (null, true);
+        // The numbers and the units in sight after the step that was shown (updateSoldierInfo).
+        Refresh();
+        if (Commands.GoOn(_walkCancelled ? rest with { Route = [] } : rest)) return;
+        _walk = null;
+        ShowRefusal();
+    }
+
+    /// <summary>BattlescapeState::mapClick's "right-click aborts walking state" (<c>UnitWalkBState::cancel</c>): the unit finishes its step. Before the first step, while it turns, the click does nothing, as the turn would be free.</summary>
+    private void CancelWalk() => _walkCancelled |= _walkGoesOn || !_animator.TurnsBeforeFirstStep;
 
     private (long Events, int Options) PreviewState => (Model.EventRevision, Context.Ui.Revision);
 

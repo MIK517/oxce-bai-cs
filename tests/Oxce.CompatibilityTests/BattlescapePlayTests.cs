@@ -172,6 +172,19 @@ public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods)
             Click(across, down, button);
         }
 
+        /// <summary>Walks to a tile that the screen does not show.</summary>
+        public void ClickTileUnseen(BattlePosition at)
+        {
+            var camera = Screen.Map.Camera;
+            var offset = camera.MapOffset;
+            camera.CenterOnPosition(at);
+            var (across, down) = PlaceOf(at.X, at.Y);
+            Move(across, down);
+            Context.Screens.HandleInput(ScreenHarness.LayerPress(Context.Layer, across, down) with { PointerButton = 1 });
+            Context.Screens.HandleInput(ScreenHarness.LayerPress(Context.Layer, across, down) with { Kind = GameInputEventKind.PointerReleased, PointerButton = 1, PointerButtons = 0 });
+            camera.MapOffset = offset;
+        }
+
         /// <summary>Opens the right hand's menu and chooses a line by its description.</summary>
         public void Pick(string description)
         {
@@ -212,12 +225,12 @@ public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods)
         var (map, soldier) = (play.Screen.Map, play.Arena.Soldier);
         Assert.Equal((At(10, 10), CursorType.Normal, 1, true), (map.Camera.CenterPosition, map.CursorType, map.CursorSize, play.Cursor.Visible));
         play.ClickTile(13, 10);
-        // The host has walked it; the screen shows the first step and takes no click yet.
-        Assert.Equal(At(13, 10), soldier.Position);
-        Assert.Equal(At(11, 10), map.Model.Units[soldier.Id].Position);
+        // The host has walked a step; the screen begins to show it and takes no click yet.
+        Assert.Equal(At(11, 10), soldier.Position);
+        Assert.Equal(At(10, 10), map.Model.Units[soldier.Id].Position);
         Assert.Equal((true, CursorType.None, false), (play.Screen.IsPlaying, map.CursorType, play.Cursor.Visible));
-        play.Tick();
-        Assert.Equal(At(12, 10), map.Model.Units[soldier.Id].Position);
+        play.Tick(12);
+        Assert.Equal((At(11, 10), At(11, 10)), (map.Model.Units[soldier.Id].Position, soldier.Position));
         play.Finish();
         Assert.Equal((At(13, 10), false, CursorType.Normal, true), (map.Model.Units[soldier.Id].Position, play.Screen.IsPlaying, map.CursorType, play.Cursor.Visible));
         // A walk leaves the camera, and so does a click on the unit itself.
@@ -587,7 +600,7 @@ public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods)
         Assert.Equal((BattleFaction.Hostile, 1), (Assert.IsType<NextTurnState>(play.Top).Notice.Side, map.Model.Turn));
         Assert.Equal((At(15, 10), true), (map.Model.Units[arena.Alien.Id].Position, play.Cursor.Visible));
         play.Key(' ');
-        for (var guard = 0; guard < 10 && map.Model.Units[arena.Alien.Id].Position == At(15, 10); guard++) play.Tick();
+        for (var guard = 0; guard < 30 && map.Model.Units[arena.Alien.Id].Position == At(15, 10); guard++) play.Tick();
         Assert.Equal((At(16, 10), CursorType.None), (map.Model.Units[arena.Alien.Id].Position, map.CursorType));
         play.Finish();
         Assert.Equal(At(18, 10), map.Model.Units[arena.Alien.Id].Position);

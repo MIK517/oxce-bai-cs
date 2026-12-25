@@ -34,7 +34,7 @@ rules.
 | S17b The rest of `BattlescapeState`'s play | Done, audited twice (2026-12-24): 3 High, 6 Medium, 4 Low, and of the fixes 1 High, 1 Medium, 5 Low, all closed |
 | S18 the unit buttons, night vision and the remaining keys | Done (2026-12-24), not audited |
 | S18b the walk step by step, for a cancelled walk | Done, audited (2026-12-25): 1 High, 1 Medium, both closed |
-| S19 the sequencer and the units' steps | Not started |
+| S19 the sequencer and the units' steps | Done, audited (2026-12-25): 1 High, 5 Medium, 3 Low, all closed |
 | S20 projectiles | Not started |
 | S21 explosions and attacks | Not started |
 | S22 the other side's turn | Not started |
@@ -764,6 +764,18 @@ Without a limit nothing of a walk has changed, and nothing sends one yet: the cl
 
 **Left out.** `MoveUnitUpDown` has no limit: its move is one step.
 
+## S19 — The sequencer and the units' steps (2026-12-25)
+
+**The sequencer.** `BattleAnimator` plays one event of the batch at a time over the client's model, one call of `BattlescapeState::handleState` at each tick of its timer, whose interval is the side's speed (`UiOptions.PlayerSpeed`, `AlienSpeed`), or none for a unit off the screen. `BattlescapeState.Turns.cs` gives it the events, applies each when it ends and shows what follows in the same call.
+A step takes a call to start from rest and eight more (sixteen on a diagonal), and the next one starts in the call that ended it. The unit changes its tile in the middle, a large unit where `keepWalking` has it; a step off the screen's edge takes two calls. The step sounds, the breath, the walker's level and the camera on an enemy off the screen come with their calls. A turn takes a call an eighth, in a walk one more to look, and a fall eight a level.
+A swinging door opens in the call that starts the step; a UFO's holds any step that goes through it until its frames have run, whoever opened it (`Map.IsDoorOpening`, with the rules' own `BattleDoorChecks`). A kneel is shown at once. Turns that the reference makes in one call are marked (`UnitTurned.AtOnce`).
+
+**The player's walk** goes out a step a command (`StepLimit` 1) and the next step is sent when the last one has been shown. The right button ends it after the step, but not while the unit turns before its first one; any other press shows and sends all the rest at once. While the host is busy with another player's end of the turn the next step waits, and the walk ends when the side changes. The panel keeps the numbers of what was shown. [ADR 0055](decisions/0055-battle-map.md) has the differences.
+
+**Tests.** `BattlescapePlayTests.Steps.cs` has the calls of each animation, the poses, sounds, doors, speeds, the commands of a walk and its cancelling; after each the model is compared with what the host tells. The host's side of `AtOnce` is in the tests of each kind of turn. The deliberate faults of the audit's findings each fail a test there: the doors, the edge of the screen, the drawing at each call, and what the client remembers of a walk between its steps, at its end and over a turn.
+
+**Left out, by owner.** `battleSmoothCamera`: S20, as only projectiles read it. The sounds are told (`BattleUiContext.PlaySound`) and played by branch 5. Branch 11: in the debug mode, a unit that no one sees at full pace.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -780,7 +792,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **S4b:** `BattleUnitView` with `Values`, `Fire` and the hands, `SetShown` for any further value of a unit that a side is shown (S8), `RaiseFreeTurn` for a turn that costs nothing.
 - **S5:** `RuntimeItemPresentation` for every item animation and sound (S20, S21); `BattleProjectileLook`, `BattleVoxelCover` and `UnitPelletLanded` for the projectiles (S20); `Obstacles` of `UnitAttackStopped` and `BattleAimView` for the
   pulse (`Map.MarkObstacles`; S17, S20); `BattleEventAudience.Viewing.KnownPath` masks any list with an entry for each voxel.
-- **S6:** `BattleImpactLook` (`Sprites`, `Spread`, `DelayOf`) for the explosions (S21), `BattleStepSounds` for the steps (S19), `BattleSoundHeard` for a sound without a place on the map, `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
+- **S6:** `BattleImpactLook` (`Sprites`, `Spread`, `DelayOf`) for the explosions (S21), `BattleSoundHeard` for a sound without a place on the map, `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
 - **S8:** `BattlePresentationModel` for all that is drawn (`Map.Model`).
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
@@ -807,17 +819,17 @@ own](menus-saves-options-status.md#left-to-build-on)):
   `BattleLiveScripts` (tests) for what a program says over the live battle.
 - **S13:** `ItemSprite.DrawShadow` for a thrown item (S20); `BattleUnitMotion.Overkill`, `MaxHealth` and `FallingPhase` (S21); `RuntimeArmorLook` and `RuntimeHeldItemLook`; `SurfaceRegion` for a mask;
   `PlainBattleScripts` (tests) for a drawing without a mod, and `BattleUnitSpriteTests.Parts`, which tells the parts, their order and places.
-- **S14:** for S19: `Map.MovingUnitId` for the walk that is played, `Map.HoldBreath` at each step's start, and `Model.SetMotion(id, Model.MotionOf(id) with { ... })`, so that the breath stays. The model's step (`UnitStepped`) is applied in the middle of the walk's phases, where `BattleUnit::keepWalking` moves the unit
-  (phase 4 of 8, or 8 of 16 for a diagonal; a large unit's differ). It is enough to move the unit in the picture, also to a tile without a view; the sight that it showed may follow. The unit faces the way it walks while it strafes. `Map.Seedless` for a test's draws. `PrivateBattleMapTests.Walk` shows all of it.
+- **S14:** `Model.SetMotion(id, Model.MotionOf(id) with { ... })`, so that the breath stays. `Map.Seedless` for a test's draws. `PrivateBattleMapTests.Walk` compares the phases of a step.
 - **S15:** `Map.Queries` (`IBattlePlayerQueries` is one), `Aim`, `Waypoints`, `Path` (from `QueryPath`; null after the walk or another click) and `SetCursorType`, which also lets the host's answers go, so it belongs after every action as `setupCursor` does. New options let the cursor's answer go by themselves (`UiOptions.Revision`), as long as the host has them before the screens' `Apply`, as the options screens do; a client whose host's options change elsewhere has to do it itself. `Model.Screen.SelectedUnitId` for the arrow.
   `BattleCursorView.Chance` is null at the unit's own tile. The probe's `plans` for any further thing the player's own turn shows.
 - **S16:** `BattlescapeState`, whose constructor takes the model and `IBattlePlayerQueries`; `Refresh` follows the selection, the model's events and the options by itself, so a command that raises an event needs no call. One that raises none does: a refused reserve leaves the button pressed that `BattlescapeButton.MousePress` moved, until `Refresh` is made to ask again. `Warn` and `WarnRaw` for a refusal, `HandPanel` for the hands' buttons, `ResetPalettes` at the battle's end, `LaunchButton` for `showLaunchButton`, `AllowsButtons` to extend by what plays.
   `ScreenContext.ChangedPalettes` for any screen that takes a palette by another way than `SetStandardPalette`. `BattlescapeStateTests.Load` for a mod with the panel's images. The probe's `panels` for anything more of the panel (it has the whole screen but the map); a change of it needs a new capture.
-- **S17:** `BattlescapeState.Show` for what an event does: S18b to S21 replace its beat by their animation. `IsBusy` and `SetupCursor` follow by themselves after `Act`, which every command goes through. `BattlescapePlayTests.Playing` for a test that plays, `BattlePanelFixture` for its mod.
-- **S17b:** `UnitTurned.Turret` for S19: the turret turned alone, and `Direction` is its own. `BattlescapeState.Held` and `TouchedButton` for a key or button that a touch button may stand for, `RemovePreview` for whatever calls `cancelAllActions`, `CancelPreview` for `cancelCurrentAction`; `ShowTouchButtons(Toggle)` for the extended links (branch 4).
+- **S17:** `BattlescapeState.Show` for what an event does: S20 and S21 replace its beat by their animation. `IsBusy` and `SetupCursor` follow by themselves after `Act`, which every command goes through. `BattlescapePlayTests.Playing` for a test that plays, `BattlePanelFixture` for its mod.
+- **S17b:** `BattlescapeState.Held` and `TouchedButton` for a key or button that a touch button may stand for, `RemovePreview` for whatever calls `cancelAllActions`, `CancelPreview` for `cancelCurrentAction`; `ShowTouchButtons(Toggle)` for the extended links (branch 4).
 - **S18:** `UiOptions.PlayerSpeed` and `AlienSpeed` for the interval of every state that `battleXcomSpeed` and `battleAlienSpeed` time (S19 to S21): they hold the quick mode, so nothing reads the two options themselves. `ScreenContext.IsHeld` for a key option that is held down.
   `Map.Vision` for the player's night vision and brightness; `BattlescapeState.PressViewKey` for a key that works in another side's turn too. `BattleViewModel.SendReserve` for a command that asks for no selected unit. Branch 5: Ctrl and X turns `oxceEnableUnitResponseSounds` over where the mod has such sounds.
-- **S18b:** for S19: `WalkUnit` with `StepLimit = 1`, then with `Route`, `Move` and `KeepsFacing` from `UnitWalkEnded.Rest` until that is null; on the right click `Route = []`, which ends the walk. A click before the first step, while the unit turns, does nothing (`_beforeFirstStep`). Each command raises its own `UnitWalkEnded` with its own sums, and only the last one has a `Result` to warn of. A command may hold more than one step (ADR 0055).
+- **S18b, S19:** `BattleAnimator`: a further state is an `Animation`, begun in `Begin` for its event, with `Think` for a call, `Finish` for a press and `ThinksOn` where the next event begins in its last call. `Begin` returning false shows an event at once; `BattlescapeState.Played` applies it after its animation, unless the animation did. `BattleUiContext.PlaySound` through `BattlescapeState.Play` for a sound, `Model.Pose` for a direction that the host has not told, put back at the end.
+  `BattlescapePlayTests.Steps.cs`: `Paced` makes every tick one call, `Poses` lists what is drawn, `AssertShowsTheBattle` compares the end with the host.
 - **Options (S16 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
@@ -825,18 +837,15 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S19 — the sequencer and the units' steps**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) has it, with "A walk is cancelled between its steps" in [ADR 0055](decisions/0055-battle-map.md): the events of a batch played in frame time, and the client's half of cancelling a walk.
+**S20 — projectiles**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) has it: shots and throws played by the sequencer. `battleSmoothCamera` came to it from S19, as only projectiles read it.
 
-The entries of "Left to build on" that it uses: "S6" (`BattleStepSounds`), "S10", "S14", "S17", "S17b", "S18", "S18b", "Tests".
+The entries of "Left to build on" that it uses: "S5", "S10", "S11", "S12" (vapour), "S13" (`DrawShadow`), "S17", "S18", "S18b, S19", "Tests".
 
 The AI's progress bar (`BattlescapeMessage`, `refreshAIProgress`) is S22's, with the message on which it is drawn.
 
 S6's "Left out" lists the sounds that no event has yet, by the branch that owns them. This branch's (a medikit's, a mind probe's, priming's, `aggroSound`) are cheap for a slice that touches their events, and S21 needs them at the latest.
 
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists them.
-
-Decided by the maintainer (2026-12-22): a walk can be cancelled with the right click, as in the reference. ADR 0055 has how; the
-rules are built (S18b), and S19 builds the client.
 
 Decided by the maintainer (2026-12-23): a side is shown only the explosions on tiles it sees, while that stays cheap; players
 of a session trust each other, so nothing is built against a modified client; and nothing that crosses the host/client boundary

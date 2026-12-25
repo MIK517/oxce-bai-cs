@@ -245,6 +245,11 @@ public sealed partial class BattlescapeState
         {
             // The mouse's cursor, and with it these keys, stays in another side's turn; the night vision's key is only held.
             if (action.Kind == InterfaceActionKind.KeyDown && (OthersPlay && PressViewKey(action) || Context.Keys.Is(action, "keyNightVisionHold"))) return;
+            if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: InteractiveSurface.RightButton } && _walk is not null)
+            {
+                CancelWalk();
+                return;
+            }
             // A press ends what is shown of the last command, and does nothing else (ADR 0055).
             FinishPlaying();
             return;

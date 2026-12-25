@@ -153,12 +153,13 @@ internal sealed partial class BattleState
     /// <summary>
     /// A turn that cost nothing (<c>chargeTUs</c> off): its <see cref="UnitTurned"/>, before what it showed, when the unit faces another way than the <paramref name="body"/> or
     /// <paramref name="turret"/> direction it had. As with a turn before a shot, a turret that turns alone gives its own direction.
+    /// <paramref name="atOnce"/> is <see cref="UnitTurned.AtOnce"/>, false for one of <c>UnitTurnBState</c>.
     /// </summary>
-    private void RaiseFreeTurn(BattleUnit unit, int body, int turret, int place, bool turretAlone)
+    private void RaiseFreeTurn(BattleUnit unit, int body, int turret, int place, bool turretAlone, bool atOnce = true)
     {
         var (from, to) = turretAlone ? (turret, unit.DirectionTurret) : (body, unit.Direction);
         var difference = Math.Abs(to - from);
-        if (difference != 0) Events.Insert(place, new UnitTurned(unit.Id, to, Math.Min(difference, 8 - difference), 0, BattleTurnStop.Arrived) { Turret = turretAlone });
+        if (difference != 0) Events.Insert(place, new UnitTurned(unit.Id, to, Math.Min(difference, 8 - difference), 0, BattleTurnStop.Arrived) { Turret = turretAlone, AtOnce = atOnce });
     }
 
     /// <summary>

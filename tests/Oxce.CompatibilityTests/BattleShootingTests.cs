@@ -967,7 +967,7 @@ public sealed class BattleShootingTests
         var revision = runtime.Revision;
         var result = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, SprayWaypoints: [new BattlePosition(10, 10, 0), new BattlePosition(12, 10, 0)]));
         // The turn to the first waypoint is free and told.
-        Assert.Equal([new UnitTurned(arena.Soldier.Id, arena.Soldier.Direction, 2, 0, BattleTurnStop.Arrived), new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, "STR_NO_TRAJECTORY")], Actions(Events(result)));
+        Assert.Equal([new UnitTurned(arena.Soldier.Id, arena.Soldier.Direction, 2, 0, BattleTurnStop.Arrived) { AtOnce = true }, new UnitAttackStopped(arena.Soldier.Id, gun.Id, BattleAimKind.AutoShot, "STR_NO_TRAJECTORY")], Actions(Events(result)));
         Assert.IsType<UnitTurned>(Events(result)[0]);
         Assert.True(runtime.Revision > revision);
         Assert.Null(runtime.Fault);

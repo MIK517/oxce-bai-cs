@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 21 | - |
-| [Oxce.Engine](#oxceengine) | 134 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 135 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 37 | Core |
@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 26 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 479 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 480 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 184 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -151,7 +151,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 134 files.
+`src/Oxce.Engine` - 135 files.
 
 ### `Oxce.Engine`
 
@@ -183,6 +183,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 - `BattleAfterScreen` (class) [BattleAfterScreen.cs](../src/Oxce.Engine/Battlescape/BattleAfterScreen.cs) - The windows `DebriefingState::btnOkClick` pushes under the debriefing (Phase 7 branch 7 S10b), shown in the order the reference displays...
 - `BattleAfterScreen.Window` (enum) [BattleAfterScreen.cs](../src/Oxce.Engine/Battlescape/BattleAfterScreen.cs) - A window of the sequence.
+- `BattleSoundCue` (record struct) [BattleAnimator.cs](../src/Oxce.Engine/Battlescape/BattleAnimator.cs) - A sound of what the battlescape shows: its index in `BATTLE.CAT` (`BATTLE2.CAT` in the depths) and the angle it is heard from (`Map.Sound...
 - `BattleCamera` (class) [BattleCamera.cs](../src/Oxce.Engine/Battlescape/BattleCamera.cs) - The battlescape camera's map-side state (`Camera`: `up`, `down`, `setViewLevel`, `centerOnPosition`, `toggleShowAllLayers`): the tile at...
 - `BattleDebriefingScreen` (class) [BattleDebriefingScreen.cs](../src/Oxce.Engine/Battlescape/BattleDebriefingScreen.cs) - `DebriefingState` (Phase 7 branch 7 S9): the report `FinishBattle` made, on its three pages.
 - `BattleCrashScreen` (class) [BattleEnding.cs](../src/Oxce.Engine/Battlescape/BattleEnding.cs) - `AliensCrashState`: the briefing found every alien dead in the crash.
@@ -226,7 +227,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattlescapeState.HandPanel` (class) [BattlescapeState.Panel.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Panel.cs) - A hand of the panel: the item's picture, which is a button, with its numbers.
 - `BattlescapeState` (class) [BattlescapeState.Play.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Play.cs) - What the player does: the clicks on the map, the panel's buttons and the keys, each a command of `BattleViewModel` or a change of what th...
 - `BattlescapeState` (class) [BattlescapeState.Sight.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Sight.cs) - The buttons of the units in sight and of those that need help, the night vision and the brightness, and the keys that change only what th...
-- `BattlescapeState` (class) [BattlescapeState.Turns.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Turns.cs) - What the battle does: the events of the session, which bring the model forward one beat a step of the application, the windows they open...
+- `BattlescapeState` (class) [BattlescapeState.Turns.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Turns.cs) - What the battle does: the events of the session, which `BattleAnimator` plays or the model takes one beat a step of the application, the...
 - `BattlescapeState` (class) [BattlescapeState.Walk.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Walk.cs) - The player's walk with its preview, the buttons of a touch screen and the fatal wounds.
 - `BattlescapeState.TouchButtonsChange` (enum) [BattlescapeState.Walk.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Walk.cs) - What `toggleTouchButtons` does: at the end of a turn, at the start of one, or by the player's choice.
 - `BattlescapeState` (class) [BattlescapeState.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.cs) - The reference's `BattlescapeState`: the battle's screen, with the `Map` and the panel over its bottom.
@@ -950,6 +951,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleContactMark` (record struct) [BattleCursorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleCursorContracts.cs) - A mark that Alt shows for a living unit of another side (`Map.cpp:1998-2056`): where X-COM last saw it, at most a turn ago, or (`Scanned`...
 - `IBattleCursorQueries` (interface) [BattleCursorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleCursorContracts.cs) - What the map's drawing asks of the host while the player aims or holds Alt.
 - `BattleDoorResult` (enum) [BattleDoorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleDoorContracts.cs) - What a unit's try at a door did (the result of `TileEngine::unitOpensDoor`).
+- `BattleDoorChecks` (class) [BattleDoorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleDoorContracts.cs) - Where a unit looks for a door on its way: the rules open it there, and a client waits there for a UFO's to open.
 - `BattleSound` (record struct) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - A sound the reference plays, picked by the host: its index in `BATTLE.CAT` (`BATTLE2.CAT` in the depths, `getSoundByDepth`) and where it...
 - `BattleSoundHeard` (record) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - A sound of something the viewer does not see: what is left of an event with a sound for a side that sees neither its units nor its place...
 - `BattleImpactKind` (enum) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - Which set an impact's sprites are of (`Explosion`'s big and hit flags), with its own number of frames where the rules give none.
@@ -1822,7 +1824,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 479 files.
+`tests/Oxce.CompatibilityTests` - 480 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1848,7 +1850,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>459 test classes</summary>
+<details><summary>460 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1963,6 +1965,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleWalkTests` ([BattleWalkTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkTests.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Input.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Input.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Sight.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Sight.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Steps.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Steps.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Walk.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Walk.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Weapons.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Weapons.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.cs))

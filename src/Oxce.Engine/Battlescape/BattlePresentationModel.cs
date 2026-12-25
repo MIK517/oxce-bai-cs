@@ -377,6 +377,14 @@ public sealed class BattlePresentationModel : IBattleScriptScene
         TerrainRevision++;
     }
 
+    /// <summary>How a unit looks while its animation plays, where it stands. Whoever plays it puts back what the host told, as the host tells only what has changed since.</summary>
+    internal void Pose(int id, int direction, int turretDirection, bool floating, bool kneeled)
+    {
+        if (!_units.TryGetValue(id, out var unit) || (unit.Direction, unit.TurretDirection, unit.Floating, unit.Kneeled) == (direction, turretDirection, floating, kneeled)) return;
+        _units[id] = unit with { Direction = direction, TurretDirection = turretDirection, Floating = floating, Kneeled = kneeled };
+        Revision++;
+    }
+
     private void Move(int id, BattlePosition to)
     {
         if (_units.TryGetValue(id, out var unit)) Place(unit, unit with { Position = to, Whereabouts = to });

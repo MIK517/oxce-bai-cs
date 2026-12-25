@@ -173,11 +173,14 @@ public sealed partial class BattlescapePlayTests
         play.Screen.Map.Model.Units.TryGetValue(arena.Alien.Id, out var alien);
         Assert.NotNull(alien);
         play.Hear(Step(arena.Alien.Id, At(15, 10), At(16, 10)));
+        play.Finish();
         Assert.Equal(At(10, 10), camera.CenterPosition);
         play.Hear(Step(arena.Alien.Id, At(16, 10), At(29, 0, 1)));
+        play.Finish();
         Assert.Equal((At(29, 0, 1), 1), (camera.CenterPosition, camera.ViewLevel));
         // The player's own leaves the camera where it is.
         play.Hear(Step(arena.Soldier.Id, At(10, 10), At(0, 29)));
+        play.Finish();
         Assert.Equal((29, 0), (camera.CenterPosition.X, camera.CenterPosition.Y));
         Assert.Equal(0, camera.ViewLevel);
     }

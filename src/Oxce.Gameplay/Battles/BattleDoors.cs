@@ -40,7 +40,7 @@ internal sealed partial class BattleState
             {
                 var unitTile = new BattlePosition(origin.X + x, origin.Y + y, origin.Z + stairs);
                 if (Map.TileAt(unitTile.X, unitTile.Y, unitTile.Z) < 0) continue;
-                foreach (var (dx, dy, part) in BattleField.DoorChecks(facing, x, y, rightClick))
+                foreach (var (dx, dy, part) in BattleDoorChecks.Of(facing, x, y, rightClick))
                 {
                     var at = new BattlePosition(unitTile.X + dx, unitTile.Y + dy, unitTile.Z);
                     var tile = Map.TileAt(at.X, at.Y, at.Z);

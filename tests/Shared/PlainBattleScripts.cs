@@ -25,7 +25,7 @@ internal sealed class PlainBattleScripts : IBattlePresentationScripts, IBattleSc
 
     public BattlePixelColors ItemColors(int itemId, string itemType, int part, int animationFrame, int shade) => Colors(part, itemId, shade, 0);
 
-    public int MoveSound(int unitId, int phase, BattleStepSounds sounds, bool arrived, bool standing = false) => throw new NotSupportedException();
+    public int MoveSound(int unitId, int phase, BattleStepSounds sounds, bool arrived, bool standing = false) => sounds.DefaultAt(phase, arrived, standing);
 
     public BattleVaporParticle Vapor(BattleVaporCloud cloud, int number, BattleVaporParticle start, IRandomSource random) => throw new NotSupportedException();
 
