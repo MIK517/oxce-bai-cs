@@ -201,8 +201,7 @@ public sealed partial class BattlescapeState
     }
 
     /// <summary>Applies the events up to the next beat, which is played or which the model then shows, or up to one that opens a window. When a step of the player's walk has been shown the next one is sent.</summary>
-    /// <param name="skips">Everything is shown at once, so nothing waits for a door.</param>
-    private bool ShowBeat(bool skips = false)
+    private bool ShowBeat()
     {
         while (IsTop)
         {
@@ -221,7 +220,7 @@ public sealed partial class BattlescapeState
                 if (!Hear()) return false;
                 if (_events.Count != 0) continue;
                 // (What the last step and the door cost shows meanwhile, as nothing is behind.)
-                if (!skips && WaitsForDoor(_rest)) return false;
+                if (WaitsForDoor(_rest)) return false;
                 WalkOn(_rest);
                 if (!Hear()) return false;
             }
@@ -234,7 +233,10 @@ public sealed partial class BattlescapeState
         return false;
     }
 
-    /// <summary>A press while something is shown: all of it is done at once, but a window still opens and the rest waits for it.</summary>
+    /// <summary>Whether what is shown is an action of this player's own on its side's turn.</summary>
+    private bool PlaysOwn => !OthersPlay && (_walk is not null || _rest is not null || (_animator.IsPlaying ? _played.Own : _events.TryPeek(out var next) && next.Own));
+
+    /// <summary>A press while something is shown that another did: all of it is done at once, but a window still opens and the rest waits for it.</summary>
     private void FinishPlaying()
     {
         while (IsTop && IsPlaying)
@@ -244,7 +246,7 @@ public sealed partial class BattlescapeState
                 _animator.Finish();
                 Played();
             }
-            else if (!ShowBeat(skips: true)) break;
+            else if (!ShowBeat()) break;
         }
         if (IsTop) Follow();
     }

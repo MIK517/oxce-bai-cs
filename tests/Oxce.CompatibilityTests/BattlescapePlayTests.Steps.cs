@@ -403,13 +403,15 @@ public sealed partial class BattlescapePlayTests
     }
 
     [Fact]
-    public void AnyOtherPressShowsTheWholeWalkAtOnce()
+    public void NoOtherPressChangesTheWalk()
     {
         var (play, sent) = Listed(Mover(), Paced());
         using var _ = play;
         play.ClickTile(13, 12);
         play.Tick(3);
         play.Click(100, 60);
+        Assert.Equal((true, At(11, 11)), (play.Screen.IsPlaying, play.Arena.Soldier.Position));
+        play.Finish();
         Assert.Equal(At(13, 12), play.Arena.Soldier.Position);
         Assert.Equal(3, sent.Count);
         AssertShowsTheBattle(play);
@@ -540,11 +542,11 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal([3], heard);
     }
 
-    /// <summary>A walk to the end and one that a press ends show the same battle, on every kind of ground.</summary>
+    /// <summary>A walk to the end shows the host's battle, on every kind of ground, whatever is pressed meanwhile.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void PlayedOrSkippedTheEndIsTheHosts(bool skipped)
+    public void TheEndOfAWalkIsTheHosts(bool pressed)
     {
         var arena = Mover();
         arena.Put(12, 10, 0, BattleTilePart.Floor, RampLow);
@@ -555,8 +557,8 @@ public sealed partial class BattlescapePlayTests
         using var play = new Playing(mods, arena, Paced(), select: false);
         play.Screen.Map.Camera.Up();
         play.ClickTile(14, 10);
-        if (skipped) play.Key("keyBattleKneel");
-        else play.Finish();
+        if (pressed) play.Key("keyBattleKneel");
+        play.Finish();
         Assert.Equal((At(14, 10, 1), 1), (arena.Soldier.Position, play.Screen.Map.Camera.ViewLevel));
         AssertShowsTheBattle(play);
     }
@@ -651,7 +653,7 @@ public sealed partial class BattlescapePlayTests
         AssertShowsTheBattle(play);
     }
 
-    /// <summary>Without a click the unit goes on when the door is open, and any other press takes it through at once.</summary>
+    /// <summary>Without a right click the unit goes on when the door is open, and no other press takes it through before.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -666,11 +668,8 @@ public sealed partial class BattlescapePlayTests
         Assert.InRange(arena.Soldier.TimeUnits, 1, 95);
         Assert.Equal((uint)arena.Soldier.TimeUnits, play.Screen.TimeUnits.Value);
         if (pressed) play.Click(100, 60);
-        else
-        {
-            Assert.InRange(Poses(play, arena.Soldier.Id).TakeWhile(static pose => pose.Motion == BattleMotion.None).Count(), 15, 40);
-            Assert.False(play.Screen.Map.IsDoorOpening(At(11, 10), 2, 1));
-        }
+        Assert.InRange(Poses(play, arena.Soldier.Id).TakeWhile(static pose => pose.Motion == BattleMotion.None).Count(), 15, 40);
+        Assert.False(play.Screen.Map.IsDoorOpening(At(11, 10), 2, 1));
         Assert.Equal(At(13, 10), arena.Soldier.Position);
         AssertShowsTheBattle(play);
     }

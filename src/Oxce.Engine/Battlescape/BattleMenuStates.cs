@@ -47,6 +47,15 @@ public sealed class ActionMenuItem : InteractiveSurface
 
     private Text[] Texts => [Description, Accuracy, Cost];
 
+    /// <summary><c>ActionMenuItem::setAction</c>: the line is drawn with its texts before the pointer comes over it.</summary>
+    internal void SetTexts(BattleMenuLine line)
+    {
+        Description.SetText(line.Description);
+        Accuracy.SetText(line.Accuracy);
+        Cost.SetText(line.Cost);
+        Invalidate();
+    }
+
     public override void InitText(RuntimeFont big, RuntimeFont small, RuntimeLanguage language, UiOptions ui)
     {
         foreach (var text in Texts) text.InitText(big, small, language, ui);
@@ -115,9 +124,7 @@ public sealed class ActionMenuState : ScreenState
             var (line, at) = (lines[index], index);
             var item = items[index] = new ActionMenuItem(index, x, y, look, line.KeyOption);
             Add(item);
-            item.Description.SetText(line.Description);
-            item.Accuracy.SetText(line.Accuracy);
-            item.Cost.SetText(line.Cost);
+            item.SetTexts(line);
             item.OnMouseClick(_ => Choose(at));
             if (line.KeyOption is { } key) item.OnKeyboardPress(_ => Choose(at), Context.Keys[key]);
         }

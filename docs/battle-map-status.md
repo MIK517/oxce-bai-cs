@@ -932,6 +932,15 @@ At the battlescape's scale of 640x360 a frame takes a quarter of the budget at m
 
 **Review of the fixes of E to L:** 0 High, 0 Medium, 3 Low, all closed. `getSelectedUnit` is null as soon as the AI's unit is out, by the same condition as the map's hiding (`BattlePresentationModel.AiUnit`); a test's comment names `_playerPanicHandled`; and the documents' index has the records of branches 2 and 3.
 
+## The first battle by hand (2026-12-25)
+
+The maintainer played the vanilla UFO battle in a window: the scrolling, the projectiles and the deaths are good. Two faults, both closed:
+
+- The lines of the action menu were empty until the pointer had been over them: `ActionMenuItem::setAction` asks for the drawing, which the port's constructor did not (`ActionMenuItem.SetTexts`).
+- An auto shot took its time units and turned the soldier, and no shot was seen. The host spends them only once a projectile leaves, as the reference does. The likely cause is that any press while the soldier turned ended all that the action had still to show; the player's own actions now take presses as the reference does (`BattlescapeState.PlaysOwn`, ADR 0055), and what another side or player does can still be skipped.
+
+A hedge that ends abruptly where two of its pieces were destroyed is the terrain's own: object 18 of `CULTIVAT` becomes 33.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its

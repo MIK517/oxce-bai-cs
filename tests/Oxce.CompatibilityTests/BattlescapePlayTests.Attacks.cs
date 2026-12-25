@@ -560,7 +560,7 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal(BattleMotion.None, model.MotionOf(id).Motion);
     }
 
-    /// <summary>What the host does and the client shows in the end is the same, played or skipped.</summary>
+    /// <summary>What the host does and the client shows in the end is the same, played or with every projectile brought to its end.</summary>
     [Theory]
     [InlineData("damageType: 3\npower: 60\ndamageAlter: {RandomType: 3}", false)]
     [InlineData("damageType: 3\npower: 60\ndamageAlter: {RandomType: 3}", true)]
@@ -582,14 +582,54 @@ public sealed partial class BattlescapePlayTests
             if (map.Explosions.Count != 0) impacts++;
             // One that a blast took is not drawn while its body is not there yet.
             if (map.Model.MotionOf(arena.Alien.Id).Motion == BattleMotion.Collapsing || Shown(play, arena.Alien.Id).IsOut) falls++;
-            if (skipped) play.Click(100, 60);
-            else play.Tick();
+            if (skipped) play.Click(100, 60, Right);
+            play.Tick();
         }
         Assert.True(arena.Alien.IsOut);
-        if (!skipped) Assert.True(impacts > 10 && falls > 2, $"{impacts} impacts, {falls} falls");
+        Assert.True(impacts > 10 && falls > 2, $"{impacts} impacts, {falls} falls");
         Assert.Empty(map.Explosions);
         Assert.Equal(BattleMotion.None, map.Model.MotionOf(arena.Alien.Id).Motion);
         AssertShowsTheBattle(play);
+    }
+
+    /// <summary>ProjectileFlyBState::cancel and mapClick while an action runs: the right button brings the projectile in the air to its end, and no press hides a shot of the player's own.</summary>
+    [Fact]
+    public void NoPressHidesTheShotsOfTheUnitsOwnBurst()
+    {
+        (int Flights, int Ticks) Fire(Action<Playing>? press)
+        {
+            var arena = Armed();
+            // It looks away, so that it turns first.
+            arena.Soldier.Direction = 6;
+            arena.Alien.Health = 200;
+            using var play = new Playing(mods, arena);
+            var (map, flights, ticks) = (play.Screen.Map, 0, 0);
+            play.Pick("STR_AUTO_SHOT");
+            play.ClickTile(15, 10);
+            Projectile? last = null;
+            for (; ticks < 2000 && play.Screen.IsPlaying; ticks++)
+            {
+                if (map.Projectile is { } flying && flying != last)
+                {
+                    flights++;
+                    last = flying;
+                }
+                press?.Invoke(play);
+                play.Tick();
+            }
+            Assert.False(play.Screen.IsPlaying);
+            AssertShowsTheBattle(play);
+            return (flights, ticks);
+        }
+
+        var watched = Fire(null);
+        Assert.Equal(3, watched.Flights);
+        Assert.Equal(watched, Fire(static play => play.Click(100, 60)));
+        Assert.Equal(watched, Fire(static play => play.Click(100, 60, Middle)));
+        Assert.Equal(watched, Fire(static play => play.Key("keyBattleKneel")));
+        var hurried = Fire(static play => play.Click(100, 60, Right));
+        Assert.Equal(3, hurried.Flights);
+        Assert.True(hurried.Ticks < watched.Ticks, $"{hurried.Ticks} calls of {watched.Ticks}");
     }
 
     // ---- what begins and ends an attack ----

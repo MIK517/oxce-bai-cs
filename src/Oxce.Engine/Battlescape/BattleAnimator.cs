@@ -186,6 +186,14 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
         Map.Invalidate();
     }
 
+    /// <summary>The right button's <c>cancel</c> of the state that runs: a projectile in the air goes to its end, and nothing else that is shown can be cancelled so.</summary>
+    public void Cancel()
+    {
+        if (_current is not Flight flight) return;
+        flight.Cancel();
+        Map.Invalidate();
+    }
+
     /// <summary>Nothing is left to play.</summary>
     public void Rest()
     {
@@ -603,15 +611,21 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
             return true;
         }
 
-        /// <summary>ProjectileFlyBState::cancel.</summary>
         public override void Finish()
         {
             if (_projectile is null) Start();
-            _projectile!.Skip();
+            Cancel();
+            End();
+        }
+
+        /// <summary>ProjectileFlyBState::cancel: the next call finds the projectile at its end.</summary>
+        public void Cancel()
+        {
+            if (_projectile is null) return;
+            _projectile.Skip();
             // (The camera does not tell where a shot ends of which the side sees nothing.)
             var camera = _stage.Map.Camera;
             if (_shot.Trajectory.Count != 0 && Projectile.TileOf(_projectile.Position) is var at && !camera.IsOnScreen(at, unitWalking: false, 0, boundary: false)) camera.CenterOnPosition(at);
-            End();
         }
 
         private void Start()

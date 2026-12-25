@@ -12,6 +12,7 @@ using Oxce.Gameplay.Sessions;
 using Oxce.FixtureSupport;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Rendering;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleScenario;
@@ -209,14 +210,15 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
     }
 
     [Fact]
-    public void APressWhileAWalkIsShownEndsItAndDoesNothingElse()
+    public void APressWhileTheUnitsOwnWalkIsShownDoesNothing()
     {
         using var play = new Playing(mods, Armed());
         var soldier = play.Arena.Soldier;
         play.ClickTile(14, 10);
         Assert.True(play.Screen.IsPlaying);
         play.Key("keyBattleKneel");
-        Assert.False(play.Screen.IsPlaying);
+        Assert.True(play.Screen.IsPlaying);
+        play.Finish();
         Assert.Equal((At(14, 10), false), (play.Screen.Map.Model.Units[soldier.Id].Position, soldier.Kneeled));
         play.Key("keyBattleKneel");
         Assert.True(soldier.Kneeled);
@@ -423,6 +425,12 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         // ActionMenuItem's 272x40 at x + 24 and y - 40 for each line, y 16 below the panel's top.
         Assert.Equal((play.Screen.Icons.X + 24, play.Screen.Icons.Y + 16, 272, 40), (menu.Items[0].X, menu.Items[0].Y, menu.Items[0].Width, menu.Items[0].Height));
         Assert.Equal(menu.Items[0].Y - 120, menu.Items[3].Y);
+        // Every line is drawn before the pointer comes near it (ActionMenuItem::setAction).
+        Assert.All(menu.Items, static item =>
+        {
+            item.Blit(new IndexedSurface(item.X + item.Width, item.Y + item.Height));
+            Assert.True(item.Buffer!.Pixels.ToArray().Count(static pixel => pixel != 0) > item.Width * item.Height / 2);
+        });
         Assert.Equal(BattlePanelFixture.MenuFill, menu.Items[1].FillColor);
         play.Move(menu.Items[1].X + 20, menu.Items[1].Y + 20);
         Assert.Equal(BattlePanelFixture.MenuFill - 3, menu.Items[1].FillColor);

@@ -270,7 +270,13 @@ public sealed partial class BattlescapeState
                 CancelWalk();
                 return;
             }
-            // A press ends what is shown of the last command, and does nothing else (ADR 0055).
+            // While an action of the player's own is shown the right button brings a projectile in the air to its end (ProjectileFlyBState::cancel), and no other press does anything.
+            if (PlaysOwn)
+            {
+                if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: InteractiveSurface.RightButton }) _animator.Cancel();
+                return;
+            }
+            // What another side or player does a press ends, up to the next window (ADR 0055).
             FinishPlaying();
             return;
         }

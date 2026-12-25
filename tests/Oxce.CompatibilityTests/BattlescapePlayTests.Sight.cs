@@ -250,14 +250,14 @@ public sealed partial class BattlescapePlayTests
     }
 
     [Fact]
-    public void DuringTheUnitsOwnWalkAViewsKeyOnlyEndsItAndTheHeldKeyDoesNot()
+    public void DuringTheUnitsOwnWalkAViewsKeyDoesNothing()
     {
         using var play = new Playing(mods, Armed());
         play.ClickTile(14, 10);
         play.Key("keyNightVisionHold");
         Assert.True(play.Screen.IsPlaying);
         play.Key('c', Ctrl);
-        Assert.Equal((false, false), (play.Screen.IsPlaying, play.Screen.Map.Camera.ShowSingleLayer));
+        Assert.Equal((true, false), (play.Screen.IsPlaying, play.Screen.Map.Camera.ShowSingleLayer));
     }
 
     [Fact]
