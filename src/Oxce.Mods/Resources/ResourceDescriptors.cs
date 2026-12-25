@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Threading;
 using Oxce.Mods.Files;
 using Oxce.Mods.Rulesets;
+using Oxce.Mods.Rulesets.Presentation;
 
 namespace Oxce.Mods.Resources;
 
@@ -299,9 +300,9 @@ public sealed class ResolvedResourceCatalog
     /// first mod's. An index that no rule set names none. A catalog without resolved resources has no offsets, and its content is not used.
     /// </summary>
     /// <exception cref="InvalidDataException">No such mod is loaded.</exception>
-    internal int IndexOffset(string modId) => ModOffsets.TryGetValue(modId, out var offset) ? offset
-        : modId.Length == 0 || modId == "master" || ModOffsets.Count == 0 ? 0
-        : throw new InvalidDataException($"A sprite or sound index of the rules names an unknown mod: 'mod: {modId}'.");
+    internal int IndexOffset(RuleIndexReference reference) => ModOffsets.TryGetValue(reference.ModId, out var offset) ? offset
+        : reference.ModId.Length == 0 || reference.ModId == "master" || ModOffsets.Count == 0 ? 0
+        : throw new InvalidDataException($"A sprite or sound index of the rules names an unknown mod: '{{index: {reference.Index}, mod: {reference.ModId}}}'.");
 
     /// <summary>
     /// SoundSet::getMaxSharedSounds per sound set: the sounds every mod shares; a mod's sound index at or above it is

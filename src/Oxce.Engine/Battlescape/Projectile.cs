@@ -37,6 +37,13 @@ public sealed class Projectile
         _length = shot.Trajectory.Count;
         if (shot.Gaps.Count == 0) return;
         foreach (var gap in shot.Gaps) _length += gap.Voxels;
+        // Nothing is told of the way before the first voxel and after the last but how many there are, so its length is that of the voxels between them.
+        var voxelLength = VoxelLength(shot.Trajectory);
+        foreach (var gap in shot.Gaps)
+        {
+            if (gap.After == 0) _distance += gap.Voxels * voxelLength;
+            if (gap.After == 0 || gap.After == shot.Trajectory.Count) _distanceMax += gap.Voxels * voxelLength;
+        }
         _seen = new int[_length];
         var (at, seen) = (0, 0);
         foreach (var gap in shot.Gaps)
@@ -45,6 +52,15 @@ public sealed class Projectile
             for (var voxel = 0; voxel < gap.Voxels; voxel++) _seen[at++] = ~Math.Max(0, seen - 1);
         }
         while (at < _length) _seen[at++] = seen++;
+    }
+
+    /// <summary>The length of one voxel of a line, as its ends have it; 1 without two of them.</summary>
+    private static float VoxelLength(IReadOnlyList<BattlePosition> way)
+    {
+        if (way.Count < 2) return 1;
+        var (x, y, z) = (way[^1].X - way[0].X, way[^1].Y - way[0].Y, way[^1].Z - way[0].Z);
+        var steps = Math.Max(Math.Abs(x), Math.Max(Math.Abs(y), Math.Abs(z)));
+        return steps == 0 ? 1 : (float)Math.Sqrt(x * x + y * y + z * z) / steps;
     }
 
     /// <summary>Whether the side sees it where it is now (Map's <c>_projectileInFOV</c>).</summary>

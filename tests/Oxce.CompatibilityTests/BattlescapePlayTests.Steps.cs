@@ -177,7 +177,7 @@ public sealed partial class BattlescapePlayTests
         var poses = Poses(play, id);
         // lookAt, two eighths, startWalking, and the two steps.
         Assert.Equal([2, 3, 4, 4], poses.Take(4).Select(static pose => pose.Direction));
-        Assert.Equal([BattleMotion.None, BattleMotion.None, BattleMotion.None, BattleMotion.Walking], poses.Take(4).Select(static pose => pose.Motion));
+        Assert.Equal([BattleMotion.Turning, BattleMotion.Turning, BattleMotion.None, BattleMotion.Walking], poses.Take(4).Select(static pose => pose.Motion));
         Assert.Equal(3 + 1 + 16, poses.Count);
         AssertShowsTheBattle(play);
     }
@@ -193,6 +193,28 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal([2, 3, 3], poses.Skip(8).Take(3).Select(static pose => pose.Direction));
         Assert.Equal((BattleMotion.Walking, 0), (poses[10].Motion, poses[10].Phase));
         Assert.Equal(9 + 1 + 17, poses.Count);
+    }
+
+    /// <summary>STATUS_TURNING from BattleUnit::lookAt to the eighth that ends the turn, for the body and for a turret; a press ends it too.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void AUnitTurnsFromTheFirstLookToTheLastEighth(bool turret, bool pressed)
+    {
+        using var play = new Playing(mods, Mover(), Paced());
+        var (model, id) = (play.Screen.Map.Model, play.Arena.Soldier.Id);
+        play.Hear(new UnitTurned(id, 5, 3, 0, BattleTurnStop.Arrived) { Turret = turret });
+        Assert.Equal(BattleMotion.Turning, model.MotionOf(id).Motion);
+        if (pressed) play.Key('x');
+        else Assert.Equal([BattleMotion.Turning, BattleMotion.Turning, BattleMotion.Turning], While(play, () => model.MotionOf(id).Motion));
+        Assert.Equal((false, BattleMotion.None), (play.Screen.IsPlaying, model.MotionOf(id).Motion));
+        // In a walk, that a press ends at the look.
+        play.Hear(new UnitWalkTurned(id, 6, 0), Go(id, At(10, 10), At(9, 10), 6));
+        play.Tick();
+        Assert.Equal(BattleMotion.Turning, model.MotionOf(id).Motion);
+        play.Key('x');
+        Assert.Equal((false, BattleMotion.None), (play.Screen.IsPlaying, model.MotionOf(id).Motion));
     }
 
     private static BattleUnitsChanged Turned(Playing play, int unit, int direction) => new(BattleFaction.Player, [Shown(play, unit) with { Direction = direction }]);

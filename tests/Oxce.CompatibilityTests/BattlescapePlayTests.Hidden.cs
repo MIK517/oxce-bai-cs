@@ -100,6 +100,18 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal((false, true), (play.Screen.IsPlaying, map.IsHidden));
     }
 
+    /// <summary>Map::draw asks for the visible flag of the AI's unit, which is out with its last frame: the map is hidden for the two calls after it.</summary>
+    [Fact]
+    public void TheMapGoesWhenTheAisUnitIsOut()
+    {
+        using var play = Hidden(mods);
+        var (map, id) = (play.Screen.Map, play.Arena.Alien.Id);
+        play.Hear(At(play, seen: true), Falls(id, frames: 3), Out(play, id));
+        var seen = Runs(While(play, () => (Shown(play, id).IsOut, map.IsHidden)));
+        Assert.Equal([(false, false), (true, true)], seen.Select(static part => part.Value));
+        Assert.True(map.IsHidden);
+    }
+
     /// <summary>Map::refreshAIProgress, and handleAI's camera on the next unit, each a frame of the application; nothing else of a unit that is not seen takes one.</summary>
     [Fact]
     public void TheAisProgressAndItsNextUnitAreShownOneAfterTheOther()

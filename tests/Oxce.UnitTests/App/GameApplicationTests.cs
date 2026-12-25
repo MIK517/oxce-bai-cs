@@ -860,7 +860,7 @@ public sealed class GameApplicationTests : IDisposable
 
         var error = Assert.IsType<ErrorMessageState>(game.App.Compositor.Top);
         Assert.StartsWith("STR_LOAD_UNSUCCESSFUL", error.Message.Content, StringComparison.Ordinal);
-        Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe save's battle could not be shown: ", StringComparison.Ordinal));
+        Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe save could not be shown: ", StringComparison.Ordinal));
         Assert.Null(game.Session);
         Settle();
         Cycle(Key(13));

@@ -403,6 +403,31 @@ public sealed partial class BattlescapePlayTests
         Assert.InRange(seen[^1].Count, 12, 14);
     }
 
+    /// <summary>UnitDieBState::think calls convertUnit two calls before its end, so the unit that comes of the dead one stands there from then on.</summary>
+    [Fact]
+    public void AUnitThatTheDeadOneBecomesIsThereAtItsLastFrame()
+    {
+        using var play = new Playing(mods, Mover());
+        var (map, id) = (play.Screen.Map, play.Arena.Alien.Id);
+        var made = Shown(play, id) with { Id = 7000 };
+        play.Hear(new UnitDied(id, -1), Falls(id, frames: 3), Out(play, id), new UnitSpawned(7000, At(15, 10), 3), new BattleSightChanged(BattleFaction.Player, [], [made], []), new UnitConverted(id, 7000));
+        var seen = Runs(While(play, () => (Out: Shown(play, id).IsOut, Made: map.Model.Units.ContainsKey(7000))));
+        Assert.Equal([(false, false), (true, true)], seen.Select(static part => part.Value));
+        Assert.InRange(seen[1].Count, 12, 14);
+    }
+
+    /// <summary>ExplosionBState::explode spawns the weapon's unit after its impact has been shown.</summary>
+    [Fact]
+    public void AUnitThatAnImpactSpawnsComesWhenItIsOver()
+    {
+        using var play = new Playing(mods, Mover());
+        var map = play.Screen.Map;
+        play.Hear(Blast(Voxel(12, 10)), new UnitSpawned(7000, At(12, 10), 3), new BattleSightChanged(BattleFaction.Player, [], [Shown(play, play.Arena.Alien.Id) with { Id = 7000, Position = At(12, 10) }], []));
+        Assert.NotEmpty(map.Explosions);
+        Assert.All(While(play, () => map.Model.Units.ContainsKey(7000)), Assert.False);
+        Assert.True(map.Model.Units.ContainsKey(7000));
+    }
+
     /// <summary>UnitSprite::draw: a unit is burnt by the damage that was too much from the hit on, through the impact's animation; nothing of it is left when the unit is out or out of sight.</summary>
     [Theory]
     [InlineData(true)]

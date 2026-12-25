@@ -411,6 +411,57 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal((20, "STR_QUICK_MODE_DEACTIVATED"), (ui.PlayerSpeed, play.Warning));
     }
 
+    /// <summary>
+    /// A keyboard sends Ctrl, Alt and Shift as presses of their own, and a wheel a press of a button. In the aliens' turn the cursor stays, so the wheel changes the level and the keys reach the screen; an action of the
+    /// player's hides the cursor, and BattlescapeState::handle takes neither.
+    /// </summary>
+    [Fact]
+    public void AModifierAndANotchOfTheWheelEndNothingThatIsShown()
+    {
+        using var play = new Playing(mods, Mover(), With(("battleXcomSpeed", "20"), ("battleAlienSpeed", "25")));
+        var (screen, camera, ui) = (play.Screen, play.Screen.Map.Camera, play.Context.Layer.Ui);
+        var (soldier, alien) = (play.Arena.Soldier.Id, play.Arena.Alien.Id);
+        play.ClickTile(13, 10);
+        Assert.True(screen.IsPlaying);
+        var level = camera.ViewLevel;
+        Modifiers();
+        Wheel(1);
+        Assert.Equal((true, level, At(10, 10)), (screen.IsPlaying, camera.ViewLevel, play.Screen.Map.Model.Units[soldier].Position));
+        play.Key('x');
+        play.Finish();
+
+        play.Hear(new BattleSideChanged(1, BattleFaction.Hostile), Go(alien, At(15, 10), At(14, 10), 6));
+        Assert.True(screen.IsPlaying);
+        Modifiers();
+        level = camera.ViewLevel;
+        Wheel(1);
+        var up = camera.ViewLevel;
+        Assert.True(screen.IsPlaying);
+        Wheel(-1);
+        Assert.Equal((true, level + 1, level), (screen.IsPlaying, up, camera.ViewLevel));
+        // Ctrl and S as they are pressed.
+        play.Key(0x400000E0, Ctrl);
+        play.Key('s', Ctrl);
+        Assert.Equal((true, 1), (screen.IsPlaying, ui.AlienSpeed));
+        play.Key('x');
+        Assert.False(screen.IsPlaying);
+
+        void Modifiers()
+        {
+            foreach (var (key, held) in new[] { (0u, Ctrl), (1u, InputKeyModifiers.Shift), (2u, InputKeyModifiers.Alt), (4u, Ctrl), (5u, InputKeyModifiers.Shift), (6u, InputKeyModifiers.Alt) })
+            {
+                play.Key(0x400000E0 + key, held);
+                Assert.True(screen.IsPlaying);
+            }
+        }
+
+        void Wheel(float notches)
+        {
+            var at = ScreenHarness.LayerPress(play.Context.Layer, 100, 60);
+            play.Context.Screens.HandleInput(GameInputEvent.PointerWheel(0, 1, at.X, at.Y, 0, notches));
+        }
+    }
+
     /// <summary>warningLongRaw for the player, warning for what is off and for the aliens' quick mode: 96 steps of 50 ms against 24.</summary>
     [Fact]
     public void WhatGoesOnIsSaidForLongerButForTheAliensQuickMode()

@@ -41,7 +41,7 @@ by the `FPS` and `FPSInactive` options, and a resizable window is never smaller 
 
 **Not in Phase 8: controller and touch** (maintainer, 2026-12-13). The reference has touch support (`TouchState`,
 the `touchEnabled`, `oxceBattleTouchButtonsEnabled` and `oxceBaseTouchButtons` options) and no gamepad support, so a
-controller would be a port-only feature. `TouchState` is not ported, its options are kept unread, and
+controller would be a port-only feature. `TouchState` is not ported, `touchEnabled` and `oxceBaseTouchButtons` are kept unread (the battlescape's touch buttons are ported and read `oxceBattleTouchButtonsEnabled`, Phase 8 branch 3 S17b), and
 `GameInputEventKind` gains no gamepad or touch kinds; Phase 9 decides them, and the action map is where they would
 attach. The platforms matrix says so.
 

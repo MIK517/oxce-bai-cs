@@ -154,7 +154,7 @@ public sealed record RuntimeItemPresentation
     private static int Offset(RuleIndexReference reference, int multiplier, int shared, int reduction, ResolvedResourceCatalog resources)
     {
         // An unknown mod is an error whatever the index is.
-        var offset = resources.IndexOffset(reference.ModId);
+        var offset = resources.IndexOffset(reference);
         if (reference.Index < 0) return reference.Index;
         var index = checked(reference.Index * multiplier);
         return index >= shared ? checked(index + offset / reduction) : index;

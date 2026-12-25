@@ -577,13 +577,23 @@ public sealed class BattleViewModel
     /// <summary>"Next and stop", by list order or by distance.</summary>
     public bool Skip(bool byDistance = false) => SendFromSelection(unit => new SkipUnit(unit, byDistance));
 
+    /// <summary>Whether there is a unit skipped last that can be selected again; without one the right click of "next and stop" does nothing.</summary>
+    public bool CanReselect
+    {
+        get
+        {
+            Refresh();
+            return Selection?.UndoUnitId is not null;
+        }
+    }
+
     /// <summary>The right click of "next and stop": the unit skipped last is selected again.</summary>
     public bool ReselectSkipped()
     {
-        Refresh();
+        if (!CanReselect || Selection?.UndoUnitId is not { } undo) return false;
         CancelAim();
         Message = "";
-        return Selection?.UndoUnitId is { } undo && Send(new ReselectSkippedUnit(undo));
+        return Send(new ReselectSkippedUnit(undo));
     }
 
     /// <summary>The selection buttons and keys (<c>selectNextPlayerUnit</c>, <c>selectPreviousPlayerUnit</c>) end an aim (<c>cancelAllActions</c>).</summary>

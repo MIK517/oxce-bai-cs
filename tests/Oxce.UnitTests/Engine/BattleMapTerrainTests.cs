@@ -513,9 +513,10 @@ public sealed partial class BattleMapTerrainTests
         var map = NewMap(new BattlePresentationModel(BattleViewer.LocalPlayer, overview, [], []));
         Assert.Equal(705598, map.AnimationFrame);
         map.Animate(false);
-        Assert.Equal(705599, map.AnimationFrame);
+        // The scripts read it as getAnimFrame.
+        Assert.Equal((705599, 705599), (map.AnimationFrame, map.Model.Screen.AnimationFrame));
         map.Animate(false);
-        Assert.Equal(0, map.AnimationFrame);
+        Assert.Equal((0, 0), (map.AnimationFrame, map.Model.Screen.AnimationFrame));
     }
 
     [Fact]

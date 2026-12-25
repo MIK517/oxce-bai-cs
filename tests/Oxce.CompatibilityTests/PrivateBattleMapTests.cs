@@ -650,6 +650,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         public int Depth => model.Depth;
         public bool? PersonalLight => model.PersonalLight;
         public BattleScreenState Screen { get; private set; }
+        public int SelectedUnitId => Screen.SelectedUnitId;
         public long Revision { get; private set; }
         public long MotionRevision => Revision;
         public IReadOnlyList<int> ScriptBattleValues => model.ScriptBattleValues;

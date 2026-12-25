@@ -318,7 +318,6 @@ public sealed class BattlePresentationScriptTests
                 Assert.Equal(motion == BattleMotion.None ? expected : 40, scripts.UnitColors("STANDS", alien.Id, 0, 0, 0, 0)[5, 0]);
             }
         }
-        Assert.Contains(BattleMotion.Turning, Enum.GetValues<BattleMotion>());
         // An action's status between two events is the client's to show: the host tells nothing of it.
         Assert.DoesNotContain(Follow(arena, _ => alien.Status = BattleUnitStatus.Walking), static raised => raised is BattleScriptValuesChanged);
         alien.Status = BattleUnitStatus.Standing;
@@ -542,6 +541,49 @@ public sealed class BattlePresentationScriptTests
             arena.Soldier.SetDirection(5);
         }).Append(new BattleSideChanged(4, BattleFaction.Player))) model.Apply(raised);
         Assert.Equal((4, 61, 5), (Color("TURN"), Color("HEALTH"), Color("DIRECTION")));
+    }
+
+    /// <summary>The air has a shade where the side knows its floor, though no view: Tile.getShade and getTileShade read it as Tile::getShade does.</summary>
+    [Fact]
+    public void TheShadeOfATileWithoutAViewIsWhatTheSideWasTold()
+    {
+        var arena = Scripted([("TILE", "recolorUnitSprite", "var int r; var ptr Tile t; battle_game.getTile t 3 3 0; t.getShade r; set new_pixel r; return new_pixel;"),
+            ("STANDS", "recolorUnitSprite", "var int r; unit.getTileShade r; set new_pixel r; return new_pixel;")]);
+        var (scripts, model, warnings, _) = Over(arena);
+        Assert.Empty(warnings);
+        var (id, air) = (arena.Soldier.Id, new BattlePosition(3, 3, 0));
+        int Color(string owner) => scripts.UnitColors(owner, id, 0, 0, 0, 0)[50, 70];
+        model.Apply(new BattleSightChanged(BattleFaction.Player, [], [model.Units[id] with { Position = air }], []));
+        foreach (var shade in new[] { 9, 4 })
+        {
+            model.Apply(new BattleSightChanged(BattleFaction.Player, [], [], []) { BareTiles = [new(air, new(true, true, 1, Shade: shade))] });
+            Assert.Null(((IBattleScriptScene)model).Tile(air));
+            Assert.Equal((shade, shade), (Color("TILE"), Color("STANDS")));
+        }
+    }
+
+    /// <summary>SavedBattleGame::getSelectedUnit: nobody from the change of the side on (endTurn), then the unit that handleAI is at, of which the side knows only one that it sees, until it is out (UnitDieBState's clearUnitSelection).</summary>
+    [Fact]
+    public void TheSelectedUnitOfAnotherSidesTurnIsTheOneThatTheAiPlays()
+    {
+        var arena = Scripted([("SELECTED", "recolorUnitSprite", "var int r 50; var ptr BattleUnit u; battle_game.getSelectedUnit u; if neq u null; u.getFaction r; add r 9; end; set new_pixel r; return new_pixel;")]);
+        arena.See();
+        var (scripts, model, warnings, _) = Over(arena);
+        Assert.Empty(warnings);
+        var id = arena.Soldier.Id;
+        int Color() => scripts.UnitColors("SELECTED", id, 0, 0, 0, 0)[50, 70];
+        model.Screen = new(0, SelectedUnitId: id);
+        Assert.Equal(9, Color());
+        model.Apply(new BattleSideChanged(1, BattleFaction.Hostile));
+        Assert.Equal(50, Color());
+        model.Apply(new AiUnitSelected(arena.Alien.Id, BattleFaction.Hostile, 0, false));
+        Assert.Equal(10, Color());
+        model.Apply(new BattleUnitsChanged(BattleFaction.Player, [model.Units[arena.Alien.Id] with { IsOut = true, Position = null }]));
+        Assert.Equal(50, Color());
+        model.Apply(new AiUnitSelected(-1, BattleFaction.Hostile, 0, false));
+        Assert.Equal(50, Color());
+        model.Apply(new BattleSideChanged(2, BattleFaction.Player));
+        Assert.Equal(9, Color());
     }
 
     /// <summary>A phase of a walk or a breath asks again only for the colours of programs that look at a motion.</summary>

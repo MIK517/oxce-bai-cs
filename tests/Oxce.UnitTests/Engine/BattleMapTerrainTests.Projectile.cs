@@ -140,6 +140,25 @@ public sealed partial class BattleMapTerrainTests
         AssertFlies(map, new Drawn(item, way[0] with { Z = 2 }, 16, CenterX: 16, CenterY: 26));
     }
 
+    /// <summary>Map::drawTerrain shades it with the tile's shade, also where the air has nothing to show and so no view.</summary>
+    [Fact]
+    public void AThrownItemInTheAirIsDrawnInTheShadeThatTheSideWasTold()
+    {
+        var item = Sprites.Value.Set("FLOOROB.PCK").Frame(2)!;
+        BattlePosition at = new(1, 1, 0);
+        BattlePosition[] way = [new(24, 24, 20), new(25, 24, 20)];
+        // Without the fog of war, in sight, and in the fog: 4 darker, at most 15.
+        foreach (var (fog, visible, told, shade) in new[] { (0, true, 4, 4), (0, true, 0, 0), (2, true, 4, 4), (2, false, 4, 8), (2, false, 13, 15) })
+        {
+            var harness = new ScreenHarness();
+            harness.Context.Ui.BattleFogOfWar = fog;
+            var map = NewMap(Model([]), harness);
+            map.Model.Apply(new BattleSightChanged(BattleFaction.Player, [], [], []) { BareTiles = [new(at, new(true, visible, 1, Shade: told))] });
+            Fly(map, Flight(new(-1, "STR_HEAVY", 0, 0, -1, 0, 0, true, false, false), way, new(2, false, true)), 0);
+            AssertFlies(map, new Drawn(item, way[0], shade, CenterX: 16, CenterY: 26));
+        }
+    }
+
     /// <summary>An item is wider than a tile: the next one still draws it when its own is off the screen.</summary>
     [Fact]
     public void AThrownItemWhoseTileIsOffTheScreenIsDrawnByTheOneBehindIt()
@@ -544,6 +563,38 @@ public sealed partial class BattleMapTerrainTests
             map.Seedless = new ScriptedDraws();
             Fly(map, Flight(Trail with { VaporDensity = 1 }, [.. Enumerable.Range(0, 10).Select(index => new BattlePosition(20 + index * step.X, 20 + index * step.Y, 2 + index * step.Z))]), 1);
             Assert.Equal((forward, right, up), (clouds[0].Forward, clouds[0].Right, clouds[0].Up));
+        }
+    }
+
+    /// <summary>What the side does not see of the way before its first voxel and after its last counts by the length that the voxels between them have.</summary>
+    [Fact]
+    public void ACloudKnowsTheWholeWayOfAShotSeenInPart()
+    {
+        foreach (var (step, length) in new[] { (new BattlePosition(1, 0, 0), 1.0), (new BattlePosition(1, 1, 0), Math.Sqrt(2)) })
+        {
+            BattlePosition[] whole = [.. Enumerable.Range(0, 20).Select(index => new BattlePosition(18 + index * step.X, 18 + index * step.Y, 12))];
+            var all = Clouds(Flight(Trail, whole));
+            Assert.Equal(19, all.Count);
+            // Six before, three in the middle and four after.
+            var part = Clouds(Flight(Trail, [.. whole[6..10], .. whole[13..16]]) with { Gaps = [new(0, 6), new(4, 3), new(7, 4)] });
+            Assert.Equal(7, part.Count);
+            Assert.InRange(all[^1].DistanceMax, 19 * 256 * length - 2, 19 * 256 * length + 2);
+            // (trajectoryStepSize takes half the way from the voxel before the last one, which a gap in the middle makes longer or shorter by a voxel.)
+            Assert.All(part, cloud => Assert.InRange(cloud.DistanceMax - all[0].DistanceMax, -1.6 * 256, 1.6 * 256));
+            foreach (var (seen, voxel) in new[] { (0, 6), (1, 7), (2, 8), (3, 9) }) Assert.InRange(part[seen].Distance - 256 * length * voxel, -2, 2);
+        }
+
+        static List<BattleVaporCloud> Clouds(UnitFired shot)
+        {
+            var clouds = new List<BattleVaporCloud>();
+            var map = Clouded((cloud, _, start) =>
+            {
+                clouds.Add(cloud);
+                return start with { Color = -1 };
+            });
+            var projectile = map.Launch(shot);
+            projectile.Skip();
+            return clouds;
         }
     }
 

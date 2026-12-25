@@ -3,8 +3,8 @@
 Plan date: 2026-12-13. Baseline: `main` at `573f8594` (the audit's housekeeping and correctness branch, PR #86).
 Reference: `../oxce-bai` (`4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`).
 Status: branch 1 is complete and audited: [presentation foundation status](presentation-foundation-status.md).
-Branch 2 is complete and audited: [menus, saves and options status](menus-saves-options-status.md). Branch 3 is sliced
-below: [battle map status](battle-map-status.md). Branches 4 to 14 are planned.
+Branch 2 is complete and audited: [menus, saves and options status](menus-saves-options-status.md). Branch 3 is complete and
+audited: [battle map status](battle-map-status.md). Branches 4 to 14 are planned.
 
 ## Goal and scope
 
@@ -144,7 +144,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | Save key `geoscapeDebugLog` | 11 |
 | Manufacture shortcuts (`RuleManufacture::breakDown`) | 6 |
 | The pre-battle inventory's armor change and `initUnit` at its call site | 4 |
-| `battleConfirmFireMode`, the inventory's ground-item drop target, the spray state passed to `QueryAim` | 4 |
+| The inventory's ground-item drop target | 4 |
 | The reactor's free turn and the three events Phase 7 did not raise; BA2's map and item events | 3 |
 | The realistic cursor's display cases (no text at the shooter's tile, the exposure with Ctrl, `Map.cpp:1691-1705`) | 3 |
 | The player's run, strafe and sneak walk input (`WalkUnit.Move`) | 3 |
@@ -330,7 +330,7 @@ events and views carry, and the battle on the application's stack. Also the hand
 | S21b | The sounds that no event has yet: a medikit's, a mind probe's, priming's and unpriming's, `aggroSound` |
 | S22 | The other side's turn: the hidden movement message (`Map::draw`'s conditions, `BattlescapeMessage`, `refreshAIProgress`, `oxceDisableThinkingProgressBar`), the camera on what the player sees, a whole AI turn played, ended or skipped by input, the infoboxes of a turn at their step |
 | S23 | The end of the old client: `BattlescapeClient`, `BattleReplay` and their drawing removed with their tests moved, every battlescape option of branch 2's hand-over applied or given an owner, `--sdl-menu-smoke` through a battle's turn, the frame's cost on Rosigma measured and brought into budget, the acceptance below, the matrices' rows; `battle.cancel-walk-unsupported` removed, with a note in the records that list it as permanent (`phase-7-status.md`, `phase-7-plan.md`, `battle-turns-ai-status.md`, ADR 0042) that S18b and S19 ported it |
-| S24 | Branch audit |
+| S24 | Branch audit, in twelve parts (A to L) over the slices and the branch as a whole, and the reviews of its fixes |
 
 Each slice is about 1,200 changed lines of source and tests together (the estimates are in the [status
 record](battle-map-status.md#s0--planning-2026-12-22)). S2 and S23 move or delete more lines than they write. The game

@@ -1327,7 +1327,7 @@ public static class RuntimeRuleLinker
     /// </summary>
     private static int GlobeMarker(RuleIndexReference reference, ResolvedResourceCatalog resources)
     {
-        var offset = resources.IndexOffset(reference.ModId);
+        var offset = resources.IndexOffset(reference);
         return reference.Index <= 8 ? reference.Index : checked(reference.Index + offset);
     }
 
@@ -1338,7 +1338,7 @@ public static class RuntimeRuleLinker
         ResolvedResourceCatalog resources)
     {
         var set = defaultSet;
-        _ = resources.IndexOffset(reference.ModId);
+        _ = resources.IndexOffset(reference);
         if (resources.TryResolveIndex(kind, set, reference.ModId, reference.Index, out var resolved))
         {
             return new RuntimeIndexedResourceReference(

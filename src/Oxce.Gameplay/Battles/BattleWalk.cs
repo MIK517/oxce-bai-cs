@@ -181,7 +181,8 @@ internal sealed partial class BattleState
         // cancelCurentMove: a unit that stopped without a floor keeps falling first; otherwise the path is dropped and the state pops.
         bool Cancel(BattleWalkStop why, string warning = "")
         {
-            if (warning.Length != 0) result = warning;
+            // (A panicking unit's action is none of the player's, and popState warns of those alone.)
+            if (warning.Length != 0 && !panic) result = warning;
             if (fallingWhenStopped && !falling)
             {
                 falling = true;
@@ -215,7 +216,8 @@ internal sealed partial class BattleState
                 if (KneelUnit(unit.Id, out _, out var spentOnKneel, raise: true) is { } kneelRefusal)
                 {
                     pathfinder.AbortPath();
-                    refusal = kneelRefusal;
+                    // Whatever kept it down, the result is the time units' (UnitWalkBState::think), over the reserve's warning.
+                    refusal = kneelRefusal with { TextKey = BattleMovementReasons.TimeUnitsKey };
                     return true;
                 }
                 timeUnitsSpent += spentOnKneel;

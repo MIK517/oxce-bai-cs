@@ -245,7 +245,7 @@ internal static class BattleMovementReasons
         "There is no path to the tile.");
 
     internal static readonly CampaignReason WalkRouteInvalid = new("battle.walk-route-invalid",
-        "The step limit is below zero, or the rest of the walk is none that the host tells: a direction that does not exist, more steps than the map has tiles, a way of moving that is not decided, or a facing kept without a strafe.");
+        "The step limit is below zero, or the rest of the walk is none that the host tells: a direction that does not exist, more steps than the map has tiles, a way of moving that is not decided, a facing kept without a strafe, or a number of enemies seen that the unit has not seen this turn.");
 
     internal static readonly CampaignReason WalkPathBlocked = new("battle.walk-blocked",
         "The first step of the path cannot be taken.");

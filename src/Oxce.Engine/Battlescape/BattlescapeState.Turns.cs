@@ -358,7 +358,7 @@ public sealed partial class BattlescapeState
     /// <summary>What an impact did is there when its animation begins, with the pellets that hit together with it and the infobox of a psi attack; and a unit's body when it has collapsed.</summary>
     private void ShowEffects()
     {
-        while (_events.TryPeek(out var next) && (BattleAnimator.IsEffect(next.Event) || next.Event is PsiAttackNoticed or BattleOutcomePending))
+        while (_events.TryPeek(out var next) && (BattleAnimator.IsEffect(next.Event) || next.Event is PsiAttackNoticed or BattleOutcomePending || BecomesAnother(next.Event)))
         {
             _events.Dequeue();
             Apply(next.Event);
@@ -368,6 +368,12 @@ public sealed partial class BattlescapeState
             ShowInfobox(next.Event);
         }
     }
+
+    /// <summary>
+    /// What tells that a unit that has collapsed becomes another (<c>convertUnit</c>), which <c>UnitDieBState</c> does two calls before its end. A unit that a weapon spawns comes at the end of the
+    /// impact (<c>spawnNewUnit</c> in <c>ExplosionBState::explode</c>) and holds back what follows it.
+    /// </summary>
+    private bool BecomesAnother(ICampaignEvent raised) => _played.Event is UnitCollapsed && raised is UnitSpawned or UnitConverted;
 
     /// <summary>The infobox of an event that has one; and a script's message (<c>flashMessageVariadicScriptImpl</c>), a line of the panel that nothing waits for.</summary>
     private bool ShowInfobox(ICampaignEvent raised)

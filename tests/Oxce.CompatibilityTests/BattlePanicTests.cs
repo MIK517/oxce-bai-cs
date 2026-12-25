@@ -212,6 +212,18 @@ public sealed class BattlePanicTests
         Assert.Equal(At(6, 10), arena.Soldier.RequiredPosition);
     }
 
+    /// <summary>popState warns only while no panic is handled (<c>_playerPanicHandled</c>), and a flight is one.</summary>
+    [Theory]
+    [InlineData(4, 100, BattleWalkStop.NotEnoughTimeUnits)]
+    [InlineData(100, 2, BattleWalkStop.NotEnoughEnergy)]
+    public void AFlightThatRunsOutOfTimeUnitsOrEnergyWarnsOfNothing(int timeUnits, int energy, BattleWalkStop stop)
+    {
+        var arena = Make();
+        (arena.Soldier.TimeUnits, arena.Soldier.Energy) = (timeUnits, energy);
+        var ended = Panic(arena, arena.Soldier, BattleUnitStatus.Panicking, 10, -4, 0).OfType<UnitWalkEnded>().Single();
+        Assert.Equal((stop, ""), (ended.Stop, ended.Result));
+    }
+
     [Fact]
     public void AFearImmuneUnitsMoraleDoesNotRiseWhenItsPanicEnds()
     {

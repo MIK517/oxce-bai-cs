@@ -306,6 +306,32 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         Assert.Equal(50, play.Selected);
     }
 
+    /// <summary>btnNextStopRClick does all that it does inside its check of the undo unit. With none, or one that is out, the click is only the map's below the button (cancelCurrentAction), which takes one thing back.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GoingBackToNoUnitTakesBackOnlyWhatARightClickDoes(bool fallen)
+    {
+        var arena = Armed();
+        if (fallen)
+        {
+            var other = BattleAbortTests.Xcom(arena, 50, 14, 14);
+            (arena.Battle.UndoUnitId, other.Status) = (other.Id, BattleUnitStatus.Dead);
+            Assert.Null(arena.Battle.SelectionView(BattleViewer.LocalPlayer).UndoUnitId);
+        }
+        using var play = new Playing(mods, arena, UserOptions.Defaults.With("battleConfirmFireMode", "true"));
+        var camera = play.Screen.Map.Camera;
+        camera.MapOffset = camera.MapOffset with { X = camera.MapOffset.X + 9 };
+        var away = camera.MapOffset;
+        play.Pick("STR_SNAP_SHOT");
+        play.ClickTile(15, 10);
+        Assert.Single(play.Commands.Waypoints);
+        play.Click(play.Screen.NextStopButton, Right);
+        Assert.Equal((0, true), (play.Commands.Waypoints.Count, play.Commands.Aiming is not null));
+        play.Click(play.Screen.NextStopButton, Right);
+        Assert.Equal((away, null, arena.Soldier.Id), (camera.MapOffset, play.Commands.Aiming, play.Selected));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

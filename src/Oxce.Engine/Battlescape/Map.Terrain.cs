@@ -63,6 +63,7 @@ public sealed partial class Map
     public void Animate(bool redraw)
     {
         _animationFrame = (_animationFrame + 1) % AnimationFrameLimit;
+        Model.Screen = Model.Screen with { AnimationFrame = _animationFrame };
         _terrain.Sync();
         _terrain.Animate();
         _vapor.Animate(Seedless);
@@ -168,13 +169,13 @@ public sealed partial class Map
             _tileVisible = Context.Ui.BattleFogOfWar == 1 ? sight.LastExplored == Model.Turn : sight.Visible;
             if (_tileVisible)
             {
-                tileShade = ReShade(view);
+                tileShade = floorKnown ? ReShade(sight.Shade, at) : ReShade(view);
                 NightVisionColor = nightVision;
                 obstacleShade = ShowsObstacles && obstacles != 0 ? ShadePulse(tileShade) : tileShade;
             }
             else if (floorKnown)
             {
-                tileShade = Math.Min(15, ReShade(view) + fogShade);
+                tileShade = Math.Min(15, ReShade(sight.Shade, at) + fogShade);
                 NightVisionColor = Context.Ui.BattleFogOfWarColor;
                 obstacleShade = ShowsObstacles && obstacles != 0 ? ShadePulse(tileShade) + fogShade : tileShade;
             }
@@ -186,7 +187,7 @@ public sealed partial class Map
         }
         else if (floorKnown)
         {
-            tileShade = ReShade(view);
+            tileShade = ReShade(sight.Shade, at);
             obstacleShade = ShowsObstacles && obstacles != 0 ? ShadePulse(tileShade) : tileShade;
         }
         else
@@ -290,7 +291,7 @@ public sealed partial class Map
     private int ShadePulse(int shade) => Math.Clamp(shade, 2, 7) + ArrowBob[_animationFrame % 8] * 2 - 2;
 
     /// <summary>Map::reShade: the tile's shade, or what the night vision or the debug vision (<see cref="BattleScreenState.DebugVision"/>) makes of it.</summary>
-    private int ReShade(BattleTileView? view) => view is null ? DarkShade : ReShade(view.Shade, view.Position); // A tile without a view draws nothing that has a shade of its own.
+    private int ReShade(BattleTileView? view) => view is null ? DarkShade : ReShade(view.Shade, view.Position); // The tile of a wall, or one whose floor the side does not know. What is in the air is shaded by SightAt.
 
     private int ReShade(int shade, BattlePosition at)
     {

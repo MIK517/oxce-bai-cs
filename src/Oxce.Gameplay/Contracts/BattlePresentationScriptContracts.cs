@@ -86,6 +86,9 @@ public interface IBattleScriptScene
     bool? PersonalLight { get; }
     BattleScreenState Screen { get; }
 
+    /// <summary>SavedBattleGame::getSelectedUnit: the player's selection in the turn of its side; in another side's the unit that the AI plays, or -1 for none and for one that the side does not see.</summary>
+    int SelectedUnitId { get; }
+
     /// <summary>Another number after every change of the scene but the screen's animation frame and the units' motions.</summary>
     long Revision { get; }
 

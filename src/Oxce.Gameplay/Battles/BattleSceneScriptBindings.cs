@@ -225,7 +225,7 @@ internal sealed partial class BattleSceneScripts
         Int<SceneGame>("BattleGame.getDebugVisionMode", static (s, _) => s._scene.Screen.DebugVision);
         Flag<SceneGame>("BattleGame.isNightVisionEnabled", static (s, _) => s._scene.Screen.NightVision);
         Int<SceneGame>("BattleGame.getNightVisionColor", static (s, _) => s._scene.Screen.NightVisionColor);
-        Ref<SceneGame>("BattleGame.getSelectedUnit", static (s, _) => s.Unit(s._scene.Screen.SelectedUnitId));
+        Ref<SceneGame>("BattleGame.getSelectedUnit", static (s, _) => s.Unit(s._scene.SelectedUnitId));
         Ref<SceneGame>("BattleGame.getGeoscapeGame", static (s, _) => s._geoscape);
         Ref<SceneGeoscape>("GeoscapeGame.getTime", static (s, _) => s._time);
         Handlers.Add("BattleGame.getTile", static (s, args) =>
@@ -235,7 +235,7 @@ internal sealed partial class BattleSceneScripts
         Place<SceneTile>("Tile.getPosition", static tile => tile.Position);
         Int<SceneTile>("Tile.getFire", static (s, tile) => s._scene.Tile(tile.Position)?.Fire ?? 0);
         Int<SceneTile>("Tile.getSmoke", static (s, tile) => s._scene.Tile(tile.Position)?.Smoke ?? 0);
-        Int<SceneTile>("Tile.getShade", static (s, tile) => s._scene.Tile(tile.Position)?.Shade ?? 0);
+        Int<SceneTile>("Tile.getShade", static (s, tile) => s._scene.Tile(tile.Position)?.Shade ?? s._scene.SightAt(tile.Position).Shade);
         Int<SceneTile>("Tile.isDiscovered", static (s, tile) => s._scene.SightAt(tile.Position) is var sight
             ? (sight.FloorKnown ? 1 : 0) | (sight.KnownWalls.HasFlag(BattleKnownWalls.West) ? 2 : 0) | (sight.KnownWalls.HasFlag(BattleKnownWalls.North) ? 4 : 0) : 0);
         Ref<SceneTile>("Tile.getUnit", static (s, tile) => s._scene.UnitOn(tile.Position) is { } id ? s.Unit(id) : null);
@@ -254,7 +254,7 @@ internal sealed partial class BattleSceneScripts
         Flag<SceneUnit>("BattleUnit.isKneeled", static (_, unit) => unit.View?.Kneeled ?? false);
         Flag<SceneUnit>("BattleUnit.isFloating", static (_, unit) => unit.View?.Floating ?? false);
         Place<SceneUnit>("BattleUnit.getPosition", static unit => unit.Position);
-        Int<SceneUnit>("BattleUnit.getTileShade", static (s, unit) => unit.View?.Position is { } at ? s._scene.Tile(at)?.Shade ?? 0 : 0);
+        Int<SceneUnit>("BattleUnit.getTileShade", static (s, unit) => unit.View?.Position is { } at ? s._scene.Tile(at)?.Shade ?? s._scene.SightAt(at).Shade : 0);
         Ref<SceneUnit>("BattleUnit.getRuleArmor", static (s, unit) => s._rules.Rules.Armors.TryGet(unit.ArmorId, out var armor) ? s._rules.Rules.Armors[armor].Value : null);
         Ref<SceneUnit>("BattleUnit.getRightHandWeapon", static (s, unit) => s.Item(unit.View?.RightHand));
         Ref<SceneUnit>("BattleUnit.getLeftHandWeapon", static (s, unit) => s.Item(unit.View?.LeftHand));

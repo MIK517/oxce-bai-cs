@@ -59,9 +59,9 @@ public sealed partial class BattlescapeState : ScreenState
         _queries = queries ?? throw new ArgumentNullException(nameof(queries));
         ArgumentNullException.ThrowIfNull(scripts);
         ArgumentNullException.ThrowIfNull(model);
-        _scene = scripts.Over(model);
         var (screenWidth, screenHeight) = (context.BaseWidth, context.BaseHeight);
         Map = new Map(context, sprites, scripts, model, tftd, screenWidth, screenHeight) { Queries = queries };
+        _scene = Map.Scripts;
         var (x, y) = (screenWidth / 2 - Map.IconWidth / 2, screenHeight - Map.IconHeight);
 
         (_twoHandedRed, _twoHandedGreen, _tooltipColor) = (Color("twoHandedRed"), Color("twoHandedGreen"), Color("textTooltip"));

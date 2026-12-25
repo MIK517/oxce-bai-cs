@@ -1,4 +1,5 @@
 using System.Text;
+using Oxce.Formats.Yaml;
 using Oxce.Mods;
 using Oxce.Mods.Loading;
 using Oxce.Mods.Resources;
@@ -133,7 +134,14 @@ public sealed class ResourceDescriptorResolverTests
         }
         using var unknown = ResourceModFixture.Create("", rules.Replace("MOD", "absent", StringComparison.Ordinal));
         var error = Assert.Throws<InvalidDataException>(() => ContentSnapshotBuilder.Build(unknown.CreatePlan()));
-        Assert.Contains("'mod: absent'", error.Message, StringComparison.Ordinal);
+        Assert.Contains(", mod: absent}'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnIndexWithAnEmptyModIsRefused()
+    {
+        using var fixture = ResourceModFixture.Create("", "terrains:\n  - name: T\n    ambience: {index: 5, mod: \"\"}\n");
+        Assert.Contains("empty 'mod'", Assert.Throws<YamlFormatException>(() => ContentSnapshotBuilder.Build(fixture.CreatePlan())).Message, StringComparison.Ordinal);
     }
 
     [Fact]

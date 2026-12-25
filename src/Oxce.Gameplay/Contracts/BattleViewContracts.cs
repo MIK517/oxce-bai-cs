@@ -79,7 +79,7 @@ public enum BattleActionKind
 public sealed record BattleLegalActions(int UnitId, IReadOnlyList<BattleActionKind> Actions, IReadOnlyList<int> SelectableUnitIds);
 
 /// <summary>
-/// What the selection looks like to a viewer: the saved selection and undo unit (only when they are the viewer's side's), the units
+/// What the selection looks like to a viewer: the saved selection and undo unit (only when they are the viewer's side's, and the undo unit only while it can be selected again), the units
 /// of the side that <c>SavedBattleGame::selectPlayerUnit</c> would pick (live, not flagged <c>dontReselect</c>), in list order, and the
 /// slot whose selection is the saved one, and the side's saved time unit reserve and kneel reserve (<c>TUReserved</c>, <c>kneelReserved</c>).
 /// </summary>

@@ -232,6 +232,9 @@ public sealed partial class BattlescapeState
         }
     }
 
+    /// <summary>SDL's codes of Ctrl, Shift, Alt and the system's key, left and right.</summary>
+    private const uint FirstModifierKey = 0x400000E0, LastModifierKey = 0x400000E7;
+
     /// <summary>BattlescapeState::handle.</summary>
     public override void Handle(InterfaceAction action)
     {
@@ -250,6 +253,16 @@ public sealed partial class BattlescapeState
         }
         if (pressed && IsPlaying)
         {
+            // A keyboard sends Ctrl, Alt and Shift as presses of their own.
+            if (action.Kind == InterfaceActionKind.KeyDown && unchecked((uint)action.Key) is >= FirstModifierKey and <= LastModifierKey) return;
+            // A notch of the wheel is no press either: it changes the level where the cursor stays, and is nothing where an action of the player's hides it.
+            if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: Text.WheelUp or Text.WheelDown })
+            {
+                if (!OthersPlay) return;
+                base.Handle(action);
+                _drag?.Handled();
+                return;
+            }
             // The mouse's cursor, and with it these keys, stays in another side's turn; the night vision's key is only held.
             if (action.Kind == InterfaceActionKind.KeyDown && (OthersPlay && PressViewKey(action) || Context.Keys.Is(action, "keyNightVisionHold"))) return;
             if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: InteractiveSurface.RightButton } && _walk is not null)
@@ -409,7 +422,8 @@ public sealed partial class BattlescapeState
 
     private void Reselect()
     {
-        if (AllowsButtons) SelectAndCenter(static commands => commands.ReselectSkipped());
+        // btnNextStopRClick does nothing without a unit to go back to. (The click reaches the map below, too, which ends what a right click there does.)
+        if (AllowsButtons && Commands.CanReselect) SelectAndCenter(static commands => commands.ReselectSkipped());
     }
 
     private void SelectAndCenter(Func<BattleViewModel, bool> command)

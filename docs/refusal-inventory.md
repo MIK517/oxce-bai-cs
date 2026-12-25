@@ -168,7 +168,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The script tag table was made for other content." — `Oxce.Gameplay/Campaigns/CampaignState.cs:106`
 - "The start {start} is outside the map." — `Oxce.Gameplay/Battles/BattlePathfinding.cs:1036`
 - "The transient copy '{name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs:203`
-- "The walk of battle unit {unit.Id} does not end." — `Oxce.Gameplay/Battles/BattleWalk.cs:480`
+- "The walk of battle unit {unit.Id} does not end." — `Oxce.Gameplay/Battles/BattleWalk.cs:482`
 - "The {parser} script of {owner} ({section}) is not in the content." — `Oxce.Gameplay/Battles/BattleBonusHooks.cs:95`
 - "The {scope} handler '{entry.Name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs:272`
 - "Tile {tile} is outside the map." — `Oxce.Gameplay/Battles/BattleMovement.cs:257`
@@ -1103,7 +1103,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The save is corrupted: no base or craft is in the battlescape." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDebriefing.cs:34`
 - "The save's header has a turn and no mission." — `Oxce.Savegames/Oxce/OxceSaveHeader.cs:52`
 - "The starting base's location is no place on the globe." — `Oxce.Gameplay/Campaigns/CampaignFactory.cs:230`
-- "The step limit is below zero, or the rest of the walk is none that the host tells: a direction that does not exist, more steps than the map has tiles, a way of moving that is not decided, or a facing kept without a strafe." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:248`
+- "The step limit is below zero, or the rest of the walk is none that the host tells: a direction that does not exist, more steps than the map has tiles, a way of moving that is not decided, a facing kept without a strafe, or a number of enemies seen that the unit has not seen this turn." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:248`
 - "The {kind} version '{value}' is invalid." — `Oxce.Extensions/ManagedExtensionHost.cs:311`
 - "The {name} must be an object." — `Oxce.Extensions/ExtensionStateJsonCodec.cs:299`
 - "The {script.ParserName} script of {script.OwnerId} is not run, its default is: {why}." — `Oxce.Gameplay/Battles/BattlePresentationScripts.cs:31`

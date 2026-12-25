@@ -295,7 +295,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         {
             // The campaign before is gone by then. The reference's geoscape stays on the screen without a campaign; the port goes to the main menu (ADR 0055).
             CloseCampaign();
-            _start.Log.Write(LogLevel.Error, $"The save's battle could not be shown: {error}");
+            _start.Log.Write(LogLevel.Error, $"The save could not be shown: {error}");
             App.Display.UpdateGeoscapeScale(change: true);
             App.Display.ResetDisplay();
             App.Compositor.SetState(new MainMenuState(App.Context, this));

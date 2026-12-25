@@ -289,7 +289,7 @@ internal sealed partial class BattleState
     {
         if (ViewersUnitOnTurn(viewer, unitId) is not { } unit || WeaponOf(unit, itemId) is not { } weapon || !Contains(target)) return null;
         if (!ViewerKnowsTile(viewer, Map.TileIndex(target))) return null;
-        return AimAt(research, unit, weapon, kind, target, forceFire);
+        return AimAt(research, unit, weapon, kind, target, forceFire, viewer: viewer.Faction);
     }
 
     /// <summary>
@@ -427,9 +427,10 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <see cref="AimViewOf"/> before the viewer's knowledge of the tile is applied (the reference's cursor reads the tile whatever the player has discovered; the query is this one
-    /// with that filter, as <c>QueryReachable</c> is <c>ReachableOf</c>'s): what aiming <paramref name="weapon"/> at <paramref name="target"/> shows.
+    /// with that filter, as <c>QueryReachable</c> is <c>ReachableOf</c>'s; without a <paramref name="viewer"/> a unit counts as X-COM sees it, as in the reference): what aiming <paramref name="weapon"/> at <paramref name="target"/> shows.
     /// </summary>
-    internal BattleAimView AimAt(BattleResearchGate research, BattleUnit unit, BattleItem weapon, BattleAimKind kind, BattlePosition target, bool forceFire, bool sprayTargeting = false)
+    internal BattleAimView AimAt(BattleResearchGate research, BattleUnit unit, BattleItem weapon, BattleAimKind kind, BattlePosition target, bool forceFire, bool sprayTargeting = false,
+        BattleFaction? viewer = null)
     {
         var targetTile = Map.TileIndex(target);
         var type = AimType(kind);
@@ -443,7 +444,7 @@ internal sealed partial class BattleState
 
         var distanceSquared = BattleSight.DistanceSquared(unit, target);
         var unitOnTile = UnitOnTile(targetTile);
-        var visible = unitOnTile is not null && unitOnTile.IsVisibleToPlayer(RequiredRules);
+        var visible = unitOnTile is not null && (viewer is { } side ? IsShownTo(side, unitOnTile) : unitOnTile.IsVisibleToPlayer(RequiredRules));
         var outOfRange = !InCursorRange(weapon, type, distanceSquared);
         // The realistic cursor's number is its own (the range the view reports and the line of fire below stay the action's).
         var numbers = Options.RealisticAccuracy ? RealisticCursor(unit, weapon, type, target, unitOnTile, visible, sight, distanceSquared, sprayTargeting, forceFire)

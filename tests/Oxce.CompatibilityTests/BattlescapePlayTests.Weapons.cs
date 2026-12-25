@@ -242,6 +242,23 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal("STR_TIME_UNITS_RESERVED_FOR_KNEELING_AND_FIRING", play.Warning);
     }
 
+    /// <summary>UnitWalkBState::think: whatever keeps a unit from standing up, the time units are the walk's result, over the warning of the reserve.</summary>
+    [Fact]
+    public void AWalkThatTheReserveKeepsDownSaysThatTimeUnitsLack()
+    {
+        using var play = new Playing(mods, Armed());
+        var soldier = play.Arena.Soldier;
+        play.Click(play.Screen.KneelButton);
+        play.Finish();
+        play.Click(play.Screen.ReserveAimedButton);
+        soldier.TimeUnits = 32;
+        play.Click(play.Screen.KneelButton);
+        Assert.Equal((true, "STR_TIME_UNITS_RESERVED_FOR_AIMED_SHOT"), (soldier.Kneeled, play.Warning));
+        play.ClickTile(13, 10);
+        play.Finish();
+        Assert.Equal((At(10, 10), true, "STR_NOT_ENOUGH_TIME_UNITS"), (soldier.Position, soldier.Kneeled, play.Warning));
+    }
+
     [Fact]
     public void NothingIsPlayedInAnotherSidesTurn()
     {

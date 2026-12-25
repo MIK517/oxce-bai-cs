@@ -86,6 +86,9 @@ public sealed class BattlePresentationModel : IBattleScriptScene
     /// <summary>The unit that the AI is at in the turn that it plays, below 0 for one that the side does not see or none (<see cref="AiUnitSelected"/>); null when no AI plays.</summary>
     public int? AiUnitId { get; private set; }
 
+    /// <summary>The unit of <see cref="AiUnitId"/>, null when the side does not see it, and from when it is out (<c>UnitDieBState::think</c>'s clearUnitSelection).</summary>
+    public BattleUnitView? AiUnit => AiUnitId is { } id && _units.GetValueOrDefault(id) is { IsOut: false } unit ? unit : null;
+
     /// <summary><see cref="AiUnitSelected.Progress"/>.</summary>
     public int AiPercent { get; private set; }
 
@@ -149,6 +152,8 @@ public sealed class BattlePresentationModel : IBattleScriptScene
 
     /// <inheritdoc/>
     public IReadOnlyList<int> ScriptBattleValues { get; private set; }
+
+    int IBattleScriptScene.SelectedUnitId => Side == Viewer.Faction ? Screen.SelectedUnitId : AiUnit?.Id ?? -1;
 
     BattleScriptUnitValues? IBattleScriptScene.ScriptUnit(int unitId) => _scriptUnits.GetValueOrDefault(unitId);
 

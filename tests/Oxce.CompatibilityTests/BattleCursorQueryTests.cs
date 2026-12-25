@@ -3,6 +3,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleScenario;
+using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
 
@@ -60,6 +61,26 @@ public sealed class BattleCursorQueryTests
         Assert.Equal(hidden, View());
 
         BattleCursorView View() => arena.Battle.CursorView(BattleResearchGate.Everything, Player, Aimed(arena, gun), Alien, true)!;
+    }
+
+    /// <summary>The aim of a side counts a unit when that side is shown it, not when X-COM is. (QueryAim answers on X-COM's turn only as yet, so the numbers are asked for behind it.)</summary>
+    [Fact]
+    public void TheAimOfAnotherSidesPlayerCountsWhatThatSideSees()
+    {
+        var (arena, _, _) = BattleLineOfFireTests.Armed(gun: Rifle + "\naimRange: 4\ndropoff: 20");
+        arena.Battle.Options = arena.Battle.Options with { RealisticAccuracy = true };
+        arena.See();
+        var weapon = GunFor(arena.Battle, arena.Alien);
+        // X-COM's own soldier is always visible to its side. The distance is to the unit's nearest voxel, or to a point of the tile.
+        arena.Battle.SetSpotted(arena.Soldier, BattleFaction.Hostile, true);
+        var seen = View();
+        arena.Battle.SetSpotted(arena.Soldier, BattleFaction.Hostile, false);
+        var hidden = View();
+        Assert.NotEqual(seen.Accuracy, hidden.Accuracy);
+        arena.Battle.SetTile(arena.Soldier, new(20, 20, 0));
+        Assert.Equal(hidden.Accuracy, View().Accuracy);
+
+        BattleAimView View() => arena.Battle.AimAt(BattleResearchGate.Everything, arena.Alien, weapon, BattleAimKind.AimedShot, new(10, 10, 0), false, viewer: BattleFaction.Hostile);
     }
 
     [Fact]

@@ -419,10 +419,19 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
 
     private void Play(BattleSound sound) => play(sound);
 
+    /// <summary>STATUS_TURNING, from BattleUnit::lookAt to the eighth that ends the turn, after which the unit stands (BattleUnit::turn).</summary>
+    private void SetTurning(int unitId, bool turning)
+    {
+        var motion = Model.MotionOf(unitId);
+        if (turning) Model.SetMotion(unitId, motion with { Motion = BattleMotion.Turning });
+        else if (motion.Motion == BattleMotion.Turning) Model.SetMotion(unitId, motion with { Motion = BattleMotion.None });
+    }
+
     /// <summary>An eighth of a turn in a walk. The events that follow it tell the new direction with what the unit saw then.</summary>
     private sealed class WalkTurn : Animation
     {
         private readonly BattleAnimator _stage;
+        private readonly int _unitId;
         private bool _looks;
 
         public WalkTurn(BattleAnimator stage)
@@ -430,17 +439,31 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
             _stage = stage;
             // lookAt in the call before, for the first eighth.
             _looks = !stage._turning && !stage._thinks;
-            if (!_looks && !stage._turning) stage.SetWalkSpeed(stage.Map.MovingUnitId!.Value);
+            _unitId = stage.Map.MovingUnitId!.Value;
+            if (!_looks && !stage._turning) stage.SetWalkSpeed(_unitId);
+            if (!_looks) stage.SetTurning(_unitId, true);
             stage._turning = true;
             stage.TurnsBeforeFirstStep |= !stage._walked;
         }
 
         public override bool Think()
         {
-            if (!_looks) return true;
+            if (!_looks)
+            {
+                _stage.SetTurning(_unitId, false);
+                return true;
+            }
             _looks = false;
-            _stage.SetWalkSpeed(_stage.Map.MovingUnitId!.Value);
+            _stage.SetWalkSpeed(_unitId);
+            _stage.SetTurning(_unitId, true);
             return false;
+        }
+
+        public override void Finish()
+        {
+            while (!Think())
+            {
+            }
         }
     }
 
@@ -457,19 +480,30 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
     }
 
     /// <summary>UnitTurnBState: an eighth at each call.</summary>
-    private sealed class Turn(BattleAnimator stage, UnitTurned turned) : Animation
+    private sealed class Turn : Animation
     {
+        private readonly BattleAnimator _stage;
+        private readonly UnitTurned _turned;
         private int _eighths;
+
+        public Turn(BattleAnimator stage, UnitTurned turned)
+        {
+            (_stage, _turned) = (stage, turned);
+            // UnitTurnBState::init: lookAt.
+            stage.SetTurning(turned.UnitId, true);
+        }
 
         public override bool Think()
         {
-            var unit = stage.Model.Units[turned.UnitId];
+            var unit = _stage.Model.Units[_turned.UnitId];
             // BattleUnit::turn: clockwise for up to four eighths, and a turret turns along with the body.
-            var to = turned.Direction - (turned.Turret ? unit.TurretDirection : unit.Direction);
+            var to = _turned.Direction - (_turned.Turret ? unit.TurretDirection : unit.Direction);
             var by = to is > 0 and <= 4 or <= -4 ? 1 : to == 0 ? 0 : -1;
-            stage.Model.Pose(unit.Id, turned.Turret ? unit.Direction : unit.Direction + by & 7, turned.Turret || unit.Look?.TurretType > -1 ? unit.TurretDirection + by & 7 : unit.TurretDirection,
+            _stage.Model.Pose(unit.Id, _turned.Turret ? unit.Direction : unit.Direction + by & 7, _turned.Turret || unit.Look?.TurretType > -1 ? unit.TurretDirection + by & 7 : unit.TurretDirection,
                 unit.Floating, unit.Kneeled);
-            return ++_eighths >= turned.Eighths;
+            if (++_eighths < _turned.Eighths) return false;
+            _stage.SetTurning(_turned.UnitId, false);
+            return true;
         }
 
         public override void Finish()

@@ -209,7 +209,7 @@ internal sealed partial class BattleState
     {
         var own = IsViewersSide(viewer) && Phase != BattlePhase.Briefing;
         int? selected = own && SelectedUnitId is { } id && UnitById(id) is { Faction: var faction } && faction == viewer.Faction ? id : null;
-        int? undo = own && UndoUnitId is { } undoId && UnitById(undoId) is { Faction: var undoFaction } && undoFaction == viewer.Faction ? undoId : null;
+        int? undo = own ? UndoCandidate()?.Id : null;
         var selectable = own
             ? _units.Where(unit => IsSelectable(unit, Side, true, false)).Select(static unit => unit.Id).ToArray()
             : [];

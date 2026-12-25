@@ -39,8 +39,8 @@ rules.
 | S21 explosions, attacks and deaths | Done, audited (2026-12-25): 3 High, 4 Medium, 6 Low, all closed but one Low (L1, in S21) |
 | S21b the sounds that no event has yet | Done, audited (2026-12-25), with S22 |
 | S22 the other side's turn | Done, audited (2026-12-25): 2 High, 3 Medium, 5 Low, all closed but one Low (L3: an unseen step or turn takes no time, ADR 0055) |
-| S23 the end of the old client, options, cost, acceptance | Done (2026-12-25), not audited yet |
-| S24 branch audit | In progress (2026-12-25): the findings of audits A to D and of the review of B's fixes closed |
+| S23 the end of the old client, options, cost, acceptance | Done, audited (2026-12-25): 0 High, 2 Medium, 5 Low, all closed |
+| S24 branch audit | Done (2026-12-25): twelve parts, 14 High, 7 Medium, 21 Low, and 8 Low of the reviews of the fixes, all closed |
 
 ## S0 — Planning (2026-12-22)
 
@@ -903,6 +903,35 @@ At the battlescape's scale of 640x360 a frame takes a quarter of the budget at m
 - `Take` runs when the player's turn opens and logs what no event told (`BattlescapeState.CompareModel`, `OXCE-UI-0002`). Every test that plays on the screen and the three private battles fail on a line in that log.
 - Comments of `Map` and `OptionsBattlescapeState` that were of an earlier slice.
 
+**Audit E** (S10, S11): 1 High, closed. What flies over a tile with nothing to show was drawn black; it has the shade that the side was told (`Map.DrawTile`), in the fog of war too.
+
+**Audit F** (S12, S13): 3 High, 2 Low, all closed; no private mod shows one of them.
+
+- `Tile.getShade` and `BattleUnit.getTileShade` read the shade of a tile that has no view.
+- `getSelectedUnit` in another side's turn is the unit that the AI plays (`IBattleScriptScene.SelectedUnitId`), or null.
+- A unit is `BattleMotion.Turning` while it turns, alone or in a walk. The finding's part on the collapse was wrong: the reference's dying unit stands after each eighth (ADR 0055).
+- `getAnimFrame` follows the map's animation; the panel and the map share one script scene.
+
+**Audit G** (S14, S15): 1 Medium, 2 Low, all closed. The plan's row for branch 4 has only the inventory's drop target left. `AimAt` counts a unit that the viewer's side is shown; it answers on X-COM's turn only, so no player could see the difference yet. The cursor's own obstacles are a recorded difference (ADR 0055).
+
+**Audit H** (S16, S17b): 1 High, 2 Low, all closed. The right button on "next and stop" with nobody to go back to ended the whole aim. It now does what a right click on the map below does, which takes back one waypoint, mark, aim or preview. (The finding expected the aim to stay; `BattlescapeState::mapClick` gets the click too.) The comment of `OptionsBattlescapeState` was closed with audit D.
+
+**Audit I** (S17, S18): 2 High, 1 Low, all closed.
+
+- Ctrl, Alt and Shift alone, which a keyboard sends as presses, no longer end what is shown, so the quick mode and the view's keys work in the aliens' turn; a notch of the wheel changes the level there, and does nothing in the player's own action.
+- A soldier that flees in panic warns of no missing energy or time units.
+- A walk whose unit the reserve keeps from standing up says that time units lack.
+
+**Audit J** (S18b to S20): 1 High, 2 Low, all closed. A vapour script's distances count the way that the side did not see before the first voxel and after the last. That no vapour is left out of sight is recorded (ADR 0055), and the refusal of a wrong rest of a walk names the enemies seen.
+
+**Audit K** (S21, S22): 2 High, 1 Low, all closed. The unit that a dead one becomes is there two calls before the collapse ends (`BattlescapeState.BecomesAnother`), but one that a weapon spawns still waits for the impact. The map is hidden as soon as the AI's unit is out. Every X-COM unit that dies in the aliens' turn is shown (ADR 0055).
+
+**Audit L** (the branch across its slices): 1 Medium, 3 Low, all closed: the saves matrix has the campaign's night vision and brightness as owned, ADR 0051 and the platforms matrix no longer call the touch buttons' option unread, and ADR 0055 lists the events that the battlescape does not read. The old client's key `g`, which marked the tiles in reach, went with S23; the reference has none. `QueryReachable` stays for the tests and the oracle.
+
+**Review of the fixes of A, C and D:** 3 Low, all closed. The refusal of an unknown mod names the index as the rules have it, an index with an empty `mod` is refused when it is read, and the log says that the save, not its battle, could not be shown.
+
+**Review of the fixes of E to L:** 0 High, 0 Medium, 3 Low, all closed. `getSelectedUnit` is null as soon as the AI's unit is out, by the same condition as the map's hiding (`BattlePresentationModel.AiUnit`); a test's comment names `_playerPanicHandled`; and the documents' index has the records of branches 2 and 3.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -947,8 +976,8 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **S14:** `Model.SetMotion(id, Model.MotionOf(id) with { ... })`, so that the breath stays. `Map.Seedless` for a test's draws. `PrivateBattleMapTests.Walk` compares the phases of a step.
 - **S15:** `Map.Queries` (`IBattlePlayerQueries` is one), `Aim`, `Waypoints`, `Path` (from `QueryPath`; null after the walk or another click) and `SetCursorType`, which also lets the host's answers go, so it belongs after every action as `setupCursor` does. New options let the cursor's answer go by themselves (`UiOptions.Revision`), as long as the host has them before the screens' `Apply`, as the options screens do; a client whose host's options change elsewhere has to do it itself. `Model.Screen.SelectedUnitId` for the arrow.
   `BattleCursorView.Chance` is null at the unit's own tile. The probe's `plans` for any further thing the player's own turn shows.
-- **S16:** `BattlescapeState`, whose constructor takes the model and `IBattlePlayerQueries`; `Refresh` follows the selection, the model's events and the options by itself, so a command that raises an event needs no call. One that raises none does: a refused reserve leaves the button pressed that `BattlescapeButton.MousePress` moved, until `Refresh` is made to ask again. `Warn` and `WarnRaw` for a refusal, `HandPanel` for the hands' buttons, `ResetPalettes` at the battle's end, `LaunchButton` for `showLaunchButton`, `AllowsButtons` to extend by what plays.
-  `ScreenContext.ChangedPalettes` for any screen that takes a palette by another way than `SetStandardPalette`. `BattlescapeStateTests.Load` for a mod with the panel's images. The probe's `panels` for anything more of the panel (it has the whole screen but the map); a change of it needs a new capture.
+- **S16:** `BattlescapeState`, whose constructor takes the model and `IBattlePlayerQueries`; `Refresh` follows the selection, the model's events and the options by itself, so no command needs a call: `Act` makes it ask again also after one that raised no event, as a refused reserve does. `Warn` and `WarnRaw` for a refusal, `HandPanel` for the hands' buttons, `ResetPalettes` at the battle's end, `LaunchButton` for `showLaunchButton`, `AllowsButtons` to extend by what plays.
+  `ScreenContext.ChangedPalettes` for any screen that takes a palette by another way than `SetStandardPalette`. `BattlePanelFixture.Load` for a mod with the panel's images. The probe's `panels` for anything more of the panel (it has the whole screen but the map); a change of it needs a new capture.
 - **S17:** `BattlescapeState.Show` for what an event does. `IsBusy` and `SetupCursor` follow by themselves after `Act`, which every command goes through. `BattlescapePlayTests.Playing` for a test that plays, `BattlePanelFixture` for its mod.
 - **S17b:** `BattlescapeState.Held` and `TouchedButton` for a key or button that a touch button may stand for, `RemovePreview` for whatever calls `cancelAllActions`, `CancelPreview` for `cancelCurrentAction`; `ShowTouchButtons(Toggle)` for the extended links (branch 4).
 - **S18:** `UiOptions.PlayerSpeed` and `AlienSpeed` for the interval of every state that `battleXcomSpeed` and `battleAlienSpeed` time (S21): they hold the quick mode, so nothing reads the two options themselves. `ScreenContext.IsHeld` for a key option that is held down.
@@ -964,15 +993,12 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
   `tools/generate-screen-inventory.py`; `GameCommand.Run`'s smoke states.
 
+Decided by the maintainer (2026-12-23), for every later branch: a side is shown only the explosions on tiles it sees, while that stays cheap; players of a session trust each other, so nothing is built against a modified client; and nothing that crosses the host/client boundary may become code (ADR 0037, rule 11).
+
 ## Next
 
-**S24 — the branch audit**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) has it: the findings of its parts A to D are closed, and what the remaining parts find is next. S23's section has the acceptance list with where each point is tested, and the table of the options' owners.
+The branch is complete (S0 to S24). What later branches own has its row in the [plan](phase-8-plan.md), and the battlescape's options have theirs in S23's table.
 
-The entries of "Left to build on" that it uses: "The battle's client", "Options", both of "Tests".
+Only a person at a real window can check: the wheel, the drag scroll with the hidden pointer and the edge scroll with a mouse; the pace and look of a whole aliens' turn; the display's change of scale when a battle opens and ends. GitHub's CI runs the branch on its systems with the pull request.
 
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists them.
-
-Decided by the maintainer (2026-12-23): a side is shown only the explosions on tiles it sees, while that stays cheap; players
-of a session trust each other, so nothing is built against a modified client; and nothing that crosses the host/client boundary
-may become code (ADR 0037, rule 11).
-No question is open.

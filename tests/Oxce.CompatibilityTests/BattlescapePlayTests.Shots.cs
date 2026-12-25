@@ -107,7 +107,7 @@ public sealed partial class BattlescapePlayTests
         // A turn of its own time is another action's.
         play.Hear(Shoots(id, last: false), new UnitTurned(id, 5, 2, 0, BattleTurnStop.Arrived));
         for (var guard = 0; guard < 100 && play.Screen.Map.Projectile is not null; guard++) play.Tick();
-        Assert.Equal((true, BattleMotion.None), (play.Screen.IsPlaying, Pose(play, id).Motion));
+        Assert.Equal((true, BattleMotion.Turning), (play.Screen.IsPlaying, Pose(play, id).Motion));
     }
 
     /// <summary>A burst that something stops has no last shot: the weapon goes down with what follows, or when nothing does.</summary>
