@@ -393,13 +393,33 @@ public sealed partial class BattlescapePlayTests
         }));
         Assert.Equal(
         [
-            (1, BattleMotion.None, 0, 0, false, 0), (2, BattleMotion.None, 0, 0, false, 0), (3, BattleMotion.None, 0, 0, false, 0),
+            (1, BattleMotion.None, 0, 2, false, 0), (2, BattleMotion.None, 0, 2, false, 0), (3, BattleMotion.None, 0, 2, false, 0),
             (3, BattleMotion.Collapsing, 0, 2, false, 1), (3, BattleMotion.Collapsing, 1, 4, false, 1), (3, BattleMotion.Collapsing, 2, 6, false, 1), (3, BattleMotion.None, 0, 0, true, 1),
         ], seen.Select(static part => part.Value));
         // Ticks of 16 milliseconds: 33 for each eighth, 100 for each frame, twice that for the body.
         Assert.All(seen.Take(2), static part => Assert.InRange(part.Count, 2, 3));
         Assert.All(seen.Skip(2).Take(4), static part => Assert.InRange(part.Count, 6, 7));
         Assert.InRange(seen[^1].Count, 12, 14);
+    }
+
+    /// <summary>UnitSprite::draw: a unit is burnt by the damage that was too much from the hit on, through the impact's animation; nothing of it is left when the unit is out or out of sight.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AUnitIsBurntFromTheHitThatWasTooMuch(bool hidden)
+    {
+        using var play = new Playing(mods, Mover());
+        var (model, id) = (play.Screen.Map.Model, play.Arena.Alien.Id);
+        var hit = new UnitHit(id, -1, -1, -1) { Burn = 2 };
+        if (hidden) play.Hear(Lands(play.Arena.Soldier.Id, Voxel(15, 10)), hit, new BattleSightChanged(BattleFaction.Player, [], [], [id]));
+        else play.Hear(Lands(play.Arena.Soldier.Id, Voxel(15, 10)), hit, new UnitDied(id, -1), Falls(id, frames: 3) with { Burn = [2, 4, 6] }, Out(play, id));
+        if (!hidden)
+        {
+            Assert.NotEmpty(play.Screen.Map.Explosions);
+            Assert.Equal([2, 4, 6, 0], Runs(While(play, () => model.MotionOf(id).Burn)).Select(static part => part.Value));
+        }
+        play.Finish();
+        Assert.Equal(0, model.MotionOf(id).Burn);
     }
 
     /// <summary>
@@ -576,6 +596,19 @@ public sealed partial class BattlescapePlayTests
         Assert.True(ticks > 1);
         Assert.NotNull(map.Projectile);
         Assert.Equal(aimed, map.Camera.MapOffset);
+    }
+
+    /// <summary>The first shot of a unit's next attack is no further one of the attack before, so it flies in the call that begins it.</summary>
+    [Fact]
+    public void TheFirstShotOfALaterAttackIsNoFurtherOne()
+    {
+        using var play = new Playing(mods, Mover());
+        var (map, id) = (play.Screen.Map, play.Arena.Soldier.Id);
+        play.Hear(Shoots(id) with { Impact = 4 });
+        play.Finish();
+        Assert.Equal((false, true), (play.Screen.IsPlaying, map.Projectile is null));
+        play.Hear(Shoots(id) with { Impact = 4 });
+        Assert.NotNull(map.Projectile);
     }
 
     /// <summary>A blow and a psi attack have the camera's place of their beginning too.</summary>

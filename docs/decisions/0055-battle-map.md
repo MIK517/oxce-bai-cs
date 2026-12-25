@@ -132,6 +132,7 @@ shows its unit to a side: S8's model ignores a unit that it does not hold.
   down in the reference's order. The latter has the sound drawn by the host (with the unit's ID in the pick, since one blast's
   victims may find the stream in the same state), the frames of the armor, whether the unit is out already, and how far each
   frame is burnt by the damage that was too much, 0 to 16 as the reference draws it: neither the damage nor the health.
+  `UnitHit` has the shade of the hit itself in the same way, since the reference burns the unit from there on.
 - *A sound's place:* its column on the screen alone, which is all that `Map::getSoundAngle` reads. The reference plays a
   death, a hit, a melee or psi attack and an opened door whether or not X-COM sees them, so a side that sees nothing of
   one gets a `BattleSoundHeard` with the sound and column, and neither unit nor tile.

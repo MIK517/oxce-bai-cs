@@ -219,6 +219,9 @@ public sealed class BattlePresentationModel : IBattleScriptScene
             case UnitFell fall:
                 Move(fall.UnitId, fall.To);
                 break;
+            case UnitHit { Burn: > 0 } hit when _units.TryGetValue(hit.UnitId, out var struck) && !struck.IsOut:
+                SetMotion(hit.UnitId, MotionOf(hit.UnitId) with { Burn = hit.Burn });
+                break;
             case UnitRevived revived:
                 Move(revived.UnitId, revived.Position);
                 break;
@@ -277,7 +280,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
                     if (_units.Remove(id, out var hidden))
                     {
                         Leave(hidden);
-                        if (MotionOf(id).Motion == BattleMotion.Collapsing) SetMotion(id, BattleUnitMotion.Rest);
+                        if (MotionOf(id) is { Motion: BattleMotion.Collapsing } or { Burn: > 0 }) SetMotion(id, BattleUnitMotion.Rest);
                     }
                 foreach (var unit in sight.ShownUnits) Place(_units.GetValueOrDefault(unit.Id), unit);
                 foreach (var tile in sight.Tiles)

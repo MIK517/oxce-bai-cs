@@ -56,7 +56,7 @@ public enum BattleMotion
 /// <summary>A unit's animation as it stands: the motion, the phase of its walk (0 to 7), whether a floor shows above it, its breath's frames (-1 for none) and the frame of its collapse.</summary>
 public readonly record struct BattleUnitMotion(BattleMotion Motion, int WalkingPhase = 0, bool FloorAbove = false, int BreathExhaleFrame = -1, int BreathInhaleFrame = -1, int FallingPhase = 0)
 {
-    /// <summary>How far the sprite of a unit that collapses is burnt, 0 to 16 (<see cref="UnitCollapsed.Burn"/>).</summary>
+    /// <summary>How far the sprite of a unit that is dying is burnt, 0 to 16, from the hit on (<see cref="UnitHit.Burn"/>, <see cref="UnitCollapsed.Burn"/>).</summary>
     public int Burn { get; init; }
 
     /// <summary>

@@ -592,7 +592,7 @@ The slowest Rosigma step took 11 ms, and its first frame, with every table empty
 
 `Map::reShade` and `drawUnit` follow the debug vision (`Map.Model.Screen.DebugVision`).
 
-**Left out, by owner.** S14: the other routines, moving units, the marks over bodies, the breath's animation and `floorAbove`. S15: the scanner's arrows with Alt. S18: what sets the debug vision (`Ctrl` + `End`, the saved brightness). Branch 11: the units that no one sees in the debug mode (`getDebugMode` in `Map::drawUnit`), which no view has. S17: whether the arrow has TFTD's colours (`tftd` of `Map`'s constructor). S21: `Overkill`, `MaxHealth` and `FallingPhase` of a dying unit's motion.
+**Left out, by owner.** S14: the other routines, moving units, the marks over bodies, the breath's animation and `floorAbove`. S15: the scanner's arrows with Alt. S18: what sets the debug vision (`Ctrl` + `End`, the saved brightness). Branch 11: the units that no one sees in the debug mode (`getDebugMode` in `Map::drawUnit`), which no view has. S17: whether the arrow has TFTD's colours (`tftd` of `Map`'s constructor). S21: `Burn` and `FallingPhase` of a dying unit's motion.
 
 ## S14 — `UnitSprite`, the other routines, moving units, the marks and the breath (2026-12-24)
 
@@ -796,7 +796,7 @@ The host tells two things more: the types of the weapon and its ammunition, for 
 
 **Around it.** The camera goes to a blast that it follows (`followProjectiles`, Alt) or that another blast set off, to a hit's level, and to a unit of X-COM's that is struck by hand or mind on the aliens' turn. It comes back when all that the attack did is shown, before each further shot of a burst (also when a victim's infobox was open since the last), after the player's own attacks and after reactions, not after the AI's own or a panicking unit's (`BattleAction::cameraPosition`). The weapon goes down with the last shot's impact, or at the flight's end when the shot left the map; a blow has it up while it is shown. The next blow or shot begins a call later. `Map::setBlastFlash` turns the flash of a big blast off whatever is asked, so there is none.
 
-**Deaths and stuns** (`BattleAnimator.Collapse`). A unit turns by eighths to the third direction every 33 ms, cries, collapses a frame every 100 ms, and its body lies there for two calls more. The damage that was too much burns each frame (`UnitCollapsed.Burn`).
+**Deaths and stuns** (`BattleAnimator.Collapse`). A unit turns by eighths to the third direction every 33 ms, cries, collapses a frame every 100 ms, and its body lies there for two calls more. The damage that was too much burns the unit from the hit on (`UnitHit.Burn`), also while it turns, and more with each frame (`UnitCollapsed.Burn`).
 What a blast took is out at once and no longer drawn (`UnitSprite::draw` returns for a unit that is out). The blasts that it set off come next, and only then has each victim, the last found first, its three calls with its cry, its body from the first on, and its infobox. `UnitDied` and `UnitKnockedOut` stand where the casualties are found, `UnitCollapsed` where a unit's state runs. A panic has nothing to see but its infobox and its shots.
 
 **The infobox of a psi attack** (`PsiAttackNoticed`, `psiAttackMessage`), which no phase had ported: X-COM's viewers alone get it.

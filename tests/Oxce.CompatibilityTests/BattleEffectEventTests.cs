@@ -327,6 +327,51 @@ public sealed class BattleEffectEventTests
         Assert.Empty(Burn(-150, RuntimeItemDamageRule.DamageHighExplosive));
     }
 
+    /// <summary>However a unit is killed, its state tells its collapse once, after its death; and a hit that was too much tells how far it is burnt until then (<c>UnitSprite::draw</c> with a falling phase of 0).</summary>
+    [Theory]
+    [InlineData("blow", 5)]
+    [InlineData("mind", 5)]
+    [InlineData("flames", 0)]
+    [InlineData("fire", null)]
+    [InlineData("wounds", null)]
+    public void AKillIsFollowedByOneCollapse(string by, int? burn)
+    {
+        const string Amp = "- type: GUN\n    battleType: 9\n    weight: 1\n    accuracyMindControl: 30\n    accuracyPanic: 30\n    accuracyUse: 30\n    psiAttackName: STR_PSI_STUFF\n    costUse: {time: 30}\n    power: 200" +
+            "\n    damageType: 1\n    damageAlter: {RandomType: 3, IgnoreOverKill: false}";
+        var (arena, amp) = by switch
+        {
+            "blow" => (BattleMeleeTests.Arm(gun: "meleePower: 200\ncostMelee: {time: 20}\naccuracyMelee: 100\nmeleeType: 1\nmeleeAlter: {RandomType: 3, IgnoreOverKill: false}"), null),
+            "mind" => BattlePsiTests.Psi(amp: Amp),
+            _ => (Duel(), (BattleItem?)null),
+        };
+        var (battle, alien) = (arena.Battle, arena.Alien);
+        alien.Health = 1;
+        switch (by)
+        {
+            case "blow":
+                Assert.Null(battle.MeleeAttackAction(BattleResearchGate.Everything, arena.Soldier.Id, Shot(arena).Gun.Id, false));
+                break;
+            case "mind":
+                Assert.Null(BattlePsiTests.Act(arena, amp!, BattleAimKind.Use));
+                break;
+            default:
+                if (by == "flames") (alien.FireMaxHit, battle.Random) = (40, new ScriptedDraws(Enumerable.Repeat(9, 400).ToArray()));
+                else if (by == "fire") alien.Fire = 3;
+                else alien.FatalWounds[1] = 2;
+                battle.Side = by == "flames" ? BattleFaction.Neutral : BattleFaction.Player;
+                battle.EndTurn(BattleRestoreCampaign.From(arena.Campaign));
+                break;
+        }
+        Assert.True(alien.Health <= 0);
+        var told = battle.Events.Drain().ToList();
+        var fallen = Assert.Single(told.OfType<UnitCollapsed>());
+        Assert.Equal((alien.Id, 3, false), (fallen.UnitId, fallen.Frames, fallen.Instant));
+        Assert.True(told.IndexOf(Assert.Single(told.OfType<UnitDied>())) < told.IndexOf(fallen));
+        var hits = told.OfType<UnitHit>().Where(hit => hit.UnitId == alien.Id).ToList();
+        if (burn is null) Assert.Empty(hits);
+        else Assert.Equal((burn.Value, burn.Value), (Assert.Single(hits).Burn, fallen.Burn is [var first, ..] ? first : 0));
+    }
+
     [Fact]
     public void UnitsThatDieAtOnceEachPickASoundAndLeaveTheStreamAlone()
     {

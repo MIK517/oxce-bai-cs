@@ -149,6 +149,9 @@ internal sealed partial class BattleState
         });
     }
 
+    /// <summary>How far a unit is burnt before it collapses, when its falling phase is 0.</summary>
+    private int StandingBurn(BattleUnit unit) => BurnShade(OverKillDamage(unit), unit.Stats.Health, 0, unit.Armor!.Script.DeathFrames);
+
     /// <summary><c>UnitSprite::draw</c>: how far a frame of the collapse is burnt by the damage that was too much.</summary>
     internal static int BurnShade(int overkill, int maxHealth, int frame, int frames) => overkill == 0 ? 0
         : overkill > maxHealth ? BurnShades * (frame + 1) / frames : BurnShades * overkill * (frame + 1) / frames / maxHealth;

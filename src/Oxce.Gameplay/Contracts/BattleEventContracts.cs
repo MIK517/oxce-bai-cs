@@ -22,7 +22,11 @@ public sealed record BattleExploded(BattlePosition Center, int Power, int Radius
 /// A unit took a hit (<c>TileEngine::hitUnit</c>): who, by whom (-1 for no attacker), the health it lost and what it has left. Raised after the
 /// damage, so a hit that kills shows its health at or under 0 and is followed by the death.
 /// </summary>
-public sealed record UnitHit(int UnitId, int AttackerId, int HealthLost, int Health) : ICampaignEvent;
+public sealed record UnitHit(int UnitId, int AttackerId, int HealthLost, int Health) : ICampaignEvent
+{
+    /// <summary>How far the damage that was too much burns the sprite from now until the unit collapses (<see cref="UnitCollapsed.Burn"/>), 0 to 16. Whoever sees the unit sees it.</summary>
+    public int Burn { get; init; }
+}
 
 /// <summary>
 /// A unit died (<c>checkForCasualties</c>, with the constructor of its death's state): its murderer's ID, or -1 when there is none (bleeding, fire, a terrain blast). One that a blast took is out from here on, any
@@ -45,7 +49,7 @@ public sealed record UnitCollapsed(int UnitId) : ICampaignEvent
     /// <summary>Whether the unit is out already (a blast took it): any other turns to the south east by eighths first.</summary>
     public bool Instant { get; init; }
 
-    /// <summary>For each frame how far the damage that was too much burns the sprite (<c>getOverKillDamage</c>, 0 to 16), which is all that the reference shows of it; empty for a unit that is not burnt.</summary>
+    /// <summary>For each frame how far the damage that was too much burns the sprite (<c>getOverKillDamage</c>, 0 to 16); the first frame's holds while the unit stands and turns too. Empty for a unit that is not burnt or has no frames.</summary>
     public IReadOnlyList<int> Burn { get; init; } = [];
 }
 

@@ -392,7 +392,7 @@ internal sealed partial class BattleState
         var place = Events.Count;
         DamageUnit(target, relative, damage, type, attack);
         var healthDamage = healthOrig - target.Health;
-        Events.Insert(place, new UnitHit(target.Id, attack.Attacker?.Id ?? -1, healthDamage, target.Health));
+        Events.Insert(place, new UnitHit(target.Id, attack.Attacker?.Id ?? -1, healthDamage, target.Health) { Burn = StandingBurn(target) });
 
         // single place for firing/throwing/melee experience training
         if (attack.Attacker is { OriginalFaction: BattleFaction.Player }) AwardExperience(attack, target, rangeAttack);

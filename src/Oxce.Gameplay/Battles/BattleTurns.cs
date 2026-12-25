@@ -428,7 +428,7 @@ internal sealed partial class BattleState
         var healthBefore = unit.Health;
         var place = Events.Count;
         DamageUnit(unit, new BattlePosition(0, 0, 0), damage, type, default, sideOverride, bodyPartOverride);
-        Events.Insert(place, new UnitHit(unit.Id, -1, healthBefore - unit.Health, unit.Health));
+        Events.Insert(place, new UnitHit(unit.Id, -1, healthBefore - unit.Health, unit.Health) { Burn = StandingBurn(unit) });
     }
 }
 

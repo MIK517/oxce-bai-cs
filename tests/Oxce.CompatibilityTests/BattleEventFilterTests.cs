@@ -559,12 +559,12 @@ public sealed class BattleEventFilterTests
         var (campaign, battle, _, alien) = Playing();
         battle.SetSpotted(alien, BattleFaction.Player, true);
         battle.SetSpotted(Vehicle(battle), BattleFaction.Hostile, true);
-        var onAlien = new UnitHit(alien.Id, FirstVehicle, 12, 30);
+        var onAlien = new UnitHit(alien.Id, FirstVehicle, 12, 30) { Burn = 3 };
         var onVehicle = new UnitHit(FirstVehicle, alien.Id, 7, 21);
         battle.Events.Add(onAlien);
         battle.Events.Add(onVehicle);
         var (player, hostile) = Shown(campaign, onAlien, onVehicle);
-        Assert.Equal<ICampaignEvent>([new UnitHit(alien.Id, FirstVehicle, -1, -1), onVehicle], player);
+        Assert.Equal<ICampaignEvent>([new UnitHit(alien.Id, FirstVehicle, -1, -1) { Burn = 3 }, onVehicle], player);
         Assert.Equal<ICampaignEvent>([onAlien, new UnitHit(FirstVehicle, alien.Id, -1, -1)], hostile);
     }
 

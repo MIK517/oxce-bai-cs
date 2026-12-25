@@ -173,6 +173,8 @@ internal sealed partial class BattleAnimator
         {
             (_stage, _fallen) = (stage, fallen);
             if (!fallen.Instant) stage._timer.Interval = Direction == CollapseDirection ? BattlescapeState.AnimationInterval : BattlescapeState.AnimationInterval / 3;
+            // It is burnt already while it turns, also for a side that did not see the hit.
+            if (fallen.Burn.Count != 0) stage.Model.SetMotion(fallen.UnitId, stage.Model.MotionOf(fallen.UnitId) with { Burn = fallen.Burn[0] });
         }
 
         private int Direction => _stage.Model.Units[_fallen.UnitId].Direction;
