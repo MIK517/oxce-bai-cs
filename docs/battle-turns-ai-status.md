@@ -128,7 +128,7 @@ Reference studied:
 | `battle.item-use-unsupported` (the medikit, scanner and mind probe lines) | branch 5 S10 | S14 retired it in the rules (the menu lists the use lines, `Attack` with `Use` and `UseMedikit` run them); S27a retired the client's refusal (the medikit and scanner lines act at once and open their screens, the mind probe aims): retired |
 | `battle.skills-unsupported` | branch 3 | S15 retired it in the rules (`skillMenuCheck`, the menu, `UseSkill` and `Attack.Skill` run skills); S27a retired the client's refusal (the skills button opens the menu): retired |
 | `battle.skill-action-unsupported` | branch 6 S15 | S15 named it (a skill that primes, unprimes, turns, walks, kneels, rethinks or fights at close quarters); S27b retired it (see [S27b](#s27b--the-skills-the-rules-refused); the skill's aim cursor in `QueryAim` is S27a's) |
-| The psi attack's infoboxes (`psiAttackMessage`, including "STR_IS_UNDER_ALIEN_CONTROL"), the panic and mind control cursors, the medikit screen's graphics and the scanner's blip animation | branch 6 S13, S27a | Phase 8 (localized infoboxes, cursors and screens): presentation only, the replay shows a plain line; no refusal, as no rule depends on them |
+| The psi attack's infoboxes (`psiAttackMessage`, including "STR_IS_UNDER_ALIEN_CONTROL"), the panic and mind control cursors, the medikit screen's graphics and the scanner's blip animation | branch 6 S13, S27a | Phase 8 (localized infoboxes, cursors and screens; the psi attack's infoboxes came with branch 3 S21): presentation only, the replay shows a plain line; no refusal, as no rule depends on them |
 | `battle.hostile-reserve-unsupported` | branch 4 S1 | S16 part 1: retired (the hostile `checkReservedTU` is ported; `HostilePanicRefusal`, the door's refusal and `ReservedTimeUnitsResult.Unsupported` are gone) |
 | The client's `battle.end-turn-unsupported`, `battle.zero-time-units-unsupported`, `battle.deselect-unsupported` | branch 3 | S26: retired (the end turn button and key send `EndTurn`, the zero time units button and key send `ClearTimeUnits`, the deselect key is "next and stop"; Esc is the options menu's, `BattlescapeClient.OptionsCode`) |
 
@@ -212,7 +212,7 @@ Port structure, no reference function. Plan row: [S2](phase-7-plan.md#branch-6--
   and what a viewer who does not see them gets. A test requires every battle `ICampaignEvent` (in `Oxce.Gameplay.Contracts` since S4) to be in
   the table, the place table or `UnitLess`, so a branch 6 event cannot be added unfiltered. A battle event with a rule and no
   stamp is dropped (the filter fails closed), and with no battle in play the battle's events are dropped.
-  - Dropped when the unit it is about is unseen: `UnitHit`, `UnitDied`, `UnitKnockedOut`, `UnitIgnited`,
+  - Dropped when the unit it is about is unseen: `UnitHit`, `UnitDied`, `UnitKnockedOut`, `UnitCollapsed` (but its sound), `UnitIgnited`,
     `UnitCloseQuartersFailed`, the walk and turn events, `UnitFell`, `UnitKneeled`, `UnitConverted` (both units unseen).
   - Blanked to -1 when only mentioned: the attacker of a hit, the killer of a death or knock-out, the defender of a failed
     close quarters check, and the unseen unit of a conversion. `UnitFired` by an unseen shooter keeps trajectory (since cut to the viewer's seen tiles, second branch audit), kind and

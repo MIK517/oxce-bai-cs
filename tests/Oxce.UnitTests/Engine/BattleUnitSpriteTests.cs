@@ -381,11 +381,12 @@ public sealed partial class BattleUnitSpriteTests
     [Fact]
     public void AKilledUnitBurnsAsItFalls()
     {
-        foreach (var (overkill, phase, expected) in new[] { (0, 2, 0), (15, 0, 2), (15, 2, 8), (30, 2, 16), (90, 2, 16), (90, 0, 5) })
+        // (How far is the host's to say, UnitCollapsed.Burn.)
+        foreach (var expected in new[] { 0, 5, 16 })
         {
             var burns = -1;
             var scripts = new PlainBattleScripts { Color = (_, _, pixel, _, _, burn) => burns = burn };
-            new UnitSprite(Sprites.Value, scripts, false, false).Draw(Clear(), Unit("SOLDIER"), new BattleUnitMotion(BattleMotion.Collapsing, FallingPhase: phase) { Overkill = overkill, MaxHealth = 30 }, 0, 0, 0, 0,
+            new UnitSprite(Sprites.Value, scripts, false, false).Draw(Clear(), Unit("SOLDIER"), new BattleUnitMotion(BattleMotion.Collapsing, FallingPhase: 2) { Burn = expected }, 0, 0, 0, 0,
                 new SurfaceRegion(0, 0, 32, 40), false, 0);
             Assert.Equal(expected, burns);
         }

@@ -34,9 +34,9 @@ internal static class BattleTestSupport
         return result.Events;
     }
 
-    /// <summary>The events of what was done, without those of the map, the items, the units' values and what a side sees changed (<see cref="BattleMapEventTests"/>, <see cref="BattleItemEventTests"/> and <see cref="BattleUnitEventTests"/> test these).</summary>
+    /// <summary>The events of what was done, without those of the map, the items, the units' values, their collapse and what a side sees changed (<see cref="BattleMapEventTests"/>, <see cref="BattleItemEventTests"/> and <see cref="BattleUnitEventTests"/> test these).</summary>
     public static IReadOnlyList<ICampaignEvent> Actions(IReadOnlyList<ICampaignEvent> events) =>
-        [.. events.Where(static raised => raised is not (TileSmokeChanged or TilePartChanged or TileDoorChanged or BattleDarkTerrainChanged or BattleScriptValuesChanged or BattleSightChanged or TileItemsChanged or BattleItemsChanged or BattleUnitsChanged))];
+        [.. events.Where(static raised => raised is not (TileSmokeChanged or TilePartChanged or TileDoorChanged or BattleDarkTerrainChanged or BattleScriptValuesChanged or BattleSightChanged or TileItemsChanged or BattleItemsChanged or BattleUnitsChanged or UnitCollapsed))];
 
     /// <summary>The event without how it looks and sounds, which <see cref="BattleEffectEventTests"/> tests.</summary>
     public static T Outcome<T>(T raised) where T : ICampaignEvent => (T)(raised switch
@@ -44,8 +44,6 @@ internal static class BattleTestSupport
         BattleExploded blast => new BattleExploded(blast.Center, blast.Power, blast.Radius, blast.Terrain),
         UnitMeleeAttacked melee => melee with { Look = null, Sound = null, HitSound = null },
         UnitPsiAttacked psi => psi with { Voxel = null, Look = null, Sound = null },
-        UnitDied died => new UnitDied(died.UnitId, died.KillerId),
-        UnitKnockedOut down => new UnitKnockedOut(down.UnitId, down.KillerId),
         UnitStepped step => step with { Sounds = null },
         _ => (ICampaignEvent)raised,
     });

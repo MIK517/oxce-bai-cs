@@ -125,6 +125,15 @@ public static class BattleReplay
                     };
                     frames.Add(Infobox(noticed.UnitId, UnitText(notice, noticed.UnitId, noticed.UnitType, noticed.Name, noticed.Gender, infobox)) with { NeedsOk = noticed.Notice != BattleCasualtyNotice.Killed });
                     break;
+                case PsiAttackNoticed psiNotice:
+                    frames.Add(Infobox(psiNotice.UnitId, psiNotice.Notice switch
+                    {
+                        BattlePsiNotice.AlienControl => UnitText("STR_IS_UNDER_ALIEN_CONTROL", psiNotice.UnitId, psiNotice.UnitType, psiNotice.Name, psiNotice.Gender, infobox),
+                        BattlePsiNotice.MoraleAttack => infobox("STR_MORALE_ATTACK_SUCCESSFUL"),
+                        BattlePsiNotice.MindControlToCivilian => infobox("STR_MIND_CONTROL_SUCCESSFUL_ALT"),
+                        _ => infobox("STR_MIND_CONTROL_SUCCESSFUL"),
+                    }));
+                    break;
                 case UnitWalkEnded ended:
                     frames.Add(new(ended.UnitId, null, P("PORT_REPLAY_WALK_ENDS", ended.Stop, ended.Steps, ended.TimeUnitsSpent, ended.EnergySpent)));
                     break;

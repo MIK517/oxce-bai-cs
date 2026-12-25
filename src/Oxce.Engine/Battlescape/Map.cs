@@ -150,6 +150,7 @@ public sealed partial class Map : InteractiveSurface
         }
         Arrow = arrow;
         Projectile = null;
+        EndExplosions();
         Projectiles = _sprites.Set(Model.Depth == 0 ? "Projectiles" : "UnderwaterProjectiles");
     }
 

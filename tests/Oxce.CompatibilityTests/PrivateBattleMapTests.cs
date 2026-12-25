@@ -496,7 +496,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
                 RightHand = Held("right"),
                 LeftHand = Held("left"),
             };
-            DrawPose(draw, scene, run, view, new BattleUnitMotion { Overkill = Number(draw, "overkill"), MaxHealth = Number(draw, "health") }, $"armor {armor} (routine {sprites.Armor(armor).Look.DrawingRoutine})");
+            DrawPose(draw, scene, run, view, new BattleUnitMotion { Burn = BattleState.BurnShade(Number(draw, "overkill"), Number(draw, "health"), Number(draw, "fall"), sprites.Armor(armor).Look.DeathFrames) }, $"armor {armor} (routine {sprites.Armor(armor).Look.DrawingRoutine})");
             BattleHeldItemView? Held(string hand) => draw.GetProperty(hand).GetString() is { Length: > 0 } type ? new BattleHeldItemView(-1, type) : null;
         }
         output.WriteLine($"{name}: {items} items, {poses} poses, {refused} refused as in the reference, {different.Count} differences");

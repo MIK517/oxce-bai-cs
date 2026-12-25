@@ -126,16 +126,43 @@ internal sealed partial class BattleState
     };
 
     /// <summary>
-    /// The sound of a death (<c>UnitDieBState::playDeathSound</c>): the armor's by gender, else the soldier's or the unit's. A unit that lay unconscious makes one only when its state is not skipped and no direct
-    /// damage killed it (the state's last branch); one whose death already waits makes no second.
+    /// The state of a unit that goes down starts to think: how it shows and sounds from here on (ADR 0055). One without a tile, a body that is carried or lies there, has nothing to show, and is only heard.
     /// </summary>
-    private BattleSound? DeathSound(BattleUnit unit, RuntimeItemDamageRule type, bool noSound)
+    private void TellCollapse(PendingDeath death)
     {
-        if (noSound || IsBeforeGame) return null;
-        if (unit.Status == BattleUnitStatus.Unconscious && (type.IsDirect || SkippedByInit(unit))) return null;
-        // (A fall holds the deaths of its rounds back until it is over.)
-        bool Cries(QueuedState state) => state is DeathState { Sounds: true } waiting && waiting.Unit == unit;
-        if (_states.Exists(Cries) || _fallPushes.Exists(Cries)) return null;
+        var unit = death.Unit;
+        var sound = DeathSound(death);
+        if (unit.Position is null)
+        {
+            if (sound is { } cry) Events.Add(new BattleSoundHeard(cry));
+            return;
+        }
+        // (getRespawn runs through the collapse's frames at once.)
+        var frames = unit.IsOut || unit.Respawn ? 0 : unit.Armor!.Script.DeathFrames;
+        var overkill = OverKillDamage(unit);
+        Events.Add(new UnitCollapsed(unit.Id)
+        {
+            Sound = sound,
+            Frames = frames,
+            Instant = unit.IsOut,
+            Burn = overkill == 0 ? [] : Array.AsReadOnly([.. Enumerable.Range(0, frames).Select(frame => BurnShade(overkill, unit.Stats.Health, frame, frames))]),
+        });
+    }
+
+    /// <summary><c>UnitSprite::draw</c>: how far a frame of the collapse is burnt by the damage that was too much.</summary>
+    internal static int BurnShade(int overkill, int maxHealth, int frame, int frames) => overkill == 0 ? 0
+        : overkill > maxHealth ? BurnShades * (frame + 1) / frames : BurnShades * overkill * (frame + 1) / frames / maxHealth;
+
+    private const int BurnShades = 16;
+
+    /// <summary>
+    /// The sound of a death (<c>UnitDieBState::playDeathSound</c>): the armor's by gender, else the soldier's or the unit's. A unit that is out when its state thinks makes one only when no direct damage
+    /// killed it (the state's last branch); a stun has none (<see cref="PendingDeath.NoSound"/>).
+    /// </summary>
+    private BattleSound? DeathSound(PendingDeath death)
+    {
+        var unit = death.Unit;
+        if (death.NoSound || IsBeforeGame || unit.IsOut && death.Type.IsDirect) return null;
         var female = unit.Gender == FemaleGender;
         var sounds = ArmorOf(unit).Presentation.DeathSounds.For(female);
         if (sounds.Count == 0)

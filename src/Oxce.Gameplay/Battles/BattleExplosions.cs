@@ -110,10 +110,6 @@ internal sealed partial class BattleState
     /// <summary><c>UnitDieBState</c> in the list: its constructor ran when <c>checkForCasualties</c> made it; <c>init</c> may skip it, <c>think</c> is the fall.</summary>
     private sealed class DeathState(BattleState battle, PendingDeath death) : QueuedState
     {
-        public BattleUnit Unit => death.Unit;
-
-        public bool Sounds => death.Sound is not null;
-
         public override void Init()
         {
             if (!death.Finished && SkippedByInit(death.Unit)) battle.PopState();
@@ -245,6 +241,7 @@ internal sealed partial class BattleState
                         _power = 0;
                         miss = true;
                     }
+                    else _battle.NoticePsiAttack(_attack, struck);
                 }
                 else if (type == RuntimeBattleItem.MeleeBattleType || hit)
                 {

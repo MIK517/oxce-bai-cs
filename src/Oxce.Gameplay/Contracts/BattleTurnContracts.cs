@@ -37,6 +37,38 @@ public sealed record UnitPanicked(int UnitId, bool Berserk, bool Flees) : ICampa
     public int Gender { get; init; }
 }
 
+/// <summary>What the infobox of a psi attack that succeeded says (<see cref="PsiAttackNoticed"/>).</summary>
+public enum BattlePsiNotice
+{
+    /// <summary>STR_IS_UNDER_ALIEN_CONTROL, with the victim's name.</summary>
+    AlienControl,
+
+    /// <summary>STR_MORALE_ATTACK_SUCCESSFUL.</summary>
+    MoraleAttack,
+
+    /// <summary>STR_MIND_CONTROL_SUCCESSFUL.</summary>
+    MindControl,
+
+    /// <summary>STR_MIND_CONTROL_SUCCESSFUL_ALT, for an alien that a weapon turns into a civilian (<c>convertToCivilian</c>).</summary>
+    MindControlToCivilian,
+}
+
+/// <summary>
+/// The infobox of a psi attack that succeeded (<c>BattlescapeGame::psiAttackMessage</c>): the victim, which is named only when the aliens control it (else -1). It is shown on X-COM's screen, seen or not, so
+/// X-COM's viewers alone get it.
+/// </summary>
+public sealed record PsiAttackNoticed(int UnitId, BattlePsiNotice Notice) : ICampaignEvent
+{
+    /// <summary>As <see cref="UnitPanicked.UnitType"/>.</summary>
+    public string UnitType { get; init; } = "";
+
+    /// <summary>The soldier's name, empty for any other unit.</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary><c>BattleUnit::getGender</c> (0 male, 1 female).</summary>
+    public int Gender { get; init; }
+}
+
 /// <summary>What a death's or a collapse's infobox says (<see cref="UnitCasualtyNoticed"/>).</summary>
 public enum BattleCasualtyNotice
 {

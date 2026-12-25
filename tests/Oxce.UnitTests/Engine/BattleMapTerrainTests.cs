@@ -53,6 +53,8 @@ public sealed partial class BattleMapTerrainTests
         Write("TERRAIN/SHORT", 1, 0);
         Write("UFOGRAPH/CURSOR", 17, 3);
         Write("UFOGRAPH/SMOKE", 24, 5);
+        Write("UFOGRAPH/HIT", 12, 1);
+        Write("UFOGRAPH/X1", 8, 2);
         Write("UNITS/FLOOROB", 3, 9);
         Write("UNITS/BLOCK", 64, 7);
         // Each arrow has a pixel of its own.
@@ -79,7 +81,7 @@ public sealed partial class BattleMapTerrainTests
         var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
         var sprites = new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true);
         // Read while the files are there.
-        foreach (var name in new[] { "BLANKS.PCK", "CURSOR.PCK", "SMOKE.PCK", "FLOOROB.PCK", "BLOCK.PCK", "Pathfinding", "Projectiles" }) sprites.Set(name).Frame(0);
+        foreach (var name in new[] { "BLANKS.PCK", "CURSOR.PCK", "SMOKE.PCK", "HIT.PCK", "X1.PCK", "FLOOROB.PCK", "BLOCK.PCK", "Pathfinding", "Projectiles" }) sprites.Set(name).Frame(0);
         Assert.NotNull(sprites.Transparencies(0));
         for (var index = 0; index < records.Length; index++) sprites.TerrainObject("ROOM", index);
         Assert.Equal("MCD SHORT has no object 1", Assert.Throws<InvalidDataException>(() => sprites.TerrainObject("SHORT", 0)).Message);

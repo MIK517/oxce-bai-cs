@@ -146,6 +146,7 @@ public sealed partial class Map
                             DrawPathOverlay(surface, IndexOf(new BattlePosition(x, y, z)), z, screenX, screenY);
                     }
         DrawArrows(surface);
+        DrawExplosions(surface);
     }
 
     /// <summary>

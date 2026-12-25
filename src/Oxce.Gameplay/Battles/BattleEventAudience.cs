@@ -110,8 +110,9 @@ internal static class BattleEventAudience
         // Only the target's own side learns what it has left and what it lost.
         Add<UnitHit>(e => [e.UnitId, e.AttackerId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
             : v.Owns(e.UnitId) ? e with { AttackerId = v.Id(e.AttackerId) } : e with { AttackerId = v.Id(e.AttackerId), HealthLost = -1, Health = -1 });
-        Add<UnitDied>(e => [e.UnitId, e.KillerId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(e.Sound) : e with { KillerId = v.Id(e.KillerId) });
+        Add<UnitDied>(e => [e.UnitId, e.KillerId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { KillerId = v.Id(e.KillerId) });
         Add<UnitKnockedOut>(e => [e.UnitId, e.KillerId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { KillerId = v.Id(e.KillerId) });
+        Add<UnitCollapsed>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(e.Sound) : e);
         // Each side keeps the unit it sees: the one it does not see is blanked.
         Add<UnitConverted>(e => [e.UnitId, e.NewUnitId], show: (e, v) => v.Id(e.UnitId) < 0 && v.Id(e.NewUnitId) < 0 ? null : e with { UnitId = v.Id(e.UnitId), NewUnitId = v.Id(e.NewUnitId) });
         Add<UnitIgnited>(e => [e.UnitId]);
@@ -190,6 +191,7 @@ internal static class BattleEventAudience
         Add<UnitPanicked>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) >= 0 ? e
             : v.Faction != BattleFaction.Player ? null : e with { UnitId = e.UnitType.Length == 0 ? e.UnitId : -1, Flees = false, Seen = false });
         // The notices of X-COM's own casualties are its screen's, whoever controls the unit.
+        Add<PsiAttackNoticed>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
         Add<UnitCasualtyNoticed>(e => [e.UnitId], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
         Add<UnitKneeled>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0 });
         // What the unit's own side knows or decided: the viewer's other factions never get it.

@@ -225,7 +225,11 @@ public sealed class BattlePresentationModel : IBattleScriptScene
             case BattleUnitsChanged units:
                 // Where a unit stands is told by what it does, so a change keeps the place; a unit that is out leaves the map.
                 foreach (var now in units.Units)
+                {
+                    // Its collapse is over.
+                    if (now.IsOut) SetMotion(now.Id, BattleUnitMotion.Rest);
                     if (_units.TryGetValue(now.Id, out var was)) Place(was, now with { Position = now.IsOut ? null : was.Position, Whereabouts = now.IsOut ? now.Whereabouts : was.Position });
+                }
                 break;
             case TilePartChanged part when Held(part.Position) is { } tile:
                 Put(tile with { Parts = PartsWith(tile.Parts, part.Part, part.Now) });
@@ -270,7 +274,11 @@ public sealed class BattlePresentationModel : IBattleScriptScene
                 break;
             case BattleSightChanged sight:
                 foreach (var id in sight.HiddenUnitIds)
-                    if (_units.Remove(id, out var hidden)) Leave(hidden);
+                    if (_units.Remove(id, out var hidden))
+                    {
+                        Leave(hidden);
+                        if (MotionOf(id).Motion == BattleMotion.Collapsing) SetMotion(id, BattleUnitMotion.Rest);
+                    }
                 foreach (var unit in sight.ShownUnits) Place(_units.GetValueOrDefault(unit.Id), unit);
                 foreach (var tile in sight.Tiles)
                 {

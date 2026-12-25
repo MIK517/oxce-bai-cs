@@ -24,24 +24,29 @@ public sealed record BattleExploded(BattlePosition Center, int Power, int Radius
 /// </summary>
 public sealed record UnitHit(int UnitId, int AttackerId, int HealthLost, int Health) : ICampaignEvent;
 
-/// <summary>A unit died (<c>checkForCasualties</c>'s death state): its murderer's ID, or -1 when there is none (bleeding, fire, a terrain blast).</summary>
-public sealed record UnitDied(int UnitId, int KillerId) : ICampaignEvent
+/// <summary>
+/// A unit died (<c>checkForCasualties</c>, with the constructor of its death's state): its murderer's ID, or -1 when there is none (bleeding, fire, a terrain blast). One that a blast took is out from here on, any
+/// other stands until its <see cref="UnitCollapsed"/>; the blasts that the same blast set off come between.
+/// </summary>
+public sealed record UnitDied(int UnitId, int KillerId) : ICampaignEvent;
+
+/// <summary>A unit's stun reached its health and it falls unconscious, when its <see cref="UnitCollapsed"/> comes.</summary>
+public sealed record UnitKnockedOut(int UnitId, int KillerId) : ICampaignEvent;
+
+/// <summary>A unit that died or was knocked out goes down (<c>UnitDieBState::think</c>), and what follows tells its body. The states of several units run in the reference's order, the last found first.</summary>
+public sealed record UnitCollapsed(int UnitId) : ICampaignEvent
 {
-    /// <summary>The sound of the death (<c>UnitDieBState::playDeathSound</c>), which the reference plays for an unseen unit too, as the collapse starts; null for none.</summary>
+    /// <summary>The sound of the death (<c>UnitDieBState::playDeathSound</c>), which the reference plays for an unseen unit too, as the collapse starts; null for none, as of a stunned unit.</summary>
     public BattleSound? Sound { get; init; }
 
-    /// <summary>The frames of the collapse (the armor's <c>deathFrames</c>); 0 for a unit that goes down at once or that another takes the place of (<c>getRespawn</c>).</summary>
+    /// <summary>The frames of the collapse (the armor's <c>deathFrames</c>); 0 for a unit that is out already or that another takes the place of (<c>getRespawn</c>).</summary>
     public int Frames { get; init; }
 
-    /// <summary>Whether the unit faces south east and lies there at once (a blast, or one that was unconscious): any other turns there by eighths first.</summary>
+    /// <summary>Whether the unit is out already (a blast took it): any other turns to the south east by eighths first.</summary>
     public bool Instant { get; init; }
-}
 
-/// <summary>A unit's stun reached its health and it fell unconscious, without a sound: <see cref="Frames"/> and <see cref="Instant"/> are <see cref="UnitDied"/>'s.</summary>
-public sealed record UnitKnockedOut(int UnitId, int KillerId) : ICampaignEvent
-{
-    public int Frames { get; init; }
-    public bool Instant { get; init; }
+    /// <summary>For each frame how far the damage that was too much burns the sprite (<c>getOverKillDamage</c>, 0 to 16), which is all that the reference shows of it; empty for a unit that is not burnt.</summary>
+    public IReadOnlyList<int> Burn { get; init; } = [];
 }
 
 /// <summary>A unit turned into another (<c>convertUnit</c>): the one that died and the one that stands where it was.</summary>

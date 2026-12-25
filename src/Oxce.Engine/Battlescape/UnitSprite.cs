@@ -25,9 +25,6 @@ public sealed partial class UnitSprite(BattleSprites sprites, IBattleSceneScript
     /// <summary>The last of UnitSprite::draw's 23 drawing routines.</summary>
     private const int LastRoutine = 22;
 
-    /// <summary>The first three burnt shades end at this.</summary>
-    private const int BurnShades = 16;
-
     // ArrowColorsUFO and ArrowColorsTFTD of Map.cpp, for a neutral and for a hostile unit; groups of the palette counted from 1.
     private readonly int _neutralArrow = tftd ? 11 : 3;
     private readonly int _hostileArrow = tftd ? 16 : 14;
@@ -74,7 +71,7 @@ public sealed partial class UnitSprite(BattleSprites sprites, IBattleSceneScript
         (_target, _unit, _look, _motion, _tile, _x, _y, _shade, _mask, _animationFrame) = (target, unit, look, motion, tile, x, y, shade, mask, animationFrame);
         _armor = sprites.Armor(look.ArmorId);
         (_right, _left) = (Held(unit.RightHand), Held(unit.LeftHand));
-        _burn = motion.Overkill == 0 ? 0 : BurnShades * Math.Min(motion.Overkill, motion.MaxHealth) * (motion.FallingPhase + 1) / _armor.Look.DeathFrames / motion.MaxHealth;
+        _burn = motion.Burn;
 
         switch (_armor.Look.DrawingRoutine)
         {

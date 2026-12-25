@@ -85,7 +85,11 @@ public sealed partial class BattlescapeState
     {
         // ProjectileFlyBState::think: a map that is dragged is let go.
         if (Map.Projectile is not null) _drag?.Clear();
-        if (!_animator.Tick()) return;
+        var ended = _animator.Tick();
+        if (_animator.TakesEffects() && !ended) ShowEffects();
+        if (!ended) return;
+        // MeleeAttackBState::think, after its strike.
+        if (_played.Event is UnitMeleeAttacked) _drag?.Clear();
         Played();
         ShowBeat();
         _animator.EndThink();
@@ -213,6 +217,7 @@ public sealed partial class BattlescapeState
         if (_animator.Begin(raised))
         {
             _played = heard;
+            if (_animator.TakesEffects()) ShowEffects();
             return true;
         }
         Model.Apply(raised);
@@ -241,6 +246,10 @@ public sealed partial class BattlescapeState
                 if (fired.FireSound is { } shot) Play(shot);
                 if (fired.LandingSound is { } landing) Play(landing);
                 Map.EndFlight(BattleAnimator.EndsShot(fired));
+                return false;
+            // The unit went out of sight before it went down.
+            case UnitCollapsed { Sound: { } cry }:
+                Play(cry);
                 return false;
             case UnitStepped or UnitWalkTurned or UnitWalkOpenedDoor or UnitKneeled or UnitFell or UnitsSpotted:
                 return false;
@@ -276,9 +285,28 @@ public sealed partial class BattlescapeState
                 Battle.Screens.Push(new BattleMindProbeScreen(Battle, probed.Probe));
                 return true;
         }
-        // The rest that the reference animates is a beat here, until S21 brings the animations.
-        if (BattleReplay.From([raised], Battle.Localize, Battle.HideUnseenPanics, Battle.LayerText) is not [var frame]) return false;
-        if (!frame.Infobox) return true;
+        return ShowInfobox(raised);
+    }
+
+    /// <summary>What an impact did is there when its animation begins, with the pellets that hit together with it and the infobox of a psi attack; and a unit's body when it has collapsed.</summary>
+    private void ShowEffects()
+    {
+        while (_events.TryPeek(out var next) && (BattleAnimator.IsEffect(next.Event) || next.Event is PsiAttackNoticed or BattleOutcomePending))
+        {
+            _events.Dequeue();
+            Model.Apply(next.Event);
+            // (A mind control that decides the battle says so before its infobox.)
+            if (next.Event is BattleOutcomePending outcome) _outcome = outcome;
+            if (next.Event is UnitPelletLanded pellet) _animator.Join(pellet);
+            ShowInfobox(next.Event);
+        }
+    }
+
+    /// <summary>The infobox of an event that has one.</summary>
+    private bool ShowInfobox(ICampaignEvent raised)
+    {
+        if (raised is not (UnitPanicked or UnitCasualtyNoticed or PsiAttackNoticed) ||
+            BattleReplay.From([raised], Battle.Localize, Battle.HideUnseenPanics, Battle.LayerText) is not [{ Infobox: true } frame]) return false;
         // handlePanickingUnit centres on the unit before its infobox.
         if (frame.CenterOn is { } at) Map.Camera.CenterOnPosition(at);
         Push(frame.NeedsOk ? new InfoboxOKState(Context, frame.InfoboxText, Model.Depth) : new InfoboxState(Context, frame.InfoboxText, Model.Depth));

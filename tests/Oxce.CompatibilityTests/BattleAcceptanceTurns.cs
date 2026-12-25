@@ -357,7 +357,7 @@ internal static class BattleAcceptanceTurns
     {
         var (about, impact, first, then) = original switch
         {
-            UnitDied died => (new[] { died.UnitId }, false, died.Sound, (BattleSound?)null),
+            UnitCollapsed fallen => (new[] { fallen.UnitId }, false, fallen.Sound, (BattleSound?)null),
             UnitWalkOpenedDoor opened => ([opened.UnitId], false, opened.Sound, null),
             UnitTurned turned => ([turned.UnitId], false, turned.Sound, null),
             // (A seen attacker's own part was told when it fired.)

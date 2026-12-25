@@ -268,7 +268,7 @@ public sealed class BattleEffectEventTests
     // ---- deaths ----
 
     /// <summary>The death of the soldier (a RECRUIT in a SUIT) or of the alien by a shot (or another type of damage), with the sounds the rules give.</summary>
-    private static UnitDied Death(bool soldier, string suit = "", string recruit = "", string unit = "", string alienArmor = "", Action<BattleUnit>? before = null, int damage = 1)
+    private static UnitCollapsed Death(bool soldier, string suit = "", string recruit = "", string unit = "", string alienArmor = "", Action<BattleUnit>? before = null, int damage = 1)
     {
         var arena = Duel(more: rules =>
         {
@@ -282,7 +282,8 @@ public sealed class BattleEffectEventTests
         before?.Invoke(victim);
         victim.Health = 0;
         arena.Battle.CheckForCasualties(RuntimeItemDamageRule.Predefined(damage), attack);
-        return Assert.Single(arena.Battle.Events.Of<UnitDied>());
+        Assert.Equal(new UnitDied(victim.Id, killer.Id), Assert.Single(arena.Battle.Events.Of<UnitDied>()));
+        return Assert.Single(arena.Battle.Events.Of<UnitCollapsed>());
     }
 
     [Fact]
@@ -299,6 +300,31 @@ public sealed class BattleEffectEventTests
         Assert.Equal(Heard(35, 15, 10), Death(false, unit: Unit).Sound);
         Assert.Equal(42, Death(false, unit: Unit, alienArmor: "    deathMale: [42]\n").Sound!.Value.Index);
         Assert.Null(Death(false).Sound);
+    }
+
+    /// <summary>getOverKillDamage: what the damage takes beyond the part of the health that the armor's overKill gives.</summary>
+    [Fact]
+    public void ACollapseTellsHowFarTheDamageThatWasTooMuchBurnsEachFrame()
+    {
+        IReadOnlyList<int> Burn(int health, int damage = 1)
+        {
+            var arena = Duel();
+            var (attack, _, _) = Shot(arena);
+            arena.Alien.Stats = arena.Alien.Stats with { Health = 40 };
+            arena.Alien.Health = health;
+            arena.Battle.CheckForCasualties(RuntimeItemDamageRule.Predefined(damage), attack);
+            return Assert.Single(arena.Battle.Events.Of<UnitCollapsed>()).Burn;
+        }
+
+        Assert.Empty(Burn(-20));
+        // 16 * 5 * (frame + 1) / 3 / 40, and no more than the whole health counts.
+        Assert.Equal([0, 1, 2], Burn(-25));
+        Assert.Equal([5, 10, 16], Burn(-60));
+        Assert.Equal([5, 10, 16], Burn(-150));
+        // The reference's own numbers of a unit of 30.
+        Assert.Equal([0, 2, 8, 16, 16, 5], new[] { (0, 2), (15, 0), (15, 2), (30, 2), (90, 2), (90, 0) }.Select(static burn => BattleState.BurnShade(burn.Item1, 30, burn.Item2, 3)));
+        // One that a blast took shows no frame.
+        Assert.Empty(Burn(-150, RuntimeItemDamageRule.DamageHighExplosive));
     }
 
     [Fact]
@@ -323,7 +349,7 @@ public sealed class BattleEffectEventTests
         var random = new SplitMix64RandomSource(3);
         arena.Battle.Random = random;
         arena.Battle.CheckForCasualties(null, Shot(arena).Attack);
-        var sounds = arena.Battle.Events.Of<UnitDied>().Select(static died => died.Sound!.Value.Index).ToList();
+        var sounds = arena.Battle.Events.Of<UnitCollapsed>().Select(static fallen => fallen.Sound!.Value.Index).ToList();
         Assert.Equal(10, sounds.Count);
         Assert.All(sounds, static sound => Assert.InRange(sound, 50, 57));
         Assert.True(sounds.Distinct().Count() > 1);
@@ -342,14 +368,39 @@ public sealed class BattleEffectEventTests
             arena.Map.SetExplosive(arena.Tile(15, 10), 60, 0);
             arena.Battle.PushExplosion(Shot(arena).Attack, Center(15, 10));
             arena.Battle.RunStates();
-            return (arena, [.. arena.Battle.Events.Of<UnitDied>().Select(static died => died.Sound)]);
+            Assert.Equal(clip.Contains("blastRadius", StringComparison.Ordinal) ? 1 : 2, arena.Battle.Events.Of<UnitDied>().Count);
+            return (arena, [.. arena.Battle.Events.Of<UnitCollapsed>().Select(static fallen => fallen.Sound)]);
         }
 
-        Assert.Equal([Heard(35, 15, 10), null], Hit("power: 90\ndamageType: 1").Cries);
+        // The second one's state runs first, and the first one's finds no unit on a tile and is skipped (UnitDieBState::init).
+        Assert.Equal([Heard(35, 15, 10)], Hit("power: 90\ndamageType: 1").Cries);
         // A stun that waits is silent, so the death that follows it is heard.
         var (stunned, cries) = Hit("power: 90\ndamageType: 6\nblastRadius: 0");
         Assert.Single(stunned.Battle.Events.Of<UnitKnockedOut>());
         Assert.Equal([Heard(35, 15, 10)], cries);
+    }
+
+    /// <summary>ExplosionBState::explode: the blast that the first one set off is pushed to the front, before the states of the first one's victims, of which the last found runs first (statePushNext).</summary>
+    [Fact]
+    public void AChainedBlastIsToldBeforeTheVictimsOfTheFirstGoDownTheLastFoundFirst()
+    {
+        var arena = Duel(clip: "power: 90\ndamageType: 3" + Flat3, more: static rules => rules + "\nsoldiers:\n  - type: RECRUIT\n    deathMale: [36]\n");
+        arena.Stand(arena.Soldier, 14, 10, 2);
+        arena.Soldier.Gender = 0;
+        (arena.Soldier.Health, arena.Alien.Health) = (5, 5);
+        arena.Map.SetExplosive(arena.Tile(18, 10), 20, 0);
+        arena.Battle.Events.Drain();
+        arena.Battle.PushExplosion(Shot(arena, arena.Alien).Attack, Center(15, 10));
+        arena.Battle.RunStates();
+        var told = arena.Battle.Events.Drain();
+        int[] order = [.. arena.Battle.Units.Where(unit => unit == arena.Soldier || unit == arena.Alien).Select(static unit => unit.Id)];
+        Assert.Equal(["blast", $"dies {order[0]}", $"dies {order[1]}", "blast", $"down {order[1]}", $"down {order[0]}"], told.Select(static raised => raised switch
+        {
+            BattleExploded => "blast",
+            UnitDied died => $"dies {died.UnitId}",
+            UnitCollapsed { Instant: true, Frames: 0 } fallen => $"down {fallen.UnitId}",
+            _ => "",
+        }).Where(static line => line.Length != 0));
     }
 
     [Fact]
@@ -358,8 +409,8 @@ public sealed class BattleEffectEventTests
         var arena = Duel(more: static rules => Replaced(rules, AlienText, AlienText + "    deathSound: [35]\n"));
         arena.Alien.Health = 0;
         arena.Battle.CheckForCasualties(null, new BattleAttack(BattleActionType.None), hiddenExplosion: true);
-        var died = Assert.Single(arena.Battle.Events.Of<UnitDied>());
-        Assert.Equal((null, true), (died.Sound, died.Instant));
+        var fallen = Assert.Single(arena.Battle.Events.Of<UnitCollapsed>());
+        Assert.Equal((null, true), (fallen.Sound, fallen.Instant));
     }
 
     [Fact]
@@ -378,27 +429,29 @@ public sealed class BattleEffectEventTests
     [Fact]
     public void AnUnconsciousUnitCriesOutOnlyWhenNoDirectHitKillsIt()
     {
-        static UnitDied Asleep(int damage, bool soldier = true, bool notified = false)
+        static ICampaignEvent[] Asleep(int damage, bool soldier = true, bool notified = false)
         {
             var arena = Duel(more: static rules => Extended(rules, AlienText, "    deathSound: [35]\n") + "\nsoldiers:\n  - type: RECRUIT\n    deathMale: [36]\n");
             var (victim, killer) = soldier ? (arena.Soldier, arena.Alien) : (arena.Alien, arena.Soldier);
             (victim.Gender, victim.StunLevel) = (0, 150);
             arena.Battle.CheckForCasualties(null, Shot(arena, killer).Attack);
-            var down = Assert.Single(arena.Battle.Events.Of<UnitKnockedOut>());
-            Assert.Equal((3, false), (down.Frames, down.Instant));
+            var down = Assert.Single(arena.Battle.Events.Of<UnitCollapsed>());
+            Assert.Equal((3, false, null), (down.Frames, down.Instant, down.Sound));
             Assert.Equal(BattleUnitStatus.Unconscious, victim.Status);
             victim.Health = 0;
+            arena.Battle.Events.Drain();
             if (notified) victim.NotificationShown = 2;
             arena.Battle.CheckForCasualties(RuntimeItemDamageRule.Predefined(damage), Shot(arena, killer).Attack);
-            return Assert.Single(arena.Battle.Events.Of<UnitDied>());
+            Assert.Single(arena.Battle.Events.Of<UnitDied>());
+            return [.. arena.Battle.Events.All.Where(static raised => raised is UnitCollapsed or BattleSoundHeard)];
         }
 
         const int Blast = RuntimeItemDamageRule.DamageHighExplosive;
-        Assert.Null(Asleep(1).Sound);
-        Assert.Equal((Heard(36, 10, 10), true), (Asleep(Blast).Sound, Asleep(Blast).Instant));
+        Assert.Empty(Asleep(1));
+        Assert.Equal([new BattleSoundHeard(Heard(36, 10, 10))], Asleep(Blast));
         // The state of a body whose player was told already is skipped, and so is any other side's.
-        Assert.Null(Asleep(Blast, notified: true).Sound);
-        Assert.Null(Asleep(Blast, soldier: false).Sound);
+        Assert.Empty(Asleep(Blast, notified: true));
+        Assert.Empty(Asleep(Blast, soldier: false));
     }
 
     // ---- steps ----
@@ -589,7 +642,7 @@ public sealed class BattleEffectEventTests
         arena.Battle.Events.Drain();
         arena.Battle.ResolveFalls(raise: true);
         var events = arena.Battle.Events.Drain();
-        Assert.Equal([Heard(35, 15, 10), null], events.OfType<UnitDied>().Where(died => died.UnitId == arena.Alien.Id).Select(static died => died.Sound));
+        Assert.Equal([Heard(35, 15, 10)], events.OfType<UnitCollapsed>().Where(fallen => fallen.UnitId == arena.Alien.Id).Select(static fallen => fallen.Sound));
         // (Both of the lower units found a way out.)
         Assert.Equal(4, events.OfType<UnitFell>().Count());
         Assert.Equal(BattleUnitStatus.Dead, arena.Alien.Status);

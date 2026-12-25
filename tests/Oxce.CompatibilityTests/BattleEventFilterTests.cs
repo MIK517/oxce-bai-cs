@@ -129,6 +129,11 @@ public sealed class BattleEventFilterTests
         var shown = Shown(campaign, notice);
         Assert.Same(notice, Assert.Single(shown.Player));
         Assert.Empty(shown.Hostile);
+        var psi = new PsiAttackNoticed(vehicle.Id, BattlePsiNotice.AlienControl);
+        battle.Events.Add(psi);
+        shown = Shown(campaign, psi);
+        Assert.Same(psi, Assert.Single(shown.Player));
+        Assert.Empty(shown.Hostile);
     }
 
     [Fact]
@@ -506,7 +511,7 @@ public sealed class BattleEventFilterTests
         var (campaign, battle, alien, voxel) = Unseen();
         ICampaignEvent[] all =
         [
-            new UnitDied(alien.Id, FirstVehicle) { Sound = First }, new AttackLanded(alien.Id, 50, 51, voxel, Look, First),
+            new UnitCollapsed(alien.Id) { Sound = First }, new AttackLanded(alien.Id, 50, 51, voxel, Look, First),
             new UnitMeleeAttacked(alien.Id, 50, -1, voxel, 0, true) { Look = Look, Sound = First, HitSound = Second },
             new UnitMeleeAttacked(alien.Id, 50, -1, voxel, 0, true) { Look = Look, HitSound = Second },
             new UnitPsiAttacked(alien.Id, 50, alien.Id, BattleAimKind.Panic, true) { Voxel = voxel, Look = Look, Sound = First },
@@ -517,7 +522,7 @@ public sealed class BattleEventFilterTests
         var once = new BattleSoundHeard(First);
         Assert.Equal<ICampaignEvent>([once, once, new BattleSoundHeard(First, Second), new BattleSoundHeard(Second), once, once, once], Shown(campaign, all).Player);
         // Without a sound nothing is left of it.
-        ICampaignEvent[] silent = [new AttackLanded(alien.Id, 50, 51, voxel, Look, null), new UnitMeleeAttacked(alien.Id, 50, -1, voxel, 0, true) { Look = Look }, new UnitTurned(alien.Id, 2, 1, 1, BattleTurnStop.Arrived)];
+        ICampaignEvent[] silent = [new AttackLanded(alien.Id, 50, 51, voxel, Look, null), new UnitMeleeAttacked(alien.Id, 50, -1, voxel, 0, true) { Look = Look }, new UnitTurned(alien.Id, 2, 1, 1, BattleTurnStop.Arrived), new UnitCollapsed(alien.Id)];
         foreach (var raised in silent) battle.Events.Add(raised);
         Assert.Empty(Shown(campaign, silent).Player);
         // A sound without a unit is everyone's.
@@ -698,7 +703,7 @@ public sealed class BattleEventFilterTests
         ICampaignEvent[] shared =
         [
             new UnitFell(FirstVehicle, new BattlePosition(1, 1, 1), new BattlePosition(1, 1, 0)), new UnitIgnited(FirstVehicle, 2),
-            new UnitDied(FirstVehicle, -1), new UnitKnockedOut(FirstVehicle, -1),
+            new UnitDied(FirstVehicle, -1), new UnitKnockedOut(FirstVehicle, -1), new UnitCollapsed(FirstVehicle) { Sound = First, Frames = 3, Burn = [2, 4, 6] },
         ];
         ICampaignEvent[] own =
         [

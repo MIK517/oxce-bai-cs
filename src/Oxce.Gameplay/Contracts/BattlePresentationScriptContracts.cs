@@ -56,9 +56,8 @@ public enum BattleMotion
 /// <summary>A unit's animation as it stands: the motion, the phase of its walk (0 to 7), whether a floor shows above it, its breath's frames (-1 for none) and the frame of its collapse.</summary>
 public readonly record struct BattleUnitMotion(BattleMotion Motion, int WalkingPhase = 0, bool FloorAbove = false, int BreathExhaleFrame = -1, int BreathInhaleFrame = -1, int FallingPhase = 0)
 {
-    /// <summary><c>getOverKillDamage</c> and the maximum health of a unit that collapses, which burn its sprite; 0 for one that is not burnt. Whoever plays its death sets them (S21).</summary>
-    public int Overkill { get; init; }
-    public int MaxHealth { get; init; }
+    /// <summary>How far the sprite of a unit that collapses is burnt, 0 to 16 (<see cref="UnitCollapsed.Burn"/>).</summary>
+    public int Burn { get; init; }
 
     /// <summary>
     /// Of a unit that walks or flies: 8 in the second half of a diagonal step (<c>getDiagonalWalkingPhase</c>), 8 or 9 for one straight up or down (<c>getVerticalDirection</c>), and where the step leads and began

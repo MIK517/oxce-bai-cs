@@ -8,14 +8,14 @@ namespace Oxce.Engine.Battlescape;
 public readonly record struct BattleSoundCue(int Sound, int Angle);
 
 /// <summary>
-/// The sequencer of ADR 0050: plays one event of a battle at a time as the reference's state for it does (<c>UnitWalkBState</c>, <c>UnitTurnBState</c>, <c>UnitFallBState</c>, <c>ProjectileFlyBState</c>), a step at each call of the
+/// The sequencer of ADR 0050: plays one event of a battle at a time as the reference's state for it does (<c>UnitWalkBState</c>, <c>UnitTurnBState</c>, <c>UnitFallBState</c>, <c>ProjectileFlyBState</c>, <c>ExplosionBState</c>, <c>UnitDieBState</c>), a step at each call of the
 /// timer that <c>BattlescapeState::handleState</c> runs on. It moves the client's model and the map's view, and decides nothing.
 /// </summary>
 /// <remarks>
 /// One call of the reference's <c>think</c> may end a step and start the next, so a walk's steps follow each other without a pause; from rest, and after a turn, the start takes a call of its own.
 /// <see cref="_thinks"/> is that a call which ended something can still start what follows.
 /// </remarks>
-internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
+internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
 {
     private const int StepPhases = 8;
 
@@ -26,7 +26,7 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
     private Animation? _current;
     private bool _thinks, _turning, _doorTried;
 
-    /// <summary>A projectile ended its flight in this call, so the next one leaves in a call of its own.</summary>
+    /// <summary>A flight or something that it led to ended in this call, so the next shot or strike begins in a call of its own.</summary>
     private bool _landed;
 
     /// <summary>The unit that has raised its weapon (<c>BattleUnit::aim</c>).</summary>
@@ -51,12 +51,47 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
     /// <returns>False for one that is shown at once: whoever asks applies it to the model.</returns>
     public bool Begin(ICampaignEvent raised)
     {
-        if (EndsBurst(raised)) Lower();
+        if (EndsAttack(raised)) EndAttack();
         switch (raised)
         {
             case UnitFired { Look: not null, Trajectory.Count: > 0 } shot:
                 EndWalk();
-                _current = new Flight(this, shot, waits: _landed);
+                BeginAttack(shot.UnitId);
+                _current = new Flight(this, shot, waits: _landed || _fired, returns: _fired && shot.Kind != BattleAimKind.Launch);
+                _fired = true;
+                break;
+            case BattleExploded { Look: { } look } blast:
+                EndWalk();
+                _current = new Impact(this, look, blast.Center, blast.Sound) { Centers = _follows || blast.Chained };
+                break;
+            case AttackLanded landed:
+                EndWalk();
+                _current = new Impact(this, landed.Look, landed.Voxel, landed.Sound);
+                break;
+            case UnitPelletLanded pellet:
+                EndWalk();
+                _current = new Impact(this, LookOf(pellet), pellet.Voxel, null);
+                break;
+            case UnitMeleeAttacked strike:
+                EndWalk();
+                BeginAttack(strike.UnitId);
+                _current = new Impact(this, strike.Look, strike.Voxel, strike.Sound, waits: _landed) { StrikerId = strike.UnitId, Then = strike.HitSound, Centers = IsStruckByAliens(strike.TargetUnitId) };
+                break;
+            // A psi amp's use shows its effect, which has an event of its own.
+            case UnitPsiAttacked { Kind: BattleAimKind.Use } use:
+                BeginAttack(use.UnitId);
+                if (IsStruckByAliens(use.TargetUnitId)) Map.Camera.CenterOnPosition(Model.Units[use.TargetUnitId].Position!.Value);
+                break;
+            case UnitPsiAttacked psi:
+                EndWalk();
+                BeginAttack(psi.UnitId);
+                // (A unit that the attack has won is no longer X-COM's when the camera asks.)
+                _current = new Impact(this, psi.Look, psi.Voxel, psi.Sound) { Centers = psi is not { Kind: BattleAimKind.MindControl, Success: true } && IsStruckByAliens(psi.TargetUnitId) };
+                break;
+            // The hit that no one sees is over before its second sound.
+            case BattleSoundHeard { Then: { } then } heard:
+                Play(heard.Sound);
+                _current = new Unseen(this, then);
                 break;
             case UnitStepped step when Shown(step.UnitId):
                 BeginWalk(step.UnitId);
@@ -76,6 +111,8 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
                 break;
             case UnitTurned { AtOnce: false, Eighths: > 0 } turned when Shown(turned.UnitId):
                 EndWalk();
+                // The camera comes back to where it was before the turn towards the target.
+                _view = Map.Camera.MapOffset;
                 SetSpeed(Model.Units[turned.UnitId].Faction);
                 _current = new Turn(this, turned);
                 break;
@@ -83,24 +120,34 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
                 SetSpeed(Model.Side);
                 _current = new Fall(this, fell);
                 break;
+            case UnitCollapsed fallen when fallen.Instant ? Model.Units.ContainsKey(fallen.UnitId) : Shown(fallen.UnitId):
+                EndWalk();
+                _current = new Collapse(this, fallen);
+                break;
+            case UnitPanicked panicked:
+                _panics = panicked.UnitId;
+                break;
             // BattlescapeGame::kneel in a walk takes a call.
             case UnitKneeled:
                 _thinks = false;
                 break;
         }
+        if (_current is Impact { Waits: false } impact) impact.Start();
         return IsPlaying;
     }
 
     /// <summary>
-    /// Whether an event tells that the unit with the raised weapon fires no more. A unit whose burst something stopped has not fired its last shot, and lowers its weapon with what follows
-    /// (ProjectileFlyBState::deinit): a walk, a turn or another unit's shot, which are states that begin after its own. Between two shots of a burst come a turn at once (a spray's) and what a shot does,
-    /// such as a unit's fall (the shooter's own has its own motion meanwhile).
+    /// Whether an event tells that the attack that was shown is over, with all it did: a walk, a turn or another unit's attack are states that begin after its own. A unit whose burst something stopped has not fired
+    /// its last shot, and lowers its weapon then (ProjectileFlyBState::deinit). Between two shots of a burst come a turn at once (a spray's) and what a shot does, such as a unit's fall (the shooter's own has its own
+    /// motion meanwhile).
     /// </summary>
-    private bool EndsBurst(ICampaignEvent raised) => raised switch
+    private bool EndsAttack(ICampaignEvent raised) => raised switch
     {
-        UnitFired fired => fired.UnitId != _aims,
+        UnitFired fired => IsAnothers(fired.UnitId),
+        UnitMeleeAttacked strike => IsAnothers(strike.UnitId),
+        UnitPsiAttacked psi => IsAnothers(psi.UnitId),
         UnitTurned turned => !turned.AtOnce,
-        _ => raised is UnitStepped or UnitWalkTurned or UnitWalkOpenedDoor,
+        _ => raised is UnitStepped or UnitWalkTurned or UnitWalkOpenedDoor or UnitPanicked or BattleSideChanged or NextTurnScreenPushed,
     };
 
     /// <summary>Whether the camera stops gliding at the end of a flight, seen or not (Map::resetCameraSmoothing): not at a waypoint that a launch flies on from.</summary>
@@ -114,7 +161,7 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
         Map.Invalidate();
         if (!playing.Think()) return false;
         _current = null;
-        (_thinks, _landed) = (playing.ThinksOn, playing is Flight);
+        (_thinks, _landed) = (playing.ThinksOn, playing is Flight or Impact or Collapse or Fall);
         return true;
     }
 
@@ -127,6 +174,8 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
         if (_current is not { } playing) return;
         (_current, _thinks) = (null, false);
         playing.Finish();
+        // What it did follows with the rest that is still to show.
+        _showsEffects = false;
         Map.Invalidate();
     }
 
@@ -134,7 +183,8 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
     public void Rest()
     {
         EndWalk();
-        Lower();
+        EndAttack();
+        _panics = null;
     }
 
     /// <summary>BattleUnit::aim(true).</summary>
@@ -148,6 +198,7 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
     /// <summary>BattleUnit::aim(false).</summary>
     private void Lower()
     {
+        _lowers = false;
         if (_aims is not { } unitId) return;
         _aims = null;
         if (Model.MotionOf(unitId) is { Motion: BattleMotion.Aiming } motion) Model.SetMotion(unitId, motion with { Motion = BattleMotion.None });
@@ -469,22 +520,30 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
     }
 
     /// <summary>
-    /// ProjectileFlyBState: a shot or a throw, from the call that makes the projectile (<c>createNewProjectile</c>) to the one that finds it at its end. The events that follow tell what it hits. The weapon is lowered
-    /// here until S21 has the explosion, which does it in the reference.
+    /// ProjectileFlyBState: a shot or a throw, from the call that makes the projectile (<c>createNewProjectile</c>) to the one that finds it at its end. The events that follow tell what it hits, and the weapon
+    /// is lowered after that, or here when the shot has left the map.
     /// </summary>
     private sealed class Flight : Animation
     {
         /// <summary>1000/60: about a call for each frame.</summary>
         private const int Interval = 16;
 
+        /// <summary>V_OUTOFBOUNDS: nothing is hit.</summary>
+        private const int OutOfMap = 5;
+
         private readonly BattleAnimator _stage;
         private readonly UnitFired _shot;
+        private readonly bool _returns;
         private Projectile? _projectile;
         private BattleUnitView? _thrower;
 
-        public Flight(BattleAnimator stage, UnitFired shot, bool waits)
+        /// <param name="stage">The sequencer.</param>
+        /// <param name="shot">The shot.</param>
+        /// <param name="waits">It begins in a call of its own.</param>
+        /// <param name="returns">A further shot of the attack goes back to where the first was aimed from.</param>
+        public Flight(BattleAnimator stage, UnitFired shot, bool waits, bool returns)
         {
-            (_stage, _shot) = (stage, shot);
+            (_stage, _shot, _returns) = (stage, shot, returns);
             if (!waits) Start();
         }
 
@@ -519,7 +578,9 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
             _stage._timer.Interval = Interval;
             map.Camera.StopMouseScrolling();
             map.DisableObstacles();
+            if (_returns) _stage.ReturnView();
             _projectile = map.Launch(_shot);
+            _stage._follows = _projectile.CameraFollows;
             if (!IsThrow) _stage.Aim(_shot.UnitId);
             else if (_stage.Model.Units.TryGetValue(_shot.UnitId, out _thrower))
                 _stage.Model.Hold(_shot.UnitId, Kept(_thrower.RightHand), Kept(_thrower.LeftHand));
@@ -534,7 +595,8 @@ internal sealed class BattleAnimator(Map map, Action<BattleSound> play)
             _stage.Map.EndFlight(resetsCamera: EndsShot(_shot));
             // The host tells next that the item has left the hand.
             if (_thrower is not null) _stage.Model.Hold(_shot.UnitId, _thrower.RightHand, _thrower.LeftHand);
-            if (_shot.IsLast) _stage.Lower();
+            _stage._lowers = _shot.IsLast;
+            if (_shot.IsLast && _shot.Impact == OutOfMap) _stage.Lower();
         }
     }
 

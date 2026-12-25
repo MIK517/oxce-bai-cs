@@ -184,6 +184,22 @@ internal sealed partial class BattleState
         return true;
     }
 
+    /// <summary><c>BattlescapeGame::psiAttackMessage</c>: the infobox of an attack that succeeded; the aliens' says nothing of a panic.</summary>
+    private void NoticePsiAttack(in BattleAttack attack, BattleUnit? victim)
+    {
+        if (victim is null || attack.Attacker is not { } attacker || attack.Type is not (BattleActionType.Panic or BattleActionType.MindControl)) return;
+        if (attacker.Faction == BattleFaction.Hostile)
+        {
+            if (attack.Type != BattleActionType.MindControl) return;
+            var (type, name) = NameOf(victim);
+            // (As with a panic, an alien or a civilian is named by its type alone.)
+            Events.Add(new PsiAttackNoticed(type.Length == 0 ? victim.Id : -1, BattlePsiNotice.AlienControl) { UnitType = type, Name = name, Gender = victim.Gender });
+            return;
+        }
+        Events.Add(new PsiAttackNoticed(-1, attack.Type == BattleActionType.Panic ? BattlePsiNotice.MoraleAttack
+            : attack.Weapon is { BattleRule.Combat.ConvertToCivilian: true } && victim.OriginalFaction == BattleFaction.Hostile ? BattlePsiNotice.MindControlToCivilian : BattlePsiNotice.MindControl));
+    }
+
     /// <summary>The attacker's statistics get the panic or the mind control once per victim (BattleUnitStatistics::duplicateEntry), unless the victim is cosmetic.</summary>
     private static void CreditPsi(BattleUnit attacker, BattleUnit victim, BattleUnitKillSnapshot kill)
     {

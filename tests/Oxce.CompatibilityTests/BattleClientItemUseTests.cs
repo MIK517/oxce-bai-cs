@@ -173,7 +173,9 @@ public sealed class BattleClientItemUseTests
         // The aim stays after a psi attack, as after a shot; the psi line of the hand's amp aims too, and its click sends its kind.
         Assert.Equal((special.Id, BattleAimKind.Panic), model.Aiming);
         sent.Clear();
-        // The first press ends the replay and is dropped; the right click then cancels the aim (Escape is the options key).
+        // The first press plays up to the attack's infobox, the second closes it; the right click then cancels the aim (Escape is the options key).
+        Press(context, '\u001b');
+        Assert.Equal("STR_MORALE_ATTACK_SUCCESSFUL", ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content);
         Press(context, '\u001b');
         context.Screens.HandleInput(BattleClientMovementTests.ClickTile(screen, alien.X, alien.Y, button: 3));
         Assert.Null(model.Aiming);

@@ -22,6 +22,7 @@ internal static class BattlePanelFixture
     [
         ("SPICONS.DAT", 32, 24, 8, 1), ("KneelButton", 32, 16, 2, 40), ("Touch", 32, 24, 10, 60), ("SCANG.DAT", 4, 4, 8, 80), ("BIGOBS.PCK", 32, 48, 6, 100), ("SMOKE.PCK", 32, 40, 30, 120),
         ("TinyRanks", 7, 7, 4, 160), ("BLANKS.PCK", 32, 40, 1, 1), ("CURSOR.PCK", 32, 40, 17, 1),
+        ("HIT.PCK", 32, 40, 12, 180), ("X1.PCK", 128, 64, 8, 200),
     ];
 
     /// <summary>Those that are the game's own files; the others are a mod's images.</summary>
@@ -33,6 +34,8 @@ internal static class BattlePanelFixture
         ["SMOKE.PCK"] = "UFOGRAPH",
         ["BLANKS.PCK"] = "TERRAIN",
         ["CURSOR.PCK"] = "UFOGRAPH",
+        ["HIT.PCK"] = "UFOGRAPH",
+        ["X1.PCK"] = "UFOGRAPH",
     };
 
     /// <summary>The mod, with more images.</summary>
