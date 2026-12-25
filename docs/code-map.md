@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 26 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 478 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 479 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 184 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -1003,6 +1003,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `WalkUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Walking, or flying, to a tile (`BattlescapeGame::primaryAction`'s "start walking" and `UnitWalkBState`): the path is calculated for the m...
 - `MoveUnitUpDown` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The unit up and down buttons (`BattlescapeGame::moveUpDown`): a flying unit, or one on a ladder or a lift, moves one level.
 - `BattleWalkStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Why a walk ended.
+- `BattleWalkRest` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - What is left of a walk after the steps that a command asked for: `Move`, `Directions` and `KeepsFacing` are the `WalkUnit.Move`, `WalkUni...
 - `UnitStepped` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or o...
 - `UnitWalkTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A turn of one eighth during a walk: the direction now and the time units it cost (turning is free except before the first step).
 - `UnitWalkOpenedDoor` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A door opened on the way: what happened, how many door parts opened, where light and sight were updated and the time units it cost.
@@ -1821,7 +1822,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 478 files.
+`tests/Oxce.CompatibilityTests` - 479 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1847,7 +1848,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>458 test classes</summary>
+<details><summary>459 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1958,6 +1959,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleUnitTurnTests` ([BattleUnitTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleUnitTurnTests.cs))
 - `BattleViewTests` ([BattleViewTests.cs](../tests/Oxce.CompatibilityTests/BattleViewTests.cs))
 - `BattleVisibilityScriptTests` ([BattleVisibilityScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleVisibilityScriptTests.cs))
+- `BattleWalkStepsTests` ([BattleWalkStepsTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkStepsTests.cs))
 - `BattleWalkTests` ([BattleWalkTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkTests.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Input.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Input.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Sight.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Sight.cs))

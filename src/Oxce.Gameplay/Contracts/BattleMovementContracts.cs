@@ -40,7 +40,24 @@ public enum BattleMoveType
 /// <c>extendedRunningCost</c> ignores them as well).
 /// </summary>
 public sealed record WalkUnit(int UnitId, BattlePosition Target, BattleMoveType Move = BattleMoveType.Normal, bool IgnoreSpottedEnemies = false)
-    : IBattleCommand, IUnitCommand;
+    : IBattleCommand, IUnitCommand
+{
+    /// <summary>
+    /// How many steps the command takes at most, for a client that walks a tile a command so that the player can cancel between them (ADR 0055); 0 for the whole walk. What a step
+    /// started ends in it: a fall, a jump from a ladder to a ledge, and the steps until a new sighting has stopped the walk or what waits for its end has run may follow in the same command.
+    /// </summary>
+    public int StepLimit { get; init; }
+
+    /// <summary>
+    /// The rest of a walk that a <see cref="StepLimit"/> ended, as <see cref="UnitWalkEnded.Rest"/> told it: the directions (0-7, 8 up, 9 down), first step first. The unit follows them without
+    /// a new plan, and a turn costs nothing. None left is a walk that the player cancelled (<c>UnitWalkBState::cancel</c>): it ends where the unit stands. Null plans the way to <see cref="Target"/>, which stays the
+    /// walk's target for every step. The unit's checks are those of any walk.
+    /// </summary>
+    public IReadOnlyList<int>? Route { get; init; }
+
+    /// <summary><see cref="BattleWalkRest.KeepsFacing"/> of the rest that <see cref="Route"/> is; only with a route and <see cref="BattleMoveType.Strafe"/>.</summary>
+    public bool KeepsFacing { get; init; }
+}
 
 /// <summary>The unit up and down buttons (<c>BattlescapeGame::moveUpDown</c>): a flying unit, or one on a ladder or a lift, moves one level.</summary>
 public sealed record MoveUnitUpDown(int UnitId, bool Up) : IBattleCommand, IUnitCommand;
@@ -80,6 +97,20 @@ public enum BattleWalkStop
 
     /// <summary>A brutal AI unit opened a UFO door on its way and dropped the walk to think again (<c>UnitWalkBState</c>).</summary>
     Reconsidered,
+
+    /// <summary>The steps that the command asked for are taken (<see cref="WalkUnit.StepLimit"/>), and <see cref="UnitWalkEnded.Rest"/> has the others.</summary>
+    StepLimit,
+}
+
+/// <summary>
+/// What is left of a walk after the steps that a command asked for: <see cref="Move"/>, <see cref="Directions"/> and <see cref="KeepsFacing"/> are the <see cref="WalkUnit.Move"/>, <see cref="WalkUnit.Route"/> and
+/// <see cref="WalkUnit.KeepsFacing"/> of the command that goes on. The way of moving is the one that the unit walks with, never <see cref="BattleMoveType.RunOrStrafe"/>. <see cref="PlayerSlot"/> is the player whose unit it is, who
+/// alone is told, as the way leads over tiles that the side may not know.
+/// </summary>
+public sealed record BattleWalkRest(int PlayerSlot, BattleMoveType Move, IReadOnlyList<int> Directions)
+{
+    /// <summary>A strafe to the next tile that takes a longer way round: the unit keeps its facing all the way (<c>Pathfinding::getStrafeMove</c>).</summary>
+    public bool KeepsFacing { get; init; }
 }
 
 /// <summary>One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or off an edge differs from the neighbour tile).</summary>
@@ -116,6 +147,9 @@ public sealed record UnitWalkEnded(int UnitId, BattleWalkStop Stop, int Steps, i
 {
     /// <summary>The language key that the battlescape warns with (<c>BattleAction::result</c>, or the reserve's own warning), or "". The unit's own side alone is told.</summary>
     public string Result { get; init; } = "";
+
+    /// <summary>The way that is left after a <see cref="BattleWalkStop.StepLimit"/>, else null.</summary>
+    public BattleWalkRest? Rest { get; init; }
 }
 
 /// <summary>Why a turn ended.</summary>
@@ -199,6 +233,9 @@ internal static class BattleMovementReasons
 
     internal static readonly CampaignReason WalkNoPath = new("battle.walk-no-path",
         "There is no path to the tile.");
+
+    internal static readonly CampaignReason WalkRouteInvalid = new("battle.walk-route-invalid",
+        "The step limit is below zero, or the rest of the walk is none that the host tells: a direction that does not exist, more steps than the map has tiles, a way of moving that is not decided, or a facing kept without a strafe.");
 
     internal static readonly CampaignReason WalkPathBlocked = new("battle.walk-blocked",
         "The first step of the path cannot be taken.");

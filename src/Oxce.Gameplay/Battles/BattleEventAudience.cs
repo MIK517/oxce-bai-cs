@@ -24,7 +24,7 @@ namespace Oxce.Gameplay.Battles;
 internal static class BattleEventAudience
 {
     /// <summary>What a viewer sees of an event's stamp: the unit IDs it sees, the ones its faction owns and whether it knows the place.</summary>
-    internal sealed class Viewing(Func<int, bool> sees, Func<int, bool> owns, bool place, BattleFaction? faction = null, Func<int, bool>? knowsPath = null)
+    internal sealed class Viewing(Func<int, bool> sees, Func<int, bool> owns, bool place, BattleViewer? viewer = null, Func<int, bool>? knowsPath = null)
     {
         /// <summary>
         /// The voxels of a projectile's path whose tiles the viewer's side saw when the shot was stamped (<c>Map::draw</c>'s <c>_projectileInFOV</c>: the side on turn draws the
@@ -48,7 +48,10 @@ internal static class BattleEventAudience
         }
 
         /// <summary>The viewer's faction; null for a viewer of no side.</summary>
-        public BattleFaction? Faction => faction;
+        public BattleFaction? Faction => viewer?.Faction;
+
+        /// <summary>The viewer's player slot; -1 for a viewer of no side.</summary>
+        public int PlayerSlot => viewer?.PlayerSlot ?? -1;
 
         /// <summary>The unit ID when the viewer sees the unit (or there is none: below 0), else -1.</summary>
         public int Id(int unitId) => unitId < 0 || sees(unitId) ? unitId : -1;
@@ -179,7 +182,9 @@ internal static class BattleEventAudience
         Add<UnitRevived>(e => [e.UnitId]);
         Add<UnitFell>(e => [e.UnitId]);
         Add<UnitWalkEnded>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
-            : v.Owns(e.UnitId) ? e : e with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0, Result = "" });
+            // (The rest of the way may lead over tiles that the side does not know: only the player who walks the unit gets it, ADR 0055.)
+            : v.Owns(e.UnitId) ? e.Rest is { } rest && rest.PlayerSlot != v.PlayerSlot ? e with { Rest = null } : e
+            : e with { Stop = BattleWalkStop.Arrived, Steps = 0, TimeUnitsSpent = 0, EnergySpent = 0, Result = "", Rest = null });
         // handlePanickingUnit shows every unit's infobox on X-COM's screen, seen or not, with the camera where it stands (ADR 0042, "The panic message"); noAlienPanicMessages, which
         // hides the unseen ones, is the client's. The reference tells nothing more of an unseen unit: neither which it is nor that it flees. Another side's viewer gets the units it sees.
         Add<UnitPanicked>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) >= 0 ? e

@@ -254,6 +254,23 @@ and the unit finishes the tile it is on. A command still resolves fully (ADR 003
   difference.
 - During any other animation a click ends the animation and nothing else.
 
+What S18b built (`WalkUnit.StepLimit`, `Route` and `KeepsFacing`, `UnitWalkEnded.Rest`), where it says more than the above:
+
+- *A cancelled walk ends with a command of its own*, whose route is empty. The reference's walk without a path still ends as one
+  that has arrived (`postPathProcedures`), which takes the unit's light and sight once more; so does this. A client that is gone
+  and does not send it leaves a battle that is as valid.
+- *What must not wait between two commands goes on in the same one.* The jump from a ladder to a ledge is one with the step
+  before it, as the unit stands on nothing between them. A sighting in a fall onto another unit, which the reference judges after
+  the next step, a floor that a unit has burnt through and a reaction to a large unit's standing up that would still hit
+  it bring the next step too. In these rare cases a click takes effect a step later than in the reference, where a jump that is
+  cancelled falls back to the ladder.
+- *The rest of a walk is never refused for what stops the whole one* (time units, energy, the reserve, a blocked tile): it ends
+  there with the same reason and warning. A route that the host would not tell is refused (`battle.walk-route-invalid`).
+- *A strafe to the next tile that goes a longer way round* is walked a tile a command too: the rest tells that the unit keeps its
+  facing (`KeepsFacing`), as the directions do not.
+- *A turn at the start of a later command is free*, as any turn after the first step is. The host takes the client's word that the
+  walk goes on, as players trust each other.
+
 `battle.cancel-walk-unsupported` goes with the old client (S23), and the Phase 7 records that list it as permanent get a
 note.
 

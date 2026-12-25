@@ -149,6 +149,17 @@ internal sealed class BattlePathfinder
         _path.Clear();
     }
 
+    /// <summary>
+    /// The rest of a path that <see cref="Calculate(BattleUnit, BattlePosition, BattleActionMove, int)"/> found earlier, first step first, taken up as it is (a walk step by step, ADR 0055).
+    /// <paramref name="strafeMove"/> is the <see cref="StrafeMove"/> of that plan, which the directions do not tell: a one-step strafe may have found a longer way round.
+    /// </summary>
+    public void Resume(IReadOnlyList<int> directions, bool strafeMove)
+    {
+        AbortPath();
+        StrafeMove = strafeMove;
+        for (var index = directions.Count - 1; index >= 0; index--) _path.Add(directions[index]);
+    }
+
     /// <summary>Pathfinding::getMovementType: a missile flies, sneaking walks.</summary>
     private static int MovementTypeOf(BattleUnit unit, BattleActionMove bam, BattleUnit? missileTarget) =>
         missileTarget is not null ? BattleState.MovementTypeFly : bam == BattleActionMove.Sneak ? 0 : unit.MovementType;

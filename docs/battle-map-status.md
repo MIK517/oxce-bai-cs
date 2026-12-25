@@ -33,7 +33,7 @@ rules.
 | S17 `BattlescapeState` takes the game over | Done, audited (2026-12-24): 5 High, 2 Medium, 4 Low, all closed; the battle is played on it; the rest of its keys is S17b |
 | S17b The rest of `BattlescapeState`'s play | Done, audited twice (2026-12-24): 3 High, 6 Medium, 4 Low, and of the fixes 1 High, 1 Medium, 5 Low, all closed |
 | S18 the unit buttons, night vision and the remaining keys | Done (2026-12-24), not audited |
-| S18b the walk step by step, for a cancelled walk | Not started |
+| S18b the walk step by step, for a cancelled walk | Done, audited (2026-12-25): 1 High, 1 Medium, both closed |
 | S19 the sequencer and the units' steps | Not started |
 | S20 projectiles | Not started |
 | S21 explosions and attacks | Not started |
@@ -754,6 +754,16 @@ What is kept is as `persistToggles` has it: `toggleNightVision` by `oxceToggleNi
 
 **Left out, by owner.** S19: what the quick mode speeds up; until then a walk shows a step at each step of the application. Branch 5: Ctrl and X, which mutes the units' response sounds. Branch 11: the debug mode's keys.
 
+## S18b — The walk step by step (2026-12-25)
+
+**The rules.** `WalkUnit.StepLimit` ends a walk once it has taken so many steps, each with all that it starts. The walk then stops with `BattleWalkStop.StepLimit`, and `UnitWalkEnded.Rest` has the way of moving and the directions that are left, for the player of the unit alone (`BattleWalkRest.PlayerSlot`; the other players of the side get null).
+The next command has them as `Move`, `Route` and `KeepsFacing` (a strafe to the next tile that goes a longer way round), with the same `Target` and `IgnoreSpottedEnemies`: the unit follows the route without a new plan (`BattlePathfinder.Resume`), its turns are free, and what stops it is told as the end of the walk, never as a refusal. An empty `Route` is the cancelled walk's end. [ADR 0055](decisions/0055-battle-map.md) ("A walk is cancelled between its steps") has the steps that stay in one command, and why.
+Without a limit nothing of a walk has changed, and nothing sends one yet: the client is S19's.
+
+**Tests.** `BattleWalkStepsTests` walks 32 arenas twice, whole and a step a command, and compares the battle's save, what no save holds (what each unit saw, the tiles' visibility counts and light), the random numbers and every event; the reactions that wait, the fall and the jump each have an arena. Others cancel a walk after two steps and compare it with the walk to that tile, follow a route against a new wall, walk a route of 240 cheap steps, cancel a strafe that goes the long way round, and tell the rest to three viewers. Twenty-one deliberate faults, one for each branch, each fail a test.
+
+**Left out.** `MoveUnitUpDown` has no limit: its move is one step.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -807,6 +817,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **S17b:** `UnitTurned.Turret` for S19: the turret turned alone, and `Direction` is its own. `BattlescapeState.Held` and `TouchedButton` for a key or button that a touch button may stand for, `RemovePreview` for whatever calls `cancelAllActions`, `CancelPreview` for `cancelCurrentAction`; `ShowTouchButtons(Toggle)` for the extended links (branch 4).
 - **S18:** `UiOptions.PlayerSpeed` and `AlienSpeed` for the interval of every state that `battleXcomSpeed` and `battleAlienSpeed` time (S19 to S21): they hold the quick mode, so nothing reads the two options themselves. `ScreenContext.IsHeld` for a key option that is held down.
   `Map.Vision` for the player's night vision and brightness; `BattlescapeState.PressViewKey` for a key that works in another side's turn too. `BattleViewModel.SendReserve` for a command that asks for no selected unit. Branch 5: Ctrl and X turns `oxceEnableUnitResponseSounds` over where the mod has such sounds.
+- **S18b:** for S19: `WalkUnit` with `StepLimit = 1`, then with `Route`, `Move` and `KeepsFacing` from `UnitWalkEnded.Rest` until that is null; on the right click `Route = []`, which ends the walk. A click before the first step, while the unit turns, does nothing (`_beforeFirstStep`). Each command raises its own `UnitWalkEnded` with its own sums, and only the last one has a `Result` to warn of. A command may hold more than one step (ADR 0055).
 - **Options (S16 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
@@ -814,9 +825,9 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S18b — the walk step by step, for a cancelled walk**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) and "A walk is cancelled between its steps" in [ADR 0055](decisions/0055-battle-map.md) have it: the rules' half of cancelling a walk with the right click. S19 builds the client's half and the animated steps.
+**S19 — the sequencer and the units' steps**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) has it, with "A walk is cancelled between its steps" in [ADR 0055](decisions/0055-battle-map.md): the events of a batch played in frame time, and the client's half of cancelling a walk.
 
-The entries of "Left to build on" that it uses: "S17", "S17b", "Tests".
+The entries of "Left to build on" that it uses: "S6" (`BattleStepSounds`), "S10", "S14", "S17", "S17b", "S18", "S18b", "Tests".
 
 The AI's progress bar (`BattlescapeMessage`, `refreshAIProgress`) is S22's, with the message on which it is drawn.
 
@@ -824,8 +835,8 @@ S6's "Left out" lists the sounds that no event has yet, by the branch that owns 
 
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists them.
 
-Decided by the maintainer (2026-12-22): a walk can be cancelled with the right click, as in the reference. ADR 0055 has how; S18b
-builds the rules and S19 the client.
+Decided by the maintainer (2026-12-22): a walk can be cancelled with the right click, as in the reference. ADR 0055 has how; the
+rules are built (S18b), and S19 builds the client.
 
 Decided by the maintainer (2026-12-23): a side is shown only the explosions on tiles it sees, while that stays cheap; players
 of a session trust each other, so nothing is built against a modified client; and nothing that crosses the host/client boundary

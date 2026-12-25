@@ -265,7 +265,7 @@ internal sealed class BattleRuntime
             ? Blocked(refusal) : new CampaignCommandResult([new ActiveHandChanged(command.UnitId, command.RightHand)]));
         Register<ToggleHandForReactions>(command => State.ToggleHandForReactions(command.UnitId, command.RightHand, command.Ctrl, out var unit) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new HandForReactionsChanged(command.UnitId, unit!.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand)]));
-        Register<WalkUnit>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => battle.Walk(command.UnitId, command.Target, command.Move, command.IgnoreSpottedEnemies))));
+        Register<WalkUnit>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => battle.Walk(command.UnitId, command.Target, command.Move, command.IgnoreSpottedEnemies, command.StepLimit, command.Route, command.KeepsFacing))));
         Register<MoveUnitUpDown>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => battle.MoveUpDown(command.UnitId, command.Up))));
         Register<Attack>(Attack);
         Register<PrimeItem>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, true, command.Turns))));
