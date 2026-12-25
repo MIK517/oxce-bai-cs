@@ -25,7 +25,7 @@ internal static class CampaignComposition
     {
         ArgumentNullException.ThrowIfNull(host);
         var local = host.Attach(PlayerId.Local);
-        // The battle screens replay the turns other players end from the player's event stream on the port (ADR 0053).
+        // The battle screens show what other players do from the player's event stream on the port (ADR 0053).
         var feed = new BattleSessionFeed(local);
         // Every battle unit is the local player's to command until a second player attaches.
         host.UseCampaign(campaign);

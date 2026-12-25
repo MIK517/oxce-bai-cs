@@ -35,19 +35,19 @@ internal static class BattleAcceptanceCombat
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
     /// <summary>Fires, throws and strikes with the player's soldiers; returns what happened. Never changes a battle that is not on the player's turn.</summary>
-    internal static Outcome Fight(string label, BattleUiContext context, BattlescapeClient screen, CampaignState campaign, BattleState battle)
+    internal static Outcome Fight(string label, BattleUiContext context, CampaignState campaign, BattleState battle)
     {
-        var selected = screen.Model.SelectedUnitId;
+        var selected = context.Model.SelectedUnitId;
         // The soldiers have their time units back, as at the start of a turn (the walk and the other commands of the acceptance spent them).
         foreach (var soldier in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut)) soldier.TimeUnits = soldier.Stats.TimeUnits;
-        var shot = Shoot(context, screen, campaign, battle, out var shotTimes);
-        var thrown = Throw(context, screen, battle, out var throwTimes, out var blastTimes);
-        var strike = Strike(screen, battle);
+        var shot = Shoot(context, campaign, battle, out var shotTimes);
+        var thrown = Throw(context, battle, out var throwTimes, out var blastTimes);
+        var strike = Strike(context, battle);
         // The player's selection is where it was (the saved selected unit goes into the battle's save).
         // (A soldier the fight lost is out: the first one left is selected then.)
-        screen.Model.Refresh();
-        var left = selected is { } own && !battle.Units.Single(unit => unit.Id == own).IsOut ? selected : screen.Model.Selection?.SelectableUnitIds.Cast<int?>().FirstOrDefault();
-        if (left is { } keep && screen.Model.SelectedUnitId != keep) screen.Model.Select(keep);
+        context.Model.Refresh();
+        var left = selected is { } own && !battle.Units.Single(unit => unit.Id == own).IsOut ? selected : context.Model.Selection?.SelectableUnitIds.Cast<int?>().FirstOrDefault();
+        if (left is { } keep && context.Model.SelectedUnitId != keep) context.Model.Select(keep);
         var outcome = new Outcome(shot.Description, shot.Shots, shot.Hits, shot.Deaths, shot.Refusal, thrown.Description, thrown.Blasts, thrown.Deaths, thrown.Refusal,
             strike.Description, strike.Refusal);
         Record(label, outcome, campaign, battle, shotTimes, throwTimes, blastTimes);
@@ -58,10 +58,10 @@ internal static class BattleAcceptanceCombat
 
     // ---- the shot ----
 
-    private static Part Shoot(BattleUiContext context, BattlescapeClient screen, CampaignState campaign, BattleState battle, out List<double> times)
+    private static Part Shoot(BattleUiContext context, CampaignState campaign, BattleState battle, out List<double> times)
     {
         times = [];
-        var model = screen.Model;
+        var model = context.Model;
         var view = campaign.GetQuery<IBattleViewQuery>()!;
         string? refusal = null;
         model.Refresh();
@@ -77,7 +77,7 @@ internal static class BattleAcceptanceCombat
             if (unit.Position is not { } at) continue;
             foreach (var right in new[] { true, false })
             {
-                model.Camera.SetViewLevel(at.Z);
+                model.ViewLevel = at.Z;
                 if (!model.OpenMenu(right) || model.Menu is not { Usable: true } menu)
                 {
                     model.CancelAim();
@@ -93,7 +93,7 @@ internal static class BattleAcceptanceCombat
                 var tries = 0;
                 foreach (var (target, force) in Targets(battle, view, unit))
                 {
-                    model.Camera.SetViewLevel(target.Z);
+                    model.ViewLevel = target.Z;
                     if (model.Target(target.X, target.Y, force))
                     {
                         // The command went through but made no shot (the unit only turned, or the shot stopped with a reason): the try counts and its reason is kept.
@@ -150,10 +150,10 @@ internal static class BattleAcceptanceCombat
 
     // ---- the throw ----
 
-    private static Part Throw(BattleUiContext context, BattlescapeClient screen, BattleState battle, out List<double> times, out List<double> blastTimes)
+    private static Part Throw(BattleUiContext context, BattleState battle, out List<double> times, out List<double> blastTimes)
     {
         (times, blastTimes) = ([], []);
-        var model = screen.Model;
+        var model = context.Model;
         var view = context.Queries;
         string? refusal = null;
         string? description = null;
@@ -183,7 +183,7 @@ internal static class BattleAcceptanceCombat
                 refusal ??= moveRefusal;
                 continue;
             }
-            model.Camera.SetViewLevel(at.Z);
+            model.ViewLevel = at.Z;
             model.PrimeTurns = 0;
             // A grenade the menu offers to prime is primed for 0 turns; one it does not (a mod's item with no prime cost) is thrown as it is.
             var primed = false;
@@ -269,7 +269,7 @@ internal static class BattleAcceptanceCombat
         battle.RequiredRules.Items.TryGet(item.ItemType, out var handle) && battle.RequiredRules.Items[handle].Value.BattleType == RuntimeBattleItem.GrenadeBattleType;
 
     /// <summary>Puts the grenade into an empty hand (or in the place of the left hand's item, which goes to the ground); returns whether it is the right hand, or null with the refusal.</summary>
-    private static bool? HandWithGrenade(BattleUiContext context, BattleState battle, BattleUnit unit, BattleItem grenade, out string? refusal)
+    internal static bool? HandWithGrenade(BattleUiContext context, BattleState battle, BattleUnit unit, BattleItem grenade, out string? refusal)
     {
         refusal = null;
         if (grenade.Slot is "STR_RIGHT_HAND" or "STR_LEFT_HAND") return grenade.Slot == "STR_RIGHT_HAND";
@@ -308,9 +308,9 @@ internal static class BattleAcceptanceCombat
     /// A soldier walks to a tile beside a live hostile unit it can reach (the discovered tiles are all it may walk to), turns to it and hits. Null when no soldier can
     /// reach one: at the start of a battle the opposing units are usually far away.
     /// </summary>
-    private static Part Strike(BattlescapeClient screen, BattleState battle)
+    private static Part Strike(BattleUiContext context, BattleState battle)
     {
-        var model = screen.Model;
+        var model = context.Model;
         string? refusal = null;
         var enemies = battle.Units.Where(unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut && unit.Position is not null).ToList();
         if (enemies.Count == 0) return new(null, 0, 0, 0, null);
@@ -321,11 +321,7 @@ internal static class BattleAcceptanceCombat
             if (battle.Units.Count(static candidate => candidate.Faction == BattleFaction.Player && !candidate.IsOut) < 3) break;
             var unit = battle.Units.Single(candidate => candidate.Id == id);
             if (unit.Position is not { } from || !model.Select(id)) continue;
-            model.Camera.SetViewLevel(from.Z);
-            model.ShowReachable = true;
-            model.Refresh();
-            var reach = model.Reachable;
-            model.ShowReachable = false;
+            var reach = context.Queries.QueryReachable(id);
             if (reach is null) continue;
             var reachable = reach.Tiles.ToHashSet();
             foreach (var enemy in enemies.OrderBy(enemy => Distance(enemy.Position!.Value, from)))
@@ -333,7 +329,7 @@ internal static class BattleAcceptanceCombat
                 var there = enemy.Position!.Value;
                 var beside = reachable.Where(tile => tile.Z == there.Z && Distance(tile, there) == 1 && tile != there).OrderBy(tile => Distance(tile, from)).FirstOrDefault();
                 if (beside == default) continue;
-                model.Camera.SetViewLevel(beside.Z);
+                model.ViewLevel = beside.Z;
                 if (beside != from && !model.Walk(beside.X, beside.Y, ignoreSpottedEnemies: true))
                 {
                     refusal ??= model.Message;
@@ -342,7 +338,7 @@ internal static class BattleAcceptanceCombat
                 if (unit.Position != beside || enemy.IsOut || !model.Turn(there.X, there.Y)) continue;
                 foreach (var right in new[] { true, false })
                 {
-                    model.Camera.SetViewLevel(beside.Z);
+                    model.ViewLevel = beside.Z;
                     if (!model.OpenMenu(right) || model.Menu is not { Usable: true } menu || menu.Items.All(line => line.Kind != BattleAimKind.Hit)) continue;
                     if (!model.Choose(BattleAimKind.Hit))
                     {

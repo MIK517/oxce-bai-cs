@@ -12,7 +12,7 @@ namespace Oxce.CompatibilityTests;
 /// <summary>
 /// Phase 7 branch 6 S28: the scripted turns of the acceptance battles. The player ends turns (the <c>EndTurn</c> command, with the AI playing the hostile side) until the
 /// battle's outcome is pending or for a number of turns. Each turn the battle validates, each viewer's filtered events and sight hold only what its side may know, the turn passes to the
-/// player's next one, the end turn's events cut into the client's screens and replays, and the battle saves and reloads at a player's turn and goes on as the live one does, event for
+/// player's next one, the end turn's events heard by the player's side, and the battle saves and reloads at a player's turn and goes on as the live one does, event for
 /// event. A battle whose hostile side is a second player slot hands the turn to that slot. Refusals are the named ones of later branches. The cost of each AI turn is recorded in the
 /// performance baselines.
 /// </summary>
@@ -77,7 +77,7 @@ internal static class BattleAcceptanceTurns
     /// Ends up to <paramref name="turns"/> turns of the player. <paramref name="reload"/> writes the campaign as a save and loads it again (null skips the reload). A battle that has
     /// not the player's turn in progress is left as it is.
     /// </summary>
-    internal static Outcome Play(string label, BattlescapeClient screen, CampaignState campaign, BattleState battle, int turns, Func<CampaignState, CampaignState>? reload, bool secondSlot)
+    internal static Outcome Play(string label, BattleUiContext context, CampaignState campaign, BattleState battle, int turns, Func<CampaignState, CampaignState>? reload, bool secondSlot)
     {
         var host = campaign.GetQuery<IBattleHostQueries>()!;
         var aiUnits = battle.Units.Count(static unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut && unit.Controller.Kind == BattleControllerKind.Ai);
@@ -148,8 +148,8 @@ internal static class BattleAcceptanceTurns
             AssertFiltered(battle, host, result.Events, seenBefore);
             model.Apply(campaign, result.Events);
             model.AssertIsTheView($"{label}, turn index {turn}: ");
-            var plan = BattleTurnPlan.From(host.FilterEvents(result.Events, static () => BattleViewer.LocalPlayer));
-            Assert.NotEmpty(plan);
+            // The client has a side's screen to show, or the battle's end.
+            Assert.Contains(host.FilterEvents(result.Events, static () => BattleViewer.LocalPlayer), static raised => raised is NextTurnScreenPushed or BattleOutcomePending);
             foreach (var raised in result.Events)
                 switch (raised)
                 {
@@ -166,7 +166,7 @@ internal static class BattleAcceptanceTurns
                 }
             bleeding += battle.Units.Count(static unit => !unit.IsOut && unit.FatalWounds.Sum() > 0);
             recovered += battle.Units.Count(unit => unconscious.Contains(unit.Id) && unit.Status != BattleUnitStatus.Unconscious && !unit.IsOut);
-            screen.Model.Refresh();
+            context.Model.Refresh();
         }
         // The AI's units act where the rules and their items say: with an AI side alive over several turns, some unit of it walked, shot, threw, struck or used psi.
         Assert.True(played < 2 || aiUnits == 0 || steps + shots + throws + melee + psi > 0, $"{label}: {aiUnits} AI units did nothing in {played} turns.");

@@ -348,7 +348,7 @@ public sealed partial class BattlescapePlayTests
     public void TheSpecialWeaponTakesThePreviewAwayAndASkillOnlyWhenItIsChosen()
     {
         var options = With(("battleNewPreviewPath", "2"), ("oxceBattleTouchButtonsEnabled", "true"));
-        using (var play = new Playing(mods, BattleClientCombatTests.WithFist().Arena, options))
+        using (var play = new Playing(mods, BattleModelCombatTests.WithFist().Arena, options))
         {
             play.ClickTile(12, 10);
             Assert.NotNull(play.Screen.Map.Path);
@@ -367,7 +367,7 @@ public sealed partial class BattlescapePlayTests
             play.Key("keyBattleUseSpecial");
             Assert.IsType<ActionMenuState>(play.Top);
         }
-        using var skilled = new Playing(mods, BattleClientItemUseTests.WithSkill(BattleSkillTests.Aim).Arena, options);
+        using var skilled = new Playing(mods, BattleModelItemUseTests.WithSkill(BattleSkillTests.Aim).Arena, options);
         skilled.ClickTile(12, 10);
         skilled.Click(skilled.Screen.SkillsButton);
         Assert.NotNull(skilled.Screen.Map.Path);
@@ -380,7 +380,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void AnAimOverAPreviewEndsAfterIt()
     {
-        var (arena, _) = BattleClientItemUseTests.Holding(BattleClientItemUseTests.Amp);
+        var (arena, _) = BattleModelItemUseTests.Holding(BattleModelItemUseTests.Amp);
         var special = new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { OwnerUnitId = arena.Soldier.Id, Slot = "", IsSpecialWeapon = true };
         arena.Battle.AddItem(special);
         arena.Soldier.SpecialWeaponIds.Add(special.Id);
@@ -469,7 +469,7 @@ public sealed partial class BattlescapePlayTests
     [InlineData(BattleAimKind.MindControl)]
     public void APsiAttackIsNotConfirmed(BattleAimKind kind)
     {
-        var (arena, _) = BattleClientItemUseTests.Holding(BattleClientItemUseTests.Amp);
+        var (arena, _) = BattleModelItemUseTests.Holding(BattleModelItemUseTests.Amp);
         var (play, sent) = Listed(arena, With(("battleConfirmFireMode", "true")));
         using var _1 = play;
         play.Click(play.Screen.RightHand.Picture);

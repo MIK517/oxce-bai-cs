@@ -39,7 +39,7 @@ public sealed record GeoscapeClientSetup(
     /// <summary>Called when a battle is over and its debriefing or ending follows: what the application loaded for it can go.</summary>
     public Action? BattleEnded { get; init; }
 
-    /// <summary>What the battle's screen draws with; null for a client without it, whose battle has the 640x400 one.</summary>
+    /// <summary>What the battle's screen draws with; null for a client without it, which can open no battle past its inventory.</summary>
     public Battlescape.BattleScreenContent? BattleContent { get; init; }
     /// <summary>Options::skipNextTurnScreen.</summary>
     public bool SkipNextTurnScreen { get; init; }

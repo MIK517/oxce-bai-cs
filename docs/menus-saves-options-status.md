@@ -316,7 +316,7 @@ The decisions and differences are in [ADR 0054](decisions/0054-menus-saves-and-o
   that is not ironman. `battle.options-unsupported` is now only a developer command's message.
 - Not here: the touch buttons (ADR 0051), the base screens' quick save (the reference has none).
 - The smoke runs open a campaign and write no save. `GameApplicationTests` runs each kind of save over the application's real
-  composition. The saves a battle asks for are tested from its client (`BattleEndClientTests`, `BattleAfterScreenTests`,
+  composition. The saves a battle asks for are tested from its client (`BattleEndScreenTests`, then `BattleEndClientTests`, `BattleAfterScreenTests`,
   `GeoscapeBattleHostTests`) and from the request to the file (`GameApplicationTests`), not in one run; S15 plays the whole way.
 
 The branch audit (S16) changed the keys: the options key does nothing with Ctrl, Alt or Shift held (a button's key,
@@ -571,7 +571,7 @@ The branch is complete (S0 to S16). What the next branches take over from it:
 - Refusals left in the menus: `menu.new-battle-unsupported` (branch 11), `menu.intro-unsupported` (branch 11),
   `menu.fps-counter-unsupported` (branch 11, logged when `fpsCounter` is on), `menu.original-saves-unsupported` (branch 13, the list's
   Original X-Com button), `campaign.load-ended-unsupported` and `campaign.save-ended-unsupported` (branch 10, `StatisticsState`).
-- Stored only, for their branches: the geoscape's options (branch 7), the battlescape's but `battleNotifyDeath` (branch 3), the audio
+- Stored only, for their branches: the geoscape's options (branch 7), the battlescape's but `battleNotifyDeath` (branch 3, done: its S23 names who has the rest), the audio
   and `ScreenApp.VolumesChanged` (branch 5).
 - Low audit findings left open, cheap for whoever touches the code next:
   - S13b L1: after Restore defaults the host gets `language` empty, where the reference holds the loaded ID; nothing in the campaign

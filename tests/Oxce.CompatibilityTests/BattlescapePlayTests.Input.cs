@@ -178,7 +178,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void TheSkillsHaveTheKeyBeforeTheSpecialWeaponAndLeaveTheAim()
     {
-        var (arena, _) = BattleClientCombatTests.WithFist(skills: AimSkill);
+        var (arena, _) = BattleModelCombatTests.WithFist(skills: AimSkill);
         using var play = new Playing(mods, arena);
         Assert.True(play.Screen.SpecialButton.Visible && play.Screen.SkillsButton.Visible);
         play.Key("keyBattleUseSpecial");
@@ -197,7 +197,7 @@ public sealed partial class BattlescapePlayTests
     public void TheSpecialWeaponKeepsItsKeyUnlessItEndsAnAim(bool aimed)
     {
         // The reserve's button is below it and shares the key, 119.
-        var (arena, _) = BattleClientCombatTests.WithFist();
+        var (arena, _) = BattleModelCombatTests.WithFist();
         using var play = new Playing(mods, arena, UserOptions.Defaults.With("keyBattleReserveSnap", "119"));
         if (aimed) play.Pick("STR_THROW");
         play.Key("keyBattleUseSpecial");
@@ -211,7 +211,7 @@ public sealed partial class BattlescapePlayTests
     [InlineData(true)]
     public void AButtonOfTheUnitKeepsItsKeyWhileTheHostThinks(bool skills)
     {
-        var arena = skills ? BattleClientItemUseTests.WithSkill(BattleSkillTests.Aim).Arena : BattleClientCombatTests.WithFist().Arena;
+        var arena = skills ? BattleModelItemUseTests.WithSkill(BattleSkillTests.Aim).Arena : BattleModelCombatTests.WithFist().Arena;
         var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero) { Scheduler = new ManualSessionScheduler() };
         using var play = new Playing(mods, arena, UserOptions.Defaults.With("keyBattleShowLayers", "119"), session);
         play.Key("keyBattleEndTurn");
@@ -225,7 +225,7 @@ public sealed partial class BattlescapePlayTests
     [InlineData(true)]
     public void AMenuGoesDownWithThePanelWhenTheWindowIsResized(bool skills)
     {
-        var (arena, _) = BattleClientItemUseTests.WithSkill(BattleSkillTests.Aim);
+        var (arena, _) = BattleModelItemUseTests.WithSkill(BattleSkillTests.Aim);
         using var play = new Playing(mods, arena, UserOptions.Defaults.With("allowResize", "true").With("battlescapeScale", $"{(int)DisplayScaleType.ScreenDiv2}")
             .With("displayWidth", "640").With("displayHeight", "400"));
         play.Click(skills ? play.Screen.SkillsButton : play.Screen.RightHand.Picture);
@@ -430,7 +430,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void AltGoesWithAMenusHitAndShiftStartsASpray()
     {
-        var (arena, _) = BattleClientCombatTests.WithFist();
+        var (arena, _) = BattleModelCombatTests.WithFist();
         var (play, sent) = Listed(arena);
         using (play)
         {
@@ -600,7 +600,7 @@ public sealed partial class BattlescapePlayTests
     [InlineData("keyBattleActionItem2", BattleAimKind.Panic)]
     public void ThePsiLinesHaveTheirKeys(string key, BattleAimKind kind)
     {
-        var (arena, _) = BattleClientItemUseTests.Holding(BattleClientItemUseTests.Amp);
+        var (arena, _) = BattleModelItemUseTests.Holding(BattleModelItemUseTests.Amp);
         using var play = new Playing(mods, arena);
         play.Click(play.Screen.RightHand.Picture);
         play.Key(key);
@@ -610,7 +610,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void ASixthSkillHasNoLineAndACancelKeyThatIsALinesDoesNotClose()
     {
-        var (arena, _) = BattleClientItemUseTests.WithSkill(string.Concat(Enumerable.Range(1, 6).Select(static index => $"  - type: SKILL_{index}\n    costUse: {{time: {index}}}\n")));
+        var (arena, _) = BattleModelItemUseTests.WithSkill(string.Concat(Enumerable.Range(1, 6).Select(static index => $"  - type: SKILL_{index}\n    costUse: {{time: {index}}}\n")));
         using (var play = new Playing(mods, arena))
         {
             play.Click(play.Screen.SkillsButton);

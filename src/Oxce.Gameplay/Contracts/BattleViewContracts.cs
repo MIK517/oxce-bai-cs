@@ -321,9 +321,6 @@ public sealed record BattleUnitInfo(
 
     /// <summary>The units about to pass out: those that lie unconscious and lose health, then those that stand with a stun level of three quarters of their health.</summary>
     public IReadOnlyList<int> PassingOutUnitIds { get; init; } = [];
-
-    /// <summary><c>updateUiButton</c>: the special-weapon button shows for an icon weapon of a usable type, or for a unit with the skills menu (the reference's skills button; the client's buttons are <c>BattlescapeClient.SpecialButtons</c>, and the special button's own click falls back on the skills menu).</summary>
-    public bool SpecialButtonShown => SpecialIconItem is not null || HasSkills;
 }
 
 /// <summary>A soldier's type, rank (0 for a rookie), armor and face (<c>Soldier::getLook</c>, <c>getLookVariant</c>), by which the client's own content has the images.</summary>

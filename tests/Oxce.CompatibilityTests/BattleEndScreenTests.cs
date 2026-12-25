@@ -10,17 +10,17 @@ using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
-using static Oxce.CompatibilityTests.BattleClientMovementTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
 using static Oxce.CompatibilityTests.BattleScenario;
+using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 7 branch 7 S9: the battlescape client's end (<c>btnAbortClick</c>, <c>AbortMissionState</c>, <c>AliensCrashState</c>, <c>DebriefingState</c>): the abort window confirmed and cancelled, a won battle
+/// Phase 7 branch 7 S9, on the battlescape of Phase 8: the battle's end (<c>btnAbortClick</c>, <c>AbortMissionState</c>, <c>AliensCrashState</c>, <c>DebriefingState</c>): the abort window confirmed and cancelled, a won battle
 /// ending in the debriefing and then the geoscape, the aliens' crash window, the debriefing's pages and buttons, a finish the rules refuse, and the next stage's briefing.
 /// </summary>
-public sealed class BattleEndClientTests
+public sealed class BattleEndScreenTests
 {
     private static readonly Dictionary<string, string> Language = new()
     {
@@ -43,7 +43,7 @@ public sealed class BattleEndClientTests
     }
 
     private static (SessionHandle Handle, BattleUiContext Context) Attach(CampaignState campaign, string target = "", string craft = "",
-        Func<ICampaignCommand, CampaignCommandResult?>? answer = null, Func<string, string>? localize = null, ScreenContext? layer = null)
+        Func<ICampaignCommand, CampaignCommandResult?>? answer = null, Func<string, string>? localize = null, ScreenContext? layer = null, string[]? others = null)
     {
         var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         session.UseCampaign(campaign);
@@ -51,16 +51,18 @@ public sealed class BattleEndClientTests
         var feed = new BattleSessionFeed(handle);
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);
         ICampaignCommandTarget commands = answer is null ? ui.Commands : new Intercepting(ui.Commands, answer);
-        var context = new BattleUiContext(commands, ui.Battle!, layer ?? ScreenHarness.BattleLayer(Language), localize: localize ?? Localize) { Feed = feed };
+        var content = BattleScreenMods.Shared.Of(campaign, others ?? []);
+        var context = new BattleUiContext(commands, ui.Battle!, layer ?? ScreenHarness.BattleLayer(Language, content: content.Presentation), localize: localize ?? Localize) { Feed = feed, Content = content.Screen };
         Assert.True(context.Open(target, craft));
         return (handle, context);
     }
 
-    private static (SessionHandle Handle, BattleUiContext Context, BattlescapeClient Screen) Playing(Arena arena)
+    private static (SessionHandle Handle, BattleUiContext Context, BattlescapeState Screen) Playing(Arena arena, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, string[]? others = null)
     {
-        var (handle, context) = Attach(arena.Campaign);
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        Assert.True(screen.Model.Select(arena.Soldier.Id));
+        var (handle, context) = Attach(arena.Campaign, answer: answer, others: others);
+        var screen = Assert.IsType<BattlescapeState>(context.Screens.Top);
+        Assert.True(context.Model.Select(arena.Soldier.Id));
+        Run(context);
         return (handle, context, screen);
     }
 
@@ -70,13 +72,18 @@ public sealed class BattleEndClientTests
     private static void WinByEndingTheTurn(Arena arena, BattleUiContext context)
     {
         KillByXcom(arena.Alien);
-        context.Screens.HandleInput(Key('e'));
-        for (var guard = 0; guard < 20 && context.Screens.Top is not BattleDebriefingScreen; guard++)
-        {
-            if (ScreenHarness.IsLayerTop<NextTurnState>(context.Screens)) context.Screens.HandleInput(Key(' '));
-            else context.Screens.Tick(TimeSpan.FromMilliseconds(16));
-        }
+        EndTheTurn<BattleDebriefingScreen>(context);
     }
+
+    /// <summary>The end of the turn, with the turns' screens closed until <typeparamref name="T"/> or what the rules refuse is reached.</summary>
+    private static void EndTheTurn<T>(BattleUiContext context)
+    {
+        Press(context, EndTurnKey);
+        for (var guard = 0; guard < 20 && context.Screens.Top is not T; guard++) Press(context, ' ');
+    }
+
+    // The defaults of keyBattleAbort, keyBattleEndTurn and keyBattleDeselectUnit.
+    private const uint AbortKey = 'a', EndTurnKey = 8, DeselectKey = '\\';
 
     // ---- the abort window ----
 
@@ -88,21 +95,20 @@ public sealed class BattleEndClientTests
         Xcom(arena, 51, 20, 20);
         var (handle, context, screen) = Playing(arena);
         using var _ = handle;
-        context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
+        Press(context, AbortKey);
         var window = ScreenHarness.LayerTop<AbortMissionState>(context.Screens);
         // The plain deployment has no exit but a unit stands in it, so the exit line shows: the entrance (labelled for the craft), the exit and outside lines.
         Assert.Equal(["1 unit in the craft", "1 unit in the exit", "1 unit outside"], ScreenHarness.AbortLines(window));
         Assert.Null(arena.Battle.PendingOutcome);
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         // The abort recorded the outcome and the window closed: the battle is finished and the debriefing takes the battlescape's place.
         var debriefing = Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
         Assert.True(debriefing.Report.Aborted);
         Assert.Null(arena.Campaign.Capture().Battle);
         Assert.Null(context.Queries.QueryBattle());
-        Assert.NotNull(screen.Outcome);
         // OK closes the debriefing: nothing is left on the stack but the geoscape's root.
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         Assert.Equal(0, context.Screens.Count);
     }
 
@@ -113,26 +119,24 @@ public sealed class BattleEndClientTests
         var (handle, context, screen) = Playing(arena);
         using var _ = handle;
         var revision = arena.Battle.Revision;
-        // The button sits right of the zero time units button on the turn buttons' line.
-        context.Screens.HandleInput(Click(BattlescapeClient.MapWidth + 8 + 60 + 4 + 72 + 4 + 5, 258));
+        ScreenHarness.LayerClick(context.Screens, screen.AbortButton.X + 5, screen.AbortButton.Y + 5);
         var window = ScreenHarness.LayerTop<AbortMissionState>(context.Screens);
         // Without an exit the entrance and outside lines show.
         Assert.Equal(["1 unit in the craft", "0 units outside"], ScreenHarness.AbortLines(window));
-        context.Screens.HandleInput(Key(27));
+        Press(context, 27);
         Assert.Same(screen, context.Screens.Top);
         // The abort key toggles the window.
-        context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
+        Press(context, AbortKey);
         ScreenHarness.LayerTop<AbortMissionState>(context.Screens);
-        context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
+        Press(context, AbortKey);
         Assert.Same(screen, context.Screens.Top);
-        // The window's Cancel button, at the reference's (184, 110), clicked in the 640x400 frame.
-        context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
+        // The window's Cancel button, at the reference's (184, 110).
+        Press(context, AbortKey);
         var cancel = ScreenHarness.LayerTop<AbortMissionState>(context.Screens).Cancel;
         Assert.Equal((184, 110), (cancel.X, cancel.Y));
         ScreenHarness.LayerClick(context.Screens, cancel.X + 10, cancel.Y + 4);
         Assert.Same(screen, context.Screens.Top);
         Assert.Equal((null, revision), (arena.Battle.PendingOutcome, arena.Battle.Revision));
-        Assert.Null(screen.Outcome);
     }
 
     [Fact]
@@ -141,15 +145,16 @@ public sealed class BattleEndClientTests
         var arena = Areas();
         var (handle, context, _) = Playing(arena);
         using var _ = handle;
-        context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
+        Press(context, AbortKey);
         var ok = ScreenHarness.LayerTop<AbortMissionState>(context.Screens).Ok;
         ScreenHarness.LayerClick(context.Screens, ok.X + 10, ok.Y + 4);
+        Run(context);
         Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
 
         var defense = Areas("STR_BASE_DEFENSE");
         var (otherHandle, other, _) = Playing(defense);
         using var __ = otherHandle;
-        other.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
+        Press(other, AbortKey);
         Assert.Empty(ScreenHarness.AbortLines(ScreenHarness.LayerTop<AbortMissionState>(other.Screens)));
     }
 
@@ -161,10 +166,9 @@ public sealed class BattleEndClientTests
         using var _ = handle;
         // Not X-COM's turn: no window is opened.
         arena.Battle.Side = BattleFaction.Hostile;
-        context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
-        Assert.Equal(BattlescapeClient.AbortUnavailableCode, screen.Message);
+        Press(context, AbortKey);
+        Assert.Equal(BattlescapeState.AbortUnavailableCode, WarningOf(screen));
         Assert.Same(screen, context.Screens.Top);
-        Assert.DoesNotContain(BattlescapeClient.LaterButtons, static later => later.Key == BattlescapeClient.AbortKey);
     }
 
     [Fact]
@@ -173,21 +177,20 @@ public sealed class BattleEndClientTests
         var arena = Areas();
         var (handle, context, screen) = Playing(arena);
         using var _ = handle;
-        context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
+        Press(context, AbortKey);
         var window = ScreenHarness.LayerTop<AbortMissionState>(context.Screens);
         var layer = context.Screens.Top;
-        // The turn passed to the aliens under the open window: the rules refuse the abort and the window stays; the battlescape below shows the code as its message.
+        // The turn passed to the aliens under the open window: the rules refuse the abort and the window stays; the battlescape below shows the code as its warning.
         arena.Battle.Side = BattleFaction.Hostile;
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         Assert.Same(layer, context.Screens.Top);
         Assert.Same(window, ScreenHarness.LayerTop<AbortMissionState>(context.Screens));
         Assert.Equal("battle.selection-unavailable", window.Refusal);
-        Assert.Equal("battle.selection-unavailable", screen.Message);
+        Assert.Equal("battle.selection-unavailable", WarningOf(screen));
         Assert.Null(arena.Battle.PendingOutcome);
         arena.Battle.Side = BattleFaction.Player;
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
-        Assert.NotNull(screen.Outcome);
     }
 
     [Fact]
@@ -197,12 +200,12 @@ public sealed class BattleEndClientTests
         var (handle, context, screen) = Playing(arena);
         using var _ = handle;
         // Every X-COM unit marked done: nothing is selectable or selected, and the reference's button needs no unit.
-        context.Screens.HandleInput(Key(BattlescapeClient.DeselectKey));
-        Assert.Null(screen.Model.SelectedUnitId);
-        Assert.Empty(screen.Model.Selection!.SelectableUnitIds);
-        context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
+        Press(context, DeselectKey);
+        Assert.Null(context.Model.SelectedUnitId);
+        Assert.Empty(context.Model.Selection!.SelectableUnitIds);
+        Press(context, AbortKey);
         ScreenHarness.LayerTop<AbortMissionState>(context.Screens);
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         Assert.NotNull(arena.Battle.PendingOutcome);
 
         // A mind-controlled alien (it fights for X-COM but is not X-COM's unit) sends the abort as well.
@@ -210,10 +213,10 @@ public sealed class BattleEndClientTests
         var (otherHandle, otherContext, otherScreen) = Playing(other);
         using var __ = otherHandle;
         (other.Alien.Faction, other.Alien.Controller) = (BattleFaction.Player, other.Soldier.Controller);
-        Assert.True(otherScreen.Model.Select(other.Alien.Id));
-        otherContext.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
+        Assert.True(otherContext.Model.Select(other.Alien.Id));
+        Press(otherContext, AbortKey);
         ScreenHarness.LayerTop<AbortMissionState>(otherContext.Screens);
-        otherContext.Screens.HandleInput(Key(13));
+        Press(otherContext, 13);
         Assert.NotNull(other.Battle.PendingOutcome);
     }
 
@@ -233,21 +236,20 @@ public sealed class BattleEndClientTests
         Assert.Null(arena.Campaign.Capture().Battle);
         // The three pages in turn, the stats button's label naming the page it turns to.
         Assert.Equal((0, "STR_STATS"), (debriefing.Page, debriefing.StatsLabel));
-        context.Screens.HandleInput(Key(BattleDebriefingScreen.StatsKey));
+        Press(context, BattleDebriefingScreen.StatsKey);
         Assert.Equal((1, "STR_LOOT"), (debriefing.Page, debriefing.StatsLabel));
-        context.Screens.HandleInput(Key(BattleDebriefingScreen.SellKey));
+        Press(context, BattleDebriefingScreen.SellKey);
         Assert.Equal("", debriefing.Message);
-        context.Screens.HandleInput(Key(BattleDebriefingScreen.StatsKey));
+        Press(context, BattleDebriefingScreen.StatsKey);
         Assert.Equal((2, "STR_SCORE"), (debriefing.Page, debriefing.StatsLabel));
         // The sell and transfer buttons of the loot page are Phase 8's.
-        context.Screens.HandleInput(Key(BattleDebriefingScreen.SellKey));
+        Press(context, BattleDebriefingScreen.SellKey);
         Assert.Equal(BattleDebriefingScreen.SellCode, debriefing.Message);
-        context.Screens.HandleInput(Key(BattleDebriefingScreen.TransferKey));
+        Press(context, BattleDebriefingScreen.TransferKey);
         Assert.Equal(BattleDebriefingScreen.TransferCode, debriefing.Message);
         context.Screens.HandleInput(Click(160 + 250, 100 + 184));
         Assert.Equal((0, ""), (debriefing.Page, debriefing.Message));
-        Assert.NotNull(screen.Outcome);
-        context.Screens.HandleInput(Key(27));
+        Press(context, 27);
         Assert.Equal(0, context.Screens.Count);
     }
 
@@ -256,19 +258,24 @@ public sealed class BattleEndClientTests
     {
         // A mission event that cannot run refuses the debriefing.
         var arena = BattleFinishTests.RefusedByAnEvent();
-        var (handle, context, screen) = Playing(arena);
+        var refused = 0;
+        var (handle, context, screen) = Playing(arena, command =>
+        {
+            if (command is FinishBattle) refused++;
+            return null;
+        });
         using var _ = handle;
         KillByXcom(arena.Alien);
-        context.Screens.HandleInput(Key('e'));
-        for (var guard = 0; guard < 10 && ScreenHarness.IsLayerTop<NextTurnState>(context.Screens); guard++) context.Screens.HandleInput(Key(' '));
-        Tick(screen);
-        Assert.NotNull(screen.Outcome);
+        Press(context, EndTurnKey);
+        for (var guard = 0; guard < 10 && ScreenHarness.IsLayerTop<NextTurnState>(context.Screens); guard++) Press(context, ' ');
+        Assert.NotNull(arena.Battle.PendingOutcome);
         Assert.Same(screen, context.Screens.Top);
-        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, screen.Message);
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, WarningOf(screen));
         // Another input tries again, and the refusal is the same; the battle is still there with its outcome.
-        screen.Model.Refresh();
-        context.Screens.HandleInput(Key('x'));
-        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, screen.Message);
+        var answered = refused;
+        Press(context, 'x');
+        Assert.True(refused > answered);
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, WarningOf(screen));
         Assert.Same(screen, context.Screens.Top);
         Assert.NotNull(arena.Battle.PendingOutcome);
     }
@@ -279,8 +286,8 @@ public sealed class BattleEndClientTests
     private static (SessionHandle Handle, BattleUiContext Context, BattleDebriefingScreen Screen) Debriefed(Arena arena)
     {
         var (handle, context, _) = Playing(arena);
-        context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
-        context.Screens.HandleInput(Key(13));
+        Press(context, AbortKey);
+        Press(context, 13);
         return (handle, context, Assert.IsType<BattleDebriefingScreen>(context.Screens.Top));
     }
 
@@ -359,13 +366,13 @@ public sealed class BattleEndClientTests
         using var _ = handle;
         ScreenHarness.LayerTop<BriefingState>(context.Screens);
         foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         Assert.IsType<BattleCrashScreen>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
         // BriefingState::btnOkClick: the battlescape's base resolution (640x400), then the geoscape's again for AliensCrashState.
         Assert.Equal((320, 200), (context.Layer.BaseWidth, context.Layer.BaseHeight));
         Assert.NotNull(Battle(campaign).PendingOutcome);
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         var debriefing = Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
         Assert.False(debriefing.Report.Aborted);
         Assert.Null(campaign.Capture().Battle);
@@ -380,12 +387,7 @@ public sealed class BattleEndClientTests
         var (handle, context, screen) = Playing(arena);
         using var _ = handle;
         KillByXcom(arena.Alien);
-        context.Screens.HandleInput(Key('e'));
-        for (var guard = 0; guard < 20 && !ScreenHarness.IsLayerTop<BriefingState>(context.Screens); guard++)
-        {
-            if (ScreenHarness.IsLayerTop<NextTurnState>(context.Screens)) context.Screens.HandleInput(Key(' '));
-            else context.Screens.Tick(TimeSpan.FromMilliseconds(16));
-        }
+        EndTheTurn<BriefingState>(context);
         var briefing = ScreenHarness.LayerTop<BriefingState>(context.Screens);
         Assert.Equal(1, context.Screens.Count);
         Assert.Equal("UFO_ALIENS", Assert.IsType<CampaignBattles>(arena.Campaign.GetQuery<IBattleQuery>()).Battle!.MissionType);
@@ -396,16 +398,15 @@ public sealed class BattleEndClientTests
         Assert.Null(context.Model.SelectedUnitId);
         Assert.NotSame(arena.Battle, ((CampaignBattles)arena.Campaign.GetQuery<IBattleQuery>()!).Battle);
         // The stage plays on from its briefing as any battle does: the briefing, the inventory, the first turn.
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
-        context.Screens.HandleInput(Key(27));
+        Press(context, 27);
         // The first turn's screen, which the briefing left under the inventory, shows over the new battlescape.
         ScreenHarness.LayerTop<NextTurnState>(context.Screens);
-        var next = Assert.IsType<BattlescapeClient>(Assert.IsType<LegacyLoopState>(context.Layer.Screens!.States[0]).Client);
-        context.Screens.HandleInput(Key(' '));
+        var next = Assert.IsType<BattlescapeState>(context.Layer.Screens!.States[0]);
+        Press(context, ' ');
         Assert.Same(next, context.Screens.Top);
         Assert.NotSame(screen, next);
-        Assert.Null(next.Outcome);
     }
 
     [Fact]
@@ -422,9 +423,9 @@ public sealed class BattleEndClientTests
         Assert.Empty(arena.Campaign.Execute(new ConfirmBriefing()).Events.OfType<CampaignActionBlocked>());
         Assert.Empty(arena.Campaign.Execute(new StartFirstTurn()).Events.OfType<CampaignActionBlocked>());
         context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, heard));
-        screen.Tick(TimeSpan.FromMilliseconds(16));
+        Run(context);
         // No briefing is left once the stage's first turn began: the stage opens in its phase, the battlescape, as a loaded battle does.
-        Assert.IsType<BattlescapeClient>(context.Screens.Top);
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
         Assert.NotSame(screen, context.Screens.Top);
     }
 
@@ -449,15 +450,15 @@ public sealed class BattleEndClientTests
                 Assert.IsType<BattleEndingScreen>(context.Screens.Top);
                 saves.Add(kind);
             };
-            context.Screens.HandleInput(Key(BattlescapeClient.AbortKey));
-            context.Screens.HandleInput(Key(13));
+            Press(context, AbortKey);
+            Press(context, 13);
             var ending = Assert.IsType<BattleEndingScreen>(context.Screens.Top);
             Assert.Equal(1, context.Screens.Count);
             Assert.Equal((2, "loseVideo"), (ending.Ended.Ending, ending.Ended.Cutscene));
             Assert.Equal(2, arena.Campaign.Ending);
             Assert.Equal(ironman ? [CampaignSaveKind.Ironman] : [], saves);
             Assert.Equal(1, ended);
-            context.Screens.HandleInput(Key(' '));
+            Press(context, ' ');
             Assert.Equal(0, context.Screens.Count);
         }
     }
@@ -476,17 +477,17 @@ public sealed class BattleEndClientTests
         });
         using var _ = handle;
         foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         var crash = Assert.IsType<BattleCrashScreen>(context.Screens.Top);
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         Assert.Same(crash, context.Screens.Top);
         Assert.Equal(BattleFlowReasons.OutcomePending.Code, crash.Message);
         mode = 1;
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         Assert.Same(crash, context.Screens.Top);
         Assert.Equal("battle.finish-unexpected", crash.Message);
         mode = 2;
-        context.Screens.HandleInput(Key(13));
+        Press(context, 13);
         Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
     }
 
@@ -500,12 +501,11 @@ public sealed class BattleEndClientTests
         var outcome = arena.Campaign.Execute(new AbortMission(arena.Soldier.Id)).Events;
         context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, outcome));
         var finished = arena.Campaign.Execute(new FinishBattle()).Events;
-        for (var guard = 0; guard < 10 && screen.Outcome is null; guard++) screen.Tick(TimeSpan.FromMilliseconds(16));
-        Assert.NotNull(screen.Outcome);
+        Run(context);
         Assert.Same(screen, context.Screens.Top);
-        Assert.NotEqual("", screen.Message);
+        Assert.NotEqual("", WarningOf(screen));
         context.Feed.OnEvents(new SessionEvents(new PlayerId(1), null, finished));
-        screen.Tick(TimeSpan.FromMilliseconds(16));
+        Run(context);
         var debriefing = Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
         Assert.True(debriefing.Report.Aborted);
         Assert.Equal(1, context.Screens.Count);
@@ -516,7 +516,7 @@ public sealed class BattleEndClientTests
         using var __ = otherHandle;
         var both = other.Campaign.Execute(new AbortMission(other.Soldier.Id)).Events.Concat(other.Campaign.Execute(new FinishBattle()).Events).ToArray();
         otherContext.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, both));
-        otherScreen.Tick(TimeSpan.FromMilliseconds(16));
+        Run(otherContext);
         Assert.IsType<BattleDebriefingScreen>(otherContext.Screens.Top);
     }
 
@@ -524,9 +524,9 @@ public sealed class BattleEndClientTests
     public void TheViewModelForgetsItsSelectionAndReadsTheSameRevisionAgain()
     {
         var arena = Areas();
-        var (handle, _, screen) = Playing(arena);
+        var (handle, context, _) = Playing(arena);
         using var _ = handle;
-        var model = screen.Model;
+        var model = context.Model;
         var read = model.Overview;
         Assert.Equal(arena.Soldier.Id, model.SelectedUnitId);
         // Another battle may have the revision of the one forgotten: the gate must not take it for what was read.
@@ -557,7 +557,9 @@ public sealed class BattleEndClientTests
         using var _ = handle;
         Assert.Equal(["none", "1 one", "2 many", "3 many"], Forms(context, "STR_N", 0, 1, 2, 3));
         // The layer's language gives the rules (LanguagePlurality): Czech has a few form; the string without a form for it falls to the other form.
-        var (other, czech) = Attach(Areas().Campaign, localize: id => strings.GetValueOrDefault(id, id), layer: ScreenHarness.BattleLayer(language: "cs"));
+        var arena = Areas();
+        var (other, czech) = Attach(arena.Campaign, localize: id => strings.GetValueOrDefault(id, id),
+            layer: ScreenHarness.BattleLayer(content: BattleScreenMods.Shared.Of(arena).Presentation, language: "cs"));
         using var second = other;
         Assert.Equal(["none", "1 one", "2 few", "4 few", "5 many"], Forms(czech, "STR_N", 0, 1, 2, 4, 5));
         Assert.Equal(["1 only", "0 only"], Forms(czech, "STR_ONLY", 1, 0));

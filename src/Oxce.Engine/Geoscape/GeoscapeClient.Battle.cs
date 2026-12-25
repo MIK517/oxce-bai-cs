@@ -51,7 +51,7 @@ public sealed partial class GeoscapeClient
             var over = _battle is not null || _battleRefused;
             _battleShown = false;
             _battle = null;
-            // The port keeps the player's event stream until it is read, and only a battle replays it: what the geoscape hears is dropped.
+            // The port keeps the player's event stream until it is read, and only a battle shows it: what the geoscape hears is dropped.
             _session.BattleFeed?.Take();
             // A battle exists but this player controls none of its units (no slot): the session's refusal is the status, as no screen opens.
             _battleRefused = _session.Battle!.Refusal is not null;
@@ -95,7 +95,7 @@ public sealed partial class GeoscapeClient
             Content = _setup.BattleContent,
         };
         _battle.FirstTurnStarted = RequestTurnOneSave;
-        // The end turn command's autosave request (every autosaveFrequency turns) is made the same way, and other players' turns are replayed from the feed.
+        // The end turn command's autosave request (every autosaveFrequency turns) is made the same way, and other players' turns are shown from the feed.
         _battle.AutosaveRequested = RequestTurnOneSave;
         _battle.SaveRequested = (kind, inBattle) =>
         {

@@ -22,7 +22,7 @@ public sealed partial class BattlescapePlayTests
     private static BattleSightChanged Hides(int unit) => new(BattleFaction.Player, [], [], [unit]);
 
     /// <summary>The aliens' turn, which the AI plays, at a unit that is not seen.</summary>
-    private static Playing Hidden(Mods mods, Arena? arena = null)
+    private static Playing Hidden(BattleScreenMods mods, Arena? arena = null)
     {
         var play = new Playing(mods, arena ?? Mover(), Paced());
         play.Hear(new BattleSideChanged(1, BattleFaction.Hostile), At(play, seen: false));

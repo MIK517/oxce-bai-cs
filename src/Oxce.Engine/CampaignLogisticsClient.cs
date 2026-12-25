@@ -28,7 +28,7 @@ public sealed record CampaignUiSession(ICampaignQuery Queries, ICampaignCommandT
     public ICampaignFundingQuery? Funding { get; init; } = Queries as ICampaignFundingQuery;
     /// <summary>The player's battle queries (the session fixes the viewer); the geoscape opens a battle only when they are present.</summary>
     public IBattlePlayerQueries? Battle { get; init; }
-    /// <summary>The session client the battle screens replay other players' turns from, attached with the port (<see cref="Port"/>); null when the host attached none.</summary>
+    /// <summary>The session client the battle screens show what other players do from, attached with the port (<see cref="Port"/>); null when the host attached none.</summary>
     public Battlescape.BattleSessionFeed? BattleFeed { get; init; }
     /// <summary>The pending containment decisions, which the windows after a debriefing show (null when the host publishes none).</summary>
     public IContainmentQuery? Containment { get; init; } = Queries as IContainmentQuery;

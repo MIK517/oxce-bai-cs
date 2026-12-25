@@ -31,6 +31,7 @@ the frame thread. This amends nothing in ADR 0037 or 0038 and adds these rules:
 
 1. **One command, one result.** The run is the same command with the same result; it is delivered, filtered per viewer
    and broadcast once, when it is completed. The replay (`BattleTurnPlan`, `StartTurn`) is unchanged.
+   *(Phase 8 branch 3 S23 removed that replay; `BattlescapeState` and its sequencer show the result, [ADR 0050](0050-battle-presentation.md).)*
 2. **A busy session changes nothing else.** Every command, host command (the clock, the dogfight timer, a host-routed
    extension command, which before S29 nested inside the running command) and clock request is refused with
    `session.command-running` before any change; the save and load entry points refuse too, and an exit waits for the

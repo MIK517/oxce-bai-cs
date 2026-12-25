@@ -30,16 +30,14 @@ public sealed class BattleUiContext
     /// <param name="layer">The application's screen context: the language, the options and the stack the battle's screens go on.</param>
     /// <param name="font">The font of the 640x400 screens.</param>
     /// <param name="localize">The strings of the 640x400 screens.</param>
-    /// <param name="sprites"><see cref="Sprites"/>.</param>
     public BattleUiContext(ICampaignCommandTarget commands, IBattlePlayerQueries queries, ScreenContext layer,
-        IndexedSpriteFont? font = null, Func<string, string>? localize = null, Func<string, int, IndexedSurface?>? sprites = null)
+        IndexedSpriteFont? font = null, Func<string, string>? localize = null)
     {
         Commands = commands ?? throw new ArgumentNullException(nameof(commands));
         Queries = queries ?? throw new ArgumentNullException(nameof(queries));
         Screens = new BattleScreens(layer);
         Font = font ?? IndexedInterfaceFont.Create();
         Localize = localize ?? (static key => key);
-        Sprites = sprites;
         Model = new BattleViewModel(commands, queries);
     }
 
@@ -96,9 +94,6 @@ public sealed class BattleUiContext
         return text.Replace("{N}", number, StringComparison.Ordinal).Replace("{0}", number, StringComparison.Ordinal);
     }
 
-    /// <summary>The sprite of a terrain object (data set and index), or null when the client has none; a missing one is a diagnostic.</summary>
-    public Func<string, int, IndexedSurface?>? Sprites { get; }
-
     /// <summary>
     /// Called by the pre-battle inventory screen when closing it started the first turn (<c>NextTurnState::close</c> sets the
     /// autosave on turn 1); the host that owns the save hooks it.
@@ -129,14 +124,11 @@ public sealed class BattleUiContext
     /// <summary>Called for each sound of what the battlescape shows, when it is heard; the audio branch (Phase 8 branch 5) plays them.</summary>
     public Action<BattleSoundCue>? PlaySound { get; set; }
 
-    /// <summary>The events other players' commands caused (the session's client of this one), replayed when the battlescape is idle; null for a host that attached none.</summary>
+    /// <summary>The events other players' commands caused (the session's client of this one), shown when the battlescape is idle; null for a host that attached none.</summary>
     public BattleSessionFeed? Feed { get; set; }
 
-    /// <summary>The client's own selection and camera; every screen of this client shares it.</summary>
+    /// <summary>The client's own commands, selection and aim; every screen of this client shares it.</summary>
     public BattleViewModel Model { get; }
-
-    /// <summary>Missing sprites and other things a screen drew a placeholder for, each once.</summary>
-    public SortedSet<string> Diagnostics { get; } = [];
 
     /// <summary>The screen for the battle's phase: the briefing, the pre-battle inventory or the battlescape (a loaded battle opens it directly).</summary>
     public ScreenState? CreateScreen(string targetName = "", string craftOrBaseName = "")
@@ -151,13 +143,12 @@ public sealed class BattleUiContext
         };
     }
 
-    /// <summary>What the battle's screen draws with; null leaves the battle to the 640x400 <see cref="BattlescapeClient"/>, whose tests go with it in Phase 8 branch 3 S23.</summary>
+    /// <summary>What the battle's screen draws with; the briefing and the inventory need none.</summary>
     public BattleScreenContent? Content { get; init; }
 
     /// <summary>The battlescape of a battle whose first turn has started, at the base resolution it is laid out in.</summary>
     internal ScreenState CreateBattlescape()
     {
-        if (Content is null) return Screens.State(new BattlescapeClient(this));
         Screens.UseBattlescapeBase();
         return new BattlescapeState(this);
     }
@@ -166,7 +157,7 @@ public sealed class BattleUiContext
     /// <c>NextTurnState</c> over the battlescape, at the map's message y, with <c>skipNextTurnScreen</c>; its close is the battlescape's to notice. A wave's "tell me more" opens its
     /// <see cref="BriefingState"/>, information only and custom.
     /// </summary>
-    internal void ShowNextTurn(BattleTurnNotice notice)
+    public void ShowNextTurn(BattleTurnNotice notice)
     {
         ArgumentNullException.ThrowIfNull(notice);
         ChangeHiddenMovementBackground(notice);
@@ -294,38 +285,27 @@ public sealed class BattleUiContext
     internal static IndexedPalette CreatePalette()
     {
         var colors = new Rgba32[256];
-        Rgba32[] fixedColors =
-        [
-            new(0, 0, 0), new(10, 18, 32), new(28, 52, 76), new(70, 90, 60), new(150, 120, 80), new(120, 100, 160), new(110, 110, 110),
-            new(150, 150, 170), new(240, 120, 30), new(230, 220, 90), new(60, 200, 90), new(220, 60, 60), new(190, 190, 60), new(255, 255, 255),
-            new(0, 220, 220), new(60, 60, 80),
-        ];
-        for (var index = 0; index < fixedColors.Length; index++) colors[index] = fixedColors[index];
+        colors[0] = new(0, 0, 0);
+        colors[Color.Background] = new(10, 18, 32);
+        colors[Color.Panel] = new(28, 52, 76);
+        colors[Color.Fire] = new(240, 120, 30);
+        colors[Color.Hostile] = new(220, 60, 60);
+        colors[Color.Selected] = new(255, 255, 255);
+        colors[Color.Frame] = new(60, 60, 80);
         for (var shade = 0; shade < 16; shade++)
         {
             var brightness = (16 - shade) / 16.0;
             colors[16 + shade] = new((byte)(225 * brightness), (byte)(237 * brightness), (byte)(245 * brightness));
             colors[32 + shade] = new((byte)(125 * brightness), (byte)(215 * brightness), (byte)(165 * brightness));
             colors[48 + shade] = new((byte)(255 * brightness), (byte)(170 * brightness), (byte)(120 * brightness));
-            // The terrain shaded by the tile's light (Tile::getShade: 0 full light to 15 dark): floor, west and north walls, objects.
-            colors[Color.FloorShade + shade] = new((byte)(70 * brightness), (byte)(90 * brightness), (byte)(60 * brightness));
-            colors[Color.WallShade + shade] = new((byte)(150 * brightness), (byte)(120 * brightness), (byte)(80 * brightness));
-            colors[Color.ObjectShade + shade] = new((byte)(120 * brightness), (byte)(100 * brightness), (byte)(160 * brightness));
         }
         return new(colors);
     }
 
-    /// <summary>Palette indices of the placeholder drawing.</summary>
+    /// <summary>The colours of the 640x400 screens: palette indices, and the groups of the shades that the font takes.</summary>
     public static class Color
     {
-        public const byte Background = 1, Panel = 2, Floor = 3, WestWall = 4, NorthWall = 5, ObjectPart = 6, Smoke = 7, Fire = 8, Item = 9,
-            Xcom = 10, Hostile = 11, Neutral = 12, Selected = 13, Camera = 14, Frame = 15;
-
-        /// <summary>First index of the 16 shades of the floor, the walls and the objects; shade 0 is full light.</summary>
-        public const byte FloorShade = 64, WallShade = 80, ObjectShade = 96;
-
-        /// <summary>The path preview's marker colours (green, yellow, red) and the reachable tiles'.</summary>
-        public const byte PathAffordable = Xcom, PathReserved = Neutral, PathUnaffordable = Hostile, ReachableTile = Camera;
+        public const byte Background = 1, Panel = 2, Fire = 8, Hostile = 11, Selected = 13, Frame = 15;
 
         public const int White = 1, Green = 2, Orange = 3;
     }

@@ -89,7 +89,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void TheSpecialWeaponsButtonOpensItsMenuAndItsMiddleClickNamesTheUfopaedia()
     {
-        var (arena, _) = BattleClientCombatTests.WithFist();
+        var (arena, _) = BattleModelCombatTests.WithFist();
         using var play = new Playing(mods, arena);
         Assert.True(play.Screen.SpecialButton.Visible);
         play.Click(play.Screen.SpecialButton);
@@ -115,7 +115,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void ThePsiButtonAimsAndTheAimStaysAfterTheAttack()
     {
-        var (arena, _) = BattleClientItemUseTests.Holding(BattleClientItemUseTests.Amp);
+        var (arena, _) = BattleModelItemUseTests.Holding(BattleModelItemUseTests.Amp);
         var special = new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { OwnerUnitId = arena.Soldier.Id, Slot = "", IsSpecialWeapon = true };
         arena.Battle.AddItem(special);
         arena.Soldier.SpecialWeaponIds.Add(special.Id);
@@ -134,7 +134,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void ASkillsLineAimsTheWeaponThatItChooses()
     {
-        var (arena, gun) = BattleClientItemUseTests.WithSkill("  - type: SKILL_AIM\n    targetMode: 9\n    battleType: 1\n    costUse: {time: 7}\n  - type: SKILL_MANA\n    costUse: {mana: 3}\n");
+        var (arena, gun) = BattleModelItemUseTests.WithSkill("  - type: SKILL_AIM\n    targetMode: 9\n    battleType: 1\n    costUse: {time: 7}\n  - type: SKILL_MANA\n    costUse: {mana: 3}\n");
         using var play = new Playing(mods, arena);
         play.Click(play.Screen.SkillsButton);
         var menu = Assert.IsType<ActionMenuState>(play.Top);
@@ -156,7 +156,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void ASkillWithoutItsWeaponShowsNoAccuracy()
     {
-        var (arena, _) = BattleClientItemUseTests.WithSkill("  - type: SKILL_AIM\n    targetMode: 9\n    battleType: 7\n    costUse: {time: 7}\n");
+        var (arena, _) = BattleModelItemUseTests.WithSkill("  - type: SKILL_AIM\n    targetMode: 9\n    battleType: 7\n    costUse: {time: 7}\n");
         using var play = new Playing(mods, arena);
         play.Click(play.Screen.SkillsButton);
         var line = Assert.Single(Assert.IsType<ActionMenuState>(play.Top).Items);
@@ -205,6 +205,15 @@ public sealed partial class BattlescapePlayTests
         play.Tick();
         play.Finish();
         Assert.Equal("STR_NOT_ENOUGH_ENERGY", play.Warning);
+        // What stopped a shot pulses for the player who fired alone.
+        var stopped = new UnitAttackStopped(play.Arena.Soldier.Id, 900, BattleAimKind.AimedShot, "STR_NO_LINE_OF_FIRE") { Obstacles = [new(At(11, 10), BattleTilePart.Floor)] };
+        play.Hear(stopped);
+        play.Finish();
+        Assert.False(play.Screen.Map.ShowsObstacles);
+        play.Context.Feed.OnEvents(new SessionEvents(PlayerId.Local, null, [stopped]));
+        play.Tick();
+        play.Finish();
+        Assert.True(play.Screen.Map.ShowsObstacles);
     }
 
     [Fact]

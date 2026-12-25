@@ -7,7 +7,6 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleClientMovementTests;
 using static Oxce.CompatibilityTests.BattleContainmentTests;
 using static Oxce.CompatibilityTests.BattleDebriefingTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;

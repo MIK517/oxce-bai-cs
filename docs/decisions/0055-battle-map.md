@@ -291,8 +291,7 @@ What S18b built (`WalkUnit.StepLimit`, `Route` and `KeepsFacing`, `UnitWalkEnded
 - *A turn at the start of a later command is free*, as any turn after the first step is. The host takes the client's word that the
   walk goes on, as players trust each other.
 
-`battle.cancel-walk-unsupported` goes with the old client (S23), and the Phase 7 records that list it as permanent get a
-note.
+`battle.cancel-walk-unsupported` went with the old client (S23); the Phase 7 records that list it as permanent say so.
 
 **Resources** (S7). The surface sets, panels and vapour tables of `Mod::loadBattlescapeResources` are read when they are first
 asked for, as ADR 0049 has it for the other images, and within a set a mod's image is read when one of its frames is. The

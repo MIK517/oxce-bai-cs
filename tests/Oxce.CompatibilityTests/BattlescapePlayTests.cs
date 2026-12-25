@@ -18,7 +18,7 @@ using static Oxce.CompatibilityTests.BattleScenario;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>The battle played on <see cref="BattlescapeState"/> (Phase 8 branch 3 S17): clicks, buttons and keys through the application, a session and the rules. What is expected is the reference's <c>BattlescapeState.cpp</c>, <c>BattlescapeGame.cpp</c> and <c>ActionMenuState.cpp</c>.</summary>
-public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods) : IClassFixture<BattlescapePlayTests.Mods>
+public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClassFixture<BattleScreenMods>
 {
     private const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
     private const byte Middle = 2, Right = 3;
@@ -30,52 +30,9 @@ public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods)
         ["STR_MANA_SHORT"] = "MANA {0}",
     };
 
-    /// <summary>The panel's mod with the items, the soldiers and the terrain of a battle's rules; its files stay until the class is done, as the screens read more of them.</summary>
-    public sealed class Mods : IDisposable
-    {
-        private readonly Dictionary<string, (RuntimePresentationContent Presentation, BattleScreenContent Screen)> _loaded = [];
-        private readonly List<TemporaryModFixture> _files = [];
-
-        internal (RuntimePresentationContent Presentation, BattleScreenContent Screen) Of(Arena arena)
-        {
-            var rules = "items:\n" + string.Join('\n', arena.Rules.Items.Rules.Select(static item => $"  - {{type: {item.Id}, battleType: {(int)item.Value.BattleType}, bigSprite: 1, handSprite: 0, floorSprite: 0, specialIconSprite: 5, invWidth: 1, invHeight: 1}}"));
-            rules += "\narmors:\n" + string.Join('\n', arena.Rules.Armors.Rules.Select(static armor => $"  - {{type: {armor.Id}, spriteSheet: XCOM_0.PCK, spriteInv: MAN_, size: {armor.Value.Size}}}"));
-            rules += "\nsoldiers:\n" + string.Join('\n', arena.Rules.Soldiers.Rules.Where(static soldier => soldier.Id != "STR_SOLDIER")
-                .Select(static soldier => $"  - {{type: {soldier.Id}, armor: STR_PLAIN, minStats: {{tu: 50}}, maxStats: {{tu: 60}}, statCaps: {{tu: 80}}}}"));
-            var key = rules + string.Join('|', arena.Map.DataSets.Select(set => set.Name + arena.Campaign.BattleTerrainFiles!.Read($"TERRAIN/{set.Name}.MCD")!.Value.Length));
-            if (_loaded.TryGetValue(key, out var loaded)) return loaded;
-            var files = BattlePanelFixture.Write([]);
-            files.WriteResource("Ruleset/more.rul", rules + "\n");
-            _files.Add(files);
-            var units = Directory.CreateDirectory(Path.Combine(files.ModRoot, "UNITS")).FullName;
-            foreach (var sheet in new[] { "XCOM_0", "HANDOB", "FLOOROB" })
-            {
-                // Frames of one pixel, as many as a drawing routine asks for.
-                File.WriteAllBytes(Path.Combine(units, sheet + ".PCK"), [.. Enumerable.Range(0, 300).SelectMany(static _ => new byte[] { 0, 1, 255 })]);
-                File.WriteAllBytes(Path.Combine(units, sheet + ".TAB"), [.. Enumerable.Repeat((byte)1, 600)]);
-            }
-            // The arrow of the facing, which Alt shows.
-            File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(files.ModRoot, "UFOGRAPH")).FullName, "DETBLOB.DAT"), new byte[4096]);
-            var terrain = Directory.CreateDirectory(Path.Combine(files.ModRoot, "TERRAIN")).FullName;
-            foreach (var set in arena.Map.DataSets.Select(static set => set.Name).Where(static set => set != "BLANKS"))
-            {
-                File.WriteAllBytes(Path.Combine(terrain, set + ".MCD"), arena.Campaign.BattleTerrainFiles!.Read($"TERRAIN/{set}.MCD")!.Value.ToArray());
-                // One frame of one pixel, which is all that these objects show.
-                File.WriteAllBytes(Path.Combine(terrain, set + ".PCK"), [0, 1, 255]);
-                File.WriteAllBytes(Path.Combine(terrain, set + ".TAB"), [0, 0]);
-            }
-            File.WriteAllBytes(Path.Combine(terrain, "BLANKS.MCD"), arena.Campaign.BattleTerrainFiles!.Read("TERRAIN/BLANKS.MCD")!.Value.ToArray());
-            var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(files.Root)).Content;
-            return _loaded[key] = (content.Presentation,
-                new BattleScreenContent(new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true), new PlainBattleScripts(), content.BattleLook, Tftd: false));
-        }
-
-        public void Dispose() => _files.ForEach(static files => files.Dispose());
-    }
-
     private sealed class Playing : IDisposable
     {
-        public Playing(Mods mods, Arena arena, UserOptions? options = null, CampaignSession? existing = null, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, bool select = true)
+        public Playing(BattleScreenMods mods, Arena arena, UserOptions? options = null, CampaignSession? existing = null, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, bool select = true)
         {
             Arena = arena;
             var session = existing ?? new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
@@ -262,7 +219,7 @@ public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods)
         play.ClickTile(10, 13, Middle);
         Assert.Equal("", play.Warning);
         play.ClickTile(15, 10, Middle);
-        Assert.Equal(BattlescapeClient.AlienInventoryCode, play.Warning);
+        Assert.Equal(BattlescapeState.AlienInventoryCode, play.Warning);
     }
 
     [Fact]
@@ -398,7 +355,7 @@ public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods)
         play.Click(screen.StatsButton);
         Assert.Equal(BattlescapeState.UnitStatsCode, play.Warning);
         play.Key('b', InputKeyModifiers.Control);
-        Assert.Equal(BattlescapeClient.BriefingAgainCode, play.Warning);
+        Assert.Equal(BattlescapeState.BriefingAgainCode, play.Warning);
         play.Key("keyGeoUfopedia");
         Assert.Equal(BattleViewModel.UfopaediaCode, play.Warning);
         play.Click(screen.OptionsButton);
@@ -692,6 +649,38 @@ public sealed partial class BattlescapePlayTests(BattlescapePlayTests.Mods mods)
         play.Tick();
         play.Click(Assert.IsType<ConfirmEndMissionState>(play.Top).Ok);
         Assert.IsType<NextTurnState>(play.Top);
+    }
+
+    /// <summary>autoEndBattle after the player's own shot: requestEndTurn's window comes when the shot and the death have been shown.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FatalWoundsAskOnceTheShotThatEndsTheMissionHasBeenShown(bool ok)
+    {
+        var (arena, _, _) = BattleShootingTests.Load();
+        arena.Battle.Options = arena.Battle.Options with { AutoEnd = true };
+        arena.Alien.Health = 5;
+        arena.Soldier.FatalWounds[0] = 2;
+        var sent = new List<ICampaignCommand>();
+        using var play = new Playing(mods, arena, answer: command =>
+        {
+            sent.Add(command);
+            return null;
+        });
+        play.Pick("STR_SNAP_SHOT");
+        play.ClickTile(15, 10);
+        // The rules are through with it, and the screen still shows the shot.
+        Assert.Equal(BattleUnitStatus.Dead, arena.Alien.Status);
+        Assert.Contains(play.Commands.LastEvents, static raised => raised is EndMissionConfirmationAsked);
+        play.Tick();
+        Assert.Equal((play.Screen, true), (play.Top, play.Screen.IsPlaying));
+        play.Finish();
+        var window = Assert.IsType<ConfirmEndMissionState>(play.Top);
+        Assert.False(play.Screen.IsPlaying);
+        play.Click(ok ? window.Ok : window.Cancel);
+        play.Tick(3);
+        Assert.Equal(ok ? 1 : 0, sent.Count(static command => command is EndTurn));
+        if (!ok) Assert.Equal((play.Screen, BattleFaction.Player, 1), (play.Top, arena.Battle.Side, arena.Battle.Turn));
     }
 
     // ---- the end ----

@@ -11,7 +11,7 @@ using Xunit;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 7 branch 4 S11: the scripted soldier of the acceptance battles. It plays through the battlescape client's model (the commands the
+/// Phase 7 branch 4 S11: the scripted soldier of the acceptance battles. It plays through the battlescape's model (the commands the
 /// screen sends: a tile click, the right click, the kneel button), so the rules answer as they do for a player.
 /// </summary>
 internal static class BattleAcceptanceDriver
@@ -28,20 +28,20 @@ internal static class BattleAcceptanceDriver
     /// A free player unit (selected first, then the others) leaves its place along the computed path to the farthest reachable tile, turns,
     /// kneels and stands. Returns null when no player unit can walk anywhere.
     /// </summary>
-    internal static Outcome? Walk(BattlescapeClient screen, BattleState battle)
+    internal static Outcome? Walk(BattleUiContext context, BattleState battle)
     {
         // Time units are kept for the turn, kneel and stand after the walk; a unit with few has less kept.
         Outcome? outcome = null;
         foreach (var kept in new[] { LeftAfterWalk, 16, 0 })
-            if ((outcome = Walk(screen, battle, tries: 3, soldiers: 3, kept)) is not null) break;
+            if ((outcome = Walk(context, battle, tries: 3, soldiers: 3, kept)) is not null) break;
         if (outcome is not { Refusal: not null }) return outcome;
         // (Reaction fire answers the walk since S9: the opposing units' time units are no longer spent to keep it from refusing.)
-        return Walk(screen, battle, tries: 8, soldiers: 3, LeftAfterWalk) is { Refusal: null } more ? more : outcome;
+        return Walk(context, battle, tries: 8, soldiers: 3, LeftAfterWalk) is { Refusal: null } more ? more : outcome;
     }
 
-    private static Outcome? Walk(BattlescapeClient screen, BattleState battle, int tries, int soldiers, int kept)
+    private static Outcome? Walk(BattleUiContext context, BattleState battle, int tries, int soldiers, int kept)
     {
-        var model = screen.Model;
+        var model = context.Model;
         model.Refresh();
         var candidates = model.Selection?.SelectableUnitIds.ToList() ?? [];
         if (model.SelectedUnitId is { } first) candidates.Remove(first);
@@ -59,11 +59,7 @@ internal static class BattleAcceptanceDriver
             }
             var unit = battle.Units.Single(candidate => candidate.Id == id);
             if (unit.Position is not { } from) continue;
-            model.Camera.SetViewLevel(from.Z);
-            model.ShowReachable = true;
-            model.Refresh();
-            var reach = model.Reachable;
-            model.ShowReachable = false;
+            var reach = context.Queries.QueryReachable(id);
             if (reach is null || reach.Tiles.Count < 2) continue;
             if (tried++ == soldiers) break;
             // The farthest tiles first: a walk that an opposing unit could react to is refused (reaction fire is branch 5's), so nearer ones follow.
@@ -75,10 +71,8 @@ internal static class BattleAcceptanceDriver
             var walked = false;
             foreach (var candidate in targets)
             {
-                model.Camera.SetViewLevel(candidate.Z);
-                model.Preview(null, null);
-                model.Preview(candidate.X, candidate.Y);
-                var path = model.Path;
+                model.ViewLevel = candidate.Z;
+                var path = context.Queries.QueryPath(id, candidate);
                 // Of a route through tiles the viewer has not discovered only the beginning is told (the query keeps what the viewer cannot see to itself).
                 if (path is not { Steps.Count: > 0, GoesOn: null }) continue;
                 // Time units are left to turn, kneel and stand after the walk (the reserve of the kneel, its standing and a turn).
@@ -275,12 +269,12 @@ internal static class BattleAcceptanceDriver
     /// until the right click opens it. Returns what the door answered (<c>"Opened"</c> or <c>"UfoDoorOpened"</c>), or null when no soldier
     /// can reach a tile beside a door (or the map has none).
     /// </summary>
-    internal static string? OpenDoor(BattlescapeClient screen, BattleState battle) =>
-        OpenDoorOnce(screen, battle);
+    internal static string? OpenDoor(BattleUiContext context, BattleState battle) =>
+        OpenDoorOnce(context, battle);
 
-    private static string? OpenDoorOnce(BattlescapeClient screen, BattleState battle)
+    private static string? OpenDoorOnce(BattleUiContext context, BattleState battle)
     {
-        var model = screen.Model;
+        var model = context.Model;
         var map = battle.Map;
         var doors = new List<(BattlePosition Stand, int Direction)>();
         for (var tile = 0; tile < map.TileCount; tile++)
@@ -300,15 +294,12 @@ internal static class BattleAcceptanceDriver
             if (!model.Select(id)) continue;
             var unit = battle.Units.Single(candidate => candidate.Id == id);
             if (unit.Position is not { } from) continue;
-            model.Camera.SetViewLevel(from.Z);
-            model.ShowReachable = true;
-            model.Refresh();
-            var reach = model.Reachable;
-            model.ShowReachable = false;
+            var reach = context.Queries.QueryReachable(id);
             if (reach is null) continue;
             var reachable = reach.Tiles.ToHashSet();
             foreach (var (stand, direction) in doors.Where(door => reachable.Contains(door.Stand)).OrderBy(door => Distance(door.Stand, from)))
             {
+                model.ViewLevel = stand.Z;
                 if (stand != from && !model.Walk(stand.X, stand.Y, ignoreSpottedEnemies: true)) continue;
                 if (unit.Position != stand) continue;
                 var (dx, dy) = Vectors[direction];

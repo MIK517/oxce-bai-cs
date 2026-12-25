@@ -189,13 +189,10 @@ public sealed class PrivateBattleSaveTests
         AssertFreeUnitWalks(path, content, options);
         // Phase 7 branch 3 S7: the loaded battle opens directly in the battlescape, which draws and ticks for the local player,
         // and no viewer of another side sees a unit its side did not spot.
-        var context = PrivateBattleGenerationTests.Context(loaded.Campaign);
+        var context = PrivateBattleGenerationTests.Context(loaded.Campaign, options.ActiveMods.Contains("xcom2"));
         Assert.True(context.Open());
         Assert.Equal(1, context.Screens.Count);
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        context.Screens.Tick(TimeSpan.FromMilliseconds(16));
-        Assert.True(screen.Frame.Width > 0 && screen.Frame.Height > 0);
-        Assert.Contains(screen.Frame.Pixels.ToArray(), static pixel => pixel is >= BattleUiContext.Color.FloorShade and < BattleUiContext.Color.FloorShade + 16);
+        PrivateBattleGenerationTests.AssertDrawn(context);
         PrivateBattleGenerationTests.AssertOtherSidesSeeOnlyTheirOwn(loaded.Campaign, held);
         Assert.Equal(battle.DeploymentId, held.DeploymentId);
         Assert.Null(loaded.Campaign.QuerySaveRefusal());
@@ -256,9 +253,9 @@ public sealed class PrivateBattleSaveTests
         var loadedFile = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
         var campaign = loadedFile.Campaign;
         var battle = BattleScenario.Battle(campaign);
-        var context = PrivateBattleGenerationTests.Context(campaign);
+        var context = PrivateBattleGenerationTests.Context(campaign, options.ActiveMods.Contains("xcom2"));
         Assert.True(context.Open());
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
         var view = campaign.GetQuery<IBattleViewQuery>()!;
         var discovered = Enumerable.Range(0, battle.Height).Sum(level => view.QueryLevel(BattleViewer.LocalPlayer, level)!.Tiles.Count);
         Assert.True(discovered > 0, $"{name}: no tile is discovered after the load.");
@@ -266,21 +263,21 @@ public sealed class PrivateBattleSaveTests
         var label = $"{Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(path)))}/{name}";
         BattleAcceptanceDriver.Measure(label, campaign, battle);
         if (battle.Side != BattleFaction.Player || battle.Phase != BattlePhase.InProgress) return;
-        var outcome = BattleAcceptanceDriver.Walk(screen, battle);
+        var outcome = BattleAcceptanceDriver.Walk(context, battle);
         // A battle whose armors bind a visibility script refuses even the selection (branch 8): the refusal is named, not silent.
         Assert.NotNull(outcome);
         Assert.True(outcome!.Refusal is not null || outcome.Steps > 0, name);
-        BattleAcceptanceDriver.Record(label, outcome, BattleAcceptanceDriver.OpenDoor(screen, battle));
+        BattleAcceptanceDriver.Record(label, outcome, BattleAcceptanceDriver.OpenDoor(context, battle));
         // Phase 7 branch 5 S11: a player unit with a weapon attacks, or the attack is refused for a named reason (a later branch's, for a battle whose armors
         // bind a visibility script); a grenade is thrown where a soldier carries one.
-        var fight = BattleAcceptanceCombat.Fight(label, context, screen, campaign, battle);
+        var fight = BattleAcceptanceCombat.Fight(label, context, campaign, battle);
         Assert.True(fight.Shot is not null || fight.ShotRefusal is not null, $"{name}: no soldier attacked and no refusal was named.");
         if (fight.Shot is null) BattleAcceptanceDriver.RequireLaterBranch(fight.ShotRefusal!);
         // Placement is the generator's rule; a saved battle keeps its units where they were.
         battle.Validate(placement: false);
         // Phase 7 branch 6 S28: the loaded battle ends turns (the AI plays the hostile side), or the command is refused for a named reason of a later branch; it saves and reloads at
         // the player's turn and goes on.
-        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 4, reload: live =>
+        var played = BattleAcceptanceTurns.Play(label, context, campaign, battle, turns: 4, reload: live =>
             OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign, secondSlot: false);
         Assert.True(played.Turns > 0 || played.Stopped is not null, $"{name}: no turn was played and none was refused.");
         // Phase 7 branch 7 S11: the battle is aborted when it has no outcome and finished; the debriefing's state is checked and its save reads back.

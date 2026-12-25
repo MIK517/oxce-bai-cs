@@ -14,6 +14,12 @@ public sealed partial class BattlescapeState
     public const string UnitStatsCode = "battle.unit-stats-unsupported (Phase 8, UnitInfoState)";
     public const string ExtendedLinksCode = "battle.extended-links-unsupported (Phase 8, ExtendedBattlescapeLinksState)";
 
+    /// <summary>What other keys and clicks of the reference ask for that the port has no window for yet, or that needs what the battle has not.</summary>
+    public const string BriefingAgainCode = "battle.briefing-info-unsupported (Phase 8)";
+    public const string AlienInventoryCode = "battle.alien-inventory-unsupported (Phase 8, AlienInventoryState)";
+    public const string OptionsCode = "battle.options-unsupported (a developer command, which has no menus)";
+    public const string AbortUnavailableCode = "battle.abort-unavailable (the abort window opens on X-COM's turn with no outcome recorded)";
+
     /// <summary>What a key asks for that another branch of Phase 8 brings, with the reload, the logs and the preview in 4 and the music in 5.</summary>
     public const string ReloadCode = "battle.reload-key-unsupported (Phase 8 branch 4)";
     public const string HitLogCode = "battle.hit-log-unsupported (Phase 8 branch 4, TurnDiaryState)";
@@ -49,7 +55,7 @@ public sealed partial class BattlescapeState
     private static BattlePresentationModel ModelOf(BattleUiContext battle)
     {
         // What the feed heard before this screen existed is in what the host answers now.
-        (battle.Feed ?? throw new InvalidOperationException("The battlescape follows the session's events.")).TakeAll();
+        (battle.Feed ?? throw new InvalidOperationException("The battlescape follows the session's events.")).Take();
         battle.Model.Refresh();
         return BattlePresentationModel.From(battle.Queries) ?? throw new InvalidOperationException("The battlescape opens on a battle that the host answers for.");
     }
@@ -294,7 +300,7 @@ public sealed partial class BattlescapeState
         {
             if ((action.Modifiers & InputKeyModifiers.Shift) != 0 && AllowsButtons) Act(static commands => commands.ClearAllTimeUnits());
         }
-        else if (action.Key == 'b') WarnRaw(BattlescapeClient.BriefingAgainCode);
+        else if (action.Key == 'b') WarnRaw(BriefingAgainCode);
         else if (action.Key == 'f') ShowFatalWounds();
         else if (action.Key == 'h' && Model.Side == BattleFaction.Player) WarnRaw(HitLogCode);
         else if (action.Key == 'e') WarnRaw(ExperienceCode);
@@ -324,7 +330,7 @@ public sealed partial class BattlescapeState
         {
             if (!CancelPreview()) Commands.CancelLast();
             SetupCursor();
-            if (Model.Tile(at)?.UnitId is not null) WarnRaw(BattlescapeClient.AlienInventoryCode);
+            if (Model.Tile(at)?.UnitId is not null) WarnRaw(AlienInventoryCode);
         }
     }
 
@@ -354,7 +360,7 @@ public sealed partial class BattlescapeState
     /// <returns>Whether the host did it.</returns>
     private bool Act(Func<BattleViewModel, bool> command)
     {
-        Commands.Camera.SetViewLevel(Map.Camera.ViewLevel);
+        Commands.ViewLevel = Map.Camera.ViewLevel;
         var done = command(Commands);
         // The panel shows a refused button as it was before the press.
         _shown = null;
@@ -529,7 +535,7 @@ public sealed partial class BattlescapeState
     {
         if (Battle.Menu is not { } open)
         {
-            WarnRaw(BattlescapeClient.OptionsCode);
+            WarnRaw(OptionsCode);
             return;
         }
         ShowGameCursor(true);
@@ -561,7 +567,7 @@ public sealed partial class BattlescapeState
         var unit = Commands.SelectedUnitId ?? Commands.SlotUnit();
         if (Battle.Queries.QueryAbort() is not { } view || unit < 0)
         {
-            WarnRaw(BattlescapeClient.AbortUnavailableCode);
+            WarnRaw(AbortUnavailableCode);
             return;
         }
         Context.Screens!.Push(new AbortMissionState(Context, view, Battle.Commands, unit, outcome => _outcome = outcome, Model.Depth, refused: code => WarnRaw(code)));

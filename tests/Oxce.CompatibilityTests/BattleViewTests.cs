@@ -356,47 +356,17 @@ public sealed class BattleViewTests
     }
 
     [Fact]
-    public void TheCameraStaysInsideTheMapAndFollowsAPosition()
-    {
-        var camera = new BattleCamera();
-        camera.SetMap(30, 20, 3);
-        Assert.True(camera.Up());
-        Assert.True(camera.Up());
-        Assert.False(camera.Up());
-        Assert.Equal(2, camera.ViewLevel);
-        Assert.True(camera.Down());
-        camera.SetViewLevel(0);
-        Assert.False(camera.Down());
-        camera.SetViewLevel(99);
-        Assert.Equal(2, camera.ViewLevel);
-        camera.SetViewLevel(-4);
-        Assert.Equal(0, camera.ViewLevel);
-        // The center may lie one tile outside the map; the view level follows the position's level.
-        camera.CenterOn(new BattlePosition(-9, 50, 1));
-        Assert.Equal((new BattlePosition(-1, 20, 1), 1), (camera.Center, camera.ViewLevel));
-        camera.CenterOn(new BattlePosition(10, 5, 7));
-        Assert.Equal((new BattlePosition(10, 5, 7), 2), (camera.Center, camera.ViewLevel));
-        camera.SetMap(8, 8, 1);
-        Assert.Equal((new BattlePosition(8, 5, 7), 0), (camera.Center, camera.ViewLevel));
-        Assert.True(camera.ToggleShowAllLayers());
-        Assert.False(camera.ToggleShowAllLayers());
-        Assert.Throws<ArgumentOutOfRangeException>(() => camera.SetMap(0, 8, 1));
-    }
-
-    [Fact]
-    public void TheViewModelReadsTheQueriesSelectsThroughCommandsAndKeepsTheCameraWithinTheMap()
+    public void TheViewModelReadsTheQueriesAndSelectsThroughCommands()
     {
         var (campaign, battle, soldier) = Playing();
         var model = new BattleViewModel(campaign, Player(campaign));
         Assert.True(model.Refresh());
         Assert.False(model.Refresh());
         Assert.Equal((FirstVehicle, battle.Revision), (model.SelectedUnitId, model.Overview!.Revision));
-        Assert.Equal((0, battle.Width, battle.Height), (model.Level!.Level, model.Level.Width, model.Level.LevelCount));
-        // Next selects through the command, centers the camera on the unit, and the new state is read back.
+        // Next selects through the command, and the new state is read back.
         Assert.True(model.Next());
         Assert.Equal(SecondVehicle, model.SelectedUnitId);
-        Assert.Equal(Unit(battle, SecondVehicle).Position, model.Camera.Center with { Z = Unit(battle, SecondVehicle).Position!.Value.Z });
-        Assert.True(model.Next(backwards: true, keepCamera: true));
+        Assert.True(model.Next(backwards: true));
         Assert.Equal(FirstVehicle, model.SelectedUnitId);
         Assert.True(model.Skip());
         Assert.Equal((SecondVehicle, FirstVehicle), (model.SelectedUnitId, model.Selection!.UndoUnitId));
@@ -410,19 +380,9 @@ public sealed class BattleViewTests
         Assert.Equal(soldier, model.SelectedUnitId);
         Assert.Equal(soldier, model.SelectedUnit!.UnitId);
         Assert.Contains(BattleActionKind.SkipUnit, model.Actions!.Actions);
-        // The level buttons stop at the map's levels; the level read follows the view.
-        model.Camera.SetViewLevel(0);
-        model.Refresh();
-        Assert.True(model.LevelUp());
-        Assert.Equal(1, model.Level!.Level);
-        Assert.False(model.LevelUp());
-        Assert.True(model.LevelDown());
-        Assert.False(model.LevelDown());
-        Assert.Equal(0, model.Level!.Level);
         // A selection the battle no longer allows follows the saved one; a battle that is gone clears the model.
         Unit(battle, soldier).Status = BattleUnitStatus.Dead;
         Assert.True(model.Select(FirstVehicle));
-        Assert.True(model.CenterOnSelection());
         Assert.Equal(FirstVehicle, model.SelectedUnitId);
     }
 
@@ -440,14 +400,12 @@ public sealed class BattleViewTests
         battle.Side = BattleFaction.Hostile;
         model = new BattleViewModel(campaign, Player(campaign));
         model.Refresh();
-        Assert.False(model.LevelUp());
         Assert.False(model.Next());
         Assert.Equal("battle.selection-unavailable", model.Message);
         Assert.NotEqual(soldier, model.SelectedUnitId);
         // A model over nothing reads nothing.
         var empty = new BattleViewModel(campaign, BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, static () => null));
         Assert.False(empty.Refresh());
-        Assert.False(empty.CenterOnSelection());
     }
 
     [Fact]
@@ -471,15 +429,10 @@ public sealed class BattleViewTests
         model.Refresh();
         Assert.True(model.Next(backwards: true));
         Assert.Equal(soldier, model.SelectedUnitId);
-        // A center button needs X-COM's turn; a battle that is gone clears everything.
-        Assert.True(model.CenterOnSelection());
-        battle.Side = BattleFaction.Hostile;
-        battle.SetSpotted(Alien(battle), BattleFaction.Neutral, true);
-        model.Refresh();
-        Assert.False(model.CenterOnSelection());
+        // A battle that is gone clears everything.
         query.Off = true;
         Assert.True(model.Refresh());
-        Assert.Equal((null, null, null), (model.Overview, model.SelectedUnitId, model.Level));
+        Assert.Equal((null, null, null), (model.Overview, model.SelectedUnitId, model.Selection));
         Assert.False(model.Refresh());
     }
 

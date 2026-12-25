@@ -49,7 +49,7 @@ public sealed class BattleScreens(ScreenContext layer)
             closed?.Invoke();
         },
         // BattlescapeState::resize, whose state is on the stack from the inventory before the first turn on.
-        ResizedBase = screen is BattlescapeClient or BattleInventoryScreen ? static display => display.ResizedBattlescapeBase : null,
+        ResizedBase = screen is BattleInventoryScreen ? static display => display.ResizedBattlescapeBase : null,
     };
 
     private static bool IsInfoScreen(IIndexedLoopClient screen) =>

@@ -1,3 +1,5 @@
+using Oxce.Engine.Battlescape;
+using Oxce.Engine.Input;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -61,4 +63,31 @@ internal static class BattleTestSupport
         gun.AmmoSlots[0] = clip.Id;
         return gun;
     }
+
+    /// <summary>A pressed key.</summary>
+    public static GameInputEvent Key(uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) => GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers);
+
+    /// <summary>A step of the application, 16 milliseconds later.</summary>
+    public static void Step(BattleUiContext context)
+    {
+        var now = context.Layer.Clock() + 16;
+        context.Layer.Clock = () => now;
+        context.Screens.Tick(TimeSpan.FromMilliseconds(16));
+    }
+
+    /// <summary>The application's steps until the battlescape, while it is on top, has nothing left to show.</summary>
+    public static void Run(BattleUiContext context)
+    {
+        for (var guard = 0; guard < 5000 && (guard < 2 || context.Screens.Top is BattlescapeState { IsPlaying: true }); guard++) Step(context);
+    }
+
+    /// <summary>A press of a key, and what follows it.</summary>
+    public static void Press(BattleUiContext context, uint key, InputKeyModifiers modifiers = InputKeyModifiers.None)
+    {
+        context.Screens.HandleInput(Key(key, modifiers));
+        Run(context);
+    }
+
+    /// <summary>The warning on the battlescape's panel, or "".</summary>
+    public static string WarningOf(BattlescapeState screen) => screen.Warning.Visible ? screen.Warning.Content : "";
 }

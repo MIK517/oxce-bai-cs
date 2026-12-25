@@ -1,13 +1,10 @@
-using Oxce.Engine;
 using Oxce.Engine.Battlescape;
-using Oxce.Engine.Input;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
-using Oxce.Gameplay.Sessions;
-using Oxce.TestSupport;
 using Xunit;
+using static Oxce.CompatibilityTests.BattleModelSupport;
 using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleWalkTests;
@@ -15,59 +12,16 @@ using static Oxce.CompatibilityTests.BattleWalkTests;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 7 branch 4 S10: the battlescape client's movement. The queries (the previewed path with its time unit and energy markers and the
-/// reachable tiles, <c>Pathfinding::refreshPath</c> and <c>findReachable</c>) and the commands the screen sends (the tile click, the right click,
-/// the kneel, up and down keys and the visible-unit buttons), driven by scripted input on the walking arena of <see cref="BattleWalkTests"/>.
+/// The movement of the battlescape client's view model (Phase 7 branch 4 S10). The queries (the previewed path with its time unit and energy markers and the
+/// reachable tiles, <c>Pathfinding::refreshPath</c> and <c>findReachable</c>) and the commands of the tile click, the right click,
+/// the kneel, up and down keys and the visible-unit buttons, on the walking arena of <see cref="BattleWalkTests"/>.
 /// </summary>
-public sealed class BattleClientMovementTests
+public sealed class BattleModelMovementTests
 {
-    private const uint Tab = 9;
-
-    internal static (BattleUiContext Context, BattlescapeClient Screen, BattleViewModel Model) Client(Arena arena)
-    {
-        var campaign = arena.Campaign;
-        var context = new BattleUiContext(campaign, BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), ScreenHarness.BattleLayer());
-        Assert.True(context.Open());
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        Assert.True(screen.Model.Select(arena.Soldier.Id));
-        screen.Model.Camera.SetViewLevel(0);
-        screen.Model.Refresh();
-        return (context, screen, screen.Model);
-    }
-
     /// <summary>A change the rules announce by their revision (a selection of the unit already selected), so the client reads again.</summary>
     private static void Changed(Arena arena) => Assert.DoesNotContain(arena.Campaign.Execute(new SelectUnit(arena.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
 
     private static IBattleViewQuery Queries(Arena arena) => arena.Campaign.GetQuery<IBattleViewQuery>()!;
-
-    internal static GameInputEvent Key(uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
-        GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers);
-
-    internal static GameInputEvent ClickTile(BattlescapeClient screen, int x, int y, byte button = 1, InputKeyModifiers modifiers = InputKeyModifiers.None)
-    {
-        var size = screen.TileSize;
-        return GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x * size + size / 2, y * size + size / 2, button, 1) with { Modifiers = modifiers };
-    }
-
-    internal static GameInputEvent Over(BattlescapeClient screen, int x, int y)
-    {
-        var size = screen.TileSize;
-        return GameInputEvent.PointerMotion(0, 0, x * size + size / 2, y * size + size / 2, 0, 0, 0);
-    }
-
-    /// <summary>Ticks until the replay is over, as the loop would, so the next input is not dropped as the busy game drops it.</summary>
-    internal static void Play(BattlescapeClient screen)
-    {
-        while (screen.Replaying) Tick(screen);
-    }
-
-    internal static void Tick(BattlescapeClient screen) => screen.Tick(TimeSpan.FromMilliseconds(16));
-
-    internal static byte Pixel(BattlescapeClient screen, int x, int y, int dx = 0)
-    {
-        var size = screen.TileSize;
-        return screen.Frame.GetPixel(x * size + size / 2 + dx, y * size + size / 2);
-    }
 
     // ---- the path and reachable queries ----
 
@@ -364,101 +318,18 @@ public sealed class BattleClientMovementTests
         Assert.Equal("battle.selection-no-spotter", ((CampaignActionBlocked)campaign.Execute(new SelectSpotter(first.Id, alien.Id)).Events[0]).Code);
     }
 
-    // ---- the screen ----
+    // ---- the commands ----
 
     [Fact]
-    public void ATileClickWalksTheSelectedUnitAndTheEventsAreReplayedOnePerTick()
+    public void AWalkTellsItsSteps()
     {
         var arena = Make();
-        var (context, screen, model) = Client(arena);
-        context.Screens.HandleInput(ClickTile(screen, 13, 10));
-        Assert.Equal("", screen.Message);
-        Assert.Equal(At(13, 10), arena.Soldier.Position);
-        // The camera follows the unit, and the events are what is replayed: three steps and the end.
-        Assert.Equal(new BattlePosition(13, 10, 0), model.Camera.Center);
-        Assert.Equal(4, screen.Replay.Count);
-        Assert.Equal([At(11, 10), At(12, 10), At(13, 10)], screen.Replay.Where(static frame => frame.Position is not null).Select(static frame => frame.Position!.Value));
-        Assert.True(screen.Replaying);
-        var revision = screen.PresentationRevision;
-        for (var played = 1; played <= 4; played++)
-        {
-            Tick(screen);
-            Assert.Equal(played, screen.ReplayPlayed);
-            Assert.Equal(screen.Replay[played - 1].Text, screen.Message);
-            Assert.NotEqual(revision, screen.PresentationRevision);
-            revision = screen.PresentationRevision;
-        }
-        Assert.False(screen.Replaying);
-        Assert.Equal("Walk ends: Arrived after 3 steps (12 TU, 6 En)", screen.Message);
-        Assert.Equal(At(13, 10), screen.ReplayFrame is { Position: null } ? arena.Soldier.Position : null);
-        // The trail stays until the next input, and an idle tick draws nothing.
-        Assert.Equal(BattleUiContext.Color.Selected, Pixel(screen, 11, 10));
-        Tick(screen);
-        Assert.Equal(revision, screen.PresentationRevision);
-        // The next input ends it.
-        context.Screens.HandleInput(Over(screen, 20, 20));
-        context.Screens.HandleInput(Key('c'));
-        Assert.Empty(screen.Replay);
-    }
-
-    [Fact]
-    public void AReleaseDoesNotEndTheReplayAndAPressDuringItPlaysItOutAndIsDropped()
-    {
-        var arena = Make();
-        var (context, screen, _) = Client(arena);
-        context.Screens.HandleInput(ClickTile(screen, 13, 10));
-        // The release of the click, the key release and a hover do not end it.
-        context.Screens.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, 5, 5, 1, 1));
-        context.Screens.HandleInput(Over(screen, 20, 20));
-        Tick(screen);
-        Assert.Equal(1, screen.ReplayPlayed);
-        Assert.True(screen.Replaying);
-        // A press is dropped as the busy game drops it (no second walk); it plays the replay out, and a right click names the cancel it cannot do.
-        context.Screens.HandleInput(ClickTile(screen, 13, 12));
-        Assert.Equal(At(13, 10), arena.Soldier.Position);
-        Assert.False(screen.Replaying);
-        Assert.Equal("Walk ends: Arrived after 3 steps (12 TU, 6 En)", screen.Message);
-        context.Screens.HandleInput(ClickTile(screen, 13, 12));
-        Assert.Equal(At(13, 12), arena.Soldier.Position);
-        Assert.True(screen.Replaying);
-        context.Screens.HandleInput(ClickTile(screen, 14, 13, 3));
-        Assert.Equal(BattlescapeClient.CancelWalkCode, screen.Message);
-        Assert.False(screen.Replaying);
-    }
-
-    [Fact]
-    public void EveryKindOfEventHasItsReplayFrame()
-    {
-        var events = new ICampaignEvent[]
-        {
-            new UnitKneeled(1, true, 4), new UnitTurned(1, 3, 0, 0, BattleTurnStop.NoTurn), new UnitWalkTurned(1, 3, 0),
-            new UnitWalkOpenedDoor(1, BattleDoorResult.Opened, 1, At(2, 2), 3), new UnitStepped(1, At(1, 1), At(2, 1), 2, 4, 2),
-            new UnitFell(2, At(2, 1), At(2, 1, 0)), new UnitsSpotted(1, [5, 6]), new UnitWalkEnded(1, BattleWalkStop.Arrived, 1, 4, 2, At(2, 1)),
-            new UnitSelected(1, true),
-        };
-        var frames = BattleReplay.From(events);
-        Assert.Equal(
-        [
-            ("Kneels (4 TU)", null), ("Faces 3", null), ("Turns to 3", null), ("Door Opened (1 opened, 3 TU)", null), ("Step 2 (4 TU, 2 En)", At(2, 1)),
-            ("Falls", At(2, 1)), ("Spots 2 unit(s)", null), ("Walk ends: Arrived after 1 steps (4 TU, 2 En)", null),
-        ], frames.Select(static frame => (frame.Text, frame.Position)).Select(static pair => (pair.Text, (BattlePosition?)pair.Position)));
-        Assert.Equal(2, frames[5].UnitId);
-    }
-
-    [Fact]
-    public void APartWhoseFloorIsNotDiscoveredIsDrawnBlack()
-    {
-        var arena = Make();
-        var (_, screen, model) = Client(arena);
-        arena.Put(12, 12, 0, BattleTilePart.WestWall, Wall);
-        arena.Put(12, 12, 0, BattleTilePart.ObjectPart, Wall);
-        arena.Map.SetDiscovered(arena.Tile(12, 12), BattleTilePart.Floor, false, BattleFaction.Player);
-        arena.Map.SetDiscovered(arena.Tile(12, 12), BattleTilePart.WestWall, true, BattleFaction.Player);
-        Changed(arena);
-        screen.Tick(TimeSpan.Zero);
-        var tile = model.Level!.Tiles.Single(static shown => shown.Position == At(12, 12));
-        Assert.Equal([BattleTilePart.WestWall], tile.Parts.Select(static part => part.Part));
-        Assert.Equal(0, Pixel(screen, 12, 12, -screen.TileSize / 2));
+        var model = CampaignModel(arena);
+        Assert.True(model.Walk(13, 10, ignoreSpottedEnemies: false));
+        Assert.Equal(("", At(13, 10)), (model.Message, arena.Soldier.Position));
+        Assert.Equal([At(11, 10), At(12, 10), At(13, 10)], model.LastEvents.OfType<UnitStepped>().Select(static step => step.To));
+        var end = Assert.IsType<UnitWalkEnded>(model.LastEvents[^1]);
+        Assert.Equal((BattleWalkStop.Arrived, 3, 12, 6), (end.Stop, end.Steps, end.TimeUnitsSpent, end.EnergySpent));
     }
 
     [Fact]
@@ -470,8 +341,8 @@ public sealed class BattleClientMovementTests
             arena.Stand(arena.Alien, 14, 8, 6);
             arena.Put(12, 9, 0, BattleTilePart.ObjectPart, Wall);
             arena.See();
-            var (context, screen, model) = Client(arena);
-            context.Screens.HandleInput(ClickTile(screen, 16, 10, modifiers: shift ? InputKeyModifiers.LeftShift : InputKeyModifiers.None));
+            var model = CampaignModel(arena);
+            model.Walk(16, 10, ignoreSpottedEnemies: shift);
             var end = Assert.IsType<UnitWalkEnded>(model.LastEvents[^1]);
             Assert.Equal(shift ? BattleWalkStop.Arrived : BattleWalkStop.SpottedUnits, end.Stop);
             Assert.Equal(shift, arena.Soldier.Position == At(16, 10));
@@ -479,220 +350,87 @@ public sealed class BattleClientMovementTests
     }
 
     [Fact]
-    public void AWalkTheRulesRefuseShowsTheirReasonAndChangesNothing()
+    public void AWalkTheRulesRefuseTellsTheirReasonAndChangesNothing()
     {
         var arena = Make();
-        var (context, screen, model) = Client(arena);
+        var model = CampaignModel(arena);
         arena.Soldier.TimeUnits = 2;
         var revision = arena.Battle.Revision;
-        context.Screens.HandleInput(ClickTile(screen, 13, 10));
-        Assert.Equal("battle.walk-not-enough-time-units", screen.Message);
+        Assert.False(model.Walk(13, 10, ignoreSpottedEnemies: false));
+        Assert.Equal("battle.walk-not-enough-time-units", model.Message);
         Assert.Empty(model.LastEvents);
-        Assert.Empty(screen.Replay);
         Assert.Equal((At(10, 10), revision), (arena.Soldier.Position!.Value, arena.Battle.Revision));
         // The unit's own tile is no walk either.
-        context.Screens.HandleInput(ClickTile(screen, 10, 10));
-        Assert.Equal("battle.walk-no-path", screen.Message);
+        Assert.False(model.Walk(10, 10, ignoreSpottedEnemies: false));
+        Assert.Equal("battle.walk-no-path", model.Message);
     }
 
     [Fact]
-    public void AClickOnAnotherUnitOfTheSideSelectsItAndOneOnAHostileUnitDoesNothing()
+    public void ATurnGoesTowardsTheTileAndOpensTheDoorTheUnitFaces()
     {
         var arena = Make();
-        var (context, screen, model) = Client(arena);
-        var revision = arena.Battle.Revision;
-        // The alien is seen at (15, 10): a click on it does not walk to it and shows no refusal.
-        context.Screens.HandleInput(ClickTile(screen, 15, 10));
-        Assert.Equal(("", revision, arena.Soldier.Id), (screen.Message, arena.Battle.Revision, model.SelectedUnitId!.Value));
-        Assert.Empty(model.LastEvents);
-        // The middle button over a unit is the alien inventory of Phase 8, and over a bare tile nothing.
-        context.Screens.HandleInput(ClickTile(screen, 15, 10, 2));
-        Assert.Equal(BattlescapeClient.AlienInventoryCode, screen.Message);
-        context.Screens.HandleInput(ClickTile(screen, 12, 12, 2));
-        Assert.Equal("", screen.Message);
-        Assert.Equal(revision, arena.Battle.Revision);
-    }
-
-    [Fact]
-    public void TheRightClickTurnsTheUnitAndOpensTheDoorItFaces()
-    {
-        var arena = Make();
-        var (context, screen, model) = Client(arena);
-        context.Screens.HandleInput(ClickTile(screen, 10, 12, 3));
+        var model = CampaignModel(arena);
+        Assert.True(model.Turn(10, 12));
         Assert.Equal(4, arena.Soldier.Direction);
         var turned = Assert.IsType<UnitTurned>(Assert.Single(Actions(model.LastEvents)));
         Assert.Equal((4, BattleTurnStop.Arrived), (turned.Direction, turned.Stop));
-        Assert.Single(screen.Replay);
-        Assert.StartsWith("Turns to 4", screen.Replay[0].Text);
         // Facing east at a swinging door: the right click towards it opens it instead of turning.
         var doored = Make();
         doored.Put(11, 10, 0, BattleTilePart.WestWall, SwingDoorCost);
         doored.See();
-        var (doorContext, doorScreen, doorModel) = Client(doored);
-        doorContext.Screens.HandleInput(ClickTile(doorScreen, 12, 10, 3));
+        var doorModel = CampaignModel(doored);
+        Assert.True(doorModel.Turn(12, 10));
         var opened = Assert.IsType<UnitTurned>(Assert.Single(Actions(doorModel.LastEvents)));
         Assert.Equal((BattleTurnStop.NoTurn, BattleDoorResult.Opened), (opened.Stop, opened.Door));
-        Assert.Contains("door Opened", doorScreen.Replay[0].Text);
         Assert.Equal(OpenDoorPart, doored.Map.Part(doored.Tile(11, 10), BattleTilePart.NorthWall).Id);
-        // A refusal of the rules is the screen's message.
+        // Without time units a turn to where the unit looks is none, and another is refused.
         arena.Soldier.TimeUnits = 0;
-        Play(screen);
-        context.Screens.HandleInput(ClickTile(screen, 10, 10 + 2, 3));
-        Play(screen);
-        Assert.Equal("Faces 4", screen.Message);
-        context.Screens.HandleInput(ClickTile(screen, 5, 5, 3));
-        Assert.Equal("battle.turn-not-enough-time-units", screen.Message);
+        Assert.True(model.Turn(10, 12));
+        Assert.Equal(BattleTurnStop.NoTurn, Assert.Single(model.LastEvents.OfType<UnitTurned>()).Stop);
+        Assert.False(model.Turn(5, 5));
+        Assert.Equal("battle.turn-not-enough-time-units", model.Message);
     }
 
     [Fact]
-    public void TheKneelKeyKneelsAndStandsUpAndShowsTheRefusalOfAnArmorThatCannot()
+    public void KneelingAndStandingUpHaveTheirCostAndAnArmorThatCannotIsRefused()
     {
         var arena = Make();
-        var (context, screen, model) = Client(arena);
+        var model = CampaignModel(arena);
         var units = arena.Soldier.TimeUnits;
-        context.Screens.HandleInput(Key(BattlescapeClient.KneelKey));
-        Assert.True(arena.Soldier.Kneeled);
-        Assert.Equal(units - 4, arena.Soldier.TimeUnits);
-        Assert.True(model.SelectedUnit!.Kneeled);
-        Tick(screen);
-        Assert.Equal("Kneels (4 TU)", screen.Message);
-        context.Screens.HandleInput(Key(BattlescapeClient.KneelKey));
-        Assert.False(arena.Soldier.Kneeled);
-        Assert.Equal(units - 12, arena.Soldier.TimeUnits);
-        Tick(screen);
-        Assert.Equal("Stands up (8 TU)", screen.Message);
+        Assert.True(model.Kneel());
+        Assert.Equal((true, units - 4, true), (arena.Soldier.Kneeled, arena.Soldier.TimeUnits, model.SelectedUnit!.Kneeled));
+        Assert.True(model.Kneel());
+        Assert.Equal((false, units - 12, false), (arena.Soldier.Kneeled, arena.Soldier.TimeUnits, model.SelectedUnit!.Kneeled));
 
         var forbidden = Make(suitExtra: "    allowsKneeling: false\n");
-        var (forbiddenContext, forbiddenScreen, _) = Client(forbidden);
-        forbiddenContext.Screens.HandleInput(Key(BattlescapeClient.KneelKey));
-        Assert.Equal("battle.kneel-not-allowed", forbiddenScreen.Message);
+        var forbiddenModel = CampaignModel(forbidden);
+        Assert.False(forbiddenModel.Kneel());
+        Assert.Equal("battle.kneel-not-allowed", forbiddenModel.Message);
         Assert.False(forbidden.Soldier.Kneeled);
     }
 
     [Fact]
-    public void TheUnitUpAndDownKeysFlyTheUnitAndTheCameraFollowsItsLevel()
+    public void TheUnitFliesUpAndDown()
     {
         var arena = Make(flying: true);
-        var (context, screen, model) = Client(arena);
-        context.Screens.HandleInput(Key(BattlescapeClient.UnitUpKey));
+        var model = CampaignModel(arena);
+        Assert.True(model.MoveUpDown(up: true));
         Assert.Equal(At(10, 10, 1), arena.Soldier.Position);
-        Assert.Equal(1, model.Camera.ViewLevel);
         Assert.Equal(1, Assert.IsType<UnitStepped>(model.LastEvents[0]).To.Z);
-        Assert.Equal(1, model.Level!.Level);
-        Play(screen);
-        context.Screens.HandleInput(Key(BattlescapeClient.UnitDownKey));
+        Assert.True(model.MoveUpDown(up: false));
         Assert.Equal(At(10, 10, 0), arena.Soldier.Position);
-        Assert.Equal(0, model.Camera.ViewLevel);
-        Play(screen);
-        context.Screens.HandleInput(Key(BattlescapeClient.UnitDownKey));
-        Assert.Equal("battle.up-down-impossible", screen.Message);
-        Assert.Equal(0, model.Camera.ViewLevel);
+        Assert.False(model.MoveUpDown(up: false));
+        Assert.Equal("battle.up-down-impossible", model.Message);
     }
 
     [Fact]
-    public void TheVisibleUnitButtonsCenterOnTheUnitAndTheRightClickSelectsTheBestSpotter()
+    public void TheBestSpotterOfAUnitInSightIsSelected()
     {
         var arena = Make();
-        var (context, screen, model) = Client(arena);
+        var model = CampaignModel(arena);
         Assert.Equal([arena.Alien.Id], model.SelectedUnit!.VisibleUnitIds);
-        // The key 1 is the first button: the camera centers on the unit it shows.
-        context.Screens.HandleInput(Key('1'));
-        Assert.Equal(new BattlePosition(15, 10, 0), model.Camera.Center);
-        model.Camera.CenterOn(At(1, 1));
-        // The button on the panel does the same with a left click.
-        var (x, y) = (BattlescapeClient.MapWidth + 8 + 2, 316 + 2);
-        context.Screens.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, 1, 1));
-        Assert.Equal(new BattlePosition(15, 10, 0), model.Camera.Center);
-        // A button the unit has no unit for, and the digits past the list, do nothing.
-        model.Camera.CenterOn(At(1, 1));
-        context.Screens.HandleInput(Key('2'));
-        context.Screens.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x + 22, y, 1, 1));
-        Assert.Equal(new BattlePosition(1, 1, 0), model.Camera.Center);
-        // The right click (Shift and the key): the unit that sees it best, here the soldier, stays selected and the camera goes to it.
-        context.Screens.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, 3, 1));
-        Assert.Equal((arena.Soldier.Id, new BattlePosition(10, 10, 0)), (model.SelectedUnitId!.Value, model.Camera.Center));
-        model.Camera.CenterOn(At(1, 1));
-        // A key never is a right click: Shift and the digit still center on the unit.
-        context.Screens.HandleInput(Key('1', InputKeyModifiers.LeftShift));
-        Assert.Equal(new BattlePosition(15, 10, 0), model.Camera.Center);
-        Assert.Equal("", screen.Message);
-        // The buttons are drawn: a block in the hostile colour with its number.
-        Assert.Equal(BattleUiContext.Color.Hostile, screen.Frame.GetPixel(x - 1 + 1, y - 1 + 1));
-    }
-
-    [Fact]
-    public void ThePointerOverATilePreviewsThePathAndTheReachableKeyShowsTheTilesWithinReach()
-    {
-        var arena = Make();
-        var (context, screen, model) = Client(arena);
-        context.Screens.HandleInput(Over(screen, 13, 10));
-        Assert.Equal(3, model.Path!.Steps.Count);
-        // Each step tile is marked in its colour; one the unit cannot pay is red.
-        Assert.Equal(BattleUiContext.Color.PathAffordable, Pixel(screen, 12, 10));
-        arena.Soldier.TimeUnits = 6;
-        Changed(arena);
-        Tick(screen);
-        // The first step is yellow (kneeling is reserved for), the next ones red.
-        Assert.Equal(BattleUiContext.Color.PathReserved, Pixel(screen, 11, 10));
-        Assert.Equal(BattleUiContext.Color.PathUnaffordable, Pixel(screen, 12, 10));
-        Assert.True(Numbers());
-        // Off the map area the preview is gone, and the way to a tile the viewer has not discovered ends before it.
-        context.Screens.HandleInput(GameInputEvent.PointerMotion(0, 0, BattlescapeClient.MapWidth + 10, 10, 0, 0, 0));
-        Assert.Null(model.Path);
-        arena.Map.SetDiscovered(arena.Tile(12, 12), BattleTilePart.Floor, false, BattleFaction.Player);
-        context.Screens.HandleInput(Over(screen, 12, 12));
-        Assert.Equal((1, 3), (model.Path!.Steps.Count, model.Path.GoesOn));
-        // The numbers of its known steps are not the walk's, so there are none.
-        Assert.False(Numbers());
-        // The reachable overlay.
-        Assert.Null(model.Reachable);
-        context.Screens.HandleInput(Key(BattlescapeClient.ReachableKey));
-        Assert.NotNull(model.Reachable);
-        Assert.Contains(At(11, 10), model.Reachable!.Tiles);
-        Assert.Equal(BattleUiContext.Color.ReachableTile, Pixel(screen, 11, 10));
-        context.Screens.HandleInput(Key(BattlescapeClient.ReachableKey));
-        Assert.Null(model.Reachable);
-
-        // The panel's line at y 300.
-        bool Numbers() => Enumerable.Range(BattlescapeClient.MapWidth + 4, 150).SelectMany(x => Enumerable.Range(300, 9).Select(y => screen.Frame.GetPixel(x, y))).Distinct().Skip(1).Any();
-    }
-
-    [Fact]
-    public void TheFloorIsDrawnInTheShadeOfItsTileAndOnlyWhereTheViewerHasDiscoveredIt()
-    {
-        var arena = Make();
-        var (_, screen, model) = Client(arena);
-        var tile = model.Level!.Tiles.First(static shown => shown.Parts.Any(static part => part.Part == BattleTilePart.Floor) && shown.UnitId is null);
-        Assert.Equal((byte)(BattleUiContext.Color.FloorShade + tile.Shade), Pixel(screen, tile.Position.X, tile.Position.Y));
-        // A tile the viewer has not discovered is the frame's colour.
-        var hidden = arena.Tile(28, 28);
-        foreach (var part in Enum.GetValues<BattleTilePart>()) arena.Map.SetDiscovered(hidden, part, false, BattleFaction.Player);
-        Changed(arena);
-        model.Refresh();
-        screen.Tick(TimeSpan.Zero);
-        Assert.Equal(BattleUiContext.Color.Frame, Pixel(screen, 28, 28));
-        // A darker light darkens the drawing: the shade index follows the tile's.
-        var lit = arena.Tile(tile.Position.X, tile.Position.Y);
-        arena.Map.ResetLightMulti(lit, BattleLightLayer.Ambient);
-        arena.Map.AddLight(lit, 6, BattleLightLayer.Ambient);
-        Changed(arena);
-        screen.Tick(TimeSpan.Zero);
-        Assert.Equal((byte)(BattleUiContext.Color.FloorShade + 9), Pixel(screen, tile.Position.X, tile.Position.Y));
-    }
-
-    [Fact]
-    public void TheTabKeyStillSelectsAndNothingElseOfTheLaterButtonsMovesTheUnit()
-    {
-        var arena = Make();
-        var (context, screen, _) = Client(arena);
-        var position = arena.Soldier.Position;
-        foreach (var (key, code, owner) in BattlescapeClient.LaterButtons)
-        {
-            context.Screens.HandleInput(Key(key));
-            Assert.Equal($"{code} ({owner})", screen.Message);
-        }
-        Assert.DoesNotContain(BattlescapeClient.LaterButtons, static later => later.Key is BattlescapeClient.KneelKey or BattlescapeClient.UnitUpKey or BattlescapeClient.UnitDownKey or 'w');
-        Assert.Equal(position, arena.Soldier.Position);
-        context.Screens.HandleInput(Key(Tab));
+        // The unit that sees it best, here the soldier, stays selected.
+        Assert.True(model.SelectSpotter(arena.Alien.Id));
+        Assert.Equal((arena.Soldier.Id, ""), (model.SelectedUnitId!.Value, model.Message));
     }
 }

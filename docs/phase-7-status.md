@@ -177,7 +177,8 @@ decided refusal's override cites its ADR 0045 section, which the generator check
 Phase 8 screens (`battle.unit-stats-unsupported`, `battle.options-unsupported`, `battle.minimap-unsupported`, the
 briefing again, the alien inventory, the wounded indicators, the Ufopaedia, the debriefing's Sell and Transfer, the
 global containment window, an event's follow-ups and the reinforcement briefing) and the permanent
-`battle.cancel-walk-unsupported`. The permanent `battle.save-off-turn-unsupported` and
+`battle.cancel-walk-unsupported` (ported since: Phase 8 branch 3 S18b and S19, the refusal removed in S23, as is that of
+the wounded indicators in S18). The permanent `battle.save-off-turn-unsupported` and
 `battle.save-after-start-waves-unsupported` have reason sentences (`BattleReasons`) and are player command refusals in
 the inventory.
 

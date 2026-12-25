@@ -91,8 +91,7 @@ public sealed class CampaignCompositionTests
         var setup = Setup(assets, content, out var local);
         using var _ = local;
         var context = new BattleUiContext(setup.Session.Commands, setup.Session.Battle!, new ScreenContext(content.Presentation, assets.Language), setup.Font, setup.Localize);
-        var frame = Assert.Single(BattleReplay.From([new UnitPanicked(7, false, false) { Name = "Bob" }], context.Localize, infobox: context.LayerText));
-        Assert.Equal(("Bob\nhas \u0001Panicked", "Bob has Panicked"), (frame.InfoboxText, frame.Text));
+        Assert.Equal("Bob\nhas \u0001Panicked", BattleInfobox.Of(new UnitPanicked(7, false, false) { Name = "Bob" }, context.LayerText!)!.Text);
     }
 
     [Fact]
@@ -117,7 +116,7 @@ public sealed class CampaignCompositionTests
     {
         var log = new DiagnosticCollector();
         var (assets, _, _) = Load("de", warnings: CampaignComposition.CreateLanguageWarnings(log));
-        Assert.Equal("No battle", PortStrings.Get(assets.Localize, "PORT_NO_BATTLE"));
+        Assert.Equal("No inventory", PortStrings.Get(assets.Localize, "PORT_NO_INVENTORY"));
         Assert.Equal("STR_NONE", assets.Localize("STR_NONE"));
         Assert.Equal("STR_NONE not found in de", Assert.Single(log.Snapshot()).Message);
     }

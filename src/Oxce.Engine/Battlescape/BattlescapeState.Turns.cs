@@ -156,7 +156,7 @@ public sealed partial class BattlescapeState
     /// <returns>False when another player finished the battle, and what follows took this screen's place.</returns>
     private bool Hear()
     {
-        foreach (var batch in Battle.Feed!.TakeAll())
+        foreach (var batch in Battle.Feed!.Take())
         {
             var own = Battle.Feed.IsOwn(batch);
             if (!own && BattleEnding.Next(Battle, batch.Events) is { } next)
@@ -345,11 +345,10 @@ public sealed partial class BattlescapeState
     /// <summary>The infobox of an event that has one.</summary>
     private bool ShowInfobox(ICampaignEvent raised)
     {
-        if (raised is not (UnitPanicked or UnitCasualtyNoticed or PsiAttackNoticed) ||
-            BattleReplay.From([raised], Battle.Localize, Battle.HideUnseenPanics, Battle.LayerText) is not [{ Infobox: true } frame]) return false;
+        if (BattleInfobox.Of(raised, Battle.LayerText ?? Battle.Localize, Battle.HideUnseenPanics) is not { } box) return false;
         // handlePanickingUnit centres on the unit before its infobox.
-        if (frame.CenterOn is { } at) Map.Camera.CenterOnPosition(at);
-        Push(frame.NeedsOk ? new InfoboxOKState(Context, frame.InfoboxText, Model.Depth) : new InfoboxState(Context, frame.InfoboxText, Model.Depth));
+        if (box.CenterOn is { } at) Map.Camera.CenterOnPosition(at);
+        Push(box.NeedsOk ? new InfoboxOKState(Context, box.Text, Model.Depth) : new InfoboxState(Context, box.Text, Model.Depth));
         return true;
     }
 

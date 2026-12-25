@@ -139,7 +139,8 @@ Kept by their owners: `battle.no-live-aliens`, `battle.no-live-soldiers`, `battl
 `battle.alien-inventory-unsupported`, `battle.wounded-indicators-unsupported` (the client), `battle.ufopaedia-unsupported`
 (`BattleViewModel`) and the inventory screen's `battle.inventory-layout-screens-unsupported`, `-clear-unsupported`,
 `-autoequip-unsupported`, `-template-unsupported` and `-rename-unsupported` (Phase 8, the plan's "Out of scope");
-`battle.cancel-walk-unsupported` (the client; permanent, ADR 0037: the host's walk finishes within the command).
+`battle.cancel-walk-unsupported` (the client; permanent, ADR 0037: the host's walk finishes within the command; ported since by Phase 8 branch 3 S18b and S19, which
+send a walk a step at a time, and removed in its S23).
 `battle.inventory-section-unsupported` is the reference's own refusal (`STR_CANNOT_PLACE_ITEM_INTO_THIS_SECTION`), not a
 flow left out.
 
@@ -1316,7 +1317,7 @@ All three branch audits' findings are closed, and S29, the last slice, is built,
 2. **Branch 7**: `battle.outcome-unsupported` (`PendingOutcome` and `BattleOutcomePending`), `battle.abort-unsupported`, `battle.no-live-aliens` and `battle.no-live-soldiers`.
 3. **Branch 8**: the script refusals `battle.turn-recovery-script-unsupported`, `battle.visibility-script-binding-unsupported`, `battle.combat-script-unsupported`, `battle.new-turn-script-unsupported` and `battle.stat-bonus-script-unsupported`; the AI turn's timing on the largest map (Rosigma) waits for the combat one to lift.
 4. **Phase 8**: `battle.fixed-option-unsupported` and `battle.auto-combat-unsupported` (the options the battle models at one value only, `BattleOptions.UnportedFixed` and `AutoCombatFixed`), `battle.reinforcement-briefing-unsupported` (retired by Phase 8 branch 1 S16d), the client's later buttons (`LaterButtons`), the inventory screen's five flows and the other client codes S0 keeps for Phase 8.
-5. **Permanent**, never lifted: `battle.cancel-walk-unsupported`, `battle.save-off-turn-unsupported` and `battle.save-after-start-waves-unsupported` (ADR 0042, ADR 0039).
+5. **Permanent**, never lifted: `battle.cancel-walk-unsupported`, `battle.save-off-turn-unsupported` and `battle.save-after-start-waves-unsupported` (ADR 0042, ADR 0039). The first was ported after all by Phase 8 branch 3 S18b and S19, and removed in its S23.
 6. **The first branch audit's B3 (High), closed by S29:** the AI turn ran synchronously inside `EndTurn` on the client's frame loop, so input, drawing and audio waited for 0.7 to 11 seconds in Release (up to minutes in Debug), against `docs/performance-targets.md`'s responsive window. The owner decided (2026-12-02) to run the command on a worker with the client drawing a frozen view, an "AI is thinking" indicator and a progress signal; S29 (item 1) built it, its audit is closed, and the branch is complete. The cost itself stays (the branch audit trimmed 6%; the rest is the reference's algorithm), and caching `visibleTilesFrom` per position and direction stays open for phase 9's tuning.
 7. **Known gaps**: the acceptance corpus has no grenade throw, burn, stun recovery or wave (the synthetic tests named in S28 stand in), and the `CampaignSdlCommand` attach of the feed (App) and a second player's replay with two live clients are untested.
 8. **Entry points to build on** (each slice's section above has its notes): `BattleAcceptanceTurns.Play`, `BattleEventSink.StampOf`, `BattleState.Think` (the decider's dispatch), `RunAiUnitsOfHumanSide`, `BattleState.AiPathfinder`, `BattleTurnPlan`, `BattleSessionFeed`, `BattleOptions.WithFixedUserOptions`, `BattleState.WantToRun`.

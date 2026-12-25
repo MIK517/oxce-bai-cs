@@ -4,8 +4,8 @@ using Oxce.Gameplay.Contracts;
 namespace Oxce.Engine.Battlescape;
 
 /// <summary>
-/// A battlescape client's view of the battle (Phase 7 branch 3 S5): what the battle's queries answer for its viewer, its own
-/// selection and its camera. It decides nothing: every change of the battle is a command, every fact comes from a query, and the
+/// What a battlescape client does in the battle (Phase 7 branch 3 S5): its commands, its own selection, its menus and its aim, with what the battle's queries
+/// answer for them. It decides nothing: every change of the battle is a command, every fact comes from a query, and the
 /// selection, the legal actions and the visible tiles are the rules' (ADR 0037, ADR 0038).
 /// </summary>
 public sealed class BattleViewModel
@@ -14,10 +14,6 @@ public sealed class BattleViewModel
     private readonly IBattlePlayerQueries _queries;
     private readonly PresentationRevisionGate _gate = new();
     private int? _selected;
-    private int _levelRead = -1;
-    private (int X, int Y)? _previewTile;
-    private bool _previewDirty;
-    private bool _showReachable;
 
     public BattleViewModel(ICampaignCommandTarget commands, IBattlePlayerQueries queries)
     {
@@ -28,15 +24,13 @@ public sealed class BattleViewModel
     /// <summary>Whose view the queries answer for, fixed by the session from the player's controller slots (a player with none shows the local side's).</summary>
     public BattleViewer Viewer => _queries.Viewer ?? BattleViewer.LocalPlayer;
 
-    public BattleCamera Camera { get; } = new();
+    /// <summary>The level that the player looks at, on which a click's tile lies.</summary>
+    public int ViewLevel { get; set; }
 
     /// <summary>The battle as the viewer sees it, or null while there is none.</summary>
     public BattleOverview? Overview { get; private set; }
 
     public BattleSelectionView? Selection { get; private set; }
-
-    /// <summary>The level at the camera's view level, with the tiles the viewer may see.</summary>
-    public BattleLevelView? Level { get; private set; }
 
     /// <summary>The viewer's selected unit (this client's own: another player's selection never moves it), or null.</summary>
     public int? SelectedUnitId => _selected;
@@ -45,34 +39,11 @@ public sealed class BattleViewModel
 
     public BattleLegalActions? Actions { get; private set; }
 
-    /// <summary>
-    /// The path to the previewed tile (<see cref="Preview"/>) at the camera's level, as the rules answer for this viewer; null with no preview, no
-    /// selection or a tile the viewer has not discovered. A path that does not exist is a view with no steps and its reason.
-    /// </summary>
-    public BattlePathView? Path { get; private set; }
-
-    /// <summary>The discovered tiles the selected unit can reach, while <see cref="ShowReachable"/> is on.</summary>
-    public BattleReachableView? Reachable { get; private set; }
-
-    /// <summary>Whether the reachable tiles are asked for and shown.</summary>
-    public bool ShowReachable
-    {
-        get => _showReachable;
-        set
-        {
-            _showReachable = value;
-            _previewDirty = true;
-        }
-    }
-
     /// <summary>The action menu of the weapon in the hand the player opened (<c>ActionMenuState</c>), or null while none is open.</summary>
     public BattleAimMenuView? Menu { get; private set; }
 
     /// <summary>The weapon and the action being aimed (<c>BattleAction::targeting</c>): null while the player is not aiming.</summary>
     public (int ItemId, BattleAimKind Kind)? Aiming { get; private set; }
-
-    /// <summary>What aiming at the tile under the pointer shows (the cursor's accuracy and the checks of <c>ProjectileFlyBState</c>), or null.</summary>
-    public BattleAimView? Aim { get; private set; }
 
     /// <summary>The waypoints of a launch, in order (<c>BattleAction::waypoints</c>).</summary>
     public IReadOnlyList<BattlePosition> Waypoints => _waypoints;
@@ -81,7 +52,6 @@ public sealed class BattleViewModel
     public int PrimeTurns { get; set; }
 
     private readonly List<BattlePosition> _waypoints = [];
-    private (int X, int Y, bool Force)? _aimTile;
     private int _maxWaypoints, _sprayMax, _skillUnit;
 
     /// <summary>Whether the host may still keep the aim of the last skill chosen (set with the client's skill aim, cleared when the client ends it at the host).</summary>
@@ -106,7 +76,7 @@ public sealed class BattleViewModel
     /// <summary>The result that a skill's choice left in the action (<c>BattleAction::result</c>), with which every state of that action ends, or "".</summary>
     private string _aimResult = "";
 
-    /// <summary>The events of the last command that ran (empty after a refusal): what the screen replays.</summary>
+    /// <summary>The events of the last command that ran (empty after a refusal): what the screen shows.</summary>
     public IReadOnlyList<ICampaignEvent> LastEvents { get; private set; } = [];
 
     /// <summary>The refusal code of the last command, or "".</summary>
@@ -138,7 +108,7 @@ public sealed class BattleViewModel
     }
 
     /// <summary>
-    /// Reads the queries again when the battle changed (its revision), or the camera's level did. Returns true when anything
+    /// Reads the queries again when the battle changed (its revision). Returns true when anything
     /// was read, so a screen knows to draw.
     /// </summary>
     public bool Refresh()
@@ -150,27 +120,18 @@ public sealed class BattleViewModel
         {
             var had = Overview is not null;
             Overview = null;
-            (Selection, Level, SelectedUnit, Actions, _selected, Path, Reachable) = (null, null, null, null, null, null, null);
+            (Selection, SelectedUnit, Actions, _selected) = (null, null, null, null);
             CancelAim();
             _gate.Reset();
             return had;
         }
-        var changed = _gate.TryAccept(overview.Revision);
-        if (!changed && Camera.ViewLevel == _levelRead && !_previewDirty) return false;
+        if (!_gate.TryAccept(overview.Revision)) return false;
         Overview = overview;
-        Camera.SetMap(overview.Width, overview.Length, overview.Height);
         Selection = _queries.QuerySelection();
         // The client keeps its own selection while the unit is still the viewer's; otherwise it follows the saved one.
         if (_selected is not { } own || _queries.QueryUnitInfo(own) is null) _selected = Selection?.SelectedUnitId;
         SelectedUnit = _selected is { } id ? _queries.QueryUnitInfo(id) : null;
         Actions = _selected is { } unit ? _queries.QueryLegalActions(unit) : null;
-        _levelRead = Camera.ViewLevel;
-        Level = _queries.QueryLevel(Camera.ViewLevel);
-        // The preview and the reachable tiles are the rules' answers for the selected unit now; a new revision or level asks again.
-        // No path preview while an action is aimed (ActionMenuState::btnActionMenuItemClick removes it, and targeting draws none).
-        Path = Aiming is null && _selected is { } walker && _previewTile is var (x, y) ? _queries.QueryPath(walker, new BattlePosition(x, y, Camera.ViewLevel)) : null;
-        Reachable = _showReachable && _selected is { } reacher ? _queries.QueryReachable(reacher) : null;
-        _previewDirty = false;
         // An aim belongs to the unit and weapon it was opened for: another selection, or a weapon that left the hand, ends it.
         // A skill's weapon is found wherever the soldier carries it, so only the unit binds a skill's menu or aim.
         if (AimingSkill.Length != 0 || SkillMenu is not null)
@@ -179,9 +140,6 @@ public sealed class BattleViewModel
         }
         else if ((Aiming?.ItemId ?? Menu?.ItemId) is { } weapon && (SelectedUnit is null || SelectedUnit.UnitId != (Menu?.UnitId ?? SelectedUnit.UnitId) ||
                 SelectedUnit.RightHand?.ItemId != weapon && SelectedUnit.LeftHand?.ItemId != weapon && SelectedUnit.SpecialWeaponIds?.Contains(weapon) != true)) CancelAim();
-        Aim = Aiming is { Kind: not (BattleAimKind.Launch or BattleAimKind.Hit) } aiming && !_turnOnly && _aimTile is var (ax, ay, force) && _selected is { } shooter
-            ? _queries.QueryAim(shooter, aiming.ItemId, aiming.Kind, new BattlePosition(ax, ay, Camera.ViewLevel), force, AimingSkill)
-            : null;
         return true;
     }
 
@@ -300,7 +258,6 @@ public sealed class BattleViewModel
         _turnOnly = false;
         _aimResult = used.Message;
         _skillUnit = unitId;
-        Path = null;
         _waypoints.Clear();
         (_maxWaypoints, _sprayMax, _spraying) = (used.Waypoints, used.SprayWaypoints, false);
     }
@@ -317,7 +274,6 @@ public sealed class BattleViewModel
         EndHostSkillAim();
         CancelAim();
         Aiming = (psi.ItemId, psi.Kind);
-        Path = null;
         return true;
     }
 
@@ -365,8 +321,6 @@ public sealed class BattleViewModel
         }
         Aiming = (menu.ItemId, kind);
         Message = "";
-        // btnActionMenuItemClick removes the path preview.
-        Path = null;
         _waypoints.Clear();
         (_maxWaypoints, _sprayMax, _spraying) = (menu.Waypoints, menu.SprayWaypoints, false);
         return true;
@@ -375,21 +329,9 @@ public sealed class BattleViewModel
     /// <summary>Closes the menu and ends the aim and its waypoints (<c>cancelCurrentAction</c>).</summary>
     public void CancelAim()
     {
-        (Menu, Aiming, Aim, _aimTile, SkillMenu, AimingSkill, _turnOnly, _aimResult) = (null, null, null, null, null, "", false, "");
+        (Menu, Aiming, SkillMenu, AimingSkill, _turnOnly, _aimResult) = (null, null, null, "", false, "");
         _waypoints.Clear();
         _spraying = false;
-        // The hovered tile's path preview comes back with the next refresh.
-        _previewDirty = true;
-    }
-
-    /// <summary>The pointer over a tile while aiming: the rules answer what a shot there would show (Ctrl is force fire).</summary>
-    public void AimAt(int? x, int? y, bool force)
-    {
-        var tile = x is { } px && y is { } py ? (px, py, force) : ((int, int, bool)?)null;
-        if (_aimTile == tile) return;
-        _aimTile = tile;
-        _previewDirty = true;
-        Refresh();
     }
 
     /// <summary>
@@ -402,7 +344,7 @@ public sealed class BattleViewModel
     {
         Refresh();
         if (Aiming is not { } aiming || _selected is not { } unit) return false;
-        var target = new BattlePosition(x, y, Camera.ViewLevel);
+        var target = new BattlePosition(x, y, ViewLevel);
         Message = "";
         LastEvents = [];
         if (aiming.Kind == BattleAimKind.Launch)
@@ -510,7 +452,7 @@ public sealed class BattleViewModel
     public bool ToggleKneelReserve() => SendReserve(static unit => new ToggleKneelReserve(unit));
 
     /// <summary>The right click on the unit's numbers (<c>btnStatsClick</c>): the soldiers' names instead of their callsigns, or the other way round.</summary>
-    public bool ToggleNames() => SendMovement(unit => new SetNameDisplay(unit, Overview?.NamesShown != true), follow: false);
+    public bool ToggleNames() => SendMovement(unit => new SetNameDisplay(unit, Overview?.NamesShown != true));
 
     /// <summary>The zero time units button (<c>btnZeroTUsClick</c>): the selected unit gives up its time units. An aim in progress stays.</summary>
     public bool ClearTimeUnits()
@@ -518,7 +460,7 @@ public sealed class BattleViewModel
         // btnZeroTUsClick acts only on a selected unit (no refusal to show otherwise).
         Refresh();
         Message = "";
-        return _selected is not null && SendMovement(static unit => new ClearTimeUnits(unit), follow: false);
+        return _selected is not null && SendMovement(static unit => new ClearTimeUnits(unit));
     }
 
     /// <summary>The personal light's key (<c>btnPersonalLightingClick</c>), which asks for no unit.</summary>
@@ -623,65 +565,55 @@ public sealed class BattleViewModel
         _gate.Reset();
     }
 
-    /// <summary>Clicking a unit: <c>BattlescapeGame::primaryAction</c>'s selection; the camera stays.</summary>
-    public bool Select(int unitId) => Send(new SelectUnit(unitId), centerOnSelection: false);
+    /// <summary>Clicking a unit: <c>BattlescapeGame::primaryAction</c>'s selection.</summary>
+    public bool Select(int unitId) => Send(new SelectUnit(unitId));
 
     /// <summary>The next soldier button (right click: the previous one).</summary>
-    public bool Next(bool backwards = false, bool keepCamera = false) => SendFromSelection(unit => new SelectNextUnit(unit, backwards), keepCamera, backwards);
+    public bool Next(bool backwards = false) => SendFromSelection(unit => new SelectNextUnit(unit, backwards), backwards);
 
-    /// <summary>The inventory screen's previous and next soldier: units with an inventory, the camera stays.</summary>
-    public bool NextInventoryUnit(bool backwards = false) => SendFromSelection(unit => new SelectNextUnit(unit, backwards, InventoryOnly: true), keepCamera: true, backwards);
+    /// <summary>The inventory screen's previous and next soldier: units with an inventory.</summary>
+    public bool NextInventoryUnit(bool backwards = false) => SendFromSelection(unit => new SelectNextUnit(unit, backwards, InventoryOnly: true), backwards);
 
     /// <summary>"Next and stop", by list order or by distance.</summary>
-    public bool Skip(bool byDistance = false, bool keepCamera = false) => SendFromSelection(unit => new SkipUnit(unit, byDistance), keepCamera);
+    public bool Skip(bool byDistance = false) => SendFromSelection(unit => new SkipUnit(unit, byDistance));
 
     /// <summary>The right click of "next and stop": the unit skipped last is selected again.</summary>
-    public bool ReselectSkipped(bool keepCamera = false)
+    public bool ReselectSkipped()
     {
         Refresh();
         CancelAim();
         Message = "";
-        return Selection?.UndoUnitId is { } undo && Send(new ReselectSkippedUnit(undo), !keepCamera);
+        return Selection?.UndoUnitId is { } undo && Send(new ReselectSkippedUnit(undo));
     }
 
     /// <summary>The selection buttons and keys (<c>selectNextPlayerUnit</c>, <c>selectPreviousPlayerUnit</c>) end an aim (<c>cancelAllActions</c>).</summary>
-    private bool SendFromSelection(Func<int, ICampaignCommand> command, bool keepCamera, bool backwards = false)
+    private bool SendFromSelection(Func<int, ICampaignCommand> command, bool backwards = false)
     {
         Refresh();
         CancelAim();
-        if (_selected is { } unit) return Send(command(unit), !keepCamera);
+        if (_selected is { } unit) return Send(command(unit));
         // Nothing selected (the reference then starts at the front of the list): select the first unit the rules offer.
         // The reference starts at the front of the list (at the end, going back); a command on no unit is refused with the rules' or the
         // session's reason. Skipping from nothing does not clear the undo unit as the reference does (ADR 0039).
         var units = Selection?.SelectableUnitIds ?? [];
-        return Send(new SelectUnit(units.Count == 0 ? -1 : backwards ? units[^1] : units[0]), !keepCamera);
-    }
-
-    /// <summary>Previews the path to a tile of the camera's level (the pointer over it), or none (null).</summary>
-    public void Preview(int? x, int? y)
-    {
-        var tile = x is { } px && y is { } py ? (px, py) : ((int, int)?)null;
-        if (_previewTile == tile) return;
-        _previewTile = tile;
-        _previewDirty = true;
-        Refresh();
+        return Send(new SelectUnit(units.Count == 0 ? -1 : backwards ? units[^1] : units[0]));
     }
 
     /// <summary>
-    /// A click on a tile (<c>BattlescapeGame::primaryAction</c>'s "start walking"): the selected unit walks to the tile at the camera's level;
-    /// <paramref name="ignoreSpottedEnemies"/> is the Shift key, <paramref name="move"/> what Ctrl and Alt ask for. The camera follows the unit.
+    /// A click on a tile (<c>BattlescapeGame::primaryAction</c>'s "start walking"): the selected unit walks to the tile at the view level;
+    /// <paramref name="ignoreSpottedEnemies"/> is the Shift key, <paramref name="move"/> what Ctrl and Alt ask for.
     /// </summary>
     public bool Walk(int x, int y, bool ignoreSpottedEnemies, BattleMoveType move = BattleMoveType.Normal, int stepLimit = 0) =>
-        SendMovement(unit => new WalkUnit(unit, new BattlePosition(x, y, Camera.ViewLevel), move, ignoreSpottedEnemies) { StepLimit = stepLimit }, follow: true);
+        SendMovement(unit => new WalkUnit(unit, new BattlePosition(x, y, ViewLevel), move, ignoreSpottedEnemies) { StepLimit = stepLimit });
 
     /// <summary>The next part of a walk that is sent a step at a time (ADR 0055), or its end; whoever is selected by now.</summary>
-    internal bool GoOn(WalkUnit walk) => SendMovement(_ => walk, follow: false);
+    internal bool GoOn(WalkUnit walk) => SendMovement(_ => walk);
 
     /// <summary>The right click on a tile (<c>secondaryAction</c>): the selected unit turns towards it, or tries the door it faces; with <paramref name="turret"/> its turret alone, if it has one. An aim stays,
     /// but that of a throw or a launch ends with the turn as with the action itself (<c>popState</c>; a throw's mark to confirm goes first), unless the turn could not be paid.</summary>
     public bool Turn(int x, int y, bool turret = false)
     {
-        if (!SendMovement(unit => new TurnUnit(unit, new BattlePosition(x, y, Camera.ViewLevel), turret, Aiming is not null), follow: false)) return false;
+        if (!SendMovement(unit => new TurnUnit(unit, new BattlePosition(x, y, ViewLevel), turret, Aiming is not null))) return false;
         if (Aiming is not { } aiming || LastEvents.OfType<UnitTurned>().Any(static turned => turned.Stop == BattleTurnStop.NotEnoughTimeUnits)) return true;
         if (_aimResult.Length != 0) (Message, MessageKey) = (_aimResult, _aimResult);
         else if (aiming.Kind is BattleAimKind.Throw or BattleAimKind.Launch)
@@ -693,16 +625,16 @@ public sealed class BattleViewModel
     }
 
     /// <summary>The kneel button (<c>btnKneelClick</c>).</summary>
-    public bool Kneel() => SendMovement(static unit => new KneelUnit(unit), follow: false);
+    public bool Kneel() => SendMovement(static unit => new KneelUnit(unit));
 
     /// <summary>
-    /// The unit up and down buttons (<c>btnUnitUpClick</c>, <c>btnUnitDownClick</c>); the camera follows the unit to its level. A way that is there
+    /// The unit up and down buttons (<c>btnUnitUpClick</c>, <c>btnUnitDownClick</c>). A way that is there
     /// ends an aim (<c>cancelAllActions</c> once <c>validateUpDown</c> passed), also when the walk then cannot be paid.
     /// </summary>
     public bool MoveUpDown(bool up)
     {
         if (CanMoveUpDown(up)) CancelAim();
-        return SendMovement(unit => new MoveUnitUpDown(unit, up), follow: true);
+        return SendMovement(unit => new MoveUnitUpDown(unit, up));
     }
 
     /// <summary><c>Pathfinding::validateUpDown</c> for the selected unit.</summary>
@@ -712,7 +644,7 @@ public sealed class BattleViewModel
         return Actions?.Actions.Contains(up ? BattleActionKind.MoveUp : BattleActionKind.MoveDown) == true;
     }
 
-    private bool SendMovement(Func<int, ICampaignCommand> command, bool follow)
+    private bool SendMovement(Func<int, ICampaignCommand> command)
     {
         Refresh();
         Message = "";
@@ -724,35 +656,17 @@ public sealed class BattleViewModel
         LastEvents = result.Events;
         _gate.Reset();
         Refresh();
-        if (follow) CenterOnSelection();
         return true;
     }
 
-    /// <summary>A visible-unit button's left click (<c>btnVisibleUnitClick</c>): the camera centers on that unit, or on the unit that carries it.</summary>
-    public bool CenterOnUnit(int unitId)
-    {
-        Message = "";
-        if (Overview?.Units.FirstOrDefault(unit => unit.Id == unitId)?.Whereabouts is not { } position) return false;
-        Camera.CenterOn(position);
-        Refresh();
-        return true;
-    }
-
-    /// <summary><c>Camera::centerOnPosition</c>: the camera shows a tile.</summary>
-    public void CenterOnTile(BattlePosition position)
-    {
-        Camera.CenterOn(position);
-        Refresh();
-    }
-
-    /// <summary>A visible-unit button's right click: the rules select the unit of the side that sees it with the most time units left, and the camera centers on it.</summary>
+    /// <summary>A visible-unit button's right click: the rules select the unit of the side that sees it with the most time units left.</summary>
     public bool SelectSpotter(int targetUnitId)
     {
         Refresh();
-        return Send(new SelectSpotter(_selected ?? -1, targetUnitId), centerOnSelection: true);
+        return Send(new SelectSpotter(_selected ?? -1, targetUnitId));
     }
 
-    private bool Send(ICampaignCommand command, bool centerOnSelection)
+    private bool Send(ICampaignCommand command)
     {
         var result = _commands.Execute(command);
         Refused(result);
@@ -768,31 +682,6 @@ public sealed class BattleViewModel
                     break;
             }
         _gate.Reset();
-        Refresh();
-        if (centerOnSelection) CenterOnSelection();
-        return true;
-    }
-
-    /// <summary>Camera centered on the selected unit (<c>btnCenterClick</c>); false without a selection or off the map.</summary>
-    public bool CenterOnSelection()
-    {
-        Message = "";
-        if (Overview is not { Side: BattleFaction.Player } || _selected is not { } id || Overview.Units.FirstOrDefault(unit => unit.Id == id)?.Position is not { } position) return false;
-        Camera.CenterOn(position);
-        Refresh();
-        return true;
-    }
-
-    /// <summary>The map level buttons (<c>btnMapUpClick</c>, <c>btnMapDownClick</c>): only on X-COM's turn.</summary>
-    public bool LevelUp() => ChangeLevel(static camera => camera.Up());
-
-    public bool LevelDown() => ChangeLevel(static camera => camera.Down());
-
-    private bool ChangeLevel(Func<BattleCamera, bool> change)
-    {
-        // A level button the camera or the turn does not allow is a silent no-op, as in the reference.
-        Message = "";
-        if (Overview is not { Side: BattleFaction.Player } || !change(Camera)) return false;
         Refresh();
         return true;
     }

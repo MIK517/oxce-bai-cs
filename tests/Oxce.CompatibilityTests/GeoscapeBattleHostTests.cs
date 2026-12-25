@@ -25,6 +25,9 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class GeoscapeBattleHostTests
 {
+    /// <summary>keyBattleEndTurn's default.</summary>
+    private const uint EndTurnKey = 8;
+
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(80);
 
     internal static GeoscapeClient Client(CampaignState campaign, List<CampaignSaveKind> saves, out CampaignSession host, out SessionHandle local,
@@ -39,11 +42,13 @@ public sealed class GeoscapeBattleHostTests
         var assets = new GeoscapeAssets(IndexedPalette.CreateGrayscale(),
             new Dictionary<int, IndexedSurface> { [0] = texture, [1] = texture, [2] = texture },
             new Dictionary<int, IndexedSurface>(), RuntimeGlobeColors.Default);
+        var content = BattleScreenMods.Shared.Of(campaign);
         var setup = new GeoscapeClientSetup(CampaignUiSession.ForCampaign(local, local, local) with { BattleFeed = new BattleSessionFeed(local) },
             campaign.Content.RuntimeRules, assets, IndexedInterfaceFont.Create(), localize ?? (static text => text))
         {
             SaveRequested = (request, _) => saves.Add(request.Kind),
-            Layer = layer ?? ScreenHarness.BattleLayer(),
+            Layer = layer ?? Layer(campaign),
+            BattleContent = content.Screen,
             SkipNextTurnScreen = skipNextTurnScreen,
             Save = save?.Invoke(host),
             Load = load?.Invoke(host),
@@ -53,6 +58,10 @@ public sealed class GeoscapeBattleHostTests
         client.Setup.Layer!.Screens!.Push(new LegacyLoopState(client.Setup.Layer, client));
         return client;
     }
+
+    /// <summary>The application's context with the pictures of the campaign's battle.</summary>
+    private static ScreenContext Layer(CampaignState campaign, IReadOnlyDictionary<string, string>? strings = null, Func<long>? clock = null, UserOptions? options = null) =>
+        ScreenHarness.BattleLayer(strings, clock, BattleScreenMods.Shared.Of(campaign).Presentation, options: options);
 
     private static CampaignState Briefing()
     {
@@ -90,7 +99,7 @@ public sealed class GeoscapeBattleHostTests
         {
             var now = 0L;
             var campaign = Briefing();
-            var client = Client(campaign, [], out _, out var local, skipNextTurnScreen: skip, layer: ScreenHarness.BattleLayer(clock: () => now));
+            var client = Client(campaign, [], out _, out var local, skipNextTurnScreen: skip, layer: Layer(campaign, clock: () => now));
             using var session = local;
             client.Pass(Step);
             Key(client, 13);
@@ -101,15 +110,16 @@ public sealed class GeoscapeBattleHostTests
             now = NextTurnState.Delay + 1;
             client.Pass(Step);
             client.Pass(Step);
-            Assert.Equal(skip, client.Battle.Top is BattlescapeClient);
+            Assert.Equal(skip, client.Battle.Top is BattlescapeState);
         }
     }
 
     [Fact]
     public void TheHostGivesTheBattleThePanicOptionTheBackgroundsFrequencyAndTheMastersVersion()
     {
-        var client = Client(Briefing(), [], out _, out var local,
-            layer: ScreenHarness.BattleLayer(new Dictionary<string, string> { ["STR_OPENXCOM"] = "OXCE {0}" }),
+        var campaign = Briefing();
+        var client = Client(campaign, [], out _, out var local,
+            layer: Layer(campaign, new Dictionary<string, string> { ["STR_OPENXCOM"] = "OXCE {0}" }),
             adjust: static setup => setup with { HideUnseenPanics = true, HiddenMovementBackgroundChangeFrequency = 3, VersionDisplay = "7.5" });
         using var session = local;
         client.Pass(Step);
@@ -124,8 +134,9 @@ public sealed class GeoscapeBattleHostTests
     [Fact]
     public void NewOptionsReachTheOpenBattlesStringsOptionsAndLayer()
     {
-        var layer = ScreenHarness.BattleLayer(new Dictionary<string, string> { ["STR_SAMPLE"] = "English" });
-        var client = Client(Briefing(), [], out _, out var local, layer: layer);
+        var campaign = Briefing();
+        var layer = Layer(campaign, new Dictionary<string, string> { ["STR_SAMPLE"] = "English" });
+        var client = Client(campaign, [], out _, out var local, layer: layer);
         using var session = local;
         client.Pass(Step);
         var battle = client.BattleContext!;
@@ -161,7 +172,7 @@ public sealed class GeoscapeBattleHostTests
         // The first turn's screen, which the briefing left under the inventory, shows over the battlescape.
         ScreenHarness.LayerTop<NextTurnState>(client.Battle);
         Key(client, ' ');
-        Assert.IsType<BattlescapeClient>(client.Battle.Top);
+        Assert.IsType<BattlescapeState>(client.Battle.Top);
         client.Pass(Step);
         client.Pass(Step);
         Assert.Equal([CampaignSaveKind.BattleTurnOne], saves);
@@ -219,20 +230,20 @@ public sealed class GeoscapeBattleHostTests
         Key(client, ' ');
         client.Pass(Step);
         client.Pass(Step);
-        var screen = Assert.IsType<BattlescapeClient>(client.Battle.Top);
+        var screen = Assert.IsType<BattlescapeState>(client.Battle.Top);
         // The screens before the battlescape have no menu.
         Assert.Empty(opened);
         uint[] keys = [27, 0x4000003E, 0x4000003F, 0x40000042];
         CampaignMenu[] menus = [CampaignMenu.Pause, CampaignMenu.QuickSave, CampaignMenu.InstantSave, CampaignMenu.QuickLoad];
         foreach (var key in keys) Key(client, key);
         Assert.Equal(menus.Select(static menu => (menu, (BattleMenuState?)new BattleMenuState(0, PlayerTurn: true, Busy: false))), opened);
-        Assert.Equal("", screen.Message);
+        Assert.Equal("", client.BattleContext!.Model.Message);
 
         var scheduler = new ManualSessionScheduler();
         host.Scheduler = scheduler;
         opened.Clear();
-        Key(client, 'e');
-        Assert.True(screen.Model.EndTurnOpen);
+        Key(client, EndTurnKey);
+        Assert.True(client.BattleContext!.Model.EndTurnOpen);
         foreach (var key in keys) Key(client, key);
         Assert.Equal(menus, opened.Select(static menu => menu.Item1));
         Assert.All(opened, static menu => Assert.True(menu.Item2!.Busy));
@@ -246,7 +257,8 @@ public sealed class GeoscapeBattleHostTests
     {
         var campaign = Briefing();
         List<(CampaignMenu, BattleMenuState?)> opened = [];
-        var layer = ScreenHarness.BattleLayer(options: UserOptions.Defaults.With("keyGeoOptions", "111").With("keyBattleOptions", "112"));
+        Battle(campaign).Depth = 2;
+        var layer = Layer(campaign, options: UserOptions.Defaults.With("keyGeoOptions", "111").With("keyBattleOptions", "112"));
         var client = Client(campaign, [], out _, out var local, layer: layer, adjust: setup => setup with { Menu = (menu, battle) => opened.Add((menu, battle)) });
         using var session = local;
         client.Pass(Step);
@@ -256,18 +268,14 @@ public sealed class GeoscapeBattleHostTests
         Key(client, ' ');
         client.Pass(Step);
         client.Pass(Step);
-        Assert.IsType<BattlescapeClient>(client.Battle.Top);
-        Battle(campaign).Depth = 2;
-        Battle(campaign).MarkChanged();
-        client.Pass(Step);
+        Assert.IsType<BattlescapeState>(client.Battle.Top);
         Key(client, 'o');
         // The options key is a button's: with Shift held it does nothing.
         Key(client, 'p', InputKeyModifiers.LeftShift);
         Assert.Empty(opened);
         Key(client, 'p');
         Assert.Equal((CampaignMenu.Pause, new BattleMenuState(2, PlayerTurn: true, Busy: false)), Assert.Single(opened));
-        Battle(campaign).Side = BattleFaction.Hostile;
-        Battle(campaign).MarkChanged();
+        client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleSideChanged(1, BattleFaction.Hostile)]));
         client.Pass(Step);
         opened.Clear();
         Key(client, 'p');
@@ -288,7 +296,7 @@ public sealed class GeoscapeBattleHostTests
         Key(client, ' ');
         client.Pass(Step);
         client.Pass(Step);
-        var screen = Assert.IsType<BattlescapeClient>(client.Battle.Top);
+        var screen = Assert.IsType<BattlescapeState>(client.Battle.Top);
         var scheduler = new ManualSessionScheduler();
         host.Scheduler = scheduler;
         Battle(campaign).Turn = 4;
@@ -297,7 +305,7 @@ public sealed class GeoscapeBattleHostTests
         var status = client.Status;
         Assert.NotNull(context);
 
-        Key(client, 'e');
+        Key(client, EndTurnKey);
 
         // Busy is not "no battle": a poll that read the busy session's null overview would drop the context and write the refusal as the status,
         // so every tick skips it; the screen stays and no autosave is asked for yet.
@@ -306,7 +314,7 @@ public sealed class GeoscapeBattleHostTests
         Assert.Same(context, client.BattleContext);
         Assert.Equal(status, client.Status);
         Assert.Same(screen, client.Battle.Top);
-        Assert.True(screen.Model.EndTurnOpen);
+        Assert.True(client.BattleContext!.Model.EndTurnOpen);
         Assert.Empty(saves);
 
         Assert.True(scheduler.RunNext());
@@ -323,7 +331,7 @@ public sealed class GeoscapeBattleHostTests
         for (var guard = 0; guard < 200; guard++)
         {
             if (client.Battle.Top is NextTurnState { Notice.Side: BattleFaction.Player }) return;
-            if (client.Battle.Top is BattlescapeClient) client.Pass(Step);
+            if (client.Battle.Top is BattlescapeState) client.Pass(Step);
             else Key(client, ' ');
         }
         Assert.Fail("X-COM's turn was not shown.");
@@ -370,7 +378,7 @@ public sealed class GeoscapeBattleHostTests
     [Fact]
     public void TheGeoscapeDropsTheEventStreamWhileThereIsNoBattle()
     {
-        // The port keeps the player's stream until it is taken and only a battle replays it: a campaign played on the geoscape must not grow it.
+        // The port keeps the player's stream until it is taken and only a battle shows it: a campaign played on the geoscape must not grow it.
         var campaign = TestFixtures.CreateLogisticsCampaign(Requested(Rules, "UFO_CRAFTED", []).Campaign.Content, "Stream");
         var site = campaign.QueryBaseSites(true).First(static site => site.Longitude != 0 || site.Latitude != 0);
         campaign.Execute(new PlaceStartingBase(0, "Alpha", site.Longitude, site.Latitude));
@@ -409,10 +417,10 @@ public sealed class GeoscapeBattleHostTests
         ScreenHarness.LayerTop<NextTurnState>(client.Battle);
         Key(client, ' ');
         client.Pass(Step);
-        Assert.IsType<BattlescapeClient>(client.Battle.Top);
+        Assert.IsType<BattlescapeState>(client.Battle.Top);
         // Turn 5 of X-COM asks for the autosave (every fifth turn), which the host answers as it answers turn 1's, and the turn another player ended asked for none.
         Battle(campaign).Turn = 4;
-        Key(client, 'e');
+        Key(client, EndTurnKey);
         ShowXcomsTurn(client);
         Assert.Equal([CampaignSaveKind.BattleTurnOne, CampaignSaveKind.BattleTurnOne], saves);
         Assert.Equal((BattleFaction.Player, 5), (Battle(campaign).Side, Battle(campaign).Turn));
@@ -534,7 +542,7 @@ public sealed class GeoscapeBattleHostTests
         var reloaded = Client(restored, reloadedSaves, out _, out var again);
         using var secondSession = again;
         reloaded.Pass(Step);
-        Assert.IsType<BattlescapeClient>(reloaded.Battle.Top);
+        Assert.IsType<BattlescapeState>(reloaded.Battle.Top);
         Assert.Equal(selected, reloaded.BattleContext!.Model.SelectedUnitId);
         reloaded.Pass(Step);
         Assert.Empty(reloadedSaves);
@@ -575,7 +583,7 @@ public sealed class GeoscapeBattleHostTests
         var client = Client(campaign, saves, out _, out var local);
         using var session = local;
         client.Pass(Step);
-        Assert.IsType<BattlescapeClient>(client.Battle.Top);
+        Assert.IsType<BattlescapeState>(client.Battle.Top);
         Assert.Empty(saves);
     }
 
@@ -586,7 +594,7 @@ public sealed class GeoscapeBattleHostTests
         campaign.Execute(new ConfirmBriefing());
         campaign.Execute(new StartFirstTurn());
         // battlescapeScale 2: 640x400, twice the geoscape's.
-        var layer = ScreenHarness.BattleLayer(options: UserOptions.Defaults.With("battlescapeScale", "2"));
+        var layer = Layer(campaign, options: UserOptions.Defaults.With("battlescapeScale", "2"));
         var ended = 0;
         var client = Client(campaign, [], out var host, out var local, layer: layer, adjust: setup => setup with { BattleEnded = () => ended++ });
         using var session = local;
@@ -594,8 +602,9 @@ public sealed class GeoscapeBattleHostTests
         var stack = layer.Screens!;
         // LoadGameState: setState(GeoscapeState), then pushState(BattlescapeState), before either is initialised.
         client.ShowOn(layer);
-        Assert.Equal([client, client.Battle.Top], stack.States.Select(static state => Assert.IsType<LegacyLoopState>(state).Client));
-        var screen = Assert.IsType<BattlescapeClient>(client.Battle.Top);
+        Assert.Equal(2, stack.States.Count);
+        Assert.Same(client, Assert.IsType<LegacyLoopState>(stack.States[0]).Client);
+        var screen = Assert.IsType<BattlescapeState>(client.Battle.Top);
         Assert.Equal((640, 400), Base());
         Assert.True(host.Clock.Covered);
         // Shown again, as after the options, the battle is not opened twice.
@@ -603,10 +612,11 @@ public sealed class GeoscapeBattleHostTests
         Assert.Same(screen, client.Battle.Top);
         Assert.Equal(2, stack.States.Count);
 
-        Key(client, BattlescapeClient.AbortKey);
+        Key(client, 'a');
         ScreenHarness.LayerTop<AbortMissionState>(client.Battle);
         Assert.Equal(((640, 400), 0), (Base(), ended));
         Key(client, 13);
+        client.Pass(Step);
         // DebriefingState's constructor.
         Assert.IsType<BattleDebriefingScreen>(client.Battle.Top);
         Assert.Equal(((320, 200), 1), (Base(), ended));
@@ -624,8 +634,9 @@ public sealed class GeoscapeBattleHostTests
     [Fact]
     public void TheBriefingHasTheGeoscapesBaseResolutionAndItsOkTheBattlescapes()
     {
-        var layer = ScreenHarness.BattleLayer(options: UserOptions.Defaults.With("battlescapeScale", "2"));
-        var client = Client(Briefing(), [], out _, out var local, layer: layer);
+        var campaign = Briefing();
+        var layer = Layer(campaign, options: UserOptions.Defaults.With("battlescapeScale", "2"));
+        var client = Client(campaign, [], out _, out var local, layer: layer);
         using var session = local;
         client.Pass(Step);
         ScreenHarness.LayerTop<BriefingState>(client.Battle);
@@ -645,11 +656,11 @@ public sealed class GeoscapeBattleHostTests
         campaign.Execute(new ConfirmBriefing());
         if (firstTurn) campaign.Execute(new StartFirstTurn());
         // battlescapeScale 4: half the window's size.
-        var layer = ScreenHarness.BattleLayer(options: UserOptions.Defaults.With("battlescapeScale", "4").With("allowResize", "true"));
+        var layer = Layer(campaign, options: UserOptions.Defaults.With("battlescapeScale", "4").With("allowResize", "true"));
         var client = Client(campaign, [], out _, out var local, layer: layer);
         using var session = local;
         client.Pass(Step);
-        Assert.Equal(firstTurn, client.Battle.Top is BattlescapeClient);
+        Assert.Equal(firstTurn, client.Battle.Top is BattlescapeState);
         Assert.Equal(!firstTurn, client.Battle.Top is BattleInventoryScreen);
         Assert.Equal((320, 200), (layer.BaseWidth, layer.BaseHeight));
         layer.Display!.Resize(1000, 600, layer.Screens!.States);
@@ -662,8 +673,8 @@ public sealed class GeoscapeBattleHostTests
     [InlineData(false, 640)]
     public void TheInventoryIsShownAtTheOriginalBaseResolutionWithTheMaximizeOption(bool maximize, int width)
     {
-        var layer = ScreenHarness.BattleLayer(options: UserOptions.Defaults.With("battlescapeScale", "2").With("maximizeInfoScreens", maximize ? "true" : "false"));
         var campaign = Briefing();
+        var layer = Layer(campaign, options: UserOptions.Defaults.With("battlescapeScale", "2").With("maximizeInfoScreens", maximize ? "true" : "false"));
         var client = Client(campaign, [], out _, out var local, layer: layer);
         using var session = local;
         client.Pass(Step);
@@ -680,7 +691,7 @@ public sealed class GeoscapeBattleHostTests
         Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
         Assert.Equal(width, layer.BaseWidth);
         Key(client, 27);
-        Assert.IsType<BattlescapeClient>(client.Battle.Top);
+        Assert.IsType<BattlescapeState>(client.Battle.Top);
         Assert.Equal(640, layer.BaseWidth);
     }
 

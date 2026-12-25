@@ -39,7 +39,7 @@ rules.
 | S21 explosions, attacks and deaths | Done, audited (2026-12-25): 3 High, 4 Medium, 6 Low, all closed but one Low (L1, in S21) |
 | S21b the sounds that no event has yet | Done, audited (2026-12-25), with S22 |
 | S22 the other side's turn | Done, audited (2026-12-25): 2 High, 3 Medium, 5 Low, all closed but one Low (L3: an unseen step or turn takes no time, ADR 0055) |
-| S23 the end of the old client, options, cost, acceptance | Not started |
+| S23 the end of the old client, options, cost, acceptance | Done (2026-12-25), not audited yet |
 | S24 branch audit | Not started |
 
 ## S0 — Planning (2026-12-22)
@@ -830,6 +830,48 @@ A unit that comes into sight later is told by `BattleSightChanged.AiUnitId`. Of 
 
 **Left out, by owner.** Branch 5 plays the sounds, with panic's. Branch 11: the debug mode, in which nothing is hidden.
 
+## S23 — The end of the old client (2026-12-25)
+
+**Gone.** `BattlescapeClient`, `BattleReplay`, `BattleCamera` and `BattleTurnPlan` with their drawing, the panel's flat colours, the `PORT_REPLAY_*` lines and `battle.cancel-walk-unsupported`. What the screen used of them has its own place: `BattleInfobox.Of` (the texts of the infoboxes), `BattleTurnNotice` (its own file), the refusal codes of later branches in `BattlescapeState`.
+`BattleViewModel` holds the player's commands, selection and aim, and no camera any more: `ViewLevel` is what the map's camera shows, set before each command. A battle's client always has the battle's `Content`; the tests make theirs with `BattleScreenMods`. `BattleSessionFeed.Take` is the batches of all players, `IsOwn` tells which are this client's.
+
+**The tests.** The records of earlier slices and phases name classes that were renamed or are gone:
+
+| Then | Now |
+|---|---|
+| `BattleClientCombatTests`, `BattleClientItemUseTests`, `BattleClientMovementTests` | `BattleModelCombatTests`, `BattleModelItemUseTests`, `BattleModelMovementTests`: the commands through `BattleViewModel` and the rules; the windows and clicks in `BattlescapePlayTests` (`Items.cs` is new) |
+| `BattleClientTurnTests`, `BattleEndClientTests` | `BattleTurnScreenTests`, `BattleEndScreenTests`, on `BattlescapeState` |
+| The replay's lines and frames, the flat drawing, its sprites' diagnostics | Gone with them; the animations are tested in `BattlescapePlayTests`, the drawing in the `BattleMap*Tests` and `PrivateBattleMapTests` |
+
+The private battles (`PrivateBattleGenerationTests`, `PrivateBattleSaveTests`) open the screen with the installation's own content.
+
+**The options.** Each battlescape option of the catalogue is read, or has an owner:
+
+| Options | Owner |
+|---|---|
+| Scrolling, speeds, previews, tooltips, night vision, brightness, fog of war, the accuracy on the cursor, `battleHairBleach`, `battleSmoothCamera`, the thumb and touch buttons, the hidden movement's, the keys but those below | Applied (S7 to S22), and read again when they change (`UiOptions.Revision`); `battleHairBleach` when the game loads, as in the reference |
+| The rules' (`BattleOptions`), but `autoCombat`, `battleInstantGrenade`, `weaponSelfDestruction` and `instantPrime` | Applied since Phase 7 |
+| `battleInstantGrenade`, `weaponSelfDestruction` and `instantPrime` (a battle with one on is refused until then, `battle.fixed-option-unsupported`); `autoCombat` and the `autoCombat*`, `keyAIList`, `keyToggleAutoPlay`; the inventory's options and keys (`oxceInventory*`, `keyInv*`, `keyInventory*`, `oxceSmartCtrlEquip`, `oxceDisableInventoryTuCost`, `oxcePersonalLayoutIncludingArmor`, `showMoreStatsInInventoryView`, the quick search's); `keyReady*`, `keyClearLeftHand`; `oxceDisableAlienInventory`, `oxceDisableHitLog`, `oxceFatFingerLinks`, `oxceLinksDisableTextEdit`, `oxceReplaceNotesLink` | Branch 4 |
+| `oxcePlayBriefingMusicDuringEquipment`, `oxceEnableUnitResponseSounds` | Branch 5 |
+| `soldierDiaries` | Branch 8 |
+| `oxceAutoSell` | Branch 9 |
+| `oxceDisableStatsForNerds` | Branch 10 |
+| `keyBattleVoxelView`, `oxceFirstPersonViewFisheyeProjection`, the display of the accuracy's rolls, `traceAI`'s markers | Branch 11 |
+| `touchEnabled` | None: not ported (ADR 0051) |
+
+**The acceptance.** `PrivateBattleScreenPlayTests` plays a UFO, a TFTD and a Rosigma battle for two turns through a session, with the screen open: a walk, shots, grenades thrown at walls that go off at the turn's end, deaths, the aliens' turns, and the save, which opens again. Only the end of the turn is a key press; the walk and the priming go through `BattleViewModel`, and the shots and throws are commands sent to the session (the clicks for them are tested in `BattlescapePlayTests`). After each command and turn all is shown and drawn, and the model is the host's next view. The walls that went: 3, 10 and 1; the dead: 1, 7 and 16. The TFTD save's soldiers have only their craft's hull in reach, which nothing breaks, so the test puts a few of the map's own weakest walls around them first.
+The rest of the list: the presentation scripts run without an unbound name in `PrivatePresentationScriptTests`; what each side is told in `BattleEventFilterTests` and `BattleAcceptanceTurns`; the cancelled walk and the turn after a mind control in `BattlescapePlayTests` and `BattleEndTurnTests`; the screen inventory has `BattlescapeState` as ported and the ten animation states as steps of the sequencer (ADR 0050).
+
+**The cost** (Release, 3,000 frames a case, the map redrawn whole in each, on the level of the selected unit and with all levels shown; half of the cases also move the map's animation on). The budget is a sixtieth of a second, 16.7 ms. Milliseconds, the worst of the four cases:
+
+| Battle | 640x360: median, 99th percentile, slowest | 3840x2160: median, 99th percentile, slowest |
+|---|---|---|
+| `vanilla-ufo/battlescape 2.sav`, 40x40x4 | 0.7, 1.2, 1.5 | 5.1, 8.2, 9.4 |
+| Rosigma's `battlescape 1.sav`, 60x60x8 | 1.6, 2.3, 3.0 | 7.9, 12.9, 14.1 |
+| Rosigma's `battlescape 2.sav`, 60x60x8 | 2.1, 3.3, 4.5 | 10.2, 16.7, 18.4 |
+
+At the battlescape's scale of 640x360 a frame takes a quarter of the budget at most. At the largest base, a 3840x2160 screen drawn unscaled, the median stays within it too, and only about one frame in a hundred of the last battle with all eight levels shown and animated goes over. The drawing is therefore not changed. 8 bytes a frame are allocated, as before.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -852,8 +894,8 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **S9:** `BattleUiContext.Screens` (`BattleScreens`): `Push` and `Replace` for a state or a 640x400 screen, `Top`, `UseBattlescapeBase`; `BattleUiContext.Layer`, the application's context.
   `maximizeInfoScreens` is still to come in the screens that the port lacks (`UnitInfoState` from the battlescape, `MiniMapState`, `AlienInventoryState`: branch 4), which call
   `OpenInfoScreen` and `CloseInfoScreen` as the present ones do. `BattleScreensInput` (tests) drives the stack; `ScreenHarness.BattleLayer` makes its application.
-- **The battle's client (S9, S16 to S22):** `BattleUiContext` (`HideUnseenPanics`, `Menu`, `Feed`), `BattleViewModel` (commands, selection, aim, path, the end turn's run),
-  `BattleTurnPlan`, `BattleReplay`, `BattleTurnNotice`, `BattleOverview.Depth` and `MapBackgroundColor`.
+- **The battle's client (S9, S16 to S23):** `BattleUiContext` (`HideUnseenPanics`, `Menu`, `Feed`, `Content`), `BattleViewModel` (commands, selection, aim, the end turn's run; `ViewLevel` before a command that needs a level),
+  `BattleInfobox`, `BattleTurnNotice`, `BattleOverview.Depth` and `MapBackgroundColor`.
 - **Events and queries (S3 to S8):** `BattleEventAudience`, `BattleEvents`, `BattleEventFilterTests`,
   `IBattleViewQuery`, `BattleAimQueries`.
 - **Widgets and input (S16 to S18):** `BattlescapeButton` (`InitSurfaces`), `Bar`, `NumberText`,
@@ -887,18 +929,15 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **S22:** `Map.IsHidden` for whatever else may show or hide the map (branch 11's debug mode); `BattleSoundHeard.Time` for anything more that takes time unseen, `Heard` in `BattleEventAudience` for a sound of it, which has no place in the AI's turn. `BattlescapePlayTests.Hidden.cs`: `Hidden` is a battle in the AI's turn, `At` its next unit.
 - **Options (S16 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
+- **Tests (S23):** `BattleScreenMods.Of(campaign)` for the pictures of a test's battle and `Context` for its client; `BattleModelSupport` for a `BattleViewModel` alone; `BattleTestSupport.Run`, `Press` and `WarningOf` for the screen. `PrivateBattleScreenPlayTests` for a private battle on the screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
   `tools/generate-screen-inventory.py`; `GameCommand.Run`'s smoke states.
 
 ## Next
 
-**S23 — the end of the old client**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) has it: `BattlescapeClient`, `BattleReplay` and their drawing go, with their tests moved. The screen still uses of them: `BattleReplay.From` for the infoboxes' texts (`BattlescapeState.ShowInfobox`), and refusal codes of `BattlescapeClient` (`BriefingAgainCode`, `AlienInventoryCode`, `OptionsCode`, `AbortUnavailableCode`). `BattleUiContext.CreateBattlescape` opens the old client only without `Content`.
-Also S23's: every battlescape option of branch 2's hand-over applied or given an owner, the frame's cost on Rosigma measured and brought into budget, the branch's acceptance, the matrices' rows, and `battle.cancel-walk-unsupported` removed with a note in the records that list it as permanent.
-`--sdl-menu-smoke` plays the other sides' turn already (S22).
+**S24 — the branch audit**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) has it. S23's section has the acceptance list with where each point is tested, and the table of the options' owners.
 
-The entries of "Left to build on" that it uses: "Host and stack", "The battle's client", "Options", "Tests".
-
-**S24 — the branch audit** follows.
+The entries of "Left to build on" that it uses: "The battle's client", "Options", both of "Tests".
 
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists them.
 
