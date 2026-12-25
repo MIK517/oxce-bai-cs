@@ -1,3 +1,4 @@
+using Oxce.Core.Options;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Input;
@@ -641,8 +642,11 @@ public sealed class BattleTurnScreenTests
         context.Screens.Tick(TimeSpan.FromMilliseconds(16));
         Assert.True(screen.IsPlaying);
         Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        // By default a key only speeds the walk up, and by the option it shows all that was left at once, up to the next screen.
         context.Screens.HandleInput(Key(EndTurnKey));
-        // It showed all that was left at once, up to the next screen.
+        Assert.Equal((true, true, BattleFaction.Player, 2), (screen.IsPlaying, context.Layer.Ui.QuickAliens, arena.Battle.Side, arena.Battle.Turn));
+        context.Layer.Ui.Apply(UserOptions.Defaults.With(UserOptionCatalog.OthersPlayPressId, "2"));
+        context.Screens.HandleInput(Key(EndTurnKey));
         Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
         AssertNotice(Notice(context).Notice, 2, BattleFaction.Player, false);
         // The key that closes the screen is not the battlescape's.

@@ -36,6 +36,9 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
 
     private BattlePresentationModel Model => map.Model;
 
+    /// <summary>Units of every side move at the quick mode's speed, from the next step on.</summary>
+    public bool Hurries { get; set; }
+
     /// <summary>Whether an event is played.</summary>
     public bool IsPlaying => _current is not null;
 
@@ -245,7 +248,8 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
         else _timer.Interval = 0;
     }
 
-    private void SetSpeed(BattleFaction faction) => _timer.Interval = faction == BattleFaction.Player ? Map.Context.Ui.PlayerSpeed : Map.Context.Ui.AlienSpeed;
+    private void SetSpeed(BattleFaction faction) =>
+        _timer.Interval = Hurries ? UiOptions.QuickSpeed : faction == BattleFaction.Player ? Map.Context.Ui.PlayerSpeed : Map.Context.Ui.AlienSpeed;
 
     private bool IsOnScreen(BattleUnitView unit, bool boundary) => unit.Position is { } at && Map.Camera.IsOnScreen(at, true, (unit.Look?.Size ?? 1) - 1, boundary);
 

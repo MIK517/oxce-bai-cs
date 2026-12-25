@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Oxce.Core.Options;
 using Oxce.Engine;
 using Xunit;
 
@@ -28,6 +29,8 @@ public sealed partial class PortStringsTests
                 && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                 && Path.GetFileName(file) != "PortStrings.cs")
             .SelectMany(static file => PortKey().Matches(File.ReadAllText(file)).Select(static match => match.Groups[1].Value))
+            // The options that only the port has, by the texts that the options' pages show.
+            .Concat(UserOptionCatalog.PortOnly.SelectMany(static info => new[] { info.Description, info.Description + "_DESC" }))
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.Empty(used.Where(static key => !PortStrings.English.ContainsKey(key)).Order(StringComparer.Ordinal));

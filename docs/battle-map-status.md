@@ -939,6 +939,8 @@ The maintainer played the vanilla UFO battle in a window: the scrolling, the pro
 - The lines of the action menu were empty until the pointer had been over them: `ActionMenuItem::setAction` asks for the drawing, which the port's constructor did not (`ActionMenuItem.SetTexts`).
 - An auto shot took its time units and turned the soldier, and no shot was seen. The host spends them only once a projectile leaves, as the reference does. The likely cause is that any press while the soldier turned ended all that the action had still to show; the player's own actions now take presses as the reference does (`BattlescapeState.PlaysOwn`, ADR 0055), and what another side or player does can still be skipped.
 
+After it the maintainer asked for a choice of what a press does while others play: nothing, the quick mode or the skip, with the quick mode as the default (`portOthersPlayPress`, the port's first option of its own; `BattlescapeState.PressWhileOthersPlay`, `BattleAnimator.Hurries`, `BattlescapePlayTests.Press.cs`). A soldier that panics as the turn opens counts as others there (`Heard.Ordered`).
+
 A hedge that ends abruptly where two of its pieces were destroyed is the terrain's own: object 18 of `CULTIVAT` becomes 33.
 
 ## Left to build on

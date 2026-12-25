@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Oxce.Core.Options;
+using Oxce.Engine;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
@@ -99,7 +100,7 @@ public sealed class OptionsListStateTests
             foreach (var category in categories)
             {
                 var names = UserOptionCatalog.All.Where(info => info.Owner == owner && info.Category == category && info.Description.Length != 0 && info.Type == UserOptionType.KeyBinding == keys)
-                    .Select(static info => info.Description).ToList();
+                    .Select(static info => PortStrings.English.GetValueOrDefault(info.Description, info.Description)).ToList();
                 if (names.Count == 0) continue;
                 if (expected.Count != 0) expected.Add("");
                 expected.Add(category);
@@ -331,6 +332,7 @@ public sealed class OptionsListStateTests
             ["oxceFOW"] = (0, 2, 1),
             ["oxceFOWColor"] = (1, 15, 1),
             ["preprimeGrenades"] = (0, 3, 1),
+            ["portOthersPlayPress"] = (0, 2, 1),
             ["brutalAI"] = (0, 2, 1),
             ["brutalCivilians"] = (0, 2, 1),
             ["aiCheatMode"] = (-1, 2, 1),
@@ -423,6 +425,17 @@ public sealed class OptionsListStateTests
         Assert.Equal("STR_FPS_LIMIT_DESC", page.Tooltip.Content);
         _harness.Move(300, 160);
         Assert.Equal("", page.Tooltip.Content);
+    }
+
+    [Fact]
+    public void ThePortsOwnOptionHasThePortsTexts()
+    {
+        var page = Open(Advanced);
+        _harness.Click(page.Other);
+        var row = Row(page, UserOptionCatalog.OthersPlayPressId);
+        MoveTo(page, row);
+        Assert.Equal((PortStrings.English["PORT_OTHERS_PLAY_PRESS"], "1", PortStrings.English["PORT_OTHERS_PLAY_PRESS_DESC"]),
+            (page.List.GetCellText(row, 0), page.List.GetCellText(row, 1), page.Tooltip.Content));
     }
 
     [Fact]

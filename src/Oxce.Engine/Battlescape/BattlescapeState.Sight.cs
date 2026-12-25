@@ -196,6 +196,8 @@ public sealed partial class BattlescapeState
     {
         var ui = Context.Ui;
         var quick = OthersPlay ? ui.QuickAliens = !ui.QuickAliens : ui.QuickPlayer = !ui.QuickPlayer;
+        // What a press has sped up goes on as the mode says.
+        if (!quick) _animator.Hurries = false;
         if (!quick) Warn("STR_QUICK_MODE_DEACTIVATED");
         else if (OthersPlay) Warn("STR_QUICK_MODE_ACTIVATED");
         else WarnRaw(Tr("STR_QUICK_MODE_ACTIVATED").Text, longer: true);

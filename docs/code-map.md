@@ -25,7 +25,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 26 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 488 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 489 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
 | [Oxce.UnitTests](#oxceunittests) | 187 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
@@ -405,6 +405,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `TextList` (class) [TextList.cs](../src/Oxce.Engine/Widgets/TextList.cs) - The reference's `TextList` (TextList.cpp): the columns, the rows of `Text` cells laid out as `addRow` lays them out, scrolling with the u...
 - `ToggleTextButton` (class) [ToggleTextButton.cs](../src/Oxce.Engine/Widgets/ToggleTextButton.cs) - The reference's `ToggleTextButton` (ToggleTextButton.cpp): a `TextButton` that a left or right press toggles, drawn pressed through a gro...
 - `UiOptions` (class) [UiOptions.cs](../src/Oxce.Engine/Widgets/UiOptions.cs) - The interface options the reference's widgets read live from `Options` at draw time: one instance per screen context (`ScreenContext.Ui`)...
+- `OthersPlayPress` (enum) [UiOptions.cs](../src/Oxce.Engine/Widgets/UiOptions.cs) - What a press does while others play in a battle (`UserOptionCatalog.OthersPlayPressId`).
 - `WidgetGroup<T>` (class) [WidgetGroup.cs](../src/Oxce.Engine/Widgets/WidgetGroup.cs) - The pointer a screen hands its grouped buttons (`TextButton **`, `ImageButton **`, `BattlescapeButton **`): the group's selected button,...
 - `WidgetTimer` (class) [WidgetTimer.cs](../src/Oxce.Engine/Widgets/WidgetTimer.cs) - The reference's `Timer` (Timer.cpp) as a widget uses it: a surface handler called at most once per `Think` when the interval has passed o...
 - `WindowPopup` (enum) [Window.cs](../src/Oxce.Engine/Widgets/Window.cs) - Window.h's WindowPopup: which way a window grows when it opens.
@@ -1832,7 +1833,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 488 files.
+`tests/Oxce.CompatibilityTests` - 489 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1860,7 +1861,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>466 test classes</summary>
+<details><summary>467 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1978,6 +1979,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattlescapePlayTests` ([BattlescapePlayTests.Hidden.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Hidden.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Input.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Input.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Items.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Items.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Press.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Press.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Shots.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Shots.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Sight.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Sight.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Steps.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Steps.cs))

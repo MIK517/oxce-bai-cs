@@ -41,6 +41,11 @@ option that the reference's gameplay reads stays at its default effect: `soldier
 saved, but a non-default value is unsupported until a reader exists, and the port behaves as the default. This is decided, not a gap
 to close in S18a1: no reader of any option exists yet.
 
+The options that only the port has (since 2026-12-25; `portOthersPlayPress`, ADR 0055) are a list of their own,
+`UserOptionCatalog.PortOnly`, after the reference's 382 in `UserOptionCatalog.All`. So the table stays equal to the oracle, and an
+entry that stops the load stops it for the reference's options where it does there. Their keys begin with `port`, their texts are in
+`PortStrings`, and the reference keeps them in a shared file as entries of another fork. They are listed under the third owner's button.
+
 The defaults are desktop Windows': the `#else` branches of `__MOBILE__`, `__MORPHOS__` and `DINGOO`, `_WIN32` defined. The catalog is
 the table of `UserOptionCatalog.Entries.cs`, in registration order, with each option's owner and the language ids of its category and
 description. It is a table, not generated at build time or by a committed generator: the oracle checks it. The `user-options` oracle (`fixtures/expected/platform/user-options.expected.json`,
@@ -71,7 +76,7 @@ list (the active mods) is in it since Phase 8 branch 2 ([ADR 0054](0054-menus-sa
   unknown, 0 (`OptionInfo::load`);
 - a file whose `options` map has `NewBattleMission` is an old file and is ignored (`Options::load` returns false), and so is text
   that is not YAML: both read as the defaults;
-- `Options::save` sorts every option (all 382, by key, bytewise) and writes them, then appends the old file's entries the catalog
+- `Options::save` sorts every option (all 382, by key, bytewise; the port's own among them) and writes them, then appends the old file's entries the catalog
   does not know, "because they could be from a different fork". The port does the same with the entries its value holds
   (`UserOptions.Unrecognized`), with three decided differences: the value is read at load and does not re-read the file at save, so the
   unknown entries are written sorted by key rather than in file order; a key that repeats keeps its first value, as the reference

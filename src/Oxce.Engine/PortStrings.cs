@@ -17,6 +17,10 @@ public static class PortStrings
         ["PORT_MENU_UNSUPPORTED"] = "Not available yet: {0}",
         ["PORT_CAMPAIGN_OPTIONS_REFUSED"] = "The running campaign cannot play with these options: {0}",
 
+        // The port's own options, with the tooltips of the advanced options' page.
+        ["PORT_OTHERS_PLAY_PRESS"] = "Click while others act",
+        ["PORT_OTHERS_PLAY_PRESS_DESC"] = "A click or key while aliens, civilians or panicking soldiers act: 0> does nothing, 1> speeds up their movement, 2> skips ahead.",
+
         // The battle screens.
         ["PORT_CUTSCENE"] = "Cutscene: {0}",
         ["PORT_FOLLOW_UP_CUTSCENE"] = "cutscene {0}",

@@ -25,7 +25,7 @@ public enum UserOptionOwner
     /// <summary>OpenXcom Extended.</summary>
     Extended,
 
-    /// <summary>The reference checkout's own additions (<c>OPTION_OTHER</c>).</summary>
+    /// <summary>The reference checkout's own additions (<c>OPTION_OTHER</c>), and the port's.</summary>
     Other,
 }
 

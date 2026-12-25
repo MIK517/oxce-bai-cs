@@ -35,7 +35,8 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
 
     private sealed class Playing : IDisposable
     {
-        public Playing(BattleScreenMods mods, Arena arena, UserOptions? options = null, CampaignSession? existing = null, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, bool select = true)
+        public Playing(BattleScreenMods mods, Arena arena, UserOptions? options = null, CampaignSession? existing = null, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, bool select = true,
+            OthersPlayPress press = OthersPlayPress.Skip)
         {
             Arena = arena;
             var session = existing ?? new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
@@ -44,6 +45,8 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
             var ui = CampaignUiSession.ForCampaign(Handle, Handle, Handle);
             Target = new(ui.Commands, answer);
             var content = mods.Of(arena);
+            // Most tests press to get to the end of what others do.
+            options = (options ?? UserOptions.Defaults).With(UserOptionCatalog.OthersPlayPressId, $"{(int)press}");
             var layer = ScreenHarness.BattleLayer(Strings, () => Now, content.Presentation, options: options);
             layer.Diagnostics = Reported;
             Context = new BattleUiContext(answer is null ? ui.Commands : Target, ui.Battle!, layer) { Feed = new BattleSessionFeed(Handle), Content = content.Screen };

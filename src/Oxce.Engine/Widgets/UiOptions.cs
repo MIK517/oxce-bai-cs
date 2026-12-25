@@ -122,7 +122,10 @@ public sealed class UiOptions
     /// <summary>Options::oxceDisableThinkingProgressBar: the hidden movement's message has no bar that tells how far the AI is.</summary>
     public bool HidesAiProgress { get; private set; }
 
-    private const int QuickSpeed = 1;
+    internal const int QuickSpeed = 1;
+
+    /// <summary>The port's option of what a press does while others play in a battle.</summary>
+    public OthersPlayPress OthersPlayPress { get; private set; }
     private int _playerSpeed = 30, _alienSpeed = 30;
 
     /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
@@ -179,6 +182,20 @@ public sealed class UiOptions
         (_playerSpeed, _alienSpeed) = (options.GetInt("battleXcomSpeed"), options.GetInt("battleAlienSpeed"));
         (FireSpeed, ThrownSpeed, SmoothCamera) = (options.GetInt("battleFireSpeed"), options.GetInt("battleThrownSpeed"), options.GetBool("battleSmoothCamera"));
         HidesAiProgress = options.GetBool("oxceDisableThinkingProgressBar");
+        OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");
     }
+}
+
+/// <summary>What a press does while others play in a battle (<see cref="UserOptionCatalog.OthersPlayPressId"/>). Any other number is as none.</summary>
+public enum OthersPlayPress
+{
+    /// <summary>Nothing, as in the reference.</summary>
+    None = 0,
+
+    /// <summary>What they still do in this turn moves at the greatest speed.</summary>
+    SpeedUp = 1,
+
+    /// <summary>What is still to be shown is done at once, up to the next window.</summary>
+    Skip = 2,
 }

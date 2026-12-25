@@ -30,7 +30,9 @@ public sealed class UserOptionCatalogTests
     public void TheCatalogIsEveryRegisteredOptionInRegistrationOrder()
     {
         var expected = Oracle();
-        Assert.Equal(expected.Count, UserOptionCatalog.All.Count);
+        // The port's own options come after all of the reference's.
+        Assert.Equal(UserOptionCatalog.PortOnly, UserOptionCatalog.All.Skip(expected.Count));
+        Assert.Equal([UserOptionCatalog.OthersPlayPressId], UserOptionCatalog.PortOnly.Select(static info => info.Id));
         for (var index = 0; index < expected.Count; index++)
         {
             var row = expected[index];

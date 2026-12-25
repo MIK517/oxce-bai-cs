@@ -15,8 +15,9 @@ public sealed partial class BattlescapeState
     public const string ModelDiffersCode = "OXCE-UI-0002";
 
     /// <summary>An event to show. <paramref name="Ends"/>: it may ask whether to end the mission, as one of this player's commands or of the run that opens this player's turn does.
+    /// <paramref name="Ordered"/>: it is of an order of this player to a unit, and not of the turns that follow when the player ends one.
     /// <paramref name="Used"/>: it is of a use in the medikit's screen, which has played its sound.</summary>
-    private readonly record struct Heard(ICampaignEvent Event, bool Own, bool Ends, bool Used);
+    private readonly record struct Heard(ICampaignEvent Event, bool Own, bool Ordered, bool Ends, bool Used);
 
     private readonly Queue<Heard> _events = new();
     private BattleOutcomePending? _outcome;
@@ -144,6 +145,7 @@ public sealed partial class BattlescapeState
             SetupCursor();
             return;
         }
+        if (!OthersPlay) _animator.Hurries = false;
         if (_comparesModel) CompareModel();
         if (playing || _refreshed != Model.EventRevision)
         {
@@ -195,7 +197,7 @@ public sealed partial class BattlescapeState
             var ends = own || batch.Events.OfType<NextTurnScreenPushed>().Any(pushed => pushed.Side == Model.Viewer.Faction);
             // Only the player who ended the turn asks the host to save.
             _autosaveAsked |= own && batch.Events.OfType<CampaignSaveRequested>().Any();
-            foreach (var raised in batch.Events) _events.Enqueue(new(raised, own, ends, own && batch.Command is UseMedikit));
+            foreach (var raised in batch.Events) _events.Enqueue(new(raised, own, own && batch.Command is not Gameplay.Contracts.EndTurn, ends, own && batch.Command is UseMedikit));
         }
         return true;
     }
@@ -233,8 +235,28 @@ public sealed partial class BattlescapeState
         return false;
     }
 
-    /// <summary>Whether what is shown is an action of this player's own on its side's turn.</summary>
-    private bool PlaysOwn => !OthersPlay && (_walk is not null || _rest is not null || (_animator.IsPlaying ? _played.Own : _events.TryPeek(out var next) && next.Own));
+    /// <summary>Whether what is shown is an action of this player's own on its side's turn; a soldier that panics as the turn opens acts on its own.</summary>
+    private bool PlaysOwn => !OthersPlay && (_walk is not null || _rest is not null || (_animator.IsPlaying ? _played.Ordered : _events.TryPeek(out var next) && next.Ordered));
+
+    /// <summary>A press while something is shown that another did, or a unit on its own (ADR 0055).</summary>
+    private void PressWhileOthersPlay(InterfaceAction action)
+    {
+        if (Context.Ui.OthersPlayPress == OthersPlayPress.Skip)
+        {
+            FinishPlaying();
+            return;
+        }
+        // ProjectileFlyBState::cancel, in any side's turn.
+        if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: InteractiveSurface.RightButton }) _animator.Cancel();
+        if (Context.Ui.OthersPlayPress == OthersPlayPress.SpeedUp) SpeedOthersUp();
+    }
+
+    /// <summary>In another side's turn the quick mode of Ctrl and S, which ends with it; in the player's own only what is being shown goes faster.</summary>
+    private void SpeedOthersUp()
+    {
+        if (OthersPlay && !Context.Ui.QuickAliens) SwitchQuickMode();
+        _animator.Hurries = true;
+    }
 
     /// <summary>A press while something is shown that another did: all of it is done at once, but a window still opens and the rest waits for it.</summary>
     private void FinishPlaying()
@@ -423,7 +445,7 @@ public sealed partial class BattlescapeState
         _drag?.Clear();
         _opensTurn = _comparesModel = pushed.Side == Model.Viewer.Faction;
         // NextTurnState's constructor.
-        if (pushed.Side == BattleFaction.Player) Context.Ui.QuickAliens = false;
+        if (pushed.Side == BattleFaction.Player) Context.Ui.QuickAliens = _animator.Hurries = false;
         if (_autosaveAsked && pushed.Side == BattleFaction.Player)
         {
             _autosaveAsked = false;

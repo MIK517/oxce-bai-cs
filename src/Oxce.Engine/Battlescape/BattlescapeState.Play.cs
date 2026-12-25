@@ -276,10 +276,12 @@ public sealed partial class BattlescapeState
                 if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: InteractiveSurface.RightButton }) _animator.Cancel();
                 return;
             }
-            // What another side or player does a press ends, up to the next window (ADR 0055).
-            FinishPlaying();
+            PressWhileOthersPlay(action);
             return;
         }
+        // The host may think between two things that it shows.
+        if (_outcome is null && OthersPlay && action is { Kind: InterfaceActionKind.MouseButtonDown, Button: InteractiveSurface.LeftButton } && Context.Ui.OthersPlayPress == OthersPlayPress.SpeedUp)
+            SpeedOthersUp();
         if (pressed && _outcome is not null) _finishRefused = false;
         base.Handle(action);
         _drag?.Handled();
