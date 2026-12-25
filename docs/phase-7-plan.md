@@ -1202,8 +1202,8 @@ S29's decisions (the mechanism and its reasons are [ADR 0043](decisions/0043-hos
   value read while the run is open. `IBattlePlayerQueries.QueryRunProgress()` filters it with the snapshotted viewer (ADR
   0037 rule 4): the side on turn always, and the counts only for a side the viewer's faction plays (a hostile side a
   second player holds, or that side's AI units), since the number of aliens left is hidden information the reference
-  never shows; for the aliens' turn in single-player the message shows the side and no count. The reference has no
-  progress line; ADR 0043 records it as a presentation addition.
+  never shows; for the aliens' turn in single-player the message shows the side and no count. (The reference's own bar, a
+  percentage of the time units used, came with Phase 8 branch 3 S22: ADR 0043.)
 - **Queries with no session.** `BattlePlayerQueries.ForViewer` (`CampaignLogisticsClient`'s fallback with no handle) is never
   busy (`Busy` false, no snapshot): such queries only ever sit beside the inline scheduler, which is the default.
 - **Files.** `Oxce.Gameplay`: `CampaignSession` and `SessionHandle`, `SessionRun`, `ISessionCommandScheduler` and its inline

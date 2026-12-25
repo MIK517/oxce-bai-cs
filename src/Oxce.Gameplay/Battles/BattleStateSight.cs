@@ -75,7 +75,11 @@ internal sealed partial class BattleState
                 else if (known.Contains(tile)) bare.Add(new BattleBareTile(Map.PositionOf(tile), SightOf(side, tile)));
         }
         if (views.Count != 0 || bare.Count != 0 || appeared.Count != 0 || hidden.Length != 0)
-            Events.Add(new BattleSightChanged(side, views.AsReadOnly(), appeared.AsReadOnly(), hidden) { BareTiles = bare.AsReadOnly() });
+            Events.Add(new BattleSightChanged(side, views.AsReadOnly(), appeared.AsReadOnly(), hidden)
+            {
+                BareTiles = bare.AsReadOnly(),
+                AiUnitId = _aiPlays && SelectedUnitId is { } selected && appeared.Exists(unit => unit.Id == selected) ? selected : null,
+            });
         TellItemValues(side, showsItems);
         TellUnitValues(side, hidden, appeared.Count != 0);
         TellScriptValues(side, showsItems || hidden.Length + appeared.Count != 0);

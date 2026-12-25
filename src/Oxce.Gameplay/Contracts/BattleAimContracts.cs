@@ -79,7 +79,11 @@ public sealed record MedikitOpened(int UnitId, int ItemId, int TargetUnitId, Bat
 /// A medikit was used on a unit (<c>TileEngine::medikitUse</c>, with the action and body part the <c>healUnit</c> script left): whether the target woke (it was unconscious and is no more over
 /// the out threshold) and whether the screen goes on (a normal medikit's does not once the target woke with no wounds left).
 /// </summary>
-public sealed record MedikitUsed(int UnitId, int ItemId, int TargetUnitId, BattleMedikitAction Action, int BodyPart, bool Revived, bool CanContinue, BattleMedikitView? Screen = null) : Campaigns.ICampaignEvent;
+public sealed record MedikitUsed(int UnitId, int ItemId, int TargetUnitId, BattleMedikitAction Action, int BodyPart, bool Revived, bool CanContinue, BattleMedikitView? Screen = null) : Campaigns.ICampaignEvent
+{
+    /// <summary>The item's <c>hitSound</c>, which the reference plays without a place, whoever uses it and whether X-COM sees it or not; null for none.</summary>
+    public BattleSound? Sound { get; init; }
+}
 
 /// <summary>One blip of a scanner (<c>ScannerView::draw</c>): a tile with a unit that moved, and the blip's frame (0 to 5, a fifth of the unit's motion points).</summary>
 public readonly record struct BattleScanBlip(BattlePosition Position, int Frame);
@@ -96,7 +100,11 @@ public sealed record BattleMindProbeView(int UnitId, int? SoldierId, string Unit
     IReadOnlyList<int> Armor);
 
 /// <summary>A mind probe was used on a unit (<c>BattlescapeGame::primaryAction</c>'s branch): its page, for the user's side only.</summary>
-public sealed record MindProbed(int UnitId, int ItemId, int TargetUnitId, BattleMindProbeView Probe) : Campaigns.ICampaignEvent;
+public sealed record MindProbed(int UnitId, int ItemId, int TargetUnitId, BattleMindProbeView Probe) : Campaigns.ICampaignEvent
+{
+    /// <summary>The item's <c>hitSound</c>, from the target's tile; null for none.</summary>
+    public BattleSound? Sound { get; init; }
+}
 
 /// <summary>One line of a weapon's action menu (<c>ActionMenuState::addItem</c>): the action, its name key, the accuracy it shows and the time units it costs.</summary>
 public sealed record BattleAimMenuItem(BattleAimKind Kind, string Name, int Accuracy, int TimeUnits)
@@ -181,7 +189,15 @@ public sealed record PrimeItem(int UnitId, int ItemId, int Turns = 0) : IBattleC
 public sealed record UnprimeItem(int UnitId, int ItemId) : IBattleCommand, IUnitCommand;
 
 /// <summary>An item was primed: its fuse is <see cref="Turns"/> turns.</summary>
-public sealed record ItemPrimed(int UnitId, int ItemId, int Turns) : Campaigns.ICampaignEvent;
+public sealed record ItemPrimed(int UnitId, int ItemId, int Turns) : Campaigns.ICampaignEvent
+{
+    /// <summary>The item's <c>primeSound</c>, played without a place; null for none, and in the inventory, whose sounds are Phase 8 branch 4's.</summary>
+    public BattleSound? Sound { get; init; }
+}
 
 /// <summary>An item was unprimed.</summary>
-public sealed record ItemUnprimed(int UnitId, int ItemId) : Campaigns.ICampaignEvent;
+public sealed record ItemUnprimed(int UnitId, int ItemId) : Campaigns.ICampaignEvent
+{
+    /// <summary>The item's <c>unprimeSound</c>, as <see cref="ItemPrimed.Sound"/>.</summary>
+    public BattleSound? Sound { get; init; }
+}

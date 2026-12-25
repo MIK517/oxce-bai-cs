@@ -209,6 +209,7 @@ internal sealed partial class BattleState
             // Not enough time units: try the next item.
             if (!cost.HaveTimeUnits()) continue;
             var place = Events.Count;
+            var sound = UseSound(medikit, null);
             self.SpendCost(cost);
             var action = BattleMedikitAction.Stimulant;
             var part = BattleUnit.BodyPartTorso;
@@ -224,7 +225,7 @@ internal sealed partial class BattleState
             }
             MedikitUse(self, medikit, self, action, part, out var healing);
             MedikitRemoveIfEmpty(medikit);
-            Events.Insert(place, new MedikitUsed(self.Id, medikit.Id, self.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, false, true));
+            Events.Insert(place, new MedikitUsed(self.Id, medikit.Id, self.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, false, true) { Sound = sound });
             MarkChanged();
             // Only one use per attempt.
             return true;

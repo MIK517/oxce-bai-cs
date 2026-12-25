@@ -237,6 +237,8 @@ public sealed class InstallationContentLoaderTests
                 psiSound: 8
                 psiMissSound: 9
                 explosionHitSound: 10
+                primeSound: 11
+                unprimeSound: 12
                 hitAnimation: 20
                 hitAnimFrames: 2
                 hitMissAnimation: 21
@@ -272,8 +274,8 @@ public sealed class InstallationContentLoaderTests
         Assert.Equal(385 + 1000, own.BulletSprite);
         Assert.Equal((new RuntimeItemVapor(12, 6, 7), new RuntimeItemVapor(10, 0, 15)), (own.VaporAt(3), own.VaporAt(0)));
         Assert.Equal([1, 1002], own.FireSounds);
-        Assert.Equal([1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010],
-            new[] { own.HitSounds, own.HitMissSounds, own.MeleeSounds, own.MeleeHitSounds, own.MeleeMissSounds, own.PsiSounds, own.PsiMissSounds, own.ExplosionHitSounds }.Select(Assert.Single));
+        Assert.Equal([1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012],
+            new[] { own.HitSounds, own.HitMissSounds, own.MeleeSounds, own.MeleeHitSounds, own.MeleeMissSounds, own.PsiSounds, own.PsiMissSounds, own.ExplosionHitSounds, own.PrimeSounds, own.UnprimeSounds }.Select(Assert.Single));
         Assert.Equal([new(1020, 2), new(1021, 3), new(1022, 4), new(1023, 5), new(1024, 6), new(1025, 7)],
             new[] { own.Hit, own.HitMiss, own.Melee, own.MeleeMiss, own.Psi, own.PsiMiss });
     }
@@ -325,6 +327,7 @@ public sealed class InstallationContentLoaderTests
               - type: NOISY_UNIT
                 armor: NOISY_ARMOR
                 deathSound: [1, 13]
+                aggroSound: [1, 18]
                 moveSound: 14
               - type: QUIET_UNIT
                 armor: QUIET_ARMOR
@@ -376,6 +379,7 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal([1012], soldier.For(female: true));
             var unit = rules.BattleUnit("NOISY_UNIT");
             Assert.Equal([1, 1013], unit.DeathSounds);
+            Assert.Equal([1, 1018], unit.AggroSounds);
             Assert.Equal((1014, -1), (unit.MoveSound, rules.BattleUnit("QUIET_UNIT").MoveSound));
             var armor = rules.BattleArmor("NOISY_ARMOR").Presentation;
             Assert.Equal(("NOISY.PCK", 2, 1015), (armor.SpriteSheet, armor.ForcedTorso, armor.MoveSound));

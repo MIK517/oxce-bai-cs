@@ -635,14 +635,16 @@ internal static class GameCommand
         string? battleSave = null;
         int battleStep = 0, battleTurn = 0;
         BattlescapeState? savedBattle = null;
+        var hiddenMovement = false;
+        var limit = new SmokeLimit(SdlScreenHost.Ticks());
         var host = new SdlScreenHost(game.App, new SdlWindowOptions(GameVersion.Title)
         {
             Icon = ReadIcon(start.DataFolder),
-            MaximumRunTime = smoke ? TimeSpan.FromSeconds(200) : null,
+            MaximumRunTime = smoke ? SmokeLimit.Longest : null,
         })
         {
             WindowOpened = game.Open,
-            ExitRequested = () => game.QuitRequested || smoke && SmokeEnded(),
+            ExitRequested = () => game.QuitRequested || smoke && (SmokeStalled() || SmokeEnded()),
         };
         var result = Play(start, game, () => host.Run(), out var crashed);
         if (!smoke || crashed) return result;
@@ -652,6 +654,14 @@ internal static class GameCommand
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Managed memory before the restart: {memoryBefore / 1048576.0:F1} MB; after it: {memoryAfter / 1048576.0:F1} MB; the old content released: {free}"));
         if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign, its save or a load failed; openxcom.log has the reason.");
         return SmokeResult(result, failed, geoscape, load, loaded && battleLoad == battleEnded);
+
+        bool SmokeStalled()
+        {
+            var battle = game.App.Compositor is { Initialized: true, Top: BattlescapeState shown } ? shown.Map : null;
+            if (!limit.IsOver(SdlScreenHost.Ticks(), battle?.Model.EventRevision, battle?.Thinking)) return false;
+            Console.Error.WriteLine($"The run was stopped: {SmokeLimit.Seconds} seconds without progress.");
+            return failed = true;
+        }
 
         bool SmokeEnded()
         {
@@ -860,6 +870,7 @@ internal static class GameCommand
         // A turn on the battle's screen, with a save and its load in it.
         void PlayBattle(BattlescapeState battlescape)
         {
+            hiddenMovement |= battlescape.Map.IsHidden;
             if (battlescape.IsPlaying) return;
             var model = battlescape.Map.Model;
             switch (battleStep++)
@@ -884,8 +895,10 @@ internal static class GameCommand
                     Click(battlescape.EndTurnButton);
                     break;
                 default:
-                    // The other sides are done and it is the player's turn again.
-                    if (model.Turn > battleTurn && model.Side == BattleFaction.Player) Click(battlescape.AbortButton);
+                    // The other sides are done, with the hidden movement's message for what they did unseen, and it is the player's turn again.
+                    if (model.Turn <= battleTurn || model.Side != BattleFaction.Player) break;
+                    failed |= !hiddenMovement;
+                    Click(battlescape.AbortButton);
                     break;
             }
         }
@@ -925,6 +938,31 @@ internal static class GameCommand
             var y = (float)Math.Ceiling(logicalY * fit.ScaleY) + fit.CursorTop;
             game.App.SendInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, 1, 1));
             game.App.SendInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerReleased, 0, 0, x, y, 1, 1));
+        }
+    }
+
+    /// <summary>
+    /// How long an unattended run may take: so many seconds in all for the menus and the campaign, and again from each thing that a battle shows or that its host has got on with. A big mod's turn takes minutes, but
+    /// each of its units seconds. Windows that only take turns with each other are no progress.
+    /// </summary>
+    internal sealed class SmokeLimit(uint start)
+    {
+        public const int Seconds = 200;
+
+        /// <summary>The end of a run whose battle never ends.</summary>
+        public static readonly TimeSpan Longest = TimeSpan.FromMinutes(30);
+
+        private uint _since = start;
+        private long? _events;
+        private BattleAiProgress? _thinking;
+
+        /// <param name="now">The application's milliseconds, which may wrap.</param>
+        /// <param name="events">What the battle on the screen has shown, null without one.</param>
+        /// <param name="thinking">How far its host is with another side's turn.</param>
+        public bool IsOver(uint now, long? events, BattleAiProgress? thinking)
+        {
+            if (events is not null && (events, thinking) != (_events, _thinking)) (_since, _events, _thinking) = (now, events, thinking);
+            return unchecked(now - _since) >= Seconds * 1000;
         }
     }
 

@@ -463,10 +463,13 @@ public sealed class BattleEffectEventTests
     {
         var shot = Death(false);
         Assert.Equal((3, false), (shot.Frames, shot.Instant));
+        // The eighths up to the third, always clockwise, and the calls that it takes who does not see it.
+        foreach (var (faces, eighths) in new[] { (0, 3), (3, 0), (4, 7), (7, 4) })
+            Assert.Equal(new BattleUnseenTime(6, 100, eighths), Death(false, before: unit => unit.SetDirection(faces)).Time);
         Assert.Equal(5, Death(false, alienArmor: "    deathFrames: 5\n").Frames);
         // (A type with a radius, high explosive here, is no direct one.) A unit that becomes another one runs through its collapse at once.
         var blasted = Death(false, damage: RuntimeItemDamageRule.DamageHighExplosive);
-        Assert.Equal((0, true), (blasted.Frames, blasted.Instant));
+        Assert.Equal((0, true, new BattleUnseenTime(3, 0, 0)), (blasted.Frames, blasted.Instant, blasted.Time));
         var turned = Death(false, before: static unit => (unit.SpawnUnit, unit.Respawn) = ("ALIEN", true));
         Assert.Equal((0, false), (turned.Frames, turned.Instant));
     }

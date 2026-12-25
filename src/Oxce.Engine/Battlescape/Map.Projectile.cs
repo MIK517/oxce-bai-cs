@@ -28,12 +28,14 @@ public sealed partial class Map
     /// <summary>The particles of vapour that are drawn.</summary>
     public int VaporCount => _vapor.Count;
 
-    /// <summary>Map::setProjectile, for a flight of which the side saw something. The camera follows it unless the weapon or a held Alt says no.</summary>
+    /// <summary>Map::setProjectile, also for a flight of which the side sees nothing. The camera follows it unless the weapon or a held Alt says no.</summary>
     public Projectile Launch(UnitFired shot)
     {
-        var (look, options) = (shot.Look!, Context.Ui);
+        var options = Context.Ui;
         _launched = options.SmoothCamera;
-        return Projectile = new Projectile(shot, look.SpeedAt(options.FireSpeed, options.ThrownSpeed), look.CameraFollows && !Model.Screen.Alt, _leaveVapor);
+        var (speed, follows) = shot.Look is { } look ? (look.SpeedAt(options.FireSpeed, options.ThrownSpeed), look.CameraFollows)
+            : (shot.Unseen!.SpeedAt(options.FireSpeed, options.ThrownSpeed), shot.Unseen.CameraFollows);
+        return Projectile = new Projectile(shot, speed, follows && !Model.Screen.Alt, _leaveVapor);
     }
 
     /// <summary>The projectile is gone. <paramref name="resetsCamera"/> is Map::resetCameraSmoothing.</summary>
@@ -46,12 +48,13 @@ public sealed partial class Map
     /// <summary>The tiles that the parts of the projectile are on, before a frame is drawn.</summary>
     private void MeasureProjectile()
     {
-        if (Projectile is not { } projectile) return;
+        if (Projectile is not { IsSeen: true } projectile) return;
         // A thrown item is measured at the next voxel of its way alone, as the first particle of a bullet.
         _low = _high = Projectile.TileOf(projectile.PositionAt(1));
         if (projectile.Look.ItemType.Length != 0) return;
         for (var part = 0; part < BulletSprites; part++)
         {
+            if (!projectile.IsSeenAt(1 - part)) continue;
             var tile = Projectile.TileOf(projectile.PositionAt(1 - part));
             _low = new(Math.Min(_low.X, tile.X), Math.Min(_low.Y, tile.Y), Math.Min(_low.Z, tile.Z));
             _high = new(Math.Max(_high.X, tile.X), Math.Max(_high.Y, tile.Y), Math.Max(_high.Z, tile.Z));
@@ -63,7 +66,7 @@ public sealed partial class Map
     /// </summary>
     private void FollowProjectile(IndexedSurface surface)
     {
-        if (Projectile is not { CameraFollows: true } projectile) return;
+        if (Projectile is not { CameraFollows: true, IsSeen: true } projectile) return;
         var (width, height) = (surface.Width, Height - IconHeight);
         if (Camera.MapOffset.Z != _high.Z) Camera.MapOffset = Camera.MapOffset with { Z = _high.Z };
         var (x, y) = Camera.ConvertVoxelToScreen(projectile.Position);
@@ -119,6 +122,7 @@ public sealed partial class Map
         for (var index = 0; index < BulletSprites; index++)
         {
             var part = look.Reversed ? BulletSprites - 1 - index : index;
+            if (!projectile.IsSeenAt(1 - part)) continue;
             var voxel = projectile.PositionAt(1 - part);
             var tile = Projectile.TileOf(voxel);
             if (tile.X != at.X || tile.Y != at.Y) continue;

@@ -82,6 +82,8 @@ public sealed record RuntimeItemPresentation
     public IReadOnlyList<int> PsiSounds { get; init; } = [];
     public IReadOnlyList<int> PsiMissSounds { get; init; } = [];
     public IReadOnlyList<int> ExplosionHitSounds { get; init; } = [];
+    public IReadOnlyList<int> PrimeSounds { get; init; } = [];
+    public IReadOnlyList<int> UnprimeSounds { get; init; } = [];
 
     public const int DefaultMeleeSound = 39;
 
@@ -128,6 +130,8 @@ public sealed record RuntimeItemPresentation
             PsiSounds = Sounds("psiSound"),
             PsiMissSounds = Sounds("psiMissSound"),
             ExplosionHitSounds = Sounds("explosionHitSound"),
+            PrimeSounds = Sounds("primeSound"),
+            UnprimeSounds = Sounds("unprimeSound"),
         };
     }
 

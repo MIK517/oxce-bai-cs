@@ -295,14 +295,15 @@ public sealed partial class BattlescapePlayTests
     {
         using var play = new Playing(mods, Mover());
         var heard = Heard(play);
-        play.Hear(new BattleSoundHeard(new(23, 0), new(24, 0)));
+        var blow = new BattleSoundHeard(new(23, 0), new(24, 0)) { Time = new(4, 50) };
+        play.Hear(blow);
         Assert.Equal([23], heard);
         // Four frames of 50 milliseconds.
         Assert.InRange(While(play, () => 0).Count, 12, 16);
         Assert.Equal([23, 24], heard);
         play.Hear(new BattleSoundHeard(new(23, 0)));
         Assert.False(play.Screen.IsPlaying);
-        play.Hear(new BattleSoundHeard(new(23, 0), new(24, 0)));
+        play.Hear(blow);
         play.Click(100, 60);
         Assert.Equal((false, 24), (play.Screen.IsPlaying, heard[^1]));
     }
@@ -492,10 +493,12 @@ public sealed partial class BattlescapePlayTests
         play.Hear(Falls(id) with { Instant = false });
         Assert.All(While(play, () => Pose(play, id).Motion), static motion => Assert.Equal(BattleMotion.None, motion));
         Assert.Equal([26], heard);
-        // One that went out of sight before it went down is only heard.
+        // One that went out of sight before it went down is only heard, in its time.
         map.Model.Apply(new BattleSightChanged(BattleFaction.Player, [], [], [id]));
         play.Hear(Falls(id, sound: 27));
-        Assert.False(play.Screen.IsPlaying);
+        Assert.True(play.Screen.IsPlaying);
+        Assert.Equal([26], heard);
+        play.Finish();
         Assert.Equal([26, 27], heard);
     }
 

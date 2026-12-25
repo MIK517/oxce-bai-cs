@@ -85,7 +85,7 @@ internal sealed partial class BattleState
     /// The ordered events the rules raise where an outcome happens (hits, deaths, blasts, fire, steps and falls). A battle in play has the
     /// <see cref="BattleRuntime"/>'s command empty it; every state, a trial copy included, has a sink of its own.
     /// </summary>
-    internal BattleEventSink Events => _events ??= new BattleEventSink(FactionsSeeing, FactionsKnowing, FactionsSeeingTile, Field.Settle, Field.ForgetNoted);
+    internal BattleEventSink Events => _events ??= new BattleEventSink(FactionsSeeing, FactionsKnowing, FactionsSeeingTile, Field.Settle, Field.ForgetNoted, () => _aiPlays);
 
     private BattleEventSink? _events;
 

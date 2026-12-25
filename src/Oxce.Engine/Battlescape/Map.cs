@@ -165,7 +165,7 @@ public sealed partial class Map : InteractiveSurface
 
     /// <summary>
     /// Map::draw: nothing while the map is valid; else the background in the battle's colour, which is no transparent one as
-    /// <see cref="Surface.Draw"/>'s is, and the terrain. The message that hides the aliens' turn takes its place with S22.
+    /// <see cref="Surface.Draw"/>'s is, and the terrain, or the message that hides another side's turn.
     /// </summary>
     public override void Draw()
     {
@@ -173,7 +173,8 @@ public sealed partial class Map : InteractiveSurface
         Invalidate(false);
         if (Buffer is not { } buffer) return;
         buffer.Clear(unchecked((byte)Model.MapBackgroundColor));
-        DrawTerrain(buffer);
+        if (IsHidden) DrawMessage(buffer);
+        else DrawTerrain(buffer);
     }
 
     public override void MousePress(InterfaceAction action)

@@ -214,7 +214,7 @@ public sealed partial class Map
             DrawMark(surface, item.Mark, x, y + item.TerrainLevel, tileShade);
         }
 
-        if (Projectile is not null) DrawProjectile(surface, at, tileShade);
+        if (Projectile is { IsSeen: true }) DrawProjectile(surface, at, tileShade);
         if (!_vapor.IsEmpty) DrawVapor(surface, at, x, y, front: false, topLayer);
         DrawUnit(surface, at, at, x, y, topLayer, nearMover);
         if (nearMover)

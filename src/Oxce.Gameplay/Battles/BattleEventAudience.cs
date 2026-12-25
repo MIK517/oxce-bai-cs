@@ -7,7 +7,7 @@ namespace Oxce.Gameplay.Battles;
 /// The per-viewer filter of the battle's events (Phase 7 branch 6 S2, audit B2; ADR 0037 and the plan's "Hidden information").
 /// The sink stamps each event, when it is raised, with the factions that see each unit it names, the faction each owns and, for a
 /// change of the map, the factions that know its place; the session asks for the form a viewer may see. An event about a unit the
-/// viewer has not spotted is dropped, or leaves its sound in a <see cref="BattleSoundHeard"/> when it has one (a death, a strike, a psi attack, a hit, an opened door),
+/// viewer has not spotted is dropped, or leaves its sound and its time in a <see cref="BattleSoundHeard"/> when it has one of them (a death, a strike, a psi attack, a hit, an opened door, a medikit),
 /// but for a panic, which X-COM's viewers get with the unit's ID and flight left out (ADR 0042); an impact's voxel and animation show only where the viewer's side sees its tile; a unit an event only mentions (a shooter, a killer, an attacker) the viewer has not spotted is
 /// blanked to -1, with its items, and a shot shows the voxels of its trajectory over the tiles the viewer's side saw at the stamp (a tile one of
 /// its units saw then, not one it explored before), all of them on the viewer's own turn (<c>Map::draw</c> draws the projectile while X-COM is on
@@ -24,7 +24,7 @@ namespace Oxce.Gameplay.Battles;
 internal static class BattleEventAudience
 {
     /// <summary>What a viewer sees of an event's stamp: the unit IDs it sees, the ones its faction owns and whether it knows the place.</summary>
-    internal sealed class Viewing(Func<int, bool> sees, Func<int, bool> owns, bool place, BattleViewer? viewer = null, Func<int, bool>? knowsPath = null)
+    internal sealed class Viewing(Func<int, bool> sees, Func<int, bool> owns, bool place, BattleViewer? viewer = null, Func<int, bool>? knowsPath = null, bool aiPlays = false)
     {
         /// <summary>
         /// The voxels of a projectile's path whose tiles the viewer's side saw when the shot was stamped (<c>Map::draw</c>'s <c>_projectileInFOV</c>: the side on turn draws the
@@ -46,6 +46,31 @@ internal static class BattleEventAudience
             }
             return known is null ? voxels : known;
         }
+
+        /// <summary>The stretches of a path of so many voxels that <see cref="KnownPath"/> leaves out.</summary>
+        public IReadOnlyList<BattleFlightGap> UnseenOf(int voxels)
+        {
+            var gaps = new List<BattleFlightGap>();
+            var (seen, unseen) = (0, 0);
+            for (var index = 0; index <= voxels; index++)
+            {
+                if (index < voxels && knowsPath?.Invoke(index) == false)
+                {
+                    unseen++;
+                    continue;
+                }
+                if (unseen != 0) gaps.Add(new(seen, unseen));
+                (seen, unseen) = (seen + 1, 0);
+            }
+            return gaps.AsReadOnly();
+        }
+
+        /// <summary>
+        /// The sound of something that the viewer does not see. In a turn that the AI plays the reference has its camera on the AI's unit, seen or not (<c>handleAI</c>, <c>popState</c>), and hears what the unit does from about the middle;
+        /// the port's camera stays where it is, as the place is not told, so the sound has none either (nor what the unit hits far away, which the reference hears from its side). On X-COM's turn both have the player's
+        /// own camera, and the sound its column. So they do where a seen unit's shot lands out of sight, as both have the camera on the unit or on what was seen of the flight.
+        /// </summary>
+        public BattleSound? FromUnseen(BattleSound? sound) => aiPlays && sound is { } heard ? heard with { Across = null } : sound;
 
         /// <summary>The viewer's faction; null for a viewer of no side.</summary>
         public BattleFaction? Faction => viewer?.Faction;
@@ -101,9 +126,9 @@ internal static class BattleEventAudience
     private static void Add<T>(Func<T, int[]> ids, bool own = false, Func<T, Viewing, ICampaignEvent?>? show = null) where T : ICampaignEvent =>
         Rules[typeof(T)] = new Rule(e => ids((T)e), own, (e, view) => show is null ? (view.Id(ids((T)e)[0]) < 0 ? null : e) : show((T)e, view));
 
-    /// <summary>What is left of an event for a viewer that sees nothing of it: its sound, as the reference plays it for a unit or place X-COM does not see; null for none.</summary>
-    private static BattleSoundHeard? Heard(BattleSound? sound, BattleSound? then = null) =>
-        sound is { } first ? new BattleSoundHeard(first, then) : then is { } second ? new BattleSoundHeard(second) : null;
+    /// <summary>What is left of an event for a viewer that sees nothing of it: its sound and its time, as the reference plays both for a unit or place X-COM does not see; null for none.</summary>
+    private static BattleSoundHeard? Heard(Viewing view, BattleSound? sound, BattleSound? then = null, BattleUnseenTime time = default) =>
+        sound is null && then is null && time == default ? null : new BattleSoundHeard(view.FromUnseen(sound), view.FromUnseen(then)) { Time = time };
 
     static BattleEventAudience()
     {
@@ -112,7 +137,7 @@ internal static class BattleEventAudience
             : v.Owns(e.UnitId) ? e with { AttackerId = v.Id(e.AttackerId) } : e with { AttackerId = v.Id(e.AttackerId), HealthLost = -1, Health = -1 });
         Add<UnitDied>(e => [e.UnitId, e.KillerId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { KillerId = v.Id(e.KillerId) });
         Add<UnitKnockedOut>(e => [e.UnitId, e.KillerId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { KillerId = v.Id(e.KillerId) });
-        Add<UnitCollapsed>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(e.Sound) : e);
+        Add<UnitCollapsed>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(v, e.Sound, time: e.Time) : e);
         // Each side keeps the unit it sees: the one it does not see is blanked.
         Add<UnitConverted>(e => [e.UnitId, e.NewUnitId], show: (e, v) => v.Id(e.UnitId) < 0 && v.Id(e.NewUnitId) < 0 ? null : e with { UnitId = v.Id(e.UnitId), NewUnitId = v.Id(e.NewUnitId) });
         Add<UnitIgnited>(e => [e.UnitId]);
@@ -121,16 +146,28 @@ internal static class BattleEventAudience
         Add<UnitFired>(e => [e.UnitId], show: (e, v) =>
         {
             var path = v.KnownPath(e.Trajectory);
-            if (!ReferenceEquals(path, e.Trajectory)) e = e with { Trajectory = path, Covers = v.KnownPath(e.Covers), Look = path.Count == 0 ? null : e.Look };
+            if (!ReferenceEquals(path, e.Trajectory)) e = e with
+            {
+                Trajectory = path,
+                Covers = v.KnownPath(e.Covers),
+                Look = path.Count == 0 ? null : e.Look,
+                Gaps = v.UnseenOf(e.Trajectory.Count),
+                Unseen = path.Count == 0 && e.Look is { } look ? new(look.AmmoSpeed, look.WeaponSpeed, look.ItemType.Length != 0, look.Instant, look.CameraFollows) : null
+            };
             if (e.Roll is not null && v.Faction != BattleFaction.Player && !v.Owns(e.UnitId)) e = e with { Roll = null };
-            return v.Id(e.UnitId) < 0 ? e with { UnitId = -1, ItemId = -1, AmmoItemId = -1 } : e;
+            if (v.Id(e.UnitId) < 0 && e.Gaps is [.., var last] && last.After == path.Count) e = e with { LandingSound = v.FromUnseen(e.LandingSound) };
+            return v.Id(e.UnitId) < 0 ? e with { UnitId = -1, ItemId = -1, AmmoItemId = -1, FireSound = v.FromUnseen(e.FireSound) } : e;
         });
         // A pellet's hit is seen on a tile the viewer's side sees, whoever fired it and whoever's turn it is (_explosionInFOV asks for the tile alone, not for X-COM's turn as _projectileInFOV does).
         Add<UnitPelletLanded>(e => [e.UnitId], show: (e, v) => v.KnownPath([e.Voxel]).Count == 0 ? null
             : v.Id(e.UnitId) < 0 ? e with { UnitId = -1, ItemId = -1, AmmoItemId = -1 } : e);
-        // So is any other hit, whose sound is heard from any tile.
-        Add<AttackLanded>(e => [e.UnitId], show: (e, v) => v.KnownPath([e.Voxel]).Count == 0 ? Heard(e.Sound)
-            : v.Id(e.UnitId) < 0 ? e with { UnitId = -1, ItemId = -1, AmmoItemId = -1 } : e);
+        // So is any other hit, whose sound is heard from any tile, and from its place when the attacker is seen.
+        Add<AttackLanded>(e => [e.UnitId], show: (e, v) =>
+        {
+            if (v.KnownPath([e.Voxel]).Count != 0) return v.Id(e.UnitId) < 0 ? e with { UnitId = -1, ItemId = -1, AmmoItemId = -1 } : e;
+            var heard = Heard(v, e.Sound, time: BattleUnseenTime.Of(e.Look));
+            return heard is null || v.Id(e.UnitId) < 0 ? heard : heard with { Sound = e.Sound };
+        });
         // Why an attack stopped is the attacker's own side's message (popState warns the player's side only).
         Add<UnitAttackStopped>(e => [e.UnitId], own: true);
         Add<UnitCloseQuartersFailed>(e => [e.UnitId, e.DefenderId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
@@ -141,8 +178,8 @@ internal static class BattleEventAudience
             var target = v.Id(e.TargetUnitId);
             var seen = e.Voxel is not { } voxel || v.KnownPath([voxel]).Count != 0;
             // A strike on an unseen tile that nobody the viewer sees took part in is only heard; one side seen shows that side only, and the place and animation show where its tile is seen.
-            if (attacker < 0 && target < 0 && !seen) return Heard(e.Sound, e.HitSound);
-            if (!seen) e = e with { Voxel = null, Look = null };
+            if (attacker < 0 && target < 0 && !seen) return Heard(v, e.Sound, e.HitSound, BattleUnseenTime.Of(e.Look));
+            if (!seen) e = e with { Voxel = null, Look = null, Time = BattleUnseenTime.Of(e.Look) };
             return attacker < 0 ? e with { UnitId = -1, ItemId = -1, TargetUnitId = target } : e with { TargetUnitId = target };
         });
         Add<UnitPsiAttacked>(e => [e.UnitId, e.TargetUnitId], show: (e, v) =>
@@ -150,8 +187,8 @@ internal static class BattleEventAudience
             var attacker = v.Id(e.UnitId);
             var target = v.Id(e.TargetUnitId);
             var seen = e.Voxel is not { } voxel || v.KnownPath([voxel]).Count != 0;
-            if (attacker < 0 && target < 0 && (!seen || e.Look is null)) return Heard(e.Sound);
-            if (!seen) e = e with { Voxel = null, Look = null };
+            if (attacker < 0 && target < 0 && (!seen || e.Look is null)) return Heard(v, e.Sound, time: e.Voxel is null ? default : BattleUnseenTime.Of(e.Look));
+            if (!seen) e = e with { Voxel = null, Look = null, Time = BattleUnseenTime.Of(e.Look) };
             return attacker < 0 ? e with { UnitId = -1, ItemId = -1, TargetUnitId = target } : e with { TargetUnitId = target };
         });
         // The medikit's screen, the scanner's blips and the mind probe's page are the user's own side's: what the others learn is that a medikit was used (a seen healer, a target they see).
@@ -160,14 +197,18 @@ internal static class BattleEventAudience
         Add<MindProbed>(e => [e.UnitId], own: true);
         // A chosen skill is the user's own side's (the action it goes on to shows as that action's own events).
         Add<SkillUsed>(e => [e.UnitId], own: true);
-        Add<MedikitUsed>(e => [e.UnitId, e.TargetUnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { TargetUnitId = v.Id(e.TargetUnitId), Screen = v.Owns(e.UnitId) ? e.Screen : null });
+        Add<MedikitUsed>(e => [e.UnitId, e.TargetUnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(v, e.Sound) : e with { TargetUnitId = v.Id(e.TargetUnitId), Screen = v.Owns(e.UnitId) ? e.Screen : null });
+        // A charge is heard whether the unit is seen or not.
+        Add<UnitCried>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(v, e.Sound) : e);
+        // Which unit the AI is at is for who sees it; that it plays, and how far it is, is everyone's (Map::draw, Map::refreshAIProgress).
+        Add<AiUnitSelected>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? e with { UnitId = -1, Centers = false } : e);
         // A unit that changed sides shows to the viewers that see it; the one that controls it only when seen too.
         Add<UnitMindControlled>(e => [e.UnitId, e.ControllerUnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { ControllerUnitId = v.Id(e.ControllerUnitId) });
         // A seen walk, turn or kneel shows the movement; the time units and energy it cost and why it stopped are its own side's.
         Add<UnitStepped>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0, EnergySpent = 0 });
         Add<UnitWalkTurned>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0 });
-        Add<UnitWalkOpenedDoor>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(e.Sound) : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0 });
-        Add<UnitTurned>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(e.Sound) : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived, Result = "" });
+        Add<UnitWalkOpenedDoor>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(v, e.Sound) : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0 });
+        Add<UnitTurned>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(v, e.Sound) : v.Owns(e.UnitId) ? e : e with { TimeUnitsSpent = 0, Stop = BattleTurnStop.Arrived, Result = "" });
         // A message a script flashed is shown on X-COM's screen, the only one the reference has: it names no unit, and the viewers of the other sides never get it.
         Add<BattleMessageFlashed>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
         Add<PersonalLightToggled>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player ? e : null);
@@ -253,8 +294,11 @@ internal static class BattleEventAudience
 /// unit the event names, the faction each of them belongs to, the factions that know the place of a change of the map, and for a shot or an impact the factions that saw the tile of
 /// each voxel of its path (an impact's is the one voxel it is drawn at).
 /// </summary>
-internal sealed class BattleEventStamp(IReadOnlyDictionary<int, byte> masks, IReadOnlyDictionary<int, byte> owners, byte place = 0, byte[]? path = null)
+internal sealed class BattleEventStamp(IReadOnlyDictionary<int, byte> masks, IReadOnlyDictionary<int, byte> owners, byte place = 0, byte[]? path = null, bool aiPlays = false)
 {
+    /// <summary>Whether it happened in a turn that the AI plays for a whole side.</summary>
+    public bool AiPlays => aiPlays;
+
     /// <summary>Whether the stamp holds a path (a shot's, or an impact's one voxel).</summary>
     public bool HasPath => path is not null;
 

@@ -480,7 +480,7 @@ internal sealed class BattleRuntime
         var place = battle.Events.Count;
         if (battle.PrimeAction(research, unitId, itemId, prime, turns, out var fuse) is { } refusal) return refusal;
         // The priming comes before the fuse and the light it changed (ADR 0055).
-        battle.Events.Insert(place, prime ? new ItemPrimed(unitId, itemId, fuse) : new ItemUnprimed(unitId, itemId));
+        battle.Events.Insert(place, battle.PrimingOf(unitId, battle.ItemById(itemId)!, prime, fuse));
         return null;
     }
 

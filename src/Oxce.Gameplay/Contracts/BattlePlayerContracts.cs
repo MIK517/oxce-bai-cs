@@ -49,11 +49,14 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
 
 /// <summary>
 /// The AI's turn as it runs (a presentation addition, ADR 0043): the side on turn, the units of it the AI thinks for and how many of them are done
-/// (<c>DontReselect</c> set; a reactivation can lower it). The counts are -1 for a viewer who may not see them.
+/// (<c>DontReselect</c> set; a reactivation can lower it), and the reference's percentage. The counts are -1 for a viewer who may not see them.
 /// </summary>
 public sealed record BattleAiProgress(BattleFaction Side, int Total, int Done)
 {
     public bool HasCounts => Total >= 0;
+
+    /// <summary><see cref="AiUnitSelected.Progress"/>, which the reference shows X-COM's player during the aliens' turn, so that it is every viewer's.</summary>
+    public int Percent { get; init; }
 }
 
 /// <summary>The published progress of the running AI turn. Its one read takes no lock (the documented exception to "capability queries take the transaction gate").</summary>

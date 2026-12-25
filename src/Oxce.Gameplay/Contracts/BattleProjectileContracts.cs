@@ -34,11 +34,20 @@ public sealed record BattleProjectileLook(int Sprite, string ItemType, int AmmoS
     /// The voxels the projectile moves in a frame: <c>Options::battleFireSpeed</c> with the ammunition's and the weapon's <c>bulletSpeed</c>, never under 1; for a throw
     /// <c>battleThrownSpeed</c>, or the fire speed when that is 0. The options are the client's.
     /// </summary>
-    public int SpeedAt(int fireSpeed, int thrownSpeed)
-    {
-        if (ItemType.Length != 0) return thrownSpeed > 0 ? thrownSpeed : fireSpeed;
-        return Math.Max(1, Math.Max(1, fireSpeed + AmmoSpeed) + WeaponSpeed);
-    }
+    public int SpeedAt(int fireSpeed, int thrownSpeed) => Speed(ItemType.Length != 0, AmmoSpeed, WeaponSpeed, fireSpeed, thrownSpeed);
+
+    internal static int Speed(bool thrown, int ammoSpeed, int weaponSpeed, int fireSpeed, int thrownSpeed) =>
+        thrown ? thrownSpeed > 0 ? thrownSpeed : fireSpeed : Math.Max(1, Math.Max(1, fireSpeed + ammoSpeed) + weaponSpeed);
+}
+
+/// <summary>A stretch of a flight that a side does not see: so many voxels, after the first <paramref name="After"/> of those that it sees.</summary>
+public readonly record struct BattleFlightGap(int After, int Voxels);
+
+/// <summary>What tells the time of a flight of which a side sees nothing: the speeds of its look, whether it is a throw, whether it is at its end at once, and whether the camera would follow it.</summary>
+public sealed record BattleUnseenFlight(int AmmoSpeed, int WeaponSpeed, bool Thrown, bool Instant, bool CameraFollows)
+{
+    /// <inheritdoc cref="BattleProjectileLook.SpeedAt"/>
+    public int SpeedAt(int fireSpeed, int thrownSpeed) => BattleProjectileLook.Speed(Thrown, AmmoSpeed, WeaponSpeed, fireSpeed, thrownSpeed);
 }
 
 /// <summary>

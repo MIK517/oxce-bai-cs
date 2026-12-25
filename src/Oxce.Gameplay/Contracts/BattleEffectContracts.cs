@@ -5,15 +5,29 @@ namespace Oxce.Gameplay.Contracts;
 /// <summary>
 /// A sound the reference plays, picked by the host: its index in <c>BATTLE.CAT</c> (<c>BATTLE2.CAT</c> in the depths, <c>getSoundByDepth</c>) and where it comes from. <see cref="Across"/> is all that
 /// <c>Map::getSoundAngle</c> reads of the place, how far right on the screen it is: the tile's X less its Y, in half tiles from the map's top corner. It is null for a sound played without a place, in the middle.
-/// A viewer that does not see the place hears the sound from there all the same, as the reference plays it.
+/// A viewer that does not see the place hears the sound from there all the same, as the reference plays it, but in a turn that the AI plays for another side: the reference has its camera there then, and the sound
+/// comes without a place.
 /// </summary>
 public readonly record struct BattleSound(int Index, int? Across);
 
 /// <summary>
-/// A sound of something the viewer does not see: what is left of an event with a sound for a side that sees neither its units nor its place (a death, a hit, a melee or psi attack, a door).
-/// <see cref="Then"/> follows once the hit's animation, which nobody sees, is done. The UFO doors that close at the end of a turn raise it for everyone.
+/// The time that something takes which the viewer does not see: the calls of its state and the milliseconds between two of them, 0 for those of what was shown before it. The sound is heard at once, or for a unit that
+/// goes down with the first of the calls, once it has made its <see cref="Turns"/> eighths of a turn, each a call of a third of the interval.
 /// </summary>
-public sealed record BattleSoundHeard(BattleSound Sound, BattleSound? Then = null) : ICampaignEvent;
+public readonly record struct BattleUnseenTime(int Calls, int Interval, int? Turns = null)
+{
+    /// <summary>An impact's: a call for each frame, one where the rules give no animation.</summary>
+    public static BattleUnseenTime Of(BattleImpactLook? look) => look is null ? new(1, BattleImpactLook.DefaultInterval) : new(look.Frames, look.Interval);
+}
+
+/// <summary>
+/// What is left of an event for a side that sees neither its units nor its place (a death, a hit, a melee or psi attack, a door, a medikit): its sound, null for none, and the time that it takes, as the reference plays
+/// both whether X-COM sees anything or not. <see cref="Then"/> follows once the hit's animation, which nobody sees, is done. The UFO doors that close at the end of a turn raise it for everyone.
+/// </summary>
+public sealed record BattleSoundHeard(BattleSound? Sound, BattleSound? Then = null) : ICampaignEvent
+{
+    public BattleUnseenTime Time { get; init; }
+}
 
 /// <summary>Which set an impact's sprites are of (<c>Explosion</c>'s big and hit flags), with its own number of frames where the rules give none.</summary>
 public enum BattleImpactKind
@@ -34,6 +48,9 @@ public enum BattleImpactKind
 /// </summary>
 public sealed record BattleImpactLook(BattleImpactKind Kind, int Sprite, int Frames, int Interval, int Power = 0)
 {
+    /// <summary>The milliseconds of a frame where no rule says another number (half of <c>DEFAULT_ANIM_SPEED</c>).</summary>
+    public const int DefaultInterval = 50;
+
     public int Sprites => Kind == BattleImpactKind.Blast ? Math.Max(1, Power / 5) : 1;
 
     public int Spread => Power / 2;

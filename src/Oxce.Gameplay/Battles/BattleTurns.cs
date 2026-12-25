@@ -347,6 +347,8 @@ internal sealed partial class BattleState
 
         if (Side != BattleFaction.Player) SelectedUnitId = SelectPlayerUnit(SelectedUnitId is { } chosen ? UnitById(chosen) : null, 1, false, false, false)?.Id;
         Events.Add(new BattleSideChanged(Turn, Side));
+        _aiPlays = !IsHumanSide(Side);
+        if (_aiPlays) TellAiUnit();
         MarkChanged();
     }
 

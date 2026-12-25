@@ -54,7 +54,10 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
         if (EndsAttack(raised)) EndAttack();
         switch (raised)
         {
-            case UnitFired { Look: not null, Trajectory.Count: > 0 } shot:
+            case AiUnitSelected:
+                EndWalk();
+                break;
+            case UnitFired shot when shot is { Look: not null, Trajectory.Count: > 0 } or { Unseen: not null }:
                 EndWalk();
                 BeginAttack(shot.UnitId);
                 _current = new Flight(this, shot, waits: _landed || _fired, returns: _fired && shot.Kind != BattleAimKind.Launch);
@@ -75,7 +78,7 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
             case UnitMeleeAttacked strike:
                 EndWalk();
                 BeginAttack(strike.UnitId);
-                _current = new Impact(this, strike.Look, strike.Voxel, strike.Sound, waits: _landed) { StrikerId = strike.UnitId, Then = strike.HitSound, Centers = IsStruckByAliens(strike.TargetUnitId) };
+                _current = new Impact(this, strike.Look, strike.Voxel, strike.Sound, waits: _landed) { StrikerId = strike.UnitId, Then = strike.HitSound, Time = strike.Time, Centers = IsStruckByAliens(strike.TargetUnitId) };
                 break;
             // A psi amp's use shows its effect, which has an event of its own.
             case UnitPsiAttacked { Kind: BattleAimKind.Use } use:
@@ -86,12 +89,11 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
                 EndWalk();
                 BeginAttack(psi.UnitId);
                 // (A unit that the attack has won is no longer X-COM's when the camera asks.)
-                _current = new Impact(this, psi.Look, psi.Voxel, psi.Sound) { Centers = psi is not { Kind: BattleAimKind.MindControl, Success: true } && IsStruckByAliens(psi.TargetUnitId) };
+                _current = new Impact(this, psi.Look, psi.Voxel, psi.Sound) { Time = psi.Time, Centers = psi is not { Kind: BattleAimKind.MindControl, Success: true } && IsStruckByAliens(psi.TargetUnitId) };
                 break;
-            // The hit that no one sees is over before its second sound.
-            case BattleSoundHeard { Then: { } then } heard:
-                Play(heard.Sound);
-                _current = new Unseen(this, then);
+            case BattleSoundHeard { Time.Calls: > 0 } heard:
+                EndWalk();
+                _current = new Unseen(this, heard);
                 break;
             case UnitStepped step when Shown(step.UnitId):
                 BeginWalk(step.UnitId);
@@ -124,6 +126,11 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
                 EndWalk();
                 _current = new Collapse(this, fallen);
                 break;
+            // The unit went out of sight before it went down.
+            case UnitCollapsed gone:
+                EndWalk();
+                _current = new Unseen(this, new BattleSoundHeard(gone.Sound) { Time = gone.Time });
+                break;
             case UnitPanicked panicked:
                 _panics = panicked.UnitId;
                 break;
@@ -147,7 +154,7 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
         UnitMeleeAttacked strike => IsAnothers(strike.UnitId),
         UnitPsiAttacked psi => IsAnothers(psi.UnitId),
         UnitTurned turned => !turned.AtOnce,
-        _ => raised is UnitStepped or UnitWalkTurned or UnitWalkOpenedDoor or UnitPanicked or BattleSideChanged or NextTurnScreenPushed,
+        _ => raised is UnitStepped or UnitWalkTurned or UnitWalkOpenedDoor or UnitPanicked or AiUnitSelected or BattleSideChanged or NextTurnScreenPushed,
     };
 
     /// <summary>Whether the camera stops gliding at the end of a flight, seen or not (Map::resetCameraSmoothing): not at a waypoint that a launch flies on from.</summary>
@@ -161,7 +168,7 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
         Map.Invalidate();
         if (!playing.Think()) return false;
         _current = null;
-        (_thinks, _landed) = (playing.ThinksOn, playing is Flight or Impact or Collapse or Fall);
+        (_thinks, _landed) = (playing.ThinksOn, playing is Flight or Impact or Collapse or Unseen or Fall);
         return true;
     }
 
@@ -547,7 +554,7 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
             if (!waits) Start();
         }
 
-        private bool IsThrow => _shot.Look!.ItemType.Length != 0;
+        private bool IsThrow => _shot.Look is { } look ? look.ItemType.Length != 0 : _shot.Unseen!.Thrown;
 
         public override bool Think()
         {
@@ -556,7 +563,7 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
                 Start();
                 return false;
             }
-            if (_shot.Look!.Instant) _projectile.Skip();
+            if (_shot.Look?.Instant ?? _shot.Unseen!.Instant) _projectile.Skip();
             if (_projectile.Move()) return false;
             End();
             return true;
@@ -567,8 +574,9 @@ internal sealed partial class BattleAnimator(Map map, Action<BattleSound> play)
         {
             if (_projectile is null) Start();
             _projectile!.Skip();
-            var (at, camera) = (Projectile.TileOf(_projectile.Position), _stage.Map.Camera);
-            if (!camera.IsOnScreen(at, unitWalking: false, 0, boundary: false)) camera.CenterOnPosition(at);
+            // (The camera does not tell where a shot ends of which the side sees nothing.)
+            var camera = _stage.Map.Camera;
+            if (_shot.Trajectory.Count != 0 && Projectile.TileOf(_projectile.Position) is var at && !camera.IsOnScreen(at, unitWalking: false, 0, boundary: false)) camera.CenterOnPosition(at);
             End();
         }
 

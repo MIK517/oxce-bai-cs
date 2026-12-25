@@ -67,6 +67,14 @@ internal sealed partial class BattleState
         return rule.ActionCosts.Of(prime ? RuntimeItemActionCosts.Prime : RuntimeItemActionCosts.Unprime).Cost.Time > 0;
     }
 
+    /// <summary>The event of an item that was primed or unprimed from the action menu or by a skill, with the sound that <c>handleNonTargetAction</c> plays without a place.</summary>
+    internal ICampaignEvent PrimingOf(int unitId, BattleItem item, bool prime, int fuse)
+    {
+        var look = item.BattleRule.Presentation;
+        var sound = SoundAt(DrawSound(prime ? look.PrimeSounds : look.UnprimeSounds), null);
+        return prime ? new ItemPrimed(unitId, item.Id, fuse) { Sound = sound } : new ItemUnprimed(unitId, item.Id) { Sound = sound };
+    }
+
     /// <summary>
     /// <c>ActionMenuState::handleAction</c> then <c>handleNonTargetAction</c> for <c>BA_PRIME</c> and <c>BA_UNPRIME</c>: the item is in the unit's hand, the menu offers the
     /// action, the research and <c>canUseWeapon</c> allow it, the time units are paid, and the fuse is set (for a settable fuse the <paramref name="turns"/> the player chose, for

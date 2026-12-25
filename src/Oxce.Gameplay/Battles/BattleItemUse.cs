@@ -198,6 +198,9 @@ internal sealed partial class BattleState
         user.MedikitScreenSkill = _actionSkill is { } active && active.Unit == user ? active.Skill : null;
     }
 
+    /// <summary>RuleItem::getHitSound, which a medikit plays without a place (<c>TileEngine::medikitUse</c>) and a mind probe at its target (<c>BattlescapeGame::primaryAction</c>).</summary>
+    private BattleSound? UseSound(BattleItem item, BattlePosition? at) => SoundAt(DrawSound(item.BattleRule.Presentation.HitSounds), at);
+
     private static void CloseMedikitScreen(BattleUnit user)
     {
         user.MedikitScreen = null;
@@ -225,6 +228,7 @@ internal sealed partial class BattleState
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
         var place = Events.Count;
+        var sound = UseSound(weapon, null);
         user.SpendCost(cost);
         var wasUnconscious = target.Status == BattleUnitStatus.Unconscious;
         var canContinue = MedikitUse(user, weapon, target, action, bodyPart, out var healing);
@@ -234,7 +238,8 @@ internal sealed partial class BattleState
         MedikitRemoveIfEmpty(weapon);
         // The use comes before what it changed: the time units, the charge, a unit that woke or died, a spent medikit (ADR 0055).
         Events.Insert(place, new MedikitUsed(user.Id, weapon.Id, target.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, wasUnconscious && target.Status != BattleUnitStatus.Unconscious, canContinue,
-            MedikitScreenView(weapon, target)));
+            MedikitScreenView(weapon, target))
+        { Sound = sound });
         MarkChanged();
         ResolveFalls(raise: true);
         return null;
@@ -415,7 +420,8 @@ internal sealed partial class BattleState
         Array.Copy(victim.CurrentArmor, armor, armor.Length);
         Events.Insert(place, new MindProbed(user.Id, weapon.Id, victim.Id, new BattleMindProbeView(victim.Id, victim.SoldierId, victim.UnitType, victim.Faction, victim.TimeUnits, stats.TimeUnits,
             victim.Energy, stats.Stamina, victim.Health, stats.Health, victim.StunLevel, victim.Morale, victim.Mana, stats.Mana, victim.FatalWounds.Sum(), stats.Firing, stats.Throwing,
-            stats.Strength, stats.Reactions, stats.Melee, stats.PsiStrength, stats.PsiSkill, stats.Bravery, armor)));
+            stats.Strength, stats.Reactions, stats.Melee, stats.PsiStrength, stats.PsiSkill, stats.Bravery, armor))
+        { Sound = UseSound(weapon, target) });
         MarkChanged();
         return null;
     }

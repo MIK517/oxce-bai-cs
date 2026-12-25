@@ -37,6 +37,20 @@ public sealed record UnitPanicked(int UnitId, bool Berserk, bool Flees) : ICampa
     public int Gender { get; init; }
 }
 
+/// <summary>
+/// The AI plays its side's turn and is at this unit now (<c>SavedBattleGame::getSelectedUnit</c> in <c>BattlescapeGame::handleAI</c>), -1 for one that the viewer's side does not see or for none. The map is hidden behind
+/// the message of the hidden movement unless the unit is seen (<c>Map::draw</c>). A unit that comes into sight later is told by <see cref="BattleSightChanged.AiUnitId"/>. It is raised when a side's turn begins that no
+/// player plays, at each selection, and when the <paramref name="Progress"/> changed.
+/// </summary>
+/// <param name="UnitId">The unit.</param>
+/// <param name="Side">The side on turn.</param>
+/// <param name="Progress">How much of their time units the side's units have used, in percent (<c>Map::refreshAIProgress</c>), as X-COM's screen shows it.</param>
+/// <param name="Centers">The camera goes to the unit.</param>
+public sealed record AiUnitSelected(int UnitId, BattleFaction Side, int Progress, bool Centers = false) : ICampaignEvent;
+
+/// <summary>A unit of the AI's that charges cries (<c>aggroSound</c>, <c>handleAI</c>), once in its actions. A side that does not see it gets the sound alone (<see cref="BattleSoundHeard"/>).</summary>
+public sealed record UnitCried(int UnitId, BattleSound Sound) : ICampaignEvent;
+
 /// <summary>What the infobox of a psi attack that succeeded says (<see cref="PsiAttackNoticed"/>).</summary>
 public enum BattlePsiNotice
 {

@@ -401,7 +401,7 @@ internal sealed partial class BattleState
         Sight().CalculateFov(position, VisibilityUpdateRange(weapon), updateTiles: false);
         MarkChanged();
         Events.Insert(place, new SkillUsed(unit.Id, skill.Id, null, -1, spentByScript, ""));
-        Events.Insert(place + 1, prime ? new ItemPrimed(unit.Id, weapon.Id, fuse) : new ItemUnprimed(unit.Id, weapon.Id));
+        Events.Insert(place + 1, PrimingOf(unit.Id, weapon, prime, fuse));
         return null;
     }
 

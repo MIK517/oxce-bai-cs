@@ -49,6 +49,19 @@ public sealed record UnitCollapsed(int UnitId) : ICampaignEvent
     /// <summary>Whether the unit is out already (a blast took it): any other turns to the south east by eighths first.</summary>
     public bool Instant { get; init; }
 
+    /// <summary>The way a unit faces when it collapses, the only one that its frames show.</summary>
+    public const int Direction = 3;
+
+    /// <summary>The milliseconds of a frame (<c>DEFAULT_ANIM_SPEED</c>), and how often the state runs once the unit is out.</summary>
+    public const int Interval = 100;
+    private const int CallsOut = 3;
+
+    /// <summary>The eighths that the unit turns first; 0 for one that is out.</summary>
+    public int Turns { get; init; }
+
+    /// <summary>How long it takes a side that does not see it. A blast's victims take no interval of their own.</summary>
+    public BattleUnseenTime Time => new(Frames + CallsOut, Instant ? 0 : Interval, Turns);
+
     /// <summary>For each frame how far the damage that was too much burns the sprite (<c>getOverKillDamage</c>, 0 to 16); the first frame's holds while the unit stands and turns too. Empty for a unit that is not burnt or has no frames.</summary>
     public IReadOnlyList<int> Burn { get; init; } = [];
 }
@@ -83,6 +96,9 @@ public sealed record BattleSightChanged(BattleFaction Side, IReadOnlyList<Battle
 {
     /// <summary>The tiles with nothing to show, and so without a view, of which the side knows or sees something else than before, or whose light changed: the black shapes on them go, the fog of war asks for their sight, and a unit that flies there has their shade.</summary>
     public IReadOnlyList<BattleBareTile> BareTiles { get; init; } = [];
+
+    /// <summary>The one of <see cref="ShownUnits"/> that the AI plays now (<see cref="AiUnitSelected"/>); null for none.</summary>
+    public int? AiUnitId { get; init; }
 }
 
 /// <summary>
@@ -139,6 +155,12 @@ public sealed record UnitFired(int UnitId, int ItemId, int AmmoItemId, BattleAim
 {
     /// <summary>How the projectile looks and flies; null for a viewer whose side saw none of its voxels.</summary>
     public BattleProjectileLook? Look { get; init; }
+
+    /// <summary>The stretches of the flight that the viewer's side does not see, in their order: the projectile takes its time for them.</summary>
+    public IReadOnlyList<BattleFlightGap> Gaps { get; init; } = [];
+
+    /// <summary>How a projectile flies of which the side sees nothing; null for one with a <see cref="Look"/>.</summary>
+    public BattleUnseenFlight? Unseen { get; init; }
 
     /// <summary>For each voxel of <see cref="Trajectory"/> where its shadow falls and what covers it, masked with it.</summary>
     public IReadOnlyList<BattleVoxelCover> Covers { get; init; } = [];
@@ -198,6 +220,9 @@ public sealed record UnitMeleeAttacked(int UnitId, int ItemId, int TargetUnitId,
     /// <summary>The sound of the strike, and the one after its animation when it does damage (<c>meleeHitSound</c>).</summary>
     public BattleSound? Sound { get; init; }
     public BattleSound? HitSound { get; init; }
+
+    /// <summary>The time of the animation for a viewer whose side sees one of the units but not the tile; else nothing.</summary>
+    public BattleUnseenTime Time { get; init; }
 }
 
 /// <summary>
@@ -210,6 +235,9 @@ public sealed record UnitPsiAttacked(int UnitId, int ItemId, int TargetUnitId, B
     public BattlePosition? Voxel { get; init; }
     public BattleImpactLook? Look { get; init; }
     public BattleSound? Sound { get; init; }
+
+    /// <summary>The time of the animation for a viewer whose side sees one of the units but not the tile; else nothing.</summary>
+    public BattleUnseenTime Time { get; init; }
 }
 
 /// <summary>A mind control succeeded (<c>BA_MINDCONTROL</c>): the unit now fights for <see cref="Faction"/>, commanded through the controller's slot (-1 for the AI) until that faction's next turn starts (a hostile unit turned neutral: X-COM's).</summary>

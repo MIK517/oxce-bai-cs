@@ -83,6 +83,12 @@ public sealed class BattlePresentationModel : IBattleScriptScene
     public BattleFaction Side { get; private set; }
     public int Depth { get; private set; }
 
+    /// <summary>The unit that the AI is at in the turn that it plays, below 0 for one that the side does not see or none (<see cref="AiUnitSelected"/>); null when no AI plays.</summary>
+    public int? AiUnitId { get; private set; }
+
+    /// <summary><see cref="AiUnitSelected.Progress"/>.</summary>
+    public int AiPercent { get; private set; }
+
     /// <summary><see cref="BattleOverview.MapBackgroundColor"/>.</summary>
     public int MapBackgroundColor { get; private set; }
 
@@ -128,7 +134,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
     public long MotionRevision { get; private set; }
 
     /// <summary>Goes up when the battle is told anew, by an event or a view, and not when only the screen changes: an answer of the host's is as old as this.</summary>
-    internal long EventRevision { get; private set; }
+    public long EventRevision { get; private set; }
 
     /// <summary>What of the screen the scripts ask for, which the map's widget keeps.</summary>
     public BattleScreenState Screen
@@ -208,7 +214,10 @@ public sealed class BattlePresentationModel : IBattleScriptScene
                 (Turn, Side) = (1, BattleFaction.Player);
                 break;
             case BattleSideChanged change:
-                (Turn, Side) = (change.Turn, change.Side);
+                (Turn, Side, AiUnitId) = (change.Turn, change.Side, null);
+                break;
+            case AiUnitSelected selected:
+                (AiUnitId, AiPercent) = (selected.UnitId, selected.Progress);
                 break;
             case PersonalLightToggled light:
                 PersonalLight = light.On;
@@ -282,6 +291,7 @@ public sealed class BattlePresentationModel : IBattleScriptScene
                         Leave(hidden);
                         if (MotionOf(id) is { Motion: BattleMotion.Collapsing } or { Burn: > 0 }) SetMotion(id, BattleUnitMotion.Rest);
                     }
+                if (sight.AiUnitId is { } played) AiUnitId = played;
                 foreach (var unit in sight.ShownUnits) Place(_units.GetValueOrDefault(unit.Id), unit);
                 foreach (var tile in sight.Tiles)
                 {

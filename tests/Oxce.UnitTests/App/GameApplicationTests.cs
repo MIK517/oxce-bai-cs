@@ -905,6 +905,27 @@ public sealed class GameApplicationTests : IDisposable
     public void AnUnattendedRunFailsWhenTheCampaignOrTheSaveWasNotReached(int host, bool failed, bool campaign, bool loading, bool loaded, int expected) =>
         Assert.Equal(expected, GameCommand.SmokeResult(host, failed, campaign, loading, loaded));
 
+    /// <summary>The menus have one limit for all of them; a battle has it anew whenever it shows something or its host is further, also where the clock wraps.</summary>
+    [Fact]
+    public void AnUnattendedRunEndsWhenItMakesNoProgress()
+    {
+        const uint start = uint.MaxValue - 100_000;
+        static uint At(int seconds) => unchecked(start + (uint)(seconds * 1000));
+        var limit = new GameCommand.SmokeLimit(start);
+        Assert.False(limit.IsOver(At(199), null, null));
+        Assert.True(limit.IsOver(At(200), null, null));
+        limit = new(start);
+        Assert.False(limit.IsOver(At(150), 4, null));
+        Assert.False(limit.IsOver(At(349), 4, null));
+        Assert.True(limit.IsOver(At(350), 4, null));
+        Assert.False(limit.IsOver(At(351), 5, null));
+        for (var percent = 0; percent < 5; percent++) Assert.False(limit.IsOver(At(500 + percent * 199), 5, new BattleAiProgress(BattleFaction.Hostile, -1, -1) { Percent = percent }));
+        // Windows over the battle that come and go are none.
+        Assert.False(limit.IsOver(At(1400), null, null));
+        Assert.False(limit.IsOver(At(1450), 5, new BattleAiProgress(BattleFaction.Hostile, -1, -1) { Percent = 4 }));
+        Assert.True(limit.IsOver(At(1496), null, null));
+    }
+
     [Fact]
     public void AModIsActiveWhenItIsSwitchedOnInTheWholeList()
     {

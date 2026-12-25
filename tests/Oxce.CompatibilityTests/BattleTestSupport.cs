@@ -36,7 +36,7 @@ internal static class BattleTestSupport
 
     /// <summary>The events of what was done, without those of the map, the items, the units' values, their collapse and what a side sees changed (<see cref="BattleMapEventTests"/>, <see cref="BattleItemEventTests"/> and <see cref="BattleUnitEventTests"/> test these).</summary>
     public static IReadOnlyList<ICampaignEvent> Actions(IReadOnlyList<ICampaignEvent> events) =>
-        [.. events.Where(static raised => raised is not (TileSmokeChanged or TilePartChanged or TileDoorChanged or BattleDarkTerrainChanged or BattleScriptValuesChanged or BattleSightChanged or TileItemsChanged or BattleItemsChanged or BattleUnitsChanged or UnitCollapsed))];
+        [.. events.Where(static raised => raised is not (TileSmokeChanged or TilePartChanged or TileDoorChanged or BattleDarkTerrainChanged or BattleScriptValuesChanged or BattleSightChanged or TileItemsChanged or BattleItemsChanged or BattleUnitsChanged or UnitCollapsed or AiUnitSelected))];
 
     /// <summary>The event without how it looks and sounds, which <see cref="BattleEffectEventTests"/> tests.</summary>
     public static T Outcome<T>(T raised) where T : ICampaignEvent => (T)(raised switch

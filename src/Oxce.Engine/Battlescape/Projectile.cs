@@ -4,8 +4,8 @@ using Oxce.Gameplay.Contracts;
 namespace Oxce.Engine.Battlescape;
 
 /// <summary>
-/// The reference's <c>Projectile</c> as the client has it: a shot or a throw on the way that the host has worked out, of which the player is shown the voxels that the side saw. Those that it did not see
-/// are missing, so the projectile passes them in no time.
+/// The reference's <c>Projectile</c> as the client has it: a shot or a throw on the way that the host has worked out, of which the player is shown the voxels that the side saw. Of those that it did not see
+/// (<see cref="UnitFired.Gaps"/>) only their number is told, and the projectile is not shown while it passes them.
 /// </summary>
 public sealed class Projectile
 {
@@ -20,9 +20,13 @@ public sealed class Projectile
     private readonly float _distanceMax;
     private readonly Action<Projectile> _leaveVapor;
     private float _distance;
+
+    /// <summary>For each voxel of the whole way its number among those that the side saw, or for one that it did not the complement of the one before; null when it saw all.</summary>
+    private readonly int[]? _seen;
+    private readonly int _length;
     private int _at;
 
-    /// <param name="shot">The shot with its look and at least one voxel.</param>
+    /// <param name="shot">The shot, with its look and at least one voxel, or with the length of a way that is not seen.</param>
     /// <param name="speed">The voxels that it moves in a call (<see cref="BattleProjectileLook.SpeedAt"/>).</param>
     /// <param name="cameraFollows">Whether the map goes with it.</param>
     /// <param name="leaveVapor">Asked at every voxel of a projectile with vapour.</param>
@@ -30,7 +34,23 @@ public sealed class Projectile
     {
         (_shot, _speed, CameraFollows, _leaveVapor) = (shot, Math.Max(1, speed), cameraFollows, leaveVapor);
         for (var index = 0; index < shot.Trajectory.Count; index++) _distanceMax += BattleProjectileLook.StepOf(shot.Trajectory, index);
+        _length = shot.Trajectory.Count;
+        if (shot.Gaps.Count == 0) return;
+        foreach (var gap in shot.Gaps) _length += gap.Voxels;
+        _seen = new int[_length];
+        var (at, seen) = (0, 0);
+        foreach (var gap in shot.Gaps)
+        {
+            while (seen < gap.After) _seen[at++] = seen++;
+            for (var voxel = 0; voxel < gap.Voxels; voxel++) _seen[at++] = ~Math.Max(0, seen - 1);
+        }
+        while (at < _length) _seen[at++] = seen++;
     }
+
+    /// <summary>Whether the side sees it where it is now (Map's <c>_projectileInFOV</c>).</summary>
+    public bool IsSeen => IsSeenAt(0);
+
+    internal bool IsSeenAt(int offset) => IndexAt(offset) >= 0;
 
     public BattleProjectileLook Look => _shot.Look!;
 
@@ -43,15 +63,15 @@ public sealed class Projectile
     /// <summary>Projectile::getPosition: the voxel it is at.</summary>
     public BattlePosition Position => PositionAt(0);
 
-    /// <summary>Projectile::getPosition with an offset, which stops at both ends.</summary>
-    public BattlePosition PositionAt(int offset) => _shot.Trajectory[IndexAt(offset)];
+    /// <summary>Projectile::getPosition with an offset, which stops at both ends; for a voxel that the side does not see the last one before it that it does.</summary>
+    public BattlePosition PositionAt(int offset) => _shot.Trajectory[IndexAt(offset) is var index && index < 0 ? ~index : index];
 
     /// <summary>What covers the voxel at an offset, and where its shadow falls.</summary>
     internal BattleVoxelCover CoverAt(int offset) => _shot.Covers[IndexAt(offset)];
 
     internal static BattlePosition TileOf(BattlePosition voxel) => new(voxel.X / TileWidth, voxel.Y / TileWidth, voxel.Z / LevelHeight);
 
-    private int IndexAt(int offset) => Math.Clamp(_at + offset, 0, _shot.Trajectory.Count - 1);
+    private int IndexAt(int offset) => Math.Clamp(_at + offset, 0, _length - 1) is var at && _seen is null ? at : _seen[at];
 
     /// <summary>Projectile::move.</summary>
     /// <returns>False at the end of the way.</returns>
@@ -59,9 +79,10 @@ public sealed class Projectile
     {
         for (var step = 0; step < _speed; step++)
         {
-            if (_at + 1 >= _shot.Trajectory.Count) return false;
+            if (_at + 1 >= _length) return false;
             _at++;
-            _distance += BattleProjectileLook.StepOf(_shot.Trajectory, _at);
+            if (IndexAt(0) is var seen && seen < 0) continue;
+            _distance += BattleProjectileLook.StepOf(_shot.Trajectory, seen);
             if (Look.VaporColor != -1) _leaveVapor(this);
         }
         return true;

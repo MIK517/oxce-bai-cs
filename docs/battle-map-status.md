@@ -29,16 +29,16 @@ rules.
 | S13 `UnitSprite`, first part, `ItemSprite`, and standing units on the map | Done, audited (2026-12-23): 1 High, 4 Medium, 6 Low, all closed |
 | S14 `UnitSprite`, the other routines, moving units, the marks and the breath | Done, audited (2026-12-24): 1 High, 1 Medium, 4 Low, all closed |
 | S15 the cursor and the previews | Done, audited (2026-12-24): 0 High, 9 Medium, 2 Low, all closed |
-| S16 `BattlescapeState`'s panel | Done, audited (2026-12-24): 0 High, 5 Medium, 2 Low, all closed; the AI's progress bar is left to S22 |
+| S16 `BattlescapeState`'s panel | Done, audited (2026-12-24): 0 High, 5 Medium, 2 Low, all closed |
 | S17 `BattlescapeState` takes the game over | Done, audited (2026-12-24): 5 High, 2 Medium, 4 Low, all closed; the battle is played on it; the rest of its keys is S17b |
 | S17b The rest of `BattlescapeState`'s play | Done, audited twice (2026-12-24): 3 High, 6 Medium, 4 Low, and of the fixes 1 High, 1 Medium, 5 Low, all closed |
-| S18 the unit buttons, night vision and the remaining keys | Done (2026-12-24), not audited |
+| S18 the unit buttons, night vision and the remaining keys | Done, audited (2026-12-24): 2 High, 3 Medium, 5 Low, all closed |
 | S18b the walk step by step, for a cancelled walk | Done, audited (2026-12-25): 1 High, 1 Medium, both closed |
 | S19 the sequencer and the units' steps | Done, audited (2026-12-25): 1 High, 5 Medium, 3 Low, all closed; the review of the fixes: 1 High, 4 Medium, 1 Low, closed with S20 |
 | S20 projectiles | Done, audited (2026-12-25): 1 High, 7 Medium, 4 Low, all closed |
 | S21 explosions, attacks and deaths | Done, audited (2026-12-25): 3 High, 4 Medium, 6 Low, all closed but one Low (L1, in S21) |
-| S21b the sounds that no event has yet | Not started |
-| S22 the other side's turn | Not started |
+| S21b the sounds that no event has yet | Done, audited (2026-12-25), with S22 |
+| S22 the other side's turn | Done, audited (2026-12-25): 2 High, 3 Medium, 5 Low, all closed but one Low (L3: an unseen step or turn takes no time, ADR 0055) |
 | S23 the end of the old client, options, cost, acceptance | Not started |
 | S24 branch audit | Not started |
 
@@ -369,8 +369,7 @@ impact's voxel and animation are shown where the viewer sees its tile, unseen un
 39 lines one at a time (the choices of `ExplosionBState::init`, the death's and step's rules, the masks, the fall's start) fails a test each time.
 
 **Left out.** Sounds outside this slice's plan row, still in no event:
-- This branch's to record, by S21: a medikit's (`TileEngine.cpp:5469`) and a mind probe's (`BattlescapeGame.cpp:1887`), both the item's `hitSound`; priming's and unpriming's from the action menu (`:1097`, `:1112`); an alien's that charges
-  (`aggroSound`, `:411`).
+- This branch's came with S21b.
 - Branch 4's, which has the inventory and the reload key: an inventory drop's, a reload's, and priming's in the inventory (a thrown item's landing has its sound). `RuntimeBattlePresentation` has the first two.
 - Branch 5's ([plan](phase-8-plan.md)): panic's and berserk's, and a unit's answers when it is selected, moved, given a weapon or annoyed.
 
@@ -805,7 +804,31 @@ What a blast took is out at once and no longer drawn (`UnitSprite::draw` returns
 
 **Known difference** (audit L1). An impact without an animation takes a call of 50 ms, also where the item's `explosionSpeed` says another interval: the event has no place for it without a look.
 
-**Left out, by owner.** S21b: the sounds of S6's "Left out". S22: the time that an unseen impact or death takes, and the map shown while a unit of X-COM's dies in the hidden movement (`setUnitDying`). Branch 5 plays the sounds.
+**Left out, by owner.** Branch 5 plays the sounds.
+
+## S21b — The sounds that no event had (2026-12-25)
+
+**Who hears them.** The reference plays them for whoever sits at the screen, so what an alien does is heard by X-COM, and what only X-COM's player does is X-COM's.
+- A medikit's `hitSound` (`MedikitUsed.Sound`) has no place. The AI's own use plays it too (`TileEngine::medikitUse`), so a side that does not see the user gets the sound alone (`BattleSoundHeard`), as for any other act that S6 masks.
+- A mind probe's `hitSound` (`MindProbed.Sound`) comes from the target's tile, and `primeSound` and `unprimeSound` (`ItemPrimed.Sound`, `ItemUnprimed.Sound`, from the menu or a skill; not from the inventory) have no place. Only a player's own action plays them, so they stay with their events, which only the user's side gets.
+- `aggroSound` (`UnitCried`) is heard before the walk or blow of a unit that charges, once from the unit's first action until its turn comes round again (`_playedAggroSound`). A side that sees the unit hears it from its place, any other the sound alone.
+
+**No place for what is not seen in the AI's turn.** The reference has its camera on the AI's unit then, so its sounds come from about the middle; the port's camera stays, and the column would tell where the unit is. So in a turn that the AI plays the filter takes the place from every sound of something that the side does not see (`BattleEventStamp.AiPlays`, `Viewing.FromUnseen`), S6's doors, hits, blows, deaths and shots too. On X-COM's turn they keep it, and so do a hit and a landing out of sight when the side sees who fired. What an unseen unit hits far away the reference hears from its side, the port from the middle (ADR 0055).
+
+A medikit is heard when it is used, in its window (`BattleMedikitScreen`), and not again when the battlescape shows what it did.
+## S22 — The other side's turn (2026-12-25)
+
+**What the host tells.** `AiUnitSelected` has the unit that the AI is at, -1 for one that the side does not see, the progress of `BattlescapeGame::think`, and whether the camera goes there. It comes when a side's turn begins that no player plays, at each selection (before an idle unit's last turn, as `handleAI` selects first), when the last unit is done, and when the progress changed.
+A unit that comes into sight later is told by `BattleSightChanged.AiUnitId`. Of what a side does not see it is told the time: `UnitFired.Gaps` and `Unseen` for the voxels of a flight, `BattleSoundHeard.Time` for an impact, a blow or a death, which now comes without a sound too.
+
+**The message** (`Map.Hidden.cs`, `BattlescapeMessage`). `Map.IsHidden` has `Map::draw`'s conditions; the unit that dies is `Map.UnitDying`, for one of the player's side that turns and collapses. The message is also there while the host thinks (`Map.Thinking`, from `IBattlePlayerQueries.QueryRunProgress`, whose `Percent` is new). `oxceDisableThinkingProgressBar` takes the bar away at once.
+
+**The turn.** Each selection or progress that shows takes a frame of the application, as each `think` does. The camera goes to the AI's next unit when it is seen, after the way back from a reaction, and to one that comes into sight off the screen, once what plays is over (`BattleAnimator.ShowAiUnit`). A flight, impact and death out of sight run as the seen ones do, call for call (`BattleAnimator.Unseen`, `Projectile.IsSeen`); a shotgun's pellets that hit in sight show with a first one that does not, to their end; a blow or a mind's attack of which only a unit is seen takes its time as well (`UnitMeleeAttacked.Time`, `UnitPsiAttacked.Time`). Any press goes on to the next window (an infobox at its step, the next turn's screen), as decided in ADR 0055, "Another side's turn", which has the differences.
+
+**Tests.** `BattleAiUnitEventTests` has the host's side with the sounds, `BattleEventFilterTests` what each side is told, `BattlescapePlayTests.Hidden.cs` the turn on the screen, also while the host thinks, and `BattleMapTerrainTests.Hidden.cs` the message's pixels and a bullet through the dark. Eighty-odd deliberate faults on both sides each fail a test, but one: the eighths of a unit that is out already, which faces the third direction anyway.
+`--sdl-menu-smoke` now fails when the turn of the other sides never showed the message. It stops after 200 seconds without progress of its battle (what it shows, and how far the host is), the menus having 200 in all, and after 30 minutes in any case (`SmokeLimit`), as a turn of Rosigma's takes minutes.
+
+**Left out, by owner.** Branch 5 plays the sounds, with panic's. Branch 11: the debug mode, in which nothing is hidden.
 
 ## Left to build on
 
@@ -821,7 +844,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
   from which S8's client model can start; `BattleTestSupport.Actions` for a test that means only what was done.
 - **S4:** `ShownItems`, the one place that says which items a side is shown, and `QueryItems`; `BattleSideFollower` (tests: a command or rule followed for both sides); a stamp lives as long as its event, so an event can be filtered later from its original.
 - **S4b:** `BattleUnitView` with `Values`, `Fire` and the hands, `SetShown` for any further value of a unit that a side is shown (S8), `RaiseFreeTurn` for a turn that costs nothing.
-- **S5:** `RuntimeItemPresentation` for every item animation and sound (S21b); `BattleEventAudience.Viewing.KnownPath` masks any list with an entry for each voxel.
+- **S5:** `RuntimeItemPresentation` for every item animation and sound; `BattleEventAudience.Viewing.KnownPath` masks any list with an entry for each voxel.
 - **S6:** `BattleSoundHeard` for a sound without a place on the map, `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
 - **S8:** `BattlePresentationModel` for all that is drawn (`Map.Model`).
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
@@ -829,8 +852,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **S9:** `BattleUiContext.Screens` (`BattleScreens`): `Push` and `Replace` for a state or a 640x400 screen, `Top`, `UseBattlescapeBase`; `BattleUiContext.Layer`, the application's context.
   `maximizeInfoScreens` is still to come in the screens that the port lacks (`UnitInfoState` from the battlescape, `MiniMapState`, `AlienInventoryState`: branch 4), which call
   `OpenInfoScreen` and `CloseInfoScreen` as the present ones do. `BattleScreensInput` (tests) drives the stack; `ScreenHarness.BattleLayer` makes its application.
-- **The battle's client (S9, S16 to S22):** `BattleUiContext` (`HiddenMovementBackground`, `MessageY`,
-  `HideUnseenPanics`, `Menu`, `Feed`), `BattleViewModel` (commands, selection, aim, path, the end turn's run),
+- **The battle's client (S9, S16 to S22):** `BattleUiContext` (`HideUnseenPanics`, `Menu`, `Feed`), `BattleViewModel` (commands, selection, aim, path, the end turn's run),
   `BattleTurnPlan`, `BattleReplay`, `BattleTurnNotice`, `BattleOverview.Depth` and `MapBackgroundColor`.
 - **Events and queries (S3 to S8):** `BattleEventAudience`, `BattleEvents`, `BattleEventFilterTests`,
   `IBattleViewQuery`, `BattleAimQueries`.
@@ -860,8 +882,9 @@ own](menus-saves-options-status.md#left-to-build-on)):
   `Map.Vision` for the player's night vision and brightness; `BattlescapeState.PressViewKey` for a key that works in another side's turn too. `BattleViewModel.SendReserve` for a command that asks for no selected unit. Branch 5: Ctrl and X turns `oxceEnableUnitResponseSounds` over where the mod has such sounds.
 - **S18b, S19:** `BattleAnimator`: a further state is an `Animation`, begun in `Begin` for its event, with `Think` for a call, `Finish` for a press and `ThinksOn` where the next event begins in its last call. `Begin` returning false shows an event at once; `BattlescapeState.Played` applies it after its animation, unless the animation did. `BattleUiContext.PlaySound` through `BattlescapeState.Play` for a sound, `Model.Pose` for a direction that the host has not told, put back at the end.
   `BattlescapePlayTests.Steps.cs`: `Paced` makes every tick one call, `Poses` lists what is drawn, `AssertShowsTheBattle` compares the end with the host.
-- **S20, S21:** `Map.Projectile` while something flies, `Map.Explosions` while something is hit. `BattleAnimator.BeginAttack` and `EndAttack` are around an attack with all it does (`EndsAttack` says which events end it): the weapon, the camera's way back and whether it follows; `Rest` when nothing is left to play. `IsEffect` lists what shows with the impact before it: an event that a rule raises there belongs in it. `UnitCollapsed` is the event of a death or stun that takes time (S22's `setUnitDying`).
+- **S20, S21:** `Map.Projectile` while something flies, `Map.Explosions` while something is hit. `BattleAnimator.BeginAttack` and `EndAttack` are around an attack with all it does (`EndsAttack` says which events end it): the weapon, the camera's way back and whether it follows; `Rest` when nothing is left to play. `IsEffect` lists what shows with the impact before it: an event that a rule raises there belongs in it.
   `BattlescapePlayTests.Shots.cs` for made-up shots (`Shoots`), `BattleMapTerrainTests.Projectile.cs` for what is drawn at a voxel (`AssertFlies`), with `Projectiles` and a vapour table in its mod.
+- **S22:** `Map.IsHidden` for whatever else may show or hide the map (branch 11's debug mode); `BattleSoundHeard.Time` for anything more that takes time unseen, `Heard` in `BattleEventAudience` for a sound of it, which has no place in the AI's turn. `BattlescapePlayTests.Hidden.cs`: `Hidden` is a battle in the AI's turn, `At` its next unit.
 - **Options (S16 to S23):** `UserOptions`, `UserOptionCatalog`, `BattleOptions.For`; a client reads the options it
   was given by `CampaignComposition.UseOptions`, which follow the options screen.
 - **Tests:** `ScreenHarness`, the `screen-harness` fixture's `battlescape` category, the ported table of
@@ -869,12 +892,13 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S21b — the sounds that no event has yet**, a small one that may go together with S22: S6's "Left out" lists them, with the places in the reference. This branch's are a medikit's and a mind probe's (`hitSound`, on `MedikitUsed` and `MindProbed`), priming's and unpriming's from the action menu (`ItemPrimed`, `ItemUnprimed`) and the one of an alien that charges (`aggroSound`, `BattlescapeGame.cpp:411`, heard from the unit's place; once until the unit's first AI action of a turn clears `_playedAggroSound`, `:354`). The reference plays the first four without a place, for whoever sits at the screen, so decide who hears an unseen one.
-`primeSound`, `unprimeSound` and the unit's `aggroSound` are read but not in the runtime rules (`RuntimeItemPresentation`), which raises `CompilerRevision` (85). The client's side is `BattlescapeState.Play`.
+**S23 — the end of the old client**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) has it: `BattlescapeClient`, `BattleReplay` and their drawing go, with their tests moved. The screen still uses of them: `BattleReplay.From` for the infoboxes' texts (`BattlescapeState.ShowInfobox`), and refusal codes of `BattlescapeClient` (`BriefingAgainCode`, `AlienInventoryCode`, `OptionsCode`, `AbortUnavailableCode`). `BattleUiContext.CreateBattlescape` opens the old client only without `Content`.
+Also S23's: every battlescape option of branch 2's hand-over applied or given an owner, the frame's cost on Rosigma measured and brought into budget, the branch's acceptance, the matrices' rows, and `battle.cancel-walk-unsupported` removed with a note in the records that list it as permanent.
+`--sdl-menu-smoke` plays the other sides' turn already (S22).
 
-**S22 — the other side's turn** follows, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) has it. The AI's progress bar (`BattlescapeMessage`, `refreshAIProgress`) is S22's, with the message on which it is drawn, and so is the time that an unseen shot, impact or death takes.
+The entries of "Left to build on" that it uses: "Host and stack", "The battle's client", "Options", "Tests".
 
-The entries of "Left to build on" that they use: "S5", "S6", "S17", "S18", "S18b, S19", "S20, S21", "Tests".
+**S24 — the branch audit** follows.
 
 Low findings of branch 2, cheap for whoever touches the code: its [Next](menus-saves-options-status.md#next) lists them.
 

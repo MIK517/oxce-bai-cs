@@ -10,8 +10,9 @@ namespace Oxce.Engine.Battlescape;
 /// </summary>
 public sealed partial class BattlescapeState
 {
-    /// <summary>An event to show. <paramref name="Ends"/>: it may ask whether to end the mission, as one of this player's commands or of the run that opens this player's turn does.</summary>
-    private readonly record struct Heard(ICampaignEvent Event, bool Own, bool Ends);
+    /// <summary>An event to show. <paramref name="Ends"/>: it may ask whether to end the mission, as one of this player's commands or of the run that opens this player's turn does.
+    /// <paramref name="Used"/>: it is of a use in the medikit's screen, which has played its sound.</summary>
+    private readonly record struct Heard(ICampaignEvent Event, bool Own, bool Ends, bool Used);
 
     private readonly Queue<Heard> _events = new();
     private BattleOutcomePending? _outcome;
@@ -19,6 +20,9 @@ public sealed partial class BattlescapeState
     private EndMissionConfirmationAsked? _endConfirmation;
     private BattleMedikitScreen? _medikit;
     private long _refreshed = -1;
+
+    /// <summary>The unit that the AI is at has come into sight, for which the camera waits until what plays is over.</summary>
+    private bool _aiUnitCame;
 
     /// <summary>Whether events of the last commands are still to be shown.</summary>
     public bool IsPlaying => IsBehind || _rest is not null;
@@ -75,6 +79,8 @@ public sealed partial class BattlescapeState
             Shift = (modifiers & Input.InputKeyModifiers.Shift) != 0,
         };
         if (screen != Model.Screen) Model.Screen = screen;
+        // (Between the turns of two sides the host tells nothing for a moment.)
+        Map.Thinking = Commands.EndTurnOpen ? Commands.RunProgress ?? Map.Thinking : null;
         var plays = _animator.IsPlaying;
         _animator.Think(_tick);
         Follow(showsNext: !plays);
@@ -111,6 +117,7 @@ public sealed partial class BattlescapeState
         if (Commands.EndTurnOpen)
         {
             if (!Commands.TryFinishEndTurn(out var ran)) return;
+            Map.Thinking = null;
             if (!ran)
             {
                 ShowRefusal();
@@ -161,7 +168,7 @@ public sealed partial class BattlescapeState
             var ends = own || batch.Events.OfType<NextTurnScreenPushed>().Any(pushed => pushed.Side == Model.Viewer.Faction);
             // Only the player who ended the turn asks the host to save.
             _autosaveAsked |= own && batch.Events.OfType<CampaignSaveRequested>().Any();
-            foreach (var raised in batch.Events) _events.Enqueue(new(raised, own, ends));
+            foreach (var raised in batch.Events) _events.Enqueue(new(raised, own, ends, own && batch.Command is UseMedikit));
         }
         return true;
     }
@@ -172,6 +179,11 @@ public sealed partial class BattlescapeState
     {
         while (IsTop)
         {
+            if (_aiUnitCame)
+            {
+                _aiUnitCame = false;
+                if (Model.AiUnitId is { } come && Model.Units.TryGetValue(come, out var unit)) _animator.ShowAiUnit(unit);
+            }
             if (_events.TryDequeue(out var heard))
             {
                 if (Show(heard)) return true;
@@ -210,6 +222,12 @@ public sealed partial class BattlescapeState
         if (IsTop) Follow();
     }
 
+    private void Apply(ICampaignEvent raised)
+    {
+        Model.Apply(raised);
+        if (raised is BattleSightChanged { AiUnitId: not null }) _aiUnitCame = true;
+    }
+
     /// <returns>Whether the event is a beat of its own.</returns>
     private bool Show(Heard heard)
     {
@@ -220,7 +238,8 @@ public sealed partial class BattlescapeState
             if (_animator.TakesEffects()) ShowEffects();
             return true;
         }
-        Model.Apply(raised);
+        if (raised is AiUnitSelected selected) return ShowAiUnit(selected);
+        Apply(raised);
         switch (raised)
         {
             case BattleSideChanged:
@@ -239,17 +258,16 @@ public sealed partial class BattlescapeState
                 if (turned.Sound is { } sound) Play(sound);
                 return false;
             case BattleSoundHeard sounded:
-                Play(sounded.Sound);
+                if (sounded.Sound is { } heardOnly) Play(heardOnly);
                 return false;
-            // A flight that the side saw nothing of is only heard.
+            case UnitCried cried:
+                Play(cried.Sound);
+                return false;
+            // A flight without its look or its time is only heard.
             case UnitFired fired:
                 if (fired.FireSound is { } shot) Play(shot);
                 if (fired.LandingSound is { } landing) Play(landing);
                 Map.EndFlight(BattleAnimator.EndsShot(fired));
-                return false;
-            // The unit went out of sight before it went down.
-            case UnitCollapsed { Sound: { } cry }:
-                Play(cry);
                 return false;
             case UnitStepped or UnitWalkTurned or UnitWalkOpenedDoor or UnitKneeled or UnitFell or UnitsSpotted:
                 return false;
@@ -257,10 +275,15 @@ public sealed partial class BattlescapeState
                 Warned(heard, stopped.UnitId, stopped.Reason);
                 if (heard.Own) ShowObstacles(stopped.Obstacles);
                 break;
+            case MedikitUsed { Sound: { } use } when !heard.Used:
+                Play(use);
+                return false;
             case ItemPrimed primed:
+                if (primed.Sound is { } priming) Play(priming);
                 Warned(heard, primed.UnitId, MessageOf(primed.ItemId, primed: true));
                 break;
             case ItemUnprimed unprimed:
+                if (unprimed.Sound is { } unpriming) Play(unpriming);
                 Warned(heard, unprimed.UnitId, MessageOf(unprimed.ItemId, primed: false));
                 break;
             case BugHuntModeActive:
@@ -280,12 +303,29 @@ public sealed partial class BattlescapeState
                 ShowGameCursor(true);
                 Battle.Screens.Push(new BattleScannerScreen(Battle, scan));
                 return true;
-            case MindProbed probed when heard.Own:
+            case MindProbed probed:
+                if (probed.Sound is { } probing) Play(probing);
+                if (!heard.Own) return false;
                 ShowGameCursor(true);
                 Battle.Screens.Push(new BattleMindProbeScreen(Battle, probed.Probe));
                 return true;
         }
         return ShowInfobox(raised);
+    }
+
+    /// <summary>The AI goes on with a unit (<c>handleAI</c>), a frame of the application where that shows: the camera goes to one that is seen, and else the message tells how far the AI is.</summary>
+    /// <returns>Whether something of it shows; the first of a turn stands behind the turn's own screen.</returns>
+    private bool ShowAiUnit(AiUnitSelected selected)
+    {
+        var (first, hidden, progress) = (Model.AiUnitId is null, Map.IsHidden, Model.AiPercent);
+        Model.Apply(selected);
+        Map.Invalidate();
+        if (selected.Centers && Model.Units.TryGetValue(selected.UnitId, out var unit) && unit.Position is { } at)
+        {
+            Map.Camera.CenterOnPosition(at);
+            return true;
+        }
+        return !first && (hidden != Map.IsHidden || hidden && progress != selected.Progress);
     }
 
     /// <summary>What an impact did is there when its animation begins, with the pellets that hit together with it and the infobox of a psi attack; and a unit's body when it has collapsed.</summary>
@@ -294,7 +334,7 @@ public sealed partial class BattlescapeState
         while (_events.TryPeek(out var next) && (BattleAnimator.IsEffect(next.Event) || next.Event is PsiAttackNoticed or BattleOutcomePending))
         {
             _events.Dequeue();
-            Model.Apply(next.Event);
+            Apply(next.Event);
             // (A mind control that decides the battle says so before its infobox.)
             if (next.Event is BattleOutcomePending outcome) _outcome = outcome;
             if (next.Event is UnitPelletLanded pellet) _animator.Join(pellet);

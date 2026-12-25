@@ -352,21 +352,26 @@ internal static class BattleAcceptanceTurns
         }
     }
 
-    /// <summary>An event is reduced to its own sounds, and only for a viewer whose side saw neither the units it is about nor the tile of its impact.</summary>
+    /// <summary>An event is reduced to its own sounds and its time, and only for a viewer whose side saw neither the units it is about nor the tile of its impact.</summary>
     private static void AssertOnlyHeard(ICampaignEvent original, BattleSoundHeard heard, BattleEventStamp stamp, BattleFaction faction)
     {
-        var (about, impact, first, then) = original switch
+        var (about, impact, first, then, time) = original switch
         {
-            UnitCollapsed fallen => (new[] { fallen.UnitId }, false, fallen.Sound, (BattleSound?)null),
-            UnitWalkOpenedDoor opened => ([opened.UnitId], false, opened.Sound, null),
-            UnitTurned turned => ([turned.UnitId], false, turned.Sound, null),
+            UnitCollapsed fallen => (new[] { fallen.UnitId }, false, fallen.Sound, (BattleSound?)null, fallen.Time),
+            UnitWalkOpenedDoor opened => ([opened.UnitId], false, opened.Sound, null, default),
+            UnitTurned turned => ([turned.UnitId], false, turned.Sound, null, default),
+            MedikitUsed used => ([used.UnitId], false, used.Sound, null, default),
+            UnitCried cried => ([cried.UnitId], false, cried.Sound, null, default),
             // (A seen attacker's own part was told when it fired.)
-            AttackLanded landed => ([], true, landed.Sound, null),
-            UnitMeleeAttacked melee => ([melee.UnitId, melee.TargetUnitId], true, melee.Sound, melee.HitSound),
-            UnitPsiAttacked psi => ([psi.UnitId, psi.TargetUnitId], psi.Look is not null, psi.Sound, null),
+            AttackLanded landed => ([], true, landed.Sound, null, BattleUnseenTime.Of(landed.Look)),
+            UnitMeleeAttacked melee => ([melee.UnitId, melee.TargetUnitId], true, melee.Sound, melee.HitSound, BattleUnseenTime.Of(melee.Look)),
+            UnitPsiAttacked psi => ([psi.UnitId, psi.TargetUnitId], psi.Look is not null, psi.Sound, null, psi.Voxel is null ? default : BattleUnseenTime.Of(psi.Look)),
             _ => throw new InvalidOperationException($"{original.GetType().Name} is reduced to a sound."),
         };
-        Assert.Equal(first is { } sound ? new BattleSoundHeard(sound, then) : new BattleSoundHeard(then!.Value), heard);
+        // In a turn of the AI's it has no place, but where a seen unit's attack landed.
+        var placed = original is AttackLanded { UnitId: >= 0 and var attacker } && stamp.Sees(attacker, faction);
+        BattleSound? From(BattleSound? sound) => sound is { } played && stamp.AiPlays && !placed ? played with { Across = null } : sound;
+        Assert.Equal(new BattleSoundHeard(From(first), From(then)) { Time = time }, heard);
         Assert.True(!about.Any(id => stamp.Sees(id, faction)) && !(impact && stamp.KnowsPath(0, faction)), $"{faction} only hears a {original.GetType().Name} that it saw.");
     }
 

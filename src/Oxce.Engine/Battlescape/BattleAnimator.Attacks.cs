@@ -78,6 +78,29 @@ internal sealed partial class BattleAnimator
     /// <summary>The camera shows a unit of X-COM's that is hit by hand or mind on the aliens' turn.</summary>
     private bool IsStruckByAliens(int unitId) => Model.Side == BattleFaction.Hostile && Model.Units.TryGetValue(unitId, out var unit) && unit is { Faction: BattleFaction.Player, Position: not null };
 
+    /// <summary>
+    /// The unit that the AI is at has come into sight. The reference has had the camera on it since the AI chose it (<c>handleAI</c>), also behind the message, so one off the screen is centred on; one that is on it shows
+    /// its level, as at a walker's step. An attack that brings the camera back brings it to where it would have been then: the same place, unless the unit is not on the screen there.
+    /// </summary>
+    public void ShowAiUnit(BattleUnitView unit)
+    {
+        if (unit is not { Position: { } at, IsOut: false }) return;
+        if (_view is { } view)
+        {
+            var now = Map.Camera.MapOffset;
+            Map.Camera.MapOffset = view;
+            Show();
+            (_view, Map.Camera.MapOffset) = (Map.Camera.MapOffset, now);
+        }
+        Show();
+
+        void Show()
+        {
+            if (IsOnScreen(unit, boundary: false)) Map.Camera.SetViewLevel(at.Z);
+            else Map.Camera.CenterOnPosition(at);
+        }
+    }
+
     /// <summary>ExplosionBState: the sprites of an impact, a frame at each call; one without any takes a call.</summary>
     private sealed class Impact : Animation
     {
@@ -86,6 +109,7 @@ internal sealed partial class BattleAnimator
         private readonly BattlePosition? _center;
         private readonly BattleSound? _sound;
         private bool _started;
+        private int _calls;
 
         /// <param name="stage">The sequencer.</param>
         /// <param name="look">The animation, null for none.</param>
@@ -106,6 +130,9 @@ internal sealed partial class BattleAnimator
         /// <summary>The sound of a strike that hurt, after the animation.</summary>
         public BattleSound? Then { get; init; }
 
+        /// <summary>The time of an animation that the side does not see.</summary>
+        public BattleUnseenTime Time { get; init; }
+
         /// <summary>The camera goes to it, and not to its level alone.</summary>
         public bool Centers { get; init; }
 
@@ -114,7 +141,7 @@ internal sealed partial class BattleAnimator
             if (_started) return;
             (_started, _stage._showsEffects) = (true, true);
             var (map, camera) = (_stage.Map, _stage.Map.Camera);
-            _stage._timer.Interval = _look?.Interval ?? ImpactInterval;
+            _stage._timer.Interval = _look?.Interval ?? (Time.Calls > 0 ? Time.Interval : ImpactInterval);
             if (StrikerId is { } striker) _stage.Aim(striker);
             if (_center is { } center)
             {
@@ -134,7 +161,8 @@ internal sealed partial class BattleAnimator
                 Start();
                 return false;
             }
-            if (_stage.Map.AnimateExplosions()) return false;
+            var shows = _stage.Map.AnimateExplosions();
+            if (++_calls < Time.Calls || shows) return false;
             End();
             return true;
         }
@@ -154,8 +182,7 @@ internal sealed partial class BattleAnimator
         }
     }
 
-    /// <summary>The way a unit faces when it collapses, the only one that its frames show.</summary>
-    private const int CollapseDirection = 3;
+    private const int CollapseDirection = UnitCollapsed.Direction;
 
     /// <summary>
     /// UnitDieBState: a unit turns by eighths, collapses a frame a call and lies there for two calls more. One that a blast took is out already and not drawn (<c>UnitSprite::draw</c>); its body comes in the first of
@@ -172,6 +199,7 @@ internal sealed partial class BattleAnimator
         public Collapse(BattleAnimator stage, UnitCollapsed fallen)
         {
             (_stage, _fallen) = (stage, fallen);
+            if (!fallen.Instant && stage.Model.Units[fallen.UnitId].Faction == stage.Model.Viewer.Faction) stage.Map.UnitDying = true;
             if (!fallen.Instant) stage._timer.Interval = Direction == CollapseDirection ? BattlescapeState.AnimationInterval : BattlescapeState.AnimationInterval / 3;
             // It is burnt already while it turns, also for a side that did not see the hit.
             if (fallen.Burn.Count != 0) stage.Model.SetMotion(fallen.UnitId, stage.Model.MotionOf(fallen.UnitId) with { Burn = fallen.Burn[0] });
@@ -181,7 +209,12 @@ internal sealed partial class BattleAnimator
 
         public override bool Think()
         {
-            if (_lies >= 0) return ++_lies == CallsLying;
+            if (_lies >= 0)
+            {
+                if (++_lies != CallsLying) return false;
+                _stage.Map.UnitDying = false;
+                return true;
+            }
             if (!_fallen.Instant && _frame < 0 && Direction != CollapseDirection)
             {
                 var unit = _stage.Model.Units[_fallen.UnitId];
@@ -206,6 +239,7 @@ internal sealed partial class BattleAnimator
         public override void Finish()
         {
             if (_frame < 0) Cry();
+            _stage.Map.UnitDying = false;
         }
 
         private void Cry()
@@ -214,28 +248,58 @@ internal sealed partial class BattleAnimator
         }
     }
 
-    /// <summary>A strike that nobody sees, for as long as the default animation takes.</summary>
+    /// <summary>
+    /// What nobody sees, for as long as it takes: an impact, whose sound is heard at once, or a unit that turns and goes down, which cries as in <see cref="Collapse"/>. The pellets of a shotgun that hit with the unseen one
+    /// where the side sees them (<see cref="Join"/>) show in it, and it is over when they all are, as <c>ExplosionBState</c> has them in one list.
+    /// </summary>
     private sealed class Unseen : Animation
     {
-        private const int Frames = 4;
-
         private readonly BattleAnimator _stage;
-        private readonly BattleSound _then;
-        private int _calls;
+        private readonly BattleSoundHeard _heard;
+        private readonly bool _falls;
+        private int _turns, _calls;
 
-        public Unseen(BattleAnimator stage, BattleSound then)
+        public Unseen(BattleAnimator stage, BattleSoundHeard heard)
         {
-            (_stage, _then) = (stage, then);
-            stage._timer.Interval = ImpactInterval;
+            (_stage, _heard, _falls) = (stage, heard, heard.Time.Turns is not null);
+            _turns = heard.Time.Turns ?? 0;
+            if (heard.Time.Interval is > 0 and var interval) stage._timer.Interval = _turns > 0 ? interval / 3 : interval;
+            if (_falls) return;
+            // (What it did that the side sees shows with it.)
+            stage._showsEffects = true;
+            Play(heard.Sound);
         }
 
         public override bool Think()
         {
-            if (++_calls < Frames) return false;
-            Finish();
+            if (_turns > 0)
+            {
+                if (--_turns == 0) _stage._timer.Interval = _heard.Time.Interval;
+                return false;
+            }
+            if (_calls == 0 && _falls) Play(_heard.Sound);
+            var shows = !_falls && _stage.Map.AnimateExplosions();
+            if (++_calls < _heard.Time.Calls || shows) return false;
+            End();
             return true;
         }
 
-        public override void Finish() => _stage.Play(_then);
+        public override void Finish()
+        {
+            if (_calls == 0 && _falls) Play(_heard.Sound);
+            End();
+        }
+
+        private void End()
+        {
+            if (!_falls) _stage.Map.EndExplosions();
+            Play(_heard.Then);
+            if (!_falls && _stage._lowers) _stage.Lower();
+        }
+
+        private void Play(BattleSound? sound)
+        {
+            if (sound is { } cue) _stage.Play(cue);
+        }
     }
 }

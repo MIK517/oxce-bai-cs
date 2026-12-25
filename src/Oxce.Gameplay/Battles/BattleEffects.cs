@@ -145,6 +145,7 @@ internal sealed partial class BattleState
             Sound = sound,
             Frames = frames,
             Instant = unit.IsOut,
+            Turns = unit.IsOut ? 0 : UnitCollapsed.Direction - unit.Direction & 7,
             Burn = overkill == 0 ? [] : Array.AsReadOnly([.. Enumerable.Range(0, frames).Select(frame => BurnShade(overkill, unit.Stats.Health, frame, frames))]),
         });
     }

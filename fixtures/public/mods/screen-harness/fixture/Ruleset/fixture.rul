@@ -55,6 +55,10 @@ interfaces:
         border: 88
       - id: disabledUserOption
         color: 89
+      - id: thinkingProgressBar
+        color: 33
+        color2: 65
+        border: 1
   - type: briefing
     elements:
       - id: window

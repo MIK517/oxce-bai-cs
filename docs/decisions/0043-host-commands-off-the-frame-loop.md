@@ -58,8 +58,9 @@ the frame thread. This amends nothing in ADR 0037 or 0038 and adds these rules:
    (synchronous, every existing test unchanged), manual in tests that pin the busy state, a thread in the app.
    `Execute` stays synchronous for every command.
 
-The hidden-movement message is the reference's; the progress line under it is a presentation addition with no rule
-effect. The scope, the tests and the files are [S29's](../phase-7-plan.md#slices-4).
+The hidden-movement message is the reference's, and so is the bar on it (`BattlescapeMessage`, `Map::refreshAIProgress`: 100 less the mean
+percentage of the time units that the side's units have left), which every viewer gets as `BattleAiProgress.Percent` since Phase 8 branch 3 S22.
+The counts beside it are an addition of the port's with no rule effect. The scope, the tests and the files are [S29's](../phase-7-plan.md#slices-4).
 
 ## Consequences
 

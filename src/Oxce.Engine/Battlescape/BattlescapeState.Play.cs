@@ -41,6 +41,7 @@ public sealed partial class BattlescapeState
         HookButtons();
         if (Map.Vision != Model.Vision) _unkept = Map.Vision;
         Map.VisionChosen = ChooseVision;
+        Map.MessageBackground = () => battle.HiddenMovementBackground;
     }
 
     private static BattleScreenContent ContentOf(BattleUiContext battle) => battle.Content ?? throw new InvalidOperationException("The battlescape needs the content it is drawn with.");

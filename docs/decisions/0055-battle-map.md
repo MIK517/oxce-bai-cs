@@ -117,7 +117,8 @@ shows its unit to a side: S8's model ignores a unit that it does not hold.
   and the port decides pellet by pellet, since the others would tell a side what was hit in the dark; the maintainer accepted this
   on 2026-12-23, as long as it stays cheap: it is one look at the tile per hit); the
   realistic rolls, only while an option may show them, to X-COM's viewers, on whose screen the reference writes them, and
-  to the shooter's own side. A viewer that sees no voxel of the flight gets no look, but the sound.
+  to the shooter's own side. A viewer that sees no voxel of the flight gets no look, but the
+  sound and what its time follows from (S22: the length and the speeds), as the reference takes that time in the dark too.
 - *A sound drawn from a list:* the host picks it from the state of the game's stream, salted, without drawing from it
   (`BattleState.DrawSound`). A stream of its own would need its state in the save, or a reload would play other sounds than
   the live battle; `Seedless` also picks the built-in weapons of a unit that comes later. The reference draws it from the game's
@@ -135,7 +136,14 @@ shows its unit to a side: S8's model ignores a unit that it does not hold.
   `UnitHit` has the shade of the hit itself in the same way, since the reference burns the unit from there on.
 - *A sound's place:* its column on the screen alone, which is all that `Map::getSoundAngle` reads. The reference plays a
   death, a hit, a melee or psi attack and an opened door whether or not X-COM sees them, so a side that sees nothing of
-  one gets a `BattleSoundHeard` with the sound and column, and neither unit nor tile.
+  one gets a `BattleSoundHeard` with the sound and column and the time that it takes (S22), and neither unit nor tile.
+  In a turn that the AI plays there is no column either (S22's audit): the reference has its camera on the AI's unit then and
+  hears it from about the middle, while the port's camera stays, so that the column would tell where the unit is. The same
+  holds for the two sounds of a shot whose shooter is not seen, and for the cry of a unit that charges (`UnitCried`). A hit
+  or landing out of sight keeps its column when the side sees who fired, since the camera is there or has followed the shot.
+  A difference that stays: the reference's camera does not follow an unseen flight or an unseen walk, so what an unseen unit
+  hits far away, or does after it has walked, is heard there from its distance to the camera, up to the edge, and in the port
+  from the middle. Telling it would need a column relative to the AI's unit.
 - *A walk step:* the move sound's inputs (ADR 0050).
 - *A shot or throw without a line of fire:* the tile parts and units that stopped it (`Tile::setObstacle`), which `Map`
   pulses for 2.5 seconds. `UnitAttackStopped` carries them, for the unit's own side. An attack refused before it changed
@@ -360,11 +368,14 @@ model at that moment; it keeps no reference to the host's state. What the drawin
 - *The touch buttons after a refused end of the turn* (S17b), which the reference cannot have, come back. And a touched button stays touched while the options are open, where the reference makes the screen anew.
 - *A refused end of the battle* (S17), which the reference cannot have, is shown on the panel, and the next press tries again.
 - *The sequencer* (S19) plays one event at a time, a call of the reference's `think` at a time. So units that fall together fall one after another. A turn that the reference makes within one call (a reaction's, a melee attack's, a spray's, the AI's at a walk's end) is told as such (`UnitTurned.AtOnce`) and not played.
-- *Shots and throws* (S20). The side is told the voxels that it saw, so a projectile passes over the others in no time, and one of which it saw nothing takes no time at all: its sounds are heard together (until S22 has the hidden movement).
+- *Shots and throws* (S20). The side is told the voxels that it saw and how many it did not see before, between and after them (S22). The projectile takes its time for those too, but is not shown there, nor the particles of its tail that are there, which the reference draws over any tile once it sees the first.
   What the shot changed (the item that left the hand, the ammunition, the light) is told after the flight; only the thrown item is out of the unit's hand while it flies. Whether Alt is held is asked at each shot of a burst, in the reference at its start. A burst that something stops early lowers the weapon with what is shown next.
   A press shows the end of all that is left of the action, in the reference that of the projectile in the air.
-- *Impacts and deaths* (S21). What an attack did is shown when its impact begins, as in the reference, but with it also what the host tells in the same breath: a grenade is gone from the tile at the beginning of its blast, in the reference at its end. An impact on a tile that the side does not see takes no time (until S22). The camera comes back in the call that begins what comes next, in the reference in the last call of the attack.
+- *Impacts and deaths* (S21). What an attack did is shown when its impact begins, as in the reference, but with it also what the host tells in the same breath: a grenade is gone from the tile at the beginning of its blast, in the reference at its end. An impact on a tile that the side does not see takes its frames' time (S22). The camera comes back in the call that begins what comes next, in the reference in the last call of the attack.
   The aliens' victim of a mind control is named to X-COM's players as in the reference's infobox, seen or not (`PsiAttackNoticed`). Of several units that turn as they die each does so at its own interval; in the reference the one that the last state's constructor set holds for the first.
+- *Another side's turn* (S22). The host has worked out the whole turn before its first event is shown. The hidden movement's message with its bar stands on the screen while it thinks, before the aliens' own turn screen, and again where the reference has it: when neither the AI's unit, nor a projectile where it is, nor an impact is seen, and nobody of the player's side is dying.
+  The camera goes to the AI's next unit only when the side sees it. The reference goes to a unit out of sight as well, behind the message, and then shows whatever comes into sight from there; the port, which does not tell where such a unit is, goes to it when it comes into sight off the screen, after the animation that showed it. A step or turn that nobody sees is not told and takes no time, where the reference takes two calls for a step; a shot, an impact, a death and a blow do. A blast is shown to every side, as the reference shows any big explosion.
+  The AI's unit, or that it is one out of sight, and the progress are an event (`AiUnitSelected`), which a side gets whose opponent the AI plays; a turn that another player plays has no message, and the map stays as the side knows it.
 - *Vapour* (S20) is drawn from the client's own random numbers, as in the reference (`RNG::seedless`), so no two players see the same cloud. The mod's scripts get the shot's items by id and type, since a side may not know the item.
 - *The panel tells what was shown* (S19): its numbers and the units in sight stay those of the last step while the rules are further.
 - *A walk of the player's own* (S19). The right button cancels it when it is pressed, on the panel too, where the reference waits for the release over the map. The host has taken the first step by then, so it is always shown and paid, where a click before the reference's first call ends an unturned walk without one. Any other press shows the rest of the walk at once and sends its steps for that. A window that opens over the walk holds it, and it goes on afterwards. Another player sees each step begin from rest, a call later, as the next one is not known yet.

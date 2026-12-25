@@ -137,8 +137,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Site script region lost its preflighted candidates." — `Oxce.Gameplay/Campaigns/World/WorldMissionSiteSelection.cs:70`
 - "Soldier was not found or is unresolved." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs:63` (+2)
 - "Soldier was not found." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs:33`
-- "The AI's turn does not end." — `Oxce.Gameplay/Battles/BattleAiTurn.cs:121`
-- "The AI's {action.Type} of unit {unit.Id} names no weapon." — `Oxce.Gameplay/Battles/BattleAiTurn.cs:335`
+- "The AI's turn does not end." — `Oxce.Gameplay/Battles/BattleAiTurn.cs:156`
+- "The AI's {action.Type} of unit {unit.Id} names no weapon." — `Oxce.Gameplay/Battles/BattleAiTurn.cs:378`
 - "The action has no actor." — `Oxce.Gameplay/Battles/BattleActions.cs:366`
 - "The action is not a shot." — `Oxce.Gameplay/Battles/BattleShooting.cs:325` (+1)
 - "The base defense has no base to generate the map from." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs:230`

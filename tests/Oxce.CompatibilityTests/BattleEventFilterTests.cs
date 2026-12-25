@@ -226,6 +226,15 @@ public sealed class BattleEventFilterTests
         Assert.All(seen.Trajectory, voxel => Assert.True(battle.Map.IsVisible(battle.Map.TileIndex(BattleGeometry.TileOfVoxel(voxel)))));
         // The side on turn draws its own shot whole.
         Assert.Same(shot, Assert.Single(hostile));
+        // Of what it does not see it is told how long it is, and nothing of whoever sees all.
+        Assert.Equal([new BattleFlightGap(0, 3)], seen.Gaps);
+        Assert.Empty(shot.Gaps);
+        battle.Map.SetVisibility(battle.Map.TileIndex(new BattlePosition(2, 0, 0)), 0);
+        battle.Map.SetVisibility(battle.Map.TileIndex(new BattlePosition(1, 0, 0)), 1);
+        var between = shot with { };
+        battle.Events.Add(between);
+        Assert.Equal([new BattleFlightGap(0, 2), new BattleFlightGap(1, 2)], Assert.IsType<UnitFired>(Assert.Single(Shown(campaign, between).Player)).Gaps);
+        battle.Map.SetVisibility(battle.Map.TileIndex(new BattlePosition(1, 0, 0)), 0);
         // A shot over no tile X-COM sees still sounds: the event stays, with no voxel.
         battle.Map.SetVisibility(battle.Map.TileIndex(new BattlePosition(2, 0, 0)), 0);
         var hidden = new UnitFired(alien.Id, 40, 41, BattleAimKind.SnapShot, path, 4);
@@ -259,6 +268,12 @@ public sealed class BattleEventFilterTests
         var heard = Assert.IsType<UnitFired>(Assert.Single(Shown(campaign, unseen).Player));
         Assert.Equal((null, new BattleSound(8, 0), roll), (heard.Look, heard.FireSound, heard.Roll));
         Assert.Empty(heard.Covers);
+        // Its time is told, without what flies.
+        Assert.Equal((null, new BattleUnseenFlight(1, 2, false, false, true)), (seen.Unseen, heard.Unseen));
+        Assert.Equal([new BattleFlightGap(0, 3)], heard.Gaps);
+        var thrown = unseen with { Look = look with { ItemType = "GRENADE", Instant = true, CameraFollows = false } };
+        battle.Events.Add(thrown);
+        Assert.Equal(new BattleUnseenFlight(1, 2, true, true, false), Assert.IsType<UnitFired>(Assert.Single(Shown(campaign, thrown).Player)).Unseen);
         // X-COM's own roll is not another side's to know, whether or not that side sees the shooter.
         var own = shot with { UnitId = FirstVehicle };
         battle.SetSpotted(Vehicle(battle), BattleFaction.Hostile, true);
@@ -298,7 +313,22 @@ public sealed class BattleEventFilterTests
     }
 
     [Fact]
-    public void AMeleeStrikeShowsTheSideTheViewerSeesAndIsDroppedWhenItSeesNeither()
+    public void TheUnitThatTheAiIsAtIsForWhoSeesItAndSoIsTheCamerasWayToIt()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var unseen = new AiUnitSelected(alien.Id, BattleFaction.Hostile, 40, Centers: true);
+        battle.Events.Add(unseen);
+        var (player, hostile) = Shown(campaign, unseen);
+        Assert.Equal(new AiUnitSelected(-1, BattleFaction.Hostile, 40), Assert.Single(player));
+        Assert.Same(unseen, Assert.Single(hostile));
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        var seen = unseen with { };
+        battle.Events.Add(seen);
+        Assert.Same(seen, Assert.Single(Shown(campaign, seen).Player));
+    }
+
+    [Fact]
+    public void AMeleeStrikeShowsTheSideTheViewerSeesAndOnlyTakesItsTimeWhenItSeesNeither()
     {
         var (campaign, battle, _, alien) = Playing();
         var voxel = new BattlePosition(8, 8, 0);
@@ -307,7 +337,7 @@ public sealed class BattleEventFilterTests
         battle.Events.Add(strike);
         battle.Events.Add(terrain);
         // (Its side does not see the tile of the strike.)
-        Assert.Equal(new UnitMeleeAttacked(-1, -1, FirstVehicle, null, 0, true), Assert.Single(Shown(campaign, strike, terrain).Player));
+        Assert.Equal<ICampaignEvent>([new UnitMeleeAttacked(-1, -1, FirstVehicle, null, 0, true) { Time = new(1, 50) }, new BattleSoundHeard(null) { Time = new(1, 50) }], Shown(campaign, strike, terrain).Player);
         var target = new BattlePosition(1, 1, 0);
         var seenFirst = new UnitCloseQuartersFailed(alien.Id, FirstVehicle, target, 2, 4, 3);
         var seenSecond = new UnitCloseQuartersFailed(FirstVehicle, alien.Id, target, 2, 4, 3);
@@ -511,20 +541,26 @@ public sealed class BattleEventFilterTests
         var (campaign, battle, alien, voxel) = Unseen();
         ICampaignEvent[] all =
         [
-            new UnitCollapsed(alien.Id) { Sound = First }, new AttackLanded(alien.Id, 50, 51, voxel, Look, First),
+            new UnitCollapsed(alien.Id) { Sound = First, Turns = 5, Frames = 4 }, new AttackLanded(alien.Id, 50, 51, voxel, Look, First),
             new UnitMeleeAttacked(alien.Id, 50, -1, voxel, 0, true) { Look = Look, Sound = First, HitSound = Second },
             new UnitMeleeAttacked(alien.Id, 50, -1, voxel, 0, true) { Look = Look, HitSound = Second },
             new UnitPsiAttacked(alien.Id, 50, alien.Id, BattleAimKind.Panic, true) { Voxel = voxel, Look = Look, Sound = First },
             new UnitWalkOpenedDoor(alien.Id, BattleDoorResult.Opened, 1, new BattlePosition(3, 3, 0), 4) { Sound = First },
             new UnitTurned(alien.Id, 2, 0, 4, BattleTurnStop.NoTurn, BattleDoorResult.Opened, 1, new BattlePosition(3, 3, 0)) { Sound = First },
+            // A medikit is heard whoever uses it.
+            new MedikitUsed(alien.Id, 50, alien.Id, BattleMedikitAction.Heal, 1, false, true) { Sound = First },
         ];
         foreach (var raised in all) battle.Events.Add(raised);
         var once = new BattleSoundHeard(First);
-        Assert.Equal<ICampaignEvent>([once, once, new BattleSoundHeard(First, Second), new BattleSoundHeard(Second), once, once, once], Shown(campaign, all).Player);
-        // Without a sound nothing is left of it.
-        ICampaignEvent[] silent = [new AttackLanded(alien.Id, 50, 51, voxel, Look, null), new UnitMeleeAttacked(alien.Id, 50, -1, voxel, 0, true) { Look = Look }, new UnitTurned(alien.Id, 2, 1, 1, BattleTurnStop.Arrived), new UnitCollapsed(alien.Id)];
+        BattleUnseenTime hits = new(10, 50);
+        Assert.Equal<ICampaignEvent>([once with { Time = new(7, 100, 5) }, once with { Time = hits }, new BattleSoundHeard(First, Second) { Time = hits }, new BattleSoundHeard(null, Second) { Time = hits }, once with { Time = hits }, once, once, once],
+            Shown(campaign, all).Player);
+        // Without a sound its time is left, and nothing of what takes none that the side could tell from.
+        ICampaignEvent[] silent = [new AttackLanded(alien.Id, 50, 51, voxel, null, null), new UnitMeleeAttacked(alien.Id, 50, -1, voxel, 0, true) { Look = Look }, new UnitCollapsed(alien.Id) { Instant = true },
+            new UnitTurned(alien.Id, 2, 1, 1, BattleTurnStop.Arrived), new MedikitUsed(alien.Id, 50, alien.Id, BattleMedikitAction.Heal, 1, false, true), new UnitPsiAttacked(alien.Id, 50, alien.Id, BattleAimKind.Use, true),
+            new ItemPrimed(alien.Id, 50, 1) { Sound = First }, new ItemUnprimed(alien.Id, 50) { Sound = First }];
         foreach (var raised in silent) battle.Events.Add(raised);
-        Assert.Empty(Shown(campaign, silent).Player);
+        Assert.Equal<ICampaignEvent>([new BattleSoundHeard(null) { Time = new(1, 50) }, new BattleSoundHeard(null) { Time = hits }, new BattleSoundHeard(null) { Time = new(3, 0, 0) }], Shown(campaign, silent).Player);
         // A sound without a unit is everyone's.
         battle.Events.Add(once);
         var (player, hostile) = Shown(campaign, once);
@@ -544,7 +580,8 @@ public sealed class BattleEventFilterTests
         // The tile is not seen: a seen unit's part is told, without the place and the animation.
         battle.Events.Add(strike);
         battle.Events.Add(psi);
-        Assert.Equal<ICampaignEvent>([strike with { UnitId = -1, ItemId = -1, Voxel = null, Look = null }, psi with { UnitId = -1, ItemId = -1, Look = null, Voxel = null }], Shown(campaign, strike, psi).Player);
+        BattleUnseenTime time = new(10, 50);
+        Assert.Equal<ICampaignEvent>([strike with { UnitId = -1, ItemId = -1, Voxel = null, Look = null, Time = time }, psi with { UnitId = -1, ItemId = -1, Look = null, Voxel = null, Time = time }], Shown(campaign, strike, psi).Player);
         // It is seen: the animation shows, the unseen attacker stays unnamed.
         battle.Map.SetVisibility(tile, 1);
         ICampaignEvent[] all = [landed with { }, strike with { }, strangers];

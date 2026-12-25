@@ -246,6 +246,7 @@ public sealed class RuntimeBattleEquipment
             HasPanicSound = rule.Value.Sounds["panicSound"].Count != 0,
             HasBerserkSound = rule.Value.Sounds["berserkSound"].Count != 0,
             DeathSounds = RuntimeItemPresentation.Sounds(rule.Value.Sounds["deathSound"], resources),
+            AggroSounds = RuntimeItemPresentation.Sounds(rule.Value.Sounds["aggroSound"], resources),
             MoveSound = RuntimeItemPresentation.Sound(rule.Value.MoveSound, resources),
         };
 
@@ -711,6 +712,9 @@ public sealed record RuntimeBattleUnitRule(
 
     /// <summary>Unit::getDeathSounds (<c>deathSound</c>), which an armor's own replace, and getMoveSound (<c>moveSound</c>, -1 for the tiles' footsteps), as sounds of <c>BATTLE.CAT</c>.</summary>
     public IReadOnlyList<int> DeathSounds { get; init; } = [];
+
+    /// <summary>Unit::getAggroSounds (<c>aggroSound</c>): the cry of the unit when it charges.</summary>
+    public IReadOnlyList<int> AggroSounds { get; init; } = [];
     public int MoveSound { get; init; } = -1;
 
     /// <summary>Unit's <c>energyRecovery</c> (basicEnergyRegeneration for a unit that is no soldier).</summary>

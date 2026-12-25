@@ -12,7 +12,7 @@ namespace Oxce.Gameplay.Battles;
 /// What the map's component noted and has not told yet (<see cref="BattleField.Settle"/>) is raised first by whatever adds to the sink or reads it, and dropped when it is emptied.
 /// </summary>
 internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = null, Func<BattlePosition, BattleTilePart, byte>? factionsKnowing = null,
-    Func<BattlePosition, bool, byte>? factionsSeeingTile = null, Action? settle = null, Action? forget = null)
+    Func<BattlePosition, bool, byte>? factionsSeeingTile = null, Action? settle = null, Action? forget = null, Func<bool>? aiPlays = null)
 {
     private readonly List<ICampaignEvent> _events = [];
     // A stamp lives as long as its event, by the event's identity: a batch can be filtered after later commands (a recording, a late join, a command answered within another).
@@ -59,7 +59,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
             masks[id] = factionsSeeing(id, named.Own);
             owners[id] = factionsSeeing(id, true);
         }
-        _stamps.Add(battleEvent, new BattleEventStamp(masks, owners, path: PathMasks(battleEvent)));
+        _stamps.Add(battleEvent, new BattleEventStamp(masks, owners, path: PathMasks(battleEvent), aiPlays: aiPlays?.Invoke() ?? false));
     }
 
     /// <summary>For a shot, the factions that see the tile of each voxel of its path now, the side on turn all of it (a run of voxels in one tile is asked once); for a pellet, a landed hit, a strike or a psi attack, those that see the tile it is drawn at; null for any other event.</summary>
@@ -114,7 +114,7 @@ internal sealed class BattleEventSink(Func<int, bool, byte>? factionsSeeing = nu
                 var view = new BattleEventAudience.Viewing(
                     id => viewer is { } side && stamp.Sees(id, side.Faction), id => viewer is { } side && stamp.Owns(id, side.Faction),
                     viewer is { } placeSide && stamp.KnowsPlace(placeSide.Faction), viewer,
-                    stamp.HasPath ? voxel => viewer is { } pathSide && stamp.KnowsPath(voxel, pathSide.Faction) : null);
+                    stamp.HasPath ? voxel => viewer is { } pathSide && stamp.KnowsPath(voxel, pathSide.Faction) : null, stamp.AiPlays);
                 result = BattleEventAudience.Show(original, view);
             }
             else if (BattleEventAudience.IsFiltered(original)) result = null;
