@@ -19,7 +19,8 @@ internal sealed partial class BattleState
         {
             if (unit.Controller.Kind == BattleControllerKind.Player) sides.Add(unit.Faction);
             // A unit another side holds comes back to its player within the command (its side's new turn).
-            if (unit.HomeController is { Kind: BattleControllerKind.Player }) sides.Add(unit.OriginalFaction);
+            // (As PrepareNewTurn gives it back: an original's save names no controller.)
+            if (unit.Faction != unit.OriginalFaction && (unit.HomeController ?? BattleUnitSnapshot.DefaultController(unit.OriginalFaction)).Kind == BattleControllerKind.Player) sides.Add(unit.OriginalFaction);
         }
         _shownUnits = sides.ToDictionary(static side => side, side => _units.Where(unit => IsShownTo(side, unit)).Select(static unit => unit.Id).ToHashSet());
         Field.Watch(sides);
@@ -174,6 +175,6 @@ internal sealed partial class BattleState
         };
     }
 
-    private BattleTileSight SightOf(BattleFaction side, int tile) => new(Field.Knows(side, tile, BattleTilePart.Floor), Field.SeesTile(side, tile), Map.LastExplored(tile, side),
+    private BattleTileSight SightOf(BattleFaction side, int tile) => new(Field.Knows(side, tile, BattleTilePart.Floor), Field.SeesTile(side, tile), Field.LastExplored(tile, side),
         (Field.Knows(side, tile, BattleTilePart.WestWall) ? BattleKnownWalls.West : 0) | (Field.Knows(side, tile, BattleTilePart.NorthWall) ? BattleKnownWalls.North : 0), Field.Knows(side, tile, BattleTilePart.Floor) ? Map.Shade(tile) : 0);
 }

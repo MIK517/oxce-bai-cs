@@ -15,7 +15,7 @@ internal sealed partial class BattleState
     /// exploration): what <see cref="LevelView"/> shows of a tile's floor.
     /// </summary>
     private bool ViewerKnowsTile(BattleViewer viewer, int tile) =>
-        viewer.Faction != BattleFaction.Player && Map.LastExplored(tile, viewer.Faction) > 0 || Map.IsDiscovered(tile, BattleTilePart.Floor, viewer.Faction);
+        viewer.Faction != BattleFaction.Player && Field.LastExplored(tile, viewer.Faction) > 0 || Map.IsDiscovered(tile, BattleTilePart.Floor, viewer.Faction);
 
     /// <summary>The viewer's own live unit on the map, on its side's turn, or null.</summary>
     private BattleUnit? ViewersUnitOnTurn(BattleViewer viewer, int unitId)

@@ -128,10 +128,10 @@ public sealed class BattleDoorTests
         var at = tank.Position!.Value;
         tank.SetDirection(2);
         arena.Put(at.X + 2, at.Y, 0, BattleTilePart.WestWall, SwingDoorCost);
-        Assert.Null(arena.Battle.UnitOpensDoor(tank, true, -1, out var swing));
+        var swing = arena.Battle.UnitOpensDoor(tank, true, -1);
         Assert.Equal(BattleDoorAttempt.None, swing);
         arena.Put(at.X + 2, at.Y, 0, BattleTilePart.WestWall, UfoDoorCost);
-        Assert.Null(arena.Battle.UnitOpensDoor(tank, true, -1, out var ufo));
+        var ufo = arena.Battle.UnitOpensDoor(tank, true, -1);
         Assert.Equal((BattleDoorResult.UfoDoorOpened, 1, UfoCost(tank)), (ufo.Result, ufo.DoorsOpened, ufo.TimeUnitsSpent));
         // Direction 0 checks the west wall of the tile north of the second column only.
         arena.Map.SetDoorFrame(arena.Tile(at.X + 2, at.Y), BattleTilePart.WestWall, false);
@@ -139,10 +139,10 @@ public sealed class BattleDoorTests
         tank.TimeUnits = 100;
         tank.SetDirection(0);
         arena.Put(at.X, at.Y - 1, 0, BattleTilePart.WestWall, UfoDoorCost);
-        Assert.Null(arena.Battle.UnitOpensDoor(tank, true, -1, out var none));
+        var none = arena.Battle.UnitOpensDoor(tank, true, -1);
         Assert.Equal(BattleDoorResult.None, none.Result);
         arena.Put(at.X + 1, at.Y - 1, 0, BattleTilePart.WestWall, UfoDoorCost);
-        Assert.Null(arena.Battle.UnitOpensDoor(tank, true, -1, out var found));
+        var found = arena.Battle.UnitOpensDoor(tank, true, -1);
         Assert.Equal(BattleDoorResult.UfoDoorOpened, found.Result);
     }
 
@@ -240,7 +240,7 @@ public sealed class BattleDoorTests
                         {
                             arena.Put(10 + dx, 10 + dy, 0, part, UfoDoorCost);
                             soldier.TimeUnits = 60;
-                            Assert.Null(arena.Battle.UnitOpensDoor(soldier, rightClick, -1, out var attempt));
+                            var attempt = arena.Battle.UnitOpensDoor(soldier, rightClick, -1);
                             var expected = (rightClick ? RightClickDoors : WalkingDoors)[direction].Contains((dx, dy, part));
                             Assert.True(expected == (attempt.Result == BattleDoorResult.UfoDoorOpened), $"{(rightClick ? "right click" : "walking")} direction {direction}, ({dx}, {dy}) {part}");
                             arena.Map.SetDoorFrame(arena.Tile(10 + dx, 10 + dy), part, false);
@@ -279,9 +279,9 @@ public sealed class BattleDoorTests
     {
         var arena = Make();
         arena.Put(10, 11, 0, BattleTilePart.NorthWall, UfoDoorCost);
-        Assert.Null(arena.Battle.UnitOpensDoor(arena.Soldier, true, -1, out var east));
+        var east = arena.Battle.UnitOpensDoor(arena.Soldier, true, -1);
         Assert.Equal(BattleDoorResult.None, east.Result);
-        Assert.Null(arena.Battle.UnitOpensDoor(arena.Soldier, true, 4, out var south));
+        var south = arena.Battle.UnitOpensDoor(arena.Soldier, true, 4);
         Assert.Equal(BattleDoorResult.UfoDoorOpened, south.Result);
     }
 
@@ -411,7 +411,7 @@ public sealed class BattleDoorTests
         arena.Battle.Side = BattleFaction.Hostile;
         arena.Put(15, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
         alien.TimeUnits = 1;
-        Assert.Null(arena.Battle.UnitOpensDoor(alien, true, -1, out var attempt));
+        var attempt = arena.Battle.UnitOpensDoor(alien, true, -1);
         Assert.Equal(BattleDoorResult.NotEnoughTimeUnits, attempt.Result);
         Assert.False(arena.Map.IsUfoDoorOpen(arena.Tile(15, 10), BattleTilePart.WestWall));
     }
@@ -423,7 +423,7 @@ public sealed class BattleDoorTests
         arena.Put(11, 1, 0, BattleTilePart.WestWall, UfoDoorCost);
         arena.Put(11, 0, 0, BattleTilePart.WestWall, UfoDoorCost);
         arena.Stand(arena.Soldier, 10, 1, 2);
-        Assert.Null(arena.Battle.UnitOpensDoor(arena.Soldier, true, -1, out var attempt));
+        var attempt = arena.Battle.UnitOpensDoor(arena.Soldier, true, -1);
         Assert.Equal((BattleDoorResult.UfoDoorOpened, 2), (attempt.Result, attempt.DoorsOpened));
     }
 
@@ -435,12 +435,12 @@ public sealed class BattleDoorTests
         arena.Put(11, 10, 0, BattleTilePart.WestWall, SwingDoorCost);
         // A walk's door costs 5 time units and 2 energy to be allowed, but opening pays nothing here (the step pays).
         soldier.Energy = 1;
-        Assert.Null(arena.Battle.UnitOpensDoor(soldier, false, -1, out var poor));
+        var poor = arena.Battle.UnitOpensDoor(soldier, false, -1);
         Assert.Equal(BattleDoorResult.NotEnoughTimeUnits, poor.Result);
         Assert.Equal(SwingDoorCost, arena.Map.Part(arena.Tile(11, 10), BattleTilePart.WestWall).Id);
         soldier.Energy = 2;
         var units = soldier.TimeUnits;
-        Assert.Null(arena.Battle.UnitOpensDoor(soldier, false, -1, out var open));
+        var open = arena.Battle.UnitOpensDoor(soldier, false, -1);
         Assert.Equal((BattleDoorResult.Opened, 0, units), (open.Result, open.TimeUnitsSpent, soldier.TimeUnits));
         Assert.Equal(OpenDoorPart, arena.Map.Part(arena.Tile(11, 10), BattleTilePart.NorthWall).Id);
     }
@@ -452,7 +452,7 @@ public sealed class BattleDoorTests
         var soldier = arena.Soldier;
         arena.Put(11, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
         var units = soldier.TimeUnits;
-        Assert.Null(arena.Battle.UnitOpensDoor(soldier, false, 2, out var open));
+        var open = arena.Battle.UnitOpensDoor(soldier, false, 2);
         Assert.Equal((BattleDoorResult.UfoDoorOpened, UfoCost(soldier)), (open.Result, open.TimeUnitsSpent));
         Assert.Equal(units - UfoCost(soldier), soldier.TimeUnits);
     }
@@ -469,7 +469,7 @@ public sealed class BattleDoorTests
         var cost = UfoCost(alien);
         alien.TimeUnits = cost + alien.Stats.TimeUnits / 3 - 1;
         var units = alien.TimeUnits;
-        Assert.Null(arena.Battle.UnitOpensDoor(alien, true, -1, out var kept));
+        var kept = arena.Battle.UnitOpensDoor(alien, true, -1);
         Assert.Equal((BattleDoorResult.ReservedTimeUnits, units), (kept.Result, alien.TimeUnits));
         Assert.True(arena.Map.IsUfoDoorOpen(arena.Tile(15, 10), BattleTilePart.WestWall));
         // With the time units for both, it pays; with nothing reserved, the cost alone is enough.
@@ -478,13 +478,13 @@ public sealed class BattleDoorTests
         enough.Put(15, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
         enough.Alien.Ai = new BattleAiState(BattleFaction.Hostile, enough.Alien.TimeUnits) { Reserve = BattleActionType.SnapShot };
         enough.Alien.TimeUnits = cost + enough.Alien.Stats.TimeUnits / 3;
-        Assert.Null(enough.Battle.UnitOpensDoor(enough.Alien, true, -1, out var paid));
+        var paid = enough.Battle.UnitOpensDoor(enough.Alien, true, -1);
         Assert.Equal((BattleDoorResult.UfoDoorOpened, enough.Alien.Stats.TimeUnits / 3), (paid.Result, enough.Alien.TimeUnits));
         var none = Make();
         none.Battle.Side = BattleFaction.Hostile;
         none.Put(15, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
         none.Alien.TimeUnits = cost;
-        Assert.Null(none.Battle.UnitOpensDoor(none.Alien, true, -1, out var bare));
+        var bare = none.Battle.UnitOpensDoor(none.Alien, true, -1);
         Assert.Equal((BattleDoorResult.UfoDoorOpened, 0), (bare.Result, none.Alien.TimeUnits));
     }
 

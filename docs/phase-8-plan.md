@@ -180,6 +180,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The battlescape's options that branch 2 stores only (scrolling, speeds, previews, tooltips, night vision, fog of war, the accuracy display, `battleHairBleach`, `battleSmoothCamera`) | 3 |
 | `traceAI`'s markers on the map, the debug keys of `BattlescapeState::handle` with its voxel and AI dumps, the warp (`Ctrl` + `W`) in debug mode | 11 |
 | `BattlescapeState`'s keys for branch 4's windows: the briefing, the turn diary and hit log (`appendToHitLog`, not recorded by the port yet), the experience list, the melee damage preview, the soldiers' AI list (`SoldiersAIState`) | 4 |
+| The sounds of the inventory: an item put down (`BattlescapeState.cpp:1946`, `Inventory.cpp`), a reload (`ItemReloadSound`, `BattleUnit.cpp:4139-4149`), priming there | 4 |
 | `BattlescapeState`'s keys that move or load items (`btnReloadClick`, `ready*Grenade`, `readyFlare`, `readyScanner`, `readyMedikit`, `clearLeftHand`), which have no command yet | 4 |
 | `BattlescapeState`'s personal light and custom marker keys, which have rules but no command | 3 |
 | `BattlescapeState`'s unit response sounds and `btnSelectMusicTrackClick`; the battle's sound cues played, its looped ambient sound (`BattlescapeState.cpp:795-799`) and its random ones | 5 |

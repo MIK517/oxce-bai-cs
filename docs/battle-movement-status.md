@@ -206,7 +206,7 @@ Reference: `TileEngine.cpp` (`calculateLighting`, `calculateSunShading`, `calcul
   lower than the line's height taking two, the fire layer stopping at a fire, the lines' average added where it exceeds the tile's light. Iteration
   order (level, row, column) is the reference's, because the enhanced pruning reads the light already added.
 - **When it runs.** At the end of `BattleGenerator.Generate` and of `BattleState.Restore` (ambient, whole map, cache included), and at the end of
-  `StartFirstTurn` for the items layer (the pre-battle inventory's close; its gravity and field of view are S7 and S4). `TileShade(position)` is
+  `StartFirstTurn` for the items layer (the pre-battle inventory's close; its gravity and field of view are S7 and S4). `BattleMap.Shade(tile)` is
   `Tile::getShade` (0 bright to 15 dark); `TogglePersonalLighting(rules)` is `togglePersonalLighting` (the per-battle toggle is saved state; the
   units layer is recomputed). Both are internal: the viewer-scoped shade query is S4's and the toggle command and button are S10's (the toggle
   also needs S4's `recalculateFOV`). The events of walks, falls, deaths and explosions that call `calculateLighting` are those slices'.
@@ -363,7 +363,7 @@ Reference: `TileEngine.cpp` (`unitOpensDoor`, `checkAdjacentDoors`, `closeUfoDoo
 `isUfoDoorOpen`, `setMapData`), `UnitTurnBState.cpp` (`init`), `BattleUnit.cpp` (`updateEnemyKnowledge`, `setTurnsSinceSeen`,
 `setTileLastSpotted`), `BattlescapeGame.cpp` (`getReservedAction`, `getKneelReserved`).
 
-- **`BattleState.UnitOpensDoor(rules, unit, rightClick, direction, out BattleDoorAttempt)`** (`BattleDoors.cs`, internal) is `unitOpensDoor`
+- **`BattleState.UnitOpensDoor(unit, rightClick, direction)`** (`BattleDoors.cs`, internal) is `unitOpensDoor`
   (`direction` -1 is the unit's own; the right-click form is what `TurnUnit` runs, the walking form with `rightClick: false` is for S8's walk).
   It searches the footprint's tiles (from the tile above on stairs: terrain level below -12) in the reference's order through `BattleDoorChecks.Of`
   (the table, with `rClick` adding the tiles beside the diagonals), takes the first part whose `openDoor` answers anything but -1, opens it,

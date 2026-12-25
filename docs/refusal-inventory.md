@@ -168,7 +168,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The script tag table was made for other content." — `Oxce.Gameplay/Campaigns/CampaignState.cs:106`
 - "The start {start} is outside the map." — `Oxce.Gameplay/Battles/BattlePathfinding.cs:1036`
 - "The transient copy '{name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs:203`
-- "The walk of battle unit {unit.Id} does not end." — `Oxce.Gameplay/Battles/BattleWalk.cs:484`
+- "The walk of battle unit {unit.Id} does not end." — `Oxce.Gameplay/Battles/BattleWalk.cs:480`
 - "The {parser} script of {owner} ({section}) is not in the content." — `Oxce.Gameplay/Battles/BattleBonusHooks.cs:95`
 - "The {scope} handler '{entry.Name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs:272`
 - "Tile {tile} is outside the map." — `Oxce.Gameplay/Battles/BattleMovement.cs:257`
@@ -541,8 +541,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The unit has not enough time units to change its stance." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:232`
 - "The unit has not enough time units to turn." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs:219`
 - "The unit has too few time units for the move (STR_NOT_ENOUGH_TIME_UNITS)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:135`
-- "The unit is no live unit of the side on turn." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:443`
 - "The unit is no soldier, or the skill is not one of the first five the soldier offers (its soldier bonuses, a cost in time units or mana, and the psi skill it needs)." — `Oxce.Gameplay/Contracts/BattleReasons.cs:157`
+- "The unit is no unit of the side on turn that can do this." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:443`
 - "The unit is not a live X-COM unit on the map whose armor has an inventory." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs:117`
 - "The unit is not the last one skipped, or it cannot be selected again." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs:449`
 - "The unit that ends the turn is not a unit of the side on turn." — `Oxce.Gameplay/Contracts/BattleReasons.cs:36`
@@ -743,8 +743,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Armor transformation target {transformedId} does not exist." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs:329`
 - "Armor transformation target {transformed} does not exist." — `Oxce.Gameplay/Battles/BattleState.cs:103`
 - "Armor {armorId} does not exist." — `Oxce.Gameplay/Battles/BattleStateUnits.cs:303` (+1)
-- "Armor {unit.ArmorId} has {armor.Loftemps.Count} line of fire templates for its {unit.ArmorSize * unit.ArmorSize} tiles." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:126`
-- "Armor {unit.ArmorId} refers to line of fire template {template}, which {BattleVoxelData.VirtualPath} lacks." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:124`
+- "Armor {unit.ArmorId} has {armor.Loftemps.Count} line of fire templates for its {unit.ArmorSize * unit.ArmorSize} tiles." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:129`
+- "Armor {unit.ArmorId} refers to line of fire template {template}, which {BattleVoxelData.VirtualPath} lacks." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:127`
 - "Assigned project staff cannot be negative." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs:441`
 - "Base IDs cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignState.cs:944` (+1)
 - "Base coordinates must be finite." — `Oxce.Gameplay/Campaigns/CampaignState.cs:946`
@@ -949,7 +949,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Map block {block.Name} places unknown item '{type}'." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs:1249` (+1)
 - "Map block {mapPath} has a negative height." — `Oxce.Gameplay/Battles/Terrain/BattleTerrainLoader.cs:93`
 - "Map block {path} ({file.Width}x{file.Length}) placed at ({offsetX}, {offsetY}) runs past the {_map.Width}x{_map.Length} map." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs:1203`
-- "Map data {set.Name} object {index} refers to line of fire template {set.Objects[index].LoftId(layer)}, which {BattleVoxelData.VirtualPath} lacks." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:118`
+- "Map data {set.Name} object {index} refers to line of fire template {set.Objects[index].LoftId(layer)}, which {BattleVoxelData.VirtualPath} lacks." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:121`
 - "Map failed to fully generate." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs:163`
 - "Map generator encountered an error: An addLine command with verticalLevels doesn't contain a level for the line." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs:143`
 - "Map generator encountered an error: Craft (MapBlock: {craftMap.Name}) could not be placed on the map. You may try turning on 'save scumming' to work around this issue." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs:1043`
@@ -1075,7 +1075,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The alien base's race does not exist, so it has no base custom deployment to land on (the reference crashes there)." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs:36`
 - "The base's globe texture {request.GlobeTexture} does not exist, so it has no base terrain." — `Oxce.Gameplay/Battles/BattleGenerator.cs:222`
 - "The battle has no line of fire templates (LOFTEMPS.DAT) to see by." — `Oxce.Gameplay/Battles/BattleSight.cs:64`
-- "The battle has no {BattleVoxelData.VirtualPath}." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:113`
+- "The battle has no {BattleVoxelData.VirtualPath}." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs:116`
 - "The battle's environmental condition has a chance per turn but names no item of the mod as its weapon or ammunition; the reference would fail applying it." — `Oxce.Gameplay/Contracts/BattleReasons.cs:51`
 - "The campaign mod list must contain distinct non-empty IDs." — `Oxce.Gameplay/Campaigns/CampaignState.cs:1118`
 - "The campaign mod list must contain its master." — `Oxce.Gameplay/Campaigns/CampaignState.cs:1115`

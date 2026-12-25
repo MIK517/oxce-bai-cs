@@ -44,6 +44,9 @@ internal sealed partial class BattleField
         _output.MarkChanged();
     }
 
+    /// <summary>Tile::getLastExplored.</summary>
+    internal int LastExplored(int tile, BattleFaction faction) => Map.LastExplored(tile, faction, _input.Turn);
+
     /// <summary>
     /// BattleUnit::addToVisibleTiles: the tile joins the unit's visible tiles; the faction explores it when it is that faction's turn
     /// (<c>Tile::setLastExplored</c>), and a player's unit adds one to its visibility. True if new to the unit.

@@ -586,6 +586,18 @@ public sealed class BattleRuntimeTests
     }
 
     [Fact]
+    public void AFailureBeforeTheCommandFaultsTheBattleToo()
+    {
+        var arena = Armed();
+        var runtime = RuntimeOf(arena);
+        // What the sides see is noted before the command runs.
+        var item = arena.Battle.Items[0];
+        (item.OwnerUnitId, item.Slot, item.Tile) = (null, "STR_GROUND", new BattlePosition(500, 500, 0));
+        Assert.Equal(BattleHostReasons.Faulted.Code, Assert.Single(runtime.Execute(new SelectUnit(arena.Soldier.Id)).Events.OfType<CampaignActionBlocked>()).Code);
+        Assert.NotNull(runtime.Fault);
+    }
+
+    [Fact]
     public void AFaultedOrRefusedCommandStillCommitsWhatItMarkedAsOneBump()
     {
         var arena = Armed();

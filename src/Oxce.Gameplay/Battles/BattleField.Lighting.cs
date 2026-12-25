@@ -114,10 +114,6 @@ internal sealed partial class BattleField
     /// <summary>TileEngine.cpp's fireLightPower and unitFireLightPower: the light of a fire on a tile and of a unit on fire.</summary>
     private const int FireLightPower = 15;
 
-    /// <summary>Tile::getShade: 0 (full light) to 15 (dark), the brightest of the tile's light layers.</summary>
-    internal int TileShade(BattlePosition position) =>
-        Map.Contains(position) ? Map.Shade(Map.TileIndex(position)) : throw new ArgumentOutOfRangeException(nameof(position));
-
     /// <summary>
     /// TileEngine's <c>_personalLighting</c> (and SavedBattleGame's <c>_togglePersonalLightTemp</c>): whether X-COM's units carry their personal light now. Not saved:
     /// <see cref="BattleState.StartPersonalLighting"/> sets it where the reference makes the tile engine, before the map's first lighting.

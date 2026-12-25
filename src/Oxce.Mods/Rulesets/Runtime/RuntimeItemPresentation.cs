@@ -153,8 +153,10 @@ public sealed record RuntimeItemPresentation
     /// <summary>The end of Mod::loadOffsetNode; an index below 0 (<c>NO_SURFACE</c>, <c>NO_SOUND</c>) stays.</summary>
     private static int Offset(RuleIndexReference reference, int multiplier, int shared, int reduction, ResolvedResourceCatalog resources)
     {
+        // An unknown mod is an error whatever the index is.
+        var offset = resources.IndexOffset(reference.ModId);
         if (reference.Index < 0) return reference.Index;
         var index = checked(reference.Index * multiplier);
-        return index >= shared ? checked(index + resources.ModOffsets.GetValueOrDefault(reference.ModId) / reduction) : index;
+        return index >= shared ? checked(index + offset / reduction) : index;
     }
 }

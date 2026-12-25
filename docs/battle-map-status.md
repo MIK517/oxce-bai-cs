@@ -40,7 +40,7 @@ rules.
 | S21b the sounds that no event has yet | Done, audited (2026-12-25), with S22 |
 | S22 the other side's turn | Done, audited (2026-12-25): 2 High, 3 Medium, 5 Low, all closed but one Low (L3: an unseen step or turn takes no time, ADR 0055) |
 | S23 the end of the old client, options, cost, acceptance | Done (2026-12-25), not audited yet |
-| S24 branch audit | In progress (2026-12-25): audit B's findings closed |
+| S24 branch audit | In progress (2026-12-25): the findings of audits A to D and of the review of B's fixes closed |
 
 ## S0 — Planning (2026-12-22)
 
@@ -105,7 +105,7 @@ from other test classes (`BattleAbortTests`, `BattleNextStageTests`, `BattleSkil
 with each `MarkChanged` and with each setter that replaces a value by another one: the saved and shown values of units
 and items, the map's parts, doors, smoke, fire, explosives, units and discovery, and the battle's own selection, side,
 turn, reserves and tallies; what each side last saw of a unit (`BattleCountedValues`) and its melee attackers count too.
-Left out: what no save and no client sees (a search's results, the sight's visibility counts and lists), the state of a
+Left out: a search's results, the sight's visibility counts and lists (since S8 a client sees the lists as `Visible`, so the guard would miss a rule that changed only those and refused; there is none), the state of a
 unit's AI module (saved, but written only by the AI's thinking and by a hit, whose attack marks), values only the creation or a
 load sets, and the contents of lists and script values, whose writers mark the battle.
 - The runtime's guard now faults a battle whose rule changed a value without marking it and then refused.
@@ -137,7 +137,7 @@ by `BattleRuntime`, so that a trial copy or a shadow has its own, and its input 
 - `BattleField.cs`: the units' places (`Occupy`, `Leave`, `UnitOnTile`, `UpdateTileFloorState`) and `ReplaceMap`, which keeps
   the battle's change counter.
 - `BattleField.Doors.cs`: what a part answers a unit (`AskDoor`), `OpenDoor`, `OpenAdjacentDoors`, `CloseUfoDoors`.
-- `BattleField.Lighting.cs`: the light passes, `PersonalLighting`, `TileShade`.
+- `BattleField.Lighting.cs`: the light passes, `PersonalLighting`.
 - `BattleField.FieldOfView.cs`: `RecalculateFov`, `OverlappingUnit`, `AddToVisibleTiles`, the line of fire templates and the
   AI's tile sight with its cache, `ClearVisibleTiles`. `Sight()` makes the `BattleSight` of one operation, which now works on the field.
 - `BattleField.Tiles.cs`: `Tile`'s changes (`Ignite`, `SetFire`, `SetSmoke`, `AddSmoke`, `DestroyPart`, `DamagePart` and so on).
@@ -212,8 +212,8 @@ on turn is gone. "Knows" is one function for events and views (`BattleField.Know
 A tile of which a side had nothing to show is in no view, so the side lacks its shade: it is told whole when something appears on
 it. A script's `makeDiscovered` tells the tile too. A unit counts as seen by `IsVisibleToPlayer` for X-COM.
 
-**Views.** `BattleTileView` has `Visible` and `LastExplored` now, which the events change. `Visible` follows the reference's count for
-X-COM: `calculateTilesInFOV` adds two for a tile and `clearVisibleTiles` takes one, so a tile once seen stays above zero.
+**Views.** `BattleTileView` has `Visible` and `LastExplored` now, which the events change. `Visible` is `isTileVisible` since S8: a
+unit of the side sees the tile now (`BattleField.SeesTile`).
 
 **Tests.** `BattleSideModel` is set from a side's view, applies the filtered events and must equal the next view: in
 `BattleMapEventTests` after every command, in the acceptance turns after every end turn, and for both sides when a
@@ -233,7 +233,7 @@ no difference to see in the single turns. The number of events of an end turn, w
 
 Most are the smoke of a new turn, one event per tile; they need no further joining.
 
-**Left for S8.** A UFO door's frame is in no tile view (only its event tells it, and `BattleSideModel` ignores it). Closed by S8.
+**Left for S8, and closed by it.** A UFO door's frame, which only its event told, is in the tile's view (`BattleTilePartView`).
 
 **Audit (2026-12-22).** No High, two Medium, six Low findings, all closed: tests with a real mind control of a second player's alien and the turn that
 gives it back, which found that the side a unit returns to was not told what it sees through it (`ChangeFaction` now notes both sides); one order of
@@ -449,7 +449,7 @@ The library ignores the plane count and the number of colours, and so does the p
 | `Take` | 0.04 ms | 0.10 ms |
 | The events of an ended turn applied (up to 1,073) | 5.0 ms the first time, then up to 0.2 ms | 0.2 to 1.0 ms |
 
-A client that draws from the model asks for the views once a command, not for each frame. An ended turn takes no measurably longer than in S4 (TFTD 11.4, 5.0 and 1.3 s, then 10.3, 6.3 and 1.6 s; Rosigma 65, 37 and 51 s, then 82, 47 and 66 s: the runs differ by more than the slice adds). After each the model equalled the next view.
+The screen draws from the model and asks for the views when it opens and once at the start of each of the player's turns, where `Take` compares the two and the log tells what was not equal (S24). An ended turn takes no measurably longer than in S4 (TFTD 11.4, 5.0 and 1.3 s, then 10.3, 6.3 and 1.6 s; Rosigma 65, 37 and 51 s, then 82, 47 and 66 s: the runs differ by more than the slice adds). After each the model equalled the next view.
 
 The private battles found one case that the arenas lacked: a tile whose last part is destroyed as smoke comes is bare between the two events, so the model keeps a bare tile and only does not show it.
 
@@ -881,6 +881,28 @@ At the battlescape's scale of 640x360 a frame takes a quarter of the budget at m
 - A unit held by mind control counts for its own player's view (`BattleUnitController.Home`): a player whose last unit is taken is told of the aliens' turn as far as its side saw it.
 - Documents: `UnitSpawned` has no reader in the client (ADR 0055), and three things "left for S8" that S8 did.
 
+**Review of B's fixes:** 2 Low. The text of `battle.selection-unit-unknown` no longer asks for a live unit; `WatchSight` watches the side that a held unit without a `HomeController` goes back to, as `PrepareNewTurn` does.
+
+**Audit A** (S1 to S3): 1 Medium, 4 Low, all closed.
+
+- A failure before the command itself runs, when the sight's watch is set up, faults the battle too (`BattleRuntime.Guard`).
+- `UnitOpensDoor` returns the attempt and no refusal, which it never had; `TileShade` is a helper of the tests.
+- `Tile::getLastExplored`'s 0 for a turn to come (`BattleMap.LastExplored` with the turn), which only an edited save has.
+- Documents: `Visible`, the UFO door's frame and the change counter's exceptions.
+
+**Audit C** (S6, S7): 1 Medium, 2 Low, all closed.
+
+- A sprite or sound index that names a mod which is not loaded stops the load (`ResolvedResourceCatalog.IndexOffset`); it was the first mod's before. ADR 0039 has what stays unchecked.
+- An armor of `deathFrames: 0` collapses in one frame (ADR 0055); it stopped the battle before.
+- The inventory's and the reload's sounds have a row in the plan (branch 4).
+
+**Audit D** (S8, S9, the application): 2 High, 2 Medium, all closed.
+
+- A battle save whose pictures or terrain sets are missing shows "load unsuccessful" over the main menu, and the game goes on (`GameApplication.LoadCampaign`, `GameSession.LoadBattleTerrains`).
+- The extended links switched over a running battle are drawn or taken off at once (`BattlescapeState.ShowLinks`); without them the icon in their place is drawn again.
+- `Take` runs when the player's turn opens and logs what no event told (`BattlescapeState.CompareModel`, `OXCE-UI-0002`). Every test that plays on the screen and the three private battles fail on a line in that log.
+- Comments of `Map` and `OptionsBattlescapeState` that were of an earlier slice.
+
 ## Left to build on
 
 From branch 1 (its [status record](presentation-foundation-status.md#next) has the details) and branch 2 ([its
@@ -897,7 +919,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **S4b:** `BattleUnitView` with `Values`, `Fire` and the hands, `SetShown` for any further value of a unit that a side is shown (S8), `RaiseFreeTurn` for a turn that costs nothing.
 - **S5:** `RuntimeItemPresentation` for every item animation and sound; `BattleEventAudience.Viewing.KnownPath` masks any list with an entry for each voxel.
 - **S6:** `BattleSoundHeard` for a sound without a place on the map, `RuntimeArmorPresentation` for the units' sheets (S7, S13); `BattleState.SoundAt` and `DrawSound` for a further sound.
-- **S8:** `BattlePresentationModel` for all that is drawn (`Map.Model`).
+- **S8:** `BattlePresentationModel` for all that is drawn (`Map.Model`). `ScreenContext.Diagnostics` (S24) for what a screen has to tell the log; `BattlescapePlayTests.Playing.Reported` is empty at the end of a test, unless it calls `Hear`.
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
 - **S9:** `BattleUiContext.Screens` (`BattleScreens`): `Push` and `Replace` for a state or a 640x400 screen, `Top`, `UseBattlescapeBase`; `BattleUiContext.Layer`, the application's context.
@@ -944,7 +966,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
 
 ## Next
 
-**S24 — the branch audit**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) has it. S23's section has the acceptance list with where each point is tested, and the table of the options' owners.
+**S24 — the branch audit**, as its row in the [plan](phase-8-plan.md#branch-3--the-battle-map) has it: the findings of its parts A to D are closed, and what the remaining parts find is next. S23's section has the acceptance list with where each point is tested, and the table of the options' owners.
 
 The entries of "Left to build on" that it uses: "The battle's client", "Options", both of "Tests".
 

@@ -88,7 +88,7 @@ internal sealed partial class BattleField
     /// discovered with the floor: nothing in the reference discovers it alone, and <c>Map::drawTerrain</c> shades it by the floor's flag.
     /// </summary>
     internal bool Knows(BattleFaction side, int tile, BattleTilePart part) =>
-        side != BattleFaction.Player && Map.LastExplored(tile, side) > 0 || Map.IsDiscovered(tile, part == BattleTilePart.ObjectPart ? BattleTilePart.Floor : part, side);
+        side != BattleFaction.Player && LastExplored(tile, side) > 0 || Map.IsDiscovered(tile, part == BattleTilePart.ObjectPart ? BattleTilePart.Floor : part, side);
 
     /// <summary>The tile's part as the views and events show it; the tile has one.</summary>
     internal BattleTilePartView PartView(int tile, BattleTilePart part)
@@ -197,7 +197,7 @@ internal sealed partial class BattleField
     }
 
     private bool KnowsAnything(BattleFaction side, int tile) =>
-        Map.DiscoveredFlags(tile, side) != 0 || side != BattleFaction.Player && Map.LastExplored(tile, side) > 0 || Map.UnitAt(tile) is not null;
+        Map.DiscoveredFlags(tile, side) != 0 || side != BattleFaction.Player && LastExplored(tile, side) > 0 || Map.UnitAt(tile) is not null;
 
     /// <summary>Whether a side has nothing of the tile but a unit that stands on it: no part it knows, no smoke or fire (items are not looked at).</summary>
     internal bool IsBare(BattleFaction side, int tile) => WasBare(side, tile, ContentOf(Map, tile));
@@ -269,7 +269,7 @@ internal sealed partial class BattleField
             Content = new(map.TileCount, tile => ContentOf(map, tile));
             Shade = new(map.TileCount, map.Shade);
             Sides = [.. sides.Select(side => (side, new Noted<SideTile>(map.TileCount,
-                tile => new SideTile(map.DiscoveredFlags(tile, side), field.SeesTile(side, tile), map.LastExplored(tile, side)))))];
+                tile => new SideTile(map.DiscoveredFlags(tile, side), field.SeesTile(side, tile), field.LastExplored(tile, side)))))];
         }
 
         public BattleMap Map { get; }

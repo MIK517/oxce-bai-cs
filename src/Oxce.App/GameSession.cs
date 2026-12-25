@@ -158,6 +158,16 @@ internal sealed class GameSession : IDisposable
         Client.ShowOn(app.Context);
     }
 
+    /// <summary>
+    /// The sprites of <c>SavedBattleGame::loadMapResources</c>: those of every data set of a loaded battle, so that a terrain whose files are missing or broken fails
+    /// the load and not the first frame that draws it.
+    /// </summary>
+    public void LoadBattleTerrains()
+    {
+        if (Campaign.GetQuery<IBattleViewQuery>()?.QueryDarkTerrain(BattleViewer.LocalPlayer) is not { } terrain) return;
+        foreach (var dataSet in terrain.DataSets) _content.BattleSprites.Terrain(dataSet);
+    }
+
     // Only the AI's turn of a battle keeps the session busy, and nothing may read the campaign then (ADR 0043).
     private bool HasBattle => Host.Busy || Campaign.GetQuery<IBattleQuery>()?.QueryBattle(BattleViewer.LocalPlayer) is not null;
 

@@ -1,3 +1,4 @@
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Random;
 using Oxce.Engine.Battlescape;
 using Oxce.Gameplay.Battles;
@@ -26,6 +27,8 @@ public abstract class PrivateBattleScreenPlayTests(string family, string save, b
         var loaded = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
         var (campaign, battle) = (loaded.Campaign, BattleScenario.Battle(loaded.Campaign));
         var context = PrivateBattleGenerationTests.Context(campaign, options.ActiveMods.Contains("xcom2"));
+        var reported = new DiagnosticCollector();
+        context.Layer.Diagnostics = reported;
         if (wall) PutWalls(context, battle);
         Assert.True(context.Open());
         var screen = Shown(context);
@@ -52,6 +55,8 @@ public abstract class PrivateBattleScreenPlayTests(string family, string save, b
         Assert.True(shots > 0 && throws > 0, $"{shots} shots, {throws} throws");
         Assert.True(Walls(battle) < walls, "No wall was opened.");
         Assert.True(Dead(battle) > dead, "Nobody died.");
+        // The screen has compared the two itself when each turn opened.
+        Assert.Empty(reported.Snapshot().Select(static report => report.Message));
         Assert.Null(campaign.QuerySaveRefusal());
         var again = OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(campaign.Capture(), loaded.Source), save, content, new SplitMix64RandomSource(1), options).Campaign;
         Assert.Equal(battle.Turn, BattleScenario.Battle(again).Turn);

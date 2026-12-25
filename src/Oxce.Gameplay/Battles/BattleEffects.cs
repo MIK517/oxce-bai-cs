@@ -138,7 +138,7 @@ internal sealed partial class BattleState
             return;
         }
         // (getRespawn runs through the collapse's frames at once.)
-        var frames = unit.IsOut || unit.Respawn ? 0 : unit.Armor!.Script.DeathFrames;
+        var frames = unit.IsOut || unit.Respawn ? 0 : CollapseFrames(unit);
         var overkill = OverKillDamage(unit);
         Events.Add(new UnitCollapsed(unit.Id)
         {
@@ -151,7 +151,10 @@ internal sealed partial class BattleState
     }
 
     /// <summary>How far a unit is burnt before it collapses, when its falling phase is 0.</summary>
-    private int StandingBurn(BattleUnit unit) => BurnShade(OverKillDamage(unit), unit.Stats.Health, 0, unit.Armor!.Script.DeathFrames);
+    private int StandingBurn(BattleUnit unit) => BurnShade(OverKillDamage(unit), unit.Stats.Health, 0, CollapseFrames(unit));
+
+    /// <summary>The frames of a unit's collapse, at least one: with an armor of <c>deathFrames: 0</c> the reference divides by zero, or never ends the collapse (ADR 0055).</summary>
+    private static int CollapseFrames(BattleUnit unit) => Math.Max(1, unit.Armor!.Script.DeathFrames);
 
     /// <summary><c>UnitSprite::draw</c>: how far a frame of the collapse is burnt by the damage that was too much.</summary>
     internal static int BurnShade(int overkill, int maxHealth, int frame, int frames) => overkill == 0 ? 0

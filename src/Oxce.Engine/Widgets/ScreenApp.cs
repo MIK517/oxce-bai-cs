@@ -115,7 +115,7 @@ public sealed partial class ScreenApp
         _diagnostics = diagnostics ?? NullDiagnosticSink.Instance;
         _ticks = ticks ?? throw new ArgumentNullException(nameof(ticks));
         Clock = new SlowTickClock(ticks);
-        Context = new ScreenContext(content);
+        Context = new ScreenContext(content) { Diagnostics = _diagnostics };
         Context.Clock = () => Clock.Now();
         Context.Ticks = ticks;
         Options = options;

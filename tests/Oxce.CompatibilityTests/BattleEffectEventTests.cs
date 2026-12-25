@@ -327,6 +327,22 @@ public sealed class BattleEffectEventTests
         Assert.Empty(Burn(-150, RuntimeItemDamageRule.DamageHighExplosive));
     }
 
+    /// <summary>The reference loads an armor without a frame of the collapse, and divides by zero or never ends it.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public void AnArmorWithoutFramesOfTheCollapseHasOne(int frames)
+    {
+        var arena = Duel(more: rules => Extended(rules, SmallArmorText, $"    deathFrames: {frames}\n"));
+        arena.Alien.Stats = arena.Alien.Stats with { Health = 40 };
+        arena.Alien.Health = 1;
+        Hurt(arena, 200, Plain with { IgnoreOverKill = false }, attack: Shot(arena).Attack);
+        arena.Battle.CheckForCasualties(RuntimeItemDamageRule.Predefined(1), Shot(arena).Attack);
+        var fallen = Assert.Single(arena.Battle.Events.Of<UnitCollapsed>());
+        Assert.Equal((1, 1), (fallen.Frames, fallen.Burn.Count));
+        Assert.Equal(16, fallen.Burn[0]);
+    }
+
     /// <summary>However a unit is killed, its state tells its collapse once, after its death; and a hit that was too much tells how far it is burnt until then (<c>UnitSprite::draw</c> with a falling phase of 0).</summary>
     [Theory]
     [InlineData("blow", 5)]

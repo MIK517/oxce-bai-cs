@@ -995,7 +995,7 @@ public sealed class BattleAiPickUpTests
         arena.Put(29, 29, 0, BattleTilePart.WestWall, UfoDoorCost);
         arena.Relight();
         Assert.False(Sees(arena));
-        Assert.Null(arena.Battle.UnitOpensDoor(arena.Alien, true, -1, out var door));
+        var door = arena.Battle.UnitOpensDoor(arena.Alien, true, -1);
         Assert.Equal(BattleDoorResult.UfoDoorOpened, door.Result);
         Assert.True(Sees(arena));
 
@@ -1005,7 +1005,7 @@ public sealed class BattleAiPickUpTests
         shut.Relight();
         Assert.False(Sees(shut));
         shut.Alien.TimeUnits = 0;
-        Assert.Null(shut.Battle.UnitOpensDoor(shut.Alien, true, -1, out door));
+        door = shut.Battle.UnitOpensDoor(shut.Alien, true, -1);
         Assert.Equal(BattleDoorResult.NotEnoughTimeUnits, door.Result);
         shut.Clear(29, 29, 0, BattleTilePart.WestWall);
         shut.Relight();

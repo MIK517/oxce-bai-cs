@@ -1,3 +1,4 @@
+using Oxce.Core.Diagnostics;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -10,6 +11,9 @@ namespace Oxce.Engine.Battlescape;
 /// </summary>
 public sealed partial class BattlescapeState
 {
+    /// <summary>The diagnostic code of a model that was not as the host's view (<see cref="CompareModel"/>).</summary>
+    public const string ModelDiffersCode = "OXCE-UI-0002";
+
     /// <summary>An event to show. <paramref name="Ends"/>: it may ask whether to end the mission, as one of this player's commands or of the run that opens this player's turn does.
     /// <paramref name="Used"/>: it is of a use in the medikit's screen, which has played its sound.</summary>
     private readonly record struct Heard(ICampaignEvent Event, bool Own, bool Ends, bool Used);
@@ -20,6 +24,9 @@ public sealed partial class BattlescapeState
     private EndMissionConfirmationAsked? _endConfirmation;
     private BattleMedikitScreen? _medikit;
     private long _refreshed = -1;
+
+    /// <summary>The player's turn has opened, and the model has not been compared with the view since.</summary>
+    private bool _comparesModel;
 
     /// <summary>The unit that the AI is at has come into sight, for which the camera waits until what plays is over.</summary>
     private bool _aiUnitCame;
@@ -137,6 +144,7 @@ public sealed partial class BattlescapeState
             SetupCursor();
             return;
         }
+        if (_comparesModel) CompareModel();
         if (playing || _refreshed != Model.EventRevision)
         {
             _refreshed = Model.EventRevision;
@@ -150,6 +158,25 @@ public sealed partial class BattlescapeState
             Push(new ConfirmEndMissionState(Context, asked.Soldiers, () => _endTurnConfirmed = true, Model.Depth));
         }
         else FinishIfOver();
+    }
+
+    /// <summary>
+    /// Once all of the turns before this player's is shown, the model is what the host's view is, unless an event is missing (ADR 0055, "The client model"): then the log tells what was not, and
+    /// the screen goes on from the view.
+    /// </summary>
+    private void CompareModel()
+    {
+        if (BattlePresentationModel.From(_queries) is not { } next) return;
+        _comparesModel = false;
+        var differences = Model.Take(next);
+        if (differences.IsEmpty) return;
+        Map.Invalidate();
+        Context.Diagnostics.Report(new DiagnosticEvent(ModelDiffersCode, DiagnosticSeverity.Warning,
+            $"The battle on the screen was not the host's in turn {Model.Turn}: {Named("tiles", [.. differences.Tiles.Select(static tile => $"({tile.X}, {tile.Y}, {tile.Z})")])}, "
+            + $"{Named("units", differences.Units)}, {Named("items", differences.Items)}{(differences.Battle ? ", the battle's own values" : "")}. An event is missing."));
+
+        // The first of them are enough to look for the event.
+        static string Named<T>(string what, IReadOnlyList<T> all) => all.Count == 0 ? $"no {what}" : $"{all.Count} {what} ({string.Join(", ", all.Take(10))}{(all.Count > 10 ? ", ..." : "")})";
     }
 
     /// <summary>Queues what the session told.</summary>
@@ -386,7 +413,7 @@ public sealed partial class BattlescapeState
     {
         var turn = _events.Select(static heard => heard.Event).TakeWhile(static raised => raised is not NextTurnScreenPushed).ToArray();
         _drag?.Clear();
-        _opensTurn = pushed.Side == Model.Viewer.Faction;
+        _opensTurn = _comparesModel = pushed.Side == Model.Viewer.Faction;
         // NextTurnState's constructor.
         if (pushed.Side == BattleFaction.Player) Context.Ui.QuickAliens = false;
         if (_autosaveAsked && pushed.Side == BattleFaction.Player)

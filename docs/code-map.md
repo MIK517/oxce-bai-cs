@@ -335,7 +335,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `OptionsAdvancedState` (class) [OptionsAdvancedState.cs](../src/Oxce.Engine/Menus/OptionsAdvancedState.cs) - `OptionsAdvancedState`: the flags and the numbers without a page of their own.
 - `OptionsAudioState` (class) [OptionsAudioState.cs](../src/Oxce.Engine/Menus/OptionsAudioState.cs) - `OptionsAudioState`: the volumes, the preferred formats and the mute in the background.
 - `OptionsBaseState` (class) [OptionsBaseState.cs](../src/Oxce.Engine/Menus/OptionsBaseState.cs) - `OptionsBaseState`: the frame of every options page, with the pages' buttons, the tooltip, OK, Cancel and the defaults.
-- `OptionsBattlescapeState` (class) [OptionsBattlescapeState.cs](../src/Oxce.Engine/Menus/OptionsBattlescapeState.cs) - `OptionsBattlescapeState`: the map's scrolling, the speeds, the path preview and the messages; stored until the battlescape is ported (Ph...
+- `OptionsBattlescapeState` (class) [OptionsBattlescapeState.cs](../src/Oxce.Engine/Menus/OptionsBattlescapeState.cs) - `OptionsBattlescapeState`: the map's scrolling, the speeds, the path preview and the messages, which a running battle takes at once (`UiO...
 - `OptionsConfirmState` (class) [OptionsConfirmState.cs](../src/Oxce.Engine/Menus/OptionsConfirmState.cs) - `OptionsConfirmState`: asks whether the new display stays, and brings the old one back after fifteen seconds.
 - `OptionsControlsState` (class) [OptionsControlsState.cs](../src/Oxce.Engine/Menus/OptionsControlsState.cs) - `OptionsControlsState`: the keys.
 - `OptionsDefaultsState` (class) [OptionsDefaultsState.cs](../src/Oxce.Engine/Menus/OptionsDefaultsState.cs) - `OptionsDefaultsState`: asks before every option goes back to its default, which is applied as the page's OK does.
@@ -2662,7 +2662,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 
 - `BattleScenario` (class) - The battles the tests share (audit TD3), for a `using static`.
 - `BattleScenario.Arena` (record)
-- members: `Requested`, `Started`, `Battle`, `Open`, `Set`, `Place`, `PeekedTiles`, `East`, `SightRules`, `Map`, `Tile`, `Put`, `Clear`, `Stand`, `Relight`, `Forget`, `See`, `Sees`, `Flat`, `Front`, `Plain`, `Duel`, `Shot`, `Hurt`
+- members: `Requested`, `Started`, `Battle`, `Open`, `Set`, `Place`, `PeekedTiles`, `TileShade`, `East`, `SightRules`, `Map`, `Tile`, `Put`, `Clear`, `Stand`, `Relight`, `Forget`, `See`, `Sees`, `Flat`, `Front`, `Plain`, `Duel`, `Shot`, `Hurt`
 
 ### [tests/Oxce.CompatibilityTests/BattleScenarioRules.cs](../tests/Oxce.CompatibilityTests/BattleScenarioRules.cs)
 

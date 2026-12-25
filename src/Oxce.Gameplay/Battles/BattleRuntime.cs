@@ -189,10 +189,10 @@ internal sealed class BattleRuntime
         if (Fault is not null) return Blocked(BattleHostReasons.Faulted);
         Events.Clear();
         State.BeginCommand();
-        // The changes of the map and of what the players' sides see are told only where a client gets them: not in the campaign's own steps (the pre-battle flow, the finish, a loaded battle's).
-        if (returnRaised) State.WatchSight();
         try
         {
+            // The changes of the map and of what the players' sides see are told only where a client gets them: not in the campaign's own steps (the pre-battle flow, the finish, a loaded battle's).
+            if (returnRaised) State.WatchSight();
             var result = run();
             // The result of a step of the campaign's own is its own event alone (the pre-battle flow's hidden casualty check and falls are not shown to the client).
             if (!returnRaised)

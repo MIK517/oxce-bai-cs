@@ -53,6 +53,19 @@ public sealed class BattleMapEventTests
         Assert.Equal((arena.Alien.Id, At(15, 10)), (Assert.Single(shown.ShownUnits).Id, shown.ShownUnits[0].Position));
     }
 
+    /// <summary>An original's save names no controller, so that a held soldier has none to go back to (<see cref="BattleUnit.HomeController"/>).</summary>
+    [Fact]
+    public void APlayerWhoseEveryUnitIsHeldIsToldWhatItsSideSeesAlsoAfterAnOriginalsSave()
+    {
+        var arena = Night();
+        arena.See();
+        foreach (var unit in arena.Battle.Units.Where(static unit => unit.Faction == BattleFaction.Player))
+            (unit.Faction, unit.Controller, unit.HomeController) = (BattleFaction.Hostile, BattleController.Ai, null);
+        arena.Battle.SetSpotted(arena.Alien, BattleFaction.Player, true);
+        var told = Follow(arena, battle => battle.SetSpotted(arena.Alien, BattleFaction.Player, false));
+        Assert.Contains(told.OfType<BattleSightChanged>(), sight => sight.Side == BattleFaction.Player && sight.HiddenUnitIds.Contains(arena.Alien.Id));
+    }
+
     [Fact]
     public void AnOpenedSwingingDoorIsToldBeforeItsPartsAndAUfoDoorAloneOpensAndCloses()
     {

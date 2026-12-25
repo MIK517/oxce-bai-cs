@@ -78,6 +78,9 @@ internal static partial class BattleScenario
         return [.. sight.TilesInView(unit, position, direction, battle.PeekDistance(unit)).Where(tile => sight.IsNewTile(tile, unit.Faction))];
     }
 
+    /// <summary>Tile::getShade: 0 (full light) to 15 (dark).</summary>
+    internal static int TileShade(this BattleField field, BattlePosition position) => field.Map.Shade(field.Map.TileIndex(position));
+
     internal static BattlePosition East(BattlePosition position, int distance = 1) => position with { X = position.X + distance };
 
     private const string SuitBlock = "  - type: SUIT\n    movementType: 1\n    builtInWeapons: [GUN, CLIP, GRENADE]\n    specialWeapon: AMP\n    storeItem: SUPPLY\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]";

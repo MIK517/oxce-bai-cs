@@ -904,7 +904,7 @@ Done (part 2):
   non-AI-controlled X-COM unit in `handleAI`'s gate (`surveyItems` leaves out a tile another unit stands on, and `handleAI` stops before the gate for a unit no AI controls).
 - Not carried by the decision seam: `charging` (the walk's cancel and stand checks, the charge's melee at the path's end: S20's `meleeActionLeeroy`) and `BAM_RUN` for a brutal unit with `Options::strafe` (S24's `wantToRun`, since then ported with the option: `IsAnyMovementPossible` searches as a run under it); the decision that sets them does not
   exist until then (`AiDecider` is null in a running game, so `battle.ai-turn-unsupported` stops the side).
-- `BattleDoors.UnitOpensDoor` still returns a nullable refusal that is always null (the reference returns the door code only); dropping it touches the door tests' call sites and is left for a cleanup.
+- `BattleDoors.UnitOpensDoor` returned a nullable refusal that was always null; Phase 8 branch 3 S24 dropped it.
 - The `ai` constants beyond those branch 5 reads (`pickUpWeaponsMoreActively` is read) need no work; check `fireChoice*`, `extendedFireModeChoice`, `respectMaxRange` against S19's needs.
 
 ## S17 — The classic AI's decision (done, committed, audited and fixed)

@@ -43,6 +43,9 @@ stay:
   The options themselves are read anew by both.
 - The turn's autosave is made where the reference makes it, when X-COM's screen has closed and before the turn's panics are shown, but the rules have
   run the whole turn by then, so the saved battle has the panics handled ([ADR 0042](0042-battle-turns-intentional-differences.md), "The autosave after the panics").
+- A loaded battle whose screen cannot be made or drawn from the mod's files closes the campaign, shows the main menu and there the reference's "load unsuccessful" with the reason. The reference is left on its geoscape without a game, which the port has not.
+  The terrain's sets of the battle's map are read with the load (`GameSession.LoadBattleTerrains`), as `MapDataSet::loadData` is by `SavedGame::load`, so that a missing one fails the load and not the first frame. A unit's or an item's set that is missing
+  fails at its first use ("Resources").
 - The base screens that a window after the debriefing opens are above that window on the application's stack, and load no save, since the
   windows below belong to the campaign that would go. The reference's have no load either.
 
@@ -177,6 +180,8 @@ The hit log and the diary lines stay out: they are text of branch 4's windows.
 
 **The client model** (S8). `BattlePresentationModel` (Engine) is made from the views once and advanced by `Apply`, one event at a time. It knows no rule. An event about a unit or tile that it does not hold is ignored, as the side's sight tells that whole.
 At the end of the events it equals the next view. `Take` compares the two, returns what was not equal and goes on from the view, so an event that a later change forgets costs a jump on the screen, not a wrong battle.
+The screen calls it once a turn, when all of the turns before the player's is shown and the player may act (`BattlescapeState.CompareModel`); a difference goes to the log (`OXCE-UI-0002`) with the tiles, units and items that were not equal.
+It costs 2 to 3 ms there. A right model is not changed by it, and motions and what the client alone knows stay.
 
 **The motion-scanner arrows** (`Map.cpp:1998-2056`, with Alt held on the player's turn) have a query of their own, for
 X-COM's viewers only: for every living unit of another side, a mark at the tile where X-COM last spotted it, when that
@@ -309,6 +314,7 @@ of which a battle draws a small part. What differs:
 - The stop for version 1.0 data is the reference's, at the load, but it reads only the number of offsets in `CHRYS.TAB`.
 - `battleHairBleach` leaves out a frame that a short file lacks, where the reference reads a null one. The option is read at
   the load, as there.
+- An armor of `deathFrames: 0` or less collapses in one frame. The reference loads it too, and then divides by zero (`UnitSprite::draw`) or never ends the collapse (`BattleUnit::keepFalling`). A script reads the rule's own number.
 - A `transparencyLUTs` value outside 0 to 255 stops the load, as the reference does at its default validation level.
 
 **Drawing.** The order of `drawTerrain` is ported, as are its offsets, shades and masks. The port draws a frame from the
@@ -349,7 +355,7 @@ model at that moment; it keeps no reference to the host's state. What the drawin
   the same battle loaded. After a load both show the same.
 - *The palettes of the environment* (S16). The reference writes the new colours into the mod's own palettes and restores them after the battle, those with a backup only. Here the content never changes: `ScreenContext.ChangedPalettes` has the battle's palettes for every screen, a new battle's screen sets them anew, and `ResetPalettes` empties them. The order is the reference's (by name), so a palette
   that took another's colours passes them on. A palette that no mod has is passed over.
-- *The panel's picture* (S16). The reference draws `TFTDReserve` and the links' button into the mod's `ICONS.PCK`, once for the program. Here each screen draws them into its own surface. The step of the health bar's blinking is the screen's too, not the program's.
+- *The panel's picture* (S16). The reference draws `TFTDReserve` and the links' button into the mod's `ICONS.PCK`, once for the program. Here each screen draws them into its own surface, and the links again when the options over the battle switch them. The step of the health bar's blinking is the screen's too, not the program's.
 - *The battle's play* (S17). The reference's state machine runs an action while it is drawn. Here the rules have finished it, and its events are played one after another (*The sequencer*, below); those without an animation are shown at once. A press while something is shown finishes it and does nothing else, as decided above; the keys of the options and saves work at any time, as the reference's options button does. The map's animation goes on while the
   battle is busy, where the reference stops it (`animate(!isBusy())`) because its states redraw the map themselves.
 - *What is said of a refusal* (S17). A refusal has the reference's warning where the reference has one. Of the others it says nothing, and neither does the port, but for what the port cannot do yet: its code is shown on the panel. When the reserve stops a walk at a door, the warning comes at the walk's end instead of at the door.

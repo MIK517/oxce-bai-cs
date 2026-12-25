@@ -295,6 +295,15 @@ public sealed class ResolvedResourceCatalog
     public IReadOnlyDictionary<string, int> ModOffsets { get; }
 
     /// <summary>
+    /// The offset of the mod that a rule's index names (<c>Mod::loadOffsetNode</c>): the first mod's for <c>master</c>, and an error for one that is not loaded, whose index would fall among the
+    /// first mod's. An index that no rule set names none. A catalog without resolved resources has no offsets, and its content is not used.
+    /// </summary>
+    /// <exception cref="InvalidDataException">No such mod is loaded.</exception>
+    internal int IndexOffset(string modId) => ModOffsets.TryGetValue(modId, out var offset) ? offset
+        : modId.Length == 0 || modId == "master" || ModOffsets.Count == 0 ? 0
+        : throw new InvalidDataException($"A sprite or sound index of the rules names an unknown mod: 'mod: {modId}'.");
+
+    /// <summary>
     /// SoundSet::getMaxSharedSounds per sound set: the sounds every mod shares; a mod's sound index at or above it is
     /// offset into the mod's range (Mod::loadOffsetNode).
     /// </summary>

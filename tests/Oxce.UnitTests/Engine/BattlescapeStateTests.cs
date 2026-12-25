@@ -807,4 +807,31 @@ public sealed class BattlescapeStateTests
             Assert.Equal((links ? 220 : IconPixel, 221), (state.Icons.Buffer!.GetPixel(210, 2), state.Icons.Buffer.GetPixel(50, 34)));
         }
     }
+
+    /// <summary>The reference's new BattlescapeState after the options draws the picture, the tooltip and the number by the option as it is now.</summary>
+    [Fact]
+    public void TheLinksOfThePanelFollowTheirOptionWhenItIsSwitchedOverTheBattle()
+    {
+        var shown = Show(mod: BattlePanelFixture.Load([("oxceLinks", 32, 16, 220)]));
+        var (state, context) = (shown.State, shown.Harness.Context);
+        AssertLinks(false);
+        foreach (var links in new[] { true, false })
+        {
+            shown.Harness.Push(static over => new InfoboxState(over, "", 0));
+            context.Ui.Apply(UserOptions.Defaults.With("oxceLinks", links ? "true" : "false"));
+            shown.Harness.Compositor.Pop();
+            shown.Harness.Cycle();
+            AssertLinks(links);
+        }
+
+        void AssertLinks(bool links)
+        {
+            Assert.Equal((!links, links ? "STR_EXTENDED_LINKS" : "STR_MULTI_LEVEL_VIEW"), (state.LayerNumber.Visible, state.LayersButton.Tooltip));
+            byte picture = links ? (byte)220 : IconPixel;
+            // The button is cut from the panel, with its pressed copy (the colour of the button is 0).
+            Assert.Equal((picture, picture, unchecked((byte)(6 - picture))), (state.Icons.Buffer!.GetPixel(210, 2), state.LayersButton.Buffer!.GetPixel(2, 2), state.LayersButton.AltSurface!.Buffer!.GetPixel(2, 2)));
+            // Its neighbours stay.
+            Assert.Equal((IconPixel, IconPixel), (state.Icons.Buffer.GetPixel(200, 2), state.OptionsButton.Buffer!.GetPixel(2, 2)));
+        }
+    }
 }

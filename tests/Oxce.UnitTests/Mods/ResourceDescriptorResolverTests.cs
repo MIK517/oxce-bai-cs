@@ -117,6 +117,25 @@ public sealed class ResourceDescriptorResolverTests
             terrains["SILENT"].MinimumAmbienceDelay, terrains["SILENT"].MaximumAmbienceDelay));
     }
 
+    /// <summary>Mod::loadOffsetNode: "unknown mod '...' used", whatever the index is.</summary>
+    [Theory]
+    [InlineData("terrains:\n  - name: T\n    ambience: {index: 5, mod: MOD}\n")]
+    [InlineData("terrains:\n  - name: T\n    ambience: {index: -1, mod: MOD}\n")]
+    [InlineData("crafts:\n  - type: C\n    marker: {index: 12, mod: MOD}\n")]
+    [InlineData("facilities:\n  - type: F\n    mapName: M\n    spriteFacility: {index: 5, mod: MOD}\n")]
+    public void AnIndexOfAModThatIsNotLoadedFailsTheContent(string rules)
+    {
+        foreach (var mod in new[] { "master", "current", "resource-master", "resource-addon" })
+        {
+            using var known = ResourceModFixture.Create("", rules.Replace("MOD", mod, StringComparison.Ordinal));
+            var snapshot = ContentSnapshotBuilder.Build(known.CreatePlan());
+            Assert.True(snapshot.Capabilities.Has(ContentLoadStage.RuntimeLinked), string.Join(Environment.NewLine, snapshot.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+        }
+        using var unknown = ResourceModFixture.Create("", rules.Replace("MOD", "absent", StringComparison.Ordinal));
+        var error = Assert.Throws<InvalidDataException>(() => ContentSnapshotBuilder.Build(unknown.CreatePlan()));
+        Assert.Contains("'mod: absent'", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void SubdividedSpritesResolveEveryCellAndGlobeMarkersUseModOffsets()
     {

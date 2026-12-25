@@ -12,12 +12,12 @@ internal sealed partial class BattleSight
     {
         var total = 0;
         foreach (var tile in TilesInView(unit, position, direction, maxDistance))
-            if (IsNewTile(tile, unit.Faction)) total += _input.Turn - _map.LastExplored(tile, unit.Faction);
+            if (IsNewTile(tile, unit.Faction)) total += _input.Turn - _map.LastExplored(tile, unit.Faction, _input.Turn);
         return total;
     }
 
     /// <summary>Whether no unit stands on the tile and the side has not looked at it this turn.</summary>
-    public bool IsNewTile(int tile, BattleFaction faction) => _map.UnitAt(tile) is null && _map.LastExplored(tile, faction) < _input.Turn;
+    public bool IsNewTile(int tile, BattleFaction faction) => _map.UnitAt(tile) is null && _map.LastExplored(tile, faction, _input.Turn) < _input.Turn;
 
     /// <summary>
     /// The tiles of the view cone's lines (<see cref="CalculateLineTile"/>) whatever stands on them, each once: the cone is <paramref name="maxDistance"/> deep (the module's, cut by the

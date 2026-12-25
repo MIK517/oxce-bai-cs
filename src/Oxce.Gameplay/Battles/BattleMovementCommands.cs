@@ -40,7 +40,7 @@ internal sealed partial class BattleState
             result = new BattleTurnResult(turret ? unit.DirectionTurret : unit.Direction, 0, 0, BattleTurnStop.NoTurn, Turret: turret);
             if (aiming) return null;
             // init: a unit that is not turning tries the door in front of it (unitOpensDoor with the right click).
-            if (UnitOpensDoor(unit, true, -1, out var door) is { } unsupported) return unsupported;
+            var door = UnitOpensDoor(unit, true, -1);
             if (door.Changed) MarkChanged();
             result = result with { TimeUnitsSpent = door.TimeUnitsSpent, Door = door.Result, DoorsOpened = door.DoorsOpened, DoorCentre = door.Centre, Result = door.Warning };
             return null;

@@ -370,11 +370,7 @@ internal sealed partial class BattleState
                 if (direction < BattleUnit.DirectionUp)
                 {
                     var place = events.Count;
-                    if (UnitOpensDoor(unit, false, direction, out var door) is { } doorRefusal)
-                    {
-                        refusal = doorRefusal;
-                        return true;
-                    }
+                    var door = UnitOpensDoor(unit, false, direction);
                     if (door.Result == BattleDoorResult.ReservedTimeUnits) result = door.Warning;
                     if (door.Changed)
                     {

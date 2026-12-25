@@ -283,8 +283,24 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 
         CloseCampaign();
         (Content, Session) = (content, session);
-        session.Show(App);
-        return null;
+        try
+        {
+            session.LoadBattleTerrains();
+            session.Show(App);
+            return null;
+        }
+#pragma warning disable CA1031 // LoadGameState::think has the battle's terrains and its screen in its try: what a mod lacks for them is told as a broken save is.
+        catch (Exception error) when (error is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+            // The campaign before is gone by then. The reference's geoscape stays on the screen without a campaign; the port goes to the main menu (ADR 0055).
+            CloseCampaign();
+            _start.Log.Write(LogLevel.Error, $"The save's battle could not be shown: {error}");
+            App.Display.UpdateGeoscapeScale(change: true);
+            App.Display.ResetDisplay();
+            App.Compositor.SetState(new MainMenuState(App.Context, this));
+            return new LoadFailure(error.Message);
+        }
     }
 
     public string? SaveCampaign(SaveRequest request)

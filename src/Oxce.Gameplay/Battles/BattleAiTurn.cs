@@ -445,7 +445,7 @@ internal sealed partial class BattleState
             {
                 // Try to open a door; seeing more tiles afterwards means it was opened and the unit shall proceed.
                 var tilesBefore = unit.VisibleTiles.Count;
-                UnitOpensDoor(unit, true, -1, out door);
+                door = UnitOpensDoor(unit, true, -1);
                 if (BattleSight.IsAiControlled(unit) && unit.VisibleTiles.Count > tilesBefore) CheckForReactivation(unit);
                 if (door.Result == BattleDoorResult.NotEnoughTimeUnits) result = "STR_NOT_ENOUGH_TIME_UNITS";
                 changed = door.Changed;

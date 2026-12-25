@@ -5,8 +5,8 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// The battle's change counter (audit BA6): it only goes up, once for each mark (<see cref="BattleState.MarkChanged"/>) and for each value of the battle, its map, units and
 /// items that a setter replaced by another one, marked or not. The rules compare two readings to know whether anything was written in between; a value put back counts as well.
-/// Clients are told of changes by <see cref="BattleState.Revision"/>, which moves once for a command. Not counted: what no save and no client sees (a search's results, the
-/// sight's counters and lists), the state of a unit's AI module (<see cref="BattleAiState"/>, which only the AI's thinking and a hit write), the changes that a refused action
+/// Clients are told of changes by <see cref="BattleState.Revision"/>, which moves once for a command. Not counted: a search's results, the
+/// sight's counters and lists (which a client sees as <see cref="Contracts.BattleTileView"/>'s <c>Visible</c>: a rule that changed only those and refused would go unnoticed), the state of a unit's AI module (<see cref="BattleAiState"/>, which only the AI's thinking and a hit write), the changes that a refused action
 /// puts back (<see cref="BattleUnit.Status"/> between the values of a running action, <see cref="BattleItem.SetTrialFuse"/>), what only the creation or a load sets, and the
 /// contents of lists and script values, whose writers mark the battle. The battle hands its counter to what it holds; a unit, item or map outside a battle has none.
 /// </summary>

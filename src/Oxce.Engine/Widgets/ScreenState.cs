@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Graphics;
 using Oxce.Core.Text;
 using Oxce.Mods.Rulesets.Runtime;
@@ -81,6 +82,9 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
 
     /// <summary>LoadGameState::think's emptied event queue: what the player pressed during a long step is dropped. The app sets it.</summary>
     public Action? DiscardInput { get; set; }
+
+    /// <summary>Told of what goes to the log and to no player.</summary>
+    public IDiagnosticSink Diagnostics { get; set; } = NullDiagnosticSink.Instance;
 
     /// <summary>
     /// <c>Options::keyboardMode</c>: <see langword="true"/> for <c>KEYBOARD_ON</c> (the default; a text edit types at its

@@ -1325,9 +1325,11 @@ public static class RuntimeRuleLinker
     /// Mod::getOffset(marker, 8): a frame above the nine shared globe markers is offset into the
     /// declaring mod's range whether or not that mod supplies the frame.
     /// </summary>
-    private static int GlobeMarker(RuleIndexReference reference, ResolvedResourceCatalog resources) =>
-        reference.Index <= 8 ? reference.Index
-            : checked(reference.Index + resources.ModOffsets.GetValueOrDefault(reference.ModId));
+    private static int GlobeMarker(RuleIndexReference reference, ResolvedResourceCatalog resources)
+    {
+        var offset = resources.IndexOffset(reference.ModId);
+        return reference.Index <= 8 ? reference.Index : checked(reference.Index + offset);
+    }
 
     private static RuntimeIndexedResourceReference Resource(
         RuleIndexReference reference,
@@ -1336,6 +1338,7 @@ public static class RuntimeRuleLinker
         ResolvedResourceCatalog resources)
     {
         var set = defaultSet;
+        _ = resources.IndexOffset(reference.ModId);
         if (resources.TryResolveIndex(kind, set, reference.ModId, reference.Index, out var resolved))
         {
             return new RuntimeIndexedResourceReference(

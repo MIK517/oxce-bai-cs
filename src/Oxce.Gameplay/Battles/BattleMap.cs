@@ -378,8 +378,11 @@ internal sealed partial class BattleMap
 
     private const int FactionCount = 3;
 
-    /// <summary>Tile::getLastExplored: the turn the faction last explored the tile, 0 for never.</summary>
+    /// <summary>The turn the faction last explored the tile as the save keeps it, 0 for never; the rules and views read it with the battle's turn.</summary>
     public int LastExplored(int tile, BattleFaction faction) => _lastExplored[tile * FactionCount + FactionIndex(faction)];
+
+    /// <summary>Tile::getLastExplored: the same for the battle's <paramref name="turn"/>; one that is not reached yet, which only an edited save has, counts as never.</summary>
+    public int LastExplored(int tile, BattleFaction faction, int turn) => LastExplored(tile, faction) is var explored && explored <= turn ? explored : 0;
 
     public void SetLastExplored(int tile, BattleFaction faction, int turn) => Set(ref _lastExplored[tile * FactionCount + FactionIndex(faction)], turn);
 

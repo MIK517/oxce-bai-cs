@@ -19,7 +19,7 @@ public enum CursorType
 /// The reference's <c>Map</c> (Map.cpp): the battle's map as a widget of the whole screen, drawn from the client's model
 /// (<see cref="BattlePresentationModel"/>), with its <see cref="Camera"/> and the tile under the pointer. The panel covers its bottom.
 /// </summary>
-/// <remarks>So far it draws the terrain, what lies on it, the units, the smoke, the cursor, the path's preview, the waypoints and the arrows over units; no screen shows the widget before Phase 8 branch 3 S17.</remarks>
+/// <remarks>It draws the terrain, what lies on it, the units, projectiles, explosions, the smoke, the cursor, the path's preview, the waypoints and the arrows over units, and in the turn that the AI plays the message of the hidden movement in their place.</remarks>
 public sealed partial class Map : InteractiveSurface
 {
     /// <summary>Map::SCROLL_INTERVAL: the milliseconds between two steps of the edge's or the keys' scroll.</summary>

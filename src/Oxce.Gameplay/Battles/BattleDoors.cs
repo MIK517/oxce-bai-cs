@@ -22,13 +22,11 @@ internal sealed partial class BattleState
     /// <c>TileEngine::unitOpensDoor(unit, rClick, dir)</c> (<paramref name="direction"/> -1 is the unit's own): looks for the first door part
     /// in front of the unit it could open, from the tile above when it stands on stairs, opens it, pays and updates light and sight through the
     /// doorway. Like the reference, the door is opened before the reserved time units are checked, so a result of
-    /// <see cref="BattleDoorResult.ReservedTimeUnits"/> leaves it open and unpaid. Returns no refusal now (S16 retired the one for the hostile
-    /// side's reserve). The AI's reactivation after the right click is the AI's turn's (<see cref="AiTurn"/>).
+    /// <see cref="BattleDoorResult.ReservedTimeUnits"/> leaves it open and unpaid. The AI's reactivation after the right click is the AI's turn's (<see cref="AiTurn"/>).
     /// </summary>
-    internal CampaignReason? UnitOpensDoor(BattleUnit unit, bool rightClick, int direction, out BattleDoorAttempt attempt)
+    internal BattleDoorAttempt UnitOpensDoor(BattleUnit unit, bool rightClick, int direction)
     {
         ArgumentNullException.ThrowIfNull(unit);
-        attempt = BattleDoorAttempt.None;
         var origin = unit.Position!.Value;
         var size = unit.ArmorSize;
         var stairs = Map.TerrainLevel(Map.TileIndex(origin)) < -12 ? 1 : 0;
@@ -47,11 +45,10 @@ internal sealed partial class BattleState
                     if (tile < 0) continue;
                     var answer = Field.AskDoor(tile, part, unit, CanPayForDoor(tile, part, unit, rightClick));
                     if (answer == BattleDoorAnswer.None) continue;
-                    attempt = FinishDoor(unit, tile, at, part, answer, rightClick);
-                    return null;
+                    return FinishDoor(unit, tile, at, part, answer, rightClick);
                 }
             }
-        return null;
+        return BattleDoorAttempt.None;
     }
 
     /// <summary>The rest of <c>unitOpensDoor</c> once a part answered: the door opens, the cost is worked out, reserved and paid.</summary>

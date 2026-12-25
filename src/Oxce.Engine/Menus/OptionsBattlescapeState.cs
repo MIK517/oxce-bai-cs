@@ -2,7 +2,7 @@ using Oxce.Engine.Widgets;
 
 namespace Oxce.Engine.Menus;
 
-/// <summary><c>OptionsBattlescapeState</c>: the map's scrolling, the speeds, the path preview and the messages; stored until the battlescape is ported (Phase 8 branch 3), but for the death notifications.</summary>
+/// <summary><c>OptionsBattlescapeState</c>: the map's scrolling, the speeds, the path preview and the messages, which a running battle takes at once (<see cref="UiOptions.Revision"/>).</summary>
 public sealed class OptionsBattlescapeState : OptionsBaseState
 {
     private const string PageCategory = "battlescapeMenu";

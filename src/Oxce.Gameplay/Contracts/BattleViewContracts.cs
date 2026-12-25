@@ -440,7 +440,7 @@ internal static class BattleSelectionReasons
         "Units are selected after the briefing, on X-COM's turn only.");
 
     internal static readonly CampaignReason UnitUnknown = new("battle.selection-unit-unknown",
-        "The unit is no live unit of the side on turn.");
+        "The unit is no unit of the side on turn that can do this.");
 
     internal static readonly CampaignReason NoSpotter = new("battle.selection-no-spotter",
         "No selectable unit of the side sees that unit.");

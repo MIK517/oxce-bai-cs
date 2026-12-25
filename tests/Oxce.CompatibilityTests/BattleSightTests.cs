@@ -716,6 +716,26 @@ public sealed class BattleSightTests
         Assert.Contains("LOFTEMPS", failed.Reason, StringComparison.Ordinal);
     }
 
+    /// <summary><c>Tile::getLastExplored</c>: an edited save may say that a tile was explored in a turn to come.</summary>
+    [Fact]
+    public void ATileExploredInATurnToComeIsNotExplored()
+    {
+        var arena = Flat();
+        var (battle, map, tile) = (arena.Battle, arena.Map, arena.Tile(25, 25));
+        var viewer = new BattleViewer(BattleFaction.Hostile);
+        for (var part = 0; part < 4; part++) map.SetDiscovered(tile, (BattleTilePart)part, false, BattleFaction.Hostile);
+        bool Shown() => battle.LevelView(viewer, 0)!.Tiles.Any(static seen => seen.Position == new BattlePosition(25, 25, 0));
+        int Score() => Enumerable.Range(0, 8).Sum(direction => battle.ScorePeek(arena.Alien, new BattlePosition(20, 20, 0), direction));
+        map.SetLastExplored(tile, BattleFaction.Hostile, 0);
+        var (never, score) = (Shown(), Score());
+        map.SetLastExplored(tile, BattleFaction.Hostile, battle.Turn);
+        Assert.Equal((false, true, true), (never, Shown(), Score() < score));
+        map.SetLastExplored(tile, BattleFaction.Hostile, battle.Turn + 1);
+        Assert.Equal((false, score), (Shown(), Score()));
+        // The save keeps the number.
+        Assert.Equal(battle.Turn + 1, map.LastExplored(tile, BattleFaction.Hostile));
+    }
+
     [Fact]
     public void ThePeekScoreIsTheVisibleTilesScoreAndFollowsTheTerrainAndTheUnits()
     {

@@ -41,6 +41,9 @@ public sealed partial class BattlescapeState : ScreenState
     private readonly int[] _specialPositions = new int[SpecialButtonCount];
     private readonly byte _twoHandedRed, _twoHandedGreen, _tooltipColor, _medikitRed, _medikitGreen, _medikitBlue, _medikitOrange, _healthColor;
     private bool _firstInit = true;
+
+    /// <summary>The option <c>oxceLinks</c> as the panel is drawn.</summary>
+    private bool _links;
     private RuntimeLanguage? _language;
 
     /// <param name="context">The application's context.</param>
@@ -101,7 +104,7 @@ public sealed partial class BattlescapeState : ScreenState
         CenterButton = Button("buttonCenter", 32, 16, 144, 16, "STR_CENTER_SELECTED_UNIT");
         NextUnitButton = Button("buttonNextSoldier", 32, 16, 176, 0, "STR_NEXT_UNIT");
         NextStopButton = Button("buttonNextStop", 32, 16, 176, 16, "STR_DESELECT_UNIT");
-        LayersButton = Button("buttonShowLayers", 32, 16, 208, 0, context.Ui.ExtendedLinks ? "STR_EXTENDED_LINKS" : "STR_MULTI_LEVEL_VIEW");
+        LayersButton = Button("buttonShowLayers", 32, 16, 208, 0, LayersTooltip);
         Panel(LayerNumber, "numLayers");
         OptionsButton = Button("buttonHelp", 32, 16, 208, 16, "STR_OPTIONS");
         EndTurnButton = Button("buttonEndTurn", 32, 16, 240, 0, "STR_END_TURN", ShowTurnTooltip);
@@ -338,6 +341,7 @@ public sealed partial class BattlescapeState : ScreenState
             if (_language is not null) InitTexts();
             _language = Context.Language;
         }
+        if (_links != Context.Ui.ExtendedLinks) ShowLinks();
         _animationTimer.Start();
         _animator.Start();
         Map.SetFocus(true);
@@ -437,9 +441,22 @@ public sealed partial class BattlescapeState : ScreenState
         icons.BlitShaded(_sprites.Panel("ICONS.PCK"), 0, -top, 0);
         if (_sprites.FindPanel("TFTDReserve") is { } reserve) icons.BlitShaded(reserve, 48, 176 - top, 0);
         if (Context.Content.GetInterface(Category).GetElement("icons").TftdMode) Icons.SetPixel(HoleX, HoleY, HoleColor);
-        if (!Context.Ui.ExtendedLinks || _sprites.FindPanel("oxceLinks") is not { } links) return;
-        icons.BlitShaded(links, 208, 0, 0);
-        LayerNumber.SetVisible(false);
+        _links = Context.Ui.ExtendedLinks;
+        var links = _links ? _sprites.FindPanel("oxceLinks") : null;
+        if (links is not null) icons.BlitShaded(links, 208, 0, 0);
+        LayerNumber.SetVisible(links is null);
+    }
+
+    private string LayersTooltip => _links ? "STR_EXTENDED_LINKS" : "STR_MULTI_LEVEL_VIEW";
+
+    /// <summary>The option of the extended links was switched over the battle: the reference's new BattlescapeState draws the panel and cuts the button anew.</summary>
+    private void ShowLinks()
+    {
+        Icons.Buffer?.Clear();
+        DrawIcons();
+        LayersButton.Copy(Icons);
+        LayersButton.InitSurfaces();
+        LayersButton.Tooltip = LayersTooltip;
     }
 
     /// <summary>Draws a frame over what a surface has; one that the set lacks is the reference's null pointer.</summary>

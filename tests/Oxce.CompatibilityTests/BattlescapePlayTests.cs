@@ -1,3 +1,4 @@
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
@@ -43,6 +44,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
             Target = new(ui.Commands, answer);
             var content = mods.Of(arena);
             var layer = ScreenHarness.BattleLayer(Strings, () => Now, content.Presentation, options: options);
+            layer.Diagnostics = Reported;
             Context = new BattleUiContext(answer is null ? ui.Commands : Target, ui.Battle!, layer) { Feed = new BattleSessionFeed(Handle), Content = content.Screen };
             Context.AutosaveRequested = () => Saves.Add(Top);
             Context.Menu = (menu, state) => Menus.Add((menu, state));
@@ -152,11 +154,21 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
 
         public void Hear(params ICampaignEvent[] events)
         {
+            ReportsNothing = false;
             Context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, events));
             Tick();
         }
 
-        public void Dispose() => Handle.Dispose();
+        /// <summary>What the screen reported for the log: nothing, as the model is the host's view at every start of a turn, unless the test tells the screen of events that no host raised.</summary>
+        public DiagnosticCollector Reported { get; } = new();
+
+        public bool ReportsNothing { get; set; } = true;
+
+        public void Dispose()
+        {
+            Handle.Dispose();
+            if (ReportsNothing) Assert.Empty(Reported.Snapshot().Select(static report => report.Message));
+        }
     }
 
     private sealed class Intercepting(ICampaignCommandTarget inner, Func<ICampaignCommand, CampaignCommandResult?>? answer) : ICampaignCommandTarget
@@ -569,6 +581,42 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         Assert.Equal((At(10, 10), CursorType.Normal, true, arena.Soldier.Id), (map.Camera.CenterPosition, map.CursorType, play.Cursor.Visible, play.Selected));
         play.Key("keyBattleKneel");
         Assert.True(arena.Soldier.Kneeled);
+    }
+
+    /// <summary>ADR 0055, "The client model": an event that is missing costs a jump on the screen, not a wrong battle.</summary>
+    [Fact]
+    public void WhatNoEventToldIsTakenFromTheViewWhenThePlayersTurnHasOpenedAndGoesToTheLog()
+    {
+        var arena = WithWalker();
+        using var play = new Playing(mods, arena) { ReportsNothing = false };
+        var model = play.Screen.Map.Model;
+        // As if the event that an item is gone were missing.
+        model.Apply(new BattleItemsChanged(BattleFaction.Player, [model.Items.Values.First() with { ItemId = 999 }], []));
+        EndTurn();
+        Assert.Contains(999, model.Items.Keys);
+        // The panics and what else the turn began with are shown first.
+        play.Key(' ');
+        play.Finish();
+        Assert.DoesNotContain(999, model.Items.Keys);
+        var report = Assert.Single(play.Reported.Snapshot());
+        Assert.Equal((BattlescapeState.ModelDiffersCode, DiagnosticSeverity.Warning), (report.Code, report.Severity));
+        Assert.Contains("in turn 2: no tiles, no units, 1 items (999).", report.Message, StringComparison.Ordinal);
+        Assert.True(model.Take(BattlePresentationModel.From(play.Context.Queries)!).IsEmpty);
+        // The next turn finds nothing.
+        EndTurn();
+        play.Key(' ');
+        play.Finish();
+        Assert.Equal((3, 1), (model.Turn, play.Reported.Snapshot().Count));
+
+        void EndTurn()
+        {
+            play.Key("keyBattleEndTurn");
+            play.Tick(2);
+            Assert.Equal(BattleFaction.Hostile, Assert.IsType<NextTurnState>(play.Top).Notice.Side);
+            play.Key(' ');
+            play.Finish();
+            Assert.Equal(BattleFaction.Player, Assert.IsType<NextTurnState>(play.Top).Notice.Side);
+        }
     }
 
     [Fact]

@@ -811,6 +811,66 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe save could not be loaded: ", StringComparison.Ordinal));
     }
 
+    /// <summary>LoadGameState::think has the battlescape and its terrain's sprites in its try: what a mod lacks there fails the load, not the game.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("a picture of the panel")]
+    [InlineData("the terrain's PCK")]
+    [InlineData("the terrain's TAB")]
+    public void ABattleThatCannotBeShownFailsTheLoadAndTheGameGoesOnFromTheMainMenu(string? fault)
+    {
+        InstallCampaign();
+        var rules = BattlePanelFixture.Rules([]).Replace("armors:\n", "armors:\n  - {type: STR_HULL, corpseBattle: [STR_BROKEN], loftempsSet: [0], spriteSheet: SMOKE.PCK, drawingRoutine: 4}\n", StringComparison.Ordinal) + """
+
+            units:
+              - {type: STR_TANK, race: STR_TANK, rank: STR_TANK, armor: STR_HULL, stats: {tu: 50, health: 30, stamina: 50}, standHeight: 16, kneelHeight: 16}
+            """;
+        Write("standard/xcom1/Ruleset/battle.rul", fault == "a picture of the panel" ? rules.Replace("type: Touch,", "type: Untouched,", StringComparison.Ordinal) : rules);
+        var root = Path.Combine(Data, "standard", "xcom1");
+        BattlePanelFixture.WriteImages(root, []);
+        File.WriteAllBytes(Path.Combine(root, "GEODATA", "LOFTEMPS.DAT"), new byte[32 * 8]);
+        // One object, which no tile has: loadMapResources reads every data set of the battle.
+        File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.MCD"), new byte[62]);
+        if (fault != "the terrain's PCK") File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.PCK"), [0, 255]);
+        if (fault != "the terrain's TAB") File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.TAB"), [0, 0]);
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "plain.sav", "Plain");
+        WriteSave(game, "battle.sav", "Battle", static snapshot => snapshot with
+        {
+            Battle = new BattleSnapshot(10, 10, 1, "STR_UFO_CRASH_RECOVERY")
+            {
+                Turn = 5,
+                MapDataSets = ["YARD"],
+                Units = [new BattleUnitSnapshot(1_000_001, "STR_TANK", "STR_HULL", BattleFaction.Player) { Position = new(3, 3, 0), Controller = BattleController.Human(0) }],
+            },
+        });
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Cycle();
+        var session = game.Session!;
+        game.App.Compositor.Push(new LoadGameState(game.App.Context, game, OptionsOrigin.Geoscape, "battle.sav", game.App.Compositor.Top!.Palette));
+        for (var pass = 0; pass < 12; pass++) Cycle();
+        AssertClosed(session);
+        if (fault is null)
+        {
+            Assert.IsType<BattlescapeState>(game.App.Compositor.Top);
+            Assert.Equal("Battle", game.Session!.Campaign.Identity.Name);
+            return;
+        }
+
+        var error = Assert.IsType<ErrorMessageState>(game.App.Compositor.Top);
+        Assert.StartsWith("STR_LOAD_UNSUCCESSFUL", error.Message.Content, StringComparison.Ordinal);
+        Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe save's battle could not be shown: ", StringComparison.Ordinal));
+        Assert.Null(game.Session);
+        Settle();
+        Cycle(Key(13));
+        Assert.Equal((320, 200), (game.App.Context.BaseWidth, game.App.Context.BaseHeight));
+        Assert.IsType<MainMenuState>(Assert.Single(game.App.Compositor.States));
+        Assert.Null(game.LoadCampaign("plain.sav"));
+        Cycle();
+        Assert.Equal("Plain", game.Session!.Campaign.Identity.Name);
+    }
+
     [Fact]
     public void AnEndedCampaignIsRefusedByNameAndTheOpenOneGoesOn()
     {
