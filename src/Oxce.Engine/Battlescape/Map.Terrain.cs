@@ -65,6 +65,7 @@ public sealed partial class Map
         _animationFrame = (_animationFrame + 1) % AnimationFrameLimit;
         _terrain.Sync();
         _terrain.Animate();
+        _vapor.Animate(Seedless);
         Breathe();
         if (redraw) Invalidate();
     }
@@ -105,6 +106,8 @@ public sealed partial class Map
     private void DrawTerrain(IndexedSurface surface)
     {
         _terrain.Sync();
+        MeasureProjectile();
+        FollowProjectile(surface);
         var (beginX, _) = Camera.ConvertScreenToMap(0, 0);
         var (_, beginY) = Camera.ConvertScreenToMap(surface.Width, 0);
         var (endX, _) = Camera.ConvertScreenToMap(surface.Width + _spriteWidth, surface.Height + _spriteHeight);
@@ -210,11 +213,13 @@ public sealed partial class Map
             DrawMark(surface, item.Mark, x, y + item.TerrainLevel, tileShade);
         }
 
-        // The shot and the vapour come here with S20.
+        if (Projectile is not null) DrawProjectile(surface, at, tileShade);
+        if (!_vapor.IsEmpty) DrawVapor(surface, at, x, y, front: false, topLayer);
         DrawUnit(surface, at, at, x, y, topLayer, nearMover);
         if (nearMover)
             foreach (var (across, along) in BeforeTile) DrawUnit(surface, new(at.X + across, at.Y + along, at.Z), at, x, y, topLayer);
         if (view is { Smoke: > 0, FloorKnown: true }) DrawSmoke(surface, view, x, y, tileShade);
+        if (!_vapor.IsEmpty) DrawVapor(surface, at, x, y, front: true, topLayer);
         if (floorKnown) DrawPathArrow(surface, tile, at.Z, x, y, over: false);
         if (!back) DrawPart(ObjectPart, tileShade);
         if (cursor)

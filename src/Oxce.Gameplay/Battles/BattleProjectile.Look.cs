@@ -26,7 +26,11 @@ internal sealed partial class BattleProjectile
         var otherVapor = other.VaporAt(_battle.Depth);
         return new BattleProjectileLook(own.BulletSprite != -1 ? own.BulletSprite : other.BulletSprite, "", own.BulletSpeed, ammo != weapon ? other.BulletSpeed : 0,
             vapor.Color != -1 ? vapor.Color : otherVapor.Color, vapor.Density != -1 ? vapor.Density : otherVapor.Density,
-            vapor.Probability != 5 ? vapor.Probability : otherVapor.Probability, _reversed, ammo.BattleRule.Combat.ShotgunPellets != 0, cameraFollows);
+            vapor.Probability != 5 ? vapor.Probability : otherVapor.Probability, _reversed, ammo.BattleRule.Combat.ShotgunPellets != 0, cameraFollows)
+        {
+            WeaponType = weapon.ItemType,
+            AmmoType = ammo.ItemType,
+        };
     }
 
     private bool ShowsRolls => _action.Actor.Faction == BattleFaction.Player ? _battle.Options.RealisticDisplayRolls : _battle.Options.RealisticDisplayOthersRolls;

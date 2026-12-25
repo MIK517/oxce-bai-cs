@@ -5,6 +5,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Rendering;
 using Oxce.TestSupport;
+using Oxce.UnitTests.Mods;
 using Xunit;
 
 namespace Oxce.UnitTests.Engine;
@@ -28,6 +29,8 @@ public sealed partial class BattleMapTerrainTests
     {
         using var fixture = new TemporaryModFixture("""
             fontName: Font.dat
+            armors:
+              - {type: BLOCK, spriteSheet: BLOCK.PCK, drawingRoutine: 3}
             items:
               - {type: STR_LIGHT, floorSprite: 1}
               - {type: STR_HEAVY, floorSprite: 2}
@@ -35,6 +38,7 @@ public sealed partial class BattleMapTerrainTests
               - {type: STR_MISSING, floorSprite: 9}
             extraSprites:
               - {type: Pathfinding, width: 768, height: 40, subX: 32, subY: 40, files: {0: path.png}}
+              - {type: Projectiles, width: 210, height: 3, subX: 3, subY: 3, files: {0: bullets.png}}
             MCDPatches:
               - type: ROOM
                 data:
@@ -50,10 +54,21 @@ public sealed partial class BattleMapTerrainTests
         Write("UFOGRAPH/CURSOR", 17, 3);
         Write("UFOGRAPH/SMOKE", 24, 5);
         Write("UNITS/FLOOROB", 3, 9);
+        Write("UNITS/BLOCK", 64, 7);
         // Each arrow has a pixel of its own.
         var arrows = new IndexedSurface(24 * 32, 40);
         for (var frame = 0; frame < 24; frame++) arrows.SetPixel(frame * 32 + 1 + frame, 12, (byte)(frame % 12 * 16 + 5));
         File.WriteAllBytes(Path.Combine(root, "path.png"), ScreenHarness.EncodePng(arrows, new ScreenHarness().Compositor.Palette));
+        var bullets = new IndexedSurface(210, 3);
+        for (var frame = 0; frame < 70; frame++) (bullets.Pixels[frame * 3], bullets.Pixels[210 + frame * 3 + 1]) = ((byte)(20 + frame), (byte)(120 + frame));
+        File.WriteAllBytes(Path.Combine(root, "bullets.png"), ScreenHarness.EncodePng(bullets, new ScreenHarness().Compositor.Palette));
+        // Colours that the vapour's tints change into others.
+        fixture.SetResourceConfig("vapour.rul", "transparencyLUTs: [{colors: [[4, 0, 1, 12], [0, 5, 0, 14]]}]\n");
+        var palettes = RuntimePresentationContentTests.PalettesDat();
+        var random = new Random(5);
+        for (var index = 0; index < palettes.Length; index++) palettes[index] = (byte)random.Next(64);
+        Directory.CreateDirectory(Path.Combine(root, "GEODATA"));
+        File.WriteAllBytes(Path.Combine(root, "GEODATA", "PALETTES.DAT"), palettes);
         byte[][] records =
         [
             Record(0), Record(1), Record(2), Record(3), Record(4, (33, 6)), Record(-1), Record(-1, (30, 1)), Record(-1, (30, 1), (59, 1)), Record(5, (35, 1)),
@@ -64,7 +79,8 @@ public sealed partial class BattleMapTerrainTests
         var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root)).Content;
         var sprites = new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true);
         // Read while the files are there.
-        foreach (var name in new[] { "BLANKS.PCK", "CURSOR.PCK", "SMOKE.PCK", "FLOOROB.PCK", "Pathfinding" }) sprites.Set(name).Frame(0);
+        foreach (var name in new[] { "BLANKS.PCK", "CURSOR.PCK", "SMOKE.PCK", "FLOOROB.PCK", "BLOCK.PCK", "Pathfinding", "Projectiles" }) sprites.Set(name).Frame(0);
+        Assert.NotNull(sprites.Transparencies(0));
         for (var index = 0; index < records.Length; index++) sprites.TerrainObject("ROOM", index);
         Assert.Equal("MCD SHORT has no object 1", Assert.Throws<InvalidDataException>(() => sprites.TerrainObject("SHORT", 0)).Message);
         return sprites;

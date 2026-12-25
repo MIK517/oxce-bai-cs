@@ -73,6 +73,8 @@ public sealed partial class Map : InteractiveSurface
         var blank = sprites.Set("BLANKS.PCK").Frame(0) ?? throw new InvalidOperationException("BLANKS.PCK has no first frame, whose size is a map sprite's.");
         (_spriteWidth, _spriteHeight) = (blank.Width, blank.Height);
         _terrain = new MapTerrain(model, sprites);
+        _vapor = new VaporClouds(model.Width, model.Length, () => _sprites.Transparencies(Model.Depth)?.Tints ?? 0);
+        _leaveVapor = projectile => projectile.AddVapor(_vapor, Scripts!, Seedless);
         ArgumentNullException.ThrowIfNull(scripts);
         Scripts = scripts.Over(model);
         (_itemSprite, _unitSprite) = (new ItemSprite(sprites, Scripts), new UnitSprite(sprites, Scripts, model.Depth != 0, tftd));
@@ -104,7 +106,7 @@ public sealed partial class Map : InteractiveSurface
     internal IBattleSceneScripts Scripts { get; }
 
     /// <summary>A UFO's door on the way of a unit's step is opening, whatever opened it (<c>TileEngine::unitOpensDoor</c>'s 3): the walk waits for it.</summary>
-    internal bool IsDoorOpening(BattlePosition from, int direction, int size)
+    public bool IsDoorOpening(BattlePosition from, int direction, int size)
     {
         _terrain.Sync();
         // A unit on stairs goes through the doors of the level above.
@@ -147,6 +149,7 @@ public sealed partial class Map : InteractiveSurface
             arrow.SetPixel(index % ArrowSize, index / ArrowSize, color);
         }
         Arrow = arrow;
+        Projectile = null;
         Projectiles = _sprites.Set(Model.Depth == 0 ? "Projectiles" : "UnderwaterProjectiles");
     }
 

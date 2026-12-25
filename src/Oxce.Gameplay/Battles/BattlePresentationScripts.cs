@@ -328,7 +328,6 @@ internal sealed partial class BattleSceneScripts : IBattleSceneScripts
 
     internal BattleVaporParticle Vapor(string? ammoOwner, string? weaponOwner, BattleVaporCloud cloud, int number, BattleVaporParticle start, IRandomSource random)
     {
-        ArgumentNullException.ThrowIfNull(cloud);
         ArgumentNullException.ThrowIfNull(random);
         // The ammunition's program or its default, then the weapon's, which has no default.
         var particle = Vapor(ScriptOf("vaporParticleAmmo", ammoOwner ?? cloud.AmmoType), cloud, number, start, random);

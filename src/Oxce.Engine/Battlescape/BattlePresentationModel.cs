@@ -385,6 +385,14 @@ public sealed class BattlePresentationModel : IBattleScriptScene
         Revision++;
     }
 
+    /// <summary>What a unit is shown to hold while its throw flies, before the host's own word that the item has left the hand.</summary>
+    internal void Hold(int id, BattleHeldItemView? right, BattleHeldItemView? left)
+    {
+        if (!_units.TryGetValue(id, out var unit) || (unit.RightHand, unit.LeftHand) == (right, left)) return;
+        _units[id] = unit with { RightHand = right, LeftHand = left };
+        Revision++;
+    }
+
     private void Move(int id, BattlePosition to)
     {
         if (_units.TryGetValue(id, out var unit)) Place(unit, unit with { Position = to, Whereabouts = to });

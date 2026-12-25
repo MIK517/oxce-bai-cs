@@ -32,16 +32,16 @@ public sealed class BattleProjectileEventTests
         var (arena, gun, _) = BattleShootingTests.Load(gun: Rifle + weapon, clip: Bullet + "\nbulletSprite: 2\nbulletSpeed: -9\nvaporColorSurface: 1\nvaporDensitySurface: 2\nvaporProbabilitySurface: 30");
         var own = Shoot(arena, gun).Look!;
         // A bullet has 35 particle frames; both speeds count, each sum at least 1.
-        Assert.Equal(new BattleProjectileLook(70, "", -9, 4, 1, 2, 30, true, false, true), own);
+        Assert.Equal(new BattleProjectileLook(70, "", -9, 4, 1, 2, 30, true, false, true) { WeaponType = "GUN", AmmoType = "CLIP" }, own);
         Assert.Equal(5, own.SpeedAt(6, 0));
         Assert.Equal(1 + 4, own.SpeedAt(1, 20));
         Assert.Equal(20 - 9 + 4, own.SpeedAt(20, 0));
 
         // "None" is -1 for the sprite, the colour and the density, and 5 for the probability; a density of 0 is a value.
         var (bare, bareGun, _) = BattleShootingTests.Load(gun: Rifle + weapon, clip: Bullet + "\nvaporDensitySurface: -1\nvaporProbabilitySurface: 5");
-        Assert.Equal(new BattleProjectileLook(105, "", 0, 4, 7, 8, 9, true, false, true), Shoot(bare, bareGun).Look);
+        Assert.Equal(new BattleProjectileLook(105, "", 0, 4, 7, 8, 9, true, false, true) { WeaponType = "GUN", AmmoType = "CLIP" }, Shoot(bare, bareGun).Look);
         var (unset, unsetGun, _) = BattleShootingTests.Load(gun: Rifle + weapon);
-        Assert.Equal(new BattleProjectileLook(105, "", 0, 4, 7, 0, 15, true, false, true), Shoot(unset, unsetGun).Look);
+        Assert.Equal(new BattleProjectileLook(105, "", 0, 4, 7, 0, 15, true, false, true) { WeaponType = "GUN", AmmoType = "CLIP" }, Shoot(unset, unsetGun).Look);
     }
 
     [Fact]
@@ -90,9 +90,22 @@ public sealed class BattleProjectileEventTests
         Assert.Equal(new BattleProjectileLook(-1, "GRENADE", 0, 0, -1, 0, 0, true, false, true), thrown.Look);
         Assert.Equal((6, 9), (thrown.Look!.SpeedAt(6, 0), thrown.Look.SpeedAt(6, 9)));
         Assert.Null(thrown.Roll);
+        Assert.True(thrown.IsLast);
         // The throw is heard from the unit and the drop from where the item lands, whichever sounds the item has.
         Assert.Equal((new BattleSound(39, 0), new BattleSound(38, 5)), (thrown.FireSound, thrown.LandingSound));
         Assert.Equal(thrown.Trajectory.Count, thrown.Covers.Count);
+    }
+
+    /// <summary>noMoreShotsToShoot, with which the unit lowers its weapon: the burst's last shot, or the one with the last round.</summary>
+    [Theory]
+    [InlineData(10, new[] { false, false, true })]
+    [InlineData(2, new[] { false, true })]
+    public void TheLastShotOfABurstSaysSo(int rounds, bool[] last)
+    {
+        var (arena, gun, clip) = BattleShootingTests.Load(gun: Rifle);
+        clip.AmmoQuantity = rounds;
+        Assert.Null(BattleShootingTests.Fire(arena, gun, BattleAimKind.AutoShot));
+        Assert.Equal(last, arena.Battle.Events.Drain().OfType<UnitFired>().Select(static shot => shot.IsLast));
     }
 
     // ---- the sound ----

@@ -223,7 +223,7 @@ public sealed class BattleColorPages
 public readonly record struct BattleVaporParticle(int Color, BattlePosition Offset, BattlePosition Velocity, BattlePosition Acceleration, int Drift, int Density, int Lifetime);
 
 /// <summary>What the particles of one cloud have in common: the weapon and its ammunition, how many there are, and in sub-voxels the way flown, the whole way and the flight's three directions.</summary>
-public sealed record BattleVaporCloud(int WeaponId, string WeaponType, int AmmoId, string AmmoType, int Count, int Distance, int DistanceMax, BattlePosition Forward, BattlePosition Right, BattlePosition Up);
+public readonly record struct BattleVaporCloud(int WeaponId, string WeaponType, int AmmoId, string AmmoType, int Count, int Distance, int DistanceMax, BattlePosition Forward, BattlePosition Right, BattlePosition Up);
 
 /// <summary>The presentation scripts over one scene (ADR 0055): <c>selectUnitSprite</c>, <c>recolorUnitSprite</c> and the others, each with its mod's events and default. None changes anything, and one that fails is replaced by its default.</summary>
 public interface IBattleSceneScripts

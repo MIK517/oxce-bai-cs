@@ -14,7 +14,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 21 | - |
-| [Oxce.Engine](#oxceengine) | 135 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 138 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 37 | Core |
@@ -25,9 +25,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
 | [Oxce.Scripting](#oxcescripting) | 26 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 480 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 481 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 184 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 185 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -151,7 +151,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 135 files.
+`src/Oxce.Engine` - 138 files.
 
 ### `Oxce.Engine`
 
@@ -236,12 +236,14 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ItemSprite` (class) [ItemSprite.cs](../src/Oxce.Engine/Battlescape/ItemSprite.cs) - The reference's `ItemSprite`: an item on a floor, whose scripts choose its frame of `FLOOROB.PCK` and its colours.
 - `BattlePathPreview` (enum) [Map.Cursor.cs](../src/Oxce.Engine/Battlescape/Map.Cursor.cs) - Pathfinding.h's `PathPreview`: what the map shows of a path before the unit walks it.
 - `Map` (class) [Map.Cursor.cs](../src/Oxce.Engine/Battlescape/Map.Cursor.cs) - What Map::drawTerrain draws for the player who plans: the cursor's text and pictures, the waypoints, the path's preview and the arrows ov...
+- `Map` (class) [Map.Projectile.cs](../src/Oxce.Engine/Battlescape/Map.Projectile.cs) - What of Map::drawTerrain and Map::animate shows a shot or a throw: the projectile with its shadow, the camera that goes with it, and the...
 - `Map` (class) [Map.Terrain.cs](../src/Oxce.Engine/Battlescape/Map.Terrain.cs) - Map::drawTerrain and what it needs beside the units (`Map.Units.cs`): the shades, the animation's step and the obstacles' marks.
 - `Map` (class) [Map.Units.cs](../src/Oxce.Engine/Battlescape/Map.Units.cs) - Map::drawUnit, with the unit that moves between tiles, and the units' part of Map::animate.
 - `Map` (class) [Map.Vision.cs](../src/Oxce.Engine/Battlescape/Map.Vision.cs) - Map's night vision, which fades in and out, and its brightness: how this player sees the map, which no other player sees.
 - `CursorType` (enum) [Map.cs](../src/Oxce.Engine/Battlescape/Map.cs) - Map.h's `CursorType`: what the cursor on the map is drawn as; `None` also keeps the map from scrolling by the edge and the keys.
 - `Map` (class) [Map.cs](../src/Oxce.Engine/Battlescape/Map.cs) - The reference's `Map` (Map.cpp): the battle's map as a widget of the whole screen, drawn from the client's model (`BattlePresentationMode...
 - `MapDragScroll` (class) [MapDragScroll.cs](../src/Oxce.Engine/Battlescape/MapDragScroll.cs) - The dragging of the battle's map with a mouse button (`battleDragScrollButton`), which the reference has in `BattlescapeState` (`mapPress...
+- `Projectile` (class) [Projectile.cs](../src/Oxce.Engine/Battlescape/Projectile.cs) - The reference's `Projectile` as the client has it: a shot or a throw on the way that the host has worked out, of which the player is show...
 - `UnitSprite` (class) [UnitSprite.Routines.cs](../src/Oxce.Engine/Battlescape/UnitSprite.Routines.cs) - The drawing routines.
 - `UnitSprite` (class) [UnitSprite.cs](../src/Oxce.Engine/Battlescape/UnitSprite.cs) - The reference's `UnitSprite`: a unit put together from the frames of its armor's sheet and of what it holds, by the drawing routine of th...
 - `WarningMessage` (class) [WarningMessage.cs](../src/Oxce.Engine/Battlescape/WarningMessage.cs) - The reference's `WarningMessage`: a line over the battle's panel, on a background that darkens until the line goes.
@@ -1005,7 +1007,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `WalkUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Walking, or flying, to a tile (`BattlescapeGame::primaryAction`'s "start walking" and `UnitWalkBState`): the path is calculated for the m...
 - `MoveUnitUpDown` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The unit up and down buttons (`BattlescapeGame::moveUpDown`): a flying unit, or one on a ladder or a lift, moves one level.
 - `BattleWalkStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Why a walk ended.
-- `BattleWalkRest` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - What is left of a walk after the steps that a command asked for: `Move`, `Directions` and `KeepsFacing` are the `WalkUnit.Move`, `WalkUni...
+- `BattleWalkRest` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - What is left of a walk after the steps that a command asked for: `Move`, `Directions`, `KeepsFacing` and `SpottedCount` are the `WalkUnit...
 - `UnitStepped` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or o...
 - `UnitWalkTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A turn of one eighth during a walk: the direction now and the time units it cost (turning is free except before the first step).
 - `UnitWalkOpenedDoor` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A door opened on the way: what happened, how many door parts opened, where light and sight were updated and the time units it cost.
@@ -1044,7 +1046,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattlePixelColors` (class) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - The colours that a recolour script gives a sprite's pixels, worked out when a colour is first asked for.
 - `BattleColorPages` (class) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - The pages of 256 colours that a scene's tables share: a table that starts anew gives its pages back, so there are no more than were in us...
 - `BattleVaporParticle` (record struct) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - A particle of a shot's vapour as its scripts leave it (`Projectile::addVaporCloud`): the vapour table's index (-1 for no particle), and i...
-- `BattleVaporCloud` (record) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - What the particles of one cloud have in common: the weapon and its ammunition, how many there are, and in sub-voxels the way flown, the w...
+- `BattleVaporCloud` (record struct) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - What the particles of one cloud have in common: the weapon and its ammunition, how many there are, and in sub-voxels the way flown, the w...
 - `IBattleSceneScripts` (interface) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - The presentation scripts over one scene (ADR 0055): `selectUnitSprite`, `recolorUnitSprite` and the others, each with its mod's events an...
 - `IBattlePresentationScripts` (interface) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - The content's presentation scripts, linked once.
 - `BattleProjectileLook` (record) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - How a projectile looks and flies (`Projectile::Projectile`): the ammunition's values, with the weapon's where the ammunition has none.
@@ -1824,7 +1826,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 480 files.
+`tests/Oxce.CompatibilityTests` - 481 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1850,7 +1852,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>460 test classes</summary>
+<details><summary>461 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1964,6 +1966,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleWalkStepsTests` ([BattleWalkStepsTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkStepsTests.cs))
 - `BattleWalkTests` ([BattleWalkTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkTests.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Input.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Input.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Shots.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Shots.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Sight.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Sight.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Steps.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Steps.cs))
 - `BattlescapePlayTests` ([BattlescapePlayTests.Walk.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Walk.cs))
@@ -2327,7 +2330,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 184 files.
+`tests/Oxce.UnitTests` - 185 files.
 
 ### `Oxce.UnitTests.App`
 
@@ -2351,7 +2354,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>182 test classes</summary>
+<details><summary>183 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2369,6 +2372,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UserOptionArgumentsTests` ([UserOptionArgumentsTests.cs](../tests/Oxce.UnitTests/Core/UserOptionArgumentsTests.cs))
 - `AbandonGameStateTests` ([AbandonGameStateTests.cs](../tests/Oxce.UnitTests/Engine/AbandonGameStateTests.cs))
 - `BattleMapTerrainTests` ([BattleMapCursorTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapCursorTests.cs))
+- `BattleMapTerrainTests` ([BattleMapTerrainTests.Projectile.cs](../tests/Oxce.UnitTests/Engine/BattleMapTerrainTests.Projectile.cs))
 - `BattleMapTerrainTests` ([BattleMapTerrainTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapTerrainTests.cs))
 - `BattleMapTests` ([BattleMapTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapTests.cs))
 - `BattleMenuStatesTests` ([BattleMenuStatesTests.cs](../tests/Oxce.UnitTests/Engine/BattleMenuStatesTests.cs))
@@ -2754,7 +2758,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 
 - `PlainBattleScripts` (class) - The presentation scripts of a game without any, as the drawing asks for them; a test may answer itself.
 - `PlainBattleScripts.PartColors` (class)
-- members: `Select`, `Color`, `Over`, `UnitSprite`, `ItemSprite`, `UnitColors`, `ItemColors`, `MoveSound`, `Vapor`, `Take`
+- members: `Select`, `Color`, `Particle`, `Over`, `UnitSprite`, `ItemSprite`, `UnitColors`, `ItemColors`, `MoveSound`, `Vapor`, `Take`
 
 ### [tests/Shared/ScreenHarness.cs](../tests/Shared/ScreenHarness.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 

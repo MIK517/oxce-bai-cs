@@ -365,7 +365,7 @@ Reference: `TileEngine.cpp` (`unitOpensDoor`, `checkAdjacentDoors`, `closeUfoDoo
 
 - **`BattleState.UnitOpensDoor(rules, unit, rightClick, direction, out BattleDoorAttempt)`** (`BattleDoors.cs`, internal) is `unitOpensDoor`
   (`direction` -1 is the unit's own; the right-click form is what `TurnUnit` runs, the walking form with `rightClick: false` is for S8's walk).
-  It searches the footprint's tiles (from the tile above on stairs: terrain level below -12) in the reference's order through `DoorChecks`
+  It searches the footprint's tiles (from the tile above on stairs: terrain level below -12) in the reference's order through `BattleDoorChecks.Of`
   (the table, with `rClick` adding the tiles beside the diagonals), takes the first part whose `openDoor` answers anything but -1, opens it,
   works out the cost, checks `CheckReservedTimeUnits`, pays and updates light (`CalculateLighting(Fire, centre, doorsOpened, terrainChanged)`)
   and sight (`CalculateFov(centre, doorsOpened, true, true)`) through the doorway and the unit's `UpdateEnemyKnowledge`.

@@ -201,20 +201,7 @@ internal sealed partial class BattleSight
     }
 
     /// <summary>TileEngine::trajectoryStepSize: the length one voxel of a trajectory stands for.</summary>
-    internal static float TrajectoryStepSize(IReadOnlyList<BattlePosition> path, int index)
-    {
-        if ((uint)index >= (uint)path.Count) return 0.0f;
-        if (index > 2) return 0.5f * Distance(path[index], path[index - 2]);
-        return index != 0 ? Distance(path[1], path[0]) : 0.0f;
-    }
-
-    private static float Distance(BattlePosition one, BattlePosition other)
-    {
-        var x = one.X - other.X;
-        var y = one.Y - other.Y;
-        var z = one.Z - other.Z;
-        return (float)Math.Sqrt(x * x + y * y + z * z);
-    }
+    internal static float TrajectoryStepSize(IReadOnlyList<BattlePosition> path, int index) => BattleProjectileLook.StepOf(path, index);
 
     // ---- targeting ----
 

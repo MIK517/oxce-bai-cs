@@ -83,6 +83,8 @@ public sealed partial class BattlescapeState
     /// <summary>BattlescapeState::handleState: the next step of what is played, and once it is over what follows it.</summary>
     private void Tick()
     {
+        // ProjectileFlyBState::think: a map that is dragged is let go.
+        if (Map.Projectile is not null) _drag?.Clear();
         if (!_animator.Tick()) return;
         Played();
         ShowBeat();
@@ -161,7 +163,8 @@ public sealed partial class BattlescapeState
     }
 
     /// <summary>Applies the events up to the next beat, which is played or which the model then shows, or up to one that opens a window. When a step of the player's walk has been shown the next one is sent.</summary>
-    private bool ShowBeat()
+    /// <param name="skips">Everything is shown at once, so nothing waits for a door.</param>
+    private bool ShowBeat(bool skips = false)
     {
         while (IsTop)
         {
@@ -174,12 +177,14 @@ public sealed partial class BattlescapeState
                 // What others did in the meantime comes first, as it may have ended the turn.
                 if (!Hear()) return false;
                 if (_events.Count != 0) continue;
+                // (What the last step and the door cost shows meanwhile, as nothing is behind.)
+                if (!skips && WaitsForDoor(_rest)) return false;
                 WalkOn(_rest);
                 if (!Hear()) return false;
             }
             else
             {
-                _animator.EndWalk();
+                _animator.Rest();
                 return false;
             }
         }
@@ -196,7 +201,7 @@ public sealed partial class BattlescapeState
                 _animator.Finish();
                 Played();
             }
-            else if (!ShowBeat()) break;
+            else if (!ShowBeat(skips: true)) break;
         }
         if (IsTop) Follow();
     }
@@ -230,6 +235,12 @@ public sealed partial class BattlescapeState
                 return false;
             case BattleSoundHeard sounded:
                 Play(sounded.Sound);
+                return false;
+            // A flight that the side saw nothing of is only heard.
+            case UnitFired fired:
+                if (fired.FireSound is { } shot) Play(shot);
+                if (fired.LandingSound is { } landing) Play(landing);
+                Map.EndFlight(BattleAnimator.EndsShot(fired));
                 return false;
             case UnitStepped or UnitWalkTurned or UnitWalkOpenedDoor or UnitKneeled or UnitFell or UnitsSpotted:
                 return false;
@@ -265,7 +276,7 @@ public sealed partial class BattlescapeState
                 Battle.Screens.Push(new BattleMindProbeScreen(Battle, probed.Probe));
                 return true;
         }
-        // The rest that the reference animates is a beat here, until S20 and S21 bring the animations.
+        // The rest that the reference animates is a beat here, until S21 brings the animations.
         if (BattleReplay.From([raised], Battle.Localize, Battle.HideUnseenPanics, Battle.LayerText) is not [var frame]) return false;
         if (!frame.Infobox) return true;
         // handlePanickingUnit centres on the unit before its infobox.

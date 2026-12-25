@@ -143,6 +143,12 @@ public sealed record UnitFired(int UnitId, int ItemId, int AmmoItemId, BattleAim
     /// <summary>The mod's <c>ITEM_DROP</c> where a throw lands, whatever the item does there; null for a shot.</summary>
     public BattleSound? LandingSound { get; init; }
 
+    /// <summary>
+    /// No shot of the same action follows, so the unit lowers its weapon after the impact (<c>noMoreShotsToShoot</c>); false for a launch that flies on from a waypoint. A burst that something stops
+    /// early ends with a shot that has false here.
+    /// </summary>
+    public bool IsLast { get; init; }
+
     /// <summary>The roll of the realistic accuracy, while an option shows it, for X-COM's viewers (whose screen the reference writes it on) and the shooter's own side; else null.</summary>
     public BattleAccuracyRoll? Roll { get; init; }
 }

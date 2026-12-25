@@ -371,7 +371,8 @@ public sealed partial class BattlescapeState : ScreenState
         Map.Animate(redraw: true);
         BlinkVisibleUnits();
         BlinkHealthBar();
-        DrawHands();
+        // The hands stay as they are while something flies.
+        if (Map.Projectile is null) DrawHands();
     }
 
     /// <summary>

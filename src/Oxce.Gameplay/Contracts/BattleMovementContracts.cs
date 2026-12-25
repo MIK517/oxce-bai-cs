@@ -45,6 +45,7 @@ public sealed record WalkUnit(int UnitId, BattlePosition Target, BattleMoveType 
     /// <summary>
     /// How many steps the command takes at most, for a client that walks a tile a command so that the player can cancel between them (ADR 0055); 0 for the whole walk. What a step
     /// started ends in it: a fall, a jump from a ladder to a ledge, and the steps until a new sighting has stopped the walk or what waits for its end has run may follow in the same command.
+    /// It also ends before the step for which it opened a UFO's door, so that the player can cancel while the door opens.
     /// </summary>
     public int StepLimit { get; init; }
 
@@ -57,6 +58,9 @@ public sealed record WalkUnit(int UnitId, BattlePosition Target, BattleMoveType 
 
     /// <summary><see cref="BattleWalkRest.KeepsFacing"/> of the rest that <see cref="Route"/> is; only with a route and <see cref="BattleMoveType.Strafe"/>.</summary>
     public bool KeepsFacing { get; init; }
+
+    /// <summary><see cref="BattleWalkRest.SpottedCount"/> of the rest that <see cref="Route"/> is; 0 without a route, and never more than the unit has spotted this turn.</summary>
+    public int SpottedCount { get; init; }
 }
 
 /// <summary>The unit up and down buttons (<c>BattlescapeGame::moveUpDown</c>): a flying unit, or one on a ladder or a lift, moves one level.</summary>
@@ -103,14 +107,17 @@ public enum BattleWalkStop
 }
 
 /// <summary>
-/// What is left of a walk after the steps that a command asked for: <see cref="Move"/>, <see cref="Directions"/> and <see cref="KeepsFacing"/> are the <see cref="WalkUnit.Move"/>, <see cref="WalkUnit.Route"/> and
-/// <see cref="WalkUnit.KeepsFacing"/> of the command that goes on. The way of moving is the one that the unit walks with, never <see cref="BattleMoveType.RunOrStrafe"/>. <see cref="PlayerSlot"/> is the player whose unit it is, who
+/// What is left of a walk after the steps that a command asked for: <see cref="Move"/>, <see cref="Directions"/>, <see cref="KeepsFacing"/> and <see cref="SpottedCount"/> are the <see cref="WalkUnit.Move"/>,
+/// <see cref="WalkUnit.Route"/>, <see cref="WalkUnit.KeepsFacing"/> and <see cref="WalkUnit.SpottedCount"/> of the command that goes on. The way of moving is the one that the unit walks with, never <see cref="BattleMoveType.RunOrStrafe"/>. <see cref="PlayerSlot"/> is the player whose unit it is, who
 /// alone is told, as the way leads over tiles that the side may not know.
 /// </summary>
 public sealed record BattleWalkRest(int PlayerSlot, BattleMoveType Move, IReadOnlyList<int> Directions)
 {
     /// <summary>A strafe to the next tile that takes a longer way round: the unit keeps its facing all the way (<c>Pathfinding::getStrafeMove</c>).</summary>
     public bool KeepsFacing { get; init; }
+
+    /// <summary>How many enemies the unit has first seen through the door that it opened, which stops the walk after the next step (<c>_numUnitsSpotted</c>).</summary>
+    public int SpottedCount { get; init; }
 }
 
 /// <summary>One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or off an edge differs from the neighbour tile).</summary>

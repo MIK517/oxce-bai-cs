@@ -115,8 +115,8 @@ internal static class BattleEventAudience
         // Each side keeps the unit it sees: the one it does not see is blanked.
         Add<UnitConverted>(e => [e.UnitId, e.NewUnitId], show: (e, v) => v.Id(e.UnitId) < 0 && v.Id(e.NewUnitId) < 0 ? null : e with { UnitId = v.Id(e.UnitId), NewUnitId = v.Id(e.NewUnitId) });
         Add<UnitIgnited>(e => [e.UnitId]);
-        // A shot shows the part of its trajectory over the tiles the viewer's side saw (all of it on the viewer's own turn), whoever fired it; an unseen shooter loses its ID and its
-        // weapon and ammunition. The look is that of the projectile it saw; the sound is heard either way. A roll is written on X-COM's screen, and is the shooter's own side's to know.
+        // A shot shows the part of its trajectory over the tiles the viewer's side saw (all of it on the viewer's own turn), whoever fired it; an unseen shooter loses its ID and those
+        // of its weapon and ammunition. The look is that of the projectile it saw, with the types of both, which the vapour's scripts need; the sound is heard either way. A roll is written on X-COM's screen, and is the shooter's own side's to know.
         Add<UnitFired>(e => [e.UnitId], show: (e, v) =>
         {
             var path = v.KnownPath(e.Trajectory);

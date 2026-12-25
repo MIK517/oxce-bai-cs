@@ -11,6 +11,25 @@ namespace Oxce.Gameplay.Contracts;
 /// </summary>
 public sealed record BattleProjectileLook(int Sprite, string ItemType, int AmmoSpeed, int WeaponSpeed, int VaporColor, int VaporDensity, int VaporProbability, bool Reversed, bool Instant, bool CameraFollows)
 {
+    /// <summary>The types of the weapon and of the ammunition, whose scripts make the particles of the vapour (<c>vaporParticleWeapon</c>, <c>vaporParticleAmmo</c>); "" for a throw.</summary>
+    public string WeaponType { get; init; } = "";
+    public string AmmoType { get; init; } = "";
+
+    /// <summary>TileEngine::trajectoryStepSize: the length that one voxel of a trajectory stands for.</summary>
+    public static float StepOf(IReadOnlyList<BattlePosition> path, int index)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if ((uint)index >= (uint)path.Count) return 0.0f;
+        if (index > 2) return 0.5f * Distance(path[index], path[index - 2]);
+        return index != 0 ? Distance(path[1], path[0]) : 0.0f;
+    }
+
+    private static float Distance(BattlePosition one, BattlePosition other)
+    {
+        var (x, y, z) = (one.X - other.X, one.Y - other.Y, one.Z - other.Z);
+        return (float)Math.Sqrt(x * x + y * y + z * z);
+    }
+
     /// <summary>
     /// The voxels the projectile moves in a frame: <c>Options::battleFireSpeed</c> with the ammunition's and the weapon's <c>bulletSpeed</c>, never under 1; for a throw
     /// <c>battleThrownSpeed</c>, or the fire speed when that is 0. The options are the client's.

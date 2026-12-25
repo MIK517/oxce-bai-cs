@@ -580,7 +580,11 @@ internal sealed partial class BattleState
             }
             Fired = true;
             // The shot comes before the round it spent (ADR 0055).
-            battle.Events.Insert(place, Flight(projectile, _ammo!, impact) with { FireSound = FireSound(projectile) });
+            battle.Events.Insert(place, Flight(projectile, _ammo!, impact) with
+            {
+                FireSound = FireSound(projectile),
+                IsLast = action.Type == BattleActionType.Launch ? action.Waypoints.Count <= 1 || impact != BattleVoxelType.Empty : NoMoreShotsToShoot(),
+            });
             return true;
         }
 
@@ -649,6 +653,7 @@ internal sealed partial class BattleState
             {
                 FireSound = SoundAt(battle.Constants.ItemThrowSound, _unit.RequiredPosition),
                 LandingSound = SoundAt(battle.Constants.ItemDropSound, LandingOf(projectile)),
+                IsLast = true,
             });
             return true;
         }

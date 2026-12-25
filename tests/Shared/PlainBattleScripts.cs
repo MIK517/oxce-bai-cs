@@ -15,6 +15,9 @@ internal sealed class PlainBattleScripts : IBattlePresentationScripts, IBattleSc
     /// <summary>The colour of a part's pixel: part, item or null for the unit, pixel, the pixel under it, shade, burn; 0 leaves what is there.</summary>
     public Func<int, int?, byte, byte, int, int, int> Color { get; init; } = static (_, _, source, _, shade, _) => (source & 15) + shade > 15 ? 15 : source + shade;
 
+    /// <summary>A particle of a shot's vapour: the cloud, the particle's number, how it starts.</summary>
+    public Func<BattleVaporCloud, int, BattleVaporParticle, BattleVaporParticle> Particle { get; init; } = static (_, _, start) => start;
+
     public IBattleSceneScripts Over(IBattleScriptScene scene) => this;
 
     public int UnitSprite(int unitId, int sprite, int offset, int part, int animationFrame, int shade) => Select(part, sprite, offset);
@@ -27,7 +30,7 @@ internal sealed class PlainBattleScripts : IBattlePresentationScripts, IBattleSc
 
     public int MoveSound(int unitId, int phase, BattleStepSounds sounds, bool arrived, bool standing = false) => sounds.DefaultAt(phase, arrived, standing);
 
-    public BattleVaporParticle Vapor(BattleVaporCloud cloud, int number, BattleVaporParticle start, IRandomSource random) => throw new NotSupportedException();
+    public BattleVaporParticle Vapor(BattleVaporCloud cloud, int number, BattleVaporParticle start, IRandomSource random) => Particle(cloud, number, start);
 
     private BattlePixelColors Colors(int part, int? item, int shade, int burn)
     {

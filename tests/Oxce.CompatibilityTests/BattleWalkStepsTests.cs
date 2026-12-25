@@ -49,7 +49,28 @@ public sealed class BattleWalkStepsTests
             arena.Soldier.TimeUnits = BattleActionCost.For(arena.Rules, BattleActionType.AimedShot, arena.Soldier, gun).Time + 9;
         }), At(14, 10), BattleWalkStop.ReservedTimeUnits, 3),
         ["a door"] = new(() => Changed(Make(), static arena => Row(arena, 12, SwingDoorCost)), At(13, 10), BattleWalkStop.Arrived, 3),
-        ["a UFO door"] = new(() => Changed(Make(), static arena => Row(arena, 12, UfoDoorCost)), At(13, 10), BattleWalkStop.Arrived, 3, Ignore: true),
+        // The part before the door ends once more after it has opened.
+        ["a UFO door"] = new(() => Changed(Make(), static arena => Row(arena, 12, UfoDoorCost)), At(13, 10), BattleWalkStop.Arrived, 4, Ignore: true),
+        ["a sighting through a UFO door"] = new(() => Changed(Make(), static arena => Row(arena, 12, UfoDoorCost)), At(14, 10), BattleWalkStop.SpottedUnits, 3),
+        // The end of the walk names both.
+        ["two sightings through a UFO door"] = new(() => Changed(Make(), static arena =>
+        {
+            Row(arena, 12, UfoDoorCost);
+            var alien = arena.Alien;
+            arena.Battle.AddUnit(new BattleUnit(1000001, BattleFaction.Hostile, alien.Controller) { Stats = alien.Stats, Health = alien.Health, TimeUnits = alien.TimeUnits, ArmorId = alien.ArmorId, UnitType = alien.UnitType });
+            var other = arena.Battle.UnitById(1000001)!;
+            other.BindRules(arena.Rules);
+            arena.Stand(other, 15, 11, 6);
+        }), At(14, 10), BattleWalkStop.SpottedUnits, 3),
+        ["standing up before a UFO door"] = new(() => Changed(Kneeling(1), static arena => Row(arena, 11, UfoDoorCost), see: false), At(13, 10), BattleWalkStop.Arrived, 3),
+        // The unit stands on nothing at the top of the ladder while the door before the ledge opens, so the jump comes in the same command.
+        ["a UFO door at a ladder's top"] = new(() => Changed(Make(), static arena =>
+        {
+            arena.Put(11, 10, 0, BattleTilePart.ObjectPart, GravLift);
+            arena.Put(12, 10, 1, BattleTilePart.Floor, Floor);
+            arena.Put(12, 10, 1, BattleTilePart.WestWall, UfoDoorCost);
+            arena.Put(13, 10, 1, BattleTilePart.Floor, Floor);
+        }), At(13, 10, 1), BattleWalkStop.Arrived, 3),
         ["a stair"] = new(() => Changed(Make(), static arena =>
         {
             arena.Put(11, 10, 0, BattleTilePart.Floor, RampLow);
@@ -107,6 +128,14 @@ public sealed class BattleWalkStepsTests
             Cover(arena, BrittleFloor, 1);
             arena.Battle.SetTile(arena.Soldier, At(10, 10, 1));
         }), At(13, 10, 1), BattleWalkStop.PathBlocked, 1),
+        // Over a ladder it can step on through the door, and as it waits to fall meanwhile, the walk does not end there.
+        ["a floor burnt through over a ladder before a UFO door"] = new(() => Changed(Make(suitExtra: "    specab: 2\n"), static arena =>
+        {
+            for (var x = 10; x <= 13; x++) arena.Put(x, 10, 1, BattleTilePart.Floor, x == 11 ? BrittleFloor : BurnFloor);
+            arena.Put(11, 10, 0, BattleTilePart.ObjectPart, GravLift);
+            arena.Put(12, 10, 1, BattleTilePart.WestWall, UfoDoorCost);
+            arena.Battle.SetTile(arena.Soldier, At(10, 10, 1));
+        }), At(13, 10, 1), BattleWalkStop.Arrived, 1, Ignore: true),
         ["a run"] = new(() => Make(suitExtra: "    allowsRunning: true\n    allowsStrafing: true\n"), At(13, 10), BattleWalkStop.Arrived, 3, BattleMoveType.RunOrStrafe),
         ["a sneak"] = new(() => Make(suitExtra: "    allowsSneaking: true\n"), At(13, 10), BattleWalkStop.Arrived, 3, BattleMoveType.Sneak),
         ["a long strafe"] = new(() => Make(suitExtra: "    allowsStrafing: true\n"), At(10, 13), BattleWalkStop.Arrived, 3, BattleMoveType.Strafe),
@@ -218,7 +247,7 @@ public sealed class BattleWalkStepsTests
             Assert.False(arena.Battle.HasPendingStates);
             Assert.Same(end, events[^1]);
             all.AddRange(events.Where(raised => !ReferenceEquals(raised, end)));
-            command = command with { Move = rest.Move, Route = rest.Directions, KeepsFacing = rest.KeepsFacing };
+            command = command with { Move = rest.Move, Route = rest.Directions, KeepsFacing = rest.KeepsFacing, SpottedCount = rest.SpottedCount };
         }
         throw new InvalidOperationException("The walk does not end.");
     }
@@ -312,7 +341,8 @@ public sealed class BattleWalkStepsTests
         foreach (var refused in new[]
         {
             walk with { StepLimit = -1 }, walk with { Route = [2, 10] }, walk with { Route = [-1] }, walk with { Route = [2], Move = BattleMoveType.RunOrStrafe },
-            walk with { KeepsFacing = true, Move = BattleMoveType.Strafe }, walk with { Route = [2], KeepsFacing = true },
+            walk with { KeepsFacing = true, Move = BattleMoveType.Strafe }, walk with { Route = [2], KeepsFacing = true }, walk with { SpottedCount = 1 },
+            walk with { Route = [2], SpottedCount = 2 }, walk with { Route = [2], SpottedCount = -1 },
             walk with { Route = [.. Enumerable.Repeat(2, arena.Map.TileCount + 1)] },
         })
             Assert.Equal("battle.walk-route-invalid", Refusal(arena.Campaign.Execute(refused)));

@@ -44,10 +44,10 @@ internal sealed partial class BattleState
     /// <summary>
     /// The walk command (<c>primaryAction</c>): the path to <paramref name="target"/> for the move type, then <see cref="RunWalk"/>. Refused, before
     /// any change, when the armor does not allow moving, there is no path, or the first step cannot be taken. Ordered events are
-    /// raised through <see cref="Events"/>. <paramref name="stepLimit"/>, <paramref name="route"/> and <paramref name="keepsFacing"/> are those of <see cref="WalkUnit"/>: a route is followed as it is.
+    /// raised through <see cref="Events"/>. <paramref name="stepLimit"/>, <paramref name="route"/>, <paramref name="keepsFacing"/> and <paramref name="spottedCount"/> are those of <see cref="WalkUnit"/>: a route is followed as it is.
     /// </summary>
     internal CampaignReason? Walk(int unitId, BattlePosition target, BattleMoveType asked, bool ignoreSpottedEnemies, int stepLimit = 0, IReadOnlyList<int>? route = null,
-        bool keepsFacing = false)
+        bool keepsFacing = false, int spottedCount = 0)
     {
         var events = Events;
         if (SelectionUnit(unitId, out var found) is { } closed) return closed;
@@ -57,7 +57,7 @@ internal sealed partial class BattleState
         // (HandlePanickingUnit), and the command refuses it (and any unit mid-action), since a walk that never reaches its end must not start.
         if (unit.Status != BattleUnitStatus.Standing) return BattleMovementReasons.WalkUnitBusy;
         if (!Contains(target)) return BattleMovementReasons.WalkTargetOutside;
-        if (stepLimit < 0 || keepsFacing && (route is null || asked != BattleMoveType.Strafe) || route is not null && (asked == BattleMoveType.RunOrStrafe || route.Count > Map.TileCount ||
+        if (stepLimit < 0 || spottedCount < 0 || spottedCount > (route is null ? 0 : unit.UnitsSpottedThisTurn.Count) || keepsFacing && (route is null || asked != BattleMoveType.Strafe) || route is not null && (asked == BattleMoveType.RunOrStrafe || route.Count > Map.TileCount ||
                 route.Any(static direction => direction is < 0 or > BattleUnit.DirectionDown)))
             return BattleMovementReasons.WalkRouteInvalid;
         // primaryAction sets the current action's run, strafe and sneak flags from what the armor allows before it plans the walk; moveUpDown reuses them (the action is the same object).
@@ -74,7 +74,7 @@ internal sealed partial class BattleState
             pathfinder.Calculate(unit, target, bam);
             if (pathfinder.StartDirection == -1) return BattleMovementReasons.WalkNoPath;
         }
-        var refusal = RunWalk(unit, pathfinder, bam, move == BattleMoveType.Strafe, ignore, events, playerTarget: target, stepLimit: stepLimit, continued: route is not null);
+        var refusal = RunWalk(unit, pathfinder, bam, move == BattleMoveType.Strafe, ignore, events, playerTarget: target, stepLimit: stepLimit, continued: route is not null, spottedCount: spottedCount);
         // The explosions a unit that blows itself up pushed, and the reactions the walk drew, run behind the walk state; the falls they start follow.
         RunStates();
         if (refusal is null) ResolveFalls(raise: true);
@@ -149,11 +149,12 @@ internal sealed partial class BattleState
     /// </summary>
     private CampaignReason? RunWalk(BattleUnit unit, BattlePathfinder pathfinder, BattleActionMove bam, bool strafeAction,
         bool ignoreSpotted, BattleEventSink events, bool kneeled = false, int kneelSpent = 0, bool panic = false,
-        int finalFacing = -1, bool finalAction = false, bool desperate = false, BattlePosition? playerTarget = null, int stepLimit = 0, bool continued = false)
+        int finalFacing = -1, bool finalAction = false, bool desperate = false, BattlePosition? playerTarget = null, int stepLimit = 0, bool continued = false, int spottedCount = 0)
     {
         var sight = Sight();
         var armor = ArmorOf(unit);
-        var numUnitsSpotted = unit.UnitsSpottedThisTurn.Count;
+        // (What was seen through a door that ended the part before is still to be judged.)
+        var numUnitsSpotted = unit.UnitsSpottedThisTurn.Count - spottedCount;
         var startDirection = pathfinder.StartDirection;
         var beforeFirstStep = !continued && !strafeAction && startDirection != -1 && startDirection != unit.Direction;
         var falling = false;
@@ -195,9 +196,16 @@ internal sealed partial class BattleState
 
         // Whether the walk may end here for the step limit, with its path the only thing that the next command needs: no fall or jump goes on, every sighting has been judged, and nothing waits
         // for the end of the walk that would find the unit elsewhere if it went on (the reactions to its standing up do nothing once it has left the tile).
-        bool EndsAtStepLimit() => stepLimit > 0 && steps >= stepLimit && pathfinder.StartDirection != -1 && !fallingWhenStopped && !Spotted() &&
-            _fallingUnits.Count == 0 &&
-            (_deferredBack is not { Count: > 0 } || stoodUpAt is { } stood && !BattleMap.Footprint(unit.Position!.Value, size).Contains(stood));
+        // (A unit that has burnt its own floor can still step from over a ladder to a floor, also through a UFO's door, and waits to fall meanwhile.)
+        // Before a UFO's door that is opening it may end in any case, as the player can still turn back there; the next command is told of a sighting through it.
+        bool EndsAtStepLimit(bool atDoor = false)
+        {
+            if (stepLimit <= 0 || !atDoor && (steps < stepLimit || Spotted()) || pathfinder.StartDirection == -1 || fallingWhenStopped || _fallingUnits.Count != 0 ||
+                _deferredBack is { Count: > 0 } && (stoodUpAt is not { } stood || BattleMap.Footprint(unit.Position!.Value, size).Contains(stood))) return false;
+            stop = BattleWalkStop.StepLimit;
+            rest = new BattleWalkRest(SlotOf(unit), (BattleMoveType)bam, pathfinder.Path) { KeepsFacing = pathfinder.StrafeMove, SpottedCount = Spotted() ? unit.UnitsSpottedThisTurn.Count - numUnitsSpotted : 0 };
+            return true;
+        }
 
         // One call of think(); true when the state is popped.
         bool Think()
@@ -298,12 +306,7 @@ internal sealed partial class BattleState
             // we are just standing around, shouldn't we be walking?
             if (unit.Status == BattleUnitStatus.Standing)
             {
-                if (EndsAtStepLimit())
-                {
-                    stop = BattleWalkStop.StepLimit;
-                    rest = new BattleWalkRest(SlotOf(unit), (BattleMoveType)bam, pathfinder.Path) { KeepsFacing = pathfinder.StrafeMove };
-                    return true;
-                }
+                if (EndsAtStepLimit()) return true;
                 var direction = pathfinder.StartDirection;
                 if (falling) direction = BattleUnit.DirectionDown;
                 if (direction == -1)
@@ -391,7 +394,7 @@ internal sealed partial class BattleState
                             stop = BattleWalkStop.Reconsidered;
                             return true;
                         }
-                        return false;
+                        return EndsAtStepLimit(atDoor: true);
                     }
                 }
                 for (var x = size - 1; x >= 0; x--)

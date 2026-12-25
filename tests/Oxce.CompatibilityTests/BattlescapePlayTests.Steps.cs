@@ -594,6 +594,159 @@ public sealed partial class BattlescapePlayTests
         else Assert.InRange(standing, 0, 1);
     }
 
+    /// <summary>A soldier whose way goes through a wall of UFO doors at 12, which nobody has opened.</summary>
+    private static Arena BeforeDoors(int x = 12)
+    {
+        var arena = Mover();
+        for (var y = 0; y < 30; y++) arena.Put(x, y, 0, BattleTilePart.WestWall, UfoDoorCost);
+        arena.See();
+        return arena;
+    }
+
+    private static void TickToTheDoor(Playing play)
+    {
+        for (var guard = 0; guard < 100 && !play.Screen.Map.IsDoorOpening(At(11, 10), 2, 1); guard++) play.Tick();
+        play.Tick(5);
+        Assert.Equal((true, At(11, 10), At(11, 10)), (play.Screen.IsPlaying, play.Arena.Soldier.Position, Shown(play, play.Arena.Soldier.Id).Position));
+    }
+
+    /// <summary>UnitWalkBState::cancel while the unit waits for the door: it is open, and the unit stands before it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheRightClickWhileAUfoDoorOpensKeepsTheUnitOutside(bool firstStep)
+    {
+        var arena = BeforeDoors();
+        if (firstStep) arena.Stand(arena.Soldier, 11, 10, 2);
+        arena.See();
+        using var play = new Playing(mods, arena, Paced(), select: false);
+        play.ClickTile(14, 10);
+        TickToTheDoor(play);
+        play.Click(100, 60, Right);
+        // Nothing waits for the door any more.
+        play.Tick(2);
+        Assert.Equal((false, At(11, 10)), (play.Screen.IsPlaying, arena.Soldier.Position));
+        AssertShowsTheBattle(play);
+    }
+
+    /// <summary>Without a click the unit goes on when the door is open, and any other press takes it through at once.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWalkThroughAUfoDoorGoesOnWhenItIsOpen(bool pressed)
+    {
+        var arena = BeforeDoors();
+        using var play = new Playing(mods, arena, Paced(), select: false);
+        Hold(play, InputKeyModifiers.Shift);
+        play.ClickTile(13, 10);
+        TickToTheDoor(play);
+        // The panel has what the step and the door cost.
+        Assert.InRange(arena.Soldier.TimeUnits, 1, 95);
+        Assert.Equal((uint)arena.Soldier.TimeUnits, play.Screen.TimeUnits.Value);
+        if (pressed) play.Click(100, 60);
+        else
+        {
+            Assert.InRange(Poses(play, arena.Soldier.Id).TakeWhile(static pose => pose.Motion == BattleMotion.None).Count(), 15, 40);
+            Assert.False(play.Screen.Map.IsDoorOpening(At(11, 10), 2, 1));
+        }
+        Assert.Equal(At(13, 10), arena.Soldier.Position);
+        AssertShowsTheBattle(play);
+    }
+
+    /// <summary>
+    /// A difference that ADR 0055 has: of a door that the unit opened before its walk the client learns with the first step, which the host has taken then, so the click ends the walk behind the door only.
+    /// </summary>
+    [Fact]
+    public void TheRightClickAtADoorThatWasOpenedBeforeTheWalkLetsTheFirstStepBeTaken()
+    {
+        var arena = BeforeDoors();
+        arena.Stand(arena.Soldier, 11, 10, 2);
+        arena.See();
+        using var play = new Playing(mods, arena, Paced(), select: false);
+        Hold(play, InputKeyModifiers.Shift);
+        play.Hear([.. Send(arena, new TurnUnit(arena.Soldier.Id, At(12, 10))).Events]);
+        Assert.True(play.Screen.Map.IsDoorOpening(At(11, 10), 2, 1));
+        play.ClickTile(14, 10);
+        play.Tick(3);
+        Assert.Equal((At(12, 10), At(11, 10)), (arena.Soldier.Position, Shown(play, arena.Soldier.Id).Position));
+        play.Click(100, 60, Right);
+        play.Finish();
+        Assert.Equal(At(12, 10), arena.Soldier.Position);
+        AssertShowsTheBattle(play);
+    }
+
+    /// <summary>The door on the way of a turned unit's first step: the turn would be free, so the click does nothing.</summary>
+    [Fact]
+    public void TheRightClickDoesNothingAtADoorBeforeTheFirstStepOfAWalkThatTurned()
+    {
+        var arena = BeforeDoors();
+        arena.Stand(arena.Soldier, 11, 10, 6);
+        arena.See();
+        using var play = new Playing(mods, arena, Paced(), select: false);
+        Hold(play, InputKeyModifiers.Shift);
+        play.ClickTile(13, 10);
+        TickToTheDoor(play);
+        play.Click(100, 60, Right);
+        play.Finish();
+        Assert.Equal(At(13, 10), arena.Soldier.Position);
+    }
+
+    /// <summary>Another player's walk that begins with a turn, shown before this player's next step is sent: the click is for the own walk, which has taken its first step.</summary>
+    [Fact]
+    public void InTheTurnOfAnotherUnitTheRightClickEndsThePlayersWalk()
+    {
+        using var play = new Playing(mods, Mover(), Paced());
+        var (soldier, other) = (play.Arena.Soldier, play.Arena.Alien.Id);
+        play.ClickTile(14, 10);
+        play.Hear(new UnitWalkTurned(other, 7, 0), new UnitWalkTurned(other, 0, 0), Go(other, At(15, 10), At(15, 9), 0), new UnitWalkEnded(other, BattleWalkStop.Arrived, 1, 4, 2, At(15, 9)));
+        for (var guard = 0; guard < 100 && play.Screen.Map.MovingUnitId != other; guard++) play.Tick();
+        Assert.Equal((other, BattleMotion.None), (play.Screen.Map.MovingUnitId, Pose(play, other).Motion));
+        play.Click(100, 60, Right);
+        play.Finish();
+        Assert.Equal(At(11, 10), soldier.Position);
+    }
+
+    /// <summary>The swinging door that a step went through says nothing of the next one's.</summary>
+    [Fact]
+    public void AfterASwingingDoorTheWalkStillWaitsForAnother()
+    {
+        using var play = AtAnOpeningDoor();
+        var id = play.Arena.Alien.Id;
+        play.Hear(new UnitWalkOpenedDoor(id, BattleDoorResult.Opened, 1, At(12, 12), 4), Go(id, At(12, 12), At(11, 12), 6), Go(id, At(11, 12), At(10, 12), 6));
+        Assert.InRange(Poses(play, id).SkipWhile(static pose => pose.Motion == BattleMotion.None).SkipWhile(static pose => pose.Motion != BattleMotion.None)
+            .TakeWhile(static pose => pose.Motion == BattleMotion.None).Count(), 10, 40);
+    }
+
+    /// <summary>A walk that the other side's turn ended is none that the click could cancel: it ends what that side does.</summary>
+    [Fact]
+    public void InTheOtherSidesTurnTheRightClickEndsWhatItDoes()
+    {
+        using var play = new Playing(mods, Mover(), Paced());
+        var other = play.Arena.Alien.Id;
+        play.ClickTile(14, 10);
+        play.Hear(new BattleSideChanged(1, BattleFaction.Hostile), Go(other, At(15, 10), At(14, 10), 6), Go(other, At(14, 10), At(13, 10), 6));
+        for (var guard = 0; guard < 100 && play.Screen.Map.MovingUnitId != other; guard++) play.Tick();
+        play.Tick(2);
+        play.Click(100, 60, Right);
+        Assert.Equal((false, At(13, 10)), (play.Screen.IsPlaying, Shown(play, other).Position));
+    }
+
+    /// <summary>One door, beside the second row of the unit's tiles.</summary>
+    [Fact]
+    public void ALargeUnitWaitsForTheDoorBesideItsSecondRow()
+    {
+        var arena = Mover();
+        arena.Put(11, 10, 0, BattleTilePart.WestWall, UfoDoorCost);
+        arena.See();
+        using var play = new Playing(mods, arena, Paced(), select: false);
+        play.ClickTile(13, 10, Right);
+        play.Finish();
+        var id = arena.Alien.Id;
+        play.Screen.Map.Model.Apply(new BattleUnitsChanged(BattleFaction.Player, [Shown(play, id) with { Look = Shown(play, id).Look! with { Size = 2 } }]));
+        play.Hear(Go(id, At(9, 9), At(10, 9), 2));
+        Assert.InRange(Poses(play, id).TakeWhile(static pose => pose.Motion == BattleMotion.None).Count(), 20, 45);
+    }
+
     [Theory]
     [InlineData(1, false)]
     [InlineData(2, true)]

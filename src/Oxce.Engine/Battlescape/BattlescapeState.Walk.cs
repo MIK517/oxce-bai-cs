@@ -58,14 +58,21 @@ public sealed partial class BattlescapeState
     private void WalkEnded(UnitWalkEnded ended)
     {
         if (_walk is { } walk && ended.Rest is { } rest)
-            _rest = new WalkUnit(ended.UnitId, walk.Target, rest.Move, walk.IgnoresSpotted) { StepLimit = 1, Route = rest.Directions, KeepsFacing = rest.KeepsFacing };
+        {
+            _rest = new WalkUnit(ended.UnitId, walk.Target, rest.Move, walk.IgnoresSpotted) { StepLimit = 1, Route = rest.Directions, KeepsFacing = rest.KeepsFacing, SpottedCount = rest.SpottedCount };
+            _walkGoesOn |= ended.Steps > 0;
+        }
         else _walk = null;
     }
+
+    /// <summary>A UFO's door on the way of the next step is opening, whoever opened it: the unit waits for it, and the player can still cancel the step.</summary>
+    private bool WaitsForDoor(WalkUnit rest) => !_walkCancelled && Model.Units.TryGetValue(rest.UnitId, out var unit) && unit.Position is { } at &&
+        Map.IsDoorOpening(at, rest.Route![0], unit.Look?.Size ?? 1);
 
     /// <summary>Sends the next step, or the end of a walk that the player cancelled: without a way left it ends where the unit stands.</summary>
     private void WalkOn(WalkUnit rest)
     {
-        (_rest, _walkGoesOn) = (null, true);
+        _rest = null;
         // The numbers and the units in sight after the step that was shown (updateSoldierInfo).
         Refresh();
         if (Commands.GoOn(_walkCancelled ? rest with { Route = [] } : rest)) return;

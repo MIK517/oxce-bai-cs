@@ -112,6 +112,13 @@ public sealed class UiOptions
     public int PlayerSpeed => QuickPlayer ? QuickSpeed : _playerSpeed;
     public int AlienSpeed => QuickAliens ? QuickSpeed : _alienSpeed;
 
+    /// <summary>Options::battleFireSpeed and battleThrownSpeed: the voxels that a shot and a throw fly between two frames (<see cref="Gameplay.Contracts.BattleProjectileLook.SpeedAt"/>).</summary>
+    public int FireSpeed { get; private set; } = 6;
+    public int ThrownSpeed { get; private set; }
+
+    /// <summary>Options::battleSmoothCamera: the map glides along with a projectile that leaves the screen, where it else jumps by a whole screen.</summary>
+    public bool SmoothCamera { get; private set; }
+
     private const int QuickSpeed = 1;
     private int _playerSpeed = 30, _alienSpeed = 30;
 
@@ -167,6 +174,7 @@ public sealed class UiOptions
         AutoNightVisionThreshold = options.GetInt("oxceAutoNightVisionThreshold");
         ShowBurningAsWounded = options.GetBool("oxceShowBurningAsWounded");
         (_playerSpeed, _alienSpeed) = (options.GetInt("battleXcomSpeed"), options.GetInt("battleAlienSpeed"));
+        (FireSpeed, ThrownSpeed, SmoothCamera) = (options.GetInt("battleFireSpeed"), options.GetInt("battleThrownSpeed"), options.GetBool("battleSmoothCamera"));
         SaveOrder = options.GetInt("saveOrder");
     }
 }

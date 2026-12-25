@@ -252,6 +252,9 @@ and the unit finishes the tile it is on. A command still resolves fully (ADR 003
 - The turn before a step is in the step's command, so it can't be cancelled on its own. The reference refuses that before
   the first step only (the turn would be free); that a turn later in the walk still takes its step is an intentional
   difference.
+- A command that opens a UFO's door on its way ends before the step through it, and the client sends that step when the
+  door is open. So a click while it opens leaves the unit outside, as in the reference. What the unit saw through the door
+  goes with the rest of the walk as a number of units (`SpottedCount`), as it stops the walk after the next step.
 - During any other animation a click ends the animation and nothing else.
 
 What S18b built (`WalkUnit.StepLimit`, `Route` and `KeepsFacing`, `UnitWalkEnded.Rest`), where it says more than the above:
@@ -268,6 +271,11 @@ What S18b built (`WalkUnit.StepLimit`, `Route` and `KeepsFacing`, `UnitWalkEnded
   there with the same reason and warning. A route that the host would not tell is refused (`battle.walk-route-invalid`).
 - *A strafe to the next tile that goes a longer way round* is walked a tile a command too: the rest tells that the unit keeps its
   facing (`KeepsFacing`), as the directions do not.
+- *A click while a UFO's door opens* does not keep the unit outside when something else opened it (the unit's own right click,
+  say) and it is before the walk's first step, as the client learns the way with that step; nor when the step comes in the
+  command of the one before, as above.
+- *Two separate UFO doors on one step* (of a large unit, or a diagonal one) open one after the other in a walk that goes step by step, as in the
+  reference; in a walk that is one command (the AI's) they open together, and the unit waits half as long.
 - *A turn at the start of a later command is free*, as any turn after the first step is. The host takes the client's word that the
   walk goes on, as players trust each other.
 
@@ -331,7 +339,7 @@ model at that moment; it keeps no reference to the host's state. What the drawin
 - *The palettes of the environment* (S16). The reference writes the new colours into the mod's own palettes and restores them after the battle, those with a backup only. Here the content never changes: `ScreenContext.ChangedPalettes` has the battle's palettes for every screen, a new battle's screen sets them anew, and `ResetPalettes` empties them. The order is the reference's (by name), so a palette
   that took another's colours passes them on. A palette that no mod has is passed over.
 - *The panel's picture* (S16). The reference draws `TFTDReserve` and the links' button into the mod's `ICONS.PCK`, once for the program. Here each screen draws them into its own surface. The step of the health bar's blinking is the screen's too, not the program's.
-- *The battle's play* (S17). The reference's state machine runs an action while it is drawn. Here the rules have finished it, and its events are played one after another (*The sequencer*, below); those without an animation yet (S20, S21) are one beat a step of the application. A press while something is shown finishes it and does nothing else, as decided above; the keys of the options and saves work at any time, as the reference's options button does. The map's animation goes on while the
+- *The battle's play* (S17). The reference's state machine runs an action while it is drawn. Here the rules have finished it, and its events are played one after another (*The sequencer*, below); those without an animation yet (S21) are one beat a step of the application. A press while something is shown finishes it and does nothing else, as decided above; the keys of the options and saves work at any time, as the reference's options button does. The map's animation goes on while the
   battle is busy, where the reference stops it (`animate(!isBusy())`) because its states redraw the map themselves.
 - *What is said of a refusal* (S17). A refusal has the reference's warning where the reference has one. Of the others it says nothing, and neither does the port, but for what the port cannot do yet: its code is shown on the panel. When the reserve stops a walk at a door, the warning comes at the walk's end instead of at the door.
 - *The special weapon's button during an aim* (S17). The reference ends the aim and lets the click through to the map below the button, which then walks the unit there. The port keeps the click from the map, as the reference does for every other click on that button.
@@ -348,6 +356,10 @@ model at that moment; it keeps no reference to the host's state. What the drawin
 - *The touch buttons after a refused end of the turn* (S17b), which the reference cannot have, come back. And a touched button stays touched while the options are open, where the reference makes the screen anew.
 - *A refused end of the battle* (S17), which the reference cannot have, is shown on the panel, and the next press tries again.
 - *The sequencer* (S19) plays one event at a time, a call of the reference's `think` at a time. So units that fall together fall one after another. A turn that the reference makes within one call (a reaction's, a melee attack's, a spray's, the AI's at a walk's end) is told as such (`UnitTurned.AtOnce`) and not played.
+- *Shots and throws* (S20). The side is told the voxels that it saw, so a projectile passes over the others in no time, and one of which it saw nothing takes no time at all: its sounds are heard together (until S22 has the hidden movement).
+  What the shot changed (the item that left the hand, the ammunition, the light) is told after the flight; only the thrown item is out of the unit's hand while it flies. Whether Alt is held is asked at each shot of a burst, in the reference at its start. A burst that something stops early lowers the weapon with what is shown next.
+  A press shows the end of all that is left of the action, in the reference that of the projectile in the air.
+- *Vapour* (S20) is drawn from the client's own random numbers, as in the reference (`RNG::seedless`), so no two players see the same cloud. The mod's scripts get the shot's items by id and type, since a side may not know the item.
 - *The panel tells what was shown* (S19): its numbers and the units in sight stay those of the last step while the rules are further.
 - *A walk of the player's own* (S19). The right button cancels it when it is pressed, on the panel too, where the reference waits for the release over the map. The host has taken the first step by then, so it is always shown and paid, where a click before the reference's first call ends an unturned walk without one. Any other press shows the rest of the walk at once and sends its steps for that. A window that opens over the walk holds it, and it goes on afterwards. Another player sees each step begin from rest, a call later, as the next one is not known yet.
 - *Night vision and brightness in a session* (S18). They are each player's own view, as nothing in the rules depends on them, but the save has one place for them: the last player who chose is the one it keeps. Only X-COM's viewers are told what is kept.
