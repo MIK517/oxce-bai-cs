@@ -92,7 +92,7 @@ the port holds it differently:
 ## The write side of the battle game, the soldier and the offsets (S3)
 
 - **The message's audience.** `flashMessage` and `flashLongMessage` raise the event `BattleMessageFlashed` (the key and up to four integer arguments,
-  which the client translates); the reference calls `BattlescapeState::warningRaw` on the one screen it has, X-COM's, so the event reaches the
+  which the client translates and shows on the battle's panel, `BattlescapeState.ShowInfobox`, since Phase 8 branch 3 S24); the reference calls `BattlescapeState::warningRaw` on the one screen it has, X-COM's, so the event reaches the
   viewers of X-COM's side only (`BattleEventAudience`), never the aliens' or the neutral side's. A battle that has not confirmed its briefing has no screen in the
   reference either (`flashMessageVariadicScriptImpl` returns when `getBattleState()` is null, which holds through generation and the briefing's spawn from
   primed items), so the port raises no event in the briefing phase. A flash is no state of the battle: it does not change the revision. A headless

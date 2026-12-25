@@ -1,6 +1,7 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattlePanicTests;
@@ -225,15 +226,55 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void EndTurnIsRefusedForAUnitThatIsNotALiveUnitOfTheSideOnTurn()
+    public void EndTurnIsRefusedForAUnitThatIsNoneOfTheSideOnTurn()
     {
         var arena = Hosted();
         var before = Frozen(arena);
         Assert.Equal("battle.end-turn-unit-unknown", Refusal(End(arena, arena.Alien)));
+        arena.Alien.Status = BattleUnitStatus.Dead;
+        Assert.Equal("battle.end-turn-unit-unknown", Refusal(End(arena, arena.Alien)));
         Assert.Equal("battle.end-turn-unit-unknown", Refusal(arena.Campaign.Execute(new EndTurn(9999))));
-        arena.Soldier.Status = BattleUnitStatus.Dead;
-        Assert.Equal("battle.end-turn-unit-unknown", Refusal(End(arena, arena.Soldier)));
         Assert.Equal(before, Frozen(arena));
+    }
+
+    /// <summary>The reference's button asks for no unit: the turn of a side whose last unit fell is ended all the same, and the battle with it.</summary>
+    [Theory]
+    [InlineData(BattleUnitStatus.Dead)]
+    [InlineData(BattleUnitStatus.IgnoreMe)]
+    public void TheTurnInWhichTheLastSoldierFellIsEndedByItsPlayerAndTheMissionIsLost(BattleUnitStatus status)
+    {
+        var arena = Make();
+        Assert.False(arena.Battle.Options.AutoEnd);
+        arena.Soldier.Status = status;
+        var result = End(arena, arena.Soldier);
+        AssertPlayed(result, arena);
+        Assert.False(Single<BattleOutcomePending>(result.Events).Abort);
+        Assert.NotNull(arena.Battle.PendingOutcome);
+    }
+
+    [Fact]
+    public void ASecondPlayerEndsTheTurnInWhichItsLastAlienFellAndNobodyElseDoes()
+    {
+        var arena = Hosted();
+        // (An alien of the AI's keeps the mission going.)
+        Thinker(arena, 903);
+        arena.Battle.AiDecider = new Idle();
+        var session = new CampaignSession(arena.Campaign, arena.Campaign) { Controllers = new BattleUnitControllers(arena.Campaign.GetQuery<IBattleHostQueries>()!) };
+        using var xcom = session.Attach(PlayerId.Local);
+        using var aliens = session.Attach(new PlayerId(1));
+        AssertPlayed(xcom.Execute(new EndTurn(arena.Soldier.Id)), arena);
+        Assert.Equal(BattleFaction.Hostile, arena.Battle.Side);
+        arena.Alien.Status = BattleUnitStatus.Dead;
+        var before = Frozen(arena);
+        // Neither the other player, with its own unit or this one's, nor anybody with the AI's.
+        Assert.Equal("battle.end-turn-unit-unknown", Refusal(xcom.Execute(new EndTurn(arena.Soldier.Id))));
+        Assert.Equal("session.unit-not-controlled", Refusal(xcom.Execute(new EndTurn(arena.Alien.Id))));
+        Assert.StartsWith("session.", Refusal(aliens.Execute(new EndTurn(903))), StringComparison.Ordinal);
+        // The mission is X-COM's to abort, on its own turn.
+        Assert.Equal("battle.selection-unavailable", Refusal(aliens.Execute(new AbortMission(arena.Alien.Id))));
+        Assert.Equal(before, Frozen(arena));
+        AssertPlayed(aliens.Execute(new EndTurn(arena.Alien.Id)), arena);
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
     }
 
     [Fact]

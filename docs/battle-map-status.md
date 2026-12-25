@@ -40,7 +40,7 @@ rules.
 | S21b the sounds that no event has yet | Done, audited (2026-12-25), with S22 |
 | S22 the other side's turn | Done, audited (2026-12-25): 2 High, 3 Medium, 5 Low, all closed but one Low (L3: an unseen step or turn takes no time, ADR 0055) |
 | S23 the end of the old client, options, cost, acceptance | Done (2026-12-25), not audited yet |
-| S24 branch audit | Not started |
+| S24 branch audit | In progress (2026-12-25): audit B's findings closed |
 
 ## S0 — Planning (2026-12-22)
 
@@ -233,7 +233,7 @@ no difference to see in the single turns. The number of events of an end turn, w
 
 Most are the smoke of a new turn, one event per tile; they need no further joining.
 
-**Left for S8.** A UFO door's frame is in no tile view (only its event tells it, and `BattleSideModel` ignores it).
+**Left for S8.** A UFO door's frame is in no tile view (only its event tells it, and `BattleSideModel` ignores it). Closed by S8.
 
 **Audit (2026-12-22).** No High, two Medium, six Low findings, all closed: tests with a real mind control of a second player's alien and the turn that
 gives it back, which found that the side a unit returns to was not told what it sees through it (`ChangeFaction` now notes both sides); one order of
@@ -256,7 +256,7 @@ ADR 0042 says now when a held unit comes back: at its holder's next turn (`Saved
 unit that wakes up); for who knows the floor. `BattleItemsChanged`: for each watched side, the items it is shown whose values changed (ammunition, fuse, medikit charges, what is loaded, who carries it) or that it is
 shown from now on, and those no longer shown. One event with the tile's whole list, not one for each item, because the order counts (the top item is drawn, a corpse swaps places with the first).
 
-**What a side is shown** (`BattleState.ShownItems`, the new query `QueryItems`): the items on floors it knows, with their fuse and ammunition (more than the reference's screens show there, which is whether it is primed and enabled: S8 decides); those its own units carry, the built-in
+**What a side is shown** (`BattleState.ShownItems`, the new query `QueryItems`): the items on floors it knows, with their fuse and ammunition (more than the reference's screens show there, which is whether it is primed and enabled; since S8 only those two are told, `ShownItem.OnFloor`); those its own units carry, the built-in
 weapons too; the ammunition loaded in either. Another side's hands stay hidden, as in the other events.
 
 **Joined like the map's** (`BattleStateItemEvents.cs`). Every write of an item moves `BattleChangeCounter.ItemWrites`. Before the battle's next event and at the command's end the items are compared with what was told
@@ -315,7 +315,7 @@ Undoing these lines one at a time (26 of them: the orders, the free turns, the b
 `vanilla-tftd/battlescape 2.sav` (27.4 s for four). All the joining of S3, S4 and S4b together takes 0.12 s and 0.19 s. Release builds of S4 (`920cb429`) and S4b (`5d8b370b`) run side by side on the second save took 27.30 against 27.44 s and 27.18 against 27.27 s
 (0.3 to 0.5% more) with identical play. Single runs of one build differ by up to 5 s with the machine's clock, so only builds run at the same time compare.
 
-**Left for S8.** `Whereabouts`, the place of a unit that is out, is in no event when its body is carried or moved.
+**Left for S8.** `Whereabouts`, the place of a unit that is out, is in no event when its body is carried or moved. Closed by S8 (`TakeMovedBodies`).
 
 ## S5 — The shot and throw payloads (2026-12-22)
 
@@ -871,6 +871,15 @@ The rest of the list: the presentation scripts run without an unbound name in `P
 | Rosigma's `battlescape 2.sav`, 60x60x8 | 2.1, 3.3, 4.5 | 10.2, 16.7, 18.4 |
 
 At the battlescape's scale of 640x360 a frame takes a quarter of the budget at most. At the largest base, a 3840x2160 screen drawn unscaled, the median stays within it too, and only about one frame in a hundred of the last battle with all eight levels shown and animated goes over. The drawing is therefore not changed. 8 bytes a frame are allocated, as before.
+
+## S24 — The branch audit (2026-12-25)
+
+**Audit B** (the events of S3b to S5): 2 High, 1 Medium, 2 Low, all closed.
+
+- `EndTurn` and `AbortMission` take any unit of the sender's on the side on turn, also one that is out: with the last unit of a side dead, or the first of the list dead and none selected, nobody could end the turn or abort. Whose the unit is stays the session's check, and whose turn it is the rules'.
+- A script's `flashMessage` and `flashLongMessage` are shown on the panel (`BattlescapeState.ShowInfobox`), also with an impact.
+- A unit held by mind control counts for its own player's view (`BattleUnitController.Home`): a player whose last unit is taken is told of the aliens' turn as far as its side saw it.
+- Documents: `UnitSpawned` has no reader in the client (ADR 0055), and three things "left for S8" that S8 did.
 
 ## Left to build on
 

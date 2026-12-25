@@ -28,6 +28,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         ["STR_ACCURACY_SHORT"] = "ACC {0}",
         ["STR_TIME_UNITS_SHORT"] = "TU {0}",
         ["STR_MANA_SHORT"] = "MANA {0}",
+        ["STR_TEST_FLASH"] = "ORDER {0} OF {1}",
     };
 
     private sealed class Playing : IDisposable

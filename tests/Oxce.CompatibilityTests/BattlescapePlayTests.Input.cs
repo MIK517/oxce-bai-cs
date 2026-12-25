@@ -336,6 +336,59 @@ public sealed partial class BattlescapePlayTests
         Assert.IsType<NextTurnState>(play.Top);
     }
 
+    /// <summary>The buttons of the side need no unit: neither with the first of the list dead and none selected, nor with nobody left.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void TheTurnEndsAndTheMissionIsAbortedWhenTheFirstOrTheLastSoldierFell(bool another, bool aborts)
+    {
+        var arena = Armed();
+        if (another) BattleAbortTests.Xcom(arena, 50, 12, 12);
+        using var play = new Playing(mods, arena);
+        arena.Soldier.Status = BattleUnitStatus.Dead;
+        arena.Battle.ClearUnitSelection(arena.Soldier);
+        arena.Battle.MarkChanged();
+        play.Hear(new UnitDied(arena.Soldier.Id, -1));
+        play.Finish();
+        play.Click(aborts ? play.Screen.AbortButton : play.Screen.EndTurnButton);
+        play.Tick(2);
+        if (aborts)
+        {
+            Assert.IsType<AbortMissionState>(play.Top);
+            play.Click(((AbortMissionState)play.Top!).Ok);
+            Assert.True(arena.Battle.PendingOutcome?.FinishAbort);
+            return;
+        }
+        Assert.Equal("", play.Warning);
+        if (another) Assert.IsType<NextTurnState>(play.Top);
+        else Assert.False(arena.Battle.PendingOutcome!.Value.FinishAbort);
+    }
+
+    /// <summary>flashMessageVariadicScriptImpl: the script's key in the player's language with its numbers, for 1.2 or 4.8 seconds.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void AMessageThatAScriptFlashesIsOnThePanel(bool longer, bool inAnImpact)
+    {
+        using var play = new Playing(mods, Armed());
+        var flash = new BattleMessageFlashed("STR_TEST_FLASH", [4, -5], longer);
+        play.Hear(inAnImpact ? [Blast(Voxel(12, 10)), flash] : [flash]);
+        Assert.Equal(inAnImpact, play.Screen.IsPlaying);
+        Assert.Equal("ORDER 4 OF -5", play.Warning);
+        play.Finish();
+        play.Tick(100);
+        Assert.Equal(longer ? "ORDER 4 OF -5" : "", play.Warning);
+        play.Tick(400);
+        Assert.Equal("", play.Warning);
+        // A key that the mod has no text for is shown as it is, as Language::getString does, and nothing of it is acted on.
+        play.Hear(new BattleMessageFlashed("{1} STR_NONE {0}", [7], false));
+        Assert.Equal((play.Screen, "{1} STR_NONE 7"), (play.Top, play.Warning));
+    }
+
     [Fact]
     public void AKeyOfTwoButtonsIsNoMoreThanTheFirstsOnceItsScreenIsOpen()
     {

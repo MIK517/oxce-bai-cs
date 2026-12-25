@@ -2,6 +2,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleScenario;
@@ -25,9 +26,9 @@ public sealed class BattleAiPsiTests
 
     /// <summary>The alien with an amp whose three actions cost the time units given (more than its 60 is out of reach), the soldier spotted; the amp's own extra rules and the unit's.</summary>
     private static (Arena Arena, ClassicAiMemory Memory, BattleItem Amp) Psi(int use = 99, int panic = 99, int control = 99, string amp = "", string unitExtra = "", bool spot = true, string clip = "",
-        bool gun = false, string rules = "")
+        bool gun = false, string rules = "", int accuracy = 30)
     {
-        var ampRule = $"- type: AMP\n    battleType: 9\n    weight: 1\n    accuracyMindControl: 30\n    accuracyPanic: 30\n    accuracyUse: 30\n    psiAttackName: STR_PSI\n    flatUse: {{time: true}}\n    flatPanic: {{time: true}}\n    flatMindControl: {{time: true}}\n    costUse: {{time: {use}}}\n" +
+        var ampRule = $"- type: AMP\n    battleType: 9\n    weight: 1\n    accuracyMindControl: {accuracy}\n    accuracyPanic: 30\n    accuracyUse: 30\n    psiAttackName: STR_PSI\n    flatUse: {{time: true}}\n    flatPanic: {{time: true}}\n    flatMindControl: {{time: true}}\n    costUse: {{time: {use}}}\n" +
             $"    costPanic: {{time: {panic}}}\n    costMindControl: {{time: {control}}}" + (amp.Length == 0 ? "" : "\n    " + amp.Replace("\n", "\n    ", StringComparison.Ordinal));
         var arena = Duel(gun: gun ? Shots : "", clip: clip, global: "ai: {useDelayGrenade: 0, useDelayBlaster: 0}", unitExtra: unitExtra,
             more: catalog => Replaced(catalog, GunText, ampRule + "\n  " + (rules.Length == 0 ? "" : rules + "\n  ") + GunText));
@@ -333,6 +334,43 @@ public sealed class BattleAiPsiTests
         arena.Battle.Random = new ScriptedDraws(55, 35);
         Assert.True(new ClassicAiAttacks().PsiAction(arena.Battle, arena.Alien, memory));
         Assert.Equal(BattleActionType.Panic, memory.PsiAction.Type);
+    }
+
+    /// <summary>The attack as the decision of the alien's first think.</summary>
+    private sealed class Controls(BattleItem amp, BattleUnit victim, BattleUnit unseen) : IBattleAiDecider
+    {
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            action.Target = action.Actor.RequiredPosition;
+            if (action.Actor.MindControllerId != 0 || victim.Faction == BattleFaction.Hostile || action.Number != 1) return;
+            battle.Events.Add(new UnitIgnited(unseen.Id, 2));
+            (action.Type, action.Target, action.Weapon) = (BattleActionType.MindControl, victim.RequiredPosition, amp);
+        }
+    }
+
+    [Fact]
+    public void APlayerWhoseLastSoldierIsMindControlledIsStillToldOfTheTurnThatDidItAndOfNoMoreThanItSaw()
+    {
+        // (An amp that never fails.)
+        var (arena, _, amp) = Psi(control: 20, accuracy: 100);
+        var unseen = Victim(arena, 950, 28, 28, faction: BattleFaction.Hostile);
+        Assert.False(unseen.IsSpottedBy(BattleFaction.Player));
+        arena.Battle.AiDecider = new Controls(amp, arena.Soldier, unseen);
+        var session = new CampaignSession(arena.Campaign, arena.Campaign);
+        session.UseCampaign(arena.Campaign);
+        using var local = session.Attach(PlayerId.Local);
+        using var other = session.Attach(new PlayerId(1));
+        var events = local.Execute(new EndTurn(arena.Soldier.Id)).Events;
+        // (Who did it is not told: the alien was not seen.)
+        Assert.Equal((-1, arena.Soldier.Id), Assert.Single(events.OfType<UnitPsiAttacked>().Select(static attack => (attack.UnitId, attack.TargetUnitId))));
+        Assert.Contains(events, static raised => raised is PsiAttackNoticed);
+        Assert.Contains(events, static raised => raised is BattleOutcomePending);
+        Assert.Equal((BattleFaction.Hostile, BattleControllerKind.Ai), (arena.Soldier.Faction, arena.Soldier.Controller.Kind));
+        Assert.DoesNotContain(events, static raised => raised is UnitIgnited);
+        // It sees its side's battle meanwhile, but commands nothing of what the aliens hold; and who has no unit still has no side.
+        Assert.Equal(BattleViewer.LocalPlayer, local.Battle!.Viewer);
+        Assert.StartsWith("session.", Assert.IsType<CampaignActionBlocked>(Assert.Single(local.Execute(new SelectUnit(arena.Soldier.Id)).Events)).Code, StringComparison.Ordinal);
+        Assert.Null(other.Battle!.Viewer);
     }
 
     // ---- medikit_think ----

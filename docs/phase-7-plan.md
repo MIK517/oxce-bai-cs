@@ -1269,7 +1269,7 @@ defaults below).
     so `finishBattle` never runs: no item drop, no `tallySummonedVIPs` or `removeSummonedPlayerUnits`, no next stage, no
     cutscene and no ending. The port records this outcome as a crash (not aborted, no exit count) in the briefing, and
     `FinishBattle` runs only the debriefing for it (steps 2-4 below); `battle.no-live-aliens` retires.
-- **Abort is a command.** `AbortMission(UnitId)` names a live X-COM unit the sender owns, as `EndTurn` does. It is refused on
+- **Abort is a command.** `AbortMission(UnitId)` names an X-COM unit the sender owns (a live one until Phase 8 branch 3 S24), as `EndTurn` does. It is refused on
   another side's turn, before the first turn and with an outcome pending (input validation). The numbers `AbortMissionState`
   shows are a viewer-scoped query, `QueryAbort` (`AbortMissionState.cpp:70-152`):
   - the units in the entrance, in the exit and outside, each with its VIPs (`tallyUnits`);

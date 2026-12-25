@@ -197,15 +197,12 @@ public sealed class BattleAbortTests
     }
 
     [Fact]
-    public void AbortMissionIsRefusedOnTheAliensTurnForAnotherSidesUnitBeforeTheFirstTurnAndForADeadUnit()
+    public void AbortMissionIsRefusedOnTheAliensTurnForAnotherSidesUnitAndBeforeTheFirstTurn()
     {
         var arena = Areas();
-        // An alien is no X-COM unit; a dead soldier cannot send it.
+        // An alien is no X-COM unit.
         Assert.Equal("battle.selection-unit-unknown", Refusal(arena.Campaign, new AbortMission(arena.Alien.Id)));
         Assert.Equal("battle.selection-unit-unknown", Refusal(arena.Campaign, new AbortMission(9999)));
-        var extra = Xcom(arena, 50, 20, 20);
-        extra.Status = BattleUnitStatus.Dead;
-        Assert.Equal("battle.selection-unit-unknown", Refusal(arena.Campaign, new AbortMission(extra.Id)));
         var frozen = (arena.Battle.Revision, arena.Campaign.Random.State);
         arena.Battle.Side = BattleFaction.Hostile;
         Assert.Equal("battle.selection-unavailable", Refusal(arena.Campaign, new AbortMission(arena.Soldier.Id)));
@@ -478,10 +475,17 @@ public sealed class BattleAbortTests
         Assert.True(Abort(Reloaded("NO_SUCH_SCRIPT"))!.InCraft);
     }
 
-    [Fact]
-    public void AnotherPlayersUnitCannotBeSentToAbortTheMission()
+    /// <summary>btnAbortClick asks for no unit; whose the named one is, is asked whether it lives or not.</summary>
+    [Theory]
+    [InlineData(BattleUnitStatus.Standing)]
+    [InlineData(BattleUnitStatus.Dead)]
+    [InlineData(BattleUnitStatus.Unconscious)]
+    public void TheMissionIsAbortedWithAnyUnitOfThePlayersAndWithNoneOfAnothers(BattleUnitStatus status)
     {
         var arena = Areas();
+        arena.Soldier.Status = status;
+        arena.Alien.Status = status;
+        Assert.Equal("battle.selection-unit-unknown", Assert.IsType<CampaignActionBlocked>(Assert.Single(arena.Campaign.Execute(new AbortMission(arena.Alien.Id)).Events)).Code);
         var session = new CampaignSession(arena.Campaign, arena.Campaign)
         {
             Controllers = new BattleUnitControllers(arena.Campaign.GetQuery<IBattleHostQueries>()!),

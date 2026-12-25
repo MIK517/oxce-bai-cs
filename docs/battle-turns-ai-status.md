@@ -654,7 +654,7 @@ Reference: `BattlescapeGame::handlePanickingPlayer`, `handlePanickingUnit`, `Uni
 `ReinforcementWaveCouldDeploy`, `RunEndTurn`, `CloseTurn`), `Contracts/BattleTurnContracts.cs` (`EndTurn`, `UnitPanicked`), `CampaignBattles` (the command, the pending-outcome gates, the panics of a loaded battle).
 
 - `EndTurn(UnitId) : IBattleCommand, IUnitCommand` is registered in `CampaignBattles` (it needs the content and the soldiers) through the runtime's fault path. `EndTurnRefusal` asks, before any change:
-  the phase, a live unit of the side on turn (`battle.end-turn-unit-unknown`), `TurnEndRefusal` for the first change, a reinforcement wave that could deploy at the aliens' start
+  the phase, a unit of the side on turn, dead or alive since Phase 8 branch 3 S24 (`battle.end-turn-unit-unknown`), `TurnEndRefusal` for the first change, a reinforcement wave that could deploy at the aliens' start
   (`battle.reinforcements-unsupported`, the first turn's predicate moved to `ReinforcementWaveCouldDeploy`), then for each later AI-played side the recovery scripts and `AiTurnRefusal`
   (`battle.ai-turn-unsupported`: a live or unconscious unit of the side or that began on it, a unit with a spawn unit of that faction, or a primed item whose rule spawns or infects a unit when it goes off at the
   turn's end), and for the human-played side the run stops at `HostilePanicRefusal` (`battle.hostile-reserve-unsupported`: a hostile side's flight through a door would need the S16 reserve).

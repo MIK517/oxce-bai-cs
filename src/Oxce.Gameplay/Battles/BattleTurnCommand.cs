@@ -26,13 +26,14 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// The end turn command's checks, made before anything changes: the unit is a live unit of the side on turn, and nothing stops any side change the command
+    /// The end turn command's checks, made before anything changes: the unit is one of the side on turn (it names the sender only, whose the session has checked it is, so one that is out will do: the last of a side
+    /// may fall in its own turn, and the reference's button asks for none), and nothing stops any side change the command
     /// would run (<see cref="TurnEndRefusal"/>, the recovery scripts of each later side's units, a wave the reference could not deploy).
     /// </summary>
     internal CampaignReason? EndTurnRefusal(int unitId, RuntimeContent content, BattleRestoreCampaign campaign)
     {
         if (Phase != BattlePhase.InProgress) return BattleSelectionReasons.Unavailable;
-        if (UnitById(unitId) is not { } unit || unit.Faction != Side || unit.Status is BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe)
+        if (UnitById(unitId) is not { } unit || unit.Faction != Side)
             return BattleFlowReasons.TurnEndUnitUnknown;
         if (TurnEndRefusal(content, campaign) is { } refusal) return refusal;
         var next = NextSide;

@@ -189,6 +189,26 @@ public sealed class BattleSessionQueryTests
         Assert.Null(controllers.ViewerOf(PlayerId.Local));
     }
 
+    /// <summary>A held unit is its holder's to command, and still counts for the side that it goes back to.</summary>
+    [Fact]
+    public void AHeldUnitKeepsItsOwnPlayersViewAndIsCommandedByItsHolderAlone()
+    {
+        var (xcom, aliens) = (new PlayerId(0), new PlayerId(1));
+        // The only soldier in the hands of the AI's aliens, or of a player's.
+        var controllers = new BattleUnitControllers(new Table(new BattleUnitController(1, BattleFaction.Hostile, -1) { Home = (BattleFaction.Player, 0) }));
+        Assert.Equal((new BattleViewer(BattleFaction.Player, 0), (PlayerId?)null), (controllers.ViewerOf(xcom), controllers.ControllerOf(1)));
+        Assert.Null(controllers.ViewerOf(aliens));
+        controllers = new(new Table(new BattleUnitController(1, BattleFaction.Hostile, 1) { Home = (BattleFaction.Player, 0) }, new(2, BattleFaction.Hostile, 1)));
+        Assert.Equal((new BattleViewer(BattleFaction.Player, 0), new BattleViewer(BattleFaction.Hostile, 1), aliens), (controllers.ViewerOf(xcom), controllers.ViewerOf(aliens), controllers.ControllerOf(1)));
+        // A second player's only alien in X-COM's, which two of the AI's that X-COM holds do not move to another side.
+        controllers = new(new Table(new(1, BattleFaction.Player, 0), new BattleUnitController(2, BattleFaction.Player, 0) { Home = (BattleFaction.Hostile, 1) },
+            new BattleUnitController(3, BattleFaction.Player, 0) { Home = (BattleFaction.Hostile, -1) }, new BattleUnitController(4, BattleFaction.Player, 0) { Home = (BattleFaction.Hostile, -1) }));
+        Assert.Equal((new BattleViewer(BattleFaction.Player, 0), new BattleViewer(BattleFaction.Hostile, 1), xcom), (controllers.ViewerOf(xcom), controllers.ViewerOf(aliens), controllers.ControllerOf(2)));
+        // One player with both sides counts it once, at home.
+        controllers = new(new Table(new BattleUnitController(1, BattleFaction.Hostile, 1) { Home = (BattleFaction.Player, 0) }), static _ => new PlayerId(0));
+        Assert.Equal(new BattleViewer(BattleFaction.Player, 0), controllers.ViewerOf(xcom));
+    }
+
     [Fact]
     public void TheSessionPassesItsSlotMapToTheViewerAndARewireReachesEarlierHandles()
     {

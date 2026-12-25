@@ -342,9 +342,14 @@ public sealed partial class BattlescapeState
         }
     }
 
-    /// <summary>The infobox of an event that has one.</summary>
+    /// <summary>The infobox of an event that has one; and a script's message (<c>flashMessageVariadicScriptImpl</c>), a line of the panel that nothing waits for.</summary>
     private bool ShowInfobox(ICampaignEvent raised)
     {
+        if (raised is BattleMessageFlashed flashed)
+        {
+            WarnRaw(flashed.Arguments.Aggregate(Tr(flashed.Message), static (text, argument) => text.Arg(argument)).Text, flashed.LongMessage);
+            return false;
+        }
         if (BattleInfobox.Of(raised, Battle.LayerText ?? Battle.Localize, Battle.HideUnseenPanics) is not { } box) return false;
         // handlePanickingUnit centres on the unit before its infobox.
         if (box.CenterOn is { } at) Map.Camera.CenterOnPosition(at);

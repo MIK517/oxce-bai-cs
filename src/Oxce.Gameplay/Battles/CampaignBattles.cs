@@ -293,9 +293,15 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public bool OutcomePending() => campaign.Read(() => _battle?.PendingOutcome is not null);
 
     public IReadOnlyList<BattleUnitController> QueryControllers() => campaign.Read(() => _battle is { } battle
-        ? battle.Units.Select(static unit => new BattleUnitController(unit.Id, unit.Faction,
-            unit.Controller.Kind == BattleControllerKind.Player ? unit.Controller.PlayerSlot : -1)).ToArray()
+        ? battle.Units.Select(static unit => new BattleUnitController(unit.Id, unit.Faction, SlotOf(unit.Controller))
+        {
+            // As PrepareNewTurn gives it back.
+            Home = unit.Faction == unit.OriginalFaction ? null
+                : (unit.OriginalFaction, SlotOf(unit.HomeController ?? BattleUnitSnapshot.DefaultController(unit.OriginalFaction))),
+        }).ToArray()
         : []);
+
+    private static int SlotOf(BattleController controller) => controller.Kind == BattleControllerKind.Player ? controller.PlayerSlot : -1;
 
     public IReadOnlyList<ICampaignEvent> FilterEvents(IReadOnlyList<ICampaignEvent> events, Func<BattleViewer?> viewer) =>
         campaign.Read(() => _battle is { } battle ? battle.Events.ShownTo(events, viewer) : [.. events.Where(static raised => !BattleEventAudience.IsFiltered(raised))]);

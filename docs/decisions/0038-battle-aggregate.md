@@ -37,9 +37,10 @@ results change the campaign. While a battle exists the campaign refuses strategi
   the player faction always. The reference only keeps player-side state; hostile-side state is port-only data.
 - Every battle query takes a `BattleViewer` (faction, and later player). A viewer sees what its faction sees.
 - A client never chooses its viewer: the session derives it per player, on every call, from the controller table. The
-  viewer's faction is the one most of the player's units (dead ones included) belong to, so a unit a psi attack converts
-  does not move the player to another side unless it holds most of them; the lowest faction wins a tie, and the viewer's
-  slot is the lowest slot the player controls in that faction. A player that controls no unit has no viewer: its
+  viewer's faction is the one most of the player's units (dead ones included) belong to; the lowest faction wins a tie,
+  and the viewer's slot is the lowest slot the player has in that faction. A unit that another side holds by mind control
+  counts for its own player on the side it goes back to (Phase 8 branch 3 S24), so a player whose last unit is taken is
+  still told of the turn that did it, as far as its side sees; its holder alone commands it. A player with no unit has no viewer: its
   queries answer nothing and the session refuses it as having no slot. A command for a unit no human slot controls
   (an AI unit, or none) is refused without saying which.
 - Commands that act on a unit carry its stable battle unit ID (soldiers keep their soldier ID; other units are
