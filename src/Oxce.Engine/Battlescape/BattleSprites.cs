@@ -78,6 +78,12 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
         return look;
     }
 
+    /// <summary>An item's sounds and messages.</summary>
+    internal RuntimeItemPresentation Item(string itemType) => _look.Item(itemType);
+
+    /// <summary>The battle's sounds of the <c>constants</c> section.</summary>
+    internal RuntimeBattlePresentation Constants => _look.Constants;
+
     /// <summary>The frame of <c>SPICONS.DAT</c> of a special weapon's button.</summary>
     internal int SpecialIcon(string itemType) => _look.Item(itemType).SpecialIconSprite;
 

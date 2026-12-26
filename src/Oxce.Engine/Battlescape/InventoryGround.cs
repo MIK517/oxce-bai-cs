@@ -40,6 +40,23 @@ public sealed class InventoryGround(int slotsX, int slotsY)
         return items.All(item => _places.ContainsKey(item.ItemId));
     }
 
+    /// <summary>
+    /// Whether an item may be put down with its upper left corner in a cell: it stays within the cell's page (<c>RuleInventory::fitItemInSlot</c>) and lies over no other of the
+    /// <paramref name="items"/> on the ground (<c>Inventory::overlapItems</c>).
+    /// </summary>
+    public bool CanLie(BattleInventoryItemView item, int x, int y, IReadOnlyList<BattleInventoryItemView> items)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(items);
+        if (x % _slotsX + item.Width > _slotsX || y + item.Height > _slotsY) return false;
+        foreach (var other in items)
+            if (other.ItemId != item.ItemId && PlaceOf(other.ItemId) is { } place && x < place.X + other.Width && x + item.Width > place.X && y < place.Y + other.Height && y + item.Height > place.Y) return false;
+        return true;
+    }
+
+    /// <summary>The player put an item down: it lies there until the ground is arranged again. The columns that the items take do not grow by it, as in the reference.</summary>
+    public void Place(int itemId, int x, int y) => _places[itemId] = (x, y);
+
     /// <summary>The first page is shown (<c>setSelectedUnit</c>'s reset).</summary>
     public void Reset() => Offset = 0;
 

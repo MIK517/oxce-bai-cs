@@ -201,7 +201,7 @@ public sealed class ActionMenuState : ScreenState
 
 /// <summary>
 /// <c>PrimeGrenadeState</c> over the action menu: 24 buttons with the turns until a grenade goes off. A choice closes both windows; the right button and <c>keyCancel</c> close this one alone.
-/// The inventory's use of it comes with its own screen (Phase 8 branch 4).
+/// The inventory opens it alone (<see cref="Inventory"/>), before the battle, with the palette of depth 0.
 /// </summary>
 public sealed class PrimeGrenadeState : ScreenState
 {

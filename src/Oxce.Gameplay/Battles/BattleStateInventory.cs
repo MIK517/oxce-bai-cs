@@ -48,6 +48,7 @@ internal sealed partial class BattleState : IBattleInventoryInput, IBattleInvent
     IEnumerable<BattleItem> IBattleInventoryInput.ItemsOnTile(BattlePosition tile) => ItemsOnTile(tile);
     int IBattleInventoryInput.TotalWeight(BattleItem item) => TotalWeight(item);
     bool IBattleInventoryInput.HasNegativeHealthRegen(BattleUnit unit) => HasNegativeHealthRegen(unit);
+    bool IBattleInventoryInput.HaveAnyAmmo(BattleItem item) => HaveAnyAmmo(item);
 
     /// <summary>The unit's inventory as the viewer sees it, with what the content's scripts read of the items on the ground.</summary>
     internal BattleInventoryView? InventoryView(BattleResearchGate research, BattleViewer viewer, int unitId) =>

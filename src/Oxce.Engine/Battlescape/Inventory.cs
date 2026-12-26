@@ -9,7 +9,7 @@ namespace Oxce.Engine.Battlescape;
 /// The reference's <c>Inventory</c> (Inventory.cpp): a unit's sections with what it carries and what lies at its feet, drawn from the host's view, with the item that the pointer holds and a line for what
 /// cannot be done. What is where, what a move costs and which items make one pile is the host's word; the ground's layout is the client's (<see cref="InventoryGround"/>).
 /// </summary>
-public sealed class Inventory : InteractiveSurface
+public sealed partial class Inventory : InteractiveSurface
 {
     /// <summary>The milliseconds between two steps of the animation.</summary>
     public const int AnimationInterval = 100;
@@ -127,7 +127,8 @@ public sealed class Inventory : InteractiveSurface
 
     /// <summary>
     /// The host's view after a change, or another unit's (<c>setSelectedUnit</c>). An item that came to the ground without a place has it arranged; anything else keeps the places, so that who changes an
-    /// item that has one, as by loading a weapon, calls <see cref="ArrangeGround"/> where the reference does. The held item goes on being held while it is there.
+    /// item that has one calls <see cref="ArrangeGround"/> where the reference does, as the clicks do (<see cref="Play"/>). The held item goes on being held while it is there: once the host has taken it,
+    /// <see cref="Hold"/> lets it go before this, as the reference does, or an arrangement here counts it twice in its pile.
     /// </summary>
     /// <param name="view">The view, or null for nobody's.</param>
     /// <param name="firstPage">
@@ -135,12 +136,18 @@ public sealed class Inventory : InteractiveSurface
     /// </param>
     public void Show(BattleInventoryView? view, bool firstPage = false)
     {
-        View = view;
-        _scene.Take(view?.GroundScripts);
-        HeldItem = Find(HeldItem);
-        HoveredItem = Find(HoveredItem);
         if (firstPage) Ground.Reset();
-        if (firstPage || view is null || !Ground.Knows(view.Ground))
+        Take(view, arrange: firstPage);
+    }
+
+    private void Take(BattleInventoryView? view, bool arrange)
+    {
+        View = view;
+        if (view is not null) _inBattle = view.ChargesTimeUnits;
+        _scene.Take(view?.GroundScripts);
+        HeldItem = Find(view, HeldItem?.ItemId);
+        HoveredItem = Find(view, HoveredItem?.ItemId);
+        if (arrange || view is null || !Ground.Knows(view.Ground))
         {
             ArrangeGround();
             return;
@@ -148,16 +155,16 @@ public sealed class Inventory : InteractiveSurface
         DrawItems();
         DrawHeldItem();
         DrawLabels();
+    }
 
-        BattleInventoryItemView? Find(BattleInventoryItemView? known)
-        {
-            if (known is null || view is null) return null;
-            foreach (var item in view.Carried)
-                if (item.ItemId == known.ItemId) return item;
-            foreach (var item in view.Ground)
-                if (item.ItemId == known.ItemId) return item;
-            return null;
-        }
+    private static BattleInventoryItemView? Find(BattleInventoryView? view, int? itemId)
+    {
+        if (itemId is not { } id || view is null) return null;
+        foreach (var item in view.Carried)
+            if (item.ItemId == id) return item;
+        foreach (var item in view.Ground)
+            if (item.ItemId == id) return item;
+        return null;
     }
 
     /// <summary>Inventory::arrangeGround: the items on the ground take their places anew, and with a <paramref name="step"/> another page is shown.</summary>
@@ -239,12 +246,12 @@ public sealed class Inventory : InteractiveSurface
     public override void MouseOver(InterfaceAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        var (x, y) = ((int)Math.Floor(action.AbsoluteXMouse) - X, (int)Math.Floor(action.AbsoluteYMouse) - Y);
+        var (x, y) = PlaceOf(action);
         _selection.SetX(x - HandWidth / 2);
         _selection.SetY(y - HandHeight / 2);
         if (HeldItem is not null) Invalidate();
         if (View is null) return;
-        var item = CellAt(x, y) is { } cell ? ItemAt(cell.Section, cell.X, cell.Y) : null;
+        var item = ItemUnder(x, y);
         HoveredItem = item is null || _sprites.HandItem(item.ItemType).IsBuiltInAndUseless ? null : item;
         base.MouseOver(action);
     }

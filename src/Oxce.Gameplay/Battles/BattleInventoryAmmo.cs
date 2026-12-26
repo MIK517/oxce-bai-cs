@@ -8,8 +8,8 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// The inventory's ammunition and fuse commands (Phase 7 branch 5 S8, third part): <c>Inventory::mouseClick</c>'s "put item in weapon" (a load, and the Shift quick swap),
 /// <c>Inventory::unload</c> (the button, and the Shift quick unload) and the right click's priming and unpriming of the pre-battle inventory (<c>PrimeGrenadeState</c> in an
-/// inventory). Each is planned (every check, nothing changed) and the plan applies itself and returns its events. User options at their defaults:
-/// <c>oxceInventoryUnloadFixedWeapons</c> is off (an unload names its item). The sounds and the stacking of the ground are presentation.
+/// inventory). Each is planned (every check, nothing changed) and the plan applies itself and returns its events. An unload names its item: the client
+/// finds the built-in weapon of <c>oxceInventoryUnloadFixedWeapons</c> and sends the Shift click's unload. The sounds and the stacking of the ground are presentation.
 /// </summary>
 internal sealed partial class BattleInventory
 {

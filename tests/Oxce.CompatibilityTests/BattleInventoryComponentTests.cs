@@ -38,6 +38,7 @@ public sealed class BattleInventoryComponentTests
 
         public int TotalWeight(BattleItem item) => item.Rule.Weight;
         public bool HasNegativeHealthRegen(BattleUnit unit) => false;
+        public bool HaveAnyAmmo(BattleItem item) => false;
 
         public long NextArrival() => ++_arrival;
 

@@ -37,6 +37,9 @@ internal interface IBattleInventoryInput
 
     /// <summary>The unit's health goes down by itself (<c>BattleUnit::hasNegativeHealthRegen</c>).</summary>
     bool HasNegativeHealthRegen(BattleUnit unit);
+
+    /// <summary>One of the item's shots, or its hit, has ammunition, or it takes none (<c>BattleItem::haveAnyAmmo</c>).</summary>
+    bool HaveAnyAmmo(BattleItem item);
 }
 
 /// <summary>What <see cref="BattleInventory"/> has the battle do: the order of the items, the danger of a dropped grenade, the gravity at the close.</summary>
@@ -483,9 +486,11 @@ internal sealed partial class BattleInventory
         unit!.EnsureBound(Rules);
         // The costs go by the section and the item's percentage, so that hundreds of items share a few lists.
         var costs = new Dictionary<(string Slot, int Percent), ReadOnlyDictionary<string, int>>();
+        var piles = new Dictionary<string, List<BattleItem>>(StringComparer.Ordinal);
+        var ground = GroundViews();
         var slots = Rules.Battle.Equipment.Inventories.Select(static section => new BattleInventorySlotView(section.Id, section.Type,
             section.Slots.Select(static cell => new BattleInventoryCell(cell.X, cell.Y)).ToArray())).ToArray();
-        return new BattleInventoryView(unitId, unit.TimeUnits, ChargesTimeUnits, slots, _input.OrderedInventoryOf(unit).Select(View).ToArray(), GroundViews())
+        return new BattleInventoryView(unitId, unit.TimeUnits, ChargesTimeUnits, slots, _input.OrderedInventoryOf(unit).Select(item => View(item) with { StackItemId = PileOf(item)?.Id ?? 0 }).ToArray(), ground)
         {
             Strength = unit.Stats.Strength,
             ArmorWeight = unit.Armor!.Battle.Weight,
@@ -508,20 +513,27 @@ internal sealed partial class BattleInventory
                 PainKillerQuantity = item.PainKillerQuantity,
                 StimulantQuantity = item.StimulantQuantity,
                 MoveCosts = CostsOf(item),
+                Stackable = CanBeStacked(item, item),
+                HasAnyAmmo = _input.HaveAnyAmmo(item),
+                FuseSettable = item.FuseTimer == -1 && unit.Options.FuseTypeOf(rule) == BattleState.SetFuseType && rule.ActionCosts.Of(RuntimeItemActionCosts.Prime).Cost.Time > 0,
             };
         }
 
         BattleInventoryItemView[] GroundViews()
         {
-            var piles = new Dictionary<string, List<BattleItem>>(StringComparer.Ordinal);
             return [.. _input.ItemsOnTile(BattleState.TileOf(unit)!.Value).Select(item =>
             {
-                if (!piles.TryGetValue(item.ItemType, out var firsts)) piles.Add(item.ItemType, firsts = []);
-                var first = firsts.Find(other => CanBeStacked(item, other));
-                if (first is null) firsts.Add(first = item);
+                var first = PileOf(item);
+                if (first is null)
+                {
+                    if (!piles.TryGetValue(item.ItemType, out var firsts)) piles.Add(item.ItemType, firsts = []);
+                    firsts.Add(first = item);
+                }
                 return View(item) with { StackItemId = first.Id, Body = BodyOf(item) };
             })];
         }
+
+        BattleItem? PileOf(BattleItem item) => piles.GetValueOrDefault(item.ItemType)?.Find(first => CanBeStacked(item, first));
 
         ReadOnlyDictionary<string, int> CostsOf(BattleItem item)
         {

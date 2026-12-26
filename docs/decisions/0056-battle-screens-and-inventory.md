@@ -57,6 +57,9 @@ the reference, whose own code cannot be meant:
 - What a move costs is on the labels in a running battle only. The reference also shows it before the battle once the
   ground is arranged while an item is held, though nothing is charged there.
 
+As built in S7: nothing is shown before the host has answered. The reference moves the item and lets it go in one step; here the pointer goes on holding it until the answer, and only then does it lie at the place where it was
+dropped, which is the client's own and stays until the ground is arranged. A refusal thus has nothing to take back.
+
 **One operation for every layout.** A layout is data: item type, section, position, loaded ammunition, fuse, whether it is a
 fixed weapon (`EquipmentLayoutItem`), in the shape `SoldierLayoutItem` has already. `_createInventoryTemplate` and
 `_applyInventoryTemplate` are rules; a command says where the layout comes from or goes to:

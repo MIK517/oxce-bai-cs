@@ -127,7 +127,61 @@ public sealed class BattleInventoryViewTests
         Assert.Equal([(7001, 7001), (7002, 7002), (7003, 7003), (7004, 7001), (7005, 7005), (7006, 7003), (7007, 7007), (7008, 7002)],
             ground.Where(static item => item.ItemId > 7000).Select(static item => (item.ItemId, item.StackItemId)));
         Assert.Equal([7007], ground.Where(static item => item.FuseEnabled).Select(static item => item.ItemId));
-        Assert.All(View(arena).Carried, static item => Assert.Equal(0, item.StackItemId));
+        // What is primed lies on no pile.
+        Assert.Equal([7007], ground.Where(static item => !item.Stackable).Select(static item => item.ItemId));
+        // A carried item tells the pile that it could be put on.
+        var clip = arena.Battle.Items.Single(static item => item.Id == 8001).AmmoQuantity;
+        var gun = arena.Battle.InventoryOf(arena.Soldier).Single(static item => item.ItemType == "GUN");
+        arena.Battle.FindItem(gun.AmmoSlots[0]!.Value)!.AmmoQuantity = clip;
+        Assert.Equal(7001, Carried());
+        arena.Battle.FindItem(gun.AmmoSlots[0]!.Value)!.AmmoQuantity = clip - 1;
+        Assert.Equal(0, Carried());
+
+        int Carried() => View(arena).Carried.Single(item => item.ItemId == gun.Id).StackItemId;
+    }
+
+    /// <summary><c>BattleItem::haveAnyAmmo</c>, by which the unload button passes over a built-in weapon: what a slot holds does not decide it.</summary>
+    [Fact]
+    public void AnItemHasAmmunitionByWhatItsShotsTakeOrWhenItTakesNone()
+    {
+        const string Snap = "accuracySnap: 50\ntuSnap: 20\n";
+        Assert.True(Told(Snap, "", "CLIP", 12));
+        Assert.False(Told(Snap, "", null, 0));
+        // A spent clip counts only when it can be recharged.
+        Assert.False(Told(Snap, "", "CLIP", 0));
+        Assert.True(Told(Snap, "isAmmoRechargeable: true", "CLIP", 0));
+        // A slot that no shot uses does not count, and a shot that feeds itself does without a clip.
+        const string Slots = "ammo: {1: {compatibleAmmo: [CLIP]}}\nconfAimed: {ammoSlot: 1}\nconfAuto: {ammoSlot: 1}\nconfSnap: ";
+        Assert.False(Told(Snap + Slots + "{ammoSlot: 1}", "", "CLIP", 12));
+        Assert.True(Told(Snap + Slots + "{ammoSlot: -1}", "", null, 0));
+        var arena = Duel();
+        Lay(arena, 7001, "GRENADE");
+        Assert.True(View(arena).Ground.Single(static item => item.ItemId == 7001).HasAnyAmmo);
+
+        static bool Told(string gun, string clip, string? loaded, int rounds)
+        {
+            var arena = Duel(gun: gun.TrimEnd(), clip: clip);
+            Lay(arena, 7001, "GUN", loaded, rounds);
+            return View(arena).Ground.Single(static item => item.ItemId == 7001).HasAnyAmmo;
+        }
+    }
+
+    [Fact]
+    public void AFuseIsThePlayersToSetWhileItIsOffHasAPriceAndIsNotSetAtOnce()
+    {
+        Assert.True(Settable("fuseType: -1", 50, -1));
+        Assert.False(Settable("fuseType: -1", 50, 0));
+        Assert.False(Settable("fuseType: -1", 0, -1));
+        Assert.False(Settable("fuseType: 3", 50, -1));
+        Assert.False(Settable("fuseType: -1", 50, -1, instant: true));
+
+        static bool Settable(string fuse, int cost, int timer, bool instant = false)
+        {
+            var arena = Duel(grenade: $"{fuse}\ntuPrime: {cost}");
+            arena.Battle.Options = arena.Battle.Options with { InstantPrime = instant };
+            Lay(arena, 7001, "GRENADE").FuseTimer = timer;
+            return View(arena).Ground.Single(static item => item.ItemId == 7001).FuseSettable;
+        }
     }
 
     [Fact]

@@ -201,9 +201,21 @@ public sealed record BattleInventoryItemView(
     public IReadOnlyDictionary<string, int> MoveCosts { get; init; } = ReadOnlyDictionary<string, int>.Empty;
 
     /// <summary>
-    /// <c>Inventory::canBeStacked</c>, for an item on the ground: the first item of the ground that it lies on one pile with, itself for the first of a pile. 0 for a carried one.
+    /// <c>Inventory::canBeStacked</c>: the first item of the ground that it lies on one pile with, itself for the first of a pile; for a carried item the pile that it could be put on, 0 for none.
     /// </summary>
     public int StackItemId { get; init; }
+
+    /// <summary>Whether it lies on a pile with its like at all (<c>canBeStacked</c> with itself): it is not primed and is no unit.</summary>
+    public bool Stackable { get; init; }
+
+    /// <summary>
+    /// <c>BattleItem::haveAnyAmmo</c>: one of its shots, or its hit, has ammunition; true for what takes none. The unload button passes over a built-in weapon without
+    /// (<c>oxceInventoryUnloadFixedWeapons</c>).
+    /// </summary>
+    public bool HasAnyAmmo { get; init; }
+
+    /// <summary>The player sets its fuse: the right click before the battle asks for the turns (<c>BFT_SET</c>, <c>PrimeGrenadeState</c>) and sends them with <see cref="InventoryFeature.Prime"/>.</summary>
+    public bool FuseSettable { get; init; }
 
     /// <summary>The unconscious unit that the item on the ground is, whose state is marked on it; null for any other item, and for a unit whose marks a script turned off.</summary>
     public BattleInventoryBodyView? Body { get; init; }
@@ -285,13 +297,16 @@ internal static class BattleInventoryReasons
         "The mod has no such inventory section.");
 
     internal static readonly CampaignReason SectionUnsupported = new("battle.inventory-section-unsupported",
-        "The item cannot be placed into this inventory section (STR_CANNOT_PLACE_ITEM_INTO_THIS_SECTION).");
+        "The item cannot be placed into this inventory section (STR_CANNOT_PLACE_ITEM_INTO_THIS_SECTION).")
+    { TextKey = "STR_CANNOT_PLACE_ITEM_INTO_THIS_SECTION" };
 
     internal static readonly CampaignReason NoRoom = new("battle.inventory-no-room",
-        "The item does not fit there, or another item is in the way (STR_NOT_ENOUGH_SPACE).");
+        "The item does not fit there, or another item is in the way (STR_NOT_ENOUGH_SPACE).")
+    { TextKey = "STR_NOT_ENOUGH_SPACE" };
 
     internal static readonly CampaignReason NotEnoughTimeUnits = new("battle.inventory-not-enough-time-units",
-        "The unit has too few time units for the move (STR_NOT_ENOUGH_TIME_UNITS).");
+        "The unit has too few time units for the move (STR_NOT_ENOUGH_TIME_UNITS).")
+    { TextKey = "STR_NOT_ENOUGH_TIME_UNITS" };
 
     internal static readonly CampaignReason CostUnknown = new("battle.inventory-cost-unknown",
         "The inventory sections define no cost for this move; the reference reads past the end of its cost table.");

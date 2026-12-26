@@ -106,12 +106,12 @@ internal static class BattlePanelFixture
             extraSprites:
             {{pictures}}
             items:
-              - {type: STR_GUN, battleType: 1, bigSprite: 1, invWidth: 2, invHeight: 3, twoHanded: true, compatibleAmmo: [STR_CLIP], accuracySnap: 50, tuSnap: 20, specialIconSprite: 5}
-              - {type: STR_CLIP, battleType: 2, bigSprite: 0, invWidth: 1, invHeight: 1, clipSize: 20}
-              - {type: STR_KIT, battleType: 6, bigSprite: 2, invWidth: 1, invHeight: 2}
-              - {type: STR_GRENADE, battleType: 4, bigSprite: 3, invWidth: 1, invHeight: 1}
+              - {type: STR_GUN, battleType: 1, bigSprite: 1, invWidth: 2, invHeight: 3, twoHanded: true, compatibleAmmo: [STR_CLIP], accuracySnap: 50, tuSnap: 20, specialIconSprite: 5, reloadSound: 14}
+              - {type: STR_CLIP, battleType: 2, bigSprite: 0, invWidth: 1, invHeight: 1, clipSize: 20, reloadSound: 13}
+              - {type: STR_KIT, battleType: 6, bigSprite: 2, invWidth: 1, invHeight: 2, reloadSound: -1}
+              - {type: STR_GRENADE, battleType: 4, bigSprite: 3, invWidth: 1, invHeight: 1, primeSound: 11, unprimeSound: 12, primeActionMessage: STR_ARMED, unprimeActionMessage: STR_DISARMED}
               - {type: STR_CANNON, battleType: 1, bigSprite: 4, invWidth: 2, invHeight: 3, twoHanded: true, blockBothHands: true, clipSize: 7, accuracySnap: 50, tuSnap: 20}
-              - {type: STR_LANCE, battleType: 3, clipSize: -1, bigSprite: -1, invWidth: 1, invHeight: 3, specialIconSprite: 6}
+              - {type: STR_LANCE, battleType: 3, clipSize: -1, bigSprite: -1, invWidth: 1, invHeight: 3, specialIconSprite: 6, reloadSound: [21, 22, 23]}
               - {type: STR_MANY, battleType: 1, bigSprite: 4, invWidth: 2, invHeight: 3, clipSize: 5, ammo: {0: {compatibleAmmo: [STR_CLIP]}, 2: {compatibleAmmo: [STR_CLIP]} }, confAuto: {ammoSlot: 1}, confSnap: {ammoSlot: 2}, confAimed: {ammoSlot: 3} }
               - {type: STR_BROKEN, battleType: 0, bigSprite: 77}
               - {type: STR_PLATE, battleType: 0, bigSprite: 2, invWidth: 1, invHeight: 1, fixedWeapon: true}

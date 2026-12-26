@@ -224,8 +224,8 @@ public sealed class InventoryTests
         shown.Inventory.Hold(held);
         Pile(3);
         // It went to the belt: the number stays too high.
-        shown.Inventory.Show(View([Item(1, "STR_GRENADE", Belt), Item(2, "STR_GRENADE"), Item(3, "STR_GRENADE", pile: 2)]));
         shown.Inventory.Hold(null);
+        shown.Inventory.Show(View([Item(1, "STR_GRENADE", Belt), Item(2, "STR_GRENADE"), Item(3, "STR_GRENADE", pile: 2)]));
         Pile(3);
         shown.Inventory.ArrangeGround();
         Pile(2);

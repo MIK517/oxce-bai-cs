@@ -125,6 +125,12 @@ public sealed class UiOptions
     /// <summary>Options::oxceDisableInventoryTuCost: the inventory's labels do not tell what a move of the held item costs.</summary>
     public bool HidesInventoryCosts { get; private set; }
 
+    /// <summary>Options::oxceSmartCtrlEquip: the inventory's Ctrl click looks for the section that is the cheapest to reach a hand from.</summary>
+    public bool SmartCtrlEquip { get; private set; } = true;
+
+    /// <summary>Options::oxceInventoryUnloadFixedWeapons: the inventory's unload button with nothing held unloads a built-in weapon in a hand.</summary>
+    public bool UnloadsBuiltInWeapons { get; private set; }
+
     internal const int QuickSpeed = 1;
 
     /// <summary>The port's option of what a press does while others play in a battle.</summary>
@@ -186,6 +192,8 @@ public sealed class UiOptions
         (FireSpeed, ThrownSpeed, SmoothCamera) = (options.GetInt("battleFireSpeed"), options.GetInt("battleThrownSpeed"), options.GetBool("battleSmoothCamera"));
         HidesAiProgress = options.GetBool("oxceDisableThinkingProgressBar");
         HidesInventoryCosts = options.GetBool("oxceDisableInventoryTuCost");
+        SmartCtrlEquip = options.GetBool("oxceSmartCtrlEquip");
+        UnloadsBuiltInWeapons = options.GetBool("oxceInventoryUnloadFixedWeapons");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");
     }
