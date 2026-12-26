@@ -591,7 +591,7 @@ reports up to three times its steady-state cost.
 [interactive frame target](performance-targets.md) (p95 <= 8 ms). `RenderBusyGlobe` renders a
 synthetic globe with every layer populated from a still view, where land polygons stay projected
 between frames; `RenderRotatingGlobe` takes one 10 ms rotation step before each frame, so every
-polygon is projected again. `RedrawGeoscapeWithPopup` is one 100 ms client tick of the public
+polygon is projected again. `RedrawGeoscapeWithPopup` was one 100 ms client tick of the public
 `strategic-world` campaign with 32 detected UFOs and the interception list open: the popup stops
 time, so each tick is a blink redraw of the globe, sidebar and popup without time advance.
 Measured in the Linux VM (Ryzen 9 7940HS, 2 logical cores, .NET SDK 10.0.401, runtime 10.0.12)
@@ -606,9 +606,22 @@ with the in-process toolchain, 8 warmup and 20 measured iterations:
 | Client redraw with popup | 0 | 1.72 ms | 1.74 ms | 662 B |
 | Client redraw with popup | 5 | 3.54 ms | 3.57 ms | 675 B |
 
+*(2026-12-26)* A geoscape under a popup does not think since then, so `RedrawGeoscapeWithPopup` measured nothing (45 ns).
+`RedrawGeoscape` replaces it: the same campaign without the popup, its time standing still because the host's loop does not
+run. On Windows (Ryzen 9 7940HS, runtime 10.0.16), same iterations:
+
+| Workload | Zoom | Mean | Allocated |
+|---|---:|---:|---:|
+| Busy globe, still | 0 / 5 | 1.77 / 2.98 ms | 0 / 25 B |
+| Busy globe, rotating | 0 / 5 | 1.89 / 2.92 ms | 26 / 26 B |
+| Client redraw | 0 / 5 | 1.29 / 2.68 ms | 1,812 / 1,826 B |
+
 The globe renderer does not allocate per frame (the few bytes are below one object per operation
 and amortized). The client's remaining allocation is the clock, date, funds and wrapped popup text
 formatted each frame.
+
+The monthly scheduling check runs once before the month's transaction and again inside it. On Rosigma's `Middle.sav` and
+`Early.sav` one run takes about 15 ms (2026-12-26), so keeping its result would save 15 ms a game month: not done.
 
 Time advance is measured separately. The same run of `CampaignTimeAdvanceBenchmarks` at commit
 `0b84f667` matched the 2026-10-06 results within noise (one-day speed: 32 UFOs 18.0 us/tick,
@@ -1066,9 +1079,32 @@ is part of the warm-start work, not of this fix.
 The image of the compiled content cache is written and read as ten sections at the same time, and holds runs of sprite cells
 and flat script programs ([ADR 0022, amendment](decisions/0022-versioned-compiled-content-cache.md#amendment-sections-2026-12-26)).
 
-Measured in a Linux container (4 virtual cores, .NET SDK 10.0.405) on a **synthetic** installation made to Rosigma's size:
-3,341 scripts, 321,950 resource descriptors and 10,957 runtime rules. The private corpus was not at hand, so its own times
-are still to be taken. Each run is a process of its own, eight warm hits a side in alternating groups of four:
+Measured on the real 40k and Rosigma installation (add-on `40k_ROSIGMA_edits`: 512 rule files, 3,536 scripts, 12,542 runtime
+rules) on Windows, Release, at `a892c1b1` against `b6e25c3a`, the commit before the change to the cache and to the script
+constants. Each run is a process of its own (`tools/Oxce.FixtureTool`), the two sides alternating; medians:
+
+| Rosigma | Before | After |
+|---|---:|---:|
+| Warm start (cache hit), whole process, 6 runs | 9.79 s (9.69–9.93) | 5.10 s (4.97–5.22) |
+| of which cache read and deserialization | 7,167 ms | 2,861 ms |
+| of which resource restoration | 528 ms | 95 ms |
+| of which runtime rule linking | 982 ms | 1,022 ms |
+| Peak working set, warm | 856 MiB | 688 MiB |
+| Size of the image | 21,960,844 B | 12,549,491 B |
+| Fresh build without a cache, 5 runs | 12.68 s | 11.41 s |
+| of which script compilation | 2,195 ms, 747 MB allocated | 924 ms, 154 MB allocated |
+| Cache miss (build and write), 1 run | 17.05 s | 12.73 s |
+| of which writing the image | 4,202 ms | 1,442 ms |
+
+The warm start is just over its 5 s target there. Much of what is left is the runtime compiling code: with
+`DOTNET_TieredPGO=0` the start takes 4.64 s and with ReadyToRun code (`dotnet publish -r win-x64 -p:PublishReadyToRun=true`)
+4.63 s, against 5.24 s in the same six alternating rounds. Without PGO the AI's turns are slower
+([measured](#the-brutal-ais-turns-with-kept-inventories-and-stat-bonuses-2026-12-26)), so it stays on; ReadyToRun keeps it and
+is worth setting where a release for one platform is packaged, which the project does not do yet.
+
+Measured before that in a Linux container (4 virtual cores, .NET SDK 10.0.405) on a **synthetic** installation made to
+Rosigma's size: 3,341 scripts, 321,950 resource descriptors and 10,957 runtime rules. Each run is a process of its own, eight
+warm hits a side in alternating groups of four:
 
 | Warm start (cache hit), median | Before | After |
 |---|---:|---:|

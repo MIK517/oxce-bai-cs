@@ -130,7 +130,9 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
 - A unit test class that asserts exactly zero bytes from
   `GC.GetAllocatedBytesForCurrentThread` joins
   `[Collection(AllocationMeasurement.Name)]`, which runs alone after the
-  parallel tests; under parallel load, runtime work can add stray bytes.
+  parallel tests; under parallel load, runtime work can add stray bytes. It takes
+  its first reading from `AllocationMeasurement.Start()`, which first ends any
+  garbage collection that earlier tests left running.
 - `StrategicReadinessTestContent.Load` builds each distinct ruleset fresh, restores it from the compiled
   cache and compares the two, and shares it among the tests that ask for the same input: never change a loaded
   rule, and ask for different rules where a test needs two catalogs. `OXCE_VERIFY_SHARED_CONTENT=1` checks at

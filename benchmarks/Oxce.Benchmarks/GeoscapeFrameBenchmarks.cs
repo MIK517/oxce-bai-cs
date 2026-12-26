@@ -3,9 +3,9 @@ using BenchmarkDotNet.Attributes;
 using Oxce.Core.Random;
 using Oxce.Engine;
 using Oxce.Engine.Geoscape;
-using Oxce.Engine.Input;
 using Oxce.Formats.Terrain;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
@@ -17,8 +17,7 @@ namespace Oxce.Benchmarks;
 /// Geoscape frame construction (performance target: interactive frame p95 &lt;= 8 ms). The globe
 /// workload is a synthetic world of 1,152 textured polygons (the size class of xcom1's
 /// WORLD.DAT) with 64 markers, 16 radar circles, 12 flight paths and 48 labels at dusk; the client
-/// workload redraws the whole 640x400 geoscape with the Intercept list open over a public
-/// campaign holding 32 detected UFOs.
+/// workload redraws the whole 640x400 geoscape over a public campaign holding 32 detected UFOs.
 /// </summary>
 [MemoryDiagnoser]
 public class GeoscapeFrameBenchmarks
@@ -65,13 +64,18 @@ public class GeoscapeFrameBenchmarks
             },
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(3));
-        // The geoscape composes its session through a local host (ADR 0053); a still clock keeps the frames comparable.
-        var port = CampaignSession.HostLocal(campaign, campaign, static () => TimeSpan.Zero);
+        // As in the application the host's loop owns the time (ADR 0053); it never runs here, so every frame shows the same world.
+        var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
+        session.UseCampaign(campaign);
+        session.HostLoopRunning = true;
+        var port = session.Attach(PlayerId.Local);
         _client = new GeoscapeClient(new GeoscapeClientSetup(CampaignUiSession.ForCampaign(port, port, port),
             content.RuntimeRules, assets, IndexedInterfaceFont.Create(), static text => text));
         _client.View.SetZoom(Zoom);
-        _client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, 'i', InputKeyModifiers.None));
-        if (_client.Popups.Count == 0) throw new InvalidOperationException("The Intercept list did not open.");
+        // A covered geoscape does not think, so the benchmark would measure nothing.
+        var revision = _client.PresentationRevision;
+        RedrawGeoscape();
+        if (_client.Popups.Count != 0 || _client.PresentationRevision == revision) throw new InvalidOperationException("The geoscape did not redraw.");
     }
 
     /// <summary>The globe layers alone: land, shadow, radars, flights, detail and markers, from a still view
@@ -88,11 +92,10 @@ public class GeoscapeFrameBenchmarks
     }
 
     /// <summary>
-    /// A whole geoscape frame: with a popup open time stands still, and each 100 ms blink redraws
-    /// the globe, the sidebar and the popup.
+    /// A whole geoscape frame: time stands still, and each 100 ms blink redraws the globe and the sidebar.
     /// </summary>
     [Benchmark]
-    public void RedrawGeoscapeWithPopup() => _client.Tick(TimeSpan.FromMilliseconds(100));
+    public void RedrawGeoscape() => _client.Tick(TimeSpan.FromMilliseconds(100));
 
     private static RuntimeGlobe Globe()
     {
