@@ -120,7 +120,12 @@ internal sealed partial class BattleState
     }
 
     /// <summary>BattleUnit::getRightHandWeapon and getLeftHandWeapon: the first item of the unit's inventory in the hand.</summary>
-    private BattleItem? HandWeapon(BattleUnit unit, string hand) => OrderedInventoryOf(unit).FirstOrDefault(item => item.Slot == hand);
+    private BattleItem? HandWeapon(BattleUnit unit, string hand)
+    {
+        foreach (var item in OrderedInventoryOf(unit))
+            if (item.Slot == hand) return item;
+        return null;
+    }
 
     /// <summary>
     /// BattleUnit::getMainHandWeapon(quickest, needAmmo, reactions): the weapon of the hand that is loaded; with two, the one with the

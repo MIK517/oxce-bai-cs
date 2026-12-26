@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
@@ -265,7 +266,7 @@ internal sealed partial class BattleState
             item.FuseEnabled = false;
         }
         _items.RemoveAll(items.Contains);
-        _changes.NoteItem();
+        _changes.NoteItemList();
         _guaranteedRecovered.AddRange(items);
         _guaranteedRecovered.Sort(static (left, right) => left.Id.CompareTo(right.Id));
         MarkChanged();
@@ -299,7 +300,7 @@ internal sealed partial class BattleState
         if (Rules is { } itemRules && !item.HasRule) item.BindRule(itemRules);
         _items.Add(item);
         item.Changes = _changes;
-        _changes.NoteItem();
+        _changes.NoteItemList();
         MarkChanged();
     }
 
@@ -314,9 +315,29 @@ internal sealed partial class BattleState
         return item;
     }
 
-    /// <summary>BattleUnit::getInventory: the items a unit carries in its inventory sections, in the order they arrived.</summary>
-    internal IEnumerable<BattleItem> InventoryOf(BattleUnit unit) =>
-        _items.Where(item => item.OwnerUnitId == unit.Id && item.Slot.Length != 0);
+    /// <summary>What each unit carries, in creation and in arrival order, since the items' places last changed (<see cref="BattleChangeCounter.ItemPlaces"/>).</summary>
+    private readonly Dictionary<int, (ImmutableArray<BattleItem> Created, ImmutableArray<BattleItem> Arrived)> _inventories = [];
+
+    private long _inventoriesPlaces = -1;
+
+    /// <summary>BattleUnit::getInventory: the items a unit carries in its inventory sections, in creation order.</summary>
+    internal ImmutableArray<BattleItem> InventoryOf(BattleUnit unit) => Inventories(unit).Created;
+
+    /// <summary>
+    /// The AI asks what a unit has in its hands for every tile it scores and every unit there, hundreds of thousands of times a turn, so the battle's items (over a thousand on a large map)
+    /// are looked through once per unit until an item moves.
+    /// </summary>
+    private (ImmutableArray<BattleItem> Created, ImmutableArray<BattleItem> Arrived) Inventories(BattleUnit unit)
+    {
+        if (_inventoriesPlaces != _changes.ItemPlaces)
+        {
+            _inventories.Clear();
+            _inventoriesPlaces = _changes.ItemPlaces;
+        }
+        if (_inventories.TryGetValue(unit.Id, out var kept)) return kept;
+        var created = _items.Where(item => item.OwnerUnitId == unit.Id && item.Slot.Length != 0).ToImmutableArray();
+        return _inventories[unit.Id] = (created, created.OrderBy(static item => item.ArrivalOrder).ToImmutableArray());
+    }
 
     /// <summary>Mod::getInventoryGround.</summary>
     internal const string GroundSlot = "STR_GROUND";

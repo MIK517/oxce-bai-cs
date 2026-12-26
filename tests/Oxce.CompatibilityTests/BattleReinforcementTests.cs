@@ -213,7 +213,7 @@ public sealed class BattleReinforcementTests
         Run(control, first);
         Run(reloaded, first);
         static (string Type, BattlePosition? At, int Direction, BattleFaction Faction, int Items) Shape(BattleUnit unit, BattleState battle) =>
-            (unit.UnitType, unit.Position, unit.Direction, unit.Faction, battle.InventoryOf(unit).Count());
+            (unit.UnitType, unit.Position, unit.Direction, unit.Faction, battle.InventoryOf(unit).Length);
         var (a, b) = (Added(control, controlBefore), Added(reloaded, reloadedBefore));
         Assert.Equal(a.Select(unit => Shape(unit, control.Battle)), b.Select(unit => Shape(unit, reloaded.Battle)));
         Assert.Single(a);

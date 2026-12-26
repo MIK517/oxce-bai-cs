@@ -294,9 +294,17 @@ internal sealed partial class BattleState
             while (MedikitThink(unit, BattleMedikitType.Heal)) { }
             while (MedikitThink(unit, BattleMedikitType.Stimulant)) { }
         }
-        if (AiDecider is not null) AiDecider.Think(this, action);
-        else if (UsesBrutalAi(unit)) BrutalThink(unit, action);
-        else ClassicDecider.Think(this, action);
+        _thinkBonuses = [];
+        try
+        {
+            if (AiDecider is not null) AiDecider.Think(this, action);
+            else if (UsesBrutalAi(unit)) BrutalThink(unit, action);
+            else ClassicDecider.Think(this, action);
+        }
+        finally
+        {
+            _thinkBonuses = null;
+        }
     }
 
     /// <summary>

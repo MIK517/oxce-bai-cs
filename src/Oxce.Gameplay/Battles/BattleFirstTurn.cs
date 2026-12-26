@@ -314,10 +314,10 @@ internal sealed partial class BattleState
     internal void RemoveItem(BattleItem item)
     {
         if (item.IsSpecialWeapon || !_items.Remove(item)) return;
-        _changes.NoteItem();
+        _changes.NoteItemList();
         MoveToOwner(item, null);
         foreach (var slot in item.AmmoSlots)
-            if (slot is { } id && id != item.Id) _items.RemoveAll(ammo => ammo.Id == id);
+            if (slot is { } id && id != item.Id && _items.RemoveAll(ammo => ammo.Id == id) != 0) _changes.NoteItemList();
         MarkChanged();
     }
 

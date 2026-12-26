@@ -90,6 +90,9 @@ internal sealed partial class BattleScriptHooks
         var (parser, section) = BonusFamilies[(int)kind];
         // A coefficient bonus with no event around it is the native result; one written as code, or with events, runs.
         if (!bonus.IsScript && !_bonusEvents[(int)kind]) return bonus.Evaluate(context.Unit, external);
+        var answers = battle.ThinkStatBonuses;
+        var question = new BattleStatBonusQuestion(kind, owner, context, external);
+        if (answers is not null && answers.TryGetValue(question, out var known)) return known;
         if (!_bonusScripts.TryGetValue((parser, owner), out var script))
             _bonusScripts[(parser, owner)] = script = bonus.IsScript ? _runner.Find(parser, section, owner) : _runner.Create(parser, NativeProgram(parser, bonus));
         if (script is null) throw new InvalidOperationException($"The {parser} script of {owner} ({section}) is not in the content.");
@@ -101,7 +104,9 @@ internal sealed partial class BattleScriptHooks
         Put(script, "skill", context.Skill);
         script.Outputs[0] = ScriptRuntimeValue.FromScalar(external);
         script.Run(battle);
-        return script.Outputs[0].Scalar;
+        var result = script.Outputs[0].Scalar;
+        if (answers is not null) answers[question] = result;
+        return result;
     }
 
     /// <summary>The program the reference generates from a bonus's coefficients, compiled for the parser.</summary>

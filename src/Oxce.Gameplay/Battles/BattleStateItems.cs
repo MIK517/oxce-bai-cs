@@ -208,6 +208,8 @@ internal sealed partial class BattleState
         // _itemId++ after the highest ID (0 to start with).
         NextItemId = highest < int.MaxValue ? highest + 1
             : throw new InvalidOperationException($"Battle item ID {highest} leaves no ID for the next item.");
+        // The loaded items have no counter yet.
+        _changes.NoteItemList();
         var equipment = new Generation.UnitEquipment(this, rules, Seedless);
         foreach (var unit in _units)
             if (unit.Status is not (BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe))
@@ -233,6 +235,7 @@ internal sealed partial class BattleState
             list.Sort(static (left, right) => left.Id.CompareTo(right.Id));
         // From here on a write of a loaded item counts as one of a created item does (AddItem).
         foreach (var item in index.Values) item.Changes = _changes;
+        _changes.NoteItemList();
     }
 
     /// <summary>
@@ -247,6 +250,7 @@ internal sealed partial class BattleState
             if (mine.Count != theirs.Count || mine.Any(item => !position.ContainsKey(item.Id)))
                 throw new InvalidOperationException("The restored battle does not hold the live battle's items.");
             mine.Sort((left, right) => position[left.Id].CompareTo(position[right.Id]));
+            _changes.NoteItemList();
             var arrivals = theirs.ToDictionary(static item => item.Id, static item => item.ArrivalOrder);
             foreach (var item in mine) item.ArrivalOrder = arrivals[item.Id];
         }

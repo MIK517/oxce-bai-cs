@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets;
 using Oxce.Mods.Rulesets.Runtime;
@@ -134,6 +135,42 @@ public sealed class BattleStatBonusScriptTests
         var wrapped = Duel(global: Event("accuracyMultiplierBonusStats", "mul bonus 2; return bonus;"));
         var plain = Duel();
         Assert.Equal(plain.Battle.FiringAccuracy(plain.Soldier, GunOf(plain), BattleActionType.AimedShot) * 2, wrapped.Battle.FiringAccuracy(wrapped.Soldier, GunOf(wrapped), BattleActionType.AimedShot));
+    }
+
+    /// <summary>Asks for the soldier's accuracy bonus while the alien thinks, twice as it stands and again after each write, and counts the answers kept.</summary>
+    private sealed class BonusReader(Arena arena) : IBattleAiDecider
+    {
+        public List<(int Bonus, int Kept)> Read { get; } = [];
+
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            void Ask() => Read.Add((Bonus(arena, BattleStatBonusKind.Accuracy, Rule(arena, "accuracyMultiplier")), battle.ThinkStatBonuses!.Count));
+            if (Read.Count == 0)
+            {
+                Ask();
+                Ask();
+                arena.Soldier.Health -= 5;
+                Ask();
+                GunOf(arena).SetTrialFuse(3, true);
+                Assert.Empty(battle.ThinkStatBonuses!);
+                Read.Add((Bonus(arena, BattleStatBonusKind.Accuracy, Rule(arena, "accuracyMultiplier"), 100), battle.ThinkStatBonuses!.Count));
+                Ask();
+            }
+            action.Target = action.Actor.RequiredPosition;
+        }
+    }
+
+    [Fact]
+    public void AStatBonusIsKeptWhileTheAiThinksUntilTheBattleChangesAndAtNoOtherTime()
+    {
+        var arena = Duel(gun: "accuracyMultiplier: \"var int h; unit.getHealth h; add bonus h; return bonus;\"");
+        var health = arena.Soldier.Health;
+        var reader = new BonusReader(arena);
+        arena.Battle.AiDecider = reader;
+        Assert.Null(arena.Battle.ThinkStatBonuses);
+        Assert.DoesNotContain(arena.Campaign.Execute(new EndTurn(arena.Soldier.Id)).Events, static @event => @event is CampaignActionBlocked);
+        Assert.Equal([(health, 1), (health, 1), (health - 5, 1), (health + 95, 1), (health - 5, 2)], reader.Read);
+        Assert.Null(arena.Battle.ThinkStatBonuses);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
@@ -33,8 +34,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>BattleUnit::getInventory in the reference's order: the items in sections, by arrival (creation order until moved).</summary>
-    internal IEnumerable<BattleItem> OrderedInventoryOf(BattleUnit unit) =>
-        InventoryOf(unit).OrderBy(static item => item.ArrivalOrder);
+    internal ImmutableArray<BattleItem> OrderedInventoryOf(BattleUnit unit) => Inventories(unit).Arrived;
 
     /// <summary>Tile::getInventory in the reference's order: the items lying on the tile.</summary>
     internal IEnumerable<BattleItem> ItemsOnTile(BattlePosition tile) =>
@@ -257,8 +257,12 @@ internal sealed partial class BattleState
         item.SlotY = y;
     }
 
-    internal BattleItem? HandItem(BattleUnit unit, bool right) =>
-        OrderedInventoryOf(unit).FirstOrDefault(item => Section(item.Slot) is { } section && (right ? section.IsRightHand : section.IsLeftHand));
+    internal BattleItem? HandItem(BattleUnit unit, bool right)
+    {
+        foreach (var item in OrderedInventoryOf(unit))
+            if (Section(item.Slot) is { } section && (right ? section.IsRightHand : section.IsLeftHand)) return item;
+        return null;
+    }
 
     private static RuntimeItemRule? ItemRule(BattleItem item) =>
         item.HasRule ? item.Rule : null;

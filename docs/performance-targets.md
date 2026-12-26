@@ -82,7 +82,8 @@ Branch 6 S29 keeps the window responsive: the command runs on a worker thread wh
 reference's hidden-movement message and the AI's progress ([ADR 0043](decisions/0043-host-commands-off-the-frame-loop.md)). The wait itself is unchanged
 by S29 (the table's times stand; the host app runs the AI turn on a dedicated thread, tests and any client with no worker run it inline). No budget is set for the turn itself; the plan's
 phase 9 names "performance tuning using representative large mods" only. Since 2026-12-24 a turn takes 0.7 to 0.75 of the
-time before ([baselines](performance-baselines.md#the-brutal-ais-turns-with-kept-directions-and-views-2026-12-24)).
+time before ([baselines](performance-baselines.md#the-brutal-ais-turns-with-kept-directions-and-views-2026-12-24)), and since
+2026-12-26 a turn on Rosigma's largest map 0.4 of that ([baselines](performance-baselines.md#the-brutal-ais-turns-with-kept-inventories-and-stat-bonuses-2026-12-26)).
 
 ## Dependency and redistribution policy
 

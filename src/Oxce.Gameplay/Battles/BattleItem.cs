@@ -37,6 +37,14 @@ internal sealed class BattleItem(int id, string itemType)
         Counted();
     }
 
+    /// <summary>As <see cref="Set"/>, for a value that decides what its unit carries (<see cref="BattleChangeCounter.ItemPlaces"/>).</summary>
+    private void Place<T>(ref T field, T value)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        Changes?.NoteItemPlace();
+        Set(ref field, value);
+    }
+
     private void Counted()
     {
         Changes?.Count();
@@ -67,13 +75,13 @@ internal sealed class BattleItem(int id, string itemType)
     /// The order the item arrived on its tile or in its owner's inventory (Tile::getInventory and BattleUnit::getInventory push to the
     /// back): 0 until an inventory move or a relocation, then the battle's arrival counter. Ties keep creation order.
     /// </summary>
-    public long ArrivalOrder { get; set => Set(ref field, value); }
+    public long ArrivalOrder { get; set => Place(ref field, value); }
 
     /// <summary>The tile the item lies on, or null while it is carried or nowhere.</summary>
     public BattlePosition? Tile { get; set => Set(ref field, value); }
 
     /// <summary>The unit carrying the item, or null.</summary>
-    public int? OwnerUnitId { get; set => Set(ref field, value); }
+    public int? OwnerUnitId { get; set => Place(ref field, value); }
 
     /// <summary>BattleItem::getPreviousOwner: the unit that carried it before (setOwner keeps the last owner), or null.</summary>
     public int? PreviousOwnerUnitId { get; set => Set(ref field, value); }
@@ -112,7 +120,7 @@ internal sealed class BattleItem(int id, string itemType)
     }
 
     /// <summary>The inventory slot rule (STR_GROUND on a tile) and the position in it.</summary>
-    public string Slot { get; set => Set(ref field, value); } = "";
+    public string Slot { get; set => Place(ref field, value); } = "";
     public int SlotX { get; set => Set(ref field, value); }
     public int SlotY { get; set => Set(ref field, value); }
 
