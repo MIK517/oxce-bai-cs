@@ -9,7 +9,7 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// The tag getters of the battle's script object model (Phase 7 branch 6 S8): <c>BattleUnit</c> and <c>BattleItem</c> read their own values (the state the
 /// battle saves) or the tag of their armor or item rule, a rule reads the initial value its content gave it, <c>RuleMod</c> the mod's global. A getter
-/// names its tag by index; the content's tag table (<see cref="ScriptTagTable"/>) says which. The geoscape soldier's own values are the soldier's
+/// names its tag by index; the campaign's tag table (<see cref="ScriptTagTable"/>) says which. The geoscape soldier's own values are the soldier's
 /// personal state (<see cref="SoldierPersonalState.ScriptValues"/>), the geoscape game's and a country's the campaign's.
 /// </summary>
 internal static partial class BattleScriptBindings
@@ -30,7 +30,7 @@ internal static partial class BattleScriptBindings
         foreach (var name in TagGetters)
             Raw(name, static (host, declaration, args) => args[1] = ScriptRuntimeValue.FromScalar(TagValue(host, declaration, args)));
         // The write side: an object's own values, created by its first write (a unit's, an item's, the battle's, a country's, the geoscape game's and a soldier's), and
-        // the values a rule or the mod holds in the content's tag table.
+        // the values a rule or the mod holds in the campaign's tag table.
         Raw("BattleUnit.setTag", static (host, declaration, args) =>
         {
             if (args[0].Reference is BattleUnit unit && TagToSet(host, declaration, args, out var tag, out var type) is { } value)
@@ -98,7 +98,7 @@ internal static partial class BattleScriptBindings
             if (args[0].Reference is RuntimeSkillRule skill && TagToSet(host, declaration, args, out var tag, out _) is { } value)
             {
                 if (host.Battle.IsTrialCopy) return;
-                host.Tags!.SetRuleValue(skill, tag.Qualified, value);
+                host.Tags!.SetSkillValue(skill, tag.Qualified, value);
                 host.Battle.MarkChanged();
             }
         });
@@ -149,7 +149,7 @@ internal static partial class BattleScriptBindings
             BattleItem item when owner == "BattleItem" => item.ScriptValues?.Get(tag.Qualified) ?? 0,
             BattleItem { HasRule: true } item when owner == "RuleItem" => tags.RuleValue(item.Rule, tag.Qualified),
             BattleScriptSoldier { Rule: { } soldierRule } when owner == "RuleSoldier" => tags.RuleValue(soldierRule, tag.Qualified),
-            BattleScriptSoldier soldier when owner == "GeoscapeSoldier" => soldier.Soldier.Personal.ScriptValues.FirstOrDefault(entry => entry.TagName == tag.Bare)?.Value ?? 0,
+            BattleScriptSoldier soldier when owner == "GeoscapeSoldier" => ValueOf(soldier.Soldier.Personal.ScriptValues, tag.Bare),
             RuntimeRuleCatalog when owner == "RuleMod" => tags.ModValue(tag.Qualified),
             BattleState battle when owner == "BattleGame" => battle.ScriptValues?.Get(tag.Qualified) ?? 0,
             CampaignState campaign when owner == "GeoscapeGame" => campaign.ScriptValue(tag.Qualified),
@@ -157,5 +157,13 @@ internal static partial class BattleScriptBindings
             RuntimeCountryRule or RuntimeArmorRule or RuntimeItemRule or RuntimeSoldierRule or RuntimeSoldierBonusRule or RuntimeIdentityRule or RuntimeSkillRule or string => tags.RuleValue(receiver, tag.Qualified),
             _ => 0,
         };
+    }
+
+    /// <summary>(A lambda with the tag here would allocate for each call of any getTag.)</summary>
+    private static int ValueOf(IReadOnlyList<ScriptValueEntry> entries, string tag)
+    {
+        for (var index = 0; index < entries.Count; index++)
+            if (entries[index].TagName == tag) return entries[index].Value;
+        return 0;
     }
 }

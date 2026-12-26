@@ -264,6 +264,45 @@ public sealed class StrategicWorldDetectionTagTests
         Reload(content, campaign, 104, "rule-global-detection-tags-after.sav");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWrittenModOrSkillTagIsReadFromTheHostsTable(bool written)
+    {
+        // Mod::ScriptRegister's tags are one set for the battle and the geoscape: what a battle script wrote, the detection script reads (ADR 0055).
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            extended:
+              tags:
+                RuleMod: {DETECT_GLOBAL: int}
+                RuleSkill: {DETECT_SKILL: int}
+              globals: {DETECT_GLOBAL: 4}
+            skills:
+              - type: SKILL_DETECT_TAG
+                tags: {DETECT_SKILL: 3}
+            ufos:
+              - type: UFO_WRITTEN_TAGS
+                speedMax: 2200
+                damageMax: 50
+                scripts:
+                  detectUfoFromBase: |
+                    var ptr RuleSkill skill;
+                    var int value;
+                    rules.getTag value Tag.DETECT_GLOBAL;
+                    if neq value 40; return DETECTION_NONE 0; end;
+                    rules.getRuleSkill skill "SKILL_DETECT_TAG";
+                    skill.getTag value Tag.DETECT_SKILL;
+                    if neq value 30; return DETECTION_NONE 0; end;
+                    return DETECTION_RADAR 100;
+            """);
+        var campaign = CreateUfoTransitCampaign(content, HalfHour, "UFO_WRITTEN_TAGS", 2200);
+        if (written)
+        {
+            campaign.ScriptTags.SetModValue("Tag.DETECT_GLOBAL", 40);
+            campaign.ScriptTags.SetSkillValue(content.RuntimeRules.Skills[content.RuntimeRules.Skills.GetRequired("SKILL_DETECT_TAG")].Value, "Tag.DETECT_SKILL", 30);
+        }
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(written, Assert.Single(campaign.Capture().World.Ufos).Detected);
+    }
 
     [Fact]
     public void CraftTagsSurviveOrderedTransferAndHourlyArrival()

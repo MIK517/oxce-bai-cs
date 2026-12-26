@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.EquipmentProduction;
 using Oxce.Mods.Rulesets.Items;
@@ -45,13 +46,17 @@ public sealed class RuntimeBattleEquipment
     /// <summary>RuleSoldier::getMoraleLossWhenKilled (<c>moraleLossWhenKilled</c>, 100 unless set), by soldier type.</summary>
     public IReadOnlyDictionary<string, int> SoldierMoraleLossWhenKilled { get; private init; } = Map(new Dictionary<string, int>());
 
+    /// <summary>RuleSoldier::getMaleDeathSounds and getFemaleDeathSounds (<c>deathMale</c>, <c>deathFemale</c>), by soldier type.</summary>
+    public IReadOnlyDictionary<string, RuntimeDeathSounds> SoldierDeathSounds { get; private init; } = Map(new Dictionary<string, RuntimeDeathSounds>());
+
     /// <summary>RuleItemCategory::getInvOrder, by category (only categories that have one).</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> CategoryInventoryOrders { get; }
 
     /// <summary>RuleWeaponSet::getWeapons, by weapon set.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> WeaponSets { get; }
 
-    internal static RuntimeBattleEquipment Link(PersonnelTacticalRuleCatalog personnel, EquipmentProductionRuleCatalog equipmentProduction)
+    internal static RuntimeBattleEquipment Link(PersonnelTacticalRuleCatalog personnel, EquipmentProductionRuleCatalog equipmentProduction,
+        ResolvedResourceCatalog resources)
     {
         ArgumentNullException.ThrowIfNull(personnel);
         ArgumentNullException.ThrowIfNull(equipmentProduction);
@@ -72,12 +77,13 @@ public sealed class RuntimeBattleEquipment
         {
             SoldierHeights = Map(soldierHeights),
             SoldierMoraleLossWhenKilled = Map(soldierMorale),
+            SoldierDeathSounds = Map(personnel.Soldiers.Rules.ToDictionary(static rule => rule.Id, rule => RuntimeDeathSounds.Of(rule.Value.Sounds, resources), StringComparer.Ordinal)),
         };
     }
 
     /// <summary>The battle's fields of an item rule, with the mod's category replacements and combat globals applied.</summary>
     internal static RuntimeBattleItem ItemOf(TypedRule<ItemRule> rule, IReadOnlyDictionary<string, string> categoryReplacements,
-        CampaignCombatSettings combat)
+        CampaignCombatSettings combat, ResolvedResourceCatalog resources)
     {
         var values = rule.Value.Values;
         return new RuntimeBattleItem(
@@ -123,6 +129,7 @@ public sealed class RuntimeBattleEquipment
             FuseTrigger = new RuntimeFuseTrigger(rule.Value.FuseTriggers.DefaultBehavior, rule.Value.FuseTriggers.ThrowTrigger,
                     rule.Value.FuseTriggers.ProximityTrigger, rule.Value.FuseTriggers.ProximityExplode, rule.Value.FuseTriggers.ThrowExplode),
             Combat = CombatOf(rule.Value, combat),
+            Presentation = RuntimeItemPresentation.Of(rule.Value, resources),
         };
     }
 
@@ -138,7 +145,7 @@ public sealed class RuntimeBattleEquipment
     /// The battle's fields of an armor rule. <c>Armor::getSelfDestructItem</c> falls back to the geoscape corpse item when it has power (<paramref name="itemPowers"/> is the items' power by type):
     /// a cyberdisc explodes on death with no <c>selfDestructItem</c> of its own.
     /// </summary>
-    internal static RuntimeBattleArmor ArmorOf(TypedRule<ArmorRule> rule, IReadOnlyDictionary<string, int> itemPowers) =>
+    internal static RuntimeBattleArmor ArmorOf(TypedRule<ArmorRule> rule, IReadOnlyDictionary<string, int> itemPowers, ResolvedResourceCatalog resources) =>
         new RuntimeBattleArmor(
             List(rule.Value.BuiltInWeapons), rule.Value.Strings["specialWeapon"], SelfDestructItemOf(rule.Value, itemPowers),
             rule.Value.Booleans["allowTwoMainWeapons"], rule.Value.Booleans["allowInv"], rule.Value.Integers["weight"])
@@ -198,10 +205,11 @@ public sealed class RuntimeBattleEquipment
             HairColors = List(rule.Value.SpriteColors["spriteHairColor"]),
             UtileColors = List(rule.Value.SpriteColors["spriteUtileColor"]),
             RankColors = List(rule.Value.SpriteColors["spriteRankColor"]),
+            Presentation = RuntimeArmorPresentation.Of(rule.Value, resources),
         };
 
     /// <summary>The battle's fields of a unit rule.</summary>
-    internal static RuntimeBattleUnitRule UnitOf(TypedRule<UnitRule> rule) =>
+    internal static RuntimeBattleUnitRule UnitOf(TypedRule<UnitRule> rule, ResolvedResourceCatalog resources) =>
         new RuntimeBattleUnitRule(
             Map(rule.Value.Stats.Values.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal)),
             List(rule.Value.BuiltInWeaponSets.Select(static set => (IReadOnlyList<string>)List(set))),
@@ -237,6 +245,9 @@ public sealed class RuntimeBattleEquipment
             Heights = HeightsOf(rule.Value.Integers),
             HasPanicSound = rule.Value.Sounds["panicSound"].Count != 0,
             HasBerserkSound = rule.Value.Sounds["berserkSound"].Count != 0,
+            DeathSounds = RuntimeItemPresentation.Sounds(rule.Value.Sounds["deathSound"], resources),
+            AggroSounds = RuntimeItemPresentation.Sounds(rule.Value.Sounds["aggroSound"], resources),
+            MoveSound = RuntimeItemPresentation.Sound(rule.Value.MoveSound, resources),
         };
 
     /// <summary>
@@ -453,6 +464,9 @@ public sealed record RuntimeBattleItem(
     /// <summary>RuleItem::getInventoryMoveCostPercent (<c>inventoryMoveCost: {basePercent}</c>).</summary>
     public int InventoryMoveCostPercent { get; init; } = 100;
 
+    /// <summary>What only the item's drawing and sounds read (<see cref="RuntimeItemPresentation"/>).</summary>
+    public RuntimeItemPresentation Presentation { get; init; } = RuntimeItemPresentation.Default;
+
     /// <summary>RuleItem::getCost* and getFlat*, resolved (see <see cref="RuntimeItemActionCosts"/>).</summary>
     public RuntimeItemActionCosts ActionCosts { get; init; } = RuntimeItemActionCosts.Default;
 
@@ -650,6 +664,9 @@ public sealed record RuntimeBattleArmor(
     public IReadOnlyList<int> HairColors { get; init; } = [];
     public IReadOnlyList<int> UtileColors { get; init; } = [];
     public IReadOnlyList<int> RankColors { get; init; } = [];
+
+    /// <summary>What only the drawing and the sounds of a unit in the armor read, beside the colors above and <see cref="RuntimeArmorScriptFields"/>'s drawing routine, death frames and bubbles.</summary>
+    public RuntimeArmorPresentation Presentation { get; init; } = RuntimeArmorPresentation.Default;
 }
 
 /// <summary>ArmorMoveCost of each base kind: (time percent, energy percent).</summary>
@@ -692,6 +709,13 @@ public sealed record RuntimeBattleUnitRule(
     /// <summary>Whether the unit has <c>panicSound</c> and <c>berserkSound</c> entries (<c>handlePanickingUnit</c>'s <c>soundPlayed</c>).</summary>
     public bool HasPanicSound { get; init; }
     public bool HasBerserkSound { get; init; }
+
+    /// <summary>Unit::getDeathSounds (<c>deathSound</c>), which an armor's own replace, and getMoveSound (<c>moveSound</c>, -1 for the tiles' footsteps), as sounds of <c>BATTLE.CAT</c>.</summary>
+    public IReadOnlyList<int> DeathSounds { get; init; } = [];
+
+    /// <summary>Unit::getAggroSounds (<c>aggroSound</c>): the cry of the unit when it charges.</summary>
+    public IReadOnlyList<int> AggroSounds { get; init; } = [];
+    public int MoveSound { get; init; } = -1;
 
     /// <summary>Unit's <c>energyRecovery</c> (basicEnergyRegeneration for a unit that is no soldier).</summary>
     public int EnergyRecovery { get; init; }

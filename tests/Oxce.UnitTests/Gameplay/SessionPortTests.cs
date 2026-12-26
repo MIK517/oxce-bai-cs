@@ -194,7 +194,7 @@ public sealed class SessionPortTests
     }
 
     [Fact]
-    public void TheBattleFeedOverAPortKeepsOtherPlayersEventsFromTheStream()
+    public void TheBattleFeedOverAPortTellsWhoseEachBatchIs()
     {
         var session = new CampaignSession(new Target(), new Overview());
         using var one = session.Attach(First);
@@ -205,8 +205,25 @@ public sealed class SessionPortTests
         var feed = new BattleSessionFeed(one);
         two.Execute(new Plain());
         one.Execute(new Plain());
-        Assert.Equal(Second.Value, Assert.IsType<UfoContactLost>(Assert.Single(feed.Take())).UniqueId);
+        Assert.Equal([(Second, false), (First, true)], feed.Take().Select(batch => (batch.Actor, feed.IsOwn(batch))));
         Assert.Empty(feed.Take());
         Assert.Empty(one.TakeEvents());
+    }
+
+    private sealed record HostBattle : IBattleCommand;
+
+    [Fact]
+    public void TheBattleFeedKeepsTheHostsBattleCommandsAndDropsItsOtherSteps()
+    {
+        var session = new CampaignSession(new Target(), new Overview());
+        using var one = session.Attach(First);
+        var feed = new BattleSessionFeed(one);
+        // The client did not send it, so nothing else tells it: a host's or an extension's battle command is shown like another player's.
+        session.ExecuteAsHost(new HostBattle());
+        var heard = Assert.Single(feed.Take());
+        Assert.Equal((PlayerId.Host, false), (heard.Actor, feed.IsOwn(heard)));
+        Assert.Equal(PlayerId.Host.Value, Assert.IsType<UfoContactLost>(Assert.Single(heard.Events)).UniqueId);
+        session.ExecuteAsHost(new Plain());
+        Assert.Empty(feed.Take());
     }
 }

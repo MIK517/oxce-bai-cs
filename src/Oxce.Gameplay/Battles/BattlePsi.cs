@@ -79,9 +79,9 @@ internal sealed partial class BattleState
     /// <c>allowPsiStrengthImprovement</c> for a weapon that needs psi), then <see cref="PsiAttackCalculate"/> decides. A success trains the attacker more (or what the weapon's
     /// experience mode names), and a panic costs the victim its morale (cut by its bravery) and names the attacker its controller; a mind control gives the victim to the
     /// attacker's side and controller, restores its time units, aborts what it was doing and recalculates the lighting and sight around it. Both credit the attacker's statistics
-    /// once per victim. Returns whether the attack succeeded.
+    /// once per victim. Returns whether the attack succeeded. Its event shows the animation at <paramref name="center"/>, but for a use, whose effect has an event of its own.
     /// </summary>
-    internal bool PsiAttack(in BattleAttack attack, BattleUnit? victim)
+    internal bool PsiAttack(in BattleAttack attack, BattleUnit? victim, BattlePosition center = default, int? place = null)
     {
         if (victim is null || attack.Attacker is not { } attacker || attack.Weapon is not { } weapon) return false;
         var combat = weapon.BattleRule.Combat;
@@ -95,8 +95,11 @@ internal sealed partial class BattleState
         // Experience for the victim, not the attacker.
         if (Options.AllowPsiStrengthImprovement && psiRequired) AddExperience(victim, TrainingKind.PsiStrength);
 
+        var at = place ?? Events.Count;
         var success = PsiAttackCalculate(attack, victim) > 0;
-        Events.Add(new UnitPsiAttacked(attacker.Id, weapon.Id, victim.Id, AimKindOf(attack.Type), success));
+        var shown = attack.Type != BattleActionType.Use;
+        var (look, sound) = shown ? ImpactEffect(weapon, attack.DamageItem ?? weapon, center, hit: false, psi: true, !success) : default;
+        Events.Insert(at, new UnitPsiAttacked(attacker.Id, weapon.Id, victim.Id, AimKindOf(attack.Type), success) { Voxel = shown ? center : null, Look = look, Sound = sound });
         MarkChanged();
         if (!success)
         {
@@ -140,19 +143,20 @@ internal sealed partial class BattleState
         {
             CreditPsi(attacker, victim, kill with { Status = (int)BattleUnitStatus.Turning });
             victim.MindControllerId = attacker.Id;
-            // The unit is commanded through the attacker's controller until its own side's turn gives it back.
+            // The unit is commanded through the attacker's controller until its holder's next turn starts, which gives it back (SavedBattleGame::endTurn, PrepareNewTurn).
             if (victim.HomeController is null && victim.Faction == victim.OriginalFaction) victim.HomeController = victim.Controller;
+            var turned = Events.Count;
             var converted = combat.ConvertToCivilian && victim.OriginalFaction == BattleFaction.Hostile;
             if (converted)
             {
-                victim.Faction = BattleFaction.Neutral;
+                ChangeFaction(victim, BattleFaction.Neutral);
                 victim.Controller = BattleController.Ai;
                 // Rewire it to attack hostiles.
                 if (victim.Ai is { } ai) ai.TargetFaction = (int)BattleFaction.Hostile;
             }
             else
             {
-                victim.Faction = attacker.Faction;
+                ChangeFaction(victim, attacker.Faction);
                 // Back to its own side, it is commanded as it was; held by another side, by the attacker's controller.
                 if (victim.Faction == victim.OriginalFaction)
                 {
@@ -161,7 +165,7 @@ internal sealed partial class BattleState
                 }
                 else victim.Controller = attacker.Controller;
                 var position = victim.RequiredPosition;
-                CalculateLighting(BattleLightLayer.Units, position);
+                Field.CalculateLighting(BattleLightLayer.Units, position);
                 // This happens fairly rarely, so do a full recalculation for the units in range to handle the units visible cache.
                 Sight().CalculateFov(position);
             }
@@ -174,9 +178,26 @@ internal sealed partial class BattleState
             victim.AbortTurn();
             // If all units from either faction are mind controlled, auto-end the mission.
             if (Side == BattleFaction.Player && Options.AllowPsionicCapture) AutoEndBattle();
-            Events.Add(new UnitMindControlled(victim.Id, attacker.Id, victim.Faction, victim.Controller.Kind == BattleControllerKind.Player ? victim.Controller.PlayerSlot : -1));
+            // The conversion comes before what it changed of either side's sight (ADR 0055).
+            Events.Insert(turned, new UnitMindControlled(victim.Id, attacker.Id, victim.Faction, victim.Controller.Kind == BattleControllerKind.Player ? victim.Controller.PlayerSlot : -1));
         }
         return true;
+    }
+
+    /// <summary><c>BattlescapeGame::psiAttackMessage</c>: the infobox of an attack that succeeded; the aliens' says nothing of a panic.</summary>
+    private void NoticePsiAttack(in BattleAttack attack, BattleUnit? victim)
+    {
+        if (victim is null || attack.Attacker is not { } attacker || attack.Type is not (BattleActionType.Panic or BattleActionType.MindControl)) return;
+        if (attacker.Faction == BattleFaction.Hostile)
+        {
+            if (attack.Type != BattleActionType.MindControl) return;
+            var (type, name) = NameOf(victim);
+            // (As with a panic, an alien or a civilian is named by its type alone.)
+            Events.Add(new PsiAttackNoticed(type.Length == 0 ? victim.Id : -1, BattlePsiNotice.AlienControl) { UnitType = type, Name = name, Gender = victim.Gender });
+            return;
+        }
+        Events.Add(new PsiAttackNoticed(-1, attack.Type == BattleActionType.Panic ? BattlePsiNotice.MoraleAttack
+            : attack.Weapon is { BattleRule.Combat.ConvertToCivilian: true } && victim.OriginalFaction == BattleFaction.Hostile ? BattlePsiNotice.MindControlToCivilian : BattlePsiNotice.MindControl));
     }
 
     /// <summary>The attacker's statistics get the panic or the mind control once per victim (BattleUnitStatistics::duplicateEntry), unless the victim is cosmetic.</summary>
@@ -247,7 +268,7 @@ internal sealed partial class BattleState
         RunStates();
         if (!state.Performed) return state.Result.Length == 0 ? BattleAttackReasons.NotPerformed : BattleAttackReasons.ForMessage(state.Result);
         MarkChanged();
-        ResolveFalls(out _);
+        ResolveFalls(raise: true);
         return null;
     }
 
@@ -304,13 +325,14 @@ internal sealed partial class BattleState
                 battle.PopState();
                 return;
             }
+            var place = battle.Events.Count;
             unit.SpendCost(cost);
             Performed = true;
             var height = victim.FloatHeightOf(battle.RequiredRules) + victim.HeightOf(battle.RequiredRules) / 2 - battle.Map.TerrainLevel(tile);
             var voxel = new BattlePosition(target.X * BattleGeometry.VoxelsPerTile + 8, target.Y * BattleGeometry.VoxelsPerTile + 8,
                 target.Z * BattleGeometry.VoxelsPerLevel + height);
             battle.PushFront(new ExplosionState(battle, battle.RequiredRules, new BattleAttack(type, unit, weapon, weapon), voxel, voxel, null,
-                lowerWeapon: false, range: 0, explosionCounter: 0));
+                lowerWeapon: false, range: 0, explosionCounter: 0, place: place));
         }
 
         public override void Think() => battle.PopState();

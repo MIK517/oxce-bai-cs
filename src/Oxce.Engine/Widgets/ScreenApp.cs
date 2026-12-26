@@ -115,8 +115,9 @@ public sealed partial class ScreenApp
         _diagnostics = diagnostics ?? NullDiagnosticSink.Instance;
         _ticks = ticks ?? throw new ArgumentNullException(nameof(ticks));
         Clock = new SlowTickClock(ticks);
-        Context = new ScreenContext(content);
+        Context = new ScreenContext(content) { Diagnostics = _diagnostics };
         Context.Clock = () => Clock.Now();
+        Context.Ticks = ticks;
         Options = options;
         Context.Ui.OptionWritten = (id, text) => Options = Options.With(id, text);
         Display = new Display(Context, DisplaySettings.FromOptions(options));
@@ -242,7 +243,7 @@ public sealed partial class ScreenApp
 
     /// <summary>
     /// Game::run's logic step, on every pass of the loop. First the fixed steps the passed time gives, at most eight, the rest
-    /// dropped (the first pass starts the count): each runs <see cref="HostStep"/> and then ticks the top when it is a
+    /// dropped (the first pass starts the count): each runs <see cref="HostStep"/> and then ticks the top when it is an initialised
     /// <see cref="LegacyLoopState"/>; <c>Timer::gameSlowSpeed</c> slows them as it does the reference's timers. Then the top
     /// state thinks.
     /// </summary>
@@ -255,7 +256,8 @@ public sealed partial class ScreenApp
         {
             Steps++;
             HostStep?.Invoke(interval);
-            (Compositor.Top as LegacyLoopState)?.Tick(interval);
+            // A state that an earlier step of this pass pushed or revealed is initialised at the next cycle, before it ticks.
+            if (Compositor.Initialized) (Compositor.Top as LegacyLoopState)?.Tick(interval);
         });
         Compositor.Think();
         return TakeRequest(ScreenHostRequest.None);

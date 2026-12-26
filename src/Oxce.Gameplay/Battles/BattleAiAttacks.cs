@@ -281,8 +281,10 @@ internal sealed partial class BattleState
     {
         var aggro = memory.AggroTarget!;
         var position = aggro.RequiredPosition;
+        var (body, turret, place) = (unit.Direction, unit.DirectionTurret, Events.Count);
         unit.LookAt(new BattlePosition(position.X + unit.ArmorSize - 1, position.Y + unit.ArmorSize - 1, position.Z), false);
         while (unit.Status == BattleUnitStatus.Turning) unit.Turn(false);
+        RaiseFreeTurn(unit, body, turret, place, turretAlone: false);
         memory.AttackAction.Target = position;
         memory.AttackAction.Type = BattleActionType.Hit;
         memory.AttackAction.Weapon = UtilityWeapon(unit, RuntimeBattleItem.MeleeBattleType);
@@ -497,7 +499,7 @@ internal sealed partial class BattleState
                 attack.Waypoints.Add(lastPosition);
                 lastWayPoint = lastPosition;
             }
-            else if (hit == BattleVoxelType.Unit && Contains(current) && OverlappingUnit(Map.TileIndex(current)) == aggro)
+            else if (hit == BattleVoxelType.Unit && Contains(current) && Field.OverlappingUnit(Map.TileIndex(current)) == aggro)
             {
                 attack.Waypoints.Add(current);
                 lastWayPoint = current;

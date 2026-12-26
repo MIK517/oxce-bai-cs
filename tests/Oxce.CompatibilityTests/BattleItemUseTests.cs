@@ -4,8 +4,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -17,12 +16,12 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleItemUseTests
 {
-    private const string Kit = "- type: GUN\n    battleType: 6\n    weight: 1\n    heal: 3\n    stimulant: 2\n    painKiller: 2\n    costUse: {time: 10}\n    woundRecovery: 1\n" +
+    internal const string Kit = "- type: GUN\n    battleType: 6\n    weight: 1\n    heal: 3\n    stimulant: 2\n    painKiller: 2\n    costUse: {time: 10}\n    woundRecovery: 1\n" +
         "    healthRecovery: 5\n    stunRecovery: 10\n    energyRecovery: 20\n    moraleRecovery: 7\n    painKillerRecovery: 0.5";
 
     private const string GunText = "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP]\n    weight: 1";
-    private const string Scanner = "- type: GUN\n    battleType: 7\n    weight: 1\n    costUse: {time: 8}";
-    private const string Probe = "- type: GUN\n    battleType: 8\n    weight: 1\n    costUse: {time: 12}";
+    internal const string Scanner = "- type: GUN\n    battleType: 7\n    weight: 1\n    costUse: {time: 8}";
+    internal const string Probe = "- type: GUN\n    battleType: 8\n    weight: 1\n    costUse: {time: 12}";
     private static readonly BattleViewer Player = BattleViewer.LocalPlayer;
 
     internal static (Arena Arena, BattleItem Item, BattleUnit Buddy) Use(string item = Kit, string unitExtra = "", bool big = false, bool lying = true, string soldierExtra = "", string global = "", bool buddyIsSoldier = true)
@@ -170,7 +169,10 @@ public sealed class BattleItemUseTests
         Assert.Equal(1, arena.Soldier.Statistics.AppliedStimulant);
         Assert.Equal(1, arena.Soldier.Statistics.RevivedSoldier);
         // A wound is left, so the screen can go on, on the unit beside the user.
-        var used = Assert.IsType<MedikitUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        var raised = arena.Battle.Events.Drain();
+        Assert.Equal(2, raised.Count);
+        var used = Assert.IsType<MedikitUsed>(raised[0]);
+        Assert.Equal(new UnitRevived(buddy.Id, buddy.Position.Value, buddy.Direction), raised[1]);
         Assert.True(used.Revived);
         Assert.True(used.CanContinue);
         Assert.Equal((kit.Id, buddy.Id), arena.Soldier.MedikitScreen);
@@ -186,7 +188,9 @@ public sealed class BattleItemUseTests
         Run(arena, kit);
         arena.Battle.Events.Drain();
         Assert.Null(Press(arena, kit, BattleMedikitAction.Stimulant));
-        var used = Assert.IsType<MedikitUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        var raised = arena.Battle.Events.Drain();
+        Assert.Equal([typeof(MedikitUsed), typeof(UnitRevived)], raised.Select(static one => one.GetType()));
+        var used = (MedikitUsed)raised[0];
         Assert.Equal((true, false), (used.Revived, used.CanContinue));
         Assert.Null(arena.Soldier.MedikitScreen);
         Assert.Equal((BattleUnitStatus.Standing, 0), (buddy.Status, buddy.TimeUnits));
@@ -416,7 +420,10 @@ public sealed class BattleItemUseTests
         buddy.FatalWounds[BattleUnit.BodyPartLeftLeg] = 2;
         Assert.Null(Run(arena, kit));
         Assert.Equal(90, arena.Soldier.TimeUnits);
-        var used = Assert.IsType<MedikitUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        var raised = arena.Battle.Events.Drain();
+        var used = Assert.IsType<MedikitUsed>(raised[0]);
+        // (The stimulant wakes the unit.)
+        Assert.Equal(action == BattleMedikitAction.Stimulant ? [typeof(UnitRevived)] : [], raised.Skip(1).Select(static one => one.GetType()));
         Assert.Equal((action, part), (used.Action, used.BodyPart));
         Assert.Equal((2, 3, 2, 2), action switch
         {
@@ -663,8 +670,8 @@ public sealed class BattleItemUseTests
         var (control, kit, _) = Use(soldierExtra: HealScript("add health_recovery 10; add wound_recovery 1;" + HealReturn), buddyIsSoldier: false);
         control.Soldier.FatalWounds[BattleUnit.BodyPartHead] = 3;
         control.Soldier.Health = 50;
-        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(BattleSightTests.Terrain));
-        var loaded = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(BattleScenario.Terrain));
+        var loaded = BattleScenario.Battle(restored);
         Assert.IsType<BattleScriptHooks>(loaded.Hooks);
         var reloaded = control with { Campaign = restored, Battle = loaded, Soldier = loaded.Units.Single(unit => unit.Id == control.Soldier.Id) };
         static (int Health, int Wounds, int Uses) Heal(Arena arena, int kitId)
@@ -699,6 +706,8 @@ public sealed class BattleItemUseTests
         Assert.Equal((arena.Soldier.Id, scanner.Id, 2), (scanned.UnitId, scanned.ItemId, scanned.Direction));
         // Within nine tiles of (10, 10): the buddy west (12 / 5 = 2) and the alien east (40 / 5 capped at 5); the unit at 25 is beyond the reach and the user has not moved.
         Assert.Equal([new BattleScanBlip(new BattlePosition(5, 10, 0), 2), new BattleScanBlip(new BattlePosition(15, 10, 0), 5)], scanned.Blips.OrderBy(static blip => blip.Position.X));
+        // Whom the scanner showed has a mark for this turn (setScannedTurn), and no one else.
+        Assert.Equal((arena.Battle.Turn, arena.Battle.Turn, -1, -1), (buddy.ScannedTurn, arena.Alien.ScannedTurn, far.ScannedTurn, arena.Soldier.ScannedTurn));
     }
 
     [Fact]
@@ -739,6 +748,7 @@ public sealed class BattleItemUseTests
         // (The pass after the screen knocks out a unit this arena set up with more stun than health, as any use of an item does; the scan is the one ItemScanned.)
         var scanned = Assert.Single(arena.Battle.Events.Drain().OfType<ItemScanned>());
         Assert.Equal([new BattleScanBlip(new BattlePosition(12, 8, 1), 4)], scanned.Blips);
+        Assert.Equal((arena.Battle.Turn, -1), (upstairs.ScannedTurn, negative.ScannedTurn));
     }
 
     [Fact]

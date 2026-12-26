@@ -20,6 +20,9 @@ internal sealed partial class BattleState
     internal const int MaximumMapHeight = 64;
 
     private readonly List<BattleUnit> _units = [];
+
+    /// <summary><see cref="_units"/> by ID (the IDs are unique).</summary>
+    private readonly Dictionary<int, BattleUnit> _unitsById = [];
     private readonly List<BattleItem> _items = [];
 
     internal BattleState(string missionType, string deploymentId, BattleMap map, int turnLimit, int chronoTrigger, int cheatTurn)
@@ -29,7 +32,7 @@ internal sealed partial class BattleState
         ArgumentNullException.ThrowIfNull(map);
         MissionType = missionType;
         DeploymentId = deploymentId;
-        Map = map;
+        Field = new BattleField(map, this, this, _changes);
         TurnLimit = turnLimit;
         ChronoTrigger = chronoTrigger;
         CheatTurn = cheatTurn;
@@ -39,7 +42,6 @@ internal sealed partial class BattleState
     public string MissionType { get; internal set; }
 
     public string DeploymentId { get; internal set; }
-    public BattleMap Map { get; private set; }
     public int Width => Map.Width;
     public int Length => Map.Length;
     public int Height => Map.Height;
@@ -67,7 +69,7 @@ internal sealed partial class BattleState
     public int GlobalShade { get; internal set; }
 
     /// <summary>SavedBattleGame::getSelectedUnit: the first X-COM unit placed, or null.</summary>
-    public int? SelectedUnitId { get; internal set; }
+    public int? SelectedUnitId { get; internal set => Set(ref field, value); }
 
     /// <summary>The craft inventory tile: where the X-COM units' equipment starts (BattleUnit::setInventoryTile).</summary>
     public BattlePosition? CraftInventoryTile { get; internal set; }
@@ -129,10 +131,20 @@ internal sealed partial class BattleState
     public Generation.BattleBaseModule[][] BaseModules { get; internal set; } = [];
 
     /// <summary>SavedBattleGame::_turn: 0 until the first turn starts after the briefing.</summary>
-    public int Turn { get; internal set; }
+    public int Turn { get; internal set => Set(ref field, value); }
 
     /// <summary>SavedBattleGame::_side: the faction whose turn it is.</summary>
-    public BattleFaction Side { get; internal set; } = BattleFaction.Player;
+    public BattleFaction Side { get; internal set => Set(ref field, value); } = BattleFaction.Player;
+
+    private readonly BattleChangeCounter _changes = new();
+
+    /// <summary>
+    /// A number that every change of the battle moves up at once, inside a command too, whether or not the rule marks it (<see cref="BattleChangeCounter"/>):
+    /// two equal readings mean that nothing was written in between.
+    /// </summary>
+    internal long Changes => _changes.Value;
+
+    private void Set<T>(ref T field, T value) => BattleChangeCounter.Set(_changes, ref field, value);
 
     private long _committedRevision;
     private bool _changePending;
@@ -152,6 +164,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal void MarkChanged()
     {
+        _changes.Count();
         if (_commandDepth == 0) _committedRevision++;
         else _changePending = true;
     }
@@ -185,7 +198,7 @@ internal sealed partial class BattleState
     public IReadOnlyList<BattleUnit> Units => _units;
 
     /// <summary>SavedBattleGame's bug hunt mode (off at the start) and the turn it may start from.</summary>
-    public bool BughuntMode { get; internal set; }
+    public bool BughuntMode { get; internal set => Set(ref field, value); }
     public int BughuntMinTurn { get; internal set; }
 
     /// <summary>SavedBattleGame::getVIPSurvivalPercentage and getVIPEscapeType.</summary>
@@ -194,7 +207,7 @@ internal sealed partial class BattleState
 
     /// <summary>SavedBattleGame::getObjectiveType (a special tile type, -1 for none) and getObjectiveCount.</summary>
     public int ObjectiveType { get; internal set; } = -1;
-    public int ObjectiveCount { get; internal set; }
+    public int ObjectiveCount { get; internal set => Set(ref field, value); }
 
     private readonly Dictionary<string, int> _returnedToBase = new(StringComparer.Ordinal);
 
@@ -252,6 +265,7 @@ internal sealed partial class BattleState
             item.FuseEnabled = false;
         }
         _items.RemoveAll(items.Contains);
+        _changes.NoteItem();
         _guaranteedRecovered.AddRange(items);
         _guaranteedRecovered.Sort(static (left, right) => left.Id.CompareTo(right.Id));
         MarkChanged();
@@ -269,7 +283,7 @@ internal sealed partial class BattleState
     public IReadOnlyList<BattleItem> Items => _items;
 
     /// <summary>SavedBattleGame::getCurrentItemId: the ID the next item gets.</summary>
-    public int NextItemId { get; private set; }
+    public int NextItemId { get; private set => Set(ref field, value); }
 
     /// <summary>
     /// getCurrentItemId's post-increment: the next item ID, taken whether or not the item is kept (an item that fits
@@ -284,6 +298,8 @@ internal sealed partial class BattleState
         if (item.Tile is { } position && !Contains(position)) throw new InvalidOperationException($"Item tile {position} is outside the map.");
         if (Rules is { } itemRules && !item.HasRule) item.BindRule(itemRules);
         _items.Add(item);
+        item.Changes = _changes;
+        _changes.NoteItem();
         MarkChanged();
     }
 
@@ -323,14 +339,14 @@ internal sealed partial class BattleState
                 if (Map.UnitAt(Map.TileIndex(covered)) is { } other && other != unit.Id)
                     throw new InvalidOperationException($"Battle unit {unit.Id} stands on unit {other}.");
             }
-            // BattleUnit::setTile: every tile under the unit's armor.
-            foreach (var covered in BattleMap.Footprint(position, unit.ArmorSize)) Map.SetUnitAt(Map.TileIndex(covered), unit.Id);
         }
         if (Rules is { } unitRules && !unit.RulesBound) unit.BindRules(unitRules);
         _units.Add(unit);
+        _unitsById.Add(unit.Id, unit);
         unit.Options = _options;
-        // setTile ends with updateTileFloorState (a unit on no tile has floor).
-        UpdateTileFloorState(unit);
+        unit.Changes = _changes;
+        // BattleUnit::setTile: every tile under the unit's armor, then updateTileFloorState (a unit on no tile has floor).
+        Field.Occupy(unit);
         MarkChanged();
     }
 
@@ -343,28 +359,29 @@ internal sealed partial class BattleState
         MarkChanged();
     }
 
-    /// <summary>Whether a faction can see a unit: its own units always, others once spotted.</summary>
-    public static bool Sees(BattleFaction faction, BattleUnit unit) => unit.Faction == faction || unit.IsSpottedBy(faction);
-
     public BattleOverview Overview(BattleViewer viewer)
     {
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
         var units = new List<BattleUnitView>();
+        var hands = HeldItems();
         foreach (var unit in _units)
-            if (Sees(viewer.Faction, unit)) units.Add(new BattleUnitView(unit.Id, unit.Faction, unit.Position)
-            {
-                ControllerSlot = unit.Controller.Kind == BattleControllerKind.Player ? unit.Controller.PlayerSlot : -1,
-                IsOut = unit.IsOut,
-                Whereabouts = unit.Position ?? RestingPosition(unit) ?? CarrierPosition(unit, viewer.Faction),
-            });
+            if (IsShownTo(viewer.Faction, unit)) units.Add(ViewOf(viewer.Faction, unit, hands));
         return new BattleOverview(MissionType, DeploymentId, Width, Length, Height, Turn, Side, TurnLimit, Revision,
             units.AsReadOnly())
         {
             Phase = Phase,
             RestoreNotes = RestoreNotes,
+            NamesShown = NameDisplay,
             Depth = Depth,
+            AnimationFrame = AnimFrame,
             MapBackgroundColor = EnviroEffectsId.Length != 0 && Rules?.Battle.EnviroMapBackgroundColors.TryGetValue(EnviroEffectsId, out var color) == true
                 ? color : BattleOverview.DefaultMapBackgroundColor,
+            PersonalLight = viewer.Faction == BattleFaction.Player ? Field.PersonalLighting : null,
+            EnviroEffectsId = EnviroEffectsId,
+            GlobalShade = GlobalShade,
+            Vision = viewer.Faction == BattleFaction.Player ? KeptMapVision : default,
+            IgnoresAutoNightVision = Rules?.Battle.EnviroWithoutAutoNightVision.Contains(EnviroEffectsId) == true,
+            ManaBar = Rules?.Campaign.Combat is { ManaEnabled: true, ManaBar: true } && ManaUnlocked(CampaignLink?.Research ?? BattleResearchGate.Everything),
         };
     }
 
@@ -497,12 +514,39 @@ internal sealed partial class BattleUnit
     public BattleFaction Faction
     {
         get => _faction;
-        set => _faction = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value));
+        set => SetShown(ref _faction, Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value)));
     }
 
-    public BattleController Controller { get; set; }
+    public BattleController Controller { get; set => SetShown(ref field, value); }
 
     private BattleFaction _faction;
+
+    /// <summary>The counter of the battle that holds the unit, null before it is added to one.</summary>
+    internal BattleChangeCounter? Changes
+    {
+        get;
+        set
+        {
+            field = value;
+            TurnsSinceSpotted.Changes = TurnsLeftSpottedForSnipers.Changes = value;
+            TurnsSinceSeenBy.Changes = TileLastSpottedBy.Changes = TileLastSpottedForBlindShotBy.Changes = value;
+        }
+    }
+
+    private void Set<T>(ref T field, T value) => BattleChangeCounter.Set(Changes, ref field, value);
+
+    /// <summary>A value that a side is shown of the unit (<see cref="BattleUnitView"/>): the battle tells it with <see cref="BattleUnitsChanged"/>.</summary>
+    private void SetShown<T>(ref T field, T value)
+    {
+        Set(ref field, value);
+        Changes?.NoteUnit(Id);
+    }
+
+    /// <summary>One side of <see cref="CurrentArmor"/>.</summary>
+    internal void SetCurrentArmor(int side, int value) => SetShown(ref CurrentArmor[side], value);
+
+    /// <summary>One body part of <see cref="FatalWounds"/>.</summary>
+    internal void SetFatalWounds(int part, int value) => SetShown(ref FatalWounds[part], value);
 
     /// <summary>BattleUnit::getType: the soldier type or the unit rule.</summary>
     public string UnitType { get; init; } = "";
@@ -511,36 +555,36 @@ internal sealed partial class BattleUnit
     public int? SoldierId { get; init; }
 
     /// <summary>The armor the unit fights in (after transformations and replacements) and its size and movement type.</summary>
-    public string ArmorId { get; internal set; } = "";
+    public string ArmorId { get; internal set => SetShown(ref field, value); } = "";
 
     /// <summary>The geoscape soldier's own armor when the battle armor differs (transformed or replaced), else "".</summary>
     public string OriginalArmorId { get; internal set; } = "";
     public int ArmorSize { get; internal set; } = 1;
-    public int MovementType { get; set; }
+    public int MovementType { get; set => SetShown(ref field, value); }
 
     /// <summary>BattleUnit::getDirection (0-7).</summary>
-    public int Direction { get; set; }
+    public int Direction { get; set => SetShown(ref field, value); }
 
     /// <summary>The unit's tile, or null while it is not on the map.</summary>
-    public BattlePosition? Position { get; set; }
+    public BattlePosition? Position { get; set => SetShown(ref field, value); }
 
     /// <summary>
     /// BattleUnit::setInventoryTile: before the first turn the generator gives every X-COM unit the craft inventory tile as its
     /// tile, so the pre-battle inventory and startFirstTurn see the pile wherever the unit stands. Null once resetUnitTiles puts
     /// the unit on its own tile, and for a unit spawned later or restored from a save (the reference's load sets the own tile).
     /// </summary>
-    public BattlePosition? InventoryTile { get; set; }
+    public BattlePosition? InventoryTile { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit::getBaseStats: the soldier's statistics with all bonuses, or the unit rule's plus its armor's.</summary>
-    public BattleUnitStats Stats { get; set; }
+    public BattleUnitStats Stats { get; set => Set(ref field, value); }
 
     /// <summary>BattleUnit::getTimeUnits, getEnergy, getHealth, getMana, getMorale, getStunlevel.</summary>
-    public int TimeUnits { get; set; }
-    public int Energy { get; set; }
-    public int Health { get; set; }
-    public int Mana { get; set; }
-    public int Morale { get; set; } = 100;
-    public int StunLevel { get; set; }
+    public int TimeUnits { get; set => SetShown(ref field, value); }
+    public int Energy { get; set => SetShown(ref field, value); }
+    public int Health { get; set => SetShown(ref field, value); }
+    public int Mana { get; set => SetShown(ref field, value); }
+    public int Morale { get; set => SetShown(ref field, value); } = 100;
+    public int StunLevel { get; set => SetShown(ref field, value); }
 
     /// <summary>BattleUnit::isVIP: a civilian the deployment marks as a VIP.</summary>
     public bool IsVip { get; set; }
@@ -552,7 +596,7 @@ internal sealed partial class BattleUnit
     public bool SummonedPlayerUnit { get; set; }
 
     /// <summary>BattleUnit::getTurretType: the turret sprite of a vehicle's weapon, -1 without one.</summary>
-    public int TurretType { get; set; } = -1;
+    public int TurretType { get; set => SetShown(ref field, value); } = -1;
 
     /// <summary>BattleUnit::getSpecialWeapon: the special built-in items, at most SPEC_WEAPON_MAX.</summary>
     public List<int> SpecialWeaponIds { get; } = [];
@@ -563,7 +607,7 @@ internal sealed partial class BattleUnit
     internal void SetSpottedBy(BattleFaction faction, bool spotted)
     {
         if (!Enum.IsDefined(faction)) throw new ArgumentOutOfRangeException(nameof(faction));
-        _spottedBy = spotted ? _spottedBy | 1 << (int)faction : _spottedBy & ~(1 << (int)faction);
+        Set(ref _spottedBy, spotted ? _spottedBy | 1 << (int)faction : _spottedBy & ~(1 << (int)faction));
     }
 }
 

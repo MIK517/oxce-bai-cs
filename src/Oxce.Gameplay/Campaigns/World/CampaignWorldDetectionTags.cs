@@ -7,8 +7,6 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    private ScriptTagTable? _detectionTags;
-
     private bool DetectionTagSupported(ScriptBindingDeclaration binding)
     {
         if (binding.Name is not ("Ufo.getTag" or "Craft.getTag" or "RuleUfo.getTag" or
@@ -42,7 +40,7 @@ internal sealed partial class CampaignWorld
     private ScriptBindingResult InvokeDetectionTag(ScriptBindingDeclaration binding, Span<ScriptRuntimeValue> args)
     {
         var value = 0;
-        if (GetDetectionTagName(binding.Parameters[2].Type.Id.Value, args[2].Scalar) is { } tag)
+        if (campaign.ScriptTags.NameOf(binding.Parameters[2].Type.Id.Value, args[2].Scalar) is { } tag)
         {
             var receiver = args[0].Reference;
             if (receiver is UfoSnapshot ufo)
@@ -65,7 +63,7 @@ internal sealed partial class CampaignWorld
             else if (receiver is CampaignState state)
                 value = state.ScriptValue(tag.Qualified);
             else if (receiver is RuntimeRuleCatalog)
-                value = _detectionTags!.ModValue(tag.Qualified);
+                value = campaign.ScriptTags.ModValue(tag.Qualified);
             else if (receiver is string researchId && tag.Owner == "RuleResearch")
                 value = DetectionRuleTag(researchId, tag.Qualified);
             else if (receiver is RuntimeUfoRule or RuntimeCraftRule or RuntimeCountryRule or RuntimeItemRule or RuntimeArmorRule or RuntimeSoldierRule or RuntimeIdentityRule or RuntimeSkillRule)
@@ -75,8 +73,5 @@ internal sealed partial class CampaignWorld
         return ScriptBindingResult.Success;
     }
 
-    private ScriptTagName? GetDetectionTagName(ushort owner, int index) =>
-        (_detectionTags ??= ScriptTagTable.For(campaign.Content)).NameOf(owner, index);
-
-    private int DetectionRuleTag(object owner, string name) => _detectionTags!.RuleValue(owner, name);
+    private int DetectionRuleTag(object owner, string name) => campaign.ScriptTags.RuleValue(owner, name);
 }

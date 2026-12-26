@@ -7,7 +7,7 @@ using Oxce.Scripting.Api;
 using Oxce.Scripting.Compilation;
 using Oxce.Scripting.Runtime;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleVisibilityScriptTests;
 
 namespace Oxce.CompatibilityTests;
@@ -133,7 +133,7 @@ public sealed class BattleScriptRunnerTests
     public void ARunnerBuildsNothingForAParserTheContentDoesNotBind()
     {
         var arena = Scripted(Done);
-        var runner = new BattleScriptRunner(arena.Campaign.Content);
+        var runner = new BattleScriptRunner(arena.Campaign.ScriptTags);
         Assert.Null(runner.Find("hitUnit", "armors", arena.Soldier.ArmorId));
         Assert.Null(runner.Plan("hitUnit"));
         Assert.NotNull(runner.Find("visibilityUnit", "armors", arena.Soldier.Armor!.Type));

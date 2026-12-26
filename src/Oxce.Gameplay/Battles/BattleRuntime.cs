@@ -61,7 +61,7 @@ internal sealed class BattleRuntime
         copy.Random = Random;
         copy.CampaignLink = TrialLinkOf(Link);
         copy.Hooks = State.Hooks;
-        // The copy's script host (made by the hooks its restore installed) is dropped: the live hooks make the copy its own (the content's one tag table is shared, so the copy's mod and skill tag writes are not kept).
+        // The copy's script host (made by the hooks its restore installed) is dropped: the live hooks make the copy its own (the campaign's one tag table is shared, so the copy's mod and skill tag writes are not kept).
         copy.ScriptHost = null;
         copy.Options = State.Options;
         copy.IsTrialCopy = true;
@@ -98,6 +98,12 @@ internal sealed class BattleRuntime
         public bool TogglePersonalLight
         {
             get => live.TogglePersonalLight;
+            set { }
+        }
+
+        public BattleMapVision MapVision
+        {
+            get => live.MapVision;
             set { }
         }
     }
@@ -144,7 +150,7 @@ internal sealed class BattleRuntime
     /// <summary>The commands that change no unit's health, status or side and no objective, so they never reach <see cref="BattleState.AutoEndBattle"/>.</summary>
     private static bool CannotEndTheMission(IBattleCommand command) =>
         command is Contracts.AbortMission or Contracts.SelectUnit or Contracts.SelectNextUnit or Contracts.SkipUnit or Contracts.ReselectSkippedUnit or Contracts.SelectSpotter
-            or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.ClearTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
+            or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.SetNameDisplay or Contracts.SetPersonalLight or Contracts.KeepMapVision or Contracts.MarkUnit or Contracts.ClearTimeUnits or Contracts.ClearAllTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
             or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem;
 
     /// <summary>
@@ -171,7 +177,7 @@ internal sealed class BattleRuntime
         {
             RunRequestedEndTurns(campaign.Content, link);
             return new CampaignCommandResult([]);
-        });
+        }, returnRaised: false);
     }
 
     /// <summary>
@@ -185,8 +191,10 @@ internal sealed class BattleRuntime
         State.BeginCommand();
         try
         {
+            // The changes of the map and of what the players' sides see are told only where a client gets them: not in the campaign's own steps (the pre-battle flow, the finish, a loaded battle's).
+            if (returnRaised) State.WatchSight();
             var result = run();
-            // The pre-battle flow's result is its own event alone (its hidden casualty check and falls are not shown to the client).
+            // The result of a step of the campaign's own is its own event alone (the pre-battle flow's hidden casualty check and falls are not shown to the client).
             if (!returnRaised)
             {
                 Events.Clear();
@@ -216,6 +224,7 @@ internal sealed class BattleRuntime
         }
         finally
         {
+            State.UnwatchSight();
             // One bump of the revision for the command, whatever it changed (a refusal that changed nothing leaves it).
             State.EndCommand();
         }
@@ -244,13 +253,19 @@ internal sealed class BattleRuntime
         Register<KneelUnit>(KneelUnit);
         Register<SetTimeUnitReserve>(command => Reserve(command.UnitId, command.Kind));
         Register<ToggleKneelReserve>(command => Reserve(command.UnitId, null));
+        Register<SetNameDisplay>(command => State.SetNameDisplay(command.UnitId, command.Names) is { } refusal
+            ? Blocked(refusal) : new CampaignCommandResult([new NameDisplayChanged(command.UnitId, command.Names)]));
+        Register<SetPersonalLight>(command => RunOnLiveBattle(battle => battle.SetPersonalLight(command.UnitId, command.On)));
+        Register<KeepMapVision>(command => RunOnLiveBattle(battle => battle.KeepMapVision(command.UnitId, new(command.NightVision, command.Brightness))));
+        Register<MarkUnit>(command => RunOnLiveBattle(battle => battle.MarkUnit(command.UnitId, command.Position)));
+        Register<ClearAllTimeUnits>(command => RunOnLiveBattle(battle => battle.ClearAllTimeUnits(command.UnitId)));
         Register<ClearTimeUnits>(command => State.ClearTimeUnitsOf(command.UnitId) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new TimeUnitsCleared(command.UnitId)]));
         Register<SetActiveHand>(command => State.SetActiveHand(command.UnitId, command.RightHand) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new ActiveHandChanged(command.UnitId, command.RightHand)]));
         Register<ToggleHandForReactions>(command => State.ToggleHandForReactions(command.UnitId, command.RightHand, command.Ctrl, out var unit) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new HandForReactionsChanged(command.UnitId, unit!.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand)]));
-        Register<WalkUnit>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => battle.Walk(command.UnitId, command.Target, command.Move, command.IgnoreSpottedEnemies))));
+        Register<WalkUnit>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => battle.Walk(command.UnitId, command.Target, command.Move, command.IgnoreSpottedEnemies, command.StepLimit, command.Route, command.KeepsFacing, command.SpottedCount))));
         Register<MoveUnitUpDown>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => battle.MoveUpDown(command.UnitId, command.Up))));
         Register<Attack>(Attack);
         Register<PrimeItem>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, true, command.Turns))));
@@ -346,7 +361,7 @@ internal sealed class BattleRuntime
         if (State.Phase == BattlePhase.InProgress)
         {
             State.CloseInventory();
-            State.ResolveFalls();
+            State.ResolveFalls(raise: true);
         }
         return new CampaignCommandResult(events);
     }
@@ -373,8 +388,13 @@ internal sealed class BattleRuntime
 
     private CampaignCommandResult TurnUnit(TurnUnit command)
     {
-        if (State.TurnTowards(command.UnitId, command.Target, out var turn) is { } refusal) return Blocked(refusal);
-        return new CampaignCommandResult([new UnitTurned(command.UnitId, turn.Direction, turn.Eighths, turn.TimeUnitsSpent, turn.Stop, turn.Door, turn.DoorsOpened, turn.DoorCentre)]);
+        if (State.TurnTowards(command.UnitId, command.Target, out var turn, command.Turret, command.Aiming) is { } refusal) return Blocked(refusal);
+        return new CampaignCommandResult([new UnitTurned(command.UnitId, turn.Direction, turn.Eighths, turn.TimeUnitsSpent, turn.Stop, turn.Door, turn.DoorsOpened, turn.DoorCentre)
+        {
+            Result = turn.Result,
+            Turret = turn.Turret,
+            Sound = State.UnitById(command.UnitId) is { } unit ? State.DoorSound(unit, turn.Door) : null,
+        }]);
     }
 
     private CampaignCommandResult Reserve(int unitId, BattleReserveKind? kind)
@@ -457,8 +477,10 @@ internal sealed class BattleRuntime
     private CampaignReason? PrimeItem(BattleState battle, int unitId, int itemId, bool prime, int turns)
     {
         var research = State.ResearchGate;
+        var place = battle.Events.Count;
         if (battle.PrimeAction(research, unitId, itemId, prime, turns, out var fuse) is { } refusal) return refusal;
-        battle.Events.Add(prime ? new ItemPrimed(unitId, itemId, fuse) : new ItemUnprimed(unitId, itemId));
+        // The priming comes before the fuse and the light it changed (ADR 0055).
+        battle.Events.Insert(place, battle.PrimingOf(unitId, battle.ItemById(itemId)!, prime, fuse));
         return null;
     }
 
@@ -466,14 +488,14 @@ internal sealed class BattleRuntime
     /// A command that runs a state of the list (<c>UnitWalkBState</c>, <c>MeleeAttackBState</c>): run on the battle, with the events the rules raised. A refusal comes
     /// before the first change (S11 retired the trial copy that used to run each of these first: no state refuses after it has changed something any more).
     /// </summary>
-    private CampaignCommandResult RunOnLiveBattle(Func<BattleState, CampaignReason?> move)
+    internal CampaignCommandResult RunOnLiveBattle(Func<BattleState, CampaignReason?> move)
     {
         Events.Clear();
-        var before = State.Revision;
+        var before = State.Changes;
         if (move(State) is { } refusal)
         {
             // With no copy to fall back on, a refusal after a change would leave the battle changed and the command's events lost: a rule that does it is a defect.
-            if (State.Revision != before) throw new InvalidOperationException($"The command was refused with '{refusal.Code}' after it had changed the battle.");
+            if (State.Changes != before) throw new InvalidOperationException($"The command was refused with '{refusal.Code}' after it had changed the battle.");
             return Blocked(refusal);
         }
         return new CampaignCommandResult(Events.Drain());

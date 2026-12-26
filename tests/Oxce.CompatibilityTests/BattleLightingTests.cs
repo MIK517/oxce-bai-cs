@@ -7,8 +7,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Savegames.Oxce;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -40,10 +39,11 @@ public sealed class BattleLightingTests
     private const int Brazier = 15; // light source 3, in a floor
     private const int BigWallPane = 16; // a west big wall with high explosive block 50 (vision block 0)
 
+    // A record's light is one more than what it gives (MapData::getLightSource).
     private static void Terrain(Dictionary<string, byte[]> files) => files["TERRAIN/TESTSET.MCD"] = Mcd(Record((42, 2)), Record((42, 3)),
-        Record((42, 4), (59, 2)), Record((39, 4), (40, 4), (41, 4)), Record((32, 1)), Record((58, 10)), Record((58, 20)), Record((31, 1)),
+        Record((42, 4), (59, 2)), Record((39, 4), (40, 4), (41, 4)), Record((32, 1)), Record((58, 11)), Record((58, 21)), Record((31, 1)),
         Record((43, 50)), Record((30, 1), (31, 1)), Record((33, 4), (31, 1)), Record((33, 2), (31, 1)), Record((48, 248)),
-        Record((48, 232), (39, 255)), Record((42, 20)), Record((58, 3)), Record((33, 4), (43, 50)));
+        Record((48, 232), (39, 255)), Record((42, 20)), Record((58, 4)), Record((33, 4), (43, 50)));
 
     private sealed record Arena(CampaignState Campaign, BattleState Battle, BattleUnit Soldier, RuntimeRuleCatalog Rules)
     {
@@ -52,9 +52,9 @@ public sealed class BattleLightingTests
         public void Put(int x, int y, int z, BattleTilePart part, int id) => Place(Battle, new BattlePosition(x, y, z), part, id);
 
         /// <summary>Recomputes everything, as generation does.</summary>
-        public void Relight() => Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        public void Relight() => Battle.Field.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
 
-        public int Shade(int x, int y, int z = 0) => Battle.TileShade(new BattlePosition(x, y, z));
+        public int Shade(int x, int y, int z = 0) => Battle.Field.TileShade(new BattlePosition(x, y, z));
 
         public int Tile(int x, int y, int z = 0) => Map.TileIndex(new BattlePosition(x, y, z));
 
@@ -97,7 +97,7 @@ public sealed class BattleLightingTests
         var corner = 29;
         foreach (var unit in battle.Units.Where(unit => unit != soldier)) battle.SetTile(unit, new BattlePosition(corner--, 29, 0));
         battle.SetTile(soldier, new BattlePosition(25, 25, 0));
-        (battle.TogglePersonalLight, battle.PersonalLighting) = (personalLight, personalLight);
+        (battle.TogglePersonalLight, battle.Field.PersonalLighting) = (personalLight, personalLight);
         arena.Relight();
         return arena;
     }
@@ -288,7 +288,7 @@ public sealed class BattleLightingTests
     {
         var arena = Flat();
         arena.Put(12, 10, 0, BattleTilePart.WestWall, WallLos);
-        arena.Battle.CalculateLighting(BattleLightLayer.Fire, new BattlePosition(12, 10, 0), 1, terrainChanged: true);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Fire, new BattlePosition(12, 10, 0), 1, terrainChanged: true);
         var partial = Enumerable.Range(0, arena.Map.TileCount).Select(arena.Map.LightCache).ToArray();
         arena.Relight();
         Assert.Equal(Enumerable.Range(0, arena.Map.TileCount).Select(arena.Map.LightCache), partial);
@@ -342,10 +342,10 @@ public sealed class BattleLightingTests
         arena.Put(11, 11, 1, BattleTilePart.ObjectPart, WallLos);
         arena.Relight();
         Assert.Equal(2, arena.Shade(11, 11));
-        Assert.False(arena.Battle.DestroyPart(arena.Tile(11, 11, 1), BattleTilePart.ObjectPart, -1));
+        Assert.False(arena.Battle.Field.DestroyPart(arena.Tile(11, 11, 1), BattleTilePart.ObjectPart, -1));
         Assert.Null(arena.Map.MapData(arena.Tile(11, 11, 1), BattleTilePart.ObjectPart));
         // The end of turn's recomputation from the fire layer keeps the ambient layer.
-        arena.Battle.CalculateLighting(BattleLightLayer.Fire, null, 0, true);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Fire, null, 0, true);
         Assert.Equal(2, arena.Shade(11, 11));
         // The turn's end itself recomputes from the fire layer (BattlescapeGame::endTurn), not the ambient one.
         arena.Battle.EndTurn(BattleRestoreCampaign.From(arena.Campaign));
@@ -412,7 +412,7 @@ public sealed class BattleLightingTests
         arena.Relight();
         Assert.Equal(15, arena.Shade(15, 15));
         fused.SetFuseTimer(2, arena.Rules.BattleItem("FLARE_FUSED"));
-        arena.Battle.CalculateLighting(BattleLightLayer.Items, fused.Tile);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Items, fused.Tile);
         Assert.Equal(9, arena.Shade(15, 15));
         // Anything else lying there does not glow.
         arena.Drop("GRENADE", 20, 20);
@@ -437,6 +437,26 @@ public sealed class BattleLightingTests
         soldier.Status = BattleUnitStatus.Unconscious;
         arena.Relight();
         Assert.Equal(15, arena.Shade(25, 25));
+    }
+
+    [Theory]
+    [InlineData("STR_LEFT_HAND", "STR_RIGHT_HAND")]
+    [InlineData("STR_RIGHT_HAND", "STR_LEFT_HAND")]
+    public void ABurningBodyInEitherHandGlowsAtTenAndTheBrighterHandWins(string bodyHand, string flareHand)
+    {
+        var arena = Flat();
+        // The soldier comes with a weapon in the right hand.
+        foreach (var item in arena.Battle.InventoryOf(arena.Soldier).ToArray()) arena.Battle.RemoveItem(item);
+        arena.Hold("FLARE", arena.Soldier, flareHand);
+        var body = arena.Hold("GRENADE", arena.Soldier, bodyHand);
+        body.CorpseUnitId = arena.Alien.Id;
+        // The unit is out, so it lights nothing where it stood.
+        arena.Alien.Status = BattleUnitStatus.Unconscious;
+        arena.Relight();
+        Assert.Equal((7, 10), (arena.Shade(25, 25), arena.Shade(25, 22)));
+        arena.Alien.Fire = 1;
+        arena.Relight();
+        Assert.Equal((5, 8), (arena.Shade(25, 25), arena.Shade(25, 22)));
     }
 
     [Fact]
@@ -476,10 +496,10 @@ public sealed class BattleLightingTests
             "- type: SMALL_VEHICLE_ARMOR\n    size: 1\n    personalLightHostile: 6\n    personalLightNeutral: 4"));
         var alien = others.Alien;
         var at = alien.Position!.Value;
-        Assert.Equal(9, others.Battle.TileShade(at));
+        Assert.Equal(9, others.Battle.Field.TileShade(at));
         alien.Faction = BattleFaction.Neutral;
         others.Relight();
-        Assert.Equal(11, others.Battle.TileShade(at));
+        Assert.Equal(11, others.Battle.Field.TileShade(at));
     }
 
     // ---- enhanced lighting ----
@@ -703,11 +723,11 @@ public sealed class BattleLightingTests
         arena.Relight();
         var loader = new BattleTerrainLoader(arena.Campaign.Content.RuntimeRules.Battle, arena.Campaign.BattleTerrainFiles!);
         var restored = BattleState.Restore(arena.Battle.Capture(), arena.Campaign.Content, loader, "", BattleRestoreCampaign.From(arena.Campaign));
-        Assert.Equal(arena.Shade(5, 5), restored.TileShade(new BattlePosition(5, 5, 0)));
+        Assert.Equal(arena.Shade(5, 5), restored.Field.TileShade(new BattlePosition(5, 5, 0)));
         var plain = Flat(flares: false, edit: static rules => Replaced(WithFlares(rules), "power: 8", "power: 11"));
         plain.Drop("FLARE", 5, 5);
         plain.Relight();
-        Assert.Equal(plain.Shade(5, 5), restored.TileShade(new BattlePosition(5, 5, 0)));
+        Assert.Equal(plain.Shade(5, 5), restored.Field.TileShade(new BattlePosition(5, 5, 0)));
     }
 
     [Fact]
@@ -780,18 +800,18 @@ public sealed class BattleLightingTests
         arena.Relight();
         // A flare lands, a lamp is built and the soldier catches fire: each is recomputed around its tile only.
         arena.Drop("FLARE", 20, 20);
-        arena.Battle.CalculateLighting(BattleLightLayer.Items, new BattlePosition(20, 20, 0));
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Items, new BattlePosition(20, 20, 0));
         arena.Put(5, 20, 0, BattleTilePart.ObjectPart, Lamp);
-        arena.Battle.CalculateLighting(BattleLightLayer.Fire, new BattlePosition(5, 20, 0), 1, terrainChanged: true);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Fire, new BattlePosition(5, 20, 0), 1, terrainChanged: true);
         arena.Soldier.Fire = 2;
-        arena.Battle.CalculateLighting(BattleLightLayer.Units, arena.Soldier.Position);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Units, arena.Soldier.Position);
         var partial = Shades(arena.Battle);
         // Both are capped at 5, one below the distance.
         Assert.Equal((10, 10, 10, 10), (arena.Shade(20, 20), arena.Shade(25, 25), arena.Shade(5, 20), arena.Shade(10, 10)));
         arena.Relight();
         Assert.Equal(Shades(arena.Battle), partial);
         // A recompute from the units layer leaves the other layers alone.
-        arena.Battle.CalculateLighting(BattleLightLayer.Units);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Units);
         Assert.Equal(partial, Shades(arena.Battle));
     }
 
@@ -804,7 +824,7 @@ public sealed class BattleLightingTests
         var (campaign, battle, soldier, _) = Open(rules, Terrain);
         // Generation lit the map with the sun (15 - 12 = 3, shade 12) and the soldier's personal light.
         Assert.True(battle.TogglePersonalLight);
-        Assert.Equal(0, battle.TileShade(soldier.Position!.Value));
+        Assert.Equal(0, battle.Field.TileShade(soldier.Position!.Value));
         Assert.All(Shades(battle), shade => Assert.InRange(shade, 0, 12));
         Assert.Contains(12, Shades(battle));
         var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(3), TerrainFiles(Terrain));
@@ -830,11 +850,11 @@ public sealed class BattleLightingTests
         var (campaign, battle, soldier, _) = Open(rules, Terrain);
         Assert.Equal(type, battle.Options.TogglePersonalLightType);
         var at = soldier.Position!.Value;
-        Assert.True(battle.PersonalLighting);
-        Assert.Equal(0, battle.TileShade(at));
+        Assert.True(battle.Field.PersonalLighting);
+        Assert.Equal(0, battle.Field.TileShade(at));
         battle.TogglePersonalLighting();
-        Assert.False(battle.PersonalLighting);
-        Assert.Equal(12, battle.TileShade(at));
+        Assert.False(battle.Field.PersonalLighting);
+        Assert.Equal(12, battle.Field.TileShade(at));
         Assert.Equal((!battleKeeps, !campaignKeeps), (battle.TogglePersonalLight, campaign.TogglePersonalLight));
 
         // SavedGame::save writes the campaign's toggle beside the battle's: the load's tile engine starts dark only where the type keeps the toggle.
@@ -844,11 +864,11 @@ public sealed class BattleLightingTests
         Assert.Equal(!campaignKeeps, loaded.TogglePersonalLight);
         var again = Battle(loaded);
         Assert.Equal(!battleKeeps, again.TogglePersonalLight);
-        Assert.Equal(!(battleKeeps || campaignKeeps), again.PersonalLighting);
-        Assert.Equal(battleKeeps || campaignKeeps ? 12 : 0, again.TileShade(again.UnitById(soldier.Id)!.Position!.Value));
+        Assert.Equal(!(battleKeeps || campaignKeeps), again.Field.PersonalLighting);
+        Assert.Equal(battleKeeps || campaignKeeps ? 12 : 0, again.Field.TileShade(again.UnitById(soldier.Id)!.Position!.Value));
         // A toggle of the loaded battle writes the light back where the type keeps it.
         again.TogglePersonalLighting();
-        Assert.Equal((battleKeeps || campaignKeeps, true, true), (again.PersonalLighting, again.TogglePersonalLight, loaded.TogglePersonalLight));
+        Assert.Equal((battleKeeps || campaignKeeps, true, true), (again.Field.PersonalLighting, again.TogglePersonalLight, loaded.TogglePersonalLight));
 
         // A new battle of a campaign whose toggle is off starts dark only at 2.
         var (fresh, _) = Requested(rules, "UFO_SUITED");
@@ -856,8 +876,42 @@ public sealed class BattleLightingTests
         fresh.TogglePersonalLight = false;
         Started(fresh);
         var generated = Battle(fresh);
-        Assert.Equal(!campaignKeeps, generated.PersonalLighting);
+        Assert.Equal(!campaignKeeps, generated.Field.PersonalLighting);
         Assert.True(generated.TogglePersonalLight);
+    }
+
+    /// <summary>Map::Map and persistToggles read and write each of the two at its own option's place: 1 the battle's, 2 the campaign's, any other none.</summary>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(2, 1)]
+    [InlineData(0, 2)]
+    [InlineData(3, 3)]
+    public void TheMapsVisionIsKeptWithTheBattleWithTheCampaignOrNowhere(int night, int brightness)
+    {
+        var rules = Rules + $"\nfixedUserOptions:\n  oxceToggleNightVisionType: {night}\n  oxceToggleBrightnessType: {brightness}\n";
+        var (campaign, battle, soldier, _) = Open(rules, Terrain);
+        Assert.Equal((night, brightness), (battle.Options.ToggleNightVisionType, battle.Options.ToggleBrightnessType));
+        Assert.Equal(default, battle.Overview(BattleViewer.LocalPlayer).Vision);
+        // What the host answers has changed exactly when its revision has.
+        Assert.Equal((night is 1 or 2, brightness is 1 or 2, false), (Keep(0), Keep(2), Keep(2)));
+        Assert.Equal((night == 1, brightness == 1 ? 2 : 0), (battle.ToggleNightVision, battle.ToggleBrightness));
+        Assert.Equal(new BattleMapVision(night == 2, brightness == 2 ? 2 : 0), campaign.MapVision);
+
+        var text = OxceSaveAdapter.EmitNewCampaign(campaign.Capture());
+        var loaded = OxceSaveAdapter.Load(text, "vision.sav", campaign.Content, new SplitMix64RandomSource(5),
+            new(campaign.Identity.MasterId, campaign.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal)) { BattleTerrainFiles = TerrainFiles(Terrain) }).Campaign;
+        Assert.Equal(campaign.MapVision, loaded.MapVision);
+        var kept = new BattleMapVision(night is 1 or 2, brightness is 1 or 2 ? 2 : 0);
+        Assert.Equal(kept, Battle(loaded).Overview(BattleViewer.LocalPlayer).Vision);
+        // Another side's viewer is told nothing of it.
+        Assert.Equal(default, Battle(loaded).Overview(new BattleViewer(BattleFaction.Hostile)).Vision);
+
+        bool Keep(int mode)
+        {
+            var revision = battle.Revision;
+            Assert.Empty(campaign.Execute(new KeepMapVision(soldier.Id, true, mode)).Events);
+            return battle.Revision != revision;
+        }
     }
 
     [Fact]
@@ -873,8 +927,8 @@ public sealed class BattleLightingTests
         var darkest = Enumerable.Range(0, battle.Map.TileCount).First(tile => battle.Map.Shade(tile) == 12 && battle.Map.PositionOf(tile).Z == 0);
         var position = battle.Map.PositionOf(darkest);
         battle.AddItemOnTile(BattleState.ConstructItem(campaign.Content.RuntimeRules, battle.TakeItemId(), "FLARE"), position);
-        Assert.Equal(12, battle.TileShade(position));
+        Assert.Equal(12, battle.Field.TileShade(position));
         Assert.IsType<BattleFirstTurnStarted>(Assert.Single(campaign.Execute(new StartFirstTurn()).Events));
-        Assert.Equal(7, battle.TileShade(position));
+        Assert.Equal(7, battle.Field.TileShade(position));
     }
 }

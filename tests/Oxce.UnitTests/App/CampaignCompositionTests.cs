@@ -4,6 +4,7 @@ using Oxce.Core.Options;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
+using Oxce.Engine.Widgets;
 using Oxce.Engine.Input;
 using Oxce.FixtureSupport;
 using Oxce.Gameplay.Campaigns;
@@ -71,7 +72,8 @@ public sealed class CampaignCompositionTests
 
         var setup = Setup(assets, content, out var local);
         using var _ = local;
-        Assert.Same(assets.Language, setup.Layer!.Language);
+        // The application shows it: no context, and so no stack, of the composition's own.
+        Assert.Null(setup.Layer);
         Assert.Equal("Basen", setup.Localize("STR_BASES"));
         Assert.Equal("€", setup.CurrencySymbol);
 
@@ -88,9 +90,8 @@ public sealed class CampaignCompositionTests
         var (assets, content, _) = Load("en-US");
         var setup = Setup(assets, content, out var local);
         using var _ = local;
-        var context = new BattleUiContext(setup.Session.Commands, setup.Session.Battle!, new ScreenNavigator(), setup.Font, setup.Localize) { Layer = setup.Layer };
-        var frame = Assert.Single(BattleReplay.From([new UnitPanicked(7, false, false) { Name = "Bob" }], context.Localize, infobox: context.LayerText));
-        Assert.Equal(("Bob\nhas \u0001Panicked", "Bob has Panicked"), (frame.InfoboxText, frame.Text));
+        var context = new BattleUiContext(setup.Session.Commands, setup.Session.Battle!, new ScreenContext(content.Presentation, assets.Language), setup.Font, setup.Localize);
+        Assert.Equal("Bob\nhas \u0001Panicked", BattleInfobox.Of(new UnitPanicked(7, false, false) { Name = "Bob" }, context.LayerText!)!.Text);
     }
 
     [Fact]
@@ -115,7 +116,7 @@ public sealed class CampaignCompositionTests
     {
         var log = new DiagnosticCollector();
         var (assets, _, _) = Load("de", warnings: CampaignComposition.CreateLanguageWarnings(log));
-        Assert.Equal("No battle", PortStrings.Get(assets.Localize, "PORT_NO_BATTLE"));
+        Assert.Equal("No inventory", PortStrings.Get(assets.Localize, "PORT_NO_INVENTORY"));
         Assert.Equal("STR_NONE", assets.Localize("STR_NONE"));
         Assert.Equal("STR_NONE not found in de", Assert.Single(log.Snapshot()).Message);
     }

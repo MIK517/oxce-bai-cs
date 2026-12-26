@@ -79,7 +79,11 @@ public sealed record MedikitOpened(int UnitId, int ItemId, int TargetUnitId, Bat
 /// A medikit was used on a unit (<c>TileEngine::medikitUse</c>, with the action and body part the <c>healUnit</c> script left): whether the target woke (it was unconscious and is no more over
 /// the out threshold) and whether the screen goes on (a normal medikit's does not once the target woke with no wounds left).
 /// </summary>
-public sealed record MedikitUsed(int UnitId, int ItemId, int TargetUnitId, BattleMedikitAction Action, int BodyPart, bool Revived, bool CanContinue, BattleMedikitView? Screen = null) : Campaigns.ICampaignEvent;
+public sealed record MedikitUsed(int UnitId, int ItemId, int TargetUnitId, BattleMedikitAction Action, int BodyPart, bool Revived, bool CanContinue, BattleMedikitView? Screen = null) : Campaigns.ICampaignEvent
+{
+    /// <summary>The item's <c>hitSound</c>, which the reference plays without a place, whoever uses it and whether X-COM sees it or not; null for none.</summary>
+    public BattleSound? Sound { get; init; }
+}
 
 /// <summary>One blip of a scanner (<c>ScannerView::draw</c>): a tile with a unit that moved, and the blip's frame (0 to 5, a fifth of the unit's motion points).</summary>
 public readonly record struct BattleScanBlip(BattlePosition Position, int Frame);
@@ -96,10 +100,21 @@ public sealed record BattleMindProbeView(int UnitId, int? SoldierId, string Unit
     IReadOnlyList<int> Armor);
 
 /// <summary>A mind probe was used on a unit (<c>BattlescapeGame::primaryAction</c>'s branch): its page, for the user's side only.</summary>
-public sealed record MindProbed(int UnitId, int ItemId, int TargetUnitId, BattleMindProbeView Probe) : Campaigns.ICampaignEvent;
+public sealed record MindProbed(int UnitId, int ItemId, int TargetUnitId, BattleMindProbeView Probe) : Campaigns.ICampaignEvent
+{
+    /// <summary>The item's <c>hitSound</c>, from the target's tile; null for none.</summary>
+    public BattleSound? Sound { get; init; }
+}
 
 /// <summary>One line of a weapon's action menu (<c>ActionMenuState::addItem</c>): the action, its name key, the accuracy it shows and the time units it costs.</summary>
-public sealed record BattleAimMenuItem(BattleAimKind Kind, string Name, int Accuracy, int TimeUnits);
+public sealed record BattleAimMenuItem(BattleAimKind Kind, string Name, int Accuracy, int TimeUnits)
+{
+    /// <summary>Whether the unit may use the weapon for this action (<c>handleAction</c>'s <c>canUseWeapon</c> with its type, which also asks the ammunition of the action); always so for a throw.</summary>
+    public bool Usable { get; init; } = true;
+
+    /// <summary>Why not (<c>canUseWeapon</c>'s message), or "".</summary>
+    public string Reason { get; init; } = "";
+}
 
 /// <summary>
 /// The aiming actions a weapon in a viewer's unit's hand offers (<c>ActionMenuState</c>'s constructor): a throw for an item that is not fixed, the
@@ -128,6 +143,9 @@ public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<Bat
 
     /// <summary>The refusal code of the launch line's time unit and ammunition checks (<c>ActionMenuState</c> runs them before targeting), or "".</summary>
     public string LaunchRefusal { get; init; } = "";
+
+    /// <summary>The reference's language key of <see cref="LaunchRefusal"/>, or "".</summary>
+    public string LaunchRefusalKey { get; init; } = "";
 }
 
 /// <summary>
@@ -136,7 +154,14 @@ public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<Bat
 /// (after the range and sight adjustments, 0 out of range) and the chance to hit it becomes with the mod's hit chance tables.
 /// </summary>
 public sealed record BattleAimView(int UnitId, int ItemId, BattleAimKind Kind, BattlePosition Target, bool Usable, string Reason, int TimeUnits, bool CanPay,
-    string ShortfallReason, bool InRange, bool HasLineOfFire, int Accuracy, int HitChance);
+    string ShortfallReason, bool InRange, bool HasLineOfFire, int Accuracy, int HitChance)
+{
+    /// <summary>
+    /// With no line of fire, the parts and units the viewer knows that stopped it, which the reference pulses once the shot is refused; else empty, also for a shot that its cost, its ammunition
+    /// or the range stops before. Only X-COM's side has them.
+    /// </summary>
+    public IReadOnlyList<BattleObstacleView> Obstacles { get; init; } = [];
+}
 
 /// <summary>
 /// An attack with a weapon in the hand of a unit of the side on turn (<c>ActionMenuState</c>'s choice, then <c>BattlescapeGame::primaryAction</c> for a shot and
@@ -164,7 +189,15 @@ public sealed record PrimeItem(int UnitId, int ItemId, int Turns = 0) : IBattleC
 public sealed record UnprimeItem(int UnitId, int ItemId) : IBattleCommand, IUnitCommand;
 
 /// <summary>An item was primed: its fuse is <see cref="Turns"/> turns.</summary>
-public sealed record ItemPrimed(int UnitId, int ItemId, int Turns) : Campaigns.ICampaignEvent;
+public sealed record ItemPrimed(int UnitId, int ItemId, int Turns) : Campaigns.ICampaignEvent
+{
+    /// <summary>The item's <c>primeSound</c>, played without a place; null for none, and in the inventory, whose sounds are Phase 8 branch 4's.</summary>
+    public BattleSound? Sound { get; init; }
+}
 
 /// <summary>An item was unprimed.</summary>
-public sealed record ItemUnprimed(int UnitId, int ItemId) : Campaigns.ICampaignEvent;
+public sealed record ItemUnprimed(int UnitId, int ItemId) : Campaigns.ICampaignEvent
+{
+    /// <summary>The item's <c>unprimeSound</c>, as <see cref="ItemPrimed.Sound"/>.</summary>
+    public BattleSound? Sound { get; init; }
+}

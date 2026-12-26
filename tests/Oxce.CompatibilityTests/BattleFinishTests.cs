@@ -8,8 +8,7 @@ using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleDebriefingTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -676,7 +675,7 @@ public sealed class BattleFinishTests
         Assert.IsType<MissionDebriefed>(control.Campaign.Execute(new FinishBattle()).Events[0]);
         Assert.Null(control.Campaign.QuerySaveRefusal());
 
-        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(WithAreas));
+        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new SplitMix64RandomSource(3), BattleScenario.TerrainFiles(WithAreas));
         Assert.Equivalent(control.Campaign.Capture(), restored.Capture(), strict: true);
         Assert.Null(restored.Capture().Battle);
         // The lists that only grow come back in the order they were written (Equivalent does not tell an order apart).

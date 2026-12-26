@@ -20,8 +20,8 @@ reference `Oxce.Savegames`, mod discovery or the campaign session (ADR 0053), op
 ## Decision
 
 **One application, one stack.** The game runs on `ScreenApp` in `SdlScreenHost`. Started without a command it opens
-`StartState`, then `MainMenuState`. The geoscape, with its own navigator and the battle and logistics clients on it,
-runs as one state on the application's stack until branches 3, 7, 8 and 9 replace it: an active form of
+`StartState`, then `MainMenuState`. The geoscape, with its own navigator and the logistics client on it (the
+battle's screens left it in branch 3, [ADR 0055](0055-battle-map.md)), runs as one state on the application's stack until branches 7, 8 and 9 replace it: an active form of
 `LegacyScreenState` that receives the frame's events, ticks on the fixed step while it is on top, and leaves the stack
 when its client exits. A menu state above it covers it, and the cover is reported to the host clock as the geoscape's
 own windows are, so time stands still behind the pause menu. The host session is pumped by the application's loop, not

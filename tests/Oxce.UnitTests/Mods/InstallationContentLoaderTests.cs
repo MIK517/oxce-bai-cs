@@ -3,6 +3,7 @@ using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Loading;
 using Oxce.Mods.Rulesets;
 using Oxce.Mods.Rulesets.Content;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Formats.Yaml;
 using Oxce.Scripting.Runtime;
 using System.IO.Compression;
@@ -101,7 +102,7 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal(7, presentation.Constants.GeoscapeCursor);
             Assert.Equal(5, presentation.Constants.WindowPopup[0]!.Index);
             Assert.Equal(6, presentation.GetSurface("BACK06.SCR").GetPixel(0, 99));
-            Assert.Equal([0], presentation.GetSurfaceSet("TEXTURE.DAT").Frames.Keys);
+            Assert.Equal([0], presentation.GetSurfaceSet("TEXTURE.DAT").Indexes);
         }
     }
 
@@ -198,6 +199,292 @@ public sealed class InstallationContentLoaderTests
             var terrain = result.Content!.RuntimeRules.Battle.Terrains["AMBIENT"];
             Assert.Equal(1003, terrain.Ambience);
             Assert.Equal([1, 1002], terrain.RandomAmbience);
+        }
+    }
+
+    [Fact]
+    public void AnItemsSpritesAndSoundsAreMovedIntoItsModsRange()
+    {
+        // RuleItem::load: an index past its set's shared count is the mod's own (a thousand on for the second mod here, a hundredth of that for a transparency table); -1 and a shared one stay.
+        using var installation = new TemporaryInstallation();
+        var cat = Path.Combine(installation.Root, "standard", "runtime-master", "SOUND", "SAMPLE2.CAT");
+        Directory.CreateDirectory(Path.GetDirectoryName(cat)!);
+        File.WriteAllBytes(cat, [16, 0, 0, 0, 1, 0, 0, 0, 17, 0, 0, 0, 1, 0, 0, 0, 0xAA, 0xBB]);
+        File.AppendAllText(Path.Combine(installation.Root, "standard", "runtime-addon", "Ruleset", "patch.rul"), """
+
+            items:
+              - type: SHARED_LOOK
+                bulletSprite: 10
+                bulletSpeed: 3
+                explosionSpeed: 4
+                fireSound: 1
+                psiAnimation: 0
+              - type: PLAIN_LOOK
+              - type: OWN_LOOK
+                bulletSprite: 11
+                primeActionMessage: STR_ARMED
+                unprimeActionMessage: STR_SAFE
+                vaporColor: 2
+                vaporDensity: 6
+                vaporProbability: 7
+                vaporColorSurface: 0
+                fireSound: [1, 2]
+                hitSound: 3
+                hitMissSound: 4
+                meleeSound: 5
+                meleeHitSound: 6
+                meleeMissSound: 7
+                psiSound: 8
+                psiMissSound: 9
+                explosionHitSound: 10
+                primeSound: 11
+                unprimeSound: 12
+                hitAnimation: 20
+                hitAnimFrames: 2
+                hitMissAnimation: 21
+                hitMissAnimFrames: 3
+                meleeAnimation: 22
+                meleeAnimFrames: 4
+                meleeMissAnimation: 23
+                meleeMissAnimFrames: 5
+                psiAnimation: 24
+                psiAnimFrames: 6
+                psiMissAnimation: 25
+                psiMissAnimFrames: 7
+            """);
+        var result = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(result.IsSuccess, result.DescribeFailure());
+        RuntimeItemPresentation Of(string type)
+        {
+            Assert.True(result.Content!.RuntimeRules.TryGetBattleItem(type, out var item));
+            return item!.Presentation;
+        }
+
+        var shared = Of("SHARED_LOOK");
+        Assert.Equal((350, 3, 4), (shared.BulletSprite, shared.BulletSpeed, shared.ExplosionSpeed)); // the first frame of the eleventh and last shared bullet
+        Assert.Equal([1], shared.FireSounds);
+        Assert.Equal((RuntimeItemVapor.None, RuntimeItemVapor.None), (shared.VaporAt(0), shared.VaporAt(1)));
+        Assert.Equal((RuntimeItemAnimation.None, RuntimeItemAnimation.None, RuntimeItemAnimation.None), (shared.HitMiss, shared.MeleeMiss, shared.PsiMiss));
+        Assert.Equal((new RuntimeItemAnimation(0, -1), new RuntimeItemAnimation(0, -1)), (shared.Hit, shared.Melee));
+        Assert.Equal(-1, Of("PLAIN_LOOK").BulletSprite);
+        // RuleItem's own.
+        Assert.Equal(("STR_GRENADE_IS_ACTIVATED", "STR_GRENADE_IS_DEACTIVATED"), (shared.PrimedMessage, shared.UnprimedMessage));
+        var own = Of("OWN_LOOK");
+        Assert.Equal(("STR_ARMED", "STR_SAFE"), (own.PrimedMessage, own.UnprimedMessage));
+        Assert.Equal(385 + 1000, own.BulletSprite);
+        Assert.Equal((new RuntimeItemVapor(12, 6, 7), new RuntimeItemVapor(10, 0, 15)), (own.VaporAt(3), own.VaporAt(0)));
+        Assert.Equal([1, 1002], own.FireSounds);
+        Assert.Equal([1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012],
+            new[] { own.HitSounds, own.HitMissSounds, own.MeleeSounds, own.MeleeHitSounds, own.MeleeMissSounds, own.PsiSounds, own.PsiMissSounds, own.ExplosionHitSounds, own.PrimeSounds, own.UnprimeSounds }.Select(Assert.Single));
+        Assert.Equal([new(1020, 2), new(1021, 3), new(1022, 4), new(1023, 5), new(1024, 6), new(1025, 7)],
+            new[] { own.Hit, own.HitMiss, own.Melee, own.MeleeMiss, own.Psi, own.PsiMiss });
+    }
+
+    [Fact]
+    public void TheBattlesSoundsAndSpritesOfTheConstantsAndUnitsAreMovedIntoTheirModsRangeAndSurviveTheCache()
+    {
+        using var installation = new TemporaryInstallation();
+        var cat = Path.Combine(installation.Root, "standard", "runtime-master", "SOUND", "SAMPLE2.CAT");
+        Directory.CreateDirectory(Path.GetDirectoryName(cat)!);
+        File.WriteAllBytes(cat, [16, 0, 0, 0, 1, 0, 0, 0, 17, 0, 0, 0, 1, 0, 0, 0, 0xAA, 0xBB]);
+        RuntimeRuleCatalog Load(CompiledContentCacheStatus? status = null)
+        {
+            var result = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(result.IsSuccess, result.DescribeFailure());
+            if (status is { } expected) Assert.Equal(expected, result.CacheStatus);
+            return result.Content!.RuntimeRules;
+        }
+
+        // Mod::resetGlobalStatics.
+        Assert.Equal(new RuntimeBattlePresentation(), Load().Battle.Presentation);
+        Assert.Equal((3, 20, 21, 2, 5, 38, 39, 17, 22, 15), Load().Battle.Presentation is var none
+            ? (none.DoorOpenSound, none.SlidingDoorOpenSound, none.SlidingDoorCloseSound, none.SmallExplosionSound, none.LargeExplosionSound, none.ItemDropSound, none.ItemThrowSound, none.ItemReloadSound,
+                none.WalkSound, none.FlyingSound) : default);
+        Assert.Equal((0, 8, 0), (RuntimeBattlePresentation.Default.ExplosionSprite, RuntimeBattlePresentation.Default.SmokeSprite, RuntimeBattlePresentation.Default.UnderwaterSmokeSprite));
+        File.AppendAllText(Path.Combine(installation.Root, "standard", "runtime-addon", "Ruleset", "patch.rul"), """
+
+            constants:
+              - doorSound: 1
+                slidingDoorSound: 3
+                slidingDoorClose: 4
+                smallExplosion: 5
+                largeExplosion: 6
+                itemDrop: 7
+                itemThrow: 8
+                itemReload: 9
+                walkOffset: 10
+                flyingSound: -1
+                explosionOffset: 500
+                smokeOffset: 501
+                underwaterSmokeOffset: 502
+                extendedSmokeOffset: 2
+            soldiers:
+              - type: NOISY_SOLDIER
+                armor: QUIET_ARMOR
+                deathMale: [1, 11]
+                deathFemale: 12
+            units:
+              - type: NOISY_UNIT
+                armor: NOISY_ARMOR
+                deathSound: [1, 13]
+                aggroSound: [1, 18]
+                moveSound: 14
+              - type: QUIET_UNIT
+                armor: QUIET_ARMOR
+            armors:
+              - type: NOISY_ARMOR
+                corpseBattle: [NOISY_CORPSE]
+                corpseGeo: NOISY_CORPSE
+                loftempsSet: [1]
+                spriteSheet: NOISY.PCK
+                forcedTorso: 2
+                moveSound: 15
+                deathMale: 16
+                deathFemale: [1, 17]
+              - type: QUIET_ARMOR
+                corpseBattle: [NOISY_CORPSE]
+                corpseGeo: NOISY_CORPSE
+                loftempsSet: [1]
+            items:
+              - type: NOISY_CORPSE
+              - type: SHOWN_POWER
+                powerForAnimation: 44
+                floorSprite: 80
+                handSprite: 8
+                fixedWeapon: true
+                fixedWeaponShow: true
+            """);
+        foreach (var status in new[] { CompiledContentCacheStatus.Rejected, CompiledContentCacheStatus.Hit })
+        {
+            var rules = Load(status);
+            Assert.Equal(new RuntimeBattlePresentation
+            {
+                DoorOpenSound = 1,
+                SlidingDoorOpenSound = 1003,
+                SlidingDoorCloseSound = 1004,
+                SmallExplosionSound = 1005,
+                LargeExplosionSound = 1006,
+                ItemDropSound = 1007,
+                ItemThrowSound = 1008,
+                ItemReloadSound = 1009,
+                WalkSound = 1010,
+                FlyingSound = -1,
+                ExplosionSprite = 1500,
+                SmokeSprite = 1501,
+                UnderwaterSmokeSprite = 1502,
+                ExtendedSmokeOffset = 2,
+            }, rules.Battle.Presentation);
+            var soldier = rules.Battle.Equipment.SoldierDeathSounds["NOISY_SOLDIER"];
+            Assert.Equal([1, 1011], soldier.For(female: false));
+            Assert.Equal([1012], soldier.For(female: true));
+            var unit = rules.BattleUnit("NOISY_UNIT");
+            Assert.Equal([1, 1013], unit.DeathSounds);
+            Assert.Equal([1, 1018], unit.AggroSounds);
+            Assert.Equal((1014, -1), (unit.MoveSound, rules.BattleUnit("QUIET_UNIT").MoveSound));
+            var armor = rules.BattleArmor("NOISY_ARMOR").Presentation;
+            Assert.Equal(("NOISY.PCK", 2, 1015), (armor.SpriteSheet, armor.ForcedTorso, armor.MoveSound));
+            Assert.Equal([1016], armor.DeathSounds.Male);
+            Assert.Equal([1, 1017], armor.DeathSounds.Female);
+            var quiet = rules.BattleArmor("QUIET_ARMOR").Presentation;
+            Assert.Equal((0, -1, 0, 0), (quiet.ForcedTorso, quiet.MoveSound, quiet.DeathSounds.Male.Count, quiet.DeathSounds.Female.Count));
+            Assert.True(rules.TryGetBattleItem("SHOWN_POWER", out var item));
+            Assert.Equal(44, item!.Presentation.PowerForAnimation);
+            // Above the game's shared frames of FLOOROB.PCK it is the mod's.
+            Assert.Equal(1080, item.Presentation.FloorSprite);
+            Assert.True(rules.TryGetBattleItem("NOISY_CORPSE", out var corpse));
+            Assert.Equal(-1, corpse!.Presentation.FloorSprite);
+            // Above HANDOB.PCK's shared frames, of which this game has none.
+            Assert.Equal((1008, true), (item.Presentation.HandSprite, item.Presentation.ShowsFixed));
+            Assert.Equal((120, false), (corpse.Presentation.HandSprite, corpse.Presentation.ShowsFixed));
+        }
+    }
+
+    [Theory]
+    // Three densities a frame apart; three of four frames each; one more for every five points.
+    [InlineData(0, 1, 0)]
+    [InlineData(0, 6, 0)]
+    [InlineData(0, 7, 1)]
+    [InlineData(0, 12, 1)]
+    [InlineData(0, 13, 2)]
+    [InlineData(0, 15, 2)]
+    [InlineData(1, 7, 4)]
+    [InlineData(1, 15, 8)]
+    [InlineData(2, 5, 0)]
+    [InlineData(2, 6, 4)]
+    [InlineData(2, 11, 8)]
+    [InlineData(3, 15, 8)]
+    public void TheSmokesFirstFrameIsThatOfItsDensity(int extended, int smoke, int frame)
+    {
+        var presentation = new RuntimeBattlePresentation { SmokeSprite = 100, UnderwaterSmokeSprite = 200, ExtendedSmokeOffset = extended };
+        Assert.Equal((100 + frame, 200 + frame), (presentation.SmokeFrame(smoke, 0), presentation.SmokeFrame(smoke, 2)));
+    }
+
+    [Fact]
+    public void TheGamesVersionOneStopsTheLoadWhateverTheCacheHolds()
+    {
+        // Mod::loadBattlescapeResources: a CHRYS.PCK without frame 225.
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        var request = installation.Request("logistics", "-");
+        var units = Path.Combine(installation.Root, "standard", "logistics", "UNITS");
+        Directory.CreateDirectory(units);
+        File.WriteAllBytes(Path.Combine(units, "CHRYS.PCK"), []);
+        foreach (var (frames, width, loads) in new[] { (226, 2, true), (225, 2, false), (226, 4, true), (225, 4, false), (226, 2, true) })
+        {
+            var offsets = new byte[frames * width];
+            if (width == 2) offsets[2] = 1;
+            File.WriteAllBytes(Path.Combine(units, "CHRYS.TAB"), offsets);
+            var loaded = InstallationContentLoader.Load(request, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(loads == loaded.IsSuccess, $"{frames} frames of {width}: {loaded.DescribeFailure()}");
+            if (loads) continue;
+            Assert.Equal("Invalid CHRYS.PCK, please patch your X-COM data to the latest version", loaded.Failure!.Message);
+            Assert.Contains("OXCE-MOD-0040: Version 1.0 data detected", loaded.DescribeFailure(), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(InputValidationMode.Compatibility)]
+    [InlineData(InputValidationMode.Strict)]
+    public void SpritesThatEndEarlyAreReadAsTheReferenceDoesInCompatibilityMode(InputValidationMode mode)
+    {
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        var mod = Path.Combine(installation.Root, "standard", "logistics");
+        foreach (var file in new[] { "TERRAIN/ROCKS", "UNITS/HANDOB" })
+        {
+            Directory.CreateDirectory(Path.Combine(mod, Path.GetDirectoryName(file)!));
+            File.WriteAllBytes(Path.Combine(mod, file + ".PCK"), [0, 7]);
+            // Two offsets, of which the second has no image; the shared count is read from HANDOB's, with a byte too many.
+            File.WriteAllBytes(Path.Combine(mod, file + ".TAB"), file == "UNITS/HANDOB" && mode == InputValidationMode.Compatibility ? [1, 0, 1, 0, 0] : [1, 0, 1, 0]);
+        }
+        var loaded = InstallationContentLoader.Load(InstallationLoadRequest.ForMasterAndAddOn(installation.Root, "logistics", "-", EngineIdentity(), mode),
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+        var presentation = loaded.Content!.Presentation;
+        if (mode == InputValidationMode.Strict)
+        {
+            Assert.Throws<InvalidDataException>(() => presentation.LoadTerrainSet("ROCKS"));
+            Assert.Throws<InvalidDataException>(() => presentation.GetSurfaceSet("HANDOB.PCK"));
+            return;
+        }
+        Assert.Equal(2, loaded.Content.Resources.SharedSpriteCounts["HANDOB.PCK"]);
+        foreach (var set in new[] { presentation.LoadTerrainSet("ROCKS"), presentation.GetSurfaceSet("HANDOB.PCK") })
+            Assert.Equal((7, 0), (set.Find(0)!.GetPixel(0, 0), set.Find(1)!.GetPixel(0, 0)));
+    }
+
+    [Fact]
+    public void TransparenciesSurviveCompiledCache()
+    {
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        File.AppendAllText(installation.FirstRuleset, "\ntransparencyLUTs: [{colors: [[0, 9, 0]]}]\n");
+        var mod = Path.Combine(installation.Root, "standard", "logistics");
+        File.AppendAllText(Path.Combine(mod, "metadata.yml"), $"\nresourceConfig: {Path.GetRelativePath(mod, installation.FirstRuleset).Replace('\\', '/')}\n");
+        Directory.CreateDirectory(Path.Combine(mod, "GEODATA"));
+        File.WriteAllBytes(Path.Combine(mod, "GEODATA", "PALETTES.DAT"), RuntimePresentationContentTests.PalettesDat());
+        foreach (var status in new[] { CompiledContentCacheStatus.Miss, CompiledContentCacheStatus.Hit })
+        {
+            var loaded = InstallationContentLoader.Load(installation.Request("logistics", "-"), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+            Assert.Equal(status, loaded.CacheStatus);
+            Assert.True(loaded.Content!.Presentation.FindTransparencies(0)!.Tints > 0);
         }
     }
 
@@ -539,7 +826,8 @@ public sealed class InstallationContentLoaderTests
         Assert.True(cached.IsSuccess, cached.DescribeFailure());
         Assert.True(cached.CacheStatus == CompiledContentCacheStatus.Hit, cached.CacheRejectionReason);
         Assert.Equal(0, ExecuteSpriteScript(cached.Content!, "MASTER_ONLY"));
-        Assert.Equal(1, ExecuteSpriteScript(cached.Content!, "ADDON_ONLY"));
+        // RuleList.current is the add-on's offset, which starts after the thousand that the master reserves.
+        Assert.Equal(1000, ExecuteSpriteScript(cached.Content!, "ADDON_ONLY"));
         Assert.NotNull(first.CompatibilityData);
         Assert.NotNull(cached.CompatibilityData);
         Assert.True(cached.CompatibilityData!.Catalog.Items.Items.TryGet("SHARED_ITEM", out var shared));

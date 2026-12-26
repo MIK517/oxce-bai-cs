@@ -14,7 +14,7 @@ provide the required control.
 
 ## Decision
 
-Use YamlDotNet 18.1.0, under its MIT license, only through its low-level parsing events.
+Use YamlDotNet 18.1.2, under its MIT license, only through its low-level parsing events.
 Build an immutable DOM in `Oxce.Formats` and implement all OXCE lookup, conversion,
 diagnostic, alias, and resource-limit semantics in owned code.
 

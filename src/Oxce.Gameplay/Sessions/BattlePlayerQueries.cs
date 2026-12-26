@@ -55,7 +55,15 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleLevelView? QueryLevel(int level) => Live is { } viewer ? _host.QueryLevel(viewer, level) : null;
 
+    public BattleDarkTerrain? QueryDarkTerrain() => Live is { } viewer ? _host.QueryDarkTerrain(viewer) : null;
+
+    public BattleScriptValuesView? QueryScriptValues() => Live is { } viewer ? _host.QueryScriptValues(viewer) : null;
+
+    public IReadOnlyList<BattleItemView>? QueryItems() => Live is { } viewer ? _host.QueryItems(viewer) : null;
+
     public BattleUnitInfo? QueryUnitInfo(int unitId) => Live is { } viewer ? _host.QueryUnitInfo(viewer, unitId) : null;
+
+    public BattleMedikitAimView? QueryMedikitAim(int unitId, int itemId) => Live is { } viewer ? _host.QueryMedikitAim(viewer, unitId, itemId) : null;
 
     public BattleLegalActions? QueryLegalActions(int unitId) => Live is { } viewer ? _host.QueryLegalActions(viewer, unitId) : null;
 
@@ -69,6 +77,10 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") =>
         Live is { } viewer ? _host.QueryAim(viewer, unitId, itemId, kind, target, forceFire, skill) : null;
+
+    public BattleCursorView? QueryCursor(BattleCursorAim aim, BattlePosition target, bool ctrl) => Live is { } viewer ? _host.QueryCursor(viewer, aim, target, ctrl) : null;
+
+    public IReadOnlyList<BattleContactMark>? QueryContacts() => Live is { } viewer ? _host.QueryContacts(viewer) : null;
 
     public BattleInventoryView? QueryInventory(int unitId) => Live is { } viewer ? _host.QueryInventory(viewer, unitId) : null;
 

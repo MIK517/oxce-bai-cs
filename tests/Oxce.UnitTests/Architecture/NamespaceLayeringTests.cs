@@ -118,6 +118,20 @@ public sealed class NamespaceLayeringTests
         "Oxce.Mods.Rulesets.Runtime.RuntimePalette",
         "Oxce.Mods.Rulesets.Runtime.RuntimePresentationContent",
         "Oxce.Mods.Rulesets.Runtime.RuntimeSurfaceSet",
+        // The table of the battle's vapour (branch 3 S7).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeTransparencyTable",
+        // How the battle's things look (branch 3 S11).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeBattleLook",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeBattlePresentation",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeItemPresentation",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeTerrainObject",
+        // What a unit is drawn from (branch 3 S13).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeArmorLook",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeHeldItemLook",
+        // What the battle's panel shows of a unit and its hands (branch 3 S16).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeAvatarLook",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeHandItemLook",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeSoldierLook",
         // What the screen base and its surfaces read (branch 1 S8).
         "Oxce.Mods.Rulesets.Runtime.RuntimeFont",
         "Oxce.Mods.Rulesets.Runtime.RuntimeInterface",
@@ -222,6 +236,51 @@ public sealed class NamespaceLayeringTests
             var rule = new Rule("Oxce.Engine", [exempt], [], "probe");
             Assert.NotEmpty(Check(engine, rule, gameplay));
         }
+    }
+
+    /// <summary>
+    /// ADR 0055: after a map is generated or loaded, its tiles are written by the map and sight component alone (<c>BattleField</c>), which is where the map's events are raised. The list is exact, so a writer that goes is taken off it.
+    /// </summary>
+    [Fact]
+    public void OnlyTheMapComponentWritesTheMapsTiles()
+    {
+        Assert.Equal(["BattleField", "BattleMapGenerator", "BattleState.RestoreMap"], Writers(typeof(Oxce.Gameplay.Battles.BattleMap),
+        [
+            "SetPart", "SetDoorFrame", "SetSmoke", "SetFire", "SetUnitAt", "SetDiscovered", "SetLastExplored", "SetVisibility",
+            "AddLight", "ResetLightMulti", "SetLightCache",
+        ]));
+    }
+
+    /// <summary>ADR 0055: a unit changes sides through <c>BattleState.ChangeFaction</c>, which tells both sides what they see by it; a load and the debriefing, which no side watches, write it themselves.</summary>
+    [Fact]
+    public void AUnitChangesSidesInOnePlace() => Assert.Equal(["BattleState.ChangeFaction", "BattleState.Load", "BattleState.TransformSpawningUnits"],
+        Writers(typeof(Oxce.Gameplay.Battles.BattleUnit), ["set_Faction"]));
+
+    /// <summary>The types whose compiled code calls the methods of <paramref name="owner"/> named, itself aside.</summary>
+    private static SortedSet<string> Writers(Type owner, string[] written)
+    {
+        foreach (var name in written) Assert.Contains(owner.GetMethods(AllMembers), method => method.Name == name);
+        var writers = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var type in owner.Assembly.GetTypes())
+        {
+            if (Outermost(type) == owner) continue;
+            var typeArguments = type.IsGenericTypeDefinition ? type.GetGenericArguments() : null;
+            foreach (var method in type.GetMethods(AllMembers).Cast<MethodBase>().Concat(type.GetConstructors(AllMembers)))
+            {
+                if (method.GetMethodBody()?.GetILAsByteArray() is not { } il) continue;
+                var methodArguments = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+                foreach (var token in MemberTokens(il))
+                {
+                    MemberInfo? member;
+                    try { member = type.Module.ResolveMember(token, typeArguments, methodArguments); }
+                    catch (ArgumentException) { continue; }
+                    // A battle's own methods are named one by one: it also reads a saved map in.
+                    if (member is MethodInfo called && called.DeclaringType == owner && written.Contains(called.Name))
+                        writers.Add(Outermost(type).Name + (Outermost(type).Name == "BattleState" ? "." + method.Name : ""));
+                }
+            }
+        }
+        return writers;
     }
 
     private static IEnumerable<string> Check(Assembly assembly, Rule rule, Assembly gameplay)

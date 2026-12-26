@@ -4,8 +4,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -81,7 +80,7 @@ public sealed class BattleAiMovesTests
         arena.Battle.AddUnit(unit);
         arena.Battle.SetTile(unit, At(x, y));
         unit.SetDirection(6);
-        Array.Fill(unit.TurnsSinceSpotted, (byte)255);
+        unit.TurnsSinceSpotted.Fill(255);
         return unit;
     }
 
@@ -125,7 +124,8 @@ public sealed class BattleAiMovesTests
         Assert.Equal((0, 1), (ai.FromNode, ai.ToNode));
         Assert.False(arena.Map.Nodes[0].Allocated);
         Assert.True(arena.Map.Nodes[1].Allocated);
-        // The window is to the north: it looked there before walking on.
+        // The window is to the north: it looked there before walking on, for free, which is told.
+        Assert.Equal([new UnitTurned(arena.Alien.Id, 0, 2, 0, BattleTurnStop.Arrived) { AtOnce = true }], arena.Battle.Events.Of<UnitTurned>());
         Assert.Equal((0, BattleUnitStatus.Standing), (arena.Alien.Direction, arena.Alien.Status));
     }
 

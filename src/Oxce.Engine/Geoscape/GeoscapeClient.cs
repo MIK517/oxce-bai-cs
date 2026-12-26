@@ -34,8 +34,13 @@ public sealed record GeoscapeClientSetup(
     public bool AllRadarsOnBaseBuild { get; init; } = true;
     /// <summary>Opens the base screens; defaults to the indexed logistics client.</summary>
     public Func<CampaignUiSession, IIndexedLoopClient>? OpenBases { get; init; }
-    /// <summary>The presentation layer's context the battle's layer screens open in (<see cref="Battlescape.BattleUiContext.Layer"/>); the app's composition builds it.</summary>
+    /// <summary>The application's screen context, on whose stack the battle's screens open; <see cref="GeoscapeClient.ShowOn"/> gives it to a client that was made before it was shown.</summary>
     public ScreenContext? Layer { get; init; }
+    /// <summary>Called when a battle is over and its debriefing or ending follows: what the application loaded for it can go.</summary>
+    public Action? BattleEnded { get; init; }
+
+    /// <summary>What the battle's screen draws with; null for a client without it, which can open no battle past its inventory.</summary>
+    public Battlescape.BattleScreenContent? BattleContent { get; init; }
     /// <summary>Options::skipNextTurnScreen.</summary>
     public bool SkipNextTurnScreen { get; init; }
     /// <summary>Options::noAlienPanicMessages.</summary>
@@ -126,8 +131,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     /// <summary>
     /// <c>OptionsBaseState::restart</c> after the options changed over the campaign: the strings and the options of <paramref name="setup"/> are the geoscape's
     /// and its battle's from now on, as the reference loads the languages again and makes <c>GeoscapeState</c> and <c>BattlescapeState</c> anew. The rest
-    /// of the setup stays: the session, the hooks, the font (the content's) and the layer's context, which the caller gives the new language and keys
-    /// in place (<see cref="LayerScreenClient.UseOptions"/>), so the windows already open read them too.
+    /// of the setup stays: the session, the hooks, the font (the content's) and the application's screen context, which has the new language and keys itself.
     /// </summary>
     public void UseOptions(GeoscapeClientSetup setup)
     {
@@ -205,7 +209,8 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     public CampaignWorldOverview World => _world;
     public GlobeTarget? Selected => _selected;
     public IReadOnlyList<GeoscapePopup> Popups => _popups.Select(static entry => entry.Popup).ToArray();
-    public bool BasesOpen => ForeignScreens != 0;
+    /// <summary>A base screen or one of a battle is above the geoscape.</summary>
+    public bool BasesOpen => ForeignScreens != 0 || _battleShown;
     public string Status => _status;
     public GlobeRenderOptions Options => _options;
 
@@ -225,14 +230,14 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     /// <summary>The geoscape is the player's: the world is entered, and no window, choice or other screen is above the globe.</summary>
     public bool Idle => _worldReady && !Covered && !SessionBusy;
 
-    /// <summary>The globe is covered when any screen sits above it: <see cref="ScreenNavigator.Covers"/> of the root.</summary>
+    /// <summary>The globe is covered when any screen sits above it: <see cref="ScreenNavigator.Covers"/> of the root, or a battle's on the application's stack.</summary>
     private bool Covered
     {
         // Read-only: a mode that is open but not yet pushed (the stack syncs at the end of a tick or input) already covers.
-        get => _screens.Covers(_screens.Root!) || _selecting is not null || _placing is not null || PopupShown || _naming is not null;
+        get => _screens.Covers(_screens.Root!) || _battleShown || _selecting is not null || _placing is not null || PopupShown || _naming is not null;
     }
 
-    /// <summary>Screens on the stack that the base and battle screens own, not the geoscape's own popups and modes.</summary>
+    /// <summary>Screens on the stack that the base screens own, not the geoscape's own popups and modes.</summary>
     private int ForeignScreens => _screens.Count - _modeScreens.Count;
 
     internal IndexedSurface GlobeFrame => _frame;
@@ -272,9 +277,10 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     public void Tick(TimeSpan fixedInterval)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(fixedInterval, TimeSpan.Zero);
-        PollBattle();
+        // The battle's screens cover the geoscape from the moment they open: it does not tick again until they are gone.
+        if (PollBattle()) return;
         SyncScreens();
-        // Base and battle screens above the geoscape cover it for the host clock even though this client stops ticking it.
+        // Base screens above the geoscape cover it for the host clock even though this client stops ticking it.
         if (ForeignScreens != 0) ReportCover(true);
         _screens.Tick(fixedInterval);
         SyncScreens();
@@ -744,18 +750,21 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     {
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
-        // Time belongs to the geoscape: the base screens may not advance it behind its popups. With the application's menus they save and load nothing, as in the reference.
-        var bases = _setup.OpenBases?.Invoke(_session) ?? new CampaignLogisticsClient(_session, _setup.Font, _setup.Localize,
-            _setup.Menu is null ? _setup.Save : null, _setup.Menu is not null || _setup.Load is null ? null : () =>
+        _screens.Push(NewBases(baseId), closed: AfterBasesClosed);
+        ReportCover(true);
+        _revision++;
+    }
+
+    // Time belongs to the geoscape: the base screens may not advance it behind its popups. With the application's menus they save and load nothing, as in the reference.
+    // Over a battle's last windows no save is loaded: those belong to the campaign that would go.
+    private IIndexedLoopClient NewBases(int? baseId) =>
+        _setup.OpenBases?.Invoke(_session) ?? new CampaignLogisticsClient(_session, _setup.Font, _setup.Localize,
+            _setup.Menu is null ? _setup.Save : null, _setup.Menu is not null || _setup.Load is null || _battleShown ? null : () =>
             {
                 var session = _setup.Load();
                 Replace(session);
                 return session;
             }, advanceTime: false, baseId: baseId, buildNewBase: () => _buildNewBase = true);
-        _screens.Push(bases, closed: AfterBasesClosed);
-        ReportCover(true);
-        _revision++;
-    }
 
     private void AfterBasesClosed()
     {

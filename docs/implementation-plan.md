@@ -336,8 +336,9 @@ finals is a Phase 8 deliverable (below).
 The [Phase 8 delivery plan](phase-8-plan.md) splits the phase into fourteen branches, sets its exit gate and records
 the audit's decisions as ADRs 0048–0053 (forecast budgets and promotion, the presentation layer, battle presentation,
 input and display, audio, the client session port). Branch 1 (presentation foundation) is complete and merged (PR #87):
-[presentation foundation status](presentation-foundation-status.md). Branch 2 (menus, saves and options) is in progress:
-[menus, saves and options status](menus-saves-options-status.md).
+[presentation foundation status](presentation-foundation-status.md). Branch 2 (menus, saves and options) is complete and
+merged (PR #88): [menus, saves and options status](menus-saves-options-status.md). Branch 3 (the battle map) is
+complete: [battle map status](battle-map-status.md).
 
 Deliverables:
 
@@ -437,7 +438,8 @@ Phase 7 is closed and merged (PR #85; [Phase 7 status](phase-7-status.md)). The
    saves stand only 5–10 times below a forecast bound, and retained content memory grew eightfold since September, from per-cell sprite descriptors, now compacted).
 3. The Phase 8 planning slice: done, the [Phase 8 plan](phase-8-plan.md) with ADRs 0048–0053.
 4. Phase 8 branch 1, `claude/presentation-foundation` ([status](presentation-foundation-status.md)): done. Branch 2,
-   `claude/menus-saves-options` ([status](menus-saves-options-status.md)): in progress.
+   `claude/menus-saves-options` ([status](menus-saves-options-status.md)): done. Branch 3, `claude/battle-map`
+   ([status](battle-map-status.md)): done.
 5. Continue adding focused executable C++ probes, compatibility matrix entries, and controlled benchmarks with every
    compatibility-sensitive slice.
 

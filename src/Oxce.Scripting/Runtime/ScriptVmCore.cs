@@ -126,19 +126,24 @@ public static partial class ScriptVm
         try
         {
             for (var index = 0; index < inputs.Length; index++)
-                registers[RegisterIndex(program, program.InputRegisters[index].Offset)] = inputs[index];
+                Load(program, registers, program.InputRegisters[index], inputs[index]);
             for (var index = 0; index < initialOutputs.Length; index++)
             {
-                registers[RegisterIndex(program, outputDefinitions[index].Offset)] = initialOutputs[index];
+                Load(program, registers, outputDefinitions[index], initialOutputs[index]);
             }
+            frame.Influence?.Enter(program);
             var execution = new PackedExecution(program, registers, options, hostBindings, frame, traceSink);
             var outcome = execution.Run();
+            frame.Influence?.Leave();
             var recovered = options.ContinueOnRuntimeError && outcome.Status == ScriptExecutionStatus.RuntimeError;
             if (outcome.Succeeded || commitOnFailure || recovered)
             {
                 for (var index = 0; index < outputDefinitions.Length; index++)
                 {
-                    outputs[index] = registers[RegisterIndex(program, outputDefinitions[index].Offset)];
+                    var first = RegisterIndex(program, outputDefinitions[index].Offset);
+                    outputs[index] = IsPosition(outputDefinitions[index].Type)
+                        ? ScriptRuntimeValue.FromPosition(registers[first].Scalar, registers[first + 1].Scalar, registers[first + 2].Scalar)
+                        : registers[first];
                 }
             }
             return recovered ? outcome with { Status = ScriptExecutionStatus.Completed } : outcome;
@@ -149,6 +154,25 @@ public static partial class ScriptVm
         }
     }
 
+    /// <summary>Sets an input or output of the program; a <c>Position</c> is one value outside and three registers inside.</summary>
+    private static void Load(ScriptProgram program, Span<ScriptRuntimeValue> registers, ScriptRegisterDefinition register, ScriptRuntimeValue value)
+    {
+        var first = RegisterIndex(program, register.Offset);
+        if (!IsPosition(register.Type))
+        {
+            registers[first] = value;
+            return;
+        }
+        registers[first] = ScriptRuntimeValue.FromScalar(value.Scalar);
+        registers[first + 1] = ScriptRuntimeValue.FromScalar(value.Y);
+        registers[first + 2] = ScriptRuntimeValue.FromScalar(value.Z);
+    }
+
+    private static readonly ScriptTypeId PositionType =
+        ReferenceScriptApiCatalog.Instance.TryGetType("Position", out var position) ? position!.Id : default;
+
+    internal static bool IsPosition(ScriptTypeRef type) => type.Id == PositionType && !type.IsReference;
+
     private ref struct PackedExecution
     {
         private readonly ScriptProgram _program;
@@ -157,6 +181,7 @@ public static partial class ScriptVm
         private readonly ScriptHostBindings _hostBindings;
         private readonly ScriptExecutionFrame _frame;
         private readonly IScriptTraceSink? _traceSink;
+        private readonly ScriptInfluence? _influence;
         private int _instructionIndex;
         private int _steps;
         private ScriptExecutionStatus _failureStatus;
@@ -177,6 +202,7 @@ public static partial class ScriptVm
             _hostBindings = hostBindings;
             _frame = frame;
             _traceSink = traceSink;
+            _influence = frame.Influence;
             _failureStatus = ScriptExecutionStatus.RuntimeError;
             _failureCode = ScriptDiagnosticCodes.RuntimeOperationFailed;
         }
@@ -207,6 +233,7 @@ public static partial class ScriptVm
                 var operation = (CoreScriptOperation)instruction.Operation.Value;
                 var operands = _program.GetPackedOperands(instruction);
                 _steps++;
+                _influence?.Follow(operation, operands);
                 var succeeded = ExecuteInstruction(operation, operands, out var destinationValue);
                 if (_options.CaptureTrace)
                 {
@@ -472,17 +499,13 @@ public static partial class ScriptVm
             return true;
         }
 
-        private static readonly ScriptTypeId PositionType =
-            ReferenceScriptApiCatalog.Instance.TryGetType("Position", out var position) ? position!.Id : default;
-
-        private static bool IsPosition(ScriptTypeRef type) => type.Id == PositionType && !type.IsReference;
-
         private bool EvaluateCondition(ReadOnlySpan<ScriptOperand> operands)
         {
             var aggregate = (ScriptConditionKind)operands[0].Scalar;
             var result = aggregate == ScriptConditionKind.All;
             for (var index = 1; index < operands.Length - 1; index += 3)
             {
+                _influence?.Compared(operands[index + 1], operands[index + 2]);
                 var clause = Compare(
                     (ScriptConditionKind)operands[index].Scalar,
                     ReadValue(operands[index + 1]),

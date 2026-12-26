@@ -6,8 +6,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -22,7 +21,7 @@ public sealed class BattlePsiTests
 {
     private const string GunText = "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP]\n    weight: 1";
     private const string ClipText = "- type: CLIP\n    battleType: 2\n    clipSize: 12\n    weight: 1";
-    private const string Amp = "- type: GUN\n    battleType: 9\n    weight: 1\n    accuracyMindControl: 30\n    accuracyPanic: 30\n    accuracyUse: 30\n    costMindControl: {time: 25}\n    costPanic: {time: 20}";
+    internal const string Amp = "- type: GUN\n    battleType: 9\n    weight: 1\n    accuracyMindControl: 30\n    accuracyPanic: 30\n    accuracyUse: 30\n    costMindControl: {time: 25}\n    costPanic: {time: 20}";
     private static readonly BattleViewer Player = BattleViewer.LocalPlayer;
 
     /// <summary>The roll that succeeds at five tiles (30 + 10 - 30 - 5 is above 0); a roll of 0 fails.</summary>
@@ -146,7 +145,7 @@ public sealed class BattlePsiTests
         Assert.Equal(((int)BattleUnitStatus.Panicking, arena.Alien.Id, "GUN", (int)BattleFaction.Hostile), (kill.Status, kill.Id, kill.Weapon, kill.Faction));
         Assert.Equal(3, arena.Soldier.Experience.PsiSkill);
         var events = arena.Battle.Events.Drain();
-        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Panic, true), Assert.Single(events));
+        Assert.Equal([new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Panic, true), new PsiAttackNoticed(-1, BattlePsiNotice.MoraleAttack)], events.Select(Outcome));
         // A second panic of the same unit credits nothing more.
         arena.Battle.Random = new ScriptedDraws(Success);
         Assert.Null(Act(arena, amp, BattleAimKind.Panic));
@@ -163,7 +162,7 @@ public sealed class BattlePsiTests
         Assert.Equal((100, 0, BattleFaction.Hostile), (arena.Alien.Morale, arena.Alien.MindControllerId, arena.Alien.Faction));
         Assert.Empty(arena.Soldier.Statistics.Kills);
         Assert.Equal(1, arena.Soldier.Experience.PsiSkill);
-        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Panic, false), Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Panic, false), Outcome(Assert.Single(arena.Battle.Events.Drain())));
     }
 
     [Fact]
@@ -235,7 +234,7 @@ public sealed class BattlePsiTests
         Assert.Equal(((int)BattleUnitStatus.Turning, alien.Id), (kill.Status, kill.Id));
         var events = arena.Battle.Events.Drain();
         Assert.Equal([new UnitPsiAttacked(arena.Soldier.Id, amp.Id, alien.Id, BattleAimKind.MindControl, true),
-            new UnitMindControlled(alien.Id, arena.Soldier.Id, BattleFaction.Player, arena.Soldier.Controller.PlayerSlot)], events);
+            new UnitMindControlled(alien.Id, arena.Soldier.Id, BattleFaction.Player, arena.Soldier.Controller.PlayerSlot), new PsiAttackNoticed(-1, BattlePsiNotice.MindControl)], events.Select(Outcome));
 
         // The unit now answers to the player's slot, and its own side gets it back at its turn: it recovers nothing then.
         alien.TimeUnits = 7;
@@ -271,6 +270,45 @@ public sealed class BattlePsiTests
         var (arena, amp) = Psi(amp: Amp + "\n    convertToCivilian: true");
         Assert.Null(Act(arena, amp, BattleAimKind.MindControl));
         Assert.Equal((BattleFaction.Neutral, BattleController.Ai, arena.Soldier.Id), (arena.Alien.Faction, arena.Alien.Controller, arena.Alien.MindControllerId));
+    }
+
+    /// <summary>BattlescapeGame::psiAttackMessage: the aliens' victim is named and a panic of theirs is not told; X-COM's successes are, and nobody's failures.</summary>
+    [Fact]
+    public void TheInfoboxOfAPsiAttackSaysWhatSucceeded()
+    {
+        PsiAttackNoticed? Notice(BattleActionType type, bool aliens = false, bool success = true, string amp = Amp, Action<BattleUnit>? victim = null, bool turned = false)
+        {
+            var (arena, item) = Psi(amp);
+            var (attacker, target) = aliens ? (arena.Alien, arena.Soldier) : (arena.Soldier, arena.Alien);
+            attacker.Stats = attacker.Stats with { PsiSkill = 50 };
+            target.Stats = target.Stats with { PsiSkill = 0, PsiStrength = 0 };
+            victim?.Invoke(target);
+            // (The aliens hold the attacker.)
+            if (turned) attacker.Faction = BattleFaction.Hostile;
+            arena.Battle.Random = new ScriptedDraws(success ? 55 : 0);
+            arena.Battle.Events.Drain();
+            arena.Battle.PushExplosion(new BattleAttack(type, attacker, item, item), new(target.Position!.Value.X * 16 + 8, target.Position.Value.Y * 16 + 8, 12));
+            arena.Battle.RunStates();
+            return arena.Battle.Events.Of<PsiAttackNoticed>().SingleOrDefault();
+        }
+
+        Assert.Equal(new PsiAttackNoticed(-1, BattlePsiNotice.MoraleAttack), Notice(BattleActionType.Panic));
+        Assert.Equal(new PsiAttackNoticed(-1, BattlePsiNotice.MindControl), Notice(BattleActionType.MindControl));
+        Assert.Null(Notice(BattleActionType.MindControl, success: false));
+        const string Civil = Amp + "\n    convertToCivilian: true";
+        Assert.Equal(BattlePsiNotice.MindControlToCivilian, Notice(BattleActionType.MindControl, amp: Civil)!.Notice);
+        // One of X-COM's own that the aliens hold.
+        Assert.Equal(BattlePsiNotice.MindControl, Notice(BattleActionType.MindControl, amp: Civil, victim: static unit => unit.OriginalFaction = BattleFaction.Player)!.Notice);
+        Assert.Null(Notice(BattleActionType.Panic, aliens: true));
+        var lost = Notice(BattleActionType.MindControl, aliens: true, victim: static unit => unit.Gender = 1)!;
+        Assert.Equal((BattlePsiNotice.AlienControl, 1), (lost.Notice, lost.Gender));
+        Assert.Null(Notice(BattleActionType.MindControl, aliens: true, success: false));
+        // A soldier keeps its ID; any other unit, which X-COM may not see, is named by its type alone.
+        Assert.True(lost is { UnitId: >= 0, UnitType: "", Name.Length: > 0 }, $"{lost}");
+        var other = Notice(BattleActionType.MindControl, victim: static unit => unit.Faction = BattleFaction.Player, turned: true)!;
+        Assert.True(other is { Notice: BattlePsiNotice.AlienControl, UnitId: -1, UnitType.Length: > 0, Name: "" }, $"{other}");
+        // A psi amp's use that worked says nothing.
+        Assert.Null(Notice(BattleActionType.Use));
     }
 
     [Fact]
@@ -394,7 +432,7 @@ public sealed class BattlePsiTests
         Assert.True(arena.Alien.Health < 100);
         // No panic or control: the use action only strikes.
         Assert.Equal((BattleFaction.Hostile, 0), (arena.Alien.Faction, arena.Alien.MindControllerId));
-        Assert.Contains(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Use, true), arena.Battle.Events.Drain());
+        Assert.Contains(new UnitPsiAttacked(arena.Soldier.Id, amp.Id, arena.Alien.Id, BattleAimKind.Use, true), arena.Battle.Events.Drain().Select(Outcome));
 
         var (missed, missedAmp) = Psi(amp: Amp + Use);
         missed.Battle.Random = new ScriptedDraws(0);
@@ -418,7 +456,7 @@ public sealed class BattlePsiTests
         // The shot is a psi attack (its type gives no action accuracy), whose success does no damage and changes nobody's side.
         Assert.Contains(recorder.Calls, static call => call.StartsWith("item 0 30", StringComparison.Ordinal));
         Assert.Equal((100, BattleFaction.Hostile), (arena.Alien.Health, arena.Alien.Faction));
-        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, BattleAimKind.AimedShot, false), Assert.Single(arena.Battle.Events.Drain().OfType<UnitPsiAttacked>()));
+        Assert.Equal(new UnitPsiAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, BattleAimKind.AimedShot, false), Assert.Single(arena.Battle.Events.Drain().OfType<UnitPsiAttacked>().Select(Outcome)));
     }
 
     private const string Powered = "\n    psiAttackName: STR_PSI_STUFF\n    costUse: {time: 30}\n    power: 40\n    damageType: 3\n    damageAlter: {RandomType: 3}";
@@ -456,12 +494,12 @@ public sealed class BattlePsiTests
     public void AMindControlRecalculatesTheSightOfTheControlledUnitAndOfItsNewSideAndRewiresAConvertedUnit()
     {
         var (arena, amp) = Psi();
-        Assert.True(BattleSightTests.Arena.Sees(arena.Alien, arena.Soldier));
-        Assert.True(BattleSightTests.Arena.Sees(arena.Soldier, arena.Alien));
+        Assert.True(BattleScenario.Arena.Sees(arena.Alien, arena.Soldier));
+        Assert.True(BattleScenario.Arena.Sees(arena.Soldier, arena.Alien));
         Assert.Null(Act(arena, amp, BattleAimKind.MindControl));
         // The two are of one side now: neither sees the other as an enemy.
-        Assert.False(BattleSightTests.Arena.Sees(arena.Alien, arena.Soldier));
-        Assert.False(BattleSightTests.Arena.Sees(arena.Soldier, arena.Alien));
+        Assert.False(BattleScenario.Arena.Sees(arena.Alien, arena.Soldier));
+        Assert.False(BattleScenario.Arena.Sees(arena.Soldier, arena.Alien));
 
         // A converted unit turns on the hostiles, whatever its AI aimed at before.
         var (civilian, civilianAmp) = Psi(amp: Amp + "\n    convertToCivilian: true");

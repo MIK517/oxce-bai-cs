@@ -1,3 +1,5 @@
+using Oxce.Engine.Battlescape;
+using Oxce.Engine.Input;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -24,7 +26,7 @@ internal static class BattleTestSupport
     public static string Refusal(CampaignState campaign, ICampaignCommand command) => Refusal(campaign.Execute(command));
 
     /// <summary>A runtime over the arena's battle whose every draw is 0, with the given campaign link (none by default).</summary>
-    public static BattleRuntime RuntimeOf(BattleSightTests.Arena arena, IBattleCampaignLink? link = null) =>
+    public static BattleRuntime RuntimeOf(BattleScenario.Arena arena, IBattleCampaignLink? link = null) =>
         new(arena.Battle, arena.Rules, new ScriptedDraws(0), link);
 
     /// <summary>The events of a command that was not refused.</summary>
@@ -33,6 +35,20 @@ internal static class BattleTestSupport
         Assert.DoesNotContain(result.Events, static @event => @event is CampaignActionBlocked);
         return result.Events;
     }
+
+    /// <summary>The events of what was done, without those of the map, the items, the units' values, their collapse and what a side sees changed (<see cref="BattleMapEventTests"/>, <see cref="BattleItemEventTests"/> and <see cref="BattleUnitEventTests"/> test these).</summary>
+    public static IReadOnlyList<ICampaignEvent> Actions(IReadOnlyList<ICampaignEvent> events) =>
+        [.. events.Where(static raised => raised is not (TileSmokeChanged or TilePartChanged or TileDoorChanged or BattleDarkTerrainChanged or BattleScriptValuesChanged or BattleSightChanged or TileItemsChanged or BattleItemsChanged or BattleUnitsChanged or UnitCollapsed or AiUnitSelected))];
+
+    /// <summary>The event without how it looks and sounds, which <see cref="BattleEffectEventTests"/> tests.</summary>
+    public static T Outcome<T>(T raised) where T : ICampaignEvent => (T)(raised switch
+    {
+        BattleExploded blast => new BattleExploded(blast.Center, blast.Power, blast.Radius, blast.Terrain),
+        UnitMeleeAttacked melee => melee with { Look = null, Sound = null, HitSound = null },
+        UnitPsiAttacked psi => psi with { Voxel = null, Look = null, Sound = null },
+        UnitStepped step => step with { Sounds = null },
+        _ => (ICampaignEvent)raised,
+    });
 
     /// <summary>The <see cref="UnitWalkEnded"/> a walk's events end with.</summary>
     public static UnitWalkEnded End(IReadOnlyList<ICampaignEvent> events) => Assert.IsType<UnitWalkEnded>(events[^1]);
@@ -47,4 +63,31 @@ internal static class BattleTestSupport
         gun.AmmoSlots[0] = clip.Id;
         return gun;
     }
+
+    /// <summary>A pressed key.</summary>
+    public static GameInputEvent Key(uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) => GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers);
+
+    /// <summary>A step of the application, 16 milliseconds later.</summary>
+    public static void Step(BattleUiContext context)
+    {
+        var now = context.Layer.Clock() + 16;
+        context.Layer.Clock = () => now;
+        context.Screens.Tick(TimeSpan.FromMilliseconds(16));
+    }
+
+    /// <summary>The application's steps until the battlescape, while it is on top, has nothing left to show.</summary>
+    public static void Run(BattleUiContext context)
+    {
+        for (var guard = 0; guard < 5000 && (guard < 2 || context.Screens.Top is BattlescapeState { IsPlaying: true }); guard++) Step(context);
+    }
+
+    /// <summary>A press of a key, and what follows it.</summary>
+    public static void Press(BattleUiContext context, uint key, InputKeyModifiers modifiers = InputKeyModifiers.None)
+    {
+        context.Screens.HandleInput(Key(key, modifiers));
+        Run(context);
+    }
+
+    /// <summary>The warning on the battlescape's panel, or "".</summary>
+    public static string WarningOf(BattlescapeState screen) => screen.Warning.Visible ? screen.Warning.Content : "";
 }

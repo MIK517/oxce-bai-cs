@@ -223,7 +223,7 @@ public sealed class PrivateBattleOutcomeAcceptanceTests
                 var name = Path.GetFileName(path);
                 var loadedFile = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
                 var campaign = loadedFile.Campaign;
-                var battle = BattleStartTests.Battle(campaign);
+                var battle = BattleScenario.Battle(campaign);
                 var outcome = BattleAcceptanceFinish.Finish($"{family}/{name}", campaign, battle, live => OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source),
                     text => OxceSaveAdapter.Load(text, name, content, new SplitMix64RandomSource(1), options).Campaign);
                 // Each save ends in its debriefing (Rosigma's returnFromMissionUnit event runs there, S10).

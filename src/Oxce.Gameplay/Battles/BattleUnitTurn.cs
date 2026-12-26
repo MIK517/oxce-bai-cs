@@ -29,7 +29,7 @@ internal sealed partial class BattleState
         if (unit.Status == BattleUnitStatus.IgnoreMe) return;
         unit.IsSurrendering = false;
         unit.UnitsSpottedThisTurn.Clear();
-        unit.MeleeAttackedBy.Clear();
+        unit.ClearMeleeAttackers();
         unit.HitByFire = false;
         unit.DontReselect = false;
         unit.AiMedikitUsed = false;
@@ -39,7 +39,7 @@ internal sealed partial class BattleState
         // Don't give it back its time units or anything this round: it is no longer a unit of the team getting them back.
         if (unit.Faction != unit.OriginalFaction)
         {
-            unit.Faction = unit.OriginalFaction;
+            ChangeFaction(unit, unit.OriginalFaction);
             // Its own side commands it again.
             unit.Controller = unit.HomeController ?? BattleUnitSnapshot.DefaultController(unit.OriginalFaction);
             unit.HomeController = null;

@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Threading;
 using Oxce.Mods.Files;
 using Oxce.Mods.Rulesets;
+using Oxce.Mods.Rulesets.Presentation;
 
 namespace Oxce.Mods.Resources;
 
@@ -106,8 +107,6 @@ public sealed class ResolvedResourceCatalog
     /// <summary>Cells <see cref="Start"/>.. of one image: cell k is the template's cell moved k places, row by row.</summary>
     private sealed record CellBlock(int Start, int Count, ResolvedResourceDescriptor Template, int FirstColumn, int FirstRow, int Columns)
     {
-        public bool Contains(int index) => index >= Start && index < Start + Count;
-
         public int RuntimeIndexAt(int offset) => Template.RuntimeIndex!.Value + offset;
 
         public ResourceSubFrame SubFrameAt(int offset)
@@ -295,6 +294,15 @@ public sealed class ResolvedResourceCatalog
 
     /// <summary>Each mod's sprite and sound offset (ModData::offset): reserved space times 1000, in load order.</summary>
     public IReadOnlyDictionary<string, int> ModOffsets { get; }
+
+    /// <summary>
+    /// The offset of the mod that a rule's index names (<c>Mod::loadOffsetNode</c>): the first mod's for <c>master</c>, and an error for one that is not loaded, whose index would fall among the
+    /// first mod's. An index that no rule set names none. A catalog without resolved resources has no offsets, and its content is not used.
+    /// </summary>
+    /// <exception cref="InvalidDataException">No such mod is loaded.</exception>
+    internal int IndexOffset(RuleIndexReference reference) => ModOffsets.TryGetValue(reference.ModId, out var offset) ? offset
+        : reference.ModId.Length == 0 || reference.ModId == "master" || ModOffsets.Count == 0 ? 0
+        : throw new InvalidDataException($"A sprite or sound index of the rules names an unknown mod: '{{index: {reference.Index}, mod: {reference.ModId}}}'.");
 
     /// <summary>
     /// SoundSet::getMaxSharedSounds per sound set: the sounds every mod shares; a mod's sound index at or above it is

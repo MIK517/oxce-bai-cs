@@ -99,7 +99,7 @@ public abstract class OptionsListState : OptionsBaseState
             List.SetCellColor(List.LastRowIndex, 0, GroupColor);
             foreach (var option in options)
             {
-                AddRow(option, Tr(option.Description).Text, ValueText(option));
+                AddRow(option, OptionText(option.Description), ValueText(option));
                 Added(option, List.LastRowIndex);
             }
         }
@@ -110,6 +110,9 @@ public abstract class OptionsListState : OptionsBaseState
             _rows.Add(option);
         }
     }
+
+    /// <summary>A text of an option, where the port's own options have the port's own texts.</summary>
+    private protected string OptionText(string id) => PortStrings.Get(text => Tr(text).Text, id);
 
     /// <summary>Whether the page is the one of this kind of option.</summary>
     private protected abstract bool IsListed(UserOptionInfo option);

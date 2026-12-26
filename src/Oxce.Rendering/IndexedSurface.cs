@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Oxce.Rendering;
 
@@ -17,6 +19,17 @@ public sealed class IndexedSurface
         Width = width;
         Height = height;
         _pixels = new byte[checked(width * height)];
+    }
+
+    private IndexedSurface(int width, int height, byte[] pixels) => (Width, Height, _pixels) = (width, height, pixels);
+
+    /// <summary>A surface over an image's own pixels, to draw from without a second copy: drawing on it would change the image.</summary>
+    public static IndexedSurface Over(int width, int height, ReadOnlyMemory<byte> pixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (pixels.Length != checked(width * height)) throw new ArgumentException("The pixels must fill the surface.", nameof(pixels));
+        return new IndexedSurface(width, height, MemoryMarshal.TryGetArray(pixels, out var array) && array.Offset == 0 && array.Array!.Length == pixels.Length ? array.Array : pixels.ToArray());
     }
 
     public int Width { get; }
@@ -331,6 +344,10 @@ public sealed class IndexedSurface
         }
 
         var firstSourceX = rightHalfOnly ? sourceX + (sourceWidth / 2) : sourceX;
+        // The columns that fall inside this surface.
+        var firstX = Math.Max(firstSourceX, sourceX - destinationX);
+        var width = Math.Min(sourceX + sourceWidth, Width - destinationX + sourceX) - firstX;
+        if (width <= 0) return;
         for (var y = sourceY; y < sourceY + sourceHeight; y++)
         {
             var targetY = destinationY + y - sourceY;
@@ -339,28 +356,50 @@ public sealed class IndexedSurface
                 continue;
             }
 
-            var sourceRow = source.GetRow(y);
-            var targetRow = GetRow(targetY);
-            for (var x = firstSourceX; x < sourceX + sourceWidth; x++)
-            {
-                var targetX = destinationX + x - sourceX;
-                var sourcePixel = sourceRow[x];
-                if ((uint)targetX >= (uint)Width || sourcePixel == 0)
-                {
-                    continue;
-                }
+            ShadeRow(source.GetRow(y).Slice(firstX, width), GetRow(targetY).Slice(destinationX + firstX - sourceX, width), shade, replacementColorGroup);
+        }
+    }
 
-                var sourceShade = replacementColorGroup < 0 ? sourcePixel : sourcePixel & 0x0f;
-                var newShade = unchecked((byte)(sourceShade + shade));
-                var crossedColorGroup = replacementColorGroup < 0
-                    ? ((newShade ^ sourcePixel) & 0xf0) != 0
-                    : (newShade & 0xf0) != 0;
-                targetRow[targetX] = crossedColorGroup
-                    ? (byte)0x0f
-                    : replacementColorGroup < 0
-                        ? newShade
-                        : (byte)((replacementColorGroup << 4) | newShade);
+    /// <summary>The same for the part of the sprite inside <paramref name="mask"/>.</summary>
+    public void BlitShaded(IndexedSurface source, int destinationX, int destinationY, int shade, SurfaceRegion mask)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var part = mask.Intersect(new SurfaceRegion(destinationX, destinationY, destinationX + source.Width, destinationY + source.Height));
+        if (!part.IsEmpty) BlitShaded(source, part.Left - destinationX, part.Top - destinationY, part.Right - part.Left, part.Bottom - part.Top, part.Left, part.Top, shade);
+    }
+
+    /// <summary>
+    /// The pixels of <c>helper::StandardShade</c> and, with a colour group, <c>helper::ColorReplace</c>: 0 is transparent, and a shade that leaves the pixel's group is black (15).
+    /// </summary>
+    private static void ShadeRow(ReadOnlySpan<byte> source, Span<byte> target, int shade, int group)
+    {
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var low = Vector128.Create((byte)(group < 0 ? 0xff : 0x0f));
+            var color = Vector128.Create((byte)(group < 0 ? 0 : group << 4));
+            var add = Vector128.Create(unchecked((byte)shade));
+            var high = Vector128.Create((byte)0xf0);
+            var black = Vector128.Create((byte)0x0f);
+            for (; x <= source.Length - Vector128<byte>.Count; x += Vector128<byte>.Count)
+            {
+                var pixels = Vector128.Create(source.Slice(x, Vector128<byte>.Count));
+                var transparent = Vector128.Equals(pixels, Vector128<byte>.Zero);
+                if (transparent == Vector128<byte>.AllBitsSet) continue;
+                var kept = pixels & low;
+                var shaded = kept + add;
+                var inGroup = Vector128.Equals((shaded ^ kept) & high, Vector128<byte>.Zero);
+                var result = Vector128.ConditionalSelect(inGroup, shaded | color, black);
+                var under = target.Slice(x, Vector128<byte>.Count);
+                Vector128.ConditionalSelect(transparent, Vector128.Create(under), result).CopyTo(under);
             }
+        }
+        for (; x < source.Length; x++)
+        {
+            if (source[x] == 0) continue;
+            var kept = group < 0 ? source[x] : (byte)(source[x] & 0x0f);
+            var shaded = unchecked((byte)(kept + shade));
+            target[x] = ((shaded ^ kept) & 0xf0) != 0 ? (byte)0x0f : group < 0 ? shaded : (byte)(group << 4 | shaded);
         }
     }
 
@@ -447,3 +486,11 @@ public sealed class IndexedSurface
 }
 
 public readonly record struct IndexedPoint(int X, int Y);
+
+/// <summary><c>GraphSubset</c>: a rectangle of a surface, without its right column and bottom row; it may reach outside.</summary>
+public readonly record struct SurfaceRegion(int Left, int Top, int Right, int Bottom)
+{
+    public bool IsEmpty => Left >= Right || Top >= Bottom;
+
+    public SurfaceRegion Intersect(SurfaceRegion other) => new(Math.Max(Left, other.Left), Math.Max(Top, other.Top), Math.Min(Right, other.Right), Math.Min(Bottom, other.Bottom));
+}

@@ -3,7 +3,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -60,8 +60,8 @@ public sealed class BattleSkillTests
     {
         var text = "";
         BattleShootingTests.Load(more: rules => text = rules);
-        var (campaign, _) = BattleStartTests.Requested(Rules(skills, extra, unlisted)(text), "UFO_SUITED");
-        BattleStartTests.Started(campaign);
+        var (campaign, _) = BattleScenario.Requested(Rules(skills, extra, unlisted)(text), "UFO_SUITED");
+        BattleScenario.Started(campaign);
         campaign.Execute(new BeginBriefing("T", "C"));
         var confirmed = Assert.Single(campaign.Execute(new ConfirmBriefing()).Events);
         return confirmed is CampaignActionBlocked blocked ? blocked.Code : "";
@@ -309,15 +309,15 @@ public sealed class BattleSkillTests
         const string skills = "  - type: SKILL_FLARE\n    targetMode: 4\n    battleType: 10\n    costUse: {time: 7}\n  - type: SKILL_FLARE_OFF\n    targetMode: 5\n    battleType: 10\n    costUse: {time: 7}\n";
         var (arena, _) = Open(skills, shade: 15);
         var flare = Carry(arena, "FLARE_SET", "STR_LEFT_HAND");
-        arena.Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
         var at = arena.Soldier.RequiredPosition;
-        var dark = arena.Battle.TileShade(at);
+        var dark = arena.Battle.Field.TileShade(at);
         Assert.True(dark > 8);
         Assert.Null(Choose(arena, "SKILL_FLARE", fuse: 3));
         Assert.Equal(3, flare.FuseTimer);
-        Assert.Equal(dark - 8, arena.Battle.TileShade(at));
+        Assert.Equal(dark - 8, arena.Battle.Field.TileShade(at));
         Assert.Null(Choose(arena, "SKILL_FLARE_OFF"));
-        Assert.Equal((-1, dark), (flare.FuseTimer, arena.Battle.TileShade(at)));
+        Assert.Equal((-1, dark), (flare.FuseTimer, arena.Battle.Field.TileShade(at)));
     }
 
     [Fact]
@@ -325,12 +325,12 @@ public sealed class BattleSkillTests
     {
         var (arena, _) = Open("  - type: SKILL_FLARE\n    targetMode: 4\n    battleType: 10\n    checkHandsOnly2: false\n    costUse: {time: 7}\n", shade: 15);
         var flare = Carry(arena, "FLARE_SET", "STR_BACK_PACK");
-        arena.Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
         var at = arena.Soldier.RequiredPosition;
-        var dark = arena.Battle.TileShade(at);
+        var dark = arena.Battle.Field.TileShade(at);
         Assert.Null(Choose(arena, "SKILL_FLARE", fuse: 4));
         Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_FLARE", null, -1, false), new ItemPrimed(arena.Soldier.Id, flare.Id, 4)], arena.Battle.Events.Drain());
-        Assert.Equal((4, dark), (flare.FuseTimer, arena.Battle.TileShade(at)));
+        Assert.Equal((4, dark), (flare.FuseTimer, arena.Battle.Field.TileShade(at)));
     }
 
     [Fact]
@@ -407,6 +407,22 @@ public sealed class BattleSkillTests
     }
 
     [Fact]
+    public void ASkillClickWhoseTurnCannotBePaidIsRefusedAndTheBattleGoesOn()
+    {
+        // The turn starts (STATUS_TURNING) and is taken back before the click is refused: the guard must not read that as a change.
+        var (arena, gun) = Open(Modes);
+        var runtime = RuntimeOf(arena);
+        var north = arena.Soldier.RequiredPosition with { Y = arena.Soldier.RequiredPosition.Y - 3 };
+        arena.Soldier.TimeUnits = 0;
+        var before = (arena.Battle.Changes, arena.Soldier.Direction, arena.Soldier.Status);
+        var refused = Assert.IsType<CampaignActionBlocked>(Assert.Single(runtime.Execute(
+            new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Turn, Target: north, Skill: "SKILL_TURN")).Events));
+        Assert.Null(runtime.Fault);
+        Assert.Equal("battle.attack-refused", refused.Code);
+        Assert.Equal(before, (arena.Battle.Changes, arena.Soldier.Direction, arena.Soldier.Status));
+    }
+
+    [Fact]
     public void ASkillClickIsRefusedForADifferentActionNoSkillOrATileOffTheMapAndTheHostWiresTheCommands()
     {
         var (arena, gun) = Open(Modes);
@@ -420,7 +436,7 @@ public sealed class BattleSkillTests
         var chosen = runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_TURN"));
         Assert.Equal(new SkillUsed(arena.Soldier.Id, "SKILL_TURN", BattleAimKind.Turn, gun.Id, false), Assert.Single(chosen.Events));
         var click = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Turn, Target: north, Skill: "SKILL_TURN"));
-        Assert.IsType<UnitTurned>(Assert.Single(click.Events));
+        Assert.IsType<UnitTurned>(Assert.Single(Actions(click.Events)));
         Assert.Equal(0, arena.Soldier.Direction);
     }
 
@@ -429,7 +445,7 @@ public sealed class BattleSkillTests
     {
         var (arena, gun) = Open(Prime);
         var runtime = RuntimeOf(arena);
-        Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, false), new ItemPrimed(arena.Soldier.Id, gun.Id, 7)], runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", 7)).Events);
+        Assert.Equal([new SkillUsed(arena.Soldier.Id, "SKILL_PRIME", null, -1, false), new ItemPrimed(arena.Soldier.Id, gun.Id, 7)], Actions(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", 7)).Events));
         Assert.Equal(7, gun.FuseTimer);
         Assert.Equal("battle.prime-turns-invalid", Refusal(runtime.Execute(new UseSkill(arena.Soldier.Id, "SKILL_PRIME", -2))));
     }
@@ -588,6 +604,10 @@ public sealed class BattleSkillTests
         (grenade.FuseTimer, grenade.FuseEnabled) = (-1, false);
         Assert.Equal("battle.attack-refused", throwIt()!.Code);
         Assert.Equal(((0, true), (-1, false)), (fuseWhenThrown, (grenade.FuseTimer, grenade.FuseEnabled)));
+        // The fuse that is put back is no change of the battle: the command is refused, not stopped as one that refused after a change.
+        var runtime = new BattleRuntime(arena.Battle, arena.Rules, new Oxce.TestSupport.ScriptedDraws(0), null, arena.Battle.Hooks);
+        Assert.Equal("battle.attack-refused", Refusal(runtime.Guard(() => runtime.RunOnLiveBattle(_ => throwIt()))));
+        Assert.Null(runtime.Fault);
         arena.Soldier.TimeUnits = 100;
         fuseWhenThrown = (-2, false);
         Assert.Null(throwIt());
@@ -830,21 +850,40 @@ public sealed class BattleSkillTests
         var (arena, _) = Open(Scripted(Write + " set continue_action 0;" + SkillReturn));
         arena.Soldier.TimeUnits = 3;
         var result = new BattleRuntime(arena.Battle, arena.Rules, new Oxce.TestSupport.ScriptedDraws(0), null, arena.Battle.Hooks).Execute(new UseSkill(arena.Soldier.Id, "SKILL_AIM"));
-        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", Assert.IsType<SkillUsed>(Assert.Single(result.Events)).Message);
+        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", Assert.IsType<SkillUsed>(Assert.Single(Actions(result.Events))).Message);
         Assert.Equal(7, arena.Soldier.Energy);
+        // What the script wrote while it decided is told before the choice.
+        Assert.Equal([typeof(BattleUnitsChanged), typeof(SkillUsed)], result.Events.Select(static raised => raised.GetType()));
         // The script goes on and the skill has no weapon: the same, with the result of the missing item.
         var (bare, _) = Open("  - type: SKILL_MELEE\n    targetMode: 10\n    battleType: 3\n    costUse: {time: 7}\n    scripts:\n      skillUseUnit: |\n        " + Write + SkillReturn + "\n");
         var bareResult = new BattleRuntime(bare.Battle, bare.Rules, new Oxce.TestSupport.ScriptedDraws(0), null, bare.Battle.Hooks).Execute(new UseSkill(bare.Soldier.Id, "SKILL_MELEE"));
-        Assert.Equal(new SkillUsed(bare.Soldier.Id, "SKILL_MELEE", null, -1, false, "STR_SKILL_NEEDS_ITEM"), Assert.Single(bareResult.Events));
+        Assert.Equal(new SkillUsed(bare.Soldier.Id, "SKILL_MELEE", null, -1, false, "STR_SKILL_NEEDS_ITEM"), Assert.Single(Actions(bareResult.Events)));
         Assert.Equal(7, bare.Soldier.Energy);
+        // The same when the command had marked the battle before the script ran, which moves the revision no further (audit BA6).
+        var (marked, _) = Open(Scripted(Write + " set continue_action 0;" + SkillReturn));
+        marked.Soldier.TimeUnits = 3;
+        var runtime = new BattleRuntime(marked.Battle, marked.Rules, new Oxce.TestSupport.ScriptedDraws(0), null, marked.Battle.Hooks);
+        var markedResult = runtime.Guard(() =>
+        {
+            marked.Battle.MarkChanged();
+            return runtime.RunOnLiveBattle(battle => battle.UseSkillAction(battle.ResearchGate, marked.Soldier.Id, "SKILL_AIM", -1, false));
+        });
+        Assert.Null(runtime.Fault);
+        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", Assert.IsType<SkillUsed>(Assert.Single(Actions(markedResult.Events))).Message);
+
+        // What the choice itself pays is told after it.
+        var (paying, _) = Open(Scripted("set spend_tu 1;" + SkillReturn));
+        var paid = Events(paying.Campaign.Execute(new UseSkill(paying.Soldier.Id, "SKILL_AIM")));
+        Assert.IsType<SkillUsed>(paid[0]);
+        Assert.Equal(93, Assert.Single(Assert.IsType<BattleUnitsChanged>(paid[1]).Units).Values!.TimeUnits);
     }
 
     [Fact]
     public void AScriptedBattleSavedAndLoadedChoosesASkillLikeTheNeverSavedBattle()
     {
         var (control, _) = Open(Scripted("set spend_tu 1;" + SkillReturn), SkillEvent("add spend_tu 0;" + SkillReturn));
-        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var loaded = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var loaded = BattleScenario.Battle(restored);
         Assert.IsType<BattleScriptHooks>(loaded.Hooks);
         var reloaded = control with { Campaign = restored, Battle = loaded, Soldier = loaded.Units.Single(unit => unit.Id == control.Soldier.Id) };
         var expected = (Choose(control, "SKILL_AIM"), control.Soldier.TimeUnits, control.Battle.Events.Drain().ToList());

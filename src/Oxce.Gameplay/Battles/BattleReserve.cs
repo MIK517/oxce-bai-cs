@@ -30,7 +30,19 @@ internal enum ReservedTimeUnitsWarning
 }
 
 /// <summary>The answer of <c>BattlescapeGame::checkReservedTU</c>: whether the unit may spend, and the warning a refusal shows.</summary>
-internal readonly record struct ReservedTimeUnitsResult(bool Allowed, ReservedTimeUnitsWarning Warning = ReservedTimeUnitsWarning.None);
+internal readonly record struct ReservedTimeUnitsResult(bool Allowed, ReservedTimeUnitsWarning Warning = ReservedTimeUnitsWarning.None)
+{
+    /// <summary>The warning's language key, or "" where the reference warns of nothing.</summary>
+    internal string Key => Warning switch
+    {
+        ReservedTimeUnitsWarning.Kneeling => "STR_TIME_UNITS_RESERVED_FOR_KNEELING",
+        ReservedTimeUnitsWarning.KneelingAndFiring => "STR_TIME_UNITS_RESERVED_FOR_KNEELING_AND_FIRING",
+        ReservedTimeUnitsWarning.SnapShot => "STR_TIME_UNITS_RESERVED_FOR_SNAP_SHOT",
+        ReservedTimeUnitsWarning.AutoShot => "STR_TIME_UNITS_RESERVED_FOR_AUTO_SHOT",
+        ReservedTimeUnitsWarning.AimedShot => "STR_TIME_UNITS_RESERVED_FOR_AIMED_SHOT",
+        _ => "",
+    };
+}
 
 /// <summary>
 /// The time units a unit keeps in reserve (Phase 7 branch 4 S1): <c>BattlescapeGame::checkReservedTU</c> for the player's side

@@ -19,7 +19,7 @@ namespace Oxce.CompatibilityTests;
 public sealed class BattleSaveItemTests
 {
     // Items for each save condition, an armor with a self-destruct item and item tags, added to the battle rules' lists.
-    private static readonly string ItemRules = BattleStartTests.Rules
+    private static readonly string ItemRules = BattleScenario.Rules
         .Replace("\nitems:\n", "\nitems:\n" +
             "  - type: MEDKIT\n    battleType: 6\n    heal: 3\n    painKiller: 4\n    stimulant: 5\n" +
             "  - type: BATTERY\n    battleType: 2\n    clipSize: 10\n    isAmmoRechargeable: true\n" +
@@ -113,9 +113,9 @@ public sealed class BattleSaveItemTests
     [InlineData("UFO_POWER")]
     public void GeneratedItemsWriteReloadAndConform(string deployment)
     {
-        var (campaign, _) = BattleStartTests.Requested(ItemRules, deployment);
-        BattleStartTests.Started(campaign);
-        var battle = BattleStartTests.Battle(campaign);
+        var (campaign, _) = BattleScenario.Requested(ItemRules, deployment);
+        BattleScenario.Started(campaign);
+        var battle = BattleScenario.Battle(campaign);
         var snapshot = battle.Capture();
         Assert.NotEmpty(snapshot.Items);
         var written = OxceBattleSave.Write(snapshot);
@@ -160,18 +160,18 @@ public sealed class BattleSaveItemTests
 
         static BattleState Battle(string deployment)
         {
-            var (campaign, _) = BattleStartTests.Requested(ItemRules, deployment);
-            BattleStartTests.Started(campaign);
-            return BattleStartTests.Battle(campaign);
+            var (campaign, _) = BattleScenario.Requested(ItemRules, deployment);
+            BattleScenario.Started(campaign);
+            return BattleScenario.Battle(campaign);
         }
     }
 
     [Fact]
     public void UnitsAndItemsHoldTheCatalogsRuleObjectsWhenGeneratedAndWhenRestored()
     {
-        var (campaign, _) = BattleStartTests.Requested(ItemRules, "UFO_ARMORY");
-        BattleStartTests.Started(campaign);
-        var battle = BattleStartTests.Battle(campaign);
+        var (campaign, _) = BattleScenario.Requested(ItemRules, "UFO_ARMORY");
+        BattleScenario.Started(campaign);
+        var battle = BattleScenario.Battle(campaign);
         var content = campaign.Content;
         var restored = BattleState.Restore(OxceBattleSave.Read(Parse(Emit(OxceBattleSave.Write(battle.Capture()))), content), content, Terrain(),
             campaign: BattleRestoreCampaign.From(campaign));

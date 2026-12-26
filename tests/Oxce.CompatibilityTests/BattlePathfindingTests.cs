@@ -3,8 +3,7 @@ using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -41,6 +40,9 @@ public sealed class BattlePathfindingTests
     private const int UfoDoor = 22; // a UFO door, cost 4 closed and 0 open
     private const int LiftFloorLoft = 23; // a grav lift floor with an opening (line of fire template 1) in it, cost 4
 
+    private const int UfoDoorShut = 24; // a UFO door nobody walks through while it is closed
+    private const int FlyOnly = 25; // walk and slide 255, fly 4
+
     private static byte[] Cost(int walk, int slide, int fly, params (int Offset, byte Value)[] extra) =>
         Record([(39, (byte)walk), (40, (byte)slide), (41, (byte)fly), .. extra]);
 
@@ -48,7 +50,7 @@ public sealed class BattlePathfindingTests
         Cost(4, 4, 4), Cost(0, 0, 0, (32, 1)), Cost(255, 255, 255), Cost(12, 12, 12), Cost(6, 6, 6, (34, 1)), Cost(0, 0, 0, (48, 248)),
         Cost(0, 0, 0, (48, 240)), Cost(4, 4, 4, (34, 1)), Cost(10, 10, 10), Cost(4, 4, 4, (35, 1)), Cost(0, 0, 0, (33, 2)), Cost(4, 5, 9),
         Cost(0, 0, 0, (48, 238)), Cost(0, 0, 0, (48, 244)), Cost(4, 4, 4, (48, 232)), Cost(120, 120, 120), Cost(0, 0, 0), Cost(0, 0, 0, (33, 3)), Cost(0, 0, 0, (34, 1)), Cost(4, 4, 4, (30, 1)),
-        Cost(4, 4, 4, (34, 1), (8, 1)));
+        Cost(4, 4, 4, (34, 1), (8, 1)), Cost(255, 255, 255, (30, 1)), Cost(255, 255, 4));
 
     private sealed record Arena(BattleState Battle, BattleUnit Soldier, RuntimeRuleCatalog Rules)
     {
@@ -893,7 +895,7 @@ public sealed class BattlePathfindingTests
         var other = new BattleUnit(id, faction, BattleController.Ai) { ArmorId = "SUIT", UnitType = "VEHICLE", Stats = arena.Soldier.Stats, Health = 50 };
         arena.Battle.AddUnit(other);
         arena.Stand(other, x, y, 0);
-        Array.Fill(other.TurnsSinceSpotted, turnsSinceSpotted);
+        other.TurnsSinceSpotted.Fill(turnsSinceSpotted);
         return other;
     }
 
@@ -1045,7 +1047,7 @@ public sealed class BattlePathfindingTests
             Position = At(8, 6),
         };
         arena.Battle.AddUnit(poking);
-        Array.Fill(poking.TurnsSinceSpotted, (byte)255);
+        poking.TurnsSinceSpotted.Fill(255);
         // It is known to the alien by sight this turn, but not by the turns the intelligence remembers: only the overlap check can stop the step.
         alien.UnitsSpottedThisTurn.Add(poking.Id);
         Assert.False(finder.GetTuCost(At(7, 6, 1), 2, alien, BattleActionMove.Normal).IsValid);
@@ -1087,5 +1089,60 @@ public sealed class BattlePathfindingTests
         var step = finder.GetTuCost(At(20, 12), BattleUnit.DirectionUp, arena.Soldier, BattleActionMove.Normal, alien);
         Assert.True(step.IsValid);
         Assert.Equal(At(20, 12, 1), step.Position);
+    }
+
+    [Fact]
+    public void AKeptPathfinderSeesAWallThatIsPutOrTakenAwayBetweenTwoSteps()
+    {
+        var arena = Flat();
+        var finder = arena.Finder();
+        var (start, corner) = (At(5, 5), At(6, 5));
+        bool Goes(BattlePosition from, int direction) => finder.GetTuCost(from, direction, arena.Soldier, BattleActionMove.Normal).IsValid;
+        Assert.True(Goes(start, 1));
+        Assert.True(Goes(At(6, 4), 5));
+        // A big wall across the corner costs nothing: only the blocked direction refuses the step.
+        arena.Put(corner, BattleTilePart.ObjectPart, BigWallNwse);
+        Assert.False(Goes(start, 1));
+        // The tile at the other end keeps its own answer about the same wall.
+        Assert.False(Goes(At(6, 4), 5));
+        arena.Map.SetPart(arena.Map.TileIndex(corner), BattleTilePart.ObjectPart, -1, -1);
+        Assert.True(Goes(start, 1));
+        Assert.True(Goes(At(6, 4), 5));
+    }
+
+    [Fact]
+    public void AKeptPathfinderGoesThroughAUfoDoorOnlyWhileItIsOpen()
+    {
+        var arena = Flat();
+        var finder = arena.Finder();
+        // A wall across the map along row 5, with the door in it.
+        for (var x = 0; x < 30; x++) arena.Put(x, 5, 0, BattleTilePart.NorthWall, x == 5 ? UfoDoorShut : Impassable);
+        bool Goes(BattlePathfinder by) => by.GetTuCost(At(5, 5), 0, arena.Soldier, BattleActionMove.Normal).IsValid;
+        int Steps(BattlePathfinder by) => by.Calculate(arena.Soldier, At(5, 3), BattleActionMove.Normal).Count;
+        Assert.Equal((false, 0), (Goes(finder), Steps(finder)));
+        arena.Battle.Field.OpenDoor(arena.Map.TileIndex(At(5, 5)), BattleTilePart.NorthWall);
+        Assert.Equal((true, 2), (Goes(arena.Finder()), Steps(arena.Finder())));
+        Assert.Equal((true, 2), (Goes(finder), Steps(finder)));
+        Assert.Equal(1, arena.Battle.Field.CloseUfoDoors());
+        Assert.Equal((false, 0), (Goes(finder), Steps(finder)));
+    }
+
+    [Fact]
+    public void AKeptPathfinderAnswersAWalkerAndAFlyerEachForItself()
+    {
+        var arena = Flat();
+        var finder = arena.Finder();
+        arena.Put(At(5, 5), BattleTilePart.NorthWall, FlyOnly);
+        bool Goes(int movementType, BattleActionMove move = BattleActionMove.Normal)
+        {
+            arena.Soldier.MovementType = movementType;
+            return finder.GetTuCost(At(5, 5), 0, arena.Soldier, move).IsValid;
+        }
+        Assert.False(Goes(0));
+        Assert.True(Goes(BattleState.MovementTypeFly));
+        Assert.False(Goes(2));
+        // A flyer that sneaks goes on foot.
+        Assert.False(Goes(BattleState.MovementTypeFly, BattleActionMove.Sneak));
+        Assert.True(Goes(BattleState.MovementTypeFly));
     }
 }

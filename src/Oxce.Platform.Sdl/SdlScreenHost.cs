@@ -22,6 +22,7 @@ public sealed class SdlScreenHost : IGameHost
     private readonly SdlWindowOptions _options;
     private int _presented;
     private int _undrawn;
+    private ShownFrame _shown = new();
     private TimeSpan _presentation;
     private TimeSpan _longestPresentation;
     private TimeSpan _upload;
@@ -45,13 +46,16 @@ public sealed class SdlScreenHost : IGameHost
     /// <summary>Called once the window is open and its size is the display's, before the first cycle: a state that takes a base resolution is opened here.</summary>
     public Action? WindowOpened { get; init; }
 
+    /// <summary>The frames presented so far in the current <see cref="Run"/>, or in the last.</summary>
+    internal int PresentedFrames => _presented;
+
     /// <summary>What the last <see cref="Run"/> did; null before one ended by itself.</summary>
     public SdlRunDiagnostics? LastRunDiagnostics { get; private set; }
 
     public int Run(CancellationToken cancellationToken = default)
     {
         LastRunDiagnostics = null;
-        (_presented, _undrawn) = (0, 0);
+        (_presented, _undrawn, _shown) = (0, 0, new ShownFrame());
         _presentation = _longestPresentation = _upload = _longestUpload = TimeSpan.Zero;
         var steps = _app.Steps;
         if (cancellationToken.IsCancellationRequested) return 0;
@@ -280,8 +284,7 @@ public sealed class SdlScreenHost : IGameHost
             if (_app.RunningState != ScreenRunningState.Paused)
             {
                 Apply(window, _app.Think());
-                if (_app.Compositor.Initialized && _app.FrameDue(Ticks())) Present(window, renderer, texture, _app.Compositor.Draw());
-                else _undrawn++;
+                if (!_app.Compositor.Initialized || !_app.FrameDue(Ticks()) || !Present(window, renderer, texture, _app.Compositor.Draw())) _undrawn++;
             }
             if (_options.MaximumRunTime is { } limit && SdlNative.SDL_GetTicks() - started >= (ulong)limit.TotalMilliseconds) break;
             SdlNative.SDL_Delay(_app.RunningState == ScreenRunningState.Running ? 1u : 100u);
@@ -297,6 +300,7 @@ public sealed class SdlScreenHost : IGameHost
         var source = default(SdlEvent);
         while (SdlNative.SDL_PollEvent(ref source))
         {
+            if (LosesFrame(source.Type)) _shown.Lose();
             if (!SdlEventTranslator.TryTranslate(source, out var input))
             {
                 source = default;
@@ -329,20 +333,27 @@ public sealed class SdlScreenHost : IGameHost
         ApplyMouseCapture(window);
     }
 
-    private void Present(SdlWindowHandle window, SdlRendererHandle renderer, FrameTexture texture, IndexedSurface frame)
+    /// <summary>Whether what the window shows may be gone after the event, so the same frame is presented again: any change of the window, or lost render targets.</summary>
+    internal static bool LosesFrame(uint eventType) =>
+        eventType is >= SdlNative.EventWindowFirst and <= SdlNative.EventWindowLast or SdlNative.EventRenderTargetsReset or SdlNative.EventRenderDeviceReset;
+
+    // Screen::flip; false when the window already shows this frame, so an idle screen costs a comparison instead of an upload and a present.
+    private bool Present(SdlWindowHandle window, SdlRendererHandle renderer, FrameTexture texture, IndexedSurface frame)
     {
         var started = Stopwatch.GetTimestamp();
         var rendererHandle = renderer.DangerousGetHandle();
-        texture.Ensure(rendererHandle, frame.Width, frame.Height);
-        IndexedFrameConverter.ConvertToRgba32(frame, _app.Compositor.Palette, texture.Rgba);
+        var (windowWidth, windowHeight) = WindowSize(window);
+        Require(SdlNative.SDL_GetRenderOutputSize(rendererHandle, out var outputWidth, out var outputHeight), "SDL_GetRenderOutputSize");
+        var destination = ToPixels(_app.Placement, windowWidth, windowHeight, outputWidth, outputHeight);
+        var palette = _app.Compositor.Palette;
+        if (!_shown.Take(frame, palette, new FramePlace(destination.X, destination.Y, destination.W, destination.H, outputWidth, outputHeight))) return false;
+        texture.Fit(rendererHandle, frame.Width, frame.Height);
+        IndexedFrameConverter.ConvertToRgba32(frame, palette, texture.Rgba);
         Require(SdlNative.SDL_UpdateTexture(texture.Handle, IntPtr.Zero, texture.Address,
             checked(frame.Width * IndexedFrameConverter.RgbaBytesPerPixel)), "SDL_UpdateTexture");
         var uploaded = Stopwatch.GetElapsedTime(started);
         _upload += uploaded;
         if (uploaded > _longestUpload) _longestUpload = uploaded;
-        var (windowWidth, windowHeight) = WindowSize(window);
-        Require(SdlNative.SDL_GetRenderOutputSize(rendererHandle, out var outputWidth, out var outputHeight), "SDL_GetRenderOutputSize");
-        var destination = ToPixels(_app.Placement, windowWidth, windowHeight, outputWidth, outputHeight);
         Require(SdlNative.SDL_RenderClear(rendererHandle), "SDL_RenderClear");
         Require(SdlNative.SDL_RenderTexture(rendererHandle, texture.Handle, IntPtr.Zero, in destination), "SDL_RenderTexture");
         Require(SdlNative.SDL_RenderPresent(rendererHandle), "SDL_RenderPresent");
@@ -350,6 +361,7 @@ public sealed class SdlScreenHost : IGameHost
         var elapsed = Stopwatch.GetElapsedTime(started);
         _presentation += elapsed;
         if (elapsed > _longestPresentation) _longestPresentation = elapsed;
+        return true;
     }
 
     private static void Require(bool success, string operation)
@@ -372,9 +384,14 @@ public sealed class SdlScreenHost : IGameHost
 
         public IntPtr Address => _pin.AddrOfPinnedObject();
 
-        public void Ensure(IntPtr renderer, int width, int height)
+        /// <summary>Makes a texture of the frame's size when there is none.</summary>
+        public void Fit(IntPtr renderer, int width, int height)
         {
-            if (!NeedsTexture(Handle != IntPtr.Zero, _width, _height, width, height)) return;
+            if (NeedsTexture(Handle != IntPtr.Zero, _width, _height, width, height)) Create(renderer, width, height);
+        }
+
+        private void Create(IntPtr renderer, int width, int height)
+        {
             Dispose();
             var format = BitConverter.IsLittleEndian ? SdlNative.PixelFormatRgba32LittleEndian : SdlNative.PixelFormatRgba32BigEndian;
             Handle = SdlNative.SDL_CreateTexture(renderer, format, SdlNative.TextureAccessStreaming, width, height);

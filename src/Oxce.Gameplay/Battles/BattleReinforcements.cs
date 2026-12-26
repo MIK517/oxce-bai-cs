@@ -244,24 +244,32 @@ internal sealed partial class BattleState
                     var (unitRule, armor) = _battle.UnitRule(name);
                     // A small misuse of an unused attribute in the reference: a group with percentageOutsideUfo is made of civilians.
                     var civilian = data.PercentageOutsideUfo != 0;
+                    var place = _battle.Events.Count;
                     var unit = AddReinforcement(wave, name, unitRule, armor, data.AlienRank, civilian);
                     var itemLevel = _equipment.DrawItemLevel(_battle.ReinforcementsItemLevel);
                     if (unit is null) continue;
                     success = true;
                     _equipment.InitUnit(unit, unitRule, "", itemLevel);
-                    if (unitRule.LivingWeapon) continue;
-                    if (data.ItemSets.Count == 0) throw new MapGenerationException("Reinforcements generator encountered an error: item set not defined");
-                    foreach (var item in data.ItemSets[Math.Min(itemLevel, data.ItemSets.Count - 1)])
-                        if (_battle.RequiredRules.Items.TryGet(item, out _)) _equipment.CreateItemForUnit(item, unit);
-                    foreach (var set in data.ExtraRandomItems)
-                    {
-                        if (set.Count == 0) continue;
-                        var pick = set[Random.NextInclusive(0, set.Count - 1)];
-                        if (_battle.RequiredRules.Items.TryGet(pick, out _)) _equipment.CreateItemForUnit(pick, unit);
-                    }
+                    if (!unitRule.LivingWeapon) Arm(unit, data, itemLevel);
+                    // (Seen at once by its own side, or through an armor that always shows.)
+                    _battle.Events.Insert(place, new UnitSpawned(unit.Id, unit.RequiredPosition, unit.Direction));
                 }
             }
             return success;
+        }
+
+        /// <summary>The items of a unit that is no living weapon: the set of its item level, then one of each group of extra items.</summary>
+        private void Arm(BattleUnit unit, RuntimeDeploymentData data, int itemLevel)
+        {
+            if (data.ItemSets.Count == 0) throw new MapGenerationException("Reinforcements generator encountered an error: item set not defined");
+            foreach (var item in data.ItemSets[Math.Min(itemLevel, data.ItemSets.Count - 1)])
+                if (_battle.RequiredRules.Items.TryGet(item, out _)) _equipment.CreateItemForUnit(item, unit);
+            foreach (var set in data.ExtraRandomItems)
+            {
+                if (set.Count == 0) continue;
+                var pick = set[Random.NextInclusive(0, set.Count - 1)];
+                if (_battle.RequiredRules.Items.TryGet(pick, out _)) _equipment.CreateItemForUnit(pick, unit);
+            }
         }
 
         /// <summary>2a. The 10x10 blocks the wave may use (<c>mapBlockFilterType</c>, <c>spawnBlocks</c>, <c>spawnBlockGroups</c>), as a list in x then y order and a grid of it.</summary>

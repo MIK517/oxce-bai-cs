@@ -18,6 +18,8 @@ public sealed class IndexedPalette
         _colors = colors.ToArray();
     }
 
+    public ReadOnlySpan<Rgba32> Colors => _colors;
+
     public Rgba32 this[byte index] => _colors[index];
 
     public IndexedPalette WithColors(int firstIndex, ReadOnlySpan<Rgba32> colors)

@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Extensions.Logging;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Core.Random;
+using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
@@ -39,14 +41,30 @@ public sealed class GameApplicationTests : IDisposable
 
     private FileUserOptionsStore Saved => new(Path.Combine(User, "options.cfg"));
 
-    private string[] Log => [.. File.ReadAllLines(Path.Combine(User, "openxcom.log")).Select(static line => line[(line.IndexOf('\t', StringComparison.Ordinal) + 1)..])];
+    private string[] Log => [.. GameLogReader.ReadAllLines(Path.Combine(User, "openxcom.log")).Select(static line => line[(line.IndexOf('\t', StringComparison.Ordinal) + 1)..])];
 
     public void Dispose()
     {
-        _game?.Dispose();
+        DisposeGame();
         _log.Dispose();
         _console.Dispose();
         Directory.Delete(_root, recursive: true);
+    }
+
+    // The game waits for its load without a limit. One that never ends must fail its test, not hang the run; the folder and the log it
+    // still uses are then left. No campaign is open behind the start screen, so another thread may dispose of the game there.
+    private void DisposeGame()
+    {
+        if (_game?.App.Compositor.Top is not StartState)
+        {
+            _game?.Dispose();
+            return;
+        }
+        Exception? failure = null;
+        var dispose = new Thread(() => failure = Record.Exception(_game.Dispose)) { IsBackground = true };
+        dispose.Start();
+        Assert.True(dispose.Join(TimeSpan.FromSeconds(180)), "The load did not end after it was cancelled.");
+        Assert.Null(failure);
     }
 
     [Fact]
@@ -120,6 +138,19 @@ public sealed class GameApplicationTests : IDisposable
     [Theory]
     [InlineData("Language/Small.bmp", "Font image is missing")]
     [InlineData("GEODATA/BACKPALS.DAT", "BACKPALS.DAT")]
+    // The game's sprites and images, which a battle would miss first: those opened by name, a unit's offsets, and what modResources asks for.
+    [InlineData("UFOGRAPH/X1.PCK", "FileRecord::at(UFOGRAPH/X1.PCK): requested file not found.")]
+    [InlineData("UFOGRAPH/X1.TAB", "FileRecord::at(UFOGRAPH/X1.TAB): requested file not found.")]
+    [InlineData("UFOGRAPH/MEDIBITS.DAT", "FileRecord::at(UFOGRAPH/MEDIBITS.DAT): requested file not found.")]
+    [InlineData("GEOGRAPH/INTICON.PCK", "FileRecord::at(GEOGRAPH/INTICON.PCK): requested file not found.")]
+    [InlineData("TERRAIN/BLANKS.PCK", "FileRecord::at(TERRAIN/BLANKS.PCK): requested file not found.")]
+    [InlineData("UNITS/HANDOB.TAB", "FileRecord::at(UNITS/HANDOB.TAB): requested file not found.")]
+    [InlineData("UNITS/SECTOID.TAB", "FileRecord::at(UNITS/sectoid.TAB): requested file not found.")]
+    [InlineData("UNITS/FLOOROB.PCK", "Surface set FLOOROB.PCK not found.")]
+    [InlineData("UFOGRAPH/TAC00.SCR", "FileRecord::at(UFOGRAPH/TAC00.SCR): requested file not found.")]
+    [InlineData("GEODATA/INTERWIN.DAT", "FileRecord::at(GEODATA/INTERWIN.DAT): requested file not found.")]
+    [InlineData("UFOGRAPH/UNIBORD.PCK", "Sprite UNIBORD.PCK not found")]
+    [InlineData("GEOGRAPH/BACK06.SCR", "Sprite BACK06.SCR not found")]
     public void AMissingResourceOfTheMenuIsTheLoadsFailure(string file, string name)
     {
         Install();
@@ -129,6 +160,31 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Contains(name, state.Output.Content, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(Log, line => line.StartsWith("[ERROR]", StringComparison.Ordinal) && line.Contains(name, StringComparison.OrdinalIgnoreCase));
         Assert.Null(_game!.Content);
+    }
+
+    [Theory]
+    // Mod::modResources reads these before the menu, whatever lazyLoadResources says; any other set is read when it is asked for.
+    [InlineData("HANDOB.PCK", "files: {5: broken.bmp}", true)]
+    [InlineData("FLOOROB.PCK", "width: 4, height: 4, subX: 2, subY: 2, files: {5: broken.bmp}", true)]
+    [InlineData("BIGOBS.PCK", "files: {5: broken.bmp}", true)]
+    [InlineData("UNIBORD.PCK", "singleImage: true, files: {0: broken.bmp}", true)]
+    [InlineData("HIT.PCK", "files: {5: broken.bmp}", false)]
+    [InlineData("HANDOB.PCK", "files: {5: folder/}", false)]
+    public void AModsBrokenImageStopsTheStartWhereTheReferenceReadsItThere(string type, string pack, bool stops)
+    {
+        Install($"extraSprites:\n  - {{type: {type}, {pack}}}\n");
+        Write("standard/xcom1/broken.bmp", "broken");
+        Write("standard/xcom1/folder/broken.bmp", "broken");
+        Open();
+        if (stops)
+        {
+            Assert.Contains("broken.bmp: ", RunToFailure().Output.Content, StringComparison.Ordinal);
+            Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tbroken.bmp: ", StringComparison.Ordinal));
+            return;
+        }
+        RunToMenu();
+        // A folder's image is left out with a line in the log.
+        Assert.Equal(pack.Contains("folder", StringComparison.Ordinal), Log.Any(static line => line.StartsWith("[WARN]\tfolder/broken.bmp: ", StringComparison.Ordinal)));
     }
 
     [Theory]
@@ -755,6 +811,66 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe save could not be loaded: ", StringComparison.Ordinal));
     }
 
+    /// <summary>LoadGameState::think has the battlescape and its terrain's sprites in its try: what a mod lacks there fails the load, not the game.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("a picture of the panel")]
+    [InlineData("the terrain's PCK")]
+    [InlineData("the terrain's TAB")]
+    public void ABattleThatCannotBeShownFailsTheLoadAndTheGameGoesOnFromTheMainMenu(string? fault)
+    {
+        InstallCampaign();
+        var rules = BattlePanelFixture.Rules([]).Replace("armors:\n", "armors:\n  - {type: STR_HULL, corpseBattle: [STR_BROKEN], loftempsSet: [0], spriteSheet: SMOKE.PCK, drawingRoutine: 4}\n", StringComparison.Ordinal) + """
+
+            units:
+              - {type: STR_TANK, race: STR_TANK, rank: STR_TANK, armor: STR_HULL, stats: {tu: 50, health: 30, stamina: 50}, standHeight: 16, kneelHeight: 16}
+            """;
+        Write("standard/xcom1/Ruleset/battle.rul", fault == "a picture of the panel" ? rules.Replace("type: Touch,", "type: Untouched,", StringComparison.Ordinal) : rules);
+        var root = Path.Combine(Data, "standard", "xcom1");
+        BattlePanelFixture.WriteImages(root, []);
+        File.WriteAllBytes(Path.Combine(root, "GEODATA", "LOFTEMPS.DAT"), new byte[32 * 8]);
+        // One object, which no tile has: loadMapResources reads every data set of the battle.
+        File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.MCD"), new byte[62]);
+        if (fault != "the terrain's PCK") File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.PCK"), [0, 255]);
+        if (fault != "the terrain's TAB") File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.TAB"), [0, 0]);
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "plain.sav", "Plain");
+        WriteSave(game, "battle.sav", "Battle", static snapshot => snapshot with
+        {
+            Battle = new BattleSnapshot(10, 10, 1, "STR_UFO_CRASH_RECOVERY")
+            {
+                Turn = 5,
+                MapDataSets = ["YARD"],
+                Units = [new BattleUnitSnapshot(1_000_001, "STR_TANK", "STR_HULL", BattleFaction.Player) { Position = new(3, 3, 0), Controller = BattleController.Human(0) }],
+            },
+        });
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Cycle();
+        var session = game.Session!;
+        game.App.Compositor.Push(new LoadGameState(game.App.Context, game, OptionsOrigin.Geoscape, "battle.sav", game.App.Compositor.Top!.Palette));
+        for (var pass = 0; pass < 12; pass++) Cycle();
+        AssertClosed(session);
+        if (fault is null)
+        {
+            Assert.IsType<BattlescapeState>(game.App.Compositor.Top);
+            Assert.Equal("Battle", game.Session!.Campaign.Identity.Name);
+            return;
+        }
+
+        var error = Assert.IsType<ErrorMessageState>(game.App.Compositor.Top);
+        Assert.StartsWith("STR_LOAD_UNSUCCESSFUL", error.Message.Content, StringComparison.Ordinal);
+        Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe save could not be shown: ", StringComparison.Ordinal));
+        Assert.Null(game.Session);
+        Settle();
+        Cycle(Key(13));
+        Assert.Equal((320, 200), (game.App.Context.BaseWidth, game.App.Context.BaseHeight));
+        Assert.IsType<MainMenuState>(Assert.Single(game.App.Compositor.States));
+        Assert.Null(game.LoadCampaign("plain.sav"));
+        Cycle();
+        Assert.Equal("Plain", game.Session!.Campaign.Identity.Name);
+    }
+
     [Fact]
     public void AnEndedCampaignIsRefusedByNameAndTheOpenOneGoesOn()
     {
@@ -848,6 +964,27 @@ public sealed class GameApplicationTests : IDisposable
     [InlineData(2, false, true, false, false, 2)]
     public void AnUnattendedRunFailsWhenTheCampaignOrTheSaveWasNotReached(int host, bool failed, bool campaign, bool loading, bool loaded, int expected) =>
         Assert.Equal(expected, GameCommand.SmokeResult(host, failed, campaign, loading, loaded));
+
+    /// <summary>The menus have one limit for all of them; a battle has it anew whenever it shows something or its host is further, also where the clock wraps.</summary>
+    [Fact]
+    public void AnUnattendedRunEndsWhenItMakesNoProgress()
+    {
+        const uint start = uint.MaxValue - 100_000;
+        static uint At(int seconds) => unchecked(start + (uint)(seconds * 1000));
+        var limit = new GameCommand.SmokeLimit(start);
+        Assert.False(limit.IsOver(At(199), null, null));
+        Assert.True(limit.IsOver(At(200), null, null));
+        limit = new(start);
+        Assert.False(limit.IsOver(At(150), 4, null));
+        Assert.False(limit.IsOver(At(349), 4, null));
+        Assert.True(limit.IsOver(At(350), 4, null));
+        Assert.False(limit.IsOver(At(351), 5, null));
+        for (var percent = 0; percent < 5; percent++) Assert.False(limit.IsOver(At(500 + percent * 199), 5, new BattleAiProgress(BattleFaction.Hostile, -1, -1) { Percent = percent }));
+        // Windows over the battle that come and go are none.
+        Assert.False(limit.IsOver(At(1400), null, null));
+        Assert.False(limit.IsOver(At(1450), 5, new BattleAiProgress(BattleFaction.Hostile, -1, -1) { Percent = 4 }));
+        Assert.True(limit.IsOver(At(1496), null, null));
+    }
 
     [Fact]
     public void AModIsActiveWhenItIsSwitchedOnInTheWholeList()
@@ -947,6 +1084,26 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal(77UL, game.Session!.Campaign.Capture().RandomState);
     }
 
+    /// <summary>The scripts of the battle's drawing are made with the content, over the tag table that its campaigns get, and what they leave out or what fails is in the game's log (ADR 0055).</summary>
+    [Fact]
+    public void TheBattlesPresentationScriptsShareTheCampaignsTagsAndWriteToTheLog()
+    {
+        InstallCampaign("extended:\n  scripts:\n    selectUnitSprite:\n      - new: unknown\n        offset: 1\n        code: |\n          var int r; unit.reduceByBravery r; return r;\n");
+        var game = Open();
+        RunToMenu();
+        var content = game.Content!;
+        var scripts = Assert.IsType<BattlePresentationScripts>(content.BattleScripts);
+        Assert.Same(content.ScriptTags, scripts.Tags);
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Assert.Same(scripts.Tags, game.Session!.Campaign.ScriptTags);
+        Assert.Single(Log, static line => line.StartsWith("[WARN]\tThe global selectUnitSprite script 'unknown' at offset ", StringComparison.Ordinal) && line.EndsWith("BattleUnit.reduceByBravery is not known to the client.", StringComparison.Ordinal));
+        // A restart loads the content anew, and its scripts with it.
+        game.Restart();
+        RunToMenu();
+        Assert.NotSame(scripts, game.Content!.BattleScripts);
+        Assert.Same(game.Content.ScriptTags, Assert.IsType<BattlePresentationScripts>(game.Content.BattleScripts).Tags);
+    }
+
     [Fact]
     public void ARestartClosesTheCampaign()
     {
@@ -954,6 +1111,9 @@ public sealed class GameApplicationTests : IDisposable
         var game = Open();
         RunToMenu();
         Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        var tags = game.Session!.Campaign.ScriptTags;
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Assert.Same(tags, game.Session!.Campaign.ScriptTags);
         var session = game.Session!;
         game.Restart();
         Assert.Null(game.Session);
@@ -961,6 +1121,7 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Null(game.App.HostStep);
         RunToMenu();
         Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Assert.NotSame(tags, game.Session!.Campaign.ScriptTags);
     }
 
     [Fact]
@@ -1003,6 +1164,28 @@ public sealed class GameApplicationTests : IDisposable
     {
         Assert.Equal(runs, GameCommand.HasSmokeFolder(arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries), userFolder, _console));
         Assert.Equal(runs, _console.ToString().Length == 0);
+    }
+
+    // The program itself. Without the check these would change nothing of the player's either: the first prints the help, the second finds no installation.
+    [Theory]
+    [InlineData("--sdl-menu-smoke", "-help")]
+    [InlineData("--campaign-sdl-smoke", "no-such-installation", "xcom1", "-")]
+    public async Task BothUnattendedRunsOfTheProgramRefuseToStartWithoutAUserFolder(params string[] arguments)
+    {
+        var start = new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Oxce.App.dll"), .. arguments])
+        {
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            WorkingDirectory = _root,
+        };
+        start.Environment["SDL_VIDEODRIVER"] = "dummy";
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = await process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("needs a user folder of its own", error, StringComparison.Ordinal);
+        Assert.Equal((2, ""), (process.ExitCode, await output));
     }
 
     [Fact]
@@ -1122,6 +1305,9 @@ public sealed class GameApplicationTests : IDisposable
         InstallCampaign();
         Write("common/Language/en-US.yml", "en-US:\n  STR_SAMPLE: \"English\"\n");
         Write("common/Language/de.yml", "de:\n  STR_SAMPLE: \"Deutsch\"\n");
+        // What the battle's own screen draws.
+        Write("standard/xcom1/Ruleset/battle.rul", BattlePanelFixture.Rules([]));
+        BattlePanelFixture.WriteImages(Path.Combine(Data, "standard", "xcom1"), []);
         var game = Open();
         RunToMenu();
         WriteSave(game, "a.sav", "Alpha");
@@ -1131,11 +1317,18 @@ public sealed class GameApplicationTests : IDisposable
         var (campaign, setup) = (session.Campaign, Setup(session));
         if (inBattle)
         {
-            SetBattle(game);
-            // The battle's screens, which a battle without the player's units does not open by itself.
-            typeof(GeoscapeClient).GetMethod("OpenBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(session.Client, null);
+            SetBattle(game, played: true);
+            session.Client.Tick(TimeSpan.Zero);
             Assert.Equal("English", session.Client.BattleContext!.Localize("STR_SAMPLE"));
+            Cycle();
+            Assert.IsType<BattlescapeState>(game.App.Compositor.Top);
         }
+        object[] Clients() => [.. game.App.Compositor.States.Select(static state => state is LegacyLoopState loop ? (object)loop.Client : Assert.IsType<BattlescapeState>(state))];
+        var shown = Clients();
+        Assert.Equal(inBattle ? 2 : 1, shown.Length);
+        Assert.Same(game.App.Context, setup.Layer);
+        // The end of a battle releases its terrains' sprites.
+        Assert.Equal(game.Content!.BattleSprites.ReleaseTerrains, setup.BattleEnded);
         var battle = Battle(campaign);
         var battleOptions = battle?.Options;
         Assert.Equal(inBattle, battle is not null);
@@ -1188,7 +1381,8 @@ public sealed class GameApplicationTests : IDisposable
         Cycle();
         Assert.Equal(("de", "de", 5), (game.App.Options.GetString("language"), Saved.Load().GetString("language"), Saved.Load().GetInt("battleScrollSpeed")));
         Assert.Equal(("de", 8), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetKey("keyCancel")));
-        Assert.Same(session.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
+        // The menus are gone, and the battle's screen and the geoscape below stay as they were.
+        Assert.Equal(shown, Clients());
         Assert.Equal((session, campaign), (game.Session, session.Campaign));
         Assert.NotSame(content, game.Content);
         Assert.Same(game.App.Options, game.Content!.Options);
@@ -1225,7 +1419,7 @@ public sealed class GameApplicationTests : IDisposable
 
         void AssertPlaysOn()
         {
-            Assert.Same(session.Client, Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States)).Client);
+            Assert.Equal(shown, Clients());
             Assert.Equal((session, campaign), (game.Session, session.Campaign));
             // The host took what the application owns too, which the campaign and its battle play the same with.
             Assert.Same(game.App.Options, game.Content!.Options);
@@ -1395,6 +1589,9 @@ public sealed class GameApplicationTests : IDisposable
         Place(game);
         Settle();
         var started = game.Session!.Campaign;
+        // The scripts' tag table is the loaded content's: a load and another campaign have the same one, a restart makes another (ADR 0055).
+        var tags = game.Content!.ScriptTags;
+        Assert.Same(tags, started.ScriptTags);
         Pause();
         Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Save);
         Settle();
@@ -1425,6 +1622,7 @@ public sealed class GameApplicationTests : IDisposable
         LoadFromMenu(menu, "flow");
         var loaded = game.Session!.Campaign;
         Assert.NotSame(started, loaded);
+        Assert.Same(tags, loaded.ScriptTags);
         Assert.Equal(("flow", "Alpha"), (loaded.Identity.Name, loaded.QueryOverview().Bases[0].Name));
         Assert.Equal(!funds, loaded.UserOptions!.GetBool("showFundsOnGeoscape"));
 
@@ -1752,11 +1950,15 @@ public sealed class GameApplicationTests : IDisposable
         return (BattleState?)battles.GetType().GetProperty("Battle", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.GetValue(battles);
     }
 
-    private static void SetBattle(GameApplication game)
+    /// <param name="game">The application with the campaign.</param>
+    /// <param name="played">Whether the player has a unit in it; a battle without one opens no screen.</param>
+    private static void SetBattle(GameApplication game, bool played = false)
     {
         var battles = game.Session!.Campaign.GetQuery<IBattleOutcomeQuery>()!;
         var battle = new BattleState("STR_UFO_CRASH_RECOVERY", "STR_NOT_THERE", new BattleMap(10, 10, 1), 0, 0, 20) { Rules = game.Content!.Content.RuntimeRules };
         typeof(BattleState).GetProperty(nameof(BattleState.Turn))!.SetValue(battle, 5);
+        typeof(BattleState).GetProperty(nameof(BattleState.Phase))!.SetValue(battle, BattlePhase.InProgress);
+        if (played) battle.AddUnit(new BattleUnit(1, BattleFaction.Player, BattleController.Human(0)) { Position = new BattlePosition(3, 3, 0) });
         battles.GetType().GetMethod("SetBattle", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(battles, [battle]);
     }
 
@@ -1849,13 +2051,20 @@ public sealed class GameApplicationTests : IDisposable
 
     private void RunUntil(Func<ScreenState?, bool> reached)
     {
-        // The worker runs beside the loop, as in the game.
-        Assert.True(SpinWait.SpinUntil(() =>
+        // The worker runs beside the loop, as in the game. The limit is for a load that never ends: 0.7 s alone, up to 30 s for the first
+        // load of the run when the full verify starts its suites together and gives this one the lower priority.
+        var limit = TimeSpan.FromSeconds(180);
+        var ended = SpinWait.SpinUntil(() =>
         {
             _now += 20;
             Cycle();
             return reached(_game!.App.Compositor.Top) || _game.App.Compositor.Top is StartState { Failed: true };
-        }, TimeSpan.FromSeconds(60)));
+        }, limit);
+        if (!ended)
+        {
+            var top = _game!.App.Compositor.Top;
+            Assert.Fail($"The screen was not reached in {limit.TotalSeconds:F0} s. The top is {top}: {(top as StartState)?.Output.Content}\nThe log:\n{string.Join('\n', Log)}");
+        }
         Assert.True(reached(_game!.App.Compositor.Top), (_game.App.Compositor.Top as StartState)?.Output.Content);
     }
 
@@ -1877,6 +2086,7 @@ public sealed class GameApplicationTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
+        TestFixtures.WriteGameImages(Path.Combine(Data, "standard", master));
         Write($"standard/{master}/metadata.yml", $"id: {master}\nname: Fixture\nisMaster: true\nversion: {version}\nreservedSpace: 1000\n");
         Write($"standard/{master}/Ruleset/extra.rul", "marker: true\n" + rules);
         for (var index = 0; index < 9; index++) Write($"{game}/file{index}", "data");

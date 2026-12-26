@@ -106,6 +106,9 @@ public sealed class ScriptExecutionFrame
 
     public int CallDepth => _depth;
 
+    /// <summary>Follows the programs that run in this frame; null for none, as nearly always.</summary>
+    public ScriptInfluence? Influence { get; set; }
+
     public void Prepare(ScriptProgram program, int depth = 0)
     {
         ArgumentNullException.ThrowIfNull(program);

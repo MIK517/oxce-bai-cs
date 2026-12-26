@@ -21,11 +21,18 @@ public sealed record NewCampaignRequest(
 
 public static class CampaignFactory
 {
+    /// <summary>A new campaign of the content.</summary>
+    /// <param name="content">The runtime-linked content.</param>
+    /// <param name="request">What the player chose.</param>
+    /// <param name="random">The campaign's random source.</param>
+    /// <param name="clock">The clock its identity is dated by.</param>
+    /// <param name="scriptTags">The host's tag table of the content, which its campaigns share; null gives the campaign its own.</param>
     public static CampaignState Create(
         RuntimeContent content,
         NewCampaignRequest request,
         IStatefulRandomSource random,
-        ICampaignClock clock)
+        ICampaignClock clock,
+        ScriptTagTable? scriptTags = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(request);
@@ -208,7 +215,8 @@ public static class CampaignFactory
             countries,
             regions,
             [startingBase],
-            EmptyScriptValues(content, "GeoscapeGame"))
+            EmptyScriptValues(content, "GeoscapeGame"),
+            scriptTags)
         { Options = request.Options }.InitializeNew();
     }
 

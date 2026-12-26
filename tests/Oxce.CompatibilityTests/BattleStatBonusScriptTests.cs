@@ -4,8 +4,7 @@ using Oxce.Mods.Rulesets;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Runtime;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 
@@ -203,7 +202,7 @@ public sealed class BattleStatBonusScriptTests
         Assert.Equal(7, bonus.Evaluate(arena.Soldier, 0));
         Assert.Equal(7, arena.Battle.AttackBonus(BattleStatBonusKind.Damage, "GUN", bonus, arena.Soldier, GunOf(arena), BattleActionType.AimedShot));
         // The script the content compiles for the same bonus (ContentSnapshot's generator) scales the coefficient the same way.
-        var runner = new BattleScriptRunner(arena.Campaign.Content);
+        var runner = new BattleScriptRunner(arena.Campaign.ScriptTags);
         var script = runner.Find("damageBonusBonusStats", "items", "GUN") ?? throw new InvalidOperationException("The content compiles no script for the bonus.");
         script.Inputs[BattleScriptRunner.InputIndex("damageBonusBonusStats", "unit")] = ScriptRuntimeValue.FromReference(arena.Soldier);
         script.Outputs[0] = ScriptRuntimeValue.FromScalar(0);

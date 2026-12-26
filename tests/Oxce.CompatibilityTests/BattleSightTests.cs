@@ -6,8 +6,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Savegames.Oxce;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -24,227 +23,6 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleSightTests
 {
-    // TESTSET's records after the three the battle generator uses.
-    internal const int Floor = 3; // a solid walkable floor
-    internal const int Wall = 4; // fills its tile for lines of fire (template 1 in every layer) and stops sight
-    internal const int LowWall = 5; // fills the lower six layers (12 voxels), does not stop sight
-    internal const int SlabNorth = 50; // fills the voxel rows 0 to 9 of its tile (template 5 in every layer), does not stop sight: blocks the centre and the left of a soldier facing east
-    internal const int SlabSouth = 51; // fills the rows 6 to 15 (template 6): blocks the centre and the right of a soldier facing east
-    internal const int Post = 6; // a thin slit along the middle of the tile (template 4 in every layer), does not stop sight
-
-    private static byte[] Solid(byte template, int layers, bool stopsSight)
-    {
-        var values = Enumerable.Range(8, layers).Select(offset => (offset, template)).ToList();
-        if (stopsSight) values.Add((31, (byte)1));
-        return Record([.. values]);
-    }
-
-    internal const int GravLift = 7; // a grav lift floor
-    internal const int UfoDoor = 8; // a UFO door filling its tile for lines of fire
-
-    private static byte[] UfoDoorRecord() => Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), (30, (byte)1)]);
-
-    internal static void Terrain(Dictionary<string, byte[]> files) => files["TERRAIN/TESTSET.MCD"] = Mcd([Record((42, 2)), Record((42, 3)),
-        Record((42, 4), (59, 2)), Record((39, 4), (40, 4), (41, 4)), Solid(1, 12, true), Solid(1, 6, false), Solid(4, 12, false), Record((34, 1), (39, 4)), UfoDoorRecord(), Record((35, 1), (46, 0)), Record((34, 1), (39, 4), (48, unchecked((byte)-24))),
-        .. DoorRecords, .. FireRecords, .. MeleeRecords, Solid(5, 12, false), Solid(6, 12, false)]);
-
-    internal const int SwingDoor = 9; // a swinging door (its alternative is the first record)
-    internal const int StairFloor = 10; // a floor with a terrain level of -24
-
-    // The door tests' records (S6). A west wall door opens into an object of the north wall type, as vanilla doors do.
-    internal const int SwingDoorCost = 11; // a swinging door that costs 5 to walk, fly and slide through, opening into OpenDoorPart
-    internal const int OpenDoorPart = 12; // the open door: a north wall of 3 time units
-    internal const int UfoDoorCost = 13; // a UFO door that stops sight and costs 6 to walk through, 8 to slide and 10 to fly
-    internal const int SwingDoorFree = 14; // a swinging door that costs 0, opening into CostlyOpenDoor
-    internal const int CostlyOpenDoor = 15; // a north wall of 8 time units
-    internal const int SwingDoorSameWall = 16; // a swinging door whose alternative is of its own part (west wall)
-    internal const int PlainWestWall = 17; // a west wall with no cost
-    internal const int SwingDoorNowhere = 18; // a swinging door whose alternative lies past the data set's end
-    internal const int RampLow = 19; // a floor with a terrain level of -8, the first step of a stair
-    internal const int DeathTrapFloor = 21; // a walkable floor of special type 200 (a death trap)
-    internal const int RampHigh = 20; // a floor with a terrain level of -16, the second step: a unit on it goes up a level
-
-    // The fire tests' records (S9). Loft layer 0 (offset 8) is the voxel layer a unit's burning hit reaches.
-    internal const int BurnFloor = 22; // a walkable floor with a loft: armor 100, flammable 10, fuel 3
-    internal const int BrittleFloor = 23; // like it, armor 0 (a hit of 0 destroys it), flammable 20, fuel 2
-    internal const int Crate = 24; // an object (solid) of armor 100, flammable 10, fuel 4 that burns down to Rubble
-    internal const int Rubble = 25; // an object that does not burn or break (flammable and armor 255)
-    internal const int Barrel = 26; // a solid object of armor 0, flammable 10, fuel 2, that explodes with strength 20
-    internal const int Objective = 27; // a solid object of armor 0, flammable 10, fuel 2, special type 7
-    internal const int Sturdy = 28; // a walkable floor with a loft, armor 255 and flammable 255: fire stays and destroys nothing
-    internal const int Brick = 29; // a west wall that stops smoke and fire (block values 255), armor 255, flammable 255
-    internal const int Chaff = 30; // a floor with a loft whose fuel is 255 (the fire timer wraps), flammable 0
-    internal const int BaseModule = 32; // a solid object of armor 0 that is part of an X-COM base module
-    internal const int PowderFloor = 33; // a floor with a loft: armor 0, flammable 10, fuel 2, explosive 20
-    internal const int Fuse = 34; // an object of armor 0, flammable 10, fuel 2, whose dead form is PowderFloor (a floor part)
-    internal const int Dud = 31; // a floor with a loft, armor 0, a dead form that lies past the data set (die 200)
-
-    // The explosion tests' records (S5): west walls with a high explosive block of 40.
-    internal const int BlastWall = 35; // a west wall of armor 255 that blocks 40 of a blast and breaks under nothing
-    internal const int BlastDoor = 36; // a UFO door on a west wall of armor 255 that blocks 40 of a blast until it is open
-    internal const int ThinWall = 37; // a west wall of armor 30 that blocks 40 of a blast and breaks under an explosive of 30
-    internal const int DiagWall = 39; // an object of armor 255 on a diagonal big wall (2, north-east to south-west) that blocks 40 of a blast
-    internal const int Powder = 38; // like the barrel (armor 0, flammable 10, fuel 2, explosive 20) but of explosive type 0: a high explosive one
-
-    // The terrain melee tests' records (S6): every one fills its tile for lines of fire (template 1 in every layer).
-    internal const int SolidWall = 40; // walking, sliding and flying through it cost 255
-    internal const int DoorWall = 41; // a door that costs nothing to walk through
-    internal const int BigNorth = 42; // an object on a big wall of the north kind
-    internal const int BigEast = 43;
-    internal const int BigSouth = 44;
-    internal const int BigWest = 45;
-    internal const int BigWestNorth = 46;
-    internal const int BigNesw = 47; // an object on a diagonal big wall, north-east to south-west
-    internal const int BigNwse = 48; // north-west to south-east
-    internal const int BigEastSouth = 49;
-
-    private static byte[] Filled(params (int Offset, byte Value)[] more) => Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), .. more]);
-
-    private static readonly byte[][] MeleeRecords =
-    [
-        Filled((39, 255), (40, 255), (41, 255)),
-        Filled((35, 1)),
-        Filled((33, 5)),
-        Filled((33, 6)),
-        Filled((33, 7)),
-        Filled((33, 4)),
-        Filled((33, 9)),
-        Filled((33, 2)),
-        Filled((33, 3)),
-        Filled((33, 8)),
-    ];
-
-    private static readonly byte[][] FireRecords =
-    [
-        Record((8, 1), (39, 4), (40, 4), (41, 4), (42, 100), (45, 10), (57, 3)),
-        Record((8, 1), (39, 4), (40, 4), (41, 4), (42, 0), (45, 20), (57, 2)),
-        Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), (39, (byte)4), (42, (byte)100), (44, (byte)25), (45, (byte)10), (53, (byte)3), (57, (byte)4)]),
-        Record((53, 3), (42, 255), (45, 255)),
-        Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), (39, (byte)4), (42, (byte)0), (45, (byte)10), (53, (byte)3), (54, (byte)1), (55, (byte)20), (57, (byte)2)]),
-        Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), (39, (byte)4), (42, (byte)0), (45, (byte)10), (53, (byte)3), (57, (byte)2), (59, (byte)7)]),
-        Record((8, 1), (39, 4), (40, 4), (41, 4), (42, 255), (45, 255)),
-        Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), (39, (byte)4), (42, (byte)255), (43, (byte)255), (45, (byte)255), (53, (byte)1), (37, (byte)1)]),
-        Record((8, 1), (39, 4), (40, 4), (41, 4), (42, 100), (45, 0), (57, 255)),
-        Record((8, 1), (39, 4), (40, 4), (41, 4), (42, 0), (44, 200), (45, 255)),
-        Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), (39, (byte)4), (42, (byte)0), (45, (byte)255), (53, (byte)3), (60, (byte)1)]),
-        Record((8, 1), (39, 4), (40, 4), (41, 4), (42, 0), (45, 10), (54, 1), (55, 20), (57, 2)),
-        Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), (39, (byte)4), (42, (byte)0), (44, (byte)33), (45, (byte)10), (53, (byte)3), (57, (byte)2)]),
-        Record((42, 255), (43, 40), (53, 1)),
-        Record((30, 1), (42, 255), (43, 40), (53, 1)),
-        Record((42, 30), (43, 40), (45, 255), (53, 1)),
-        Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), (39, (byte)4), (42, (byte)0), (45, (byte)10), (53, (byte)3), (54, (byte)0), (55, (byte)20), (57, (byte)2)]),
-        Record((33, 2), (42, 255), (43, 40), (53, 3)),
-    ];
-
-    private static readonly byte[][] DoorRecords =
-    [
-        Record((35, 1), (39, 5), (40, 5), (41, 5), (46, 12), (53, 1)),
-        Record((39, 3), (40, 3), (41, 3), (53, 2)),
-        Record([.. Enumerable.Range(8, 12).Select(offset => (offset, (byte)1)), (30, (byte)1), (31, (byte)1), (39, (byte)6), (40, (byte)8), (41, (byte)10), (53, (byte)1)]),
-        Record((35, 1), (46, 15), (53, 1)),
-        Record((39, 8), (40, 8), (41, 8), (53, 2)),
-        Record((35, 1), (39, 4), (46, 17), (53, 1)),
-        Record((53, 1)),
-        Record((35, 1), (46, 200), (53, 1)),
-        Record((34, 1), (39, 4), (48, unchecked((byte)-8))),
-        Record((34, 1), (39, 4), (48, unchecked((byte)-16))),
-        Record((39, 4), (40, 4), (41, 4), (59, 200)),
-    ];
-
-    private const string SuitBlock = "  - type: SUIT\n    movementType: 1\n    builtInWeapons: [GUN, CLIP, GRENADE]\n    specialWeapon: AMP\n    storeItem: SUPPLY\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]";
-    private const string SmallBlock = "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: false\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0]";
-    private const string BigBlock = "  - type: VEHICLE_ARMOR\n    size: 2\n    allowInv: false\n    specialWeapon: RAM\n    stats: {tu: 10}\n    corpseBattle: [CORPSE, CORPSE, CORPSE, CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [0, 0, 0, 0]";
-
-    /// <summary>The rules for a sight test: the soldier and the alien (or a big one) have the pillar template and a height of 22.</summary>
-    internal static string SightRules(int shade, string soldierExtra = "", string alienExtra = "", string? unitExtra = null, int soldierHeight = 22)
-    {
-        var rules = Replaced(Rules, "  - type: UFO_SUITED\n    width: 30", $"  - type: UFO_SUITED\n    shade: {shade}\n    width: 30");
-        rules = Replaced(rules, SuitBlock, SuitBlock.Replace("[0]", "[3]", StringComparison.Ordinal) + $"\n    standHeight: {soldierHeight}\n    kneelHeight: 14\n" + soldierExtra);
-        rules = Replaced(rules, SmallBlock, SmallBlock.Replace("[0]", "[3]", StringComparison.Ordinal) + "\n    standHeight: 22\n    kneelHeight: 14\n" + alienExtra);
-        rules = Replaced(rules, BigBlock, BigBlock.Replace("[0, 0, 0, 0]", "[3, 3, 3, 3]", StringComparison.Ordinal) + "\n    standHeight: 22\n    kneelHeight: 14");
-        return unitExtra is null ? rules : Replaced(rules, "  - type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n", "  - type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n" + unitExtra);
-    }
-
-    internal sealed record Arena(CampaignState Campaign, BattleState Battle, BattleUnit Soldier, BattleUnit Alien, RuntimeRuleCatalog Rules)
-    {
-        public BattleMap Map => Battle.Map;
-
-        public int Tile(int x, int y, int z = 0) => Map.TileIndex(new BattlePosition(x, y, z));
-
-        public void Put(int x, int y, int z, BattleTilePart part, int id) => Place(Battle, new BattlePosition(x, y, z), part, id);
-
-        public void Clear(int x, int y, int z, BattleTilePart part) => Map.SetPart(Tile(x, y, z), part, -1, -1);
-
-        public void Stand(BattleUnit unit, int x, int y, int direction)
-        {
-            Battle.SetTile(unit, new BattlePosition(x, y, 0));
-            unit.SetDirection(direction);
-        }
-
-        public void Relight() => Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
-
-        /// <summary>Forgets what the first turn's sight found: the spotting, the discovery and the visibility counts of every unit and tile.</summary>
-        public void Forget()
-        {
-            foreach (var unit in Battle.Units)
-            {
-                foreach (var faction in Enum.GetValues<BattleFaction>())
-                    if (faction != unit.Faction) Battle.SetSpotted(unit, faction, false);
-                unit.UnitsSpottedThisTurn.Clear();
-                unit.ClearVisibleUnits();
-                unit.ClearVisibleTiles(Map);
-                Array.Fill(unit.TurnsSinceSpotted, (byte)255);
-                Array.Fill(unit.TurnsLeftSpottedForSnipers, (byte)0);
-                Array.Fill(unit.TurnsSinceSeenBy, 255);
-                Array.Fill(unit.TileLastSpottedBy, -1);
-                Array.Fill(unit.TileLastSpottedForBlindShotBy, -1);
-            }
-            for (var tile = 0; tile < Map.TileCount; tile++)
-            {
-                Map.SetVisibility(tile, 0);
-                foreach (var faction in Enum.GetValues<BattleFaction>())
-                    foreach (var part in Enum.GetValues<BattleTilePart>()) Map.SetDiscovered(tile, part, false, faction);
-            }
-        }
-
-        /// <summary>Relights the map and sees again from nothing.</summary>
-        public void See()
-        {
-            Relight();
-            Forget();
-            Battle.RecalculateFov();
-        }
-
-        public static bool Sees(BattleUnit unit, BattleUnit other) => unit.VisibleUnits.Contains(other.Id);
-    }
-
-    /// <summary>A flat arena: a floor over the whole ground level, the soldier at (10, 10) facing east and the alien at (10 + distance, 10) facing west.</summary>
-    internal static Arena Flat(int shade = 0, int distance = 5, string soldierExtra = "", string alienExtra = "", string? unitExtra = null,
-        bool personalLight = false, bool bigAlien = false, bool soldierAtWest = false, int soldierHeight = 22, Func<string, string>? edit = null,
-        Action<Dictionary<string, byte[]>>? terrain = null, Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
-    {
-        var rules = SightRules(shade, soldierExtra, alienExtra, unitExtra, soldierHeight);
-        if (edit is not null) rules = edit(rules);
-        if (bigAlien) rules = Replaced(rules, "  - type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n", "  - type: ALIEN\n    armor: VEHICLE_ARMOR\n");
-        var (campaign, battle, soldier, set) = Open(rules, terrain ?? Terrain, adjust: adjust);
-        var map = battle.Map;
-        for (var tile = 0; tile < map.TileCount; tile++)
-            foreach (var part in Enum.GetValues<BattleTilePart>()) map.SetPart(tile, part, -1, -1);
-        var alien = battle.Units.First(static unit => unit.Faction == BattleFaction.Hostile);
-        var arena = new Arena(campaign, battle, soldier, alien, set);
-        for (var x = 0; x < 30; x++)
-            for (var y = 0; y < 30; y++) arena.Put(x, y, 0, BattleTilePart.Floor, Floor);
-        var corner = 29;
-        foreach (var unit in battle.Units.Where(unit => unit != soldier && unit != alien)) battle.SetTile(unit, new BattlePosition(corner--, 29, 0));
-        var from = soldierAtWest ? 1 : 10;
-        battle.SetTile(alien, new BattlePosition(27, 0, 0)); // out of the way while the soldier moves
-        arena.Stand(soldier, from, 10, 2);
-        arena.Stand(alien, from + distance, 10, 6);
-        (battle.TogglePersonalLight, battle.PersonalLighting) = (personalLight, personalLight);
-        arena.See();
-        return arena;
-    }
-
     // ---- seeing ----
 
     [Fact]
@@ -416,9 +194,9 @@ public sealed class BattleSightTests
         // The soldier's flare-less personal light cannot reach 12 tiles; a lit tile (shade 9 or less) is not dark. The ambient layer of the
         // alien's tile carries a light source of 20 (TESTSET object 15 in the lighting tests, here a direct light).
         arena.Map.AddLight(arena.Tile(22, 10), 8, BattleLightLayer.Items);
-        Assert.Equal(7, arena.Battle.TileShade(new BattlePosition(22, 10, 0)));
+        Assert.Equal(7, arena.Battle.Field.TileShade(new BattlePosition(22, 10, 0)));
         arena.Forget();
-        arena.Battle.RecalculateFov();
+        arena.Battle.Field.RecalculateFov();
         Assert.True(Arena.Sees(arena.Soldier, arena.Alien));
     }
 
@@ -428,7 +206,7 @@ public sealed class BattleSightTests
         // A soldier who sees 6 tiles in the dark: the alien at 8 tiles is lit by the personal light (15 - 8 = 7 of light, shade 8) and seen
         // by the day view, and not seen once the light is off, which recalculates the field of view.
         var arena = Flat(15, 8, "    visibilityAtDark: 6\n", personalLight: true);
-        Assert.Equal(8, arena.Battle.TileShade(new BattlePosition(18, 10, 0)));
+        Assert.Equal(8, arena.Battle.Field.TileShade(new BattlePosition(18, 10, 0)));
         Assert.True(Arena.Sees(arena.Soldier, arena.Alien));
         arena.Battle.TogglePersonalLighting();
         Assert.False(arena.Battle.TogglePersonalLight);
@@ -579,12 +357,12 @@ public sealed class BattleSightTests
         var arena = Flat();
         Assert.Equal([arena.Alien.Id], arena.Soldier.UnitsSpottedThisTurn);
         // A second look adds no one to the spotted list.
-        arena.Battle.RecalculateFov();
+        arena.Battle.Field.RecalculateFov();
         Assert.Equal([arena.Alien.Id], arena.Soldier.UnitsSpottedThisTurn);
         // The wall now hides the alien: it leaves the visible list but stays spotted (the walk, S8, clears the flag).
         arena.Put(12, 10, 0, BattleTilePart.ObjectPart, Wall);
         arena.Relight();
-        arena.Battle.RecalculateFov();
+        arena.Battle.Field.RecalculateFov();
         Assert.Empty(arena.Soldier.VisibleUnits);
         Assert.Equal([arena.Alien.Id], arena.Soldier.UnitsSpottedThisTurn);
         Assert.True(arena.Alien.IsSpottedBy(BattleFaction.Player));
@@ -643,7 +421,7 @@ public sealed class BattleSightTests
         Assert.Equal(0, map.LastExplored(arena.Tile(10, 10), BattleFaction.Hostile));
         // A full recomputation takes one per tile away and adds two again: the reference's count grows by one each time. Clearing the tiles of
         // another faction's unit takes one away too, though it added none: (14, 10) is also in the alien's sight, so it stays at 2.
-        arena.Battle.RecalculateFov();
+        arena.Battle.Field.RecalculateFov();
         Assert.Equal(3, map.Visibility(arena.Tile(14, 8)));
         Assert.Equal(2, map.Visibility(arena.Tile(14, 10)));
     }
@@ -936,5 +714,159 @@ public sealed class BattleSightTests
         var failed = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
         Assert.Equal(BattleHostReasons.GenerationFailedCode, failed.Code);
         Assert.Contains("LOFTEMPS", failed.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary><c>Tile::getLastExplored</c>: an edited save may say that a tile was explored in a turn to come.</summary>
+    [Fact]
+    public void ATileExploredInATurnToComeIsNotExplored()
+    {
+        var arena = Flat();
+        var (battle, map, tile) = (arena.Battle, arena.Map, arena.Tile(25, 25));
+        var viewer = new BattleViewer(BattleFaction.Hostile);
+        for (var part = 0; part < 4; part++) map.SetDiscovered(tile, (BattleTilePart)part, false, BattleFaction.Hostile);
+        bool Shown() => battle.LevelView(viewer, 0)!.Tiles.Any(static seen => seen.Position == new BattlePosition(25, 25, 0));
+        int Score() => Enumerable.Range(0, 8).Sum(direction => battle.ScorePeek(arena.Alien, new BattlePosition(20, 20, 0), direction));
+        map.SetLastExplored(tile, BattleFaction.Hostile, 0);
+        var (never, score) = (Shown(), Score());
+        map.SetLastExplored(tile, BattleFaction.Hostile, battle.Turn);
+        Assert.Equal((false, true, true), (never, Shown(), Score() < score));
+        map.SetLastExplored(tile, BattleFaction.Hostile, battle.Turn + 1);
+        Assert.Equal((false, score), (Shown(), Score()));
+        // The save keeps the number.
+        Assert.Equal(battle.Turn + 1, map.LastExplored(tile, BattleFaction.Hostile));
+    }
+
+    [Fact]
+    public void ThePeekScoreIsTheVisibleTilesScoreAndFollowsTheTerrainAndTheUnits()
+    {
+        var arena = Flat();
+        var from = new BattlePosition(15, 15, 0);
+        int[] Scores(Arena of) => [.. Enumerable.Range(0, 8).Select(direction =>
+        {
+            var score = of.Battle.ScorePeek(of.Alien, from, direction);
+            Assert.Equal(PeekedTiles(of.Battle, of.Alien, from, direction).Sum(tile => of.Battle.Turn - of.Map.LastExplored(tile, of.Alien.Faction)), score);
+            return score;
+        })];
+        static void Walls(Arena of)
+        {
+            for (var x = 10; x < 20; x++) of.Put(x, 13, 0, BattleTilePart.NorthWall, 4);
+            of.Relight();
+        }
+        arena.Forget();
+        var open = Scores(arena);
+        Assert.Equal(open, Scores(arena));
+        Walls(arena);
+        var walled = Scores(arena);
+        Assert.True(walled[0] < open[0]);
+        // As in a battle that had the walls before the first peek.
+        var fresh = Flat();
+        fresh.Forget();
+        Walls(fresh);
+        Assert.Equal(Scores(fresh), walled);
+        // A unit on a seen tile takes the tile out of the score though the view is kept.
+        var south = PeekedTiles(arena.Battle, arena.Alien, from, 4);
+        arena.Battle.SetTile(arena.Soldier, new BattlePosition(15, 18, 0));
+        Assert.Contains(arena.Tile(15, 18), south);
+        Assert.DoesNotContain(arena.Tile(15, 18), PeekedTiles(arena.Battle, arena.Alien, from, 4));
+    }
+
+    /// <summary>The peek's score and tiles in each direction from a place in the middle of <see cref="Room"/>'s walls.</summary>
+    private static (int Score, int[] Tiles)[] Peeks(Arena arena, BattleUnit unit) => [.. Enumerable.Range(0, 8).Select(direction =>
+        (arena.Battle.ScorePeek(unit, PeekFrom, direction), PeekedTiles(arena.Battle, unit, PeekFrom, direction).Order().ToArray()))];
+
+    private static readonly BattlePosition PeekFrom = new(15, 15, 0);
+
+    private static void AssertPeeks((int Score, int[] Tiles)[] expected, (int Score, int[] Tiles)[] actual)
+    {
+        Assert.Equal(expected.Select(static view => view.Score), actual.Select(static view => view.Score));
+        Assert.Equal(expected.Select(static view => view.Tiles), actual.Select(static view => view.Tiles));
+    }
+
+    /// <summary>An arena in its fifth turn, no unit near the middle and a wall south of it with a UFO door in it.</summary>
+    private static Arena Room(bool bigAlien = false)
+    {
+        var arena = Flat(bigAlien: bigAlien);
+        arena.Stand(arena.Soldier, 1, 1, 2);
+        arena.Stand(arena.Alien, 3, 1, 2);
+        for (var x = 10; x < 21; x++) arena.Put(x, 17, 0, x == 15 ? BattleTilePart.NorthWall : BattleTilePart.ObjectPart, x == 15 ? UfoDoorCost : Wall);
+        arena.Relight();
+        arena.Battle.Turn = 5;
+        return arena;
+    }
+
+    [Fact]
+    public void AKeptPeekFollowsAUfoDoorThatOpensAndCloses()
+    {
+        var arena = Room();
+        var closed = Peeks(arena, arena.Alien);
+        arena.Battle.Field.OpenDoor(arena.Tile(15, 17), BattleTilePart.NorthWall);
+        arena.Relight();
+        var open = Peeks(arena, arena.Alien);
+        Assert.Contains(arena.Tile(15, 20), open[4].Tiles);
+        Assert.DoesNotContain(arena.Tile(15, 20), closed[4].Tiles);
+        // As in a battle whose first peek finds the door open.
+        var fresh = Room();
+        fresh.Battle.Field.OpenDoor(fresh.Tile(15, 17), BattleTilePart.NorthWall);
+        fresh.Relight();
+        AssertPeeks(Peeks(fresh, fresh.Alien), open);
+        Assert.Equal(1, arena.Battle.Field.CloseUfoDoors());
+        arena.Relight();
+        AssertPeeks(closed, Peeks(arena, arena.Alien));
+    }
+
+    [Fact]
+    public void ALargeUnitPeeksWithItsOwnEyesWhereASmallOnePeekedBefore()
+    {
+        var arena = Room(bigAlien: true);
+        Assert.Equal((1, 2), (arena.Soldier.ArmorSize, arena.Alien.ArmorSize));
+        var small = Peeks(arena, arena.Soldier);
+        var large = Peeks(arena, arena.Alien);
+        Assert.NotEqual(small[4].Tiles, large[4].Tiles);
+        var fresh = Room(bigAlien: true);
+        AssertPeeks(Peeks(fresh, fresh.Alien), large);
+        AssertPeeks(small, Peeks(arena, arena.Soldier));
+    }
+
+    [Fact]
+    public void AKeptPeekFollowsWhatBlocksSightWhenTheLightIsComputedAfterIt()
+    {
+        // A peek between a change of the terrain and its light sees by the old light; the light alone must then let go of it.
+        var arena = Room();
+        arena.Clear(15, 17, 0, BattleTilePart.NorthWall);
+        var before = Peeks(arena, arena.Alien);
+        arena.Relight();
+        var after = Peeks(arena, arena.Alien);
+        Assert.DoesNotContain(arena.Tile(15, 20), before[4].Tiles);
+        Assert.Contains(arena.Tile(15, 20), after[4].Tiles);
+        // A big wall that blocks as before is itself seen by the line that ends at it.
+        var tile = arena.Tile(15, 16);
+        var south = arena.Map.LightCache(tile).WithBlock(4, 0, true);
+        arena.Map.SetLightCache(tile, south);
+        Assert.DoesNotContain(arena.Tile(15, 17), Peeks(arena, arena.Alien)[4].Tiles);
+        arena.Map.SetLightCache(tile, south.WithBigWall(4, true));
+        Assert.Contains(arena.Tile(15, 17), Peeks(arena, arena.Alien)[4].Tiles);
+        // Smoke and fire stop no tile line, so the views are kept.
+        var revision = arena.Map.TerrainRevision;
+        arena.Map.SetLightCache(tile, arena.Map.LightCache(tile).WithSmoke(true).WithFire(true));
+        Assert.Equal(revision, arena.Map.TerrainRevision);
+    }
+
+    [Fact]
+    public void AKeptPeekIsOfItsMapAndOfWhatTheMapHoldsAfterAReset()
+    {
+        // The next stage's map at the very revision at which the last map was peeked.
+        var arena = Room();
+        var old = Peeks(arena, arena.Alien);
+        var next = new BattleMap(30, 30, 2, arena.Map.DataSets);
+        for (var tile = 0; tile < 900; tile++) next.SetPart(tile, BattleTilePart.Floor, Floor, Set(arena.Battle, "TESTSET"));
+        for (var behind = arena.Map.TerrainRevision - next.TerrainRevision; behind > 0; behind--) next.SetPart(0, BattleTilePart.WestWall, -1, -1);
+        Assert.Equal(arena.Map.TerrainRevision, next.TerrainRevision);
+        arena.Battle.ReplaceMap(next);
+        var stage = Peeks(arena, arena.Alien);
+        Assert.DoesNotContain(arena.Tile(15, 20), old[4].Tiles);
+        Assert.Contains(arena.Tile(15, 20), stage[4].Tiles);
+        // Emptied, the map has no floor to look at.
+        next.Reset(30, 30, 2);
+        Assert.All(Peeks(arena, arena.Alien), static view => Assert.Equal(0, view.Score));
     }
 }

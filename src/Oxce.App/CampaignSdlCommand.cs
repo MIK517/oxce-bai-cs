@@ -59,6 +59,15 @@ internal static class CampaignSdlCommand
         foreach (var diagnostic in loaded.Diagnostics) diagnostics.Report(diagnostic);
         var content = GameContent.Create(loaded, request, new FileUserOptionsStore(userFolder.OptionsFilePath), diagnostics, log);
         PrintWarnings(diagnostics, log);
+        try
+        {
+            content.Content.Presentation.RequireGameResources();
+        }
+        catch (Exception error) when (error is InvalidOperationException or InvalidDataException)
+        {
+            log.Write(LogLevel.Error, error.Message);
+            throw new InvalidDataException(error.Message, error);
+        }
         return content;
     }
 

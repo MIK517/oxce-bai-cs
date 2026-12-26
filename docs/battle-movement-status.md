@@ -206,7 +206,7 @@ Reference: `TileEngine.cpp` (`calculateLighting`, `calculateSunShading`, `calcul
   lower than the line's height taking two, the fire layer stopping at a fire, the lines' average added where it exceeds the tile's light. Iteration
   order (level, row, column) is the reference's, because the enhanced pruning reads the light already added.
 - **When it runs.** At the end of `BattleGenerator.Generate` and of `BattleState.Restore` (ambient, whole map, cache included), and at the end of
-  `StartFirstTurn` for the items layer (the pre-battle inventory's close; its gravity and field of view are S7 and S4). `TileShade(position)` is
+  `StartFirstTurn` for the items layer (the pre-battle inventory's close; its gravity and field of view are S7 and S4). `BattleMap.Shade(tile)` is
   `Tile::getShade` (0 bright to 15 dark); `TogglePersonalLighting(rules)` is `togglePersonalLighting` (the per-battle toggle is saved state; the
   units layer is recomputed). Both are internal: the viewer-scoped shade query is S4's and the toggle command and button are S10's (the toggle
   also needs S4's `recalculateFOV`). The events of walks, falls, deaths and explosions that call `calculateLighting` are those slices'.
@@ -323,7 +323,7 @@ Reference: `UnitTurnBState.cpp` (`init`, `think`), `BattlescapeGame.cpp` (`secon
   reserved time units) and `UnitKneeled(UnitId, Kneeling, TimeUnitsSpent)`. The legal-action list does not offer them yet (S10 replaces
   `battle.kneel-unsupported` and the rest of the buttons).
 - **Turn.** `lookAt` only turns when the tile is in another eighth than the unit's direction; the turret never turns alone (targeting and `strafe`
-  are not commands), so `tu` is the armor's turn cost and the body drags a turret (`BattleUnit.Turn`). Each eighth is one `think`: the reserve
+  are not commands; since [S17b of the battle's map](battle-map-status.md) they are, as `TurnUnit.Aiming` and `TurnUnit.Turret`, and the turret does), so `tu` is the armor's turn cost and the body drags a turret (`BattleUnit.Turn`). Each eighth is one `think`: the reserve
   check (`CheckReservedTimeUnits`), `spendTimeUnits`, `turn`, then the unit's full `CalculateFov`; a larger `UnitsSpottedThisTurn` aborts the turn
   (the reference also tells brutal AI units of the side, which is branch 6's AI state), and a unit that stands again has arrived. A refusal of the
   first eighth (`battle.turn-time-units-reserved`, `battle.turn-not-enough-time-units`) changes nothing; later ones end the turn (`Stop`) with what
@@ -363,9 +363,9 @@ Reference: `TileEngine.cpp` (`unitOpensDoor`, `checkAdjacentDoors`, `closeUfoDoo
 `isUfoDoorOpen`, `setMapData`), `UnitTurnBState.cpp` (`init`), `BattleUnit.cpp` (`updateEnemyKnowledge`, `setTurnsSinceSeen`,
 `setTileLastSpotted`), `BattlescapeGame.cpp` (`getReservedAction`, `getKneelReserved`).
 
-- **`BattleState.UnitOpensDoor(rules, unit, rightClick, direction, out BattleDoorAttempt)`** (`BattleDoors.cs`, internal) is `unitOpensDoor`
+- **`BattleState.UnitOpensDoor(unit, rightClick, direction)`** (`BattleDoors.cs`, internal) is `unitOpensDoor`
   (`direction` -1 is the unit's own; the right-click form is what `TurnUnit` runs, the walking form with `rightClick: false` is for S8's walk).
-  It searches the footprint's tiles (from the tile above on stairs: terrain level below -12) in the reference's order through `DoorChecks`
+  It searches the footprint's tiles (from the tile above on stairs: terrain level below -12) in the reference's order through `BattleDoorChecks.Of`
   (the table, with `rClick` adding the tiles beside the diagonals), takes the first part whose `openDoor` answers anything but -1, opens it,
   works out the cost, checks `CheckReservedTimeUnits`, pays and updates light (`CalculateLighting(Fire, centre, doorsOpened, terrainChanged)`)
   and sight (`CalculateFov(centre, doorsOpened, true, true)`) through the doorway and the unit's `UpdateEnemyKnowledge`.
@@ -461,15 +461,15 @@ Reference: `UnitWalkBState.cpp` (`init`, `think`, `postPathProcedures`), `Battle
 
 - **Commands.** `WalkUnit(UnitId, Target, Move, IgnoreSpottedEnemies)` and `MoveUnitUpDown(UnitId, Up)` (`BattleMovementContracts.cs`; both `IBattleCommand` and
   `IUnitCommand`, registered in `CampaignBattles`). `BattleMoveType` (public: normal, run, strafe, sneak) maps to the pathfinding's `BattleActionMove`; the
-  player's client sends normal. `BattleState.Walk` (`BattleWalk.cs`) is `primaryAction`'s walk: the unit of the side on turn, a target in the map, the armor's
+  player's client sends normal (since [S17b of the battle's map](battle-map-status.md) also what Ctrl and Alt ask for, with `RunOrStrafe`, and what the armor does not allow is a normal walk: `battle.walk-move-not-allowed` is left for an undefined value). `BattleState.Walk` (`BattleWalk.cs`) is `primaryAction`'s walk: the unit of the side on turn, a target in the map, the armor's
   `allowsMoving` (`battle.walk-not-allowed`), `allowsRunning`, `allowsStrafing` or `allowsSneaking` for the move type (`Armor::allowsRunning(def)`: the armor's
   value, else true for a small unit; `battle.walk-move-not-allowed`), then `Calculate` for the move type (no path: `battle.walk-no-path`, also a unit already on the
   target) and `RunWalk`. `ignoreSpottedEnemies` is the command's flag or a run with the `extendedRunningCost` constant. The path is calculated before a kneeling unit stands up, as the reference does. The selection is not touched.
 - **`MoveUpDown`** is the buttons' `validateUpDown` (`battle.up-down-impossible` when it fails or the tile a level above or below is outside the map) then
   `moveUpDown`: a kneeling unit stands up first (the kneel's own refusals pass through, nothing having changed), the path to the tile a level above or below is
-  calculated with the normal move type and `RunWalk` follows. A kneeling unit stands up and pays first, then an armor that does not allow moving ends the walk with no step (the reference's `think` aborts silently
-  after `moveUpDown`'s kneel); with no kneel to do, that is the refusal `battle.walk-not-allowed`. The move type is always normal and Shift is off (the reference carries the last
-  `primaryAction`'s flags into `moveUpDown`; ADR 0040). A walk with no path at all (`dir == -1`) ends in `postPathProcedures` only: its light and sight updates run and nothing moves.
+  calculated with the move type below and `RunWalk` follows. A kneeling unit stands up and pays first, then an armor that does not allow moving ends the walk with no step (the reference's `think` aborts silently
+  after `moveUpDown`'s kneel); with no kneel to do, that is the refusal `battle.walk-not-allowed`. The move type and `ignoreSpottedEnemies` are those of the
+  player's last walk command (`primaryAction`'s flags; ADR 0045). A walk with no path at all (`dir == -1`) ends in `postPathProcedures` only: its light and sight updates run and nothing moves.
 - **`RunWalk`** is `UnitWalkBState` as one loop whose cycles are the reference's `think` calls (the animation phases collapsed into `WalkStep`, so a step started in one
   cycle is finished at the start of the next, followed in that same cycle by the next step's start, as in the reference where the "step finished" block falls into the
   standing block). `init` sets `beforeFirstStep` (not strafing, a start direction, not the unit's facing). A cycle: a kneeling unit stands up through `KneelUnit` (the kneel's refusals refuse
@@ -568,11 +568,11 @@ Reference: `BattlescapeState` (`mapClick`, `btnKneelClick`, `btnUnitUpClick`, `b
   (`battle.walk-not-allowed`, `battle.walk-move-not-allowed`, `battle.walk-no-path`). The marker is the reference's colour: red when time units or energy run out, yellow when `CheckReservedTimeUnits(..., justChecking: true)`
   fails (with an auto shot reserve when none is set: `CheckReservedTimeUnits` takes the replacing reserve as an optional argument, no state is switched), else green. A hostile viewer's reserve (branch 6) is not a
   reserve: it counts as kept. `ReachableView` is `findReachable` with no action cost kept back. Both are viewer-scoped (`IBattleViewQuery.QueryPath`, `QueryReachable`): only for a live unit of the viewer's side on
-  that side's turn, a path only to a tile on the map whose floor the viewer has discovered (the `LevelView` rule, so the preview tells nothing the plan does not show), and reachable tiles only where discovered.
+  that side's turn, a path only as far as the viewer has discovered the floor of its tiles (since [S17b of the battle's map](battle-map-status.md), `BattlePathView.GoesOn`; before, only to a discovered tile), and reachable tiles only where discovered.
   `BattleLegalActions` now lists `Turn` (any unit on the map), `Kneel` (the armor allows it, the unit does not float), `Walk` (the armor allows moving) and `MoveUp` and `MoveDown` (`validateUpDown`, the level exists, the armor
   moves): what the command can start; time units are the command's refusal. `BattleTileView.Shade` is `Tile::getShade` of each listed tile. `SelectSpotter` (new command, event `UnitSelected`) is the right click of a
   visible-unit button: of the selectable units of the side that have the target in their visible list, the one with the most time units as a percent of its base statistic (a tie keeps list order) is selected;
-  none is `battle.selection-no-spotter` (the reference does nothing). `Walk`'s move check is the helper `MoveRefusal` the query shares.
+  none is `battle.selection-no-spotter` (the reference does nothing). `Walk` and the query share the move check, since S17b the choice of the way of moving.
 - **Client side (Oxce.Engine).** `BattleViewModel`: `Walk` (the tile click: `WalkUnit` at the camera's level with Shift as `IgnoreSpottedEnemies`; the camera follows the unit), `Turn` (the right click), `Kneel`,
   `MoveUpDown` (the camera follows to the unit's level), `CenterOnUnit`, `SelectSpotter`, `Preview` (the pointer over a tile), `Path` and `Reachable` (re-asked on each revision, level change or
   preview change) and `LastEvents` (the events of the last command that ran). `BattleReplay.From` turns a movement command's events into frames (a step or fall with its position, and a line of text for the rest);
@@ -580,10 +580,10 @@ Reference: `BattlescapeState` (`mapClick`, `btnKneelClick`, `btnUnitUpClick`, `b
   reference's `else if` skips the walk), anywhere else it walks (the unit's own tile is `battle.walk-no-path`); right click turns or opens the door in front; the middle button over a unit is
   `battle.alien-inventory-unsupported (Phase 8 (AlienInventoryState))` (`AlienInventoryState` is a Phase 8 screen), elsewhere nothing; `X` kneel, `U` up, `D` down, `G` shows the reachable tiles; the keys
   1 to 9 and 0 (a key is never a right click: Shift changes nothing) and the panel's buttons (up to `VISIBLE_MAX` 10, left click centers, right click selects the best spotter) are the visible-unit buttons. The plan view draws each
-  discovered part in the shade of its tile (palette ramps 64, 80 and 96 for floor, walls and objects), the previewed path (the panel shows the walk's cost; the amounts left per tile are in the view and not drawn), and the reachable tiles as dots. A part whose tile floor is not discovered is drawn black (the reference's shade 16). The pointer preview and the `G` overlay are the port's additions (the reference previews only on a click with `battleNewPreviewPath` on, default off, and `findReachable` serves only the AI), as the plan asks. A path whose steps cross a tile the viewer has not discovered is no preview (null).
+  discovered part in the shade of its tile (palette ramps 64, 80 and 96 for floor, walls and objects), the previewed path (the panel shows the walk's cost; the amounts left per tile are in the view and not drawn), and the reachable tiles as dots. A part whose tile floor is not discovered is drawn black (the reference's shade 16). The pointer preview and the `G` overlay are the port's additions (the reference previews only on a click with `battleNewPreviewPath` on, default off, and `findReachable` serves only the AI), as the plan asks. A path whose steps cross a tile the viewer has not discovered was no preview (null) until S17b of the battle's map.
   Retired: `battle.kneel-unsupported`, `battle.walking-unsupported`, `battle.unit-up-unsupported`, `battle.unit-down-unsupported`, `battle.visible-unit-center-unsupported`,
   `battle.secondary-action-unsupported`, `battle.middle-button-unsupported` (the middle button's name changed with its reason).
-- **Not ported.** `Options::strafe` (default off: Ctrl and Alt then move nothing, so the client sends `BattleMoveType.Normal` only, as the reference does with the default options), the two-click preview
+- **Not ported.** The first two came with [S17b of the battle's map](battle-map-status.md). `Options::strafe` (default off: Ctrl and Alt then move nothing, so the client sends `BattleMoveType.Normal` only, as the reference does with the default options), the two-click preview
   (`battleNewPreviewPath`, default `PATH_NONE`: one click walks), the camera's pixel following during a walk, sounds (`playUnitResponseSound`), the cursor types, `cancelCurrentAction` for a walk in progress (a walk resolves fully in the rules, ADR 0037: the press is dropped and `battle.cancel-walk-unsupported` names it; branch 5's targeting adds a pending action), the wounded, burning and dizzy friends of `updateSoldierInfo` beside the visible units (`battle.wounded-indicators-unsupported` is shown in the panel while the selected unit has wounded or burning units), `reShade`'s night vision and `oxceFOW`'s shading, the carried unit's carrier for a visible-unit button on a unit without a position (`battle.visible-unit-carried-unsupported`), debug mode and the minimap.
 - **Tests.** `BattleClientMovementTests` (compatibility, 24): the path query (markers and costs of a straight walk and that the walk then costs the same, red steps and the zero floor, the reserve with and without a reserve
   set, the kneel and the turn before the first step, the scoping to the viewer and to discovered tiles, a no path view and an armor that cannot move or run, a run), the reachable tiles (the cost limit, a diagonal,
@@ -672,7 +672,7 @@ The branch audit's findings are fixed (section above), and the branch is merged 
   (`CampaignBattles.TrialRefusal`, not available without terrain files).
 - **Refusals this branch added or touched and still leaves in place, and their owners.** Branch 5: `battle.reaction-fire-unsupported`, `battle.proximity-unsupported`, `battle.hit-unit-unsupported`, `battle.terrain-explosion-unsupported`, `battle.module-map-unsupported`. Branch 6: `battle.hostile-reserve-unsupported`,
   `battle.fall-knockout-unsupported`, `battle.casualties-unsupported`, `battle.walk-unit-busy-unsupported`. Branch 8: `battle.new-turn-script-unsupported`, `battle.flare-power-bonus-unsupported`, `battle.visibility-script-unsupported` (retired by branch 6 S8). Refusals from earlier branches (`battle.casualties-unsupported` and the other branch 3 codes: turn recovery script, turn one revive, reinforcements, preview) stay with their owners in the plan. The S10 client's
-  `battle.cancel-walk-unsupported`, `battle.wounded-indicators-unsupported` and `battle.visible-unit-carried-unsupported` wait for the branch that owns the feature (see S10's section).
+  `battle.cancel-walk-unsupported`, `battle.wounded-indicators-unsupported` and `battle.visible-unit-carried-unsupported` wait for the branch that owns the feature (see S10's section; the first two came with Phase 8 branch 3, S18 and S18b).
 - **Performance.** A walk or up and down command on a battle with terrain files restores a trial copy (a full lighting and field of view); the command's total cost is not measured (the performance doc says so).
 - **Gotchas.** A post-edit hook reformats edited C# files, so read a file again before a second edit. A backslash-n written through a script or heredoc reaches a C# file as a real newline: add string literals that
   carry one with the Edit or Write tool (a Python script that needs a backslash-n builds it with `chr(92) + 'n'`; a heredoc that holds an apostrophe can also break the shell call: write scripts with the Write tool). The

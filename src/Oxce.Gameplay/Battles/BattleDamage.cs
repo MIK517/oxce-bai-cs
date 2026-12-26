@@ -74,6 +74,12 @@ internal sealed partial class BattleState
         if (SpecialAbilityOf(unit) < 2) unit.Fire = fire;
     }
 
+    /// <summary>Tells at <paramref name="place"/> that the unit caught fire; not of one that is out, whose body shows no flames (<c>UnitSprite::draw</c>).</summary>
+    private void TellIgnition(BattleUnit unit, int burningBefore, int place)
+    {
+        if (unit.Fire > 0 && burningBefore == 0 && !unit.IsOut) Events.Insert(place, new UnitIgnited(unit.Id, unit.Fire));
+    }
+
     /// <summary>
     /// SavedBattleGame::getFactionMoraleModifier for the player: 100, plus the highest ranked X-COM unit that is not out counts up from a sergeant
     /// (+10 sergeant, +5 more for a captain, +10 for a colonel, +25 for a commander).
@@ -233,10 +239,10 @@ internal sealed partial class BattleState
             unit.Energy = Bound(unit.Energy - toEnergy, 0, unit.Stats.Stamina);
             if (IsWoundable(armor, unit, Options.AlienBleeding))
             {
-                unit.FatalWounds[bodyPart] = Bound(unit.FatalWounds[bodyPart] + toWound, 0, BaseStatLimit);
+                unit.SetFatalWounds(bodyPart, Bound(unit.FatalWounds[bodyPart] + toWound, 0, BaseStatLimit));
                 MoraleChange(armor, unit, -toWound);
             }
-            unit.CurrentArmor[side] = Bound(unit.CurrentArmor[side] - toArmor, 0, unit.MaxArmor[side]);
+            unit.SetCurrentArmor(side, Bound(unit.CurrentArmor[side] - toArmor, 0, unit.MaxArmor[side]));
             unit.FatalShotSide = side;
             unit.FatalShotBodyPart = bodyPart;
             damage = toHealth;
@@ -307,8 +313,10 @@ internal sealed partial class BattleState
         // update state
         MoraleChange(armor, unit, -moraleLoss);
         var burningBefore = unit.Fire;
+        // (It catches fire after what the hit took, and before the flames are on it.)
+        var lit = fire > 0 && burningBefore == 0 ? Events.Count : 0;
         SetUnitFire(unit, fire);
-        if (unit.Fire > 0 && burningBefore == 0) Events.Add(new UnitIgnited(unit.Id, unit.Fire));
+        TellIgnition(unit, burningBefore, lit);
 
         // check if this unit turns others into zombies
         if (RandomPercent(transformChance) && transforms && unit.SpawnUnit.Length == 0)
@@ -380,9 +388,11 @@ internal sealed partial class BattleState
     {
         if (target is null || target.Health <= 0) return false;
         var healthOrig = target.Health;
+        // The hit comes before what it took (ADR 0055).
+        var place = Events.Count;
         DamageUnit(target, relative, damage, type, attack);
         var healthDamage = healthOrig - target.Health;
-        Events.Add(new UnitHit(target.Id, attack.Attacker?.Id ?? -1, healthDamage, target.Health));
+        Events.Insert(place, new UnitHit(target.Id, attack.Attacker?.Id ?? -1, healthDamage, target.Health) { Burn = StandingBurn(target) });
 
         // single place for firing/throwing/melee experience training
         if (attack.Attacker is { OriginalFaction: BattleFaction.Player }) AwardExperience(attack, target, rangeAttack);
@@ -576,7 +586,7 @@ internal sealed partial class BattleState
             }
             return (false, 0);
         }
-        if (OverlappingUnit(tile) is { Health: > 0 } body)
+        if (Field.OverlappingUnit(tile) is { Health: > 0 } body)
         {
             // A unit that stands on the tile below is hit 24 voxels lower.
             var verticalOffset = body != UnitOnTile(tile) ? 24 : 0;

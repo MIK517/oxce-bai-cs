@@ -102,7 +102,7 @@ internal static partial class BattleScriptBindings
         });
 
         // The armor and the wounds: a side or body part out of range does nothing.
-        void SetArmor(BattleUnit unit, int side, int value) => unit.CurrentArmor[side] = Clamp(value, 0, unit.MaxArmor[side]);
+        void SetArmor(BattleUnit unit, int side, int value) => unit.SetCurrentArmor(side, Clamp(value, 0, unit.MaxArmor[side]));
         WriteUnit("BattleUnit.setArmor", (_, unit, args) =>
         {
             if ((uint)args[1].Scalar < SideMax) SetArmor(unit, args[1].Scalar, args[2].Scalar);
@@ -116,16 +116,16 @@ internal static partial class BattleScriptBindings
             var side = args[1].Scalar;
             if ((uint)side >= SideMax) return;
             unit.MaxArmor[side] = Clamp(args[2].Scalar, 0, BaseStatLimit);
-            unit.CurrentArmor[side] = Clamp(unit.CurrentArmor[side], 0, unit.MaxArmor[side]);
+            unit.SetCurrentArmor(side, Clamp(unit.CurrentArmor[side], 0, unit.MaxArmor[side]));
         });
         WriteUnit("BattleUnit.setFatalwounds", (_, unit, args) =>
         {
-            if ((uint)args[1].Scalar < BodyPartMax) unit.FatalWounds[args[1].Scalar] = Clamp(args[2].Scalar, 0, BaseStatLimit);
+            if ((uint)args[1].Scalar < BodyPartMax) unit.SetFatalWounds(args[1].Scalar, Clamp(args[2].Scalar, 0, BaseStatLimit));
         });
         WriteUnit("BattleUnit.addFatalwounds", (_, unit, args) =>
         {
             if ((uint)args[1].Scalar < BodyPartMax)
-                unit.FatalWounds[args[1].Scalar] = Clamp(Clamp(args[2].Scalar, -BaseStatLimit, BaseStatLimit) + unit.FatalWounds[args[1].Scalar], 0, BaseStatLimit);
+                unit.SetFatalWounds(args[1].Scalar, Clamp(Clamp(args[2].Scalar, -BaseStatLimit, BaseStatLimit) + unit.FatalWounds[args[1].Scalar], 0, BaseStatLimit));
         });
 
         // The maximum statistics; those with a current value pull it down with them (setMaxAndCurrStatScript).
@@ -213,10 +213,10 @@ internal static partial class BattleScriptBindings
         Raw("Tile.makeDiscovered", (_, _, args) =>
         {
             if (args[0].Reference is not BattleScriptTile tile) return;
-            var map = tile.Battle.Map;
-            if ((args[1].Scalar & 1) != 0) map.SetDiscovered(tile.Index, BattleTilePart.Floor, true);
-            if ((args[1].Scalar & 2) != 0) map.SetDiscovered(tile.Index, BattleTilePart.WestWall, true);
-            if ((args[1].Scalar & 4) != 0) map.SetDiscovered(tile.Index, BattleTilePart.NorthWall, true);
+            var field = tile.Battle.Field;
+            if ((args[1].Scalar & 1) != 0) field.MakeDiscovered(tile.Index, BattleTilePart.Floor);
+            if ((args[1].Scalar & 2) != 0) field.MakeDiscovered(tile.Index, BattleTilePart.WestWall);
+            if ((args[1].Scalar & 4) != 0) field.MakeDiscovered(tile.Index, BattleTilePart.NorthWall);
             tile.Battle.MarkChanged();
         });
 }

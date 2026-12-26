@@ -225,6 +225,8 @@ public sealed partial class ScreenApp
                 return ScreenHostRequest.None;
             case GameInputEventKind.FocusGained or GameInputEventKind.FocusLost:
                 Focused = input.Kind == GameInputEventKind.FocusGained;
+                // The window is not told of a release while another has the keyboard.
+                if (!Focused) Context.HeldKeys.Clear();
                 UpdateRunningState();
                 if (LegacyTop) Send(InterfaceAction.FromEvent(input));
                 return ScreenHostRequest.None;
@@ -244,6 +246,7 @@ public sealed partial class ScreenApp
                 return KeyPressed(input);
             case GameInputEventKind.KeyReleased:
                 Context.Modifiers = input.Modifiers;
+                Context.HeldKeys.Remove(input.KeyCode);
                 Send(LegacyTop ? InterfaceAction.FromEvent(input) : KeyAction(input, 0));
                 return ScreenHostRequest.None;
             case GameInputEventKind.TextInput:
@@ -351,6 +354,7 @@ public sealed partial class ScreenApp
     private ScreenHostRequest KeyPressed(in GameInputEvent input)
     {
         Context.Modifiers = input.Modifiers;
+        Context.HeldKeys.Add(input.KeyCode);
         if (LegacyTop)
         {
             _legacyKeyTop = Compositor.Top;

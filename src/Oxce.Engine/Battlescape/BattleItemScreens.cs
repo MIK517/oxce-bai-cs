@@ -59,6 +59,8 @@ public sealed class BattleMedikitScreen : BattleScreenBase
         }
         if (result.Events.OfType<MedikitUsed>().LastOrDefault() is { } used)
         {
+            // TileEngine::medikitUse; the battlescape hears of it when the screen is gone.
+            if (used.Sound is { } sound) Context.PlaySound?.Invoke(new BattleSoundCue(sound.Index, Map.MiddleAngle));
             if (used.Screen is { } shown) View = shown;
             // MedikitState::onHealClick and the others close the screen when the use says it cannot go on (the target woke with no wounds left, the medikit is used up).
             if (!used.CanContinue) ExitRequested = true;

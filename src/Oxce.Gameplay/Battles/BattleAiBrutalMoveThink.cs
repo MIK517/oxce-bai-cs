@@ -107,7 +107,7 @@ internal sealed partial class BattleState
         var saveDistance = true;
         foreach (var (reachablePosition, reachableTimeUnits) in scan.EnemyReachable)
         {
-            if (reachableTimeUnits > 0 && HasTileSight(unit, myPosition, reachablePosition))
+            if (reachableTimeUnits > 0 && Field.HasTileSight(unit, myPosition, reachablePosition))
             {
                 saveDistance = false;
                 break;
@@ -220,7 +220,7 @@ internal sealed partial class BattleState
                     }
                     if (IsAiAlly(unit, other)) continue;
                     if (!cheats && other.TileLastSpottedBy[faction] == -1) continue;
-                    if (HasTileSight(unit, pos, unitPosition))
+                    if (Field.HasTileSight(unit, pos, unitPosition))
                     {
                         lineOfFireBeforeFriendCheck = true;
                         bestPeakDirectionFromPos = BattleGeometry.DirectionTo(pos, unitPosition);
@@ -357,7 +357,7 @@ internal sealed partial class BattleState
                 if (tuDistFromTarget < myTuDistFromTarget)
                 {
                     foreach (var pathPosition in pathToEnemyPositions)
-                        if (HasTileSight(unit, pos, pathPosition)) visiblePath += 1;
+                        if (Field.HasTileSight(unit, pos, pathPosition)) visiblePath += 1;
                 }
                 if (!sweepMode && crossEnemyVision <= 1 && !enemyHasHighGround && haveTimeUnitsToAttack)
                 {
@@ -382,7 +382,7 @@ internal sealed partial class BattleState
                             {
                                 for (var i = 0; i < 8; i++)
                                 {
-                                    float currentVisibleTiles = ScoreVisibleTiles(unit, VisibleTilesFrom(unit, pos, i));
+                                    float currentVisibleTiles = ScorePeek(unit, pos, i);
                                     if (currentVisibleTiles > highestVisibleTiles)
                                     {
                                         highestVisibleTiles = (int)currentVisibleTiles;
@@ -432,7 +432,7 @@ internal sealed partial class BattleState
                             {
                                 float currentThreat = reachableTimeUnits / (TileDistance(reachablePosition, pos) + 1);
                                 var compare = new BattlePosition(pos.X + x, pos.Y + y, pos.Z);
-                                if (currentThreat > discoverThreat && HasTileSight(unit, compare, reachablePosition)) discoverThreat = currentThreat;
+                                if (currentThreat > discoverThreat && Field.HasTileSight(unit, compare, reachablePosition)) discoverThreat = currentThreat;
                             }
                     discoverThreat = Math.Max(0.0f, discoverThreat);
                     if (discoverThreat == 0)
@@ -507,7 +507,7 @@ internal sealed partial class BattleState
                 }
                 var avoidDivider = 1.0f;
                 foreach (var corpse in corpseTiles)
-                    if (HasTileSight(unit, pos, corpse)) avoidDivider += 1.0f;
+                    if (Field.HasTileSight(unit, pos, corpse)) avoidDivider += 1.0f;
                 if (Map.HasGravLiftFloor(tile)) avoidDivider += 1.0f;
                 greatCoverScore /= avoidDivider;
                 goodCoverScore /= avoidDivider;
@@ -607,7 +607,7 @@ internal sealed partial class BattleState
             memory.TimeUnitsToBreakLineOfSight = -1;
             memory.EnergyToBreakLineOfSight = -1;
         }
-        var newVisibleTilesDirect = ScoreVisibleTiles(unit, VisibleTilesFrom(unit, bestDirectPeakPosition, peakDirection));
+        var newVisibleTilesDirect = ScorePeek(unit, bestDirectPeakPosition, peakDirection);
         float bestPeekPreserveScore = -1.0f;
         var peekPreserveCompromise = myPosition;
         var indirectPeek = false;
@@ -715,7 +715,7 @@ internal sealed partial class BattleState
             var seenAt = target.RequiredPosition;
             if (!cheats) seenAt = CoordsOfTile(target.TileLastSpottedBy[faction]);
             var haveLof = shouldHaveLofAfterMove;
-            if (HasTileSight(unit, action.Target, seenAt)) haveLof = true;
+            if (Field.HasTileSight(unit, action.Target, seenAt)) haveLof = true;
             if (!cheats) haveLof = haveLof || ClearSight(unit, action.Target, seenAt);
             if (!haveLof)
             {

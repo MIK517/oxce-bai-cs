@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "battle-camera",
+  "description": "Compares the battlescape's camera (Camera.cpp) by a hash of all that it gives over 20,000 random calls for each of seven maps and screens.",
+  "reference": {
+    "kind": "cpp-reference",
+    "repository": "oxce-bai",
+    "commit": "4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15",
+    "buildOptions": {
+      "capture": "tools/capture-camera-reference.ps1",
+      "architecture": "x64",
+      "compiler": "MSVC 19.51",
+      "probe": "battle-camera-v1",
+      "referenceFiles": "src/Battlescape/Camera.cpp;src/Battlescape/Camera.h;src/Battlescape/Position.h;src/fmath.h"
+    }
+  },
+  "inputs": [
+    {
+      "path": "fixtures/reference-probes/camera/camera_probe.cpp",
+      "size": 6385,
+      "sha256": "97579c5b94f559e049fab1f5c160b3efc8e0868692ca4f75eb9218a759747d9d"
+    },
+    {
+      "path": "fixtures/reference-probes/camera/stubs/Battlescape/Map.h",
+      "size": 894,
+      "sha256": "9d750a9a1bf45242e4d9f5e8409f851f8c1bf7ebbc29f0fe4c47c69ea7017af7"
+    },
+    {
+      "path": "fixtures/reference-probes/camera/stubs/Engine/Action.h",
+      "size": 464,
+      "sha256": "c8b992732e7c2809aa258cfa19c7a04807a5b92730ff572f6a6eb5df56753f90"
+    },
+    {
+      "path": "fixtures/reference-probes/camera/stubs/Engine/Options.h",
+      "size": 301,
+      "sha256": "3e9e0b46d3adce98ff69f93c68c9d81762101a814d7ff332c9c27f45113ba5f8"
+    },
+    {
+      "path": "fixtures/reference-probes/camera/stubs/Engine/Timer.h",
+      "size": 201,
+      "sha256": "c41177862a6fab33ce438efe55a76cf90a49c9c74fcc587c9611c29042f7e152"
+    },
+    {
+      "path": "fixtures/reference-probes/camera/stubs/Engine/Yaml.h",
+      "size": 125,
+      "sha256": "7ee01eccbedbe876bca41ff427b789651a62df8c55f7320cc681dfaae3306ea8"
+    }
+  ],
+  "normalization": ["canonical-json-v1"],
+  "expected": "fixtures/expected/battle/camera.expected.json"
+}

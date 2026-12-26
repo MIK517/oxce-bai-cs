@@ -4,8 +4,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -223,7 +222,7 @@ public sealed class BattleExplosionTests
         var casualties = arena.Battle.RunStates();
         Assert.False(arena.Battle.HasPendingStates);
         // A power of 80 and a radius of 80 * 0.05 = 4.
-        Assert.Equal([new BattleExploded(Center(20, 20), 80, 4, false)], arena.Battle.Events.Of<BattleExploded>());
+        Assert.Equal([new BattleExploded(Center(20, 20), 80, 4, false)], arena.Battle.Events.Of<BattleExploded>().Select(Outcome));
         Assert.Equal((BattleUnitStatus.Dead, victim.Id), (victim.Status, Assert.Single(casualties).UnitId));
         Assert.DoesNotContain(grenade, arena.Battle.Items);
         // The grenade's thrower is the murderer.
@@ -266,7 +265,7 @@ public sealed class BattleExplosionTests
         // A range of 48 voxels is 3 tiles, 2 past the threshold: 70 - 8 * 2 = 54. The radius is the ammunition's (10 * 0.05 is under 1, so 1).
         arena.Battle.PushExplosion(attack, Center(20, 20), range: 48);
         arena.Battle.RunStates();
-        Assert.Equal(new BattleExploded(Center(20, 20), 54, 1, false), Assert.Single(arena.Battle.Events.Of<BattleExploded>()));
+        Assert.Equal(new BattleExploded(Center(20, 20), 54, 1, false), Assert.Single(arena.Battle.Events.Of<BattleExploded>().Select(Outcome)));
     }
 
     [Fact]
@@ -315,7 +314,7 @@ public sealed class BattleExplosionTests
             var tile = arena.Tile(20, 20);
             arena.Map.SetExplosive(tile, 30, kind);
             arena.Battle.RunTerrainExplosions();
-            Assert.Equal(new BattleExploded(new(20 * 16, 20 * 16, 0), 30, 3, true), Assert.Single(arena.Battle.Events.Of<BattleExploded>()));
+            Assert.Equal(new BattleExploded(new(20 * 16, 20 * 16, 0), 30, 3, true), Assert.Single(arena.Battle.Events.Of<BattleExploded>().Select(Outcome)));
             Assert.Equal(0, arena.Map.Explosive(tile));
             switch (kind)
             {
@@ -441,7 +440,7 @@ public sealed class BattleExplosionTests
         Assert.True(arena.Battle.HasPendingStates);
         var casualties = arena.Battle.RunStates();
         // The special weapon is the grenade: a power of 60 and a radius of 3 around the corner of the unit's tile.
-        Assert.Equal([new BattleExploded(new(15 * 16, 10 * 16, 0), 60, 3, false)], arena.Battle.Events.Of<BattleExploded>());
+        Assert.Equal([new BattleExploded(new(15 * 16, 10 * 16, 0), 60, 3, false)], arena.Battle.Events.Of<BattleExploded>().Select(Outcome));
         Assert.Contains(casualties, casualty => casualty.UnitId == arena.Alien.Id && casualty.Status == BattleUnitStatus.Dead);
         Assert.True(near.Health < 100);
         Assert.Equal(100, far.Health);
@@ -503,7 +502,7 @@ public sealed class BattleExplosionTests
         arena.Put(20, 20, 1, BattleTilePart.Floor, Floor);
         var standing = Extra(arena, 970, 20, 20);
         arena.Battle.SetTile(standing, At(20, 20, 1));
-        arena.Battle.UpdateTileFloorState(standing);
+        arena.Battle.Field.UpdateTileFloorState(standing);
         Assert.False(standing.HaveNoFloorBelow);
         // A blast is on the list when the walk ends; its think sets off the strength left on the tile below the unit, which breaks the floor under it.
         arena.Map.SetExplosive(arena.Tile(20, 20), 40, 0);
@@ -587,11 +586,11 @@ public sealed class BattleExplosionTests
     {
         var arena = Flat(shade: 15, edit: rules => Replaced(rules, "- type: GRENADE\n    battleType: 4\n    weight: 1",
             "- type: FLARE\n    battleType: 10\n    weight: 1\n    power: 9\n  - type: GRENADE\n    battleType: 4\n    weight: 1\n    spawnItem: FLARE\n    spawnItemChance: 100"));
-        arena.Battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        arena.Battle.Field.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
         var grenade = Grenade(arena, At(22, 22));
-        var before = arena.Battle.TileShade(At(22, 22));
+        var before = arena.Battle.Field.TileShade(At(22, 22));
         Assert.True(arena.Battle.SpawnNewItem(new BattleAttack(BattleActionType.Throw, arena.Soldier, grenade, grenade), At(22, 22)));
-        Assert.True(arena.Battle.TileShade(At(22, 22)) < before);
+        Assert.True(arena.Battle.Field.TileShade(At(22, 22)) < before);
     }
 
     [Fact]
@@ -677,7 +676,7 @@ public sealed class BattleExplosionTests
         arena.Battle.Random = new ScriptedDraws(0, 0, 99);
         arena.Battle.ExplodePowerSources();
         // The sources go off in tile order, each at a power of 180 to 250 at the middle of the tile's height with the radius of 10.
-        Assert.Equal([new BattleExploded(new(2 * 16, 2 * 16, 12), 180, 10, false)], arena.Battle.Events.Of<BattleExploded>().Take(1));
+        Assert.Equal([new BattleExploded(new(2 * 16, 2 * 16, 12), 180, 10, false)], arena.Battle.Events.Of<BattleExploded>().Select(Outcome).Take(1));
         Assert.Equal(2, arena.Battle.Events.Of<BattleExploded>().Count);
         // The source objects (armor 4) are blown away, and the alien next to the second one is hurt (its death is the battlescape's opening check).
         Assert.Null(arena.Map.MapData(arena.Tile(2, 2), BattleTilePart.ObjectPart));
@@ -708,7 +707,7 @@ public sealed class BattleExplosionTests
         arena.Battle.ExplodeOtherJunk();
         Assert.DoesNotContain(junk, arena.Battle.Items);
         Assert.Contains(kept, arena.Battle.Items);
-        Assert.Equal([new BattleExploded(new(20 * 16 + 8, 20 * 16 + 8, 0), 80, 4, false)], arena.Battle.Events.Of<BattleExploded>());
+        Assert.Equal([new BattleExploded(new(20 * 16 + 8, 20 * 16 + 8, 0), 80, 4, false)], arena.Battle.Events.Of<BattleExploded>().Select(Outcome));
         Assert.True(victim.Health < 100);
         Assert.False(arena.Battle.HasPendingStates);
     }

@@ -177,7 +177,8 @@ decided refusal's override cites its ADR 0045 section, which the generator check
 Phase 8 screens (`battle.unit-stats-unsupported`, `battle.options-unsupported`, `battle.minimap-unsupported`, the
 briefing again, the alien inventory, the wounded indicators, the Ufopaedia, the debriefing's Sell and Transfer, the
 global containment window, an event's follow-ups and the reinforcement briefing) and the permanent
-`battle.cancel-walk-unsupported`. The permanent `battle.save-off-turn-unsupported` and
+`battle.cancel-walk-unsupported` (ported since: Phase 8 branch 3 S18b and S19, the refusal removed in S23, as is that of
+the wounded indicators in S18). The permanent `battle.save-off-turn-unsupported` and
 `battle.save-after-start-waves-unsupported` have reason sentences (`BattleReasons`) and are player command refusals in
 the inventory.
 
@@ -219,8 +220,9 @@ Gathered from the branches' "Next" sections and the plan's branch 8 "Out of scop
   capacity or a negative speed, refused with its Phase 8 sentence (ADR 0045, S15f; branch audit X-M2).
 - **For the clients:** `QueryAim` has no spray argument, so a client passes a spray action's state itself; the
   realistic cursor's display cases are the client's: no text at the shooter's own tile (the query answers 0) and the
-  exposure with Ctrl held, which the query does not report (`Map.cpp:1691-1705`; branch audit C-L2); the battle
+  exposure with Ctrl held, which the query does not report (`Map.cpp:1691-1705`; branch audit C-L2; since Phase 8
+  branch 3 S15 `QueryCursor` answers all of it, the spray included); the battle
   queries take a viewer the client chooses (the remote client derives it from the player).
-- **Later tuning (Phase 9):** the AI turn's cost on the large maps (caching `visibleTilesFrom` per position and
-  direction).
+- **Later tuning (Phase 9):** the AI turn's cost on the large maps (`visibleTilesFrom` is kept per position and
+  direction [since 2026-12-24](performance-baselines.md#the-brutal-ais-turns-with-kept-directions-and-views-2026-12-24)).
 - **Managed extension state:** unchanged from Phase 6 (`EXT1011`, ADR 0021).

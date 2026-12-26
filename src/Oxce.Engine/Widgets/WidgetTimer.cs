@@ -9,7 +9,8 @@ public sealed class WidgetTimer(int interval, Func<long> clock)
     private readonly Func<long> _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private long _frameSkipStart;
 
-    public int Interval { get; } = interval;
+    /// <summary>Timer::setInterval: the time that has passed counts for the new one.</summary>
+    public int Interval { get; set; } = interval;
 
     public bool IsRunning { get; private set; }
 

@@ -6,7 +6,7 @@ using Oxce.Gameplay.Sessions;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleDebriefingTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 
@@ -176,7 +176,7 @@ public sealed class BattleContainmentTests
         var (arena, owner) = Debriefed(alien: 4);
         Raise(arena.Campaign, owner, (0, 2));
         Assert.IsType<ContainmentManaged>(Assert.Single(arena.Campaign.Execute(Take(1, false, ("ALIEN", 2))).Events));
-        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(BattleSightTests.Terrain));
+        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(BattleScenario.Terrain));
         Assert.Equivalent(arena.Campaign.Capture(), restored.Capture(), strict: true);
         Assert.Empty(Pending(restored));
         AssertContinuesLike(arena.Campaign, restored, 1);

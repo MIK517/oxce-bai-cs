@@ -6,7 +6,7 @@ using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAiBrutalAttackTests;
 using static Oxce.CompatibilityTests.BattleAiBrutalTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -153,20 +153,21 @@ public sealed class BattleAiBrutalMoveTests
         Assert.Equal([At(12, 10)], arena.Battle.CorpseTiles(nodes));
 
         var alien = arena.Alien;
-        var seen = arena.Battle.VisibleTilesFrom(alien, At(15, 10), 6);
+        var seen = PeekedTiles(arena.Battle, alien, At(15, 10), 6);
         Assert.NotEmpty(seen);
         Assert.DoesNotContain(arena.Tile(15, 10), seen);
         Assert.DoesNotContain(arena.Tile(10, 10), seen);
         Assert.Contains(arena.Tile(13, 10), seen);
         // A tile that the unit's side has looked at this turn, or that is behind its back, is not new.
         arena.Map.SetLastExplored(arena.Tile(13, 10), BattleFaction.Hostile, arena.Battle.Turn);
-        Assert.DoesNotContain(arena.Tile(13, 10), arena.Battle.VisibleTilesFrom(alien, At(15, 10), 6));
+        Assert.DoesNotContain(arena.Tile(13, 10), PeekedTiles(arena.Battle, alien, At(15, 10), 6));
         Assert.DoesNotContain(arena.Tile(18, 10), seen);
         // The score is the turns since each was looked at.
         arena.Battle.Turn = 5;
+        for (var tile = 0; tile < arena.Map.TileCount; tile++) arena.Map.SetLastExplored(tile, BattleFaction.Hostile, 5);
         arena.Map.SetLastExplored(arena.Tile(13, 10), BattleFaction.Hostile, 2);
         arena.Map.SetLastExplored(arena.Tile(12, 10), BattleFaction.Hostile, 4);
-        Assert.Equal(3 + 1, arena.Battle.ScoreVisibleTiles(alien, [arena.Tile(13, 10), arena.Tile(12, 10)]));
+        Assert.Equal(3 + 1, arena.Battle.ScorePeek(alien, At(15, 10), 6));
     }
 
     // ---- improveItemization ----
@@ -210,8 +211,8 @@ public sealed class BattleAiBrutalMoveTests
         // has no attack from its tile.)
         var arena = Build(armed: false);
         arena.Alien.TimeUnits = 20;
-        var restored = BattleStartTests.Battle(CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3),
-            BattleStartTests.TerrainFiles(WithStartFloor)));
+        var restored = BattleScenario.Battle(CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3),
+            BattleScenario.TerrainFiles(WithStartFloor)));
         var alien = restored.Units.Single(unit => unit.Id == arena.Alien.Id);
         Assert.Equal(20, alien.Ai!.TimeUnitsWhenChecking);
         restored.Options = arena.Battle.Options;
@@ -238,8 +239,8 @@ public sealed class BattleAiBrutalMoveTests
         arena.Alien.Ai ??= new BattleAiState(arena.Alien.OriginalFaction, arena.Alien.TimeUnits);
         arena.Alien.Ai.WasHitBy.Add(arena.Soldier.Id);
         arena.Alien.Faction = BattleFaction.Player;
-        var restored = BattleStartTests.Battle(CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3),
-            BattleStartTests.TerrainFiles(WithStartFloor)));
+        var restored = BattleScenario.Battle(CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3),
+            BattleScenario.TerrainFiles(WithStartFloor)));
         Assert.Null(restored.Units.Single(unit => unit.Id == arena.Alien.Id).Ai);
         BattleAcceptanceTurns.ForgetWhatTheSaveDrops(arena.Battle);
         Assert.Null(arena.Alien.Ai);
@@ -377,7 +378,7 @@ public sealed class BattleAiBrutalMoveTests
                 if (y == 8) arena.Map.SetFire(arena.Tile(x, y), 5);
                 else arena.Put(x, y, 0, BattleTilePart.ObjectPart, SolidWall);
             }
-        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Field.ResetVisibilityCache();
         arena.Battle.Options = arena.Battle.Options with { Strafe = true };
         arena.Alien.TimeUnits = 1;
         arena.Alien.Energy = 90;
@@ -406,7 +407,7 @@ public sealed class BattleAiBrutalMoveTests
                 if (y == 8) arena.Map.SetFire(arena.Tile(x, y), 5);
                 else arena.Put(x, y, 0, BattleTilePart.ObjectPart, SolidWall);
             }
-        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Field.ResetVisibilityCache();
         arena.Battle.Options = arena.Battle.Options with { Strafe = true };
         arena.Alien.TimeUnits = 1;
         arena.Alien.Energy = 90;

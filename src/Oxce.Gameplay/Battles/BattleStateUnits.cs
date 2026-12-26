@@ -26,10 +26,19 @@ internal sealed record BattleRestoreCampaign(Func<int, BattleSoldier?> Soldiers,
     /// <summary>The campaign's options, whose psi strength option its battles play with (<see cref="BattleOptions.For(Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog, Oxce.Core.Options.UserOptions?, Campaigns.CampaignOptions?)"/>).</summary>
     public Campaigns.CampaignOptions? Options { get; init; }
 
+    /// <summary>The campaign's tag table (<see cref="CampaignState.ScriptTags"/>); a battle restored without one has its own.</summary>
+    public ScriptTagTable? ScriptTags { get; init; }
+
     public static BattleRestoreCampaign From(CampaignState campaign)
     {
         ArgumentNullException.ThrowIfNull(campaign);
-        return new(campaign.BattleSoldier, (int)campaign.Difficulty) { TogglePersonalLight = campaign.TogglePersonalLight, UserOptions = campaign.UserOptions, Options = campaign.Options };
+        return new(campaign.BattleSoldier, (int)campaign.Difficulty)
+        {
+            TogglePersonalLight = campaign.TogglePersonalLight,
+            UserOptions = campaign.UserOptions,
+            Options = campaign.Options,
+            ScriptTags = campaign.ScriptTags,
+        };
     }
 }
 
@@ -48,6 +57,21 @@ internal sealed partial class BattleState
 
     private const ulong RestoredSeedlessSeed = 0x5EED_1E55_0000_0001UL;
 
+    /// <summary>Separates a sound's pick from the game's next draw, which starts from the same state.</summary>
+    private const ulong SoundSalt = 0x5EED_50D5_7C49_B2E1UL;
+
+    /// <summary>
+    /// <c>RuleItem::getRandomSound</c>: one of the sounds, -1 for an empty list. The pick follows from the state of the game's stream (<see cref="Random"/>) and draws nothing from it (ADR 0055): the play does
+    /// not depend on how many sounds a rule lists, and since a save holds that state, a reloaded battle plays the sounds the live one does. A stream without a state, which only a test has, gives the first pick of the salt.
+    /// </summary>
+    /// <remarks><paramref name="mix"/> tells apart picks that nothing of the game's draws between.</remarks>
+    private int DrawSound(IReadOnlyList<int> sounds, int mix = 0) => sounds.Count switch
+    {
+        0 => -1,
+        1 => sounds[0],
+        _ => sounds[new SplitMix64RandomSource(((Random as IStatefulRandomSource)?.State ?? 0) ^ SoundSalt ^ ((ulong)(uint)mix << 32)).NextExclusive(sounds.Count)],
+    };
+
     /// <summary>
     /// The game's <c>RNG::generate</c> for the rules that draw during a battle command (a fire catching, the damage a hit rolls). The campaign
     /// hands its stream to the battle before a command runs (and a trial copy runs on it with the stream put back after); a battle built by hand
@@ -61,7 +85,7 @@ internal sealed partial class BattleState
     /// The ordered events the rules raise where an outcome happens (hits, deaths, blasts, fire, steps and falls). A battle in play has the
     /// <see cref="BattleRuntime"/>'s command empty it; every state, a trial copy included, has a sink of its own.
     /// </summary>
-    internal BattleEventSink Events => _events ??= new BattleEventSink(FactionsSeeing, FactionsKnowing, FactionsSeeingTile);
+    internal BattleEventSink Events => _events ??= new BattleEventSink(FactionsSeeing, FactionsKnowing, FactionsSeeingTile, Field.Settle, Field.ForgetNoted, () => _aiPlays);
 
     private BattleEventSink? _events;
 
@@ -77,34 +101,31 @@ internal sealed partial class BattleState
         if (ownOnly) return (byte)(1 << (int)unit.Faction);
         byte mask = 0;
         foreach (var faction in Enum.GetValues<BattleFaction>())
-            if (faction == BattleFaction.Player && Rules is not null ? unit.IsVisibleToPlayer(Rules) : Sees(faction, unit)) mask |= (byte)(1 << (int)faction);
+            if (IsShownTo(faction, unit)) mask |= (byte)(1 << (int)faction);
         return mask;
     }
 
     /// <summary>
-    /// The factions that know a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a fire: the side on turn always (it
-    /// draws what happens), the player through a tile whose floor it discovered (<c>Map::draw</c> draws smoke and fire where
-    /// <c>isDiscovered(O_FLOOR)</c>), the others through a tile they have discovered or explored.
+    /// The factions that know a tile's part now, a bit per <see cref="BattleFaction"/>, for the stamp of a change of the map: the views' own test
+    /// (<see cref="BattleField.Knows"/>), whether the tile is in sight or not (<c>Map::draw</c> draws what <c>isDiscovered</c>).
     /// </summary>
-    private byte FactionsKnowing(BattlePosition tile)
+    private byte FactionsKnowing(BattlePosition tile, BattleTilePart part)
     {
-        var mask = (byte)(1 << (int)Side);
+        byte mask = 0;
         if (!Contains(tile)) return mask;
-        var index = Map.TileIndex(tile);
         foreach (var faction in Enum.GetValues<BattleFaction>())
-            if (faction == BattleFaction.Player ? Map.IsDiscovered(index, BattleTilePart.Floor, faction) : Map.LastExplored(index, faction) > 0 || Map.IsDiscovered(index, BattleTilePart.Floor, faction))
-                mask |= (byte)(1 << (int)faction);
+            if (Field.Knows(faction, Map.TileIndex(tile), part)) mask |= (byte)(1 << (int)faction);
         return mask;
     }
 
     /// <summary>
-    /// The factions that see a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a shot's path (<c>Map::draw</c>'s <c>_projectileInFOV</c>): the side on
-    /// turn always, the player through a visible tile (<c>Tile::getVisible</c>, the count of its units that see it), any other faction through a tile one of its
+    /// The factions that see a tile now, a bit per <see cref="BattleFaction"/>, for the stamp of a shot's path (<c>Map::draw</c>'s <c>_projectileInFOV</c>, with
+    /// <paramref name="sideOnTurn"/>: the side on turn always) or of a pellet's hit (<c>_explosionInFOV</c>, which asks for the tile alone): the player through a visible tile (<c>Tile::getVisible</c>, the count of its units that see it), any other faction through a tile one of its
     /// units sees (<c>BattleUnit::getVisibleTiles</c>), not one it explored before.
     /// </summary>
-    private byte FactionsSeeingTile(BattlePosition tile)
+    private byte FactionsSeeingTile(BattlePosition tile, bool sideOnTurn)
     {
-        var mask = (byte)(1 << (int)Side);
+        var mask = sideOnTurn ? (byte)(1 << (int)Side) : (byte)0;
         if (!Contains(tile)) return mask;
         var index = Map.TileIndex(tile);
         if (Map.IsVisible(index)) mask |= (byte)(1 << (int)BattleFaction.Player);
@@ -119,7 +140,7 @@ internal sealed partial class BattleState
     /// <summary>The battle's script host (the object model its scripts read), made by the hooks that run a script; null until one runs.</summary>
     internal BattleScriptHost? ScriptHost { get; set; }
 
-    /// <summary>Whether this is a trial copy of a live battle (<see cref="BattleRuntime.Adopt"/>): what a script writes to the content's shared tag table (a mod or a skill tag) is not kept.</summary>
+    /// <summary>Whether this is a trial copy of a live battle (<see cref="BattleRuntime.Adopt"/>): what a script writes to the campaign's tag table (a mod or a skill tag) is not kept.</summary>
     internal bool IsTrialCopy { get; set; }
 
     /// <summary>BattleUnit::deriveHostileRank: the alien ranks whose index is a hostile unit's unified rank.</summary>
@@ -604,8 +625,8 @@ internal sealed partial class BattleState
             saved.MoveCosts.Climb ?? costs.Climb, saved.MoveCosts.Normal ?? costs.Normal);
         unit.IsVip = saved.Vip ?? unit.IsVip;
         unit.BannedInNextStage = saved.BannedInNextStage;
-        unit.MeleeAttackedBy.Clear();
-        unit.MeleeAttackedBy.AddRange(saved.MeleeAttackedBy);
+        unit.ClearMeleeAttackers();
+        foreach (var attacker in saved.MeleeAttackedBy) unit.AddMeleeAttacker(attacker);
         unit.AllowAutoCombat = saved.AllowAutoCombat ?? unit.AllowAutoCombat;
         unit.Aggression = saved.Aggression ?? unit.Aggression;
         unit.HasPanickedLastTurn = saved.HasPanickedLastTurn;

@@ -313,7 +313,7 @@ internal sealed partial class BattleState
         foreach (var node in AiPathfinder.FindReachableNodes(enemy, new BattleActionCost(), true, previousPosition).Nodes)
         {
             var tile = Map.TileIndex(node.Position);
-            var lastExplored = Map.LastExplored(tile, unit.Faction);
+            var lastExplored = Field.LastExplored(tile, unit.Faction);
             if (lastExplored == Turn && UnitOnTile(tile) != enemy) continue;
             if (node.Cost.Time > enemy.TurnsSinceSeenBy[(int)unit.Faction] * maxTimeUnits) continue;
             var cost = node.Cost.Time + lastExplored * maxTimeUnits;

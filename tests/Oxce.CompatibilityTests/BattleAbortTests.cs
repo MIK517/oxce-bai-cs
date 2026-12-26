@@ -5,9 +5,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -199,15 +197,12 @@ public sealed class BattleAbortTests
     }
 
     [Fact]
-    public void AbortMissionIsRefusedOnTheAliensTurnForAnotherSidesUnitBeforeTheFirstTurnAndForADeadUnit()
+    public void AbortMissionIsRefusedOnTheAliensTurnForAnotherSidesUnitAndBeforeTheFirstTurn()
     {
         var arena = Areas();
-        // An alien is no X-COM unit; a dead soldier cannot send it.
+        // An alien is no X-COM unit.
         Assert.Equal("battle.selection-unit-unknown", Refusal(arena.Campaign, new AbortMission(arena.Alien.Id)));
         Assert.Equal("battle.selection-unit-unknown", Refusal(arena.Campaign, new AbortMission(9999)));
-        var extra = Xcom(arena, 50, 20, 20);
-        extra.Status = BattleUnitStatus.Dead;
-        Assert.Equal("battle.selection-unit-unknown", Refusal(arena.Campaign, new AbortMission(extra.Id)));
         var frozen = (arena.Battle.Revision, arena.Campaign.Random.State);
         arena.Battle.Side = BattleFaction.Hostile;
         Assert.Equal("battle.selection-unavailable", Refusal(arena.Campaign, new AbortMission(arena.Soldier.Id)));
@@ -329,10 +324,13 @@ public sealed class BattleAbortTests
         Assert.DoesNotContain(alive, arena.Battle.Units);
         Assert.DoesNotContain(dead, arena.Battle.Units);
         Assert.DoesNotContain(carried, arena.Battle.Items);
+        Assert.Null(arena.Battle.UnitById(alive.Id));
+        Assert.Null(arena.Battle.UnitById(dead.Id));
         Assert.Null(arena.Battle.Map.UnitAt(arena.Battle.Map.TileIndex(At(20, 20))));
         // The unit that was not dead returns as a bare neutral unit on no tile, with the next ID after the last unit's.
         var fake = Assert.Single(arena.Battle.Units, static unit => unit.ResummonedFakeCivilian);
         Assert.Equal((next, BattleFaction.Neutral, arena.Alien.UnitType), (fake.Id, fake.OriginalFaction, fake.UnitType));
+        Assert.Same(fake, arena.Battle.UnitById(fake.Id));
         Assert.Null(fake.Position);
         // markAsResummonedFakeCivilian sets STATUS_IGNORE_ME.
         Assert.Equal((BattleUnitStatus.IgnoreMe, true), (fake.Status, fake.IsOut));
@@ -468,7 +466,7 @@ public sealed class BattleAbortTests
             var arena = Duel(terrain: WithAreas, more: static rules => WithDeployments(Replaced(rules, "    script: CRAFTED\n    enviroEffects: ENV_SUIT", "    script: BASIC\n    enviroEffects: ENV_SUIT")));
             var snapshot = arena.Campaign.Capture();
             snapshot = snapshot with { Battle = snapshot.Battle! with { MapScriptId = scriptId, MissionType = "ABORT_PLAIN" } };
-            return BattleStartTests.Battle(CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(WithAreas)));
+            return BattleScenario.Battle(CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(WithAreas)));
         }
         static BattleAbortView? Abort(BattleState battle) => battle.AbortView(BattleViewer.LocalPlayer);
         // No recorded script: the deployment's own (BASIC, which has no addCraft) labels the entrance.
@@ -477,10 +475,17 @@ public sealed class BattleAbortTests
         Assert.True(Abort(Reloaded("NO_SUCH_SCRIPT"))!.InCraft);
     }
 
-    [Fact]
-    public void AnotherPlayersUnitCannotBeSentToAbortTheMission()
+    /// <summary>btnAbortClick asks for no unit; whose the named one is, is asked whether it lives or not.</summary>
+    [Theory]
+    [InlineData(BattleUnitStatus.Standing)]
+    [InlineData(BattleUnitStatus.Dead)]
+    [InlineData(BattleUnitStatus.Unconscious)]
+    public void TheMissionIsAbortedWithAnyUnitOfThePlayersAndWithNoneOfAnothers(BattleUnitStatus status)
     {
         var arena = Areas();
+        arena.Soldier.Status = status;
+        arena.Alien.Status = status;
+        Assert.Equal("battle.selection-unit-unknown", Assert.IsType<CampaignActionBlocked>(Assert.Single(arena.Campaign.Execute(new AbortMission(arena.Alien.Id)).Events)).Code);
         var session = new CampaignSession(arena.Campaign, arena.Campaign)
         {
             Controllers = new BattleUnitControllers(arena.Campaign.GetQuery<IBattleHostQueries>()!),

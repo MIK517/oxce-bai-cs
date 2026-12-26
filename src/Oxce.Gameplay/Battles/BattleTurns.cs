@@ -80,20 +80,8 @@ internal sealed partial class BattleState
     {
         if (AutoCombatRefusal(content, Options) is { } autoCombat) return autoCombat;
         if (FixedOptionRefusal(content, Options) is { } fixedOption) return fixedOption;
-        if (VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
+        if (Field.VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         return EnvironmentalConditionRefusal();
-    }
-
-    /// <summary>
-    /// Whether <c>SavedBattleGame::endTurn</c> runs a unit's own turn processing for it when <paramref name="next"/> begins: <c>prepareNewTurn</c> for
-    /// a unit of the side (a hostile unit turned neutral returns at X-COM's turn) and <c>updateUnitStats(false, true)</c> for one that began on the
-    /// side (a hostile unit turned neutral at the aliens' turn). A unit that is out of the game takes no part.
-    /// </summary>
-    private static bool StartsNewTurn(BattleUnit unit, BattleFaction next)
-    {
-        if (unit.Status == BattleUnitStatus.IgnoreMe) return false;
-        if (unit.Faction == BattleFaction.Neutral && unit.OriginalFaction == BattleFaction.Hostile) return next != BattleFaction.Neutral;
-        return unit.Faction == next || unit.OriginalFaction == next;
     }
 
     /// <summary>
@@ -102,7 +90,7 @@ internal sealed partial class BattleState
     /// <see cref="TurnEndRefusal"/> first. What the reference's battlescape thinks after the turn's end is the caller's: the falls the turn started
     /// (a floor that burned away) wait in <see cref="FallingUnits"/>, and a state the environment's damage queued (the self-destruct explosion of a unit
     /// it killed, which only a mod's damage type that does not ignore self-destruct allows) waits in the list for <see cref="RunStates"/>, which
-    /// runs before <see cref="ResolveFalls(out bool)"/>; the next turn's environmental conditions, reinforcements, panics and the AI are the caller's
+    /// runs before <see cref="ResolveFalls(bool)"/>; the next turn's environmental conditions, reinforcements, panics and the AI are the caller's
     /// (<c>NextTurnState</c> and <c>BattlescapeGame::think</c>).
     /// </summary>
     internal BattleTurnEnd EndTurn(BattleRestoreCampaign campaign)
@@ -110,7 +98,8 @@ internal sealed partial class BattleState
         ArgumentNullException.ThrowIfNull(campaign);
         var casualties = new List<BattleCasualty>();
 
-        CloseUfoDoors();
+        // (ufo door closed: played once, without a place.)
+        if (Field.CloseUfoDoors() > 0 && SoundAt(Constants.SlidingDoorCloseSound, null) is { } closing) Events.Add(new BattleSoundHeard(closing));
 
         // The turn's grenades, and the items that expire, go off at the end of the side's turn (not the neutral side's).
         if (Side != BattleFaction.Neutral && ExplodeTimedItems()) casualties.AddRange(RunStates());
@@ -128,8 +117,8 @@ internal sealed partial class BattleState
         casualties.AddRange(CheckForCasualties(null, default));
 
         // Fires could have been started, stopped or smoke could reveal or conceal units.
-        CalculateLighting(BattleLightLayer.Fire, null, 0, true);
-        RecalculateFov();
+        Field.CalculateLighting(BattleLightLayer.Fire, null, 0, true);
+        Field.RecalculateFov();
 
         var tally = Tally();
         BattleOutcome? outcome = null;
@@ -358,6 +347,8 @@ internal sealed partial class BattleState
 
         if (Side != BattleFaction.Player) SelectedUnitId = SelectPlayerUnit(SelectedUnitId is { } chosen ? UnitById(chosen) : null, 1, false, false, false)?.Id;
         Events.Add(new BattleSideChanged(Turn, Side));
+        _aiPlays = !IsHumanSide(Side);
+        if (_aiPlays) TellAiUnit();
         MarkChanged();
     }
 
@@ -406,7 +397,7 @@ internal sealed partial class BattleState
     /// BattleUnit::calculateEnviDamage: the worst fire the unit stood in hurts it (with fire damage, and may set it alight for up to five turns scaled
     /// by its armor's resistance), then the worst smoke (with smoke damage); both are then forgotten.
     /// </summary>
-    private void CalculateEnvironmentDamage(BattleUnit unit)
+    internal void CalculateEnvironmentDamage(BattleUnit unit)
     {
         if (unit.FireMaxHit != 0)
         {
@@ -422,8 +413,9 @@ internal sealed partial class BattleState
                 if (unit.Fire < burnTime)
                 {
                     var burningBefore = unit.Fire;
+                    var place = Events.Count;
                     SetUnitFire(unit, burnTime);
-                    if (unit.Fire > 0 && burningBefore == 0) Events.Add(new UnitIgnited(unit.Id, unit.Fire));
+                    TellIgnition(unit, burningBefore, place);
                 }
             }
         }
@@ -436,8 +428,9 @@ internal sealed partial class BattleState
     private void HurtByEnvironment(BattleUnit unit, int damage, RuntimeItemDamageRule type, int sideOverride = -1, int bodyPartOverride = -1)
     {
         var healthBefore = unit.Health;
+        var place = Events.Count;
         DamageUnit(unit, new BattlePosition(0, 0, 0), damage, type, default, sideOverride, bodyPartOverride);
-        Events.Add(new UnitHit(unit.Id, -1, healthBefore - unit.Health, unit.Health));
+        Events.Insert(place, new UnitHit(unit.Id, -1, healthBefore - unit.Health, unit.Health) { Burn = StandingBurn(unit) });
     }
 }
 

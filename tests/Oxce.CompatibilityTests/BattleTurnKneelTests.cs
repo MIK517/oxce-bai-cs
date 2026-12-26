@@ -3,7 +3,7 @@ using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -36,7 +36,7 @@ public sealed class BattleTurnKneelTests
 
     private static BattlePosition At(int x, int y) => new(x, y, 0);
 
-    private static T Event<T>(CampaignCommandResult result) where T : ICampaignEvent => Assert.IsType<T>(Assert.Single(result.Events));
+    private static T Event<T>(CampaignCommandResult result) where T : ICampaignEvent => Assert.IsType<T>(Assert.Single(Actions(result.Events)));
 
     private static CampaignCommandResult Run(Arena arena, ICampaignCommand command) => arena.Campaign.Execute(command);
 
@@ -97,6 +97,85 @@ public sealed class BattleTurnKneelTests
         // The body's turn also takes the (absent) turret; the unit keeps its stance.
         Assert.Equal(direction, soldier.ToDirection);
         Assert.False(soldier.Kneeled);
+    }
+
+    /// <summary>UnitTurnBState with the strafe flag of secondaryAction: the turret alone, for one time unit an eighth. The option is the player's own: the host does what the player asks, whatever its own says.</summary>
+    [Theory]
+    [InlineData(true, 0, true)]
+    [InlineData(false, 0, true)]
+    [InlineData(true, -1, false)]
+    public void CtrlTurnsATurretAloneForOneTimeUnitAnEighth(bool strafe, int turret, bool alone)
+    {
+        var arena = Make();
+        var soldier = arena.Soldier;
+        arena.Battle.Options = arena.Battle.Options with { Strafe = strafe };
+        (soldier.TurretType, soldier.DirectionTurret) = (turret, 2);
+        var (before, cost) = (soldier.TimeUnits, alone ? 1 : soldier.TurnCost(arena.Rules));
+        var turned = Event<UnitTurned>(Run(arena, new TurnUnit(soldier.Id, At(10, 15), Turret: true)));
+        Assert.Equal((4, 2, 2 * cost, BattleTurnStop.Arrived), (turned.Direction, turned.Eighths, turned.TimeUnitsSpent, turned.Stop));
+        Assert.Equal((alone ? 2 : 4, before - 2 * cost), (soldier.Direction, soldier.TimeUnits));
+        if (turret >= 0) Assert.Equal(4, soldier.DirectionTurret);
+        // Once it faces the tile there is nothing to turn, and without Ctrl the body follows.
+        Assert.Equal(alone, turned.Turret);
+        var none = Event<UnitTurned>(Run(arena, new TurnUnit(soldier.Id, At(10, 15), Turret: true)));
+        Assert.Equal((BattleTurnStop.NoTurn, 4, alone), (none.Stop, none.Direction, none.Turret));
+        Assert.Equal(alone, !Event<UnitTurned>(Run(arena, new TurnUnit(soldier.Id, At(10, 15)))).Turret && soldier.TimeUnits == before - 2 * cost - 2 * soldier.TurnCost(arena.Rules));
+        Assert.Equal(4, soldier.Direction);
+    }
+
+    /// <summary>With the option the unit looks where its turret does, after each eighth; while the player aims, the turn goes on past what that shows.</summary>
+    [Fact]
+    public void ATurretsTurnStopsAtANewSightingUnlessThePlayerAims()
+    {
+        foreach (var aiming in new[] { false, true })
+        {
+            var arena = Make();
+            arena.Battle.Options = arena.Battle.Options with { Strafe = true };
+            (arena.Soldier.TurretType, arena.Soldier.DirectionTurret) = (0, 2);
+            arena.Stand(arena.Alien, 10, 5, 6);
+            arena.See();
+            Assert.False(Arena.Sees(arena.Soldier, arena.Alien));
+            var turned = Event<UnitTurned>(Run(arena, new TurnUnit(arena.Soldier.Id, At(5, 5), Turret: true, aiming)));
+            Assert.Equal(aiming ? new UnitTurned(arena.Soldier.Id, 7, 3, 3, BattleTurnStop.Arrived) { Turret = true }
+                : new UnitTurned(arena.Soldier.Id, 1, 1, 1, BattleTurnStop.SpottedUnits) { Turret = true }, turned);
+            Assert.Equal([arena.Alien.Id], arena.Soldier.UnitsSpottedThisTurn);
+            Assert.Equal(2, arena.Soldier.Direction);
+        }
+    }
+
+    /// <summary>UnitTurnBState with the targeting flag: a turret alone, whatever Ctrl does, and no question of the reserve.</summary>
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(-1, 2)]
+    public void ATurnWhileThePlayerAimsAsksForNoReserve(int turret, int cost)
+    {
+        var arena = Make();
+        var soldier = arena.Soldier;
+        (soldier.TurretType, soldier.DirectionTurret) = (turret, 2);
+        var gun = arena.Battle.InventoryOf(soldier).Single(static item => item.ItemType == "GUN" && item.Slot == "STR_RIGHT_HAND");
+        arena.Battle.TimeUnitsReserved = (int)BattleActionType.AimedShot;
+        var units = soldier.TimeUnits = BattleActionCost.For(arena.Rules, BattleActionType.AimedShot, soldier, gun).Time + 1;
+        Assert.Equal("battle.turn-time-units-reserved", Refusal(Run(arena, new TurnUnit(soldier.Id, At(10, 15)))));
+        Assert.Equal(new UnitTurned(soldier.Id, 4, 2, 2 * cost, BattleTurnStop.Arrived) { Turret = turret >= 0 }, Event<UnitTurned>(Run(arena, new TurnUnit(soldier.Id, At(10, 15), Aiming: true))));
+        Assert.Equal((turret >= 0 ? 2 : 4, units - 2 * cost), (soldier.Direction, soldier.TimeUnits));
+    }
+
+    [Fact]
+    public void ATurretsTurnAsksTheReserveForOneTimeUnitAnEighth()
+    {
+        var arena = Make();
+        var soldier = arena.Soldier;
+        (soldier.TurretType, soldier.DirectionTurret) = (0, 2);
+        var gun = arena.Battle.InventoryOf(soldier).Single(static item => item.ItemType == "GUN" && item.Slot == "STR_RIGHT_HAND");
+        arena.Battle.TimeUnitsReserved = (int)BattleActionType.AimedShot;
+        var reserve = BattleActionCost.For(arena.Rules, BattleActionType.AimedShot, soldier, gun).Time;
+        // Two time units over the reserve are two eighths, and one is one.
+        soldier.TimeUnits = reserve + 2;
+        Assert.Equal(new UnitTurned(soldier.Id, 4, 2, 2, BattleTurnStop.Arrived) { Turret = true }, Event<UnitTurned>(Run(arena, new TurnUnit(soldier.Id, At(10, 15), Turret: true))));
+        soldier.TimeUnits = reserve + 1;
+        var back = Event<UnitTurned>(Run(arena, new TurnUnit(soldier.Id, At(15, 10), Turret: true)));
+        Assert.Equal((3, 1, 1, BattleTurnStop.ReservedTimeUnits), (back.Direction, back.Eighths, back.TimeUnitsSpent, back.Stop));
+        Assert.Equal("battle.turn-time-units-reserved", Refusal(Run(arena, new TurnUnit(soldier.Id, At(15, 10), Turret: true))));
     }
 
     [Fact]
@@ -162,7 +241,7 @@ public sealed class BattleTurnKneelTests
         // 3 time units: one eighth of 2, then 1 left is not enough.
         soldier.TimeUnits = 3;
         var turned = Event<UnitTurned>(Run(arena, new TurnUnit(soldier.Id, At(5, 10))));
-        Assert.Equal(new UnitTurned(soldier.Id, 3, 1, 2, BattleTurnStop.NotEnoughTimeUnits), turned);
+        Assert.Equal(new UnitTurned(soldier.Id, 3, 1, 2, BattleTurnStop.NotEnoughTimeUnits) { Result = "STR_NOT_ENOUGH_TIME_UNITS" }, turned);
         Assert.Equal((3, 1, BattleUnitStatus.Standing), (soldier.Direction, soldier.TimeUnits, soldier.Status));
         // Not even the first eighth: refused, nothing changes.
         var revision = arena.Battle.Revision;
@@ -182,7 +261,7 @@ public sealed class BattleTurnKneelTests
         // The reserve plus two eighths minus one: the first eighth fits, the second does not.
         soldier.TimeUnits = reserve + 3;
         var turned = Event<UnitTurned>(Run(arena, new TurnUnit(soldier.Id, At(5, 10))));
-        Assert.Equal(new UnitTurned(soldier.Id, 3, 1, 2, BattleTurnStop.ReservedTimeUnits), turned);
+        Assert.Equal(new UnitTurned(soldier.Id, 3, 1, 2, BattleTurnStop.ReservedTimeUnits) { Result = "STR_TIME_UNITS_RESERVED_FOR_AIMED_SHOT" }, turned);
         Assert.Equal((3, reserve + 1), (soldier.Direction, soldier.TimeUnits));
         // The first eighth already past the reserve: refused, nothing changes.
         var revision = arena.Battle.Revision;
@@ -238,7 +317,7 @@ public sealed class BattleTurnKneelTests
         var visible = arena.Soldier.VisibleTiles.Count;
         Assert.True(visible > 0);
         arena.Soldier.ClearVisibleUnits();
-        arena.Soldier.ClearVisibleTiles(arena.Map);
+        arena.Battle.Field.ClearVisibleTiles(arena.Soldier);
         Event<UnitKneeled>(Run(arena, new KneelUnit(arena.Soldier.Id)));
         Assert.True(Arena.Sees(arena.Soldier, arena.Alien));
         Assert.Equal(visible, arena.Soldier.VisibleTiles.Count);
@@ -432,14 +511,14 @@ public sealed class BattleTurnKneelTests
         melee.Alien.SetDirection(2);
         melee.Alien.Ai = null;
         melee.Forget();
-        melee.Alien.MeleeAttackedBy.Add(melee.Soldier.Id);
+        melee.Alien.AddMeleeAttacker(melee.Soldier.Id);
         Spot(melee);
         Assert.Equal([melee.Soldier.Id], melee.Alien.VisibleUnits);
         var plain = Make();
         plain.Alien.SetDirection(2);
         plain.Alien.Ai = null;
         plain.Forget();
-        plain.Alien.MeleeAttackedBy.Add(plain.Soldier.Id);
+        plain.Alien.AddMeleeAttacker(plain.Soldier.Id);
         Spot(plain);
         Assert.Empty(plain.Alien.VisibleUnits);
     }

@@ -5,19 +5,33 @@ namespace Oxce.Core.Options;
 
 /// <summary>
 /// The catalog of user options the port holds: every option the reference registers (the table of <c>UserOptionCatalog.Entries.cs</c>, checked
-/// against the captured oracle, see ADR 0046), the flag that records that the mods' recommended options were applied included.
+/// against the captured oracle, see ADR 0046), the flag that records that the mods' recommended options were applied included, and after them
+/// the options that only the port has.
 /// </summary>
 public static partial class UserOptionCatalog
 {
     /// <summary>The key of the flag option that records that the mods' recommended options were applied (<c>oxceRecommendedOptionsWereSet</c>, <c>Options.cpp:372</c>).</summary>
     public const string RecommendedOptionsWereSetId = "oxceRecommendedOptionsWereSet";
 
+    /// <summary>What a press does while others play in a battle: 0 nothing, as in the reference, 1 speeds their movement up, 2 goes on to the next window (ADR 0055).</summary>
+    public const string OthersPlayPressId = "portOthersPlayPress";
+
+    /// <summary>The options that the reference does not have. They come last, so that the load of the reference's own options stops where it does there.</summary>
+    public static IReadOnlyList<UserOptionInfo> PortOnly { get; } =
+    [
+        new(OthersPlayPressId, UserOptionType.Number, "1", "STR_BATTLESCAPE", "PORT_OTHERS_PLAY_PRESS", UserOptionOwner.Other),
+    ];
+
     private static readonly FrozenDictionary<string, UserOptionInfo> ById;
 
-    static UserOptionCatalog() => ById = Entries.ToFrozenDictionary(static entry => entry.Id, StringComparer.Ordinal);
+    static UserOptionCatalog()
+    {
+        All = [.. Entries, .. PortOnly];
+        ById = All.ToFrozenDictionary(static entry => entry.Id, StringComparer.Ordinal);
+    }
 
-    /// <summary>Every option of the catalog, in the reference's registration order.</summary>
-    public static IReadOnlyList<UserOptionInfo> All => Entries;
+    /// <summary>Every option of the catalog: the reference's in its registration order, then <see cref="PortOnly"/>.</summary>
+    public static IReadOnlyList<UserOptionInfo> All { get; }
 
     /// <summary>Finds an option by its key; the keys are case sensitive.</summary>
     public static bool TryGet(string id, out UserOptionInfo info)

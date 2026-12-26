@@ -53,13 +53,6 @@ public sealed class WorldWeightedOptions
         _totalWeight = Add(_totalWeight, weight);
     }
 
-    public WorldWeightedOptions Copy()
-    {
-        var copy = new WorldWeightedOptions();
-        foreach (var choice in _choices) copy.Set(choice.Key, choice.Value);
-        return copy;
-    }
-
     /// <summary>WeightedOptions::choose; an empty set selects nothing.</summary>
     public string Choose(IRandomSource random)
     {

@@ -15,7 +15,7 @@ public sealed class CampaignSetOptionsTests
     [Fact]
     public void TheFactoryTakesTheUserOptionsElseTheFixedOnesWithTheCampaignsPsiStrengthOption()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + "\nfixedUserOptions:\n  strafe: true\n", "UFO_SUITED");
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + "\nfixedUserOptions:\n  strafe: true\n", "UFO_SUITED");
         var rules = campaign.Content.RuntimeRules;
         // No user options: the mods' fixed options over the defaults.
         Assert.True(BattleOptions.For(rules, null, null).Strafe);
@@ -26,16 +26,16 @@ public sealed class CampaignSetOptionsTests
         Assert.False(BattleOptions.For(rules, user, new CampaignOptions()).AllowPsiStrengthImprovement);
         Assert.True(BattleOptions.For(rules, null, new CampaignOptions(AllowPsiStrengthImprovement: true)).AllowPsiStrengthImprovement);
         // The runtime of a started battle plays with the factory's set.
-        BattleStartTests.Started(campaign);
-        Assert.Equal(BattleOptions.For(rules, campaign.UserOptions, campaign.Options), BattleStartTests.Battle(campaign).Options);
+        BattleScenario.Started(campaign);
+        Assert.Equal(BattleOptions.For(rules, campaign.UserOptions, campaign.Options), BattleScenario.Battle(campaign).Options);
     }
 
     [Fact]
     public void TheActionGivesTheCampaignAndItsBattleTheNewOptionsAndMovesTheBattlesRevisionOnce()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
-        BattleStartTests.Started(campaign);
-        var battle = BattleStartTests.Battle(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
+        BattleScenario.Started(campaign);
+        var battle = BattleScenario.Battle(campaign);
         var revision = battle.Revision;
         var options = UserOptions.Defaults.With("strafe", "true").With("canSellLiveAliens", "true").With("allowPsiStrengthImprovement", "true");
         Assert.Null(campaign.SetOptions(options));
@@ -54,9 +54,9 @@ public sealed class CampaignSetOptionsTests
     {
         foreach (var (key, reason) in new[] { ("autoCombat", BattleFlowReasons.AutoCombatUnsupported), ("battleInstantGrenade", BattleFlowReasons.FixedOptionUnsupported) })
         {
-            var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
-            BattleStartTests.Started(campaign);
-            var battle = BattleStartTests.Battle(campaign);
+            var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
+            BattleScenario.Started(campaign);
+            var battle = BattleScenario.Battle(campaign);
             var (revision, before, campaignOptions) = (battle.Revision, battle.Options, campaign.Options);
             Assert.Equal(reason, campaign.SetOptions(UserOptions.Defaults.With(key, "true").With("canSellLiveAliens", "true")));
             Assert.Null(campaign.UserOptions);
@@ -65,12 +65,12 @@ public sealed class CampaignSetOptionsTests
             Assert.Equal(revision, battle.Revision);
         }
         // Under a mod that fixes an option the battle cannot play, its battle takes no options at all, as it takes no command.
-        var (fixedOn, _) = BattleStartTests.Requested(BattleStartTests.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
-        BattleStartTests.Started(fixedOn);
+        var (fixedOn, _) = BattleScenario.Requested(BattleScenario.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
+        BattleScenario.Started(fixedOn);
         Assert.Equal(BattleFlowReasons.AutoCombatUnsupported, fixedOn.SetOptions(UserOptions.Defaults.With("canSellLiveAliens", "true")));
         Assert.Null(fixedOn.UserOptions);
         // Without a battle there is nothing to refuse: the next battle's start refuses them.
-        var (geoscape, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SUITED");
+        var (geoscape, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         Assert.Null(geoscape.SetOptions(UserOptions.Defaults.With("autoCombat", "true")));
         Assert.True(geoscape.UserOptions!.GetBool("autoCombat"));
     }

@@ -5,8 +5,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -63,12 +62,12 @@ public sealed class BattleFireTests
         var arena = Make();
         var tile = arena.Tile(12, 10);
         arena.Put(12, 10, 0, BattleTilePart.Floor, BurnFloor);
-        arena.Battle.Ignite(tile, 100);
+        arena.Battle.Field.Ignite(tile, 100, arena.Battle.Random);
         // Flammable 10 and fuel 3: 4 turns, a smoke of 15 - clamp(10 / 10, 1, 12), and the tile counts the fire as added this turn.
         Assert.Equal((4, 14, 1), (arena.Map.Fire(tile), arena.Map.Smoke(tile), arena.Map.Overlaps(tile)));
         // A tile that already burns keeps its fire (the roll is still drawn).
         arena.Map.SetFire(tile, 2);
-        arena.Battle.Ignite(tile, 100);
+        arena.Battle.Field.Ignite(tile, 100, arena.Battle.Random);
         Assert.Equal(2, arena.Map.Fire(tile));
     }
 
@@ -83,16 +82,16 @@ public sealed class BattleFireTests
         var used = new SplitMix64RandomSource(7);
         arena.Battle.Random = used;
         // Flammable 255: nothing, and no roll.
-        arena.Battle.Ignite(sturdy, 100);
+        arena.Battle.Field.Ignite(sturdy, 100, arena.Battle.Random);
         Assert.Equal((0, 0, 0), (arena.Map.Fire(sturdy), arena.Map.Smoke(sturdy), arena.Map.Overlaps(sturdy)));
         Assert.Equal(reference.State, used.State);
         // No fuel (the plain floor has none): the roll is drawn, nothing burns.
-        arena.Battle.Ignite(plain, 100);
+        arena.Battle.Field.Ignite(plain, 100, arena.Battle.Random);
         Assert.Equal((0, 0, 0), (arena.Map.Fire(plain), arena.Map.Smoke(plain), arena.Map.Overlaps(plain)));
         reference.NextInclusive(0, 99);
         Assert.Equal(reference.State, used.State);
         // A chance that cuts to zero never catches: power 0 - flammability / 10 + 15 is below zero.
-        arena.Battle.Ignite(burnable, -200);
+        arena.Battle.Field.Ignite(burnable, -200, arena.Battle.Random);
         Assert.Equal(0, arena.Map.Fire(burnable));
         reference.NextInclusive(0, 99);
         Assert.Equal(reference.State, used.State);
@@ -104,7 +103,7 @@ public sealed class BattleFireTests
         var arena = Make();
         var tile = arena.Tile(12, 10);
         arena.Put(12, 10, 0, BattleTilePart.Floor, Chaff);
-        arena.Battle.Ignite(tile, 100);
+        arena.Battle.Field.Ignite(tile, 100, arena.Battle.Random);
         // The fire timer is a Uint8: fuel 255 + 1 is 0, while the smoke (15 - clamp(0, 1, 12)) and the overlap are set.
         Assert.Equal((0, 14, 1), (arena.Map.Fire(tile), arena.Map.Smoke(tile), arena.Map.Overlaps(tile)));
     }
@@ -114,19 +113,19 @@ public sealed class BattleFireTests
     {
         var arena = Make();
         var (tile, other, burning) = (arena.Tile(12, 10), arena.Tile(13, 10), arena.Tile(14, 10));
-        arena.Battle.AddSmoke(tile, 5);
+        arena.Battle.Field.AddSmoke(tile, 5);
         Assert.Equal((5, 1), (arena.Map.Smoke(tile), arena.Map.Overlaps(tile)));
-        arena.Battle.AddSmoke(tile, 5);
+        arena.Battle.Field.AddSmoke(tile, 5);
         Assert.Equal((10, 2), (arena.Map.Smoke(tile), arena.Map.Overlaps(tile)));
         // The first smoke of a turn is kept in 1 to 15.
-        arena.Battle.AddSmoke(other, 40);
+        arena.Battle.Field.AddSmoke(other, 40);
         Assert.Equal(15, arena.Map.Smoke(other));
         arena.Map.SetSmoke(other, 250);
-        arena.Battle.AddSmoke(other, 10);
+        arena.Battle.Field.AddSmoke(other, 10);
         Assert.Equal((4, 2), (arena.Map.Smoke(other), arena.Map.Overlaps(other)));
         // A burning tile takes no smoke and counts no overlap.
         arena.Map.SetFire(burning, 3);
-        arena.Battle.AddSmoke(burning, 9);
+        arena.Battle.Field.AddSmoke(burning, 9);
         Assert.Equal((0, 0), (arena.Map.Smoke(burning), arena.Map.Overlaps(burning)));
     }
 
@@ -199,11 +198,11 @@ public sealed class BattleFireTests
         var tile = arena.Tile(12, 12);
         arena.Put(12, 12, 0, BattleTilePart.Floor, BurnFloor);
         arena.Relight();
-        var dark = arena.Battle.TileShade(At(12, 12));
+        var dark = arena.Battle.Field.TileShade(At(12, 12));
         Hit(arena, 12, 12);
         Assert.Equal((4, 12, (BurnFloor, 1)), (arena.Map.Fire(tile), arena.Map.Smoke(tile), arena.Map.Part(tile, BattleTilePart.Floor)));
         // The fire layer is relit around the tile.
-        Assert.True(arena.Battle.TileShade(At(12, 12)) < dark);
+        Assert.True(arena.Battle.Field.TileShade(At(12, 12)) < dark);
     }
 
     [Fact]
@@ -253,14 +252,14 @@ public sealed class BattleFireTests
         var arena = Make();
         var tile = arena.Tile(12, 12);
         arena.Put(12, 12, 0, BattleTilePart.ObjectPart, Crate);
-        Assert.False(arena.Battle.DamagePart(tile, BattleTilePart.ObjectPart, 99, 7));
+        Assert.False(arena.Battle.Field.DamagePart(tile, BattleTilePart.ObjectPart, 99, 7));
         Assert.Equal(Crate, arena.Map.Part(tile, BattleTilePart.ObjectPart).Id);
-        Assert.False(arena.Battle.DamagePart(tile, BattleTilePart.ObjectPart, 100, 7));
+        Assert.False(arena.Battle.Field.DamagePart(tile, BattleTilePart.ObjectPart, 100, 7));
         // The crate's dead form (die MCD 25) is an object.
         Assert.Equal((Rubble, Set(arena.Battle, "TESTSET")), arena.Map.Part(tile, BattleTilePart.ObjectPart));
         // Rubble has armor 255: a power of 255 destroys it, and the dead form is none.
-        Assert.False(arena.Battle.DamagePart(tile, BattleTilePart.ObjectPart, 254, 7));
-        Assert.False(arena.Battle.DamagePart(tile, BattleTilePart.ObjectPart, 255, 7));
+        Assert.False(arena.Battle.Field.DamagePart(tile, BattleTilePart.ObjectPart, 254, 7));
+        Assert.False(arena.Battle.Field.DamagePart(tile, BattleTilePart.ObjectPart, 255, 7));
         Assert.Equal((-1, -1), arena.Map.Part(tile, BattleTilePart.ObjectPart));
     }
 
@@ -270,14 +269,14 @@ public sealed class BattleFireTests
         var arena = Make();
         var tile = arena.Tile(12, 12, 2);
         arena.Put(12, 12, 2, BattleTilePart.Floor, Dud);
-        Assert.False(arena.Battle.DestroyPart(tile, BattleTilePart.Floor, 7));
+        Assert.False(arena.Battle.Field.DestroyPart(tile, BattleTilePart.Floor, 7));
         Assert.Equal((-1, -1), arena.Map.Part(tile, BattleTilePart.Floor));
         var lift = arena.Tile(14, 12, 2);
         arena.Put(14, 12, 2, BattleTilePart.Floor, GravLift);
-        Assert.False(arena.Battle.DestroyPart(lift, BattleTilePart.Floor, 7));
+        Assert.False(arena.Battle.Field.DestroyPart(lift, BattleTilePart.Floor, 7));
         Assert.Equal(GravLift, arena.Map.Part(lift, BattleTilePart.Floor).Id);
         // A part that is not there is nothing to destroy.
-        Assert.False(arena.Battle.DestroyPart(tile, BattleTilePart.NorthWall, 7));
+        Assert.False(arena.Battle.Field.DestroyPart(tile, BattleTilePart.NorthWall, 7));
     }
 
     private static readonly int[] ThreeObjectives = [12, 14, 16];
@@ -571,7 +570,7 @@ public sealed class BattleFireTests
         var arena = Make();
         Cover(arena, BurnFloor, 9, 15, 9, 11);
         var tile = arena.Tile(10, 10);
-        arena.Battle.Ignite(tile, 100);
+        arena.Battle.Field.Ignite(tile, 100, arena.Battle.Random);
         Assert.Equal((4, 1), (arena.Map.Fire(tile), arena.Map.Overlaps(tile)));
         arena.Battle.SpreadFireAndSmoke();
         // Still 4 turns: it was set alight this turn. Its smoke (a fire's) is not averaged, and the overlap resets for a tile that smokes.
@@ -719,7 +718,7 @@ public sealed class BattleFireTests
         var arena = Make();
         var tile = arena.Tile(12, 12);
         arena.Put(12, 12, 0, BattleTilePart.ObjectPart, Barrel);
-        Assert.False(arena.Battle.DestroyPart(tile, BattleTilePart.ObjectPart, 7));
+        Assert.False(arena.Battle.Field.DestroyPart(tile, BattleTilePart.ObjectPart, 7));
         Assert.Equal((20, 1), (arena.Map.Explosive(tile), arena.Map.ExplosiveType(tile)));
         // A weaker explosive does not lower it, a stronger one raises it, a forced one replaces it.
         arena.Map.SetExplosive(tile, 5, 2);
@@ -745,7 +744,7 @@ public sealed class BattleFireTests
         var sets = (List<BattleMapDataSet>)typeof(BattleMap).GetField("_dataSets", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(arena.Map)!;
         sets[0] = new BattleMapDataSet("BLANKS", [sets[0].Objects[0]]);
         arena.Put(12, 12, 0, BattleTilePart.Floor, BrittleFloor);
-        Assert.False(arena.Battle.DestroyPart(arena.Tile(12, 12), BattleTilePart.Floor, 7));
+        Assert.False(arena.Battle.Field.DestroyPart(arena.Tile(12, 12), BattleTilePart.Floor, 7));
         Assert.Equal((-1, -1), arena.Map.Part(arena.Tile(12, 12), BattleTilePart.Floor));
     }
 

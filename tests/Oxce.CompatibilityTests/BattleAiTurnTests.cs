@@ -6,9 +6,8 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
 using static Oxce.CompatibilityTests.BattlePanicTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -614,7 +613,7 @@ public sealed class BattleAiTurnTests
             });
             arena.Battle.RunAiTurn();
             var events = arena.Battle.Events.Drain();
-            Assert.Contains(new UnitPsiAttacked(arena.Alien.Id, amp.Id, arena.Soldier.Id, kind, true), events);
+            Assert.Contains(new UnitPsiAttacked(arena.Alien.Id, amp.Id, arena.Soldier.Id, kind, true), events.Select(Outcome));
             Assert.Equal(60 - cost, arena.Alien.TimeUnits);
             if (type == BattleActionType.MindControl) Assert.Equal(BattleFaction.Hostile, arena.Soldier.Faction);
         }
@@ -1167,11 +1166,11 @@ public sealed class BattleAiTurnTests
     public void EndTurnPlaysAFullAiTurnOfAGeneratedBattleWithEveryAlienThinkingAndTheBrutalAiChoosingItsMoves()
     {
         // A generated landing battle with no decision installed: the aliens (brutal by the option's default) think through the brutal AI, and the turn passes to X-COM.
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules);
-        BattleStartTests.Started(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules);
+        BattleScenario.Started(campaign);
         foreach (var command in new ICampaignCommand[] { new BeginBriefing("", ""), new ConfirmBriefing(), new StartFirstTurn() })
             Assert.DoesNotContain(campaign.Execute(command).Events, static item => item is CampaignActionBlocked);
-        var battle = BattleStartTests.Battle(campaign);
+        var battle = BattleScenario.Battle(campaign);
         var aliens = battle.Units.Where(static unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut).ToList();
         Assert.NotEmpty(aliens);
         Assert.All(aliens, unit => Assert.True(battle.UsesBrutalAi(unit)));
@@ -1193,14 +1192,14 @@ public sealed class BattleAiTurnTests
 
     private static (IReadOnlyList<ICampaignEvent> Events, CampaignSnapshot Snapshot) PlayedThroughTheSession(ISessionCommandScheduler scheduler)
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules);
-        BattleStartTests.Started(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules);
+        BattleScenario.Started(campaign);
         foreach (var command in new ICampaignCommand[] { new BeginBriefing("", ""), new ConfirmBriefing(), new StartFirstTurn() })
             Assert.DoesNotContain(campaign.Execute(command).Events, static item => item is CampaignActionBlocked);
         var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero) { Scheduler = scheduler };
         session.UseCampaign(campaign);
         using var handle = session.Attach(PlayerId.Local);
-        var soldier = BattleStartTests.Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
+        var soldier = BattleScenario.Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
         var run = handle.Submit(new EndTurn(soldier.Id));
         Assert.Null(session.WaitForRun());
         Assert.True(run.TryTake(out var result));

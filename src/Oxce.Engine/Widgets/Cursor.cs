@@ -30,8 +30,14 @@ public sealed class Cursor : Surface
     {
         ArgumentNullException.ThrowIfNull(action);
         if (action.Kind != InterfaceActionKind.MouseMotion) return;
-        SetX((int)Math.Floor(action.PointerX));
-        SetY((int)Math.Floor(action.PointerY));
+        MoveTo(action.PointerX, action.PointerY);
+    }
+
+    /// <summary>The cursor at the floor of a logical position: the pointer's, or while a map is dragged the place it is drawn at instead.</summary>
+    internal void MoveTo(double x, double y)
+    {
+        SetX((int)Math.Floor(x));
+        SetY((int)Math.Floor(y));
     }
 
     /// <summary>Cursor::draw: four nested pointer outlines, a shade up each, and the tip's pixel in the last shade.</summary>

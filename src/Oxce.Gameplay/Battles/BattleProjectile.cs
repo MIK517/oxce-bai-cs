@@ -7,7 +7,7 @@ namespace Oxce.Gameplay.Battles;
 /// A projectile's flight (<c>Projectile</c>, Phase 7 branch 5 S2): the trajectory of a straight shot (<c>calculateTrajectory</c>) or of a throw and
 /// an arcing shot (<c>calculateThrow</c>), with the classic <c>applyAccuracy</c> that turns the shooter's accuracy into a deviation of the target
 /// voxel. It draws from the battle's random stream, in the reference's order. The realistic accuracy's <c>applyAccuracyRealistic</c> is in <c>BattleProjectile.Realistic.cs</c>
-/// (S19b4); the display and animation members belong to Phase 8.
+/// (S19b4); what the client draws of it is in <c>BattleProjectile.Look.cs</c>, and the animation is the client's.
 /// </summary>
 internal sealed partial class BattleProjectile
 {
@@ -17,6 +17,7 @@ internal sealed partial class BattleProjectile
     private readonly BattleSight _sight;
     private readonly BattleAimAction _action;
     private readonly BattlePosition _origin;
+    private readonly bool _reversed;
     private BattlePosition _targetVoxel;
 
     /// <summary>The projectile of an action from the tile it starts in (the actor's tile, or a waypoint's) to a target voxel.</summary>
@@ -29,6 +30,7 @@ internal sealed partial class BattleProjectile
         _sight = battle.Sight();
         _origin = origin;
         _targetVoxel = targetVoxel;
+        _reversed = targetVoxel.X - origin.X + (targetVoxel.Y - origin.Y) >= 0;
     }
 
     /// <summary>Projectile::_trajectory: the voxels of the flight; the last is where it ended.</summary>
@@ -134,7 +136,7 @@ internal sealed partial class BattleProjectile
         if (_action.Type == BattleActionType.Throw) targets.Add(targetVoxel);
         else
         {
-            var unit = _battle.OverlappingUnit(targetTile);
+            var unit = _battle.Field.OverlappingUnit(targetTile);
             if (_action.ForceFire && _battle.Side == BattleFaction.Player)
             {
                 targets.Add(Offset(0, 0, 12));
@@ -225,6 +227,8 @@ internal sealed partial class BattleProjectile
     /// </summary>
     internal void ApplyAccuracy(BattlePosition origin, ref BattlePosition target, double accuracy, bool keepRange, bool extendLine)
     {
+        if (_battle.Options.RealisticAccuracy && _action.Actor.Faction == BattleFaction.Player && ShowsRolls)
+            Roll = new BattleAccuracyRoll(null, 0, 0, 0, 0, BattleAccuracyOutcome.Classic);
         var xDiff = origin.X - target.X;
         var yDiff = origin.Y - target.Y;
         var zDiff = origin.Z - target.Z;

@@ -5,11 +5,10 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Scripting.Globals;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleVisibilityScriptTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
+using static Oxce.CompatibilityTests.BattleVisibilityScriptTests;
 
 namespace Oxce.CompatibilityTests;
 
@@ -300,7 +299,7 @@ public sealed class BattleVisibilityScriptTests
         var soldier = loaded.Units.Single(unit => unit.Id == arena.Soldier.Id);
         loaded.SetTile(alien, new BattlePosition(15, 10, 0));
         foreach (var unit in loaded.Units) unit.ClearVisibleUnits();
-        loaded.RecalculateFov();
+        loaded.Field.RecalculateFov();
         Assert.DoesNotContain(alien.Id, soldier.VisibleUnits);
     }
 

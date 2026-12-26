@@ -1,11 +1,11 @@
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
 using static Oxce.CompatibilityTests.BattlePanicTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -226,15 +226,55 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void EndTurnIsRefusedForAUnitThatIsNotALiveUnitOfTheSideOnTurn()
+    public void EndTurnIsRefusedForAUnitThatIsNoneOfTheSideOnTurn()
     {
         var arena = Hosted();
         var before = Frozen(arena);
         Assert.Equal("battle.end-turn-unit-unknown", Refusal(End(arena, arena.Alien)));
+        arena.Alien.Status = BattleUnitStatus.Dead;
+        Assert.Equal("battle.end-turn-unit-unknown", Refusal(End(arena, arena.Alien)));
         Assert.Equal("battle.end-turn-unit-unknown", Refusal(arena.Campaign.Execute(new EndTurn(9999))));
-        arena.Soldier.Status = BattleUnitStatus.Dead;
-        Assert.Equal("battle.end-turn-unit-unknown", Refusal(End(arena, arena.Soldier)));
         Assert.Equal(before, Frozen(arena));
+    }
+
+    /// <summary>The reference's button asks for no unit: the turn of a side whose last unit fell is ended all the same, and the battle with it.</summary>
+    [Theory]
+    [InlineData(BattleUnitStatus.Dead)]
+    [InlineData(BattleUnitStatus.IgnoreMe)]
+    public void TheTurnInWhichTheLastSoldierFellIsEndedByItsPlayerAndTheMissionIsLost(BattleUnitStatus status)
+    {
+        var arena = Make();
+        Assert.False(arena.Battle.Options.AutoEnd);
+        arena.Soldier.Status = status;
+        var result = End(arena, arena.Soldier);
+        AssertPlayed(result, arena);
+        Assert.False(Single<BattleOutcomePending>(result.Events).Abort);
+        Assert.NotNull(arena.Battle.PendingOutcome);
+    }
+
+    [Fact]
+    public void ASecondPlayerEndsTheTurnInWhichItsLastAlienFellAndNobodyElseDoes()
+    {
+        var arena = Hosted();
+        // (An alien of the AI's keeps the mission going.)
+        Thinker(arena, 903);
+        arena.Battle.AiDecider = new Idle();
+        var session = new CampaignSession(arena.Campaign, arena.Campaign) { Controllers = new BattleUnitControllers(arena.Campaign.GetQuery<IBattleHostQueries>()!) };
+        using var xcom = session.Attach(PlayerId.Local);
+        using var aliens = session.Attach(new PlayerId(1));
+        AssertPlayed(xcom.Execute(new EndTurn(arena.Soldier.Id)), arena);
+        Assert.Equal(BattleFaction.Hostile, arena.Battle.Side);
+        arena.Alien.Status = BattleUnitStatus.Dead;
+        var before = Frozen(arena);
+        // Neither the other player, with its own unit or this one's, nor anybody with the AI's.
+        Assert.Equal("battle.end-turn-unit-unknown", Refusal(xcom.Execute(new EndTurn(arena.Soldier.Id))));
+        Assert.Equal("session.unit-not-controlled", Refusal(xcom.Execute(new EndTurn(arena.Alien.Id))));
+        Assert.StartsWith("session.", Refusal(aliens.Execute(new EndTurn(903))), StringComparison.Ordinal);
+        // The mission is X-COM's to abort, on its own turn.
+        Assert.Equal("battle.selection-unavailable", Refusal(aliens.Execute(new AbortMission(arena.Alien.Id))));
+        Assert.Equal(before, Frozen(arena));
+        AssertPlayed(aliens.Execute(new EndTurn(arena.Alien.Id)), arena);
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
     }
 
     [Fact]
@@ -564,9 +604,9 @@ public sealed class BattleEndTurnTests
         End(arena, arena.Alien);
         Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
         var snapshot = arena.Campaign.Capture();
-        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
+        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
         Assert.Equivalent(BattleSaveUnitTests.SightFree(BattleSaveUnitTests.Loaded(snapshot.Battle!)), BattleSaveUnitTests.SightFree(restored.Capture().Battle!), strict: true);
-        Assert.Equal((BattleFaction.Player, 2), (BattleStartTests.Battle(restored).Side, BattleStartTests.Battle(restored).Turn));
+        Assert.Equal((BattleFaction.Player, 2), (BattleScenario.Battle(restored).Side, BattleScenario.Battle(restored).Turn));
     }
 
     [Fact]
@@ -580,18 +620,18 @@ public sealed class BattleEndTurnTests
         arena.Soldier.Morale = 20;
         arena.Soldier.TimeUnits = 40;
         var snapshot = arena.Campaign.Capture();
-        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var soldier = BattleStartTests.Battle(restored).Units.Single(static unit => unit.Faction == BattleFaction.Player);
+        var restored = CampaignState.Restore(snapshot, arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var soldier = BattleScenario.Battle(restored).Units.Single(static unit => unit.Faction == BattleFaction.Player);
         Assert.Equal((BattleUnitStatus.Standing, 0, 35), (soldier.Status, soldier.TimeUnits, soldier.Morale));
         // A battle still at its first turn is not touched: the first turn's own start is the client's.
         var first = Hosted();
         first.Soldier.Status = BattleUnitStatus.Berserk;
-        var again = CampaignState.Restore(first.Campaign.Capture(), first.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        Assert.Equal(BattleUnitStatus.Berserk, BattleStartTests.Battle(again).Units.Single(static unit => unit.Faction == BattleFaction.Player).Status);
+        var again = CampaignState.Restore(first.Campaign.Capture(), first.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        Assert.Equal(BattleUnitStatus.Berserk, BattleScenario.Battle(again).Units.Single(static unit => unit.Faction == BattleFaction.Player).Status);
     }
 
     private static CampaignState Reload(Arena arena, ulong seed = 3) =>
-        CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(seed), BattleStartTests.TerrainFiles(Terrain));
+        CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(seed), BattleScenario.TerrainFiles(Terrain));
 
     [Fact]
     public void ALoadsPanicsRunAsACommandSoTheKneelOfAFlightLeavesNoCommandActor()
@@ -607,7 +647,7 @@ public sealed class BattleEndTurnTests
             arena.Battle.Turn = 2;
             arena.Soldier.Status = BattleUnitStatus.Panicking;
             arena.Soldier.Kneeled = true;
-            var battle = BattleStartTests.Battle(Reload(arena, seed));
+            var battle = BattleScenario.Battle(Reload(arena, seed));
             var soldier = battle.Units.Single(static unit => unit.Faction == BattleFaction.Player);
             Assert.Null(field.GetValue(battle));
             if (soldier.RequiredPosition != At(10, 10)) fled++;
@@ -724,19 +764,86 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void EndTurnStopsAtAHostileSideAHumanPlaysWithAMindControlledAlienAndRunsNoRecoveryYet()
+    public void EndTurnGoesOnToXcomsNextTurnWhileItHoldsAMindControlledAlienWhichComesBackThen()
     {
-        // X-COM holds the alien at the end of its turn: its controller is X-COM's slot, so the hostile side looks human-played now and the run stops there.
+        // X-COM holds the alien at the end of its turn, through its own slot: the aliens' turn is the AI's all the same, and passes with nobody to play it.
         var arena = Make(soldierExtra: "    recovery: {mana: \"add bonus 7; return bonus;\"}\n");
         arena.Soldier.Stats = arena.Soldier.Stats with { Mana = 20 };
         arena.Soldier.Mana = 0;
-        arena.Alien.HomeController = BattleController.Ai;
-        arena.Alien.Faction = BattleFaction.Player;
-        arena.Alien.Controller = arena.Soldier.Controller;
-        Assert.True(arena.Battle.IsHumanSide(BattleFaction.Hostile));
+        // (Another alien fights on, so the battle does not end with every alien held.)
+        var other = Stray(arena, 900, BattleFaction.Hostile, 25, 25);
+        var idle = new Idle();
+        arena.Battle.AiDecider = idle;
+        Hold(arena, arena.Alien);
+        Assert.False(arena.Battle.IsHumanSide(BattleFaction.Hostile));
         AssertPlayed(End(arena, arena.Soldier), arena);
-        // The run stops at the hostile side, which a human plays: the soldier's turn does not start yet, so its scripted recovery has not run.
-        Assert.Equal((BattleFaction.Hostile, 0), (arena.Battle.Side, arena.Soldier.Mana));
+        Assert.Equal([other.Id], idle.Thinks.Distinct());
+        Assert.Equal((BattleFaction.Player, 2, 7), (arena.Battle.Side, arena.Battle.Turn, arena.Soldier.Mana));
+        // It came back when X-COM's turn started (SavedBattleGame::endTurn prepares the units that are the side's, BattleUnit::prepareNewTurn gives this one back).
+        Assert.Equal((BattleFaction.Hostile, BattleController.Ai, null), (arena.Alien.Faction, arena.Alien.Controller, arena.Alien.HomeController));
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal((BattleFaction.Player, 3), (arena.Battle.Side, arena.Battle.Turn));
+    }
+
+    /// <summary>X-COM's soldier holds the alien by mind control.</summary>
+    private static void Hold(Arena arena, BattleUnit alien)
+    {
+        alien.HomeController = alien.Controller;
+        alien.Faction = BattleFaction.Player;
+        alien.Controller = arena.Soldier.Controller;
+    }
+
+    [Fact]
+    public void ASecondPlayerWhoseOnlyAlienIsHeldMissesTheTurnAndHasItBackForTheNext()
+    {
+        var arena = Hosted();
+        var stray = Stray(arena, 900, BattleFaction.Hostile, 25, 25);
+        var idle = new Idle();
+        arena.Battle.AiDecider = idle;
+        Hold(arena, arena.Alien);
+        // Nobody of the player's is on the side now, so nobody could end its turn: the AI plays it, with the aliens no slot took.
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal([stray.Id], idle.Thinks.Distinct());
+        Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
+        Assert.Equal((BattleFaction.Hostile, BattleController.Human(1)), (arena.Alien.Faction, arena.Alien.Controller));
+        // With its alien back the aliens' next turn is the player's again.
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal((BattleFaction.Hostile, 2), (arena.Battle.Side, arena.Battle.Turn));
+        AssertPlayed(End(arena, arena.Alien), arena);
+        Assert.Equal((BattleFaction.Player, 3), (arena.Battle.Side, arena.Battle.Turn));
+    }
+
+    [Fact]
+    public void AHeldUnitDoesNotCountForTheSavedSelectionOfTheSideItCameFrom()
+    {
+        // The aliens' player has another alien; X-COM's slot, the lower one, holds the first.
+        var arena = Hosted();
+        var other = Stray(arena, 900, BattleFaction.Hostile, 25, 25);
+        other.Controller = BattleController.Human(1);
+        Hold(arena, arena.Alien);
+        AssertPlayed(End(arena, arena.Soldier), arena);
+        Assert.Equal(BattleFaction.Hostile, arena.Battle.Side);
+        Assert.Equal(1, arena.Campaign.GetQuery<IBattleViewQuery>()!.QuerySelection(new BattleViewer(BattleFaction.Hostile))!.WritingSlot);
+    }
+
+    [Fact]
+    public void ASoldierHeldByTheAliensPlayerDoesNotTakeTheSavedSelectionAndTheReservesFromXcomsPlayer()
+    {
+        // On X-COM's turn: the aliens' player has the lower slot and holds a soldier, and X-COM's own player still writes the selection and the reserves.
+        var held = Hosted();
+        held.Soldier.Controller = BattleController.Human(1);
+        held.Alien.Controller = BattleController.Human(0);
+        var soldier = Stray(held, 901, BattleFaction.Player, 20, 20);
+        soldier.HomeController = BattleController.Human(1);
+        soldier.Faction = BattleFaction.Hostile;
+        soldier.Controller = held.Alien.Controller;
+        held.Battle.SelectedUnitId = null;
+        AssertPlayed(held.Campaign.Execute(new SelectUnit(held.Soldier.Id)), held);
+        Assert.Equal(held.Soldier.Id, held.Battle.SelectedUnitId);
+        AssertPlayed(held.Campaign.Execute(new SetTimeUnitReserve(held.Soldier.Id, BattleReserveKind.SnapShot)), held);
+        Assert.Equal(BattleReserveKind.SnapShot, held.Battle.ReserveKind);
+        AssertPlayed(held.Campaign.Execute(new ToggleKneelReserve(held.Soldier.Id)), held);
+        Assert.True(held.Battle.KneelReserved);
     }
 
     [Fact]
@@ -820,8 +927,8 @@ public sealed class BattleEndTurnTests
     {
         foreach (var option in new[] { "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
         {
-            var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
-            BattleStartTests.Started(campaign);
+            var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
+            BattleScenario.Started(campaign);
             Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
             var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
             Assert.Equal(BattleFlowReasons.FixedOptionUnsupported.Text, blocked.Reason);
@@ -844,8 +951,8 @@ public sealed class BattleEndTurnTests
     {
         // The player's AI-controlled units are not ported (Phase 8): the first turn is refused before anything changes, as the turn end is.
         const string Fixed = "\nfixedUserOptions:\n  autoCombat: true\n";
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + Fixed, "UFO_SUITED");
-        BattleStartTests.Started(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + Fixed, "UFO_SUITED");
+        BattleScenario.Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
         Assert.Equal(BattleFlowReasons.AutoCombatUnsupported.Text, blocked.Reason);
@@ -861,7 +968,7 @@ public sealed class BattleEndTurnTests
     /// </summary>
     private static void AssertTurnEndRefused(CampaignState campaign, CampaignReason reason)
     {
-        var battle = BattleStartTests.Battle(campaign);
+        var battle = BattleScenario.Battle(campaign);
         battle.Phase = BattlePhase.InProgress;
         battle.Turn = 1;
         var soldier = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
@@ -877,12 +984,12 @@ public sealed class BattleEndTurnTests
     public void ALoadedBattleUnderAModThatFixesAnUnplayedOptionTakesNoCommand(string option, string code)
     {
         // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the visibility script's test makes it)
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
-        BattleStartTests.Started(campaign);
-        var held = BattleStartTests.Battle(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
+        BattleScenario.Started(campaign);
+        var held = BattleScenario.Battle(campaign);
         held.Phase = BattlePhase.InProgress;
         held.Turn = 1;
-        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
+        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
         foreach (var each in new[] { campaign, restored })
             foreach (var command in new IBattleCommand[] { new SelectNextUnit(held.Units[0].Id, false, false), new EndTurn(held.Units[0].Id) })
             {
@@ -1005,16 +1112,16 @@ public sealed class BattleEndTurnTests
         // The load's panics are gated like a command: a mod that fixes the autoCombat option under the save is refused, so the soldier's flight waits, and every command is
         // refused until the battle can play it.
         // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the test of the unplayed options makes it)
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
-        BattleStartTests.Started(campaign);
-        var held = BattleStartTests.Battle(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
+        BattleScenario.Started(campaign);
+        var held = BattleScenario.Battle(campaign);
         held.Phase = BattlePhase.InProgress;
         held.Turn = 2;
         var panicking = held.Units.First(static unit => unit.Faction == BattleFaction.Player);
         panicking.Status = BattleUnitStatus.Panicking;
         panicking.TimeUnits = 40;
-        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var battle = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var battle = BattleScenario.Battle(restored);
         var soldier = battle.Units.Single(unit => unit.Id == panicking.Id);
         Assert.True(battle.PanicsPending);
         Assert.Equal((BattleUnitStatus.Panicking, 40), (soldier.Status, soldier.TimeUnits));

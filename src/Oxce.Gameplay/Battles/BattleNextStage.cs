@@ -97,7 +97,7 @@ internal static class BattleNextStage
         battle.GlobalShade = result.WorldShade;
         // The new map's tile engine: its personal light as at the first stage, then the lighting of the whole map with the units on it.
         battle.StartPersonalLighting(battle.Options.TogglePersonalLightType, campaign.TogglePersonalLight);
-        battle.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
+        battle.Field.CalculateLighting(BattleLightLayer.Ambient, terrainChanged: true);
         battle.Validate();
     }
 

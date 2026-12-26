@@ -7,8 +7,7 @@ using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -551,11 +550,11 @@ public sealed class BattleCasualtyTests
     [Fact]
     public void AKilledSoldiersCauseIsSavedAndLoadedAndTheBattleReloadsWithTheUnitDead()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, "UFO_SCOUT");
-        BattleStartTests.Started(campaign);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SCOUT");
+        BattleScenario.Started(campaign);
         foreach (var command in new ICampaignCommand[] { new BeginBriefing("", ""), new ConfirmBriefing(), new StartFirstTurn() })
             Assert.DoesNotContain(campaign.Execute(command).Events, static item => item is CampaignActionBlocked);
-        var battle = BattleStartTests.Battle(campaign);
+        var battle = BattleScenario.Battle(campaign);
         var soldier = battle.Units.First(static unit => unit.SoldierId is not null && unit.Faction == BattleFaction.Player);
         var alien = battle.Units.First(static unit => unit.OriginalFaction == BattleFaction.Hostile);
         soldier.Health = 0;
@@ -568,13 +567,13 @@ public sealed class BattleCasualtyTests
         Assert.Equal(("STR_PLASMA_RIFLE", (int)BattleUnitStatus.Dead), (dead.Cause!.Weapon, dead.Cause.Status));
         var options = new OxceSaveLoadOptions(campaign.Identity.MasterId, campaign.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal))
         {
-            BattleTerrainFiles = BattleStartTests.TerrainFiles(),
+            BattleTerrainFiles = BattleScenario.TerrainFiles(),
         };
         var text = OxceSaveAdapter.EmitNewCampaign(snapshot);
         BattleSaveConformance.CheckSave(text);
         var loaded = OxceSaveAdapter.Load(text, "casualty.sav", campaign.Content, new SplitMix64RandomSource(5), options);
         Assert.Equivalent(snapshot.DeadSoldiers, loaded.Campaign.Capture().DeadSoldiers, strict: true);
-        var again = BattleStartTests.Battle(loaded.Campaign).UnitById(soldier.Id)!;
+        var again = BattleScenario.Battle(loaded.Campaign).UnitById(soldier.Id)!;
         Assert.Equal((BattleUnitStatus.Dead, null), (again.Status, again.Position));
         // Saved again, the loaded death keeps its cause.
         var rewritten = OxceSaveAdapter.EmitLoadedCampaign(loaded.Campaign.Capture(), loaded.Source);
@@ -805,7 +804,7 @@ public sealed class BattleCasualtyTests
         arena.Put(15, 10, 2, BattleTilePart.Floor, Floor);
         arena.Battle.SetTile(arena.Alien, At(15, 10, 2));
         arena.Clear(15, 10, 2, BattleTilePart.Floor);
-        arena.Battle.UpdateTileFloorState(arena.Alien);
+        arena.Battle.Field.UpdateTileFloorState(arena.Alien);
         Assert.True(arena.Alien.HaveNoFloorBelow);
         Assert.Empty(arena.Battle.FallingUnits);
         Check(arena);
@@ -818,8 +817,8 @@ public sealed class BattleCasualtyTests
         var arena = Duel();
         arena.Alien.Health = 0;
         arena.Soldier.StunLevel = 100;
-        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var battle = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var battle = BattleScenario.Battle(restored);
         Assert.Equal((BattleUnitStatus.Dead, BattleUnitStatus.Unconscious), (battle.UnitById(arena.Alien.Id)!.Status, battle.UnitById(arena.Soldier.Id)!.Status));
         Assert.Empty(battle.FallingUnits);
     }
@@ -893,10 +892,10 @@ public sealed class BattleCasualtyTests
     {
         var arena = Flat(edit: rules => rules.Replace("    shade: 0\n    width: 30\n    length: 30\n    height: 2", "    shade: 0\n    width: 30\n    length: 30\n    height: 4", StringComparison.Ordinal));
         arena.Battle.SetTile(arena.Alien, At(15, 10, 2));
-        arena.Battle.UpdateTileFloorState(arena.Alien);
+        arena.Battle.Field.UpdateTileFloorState(arena.Alien);
         Assert.True(arena.Alien.HaveNoFloorBelow);
-        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var battle = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var battle = BattleScenario.Battle(restored);
         Assert.Equal(At(15, 10, 0), battle.UnitById(arena.Alien.Id)!.Position);
         Assert.Empty(battle.FallingUnits);
     }

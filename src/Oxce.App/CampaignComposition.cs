@@ -25,7 +25,7 @@ internal static class CampaignComposition
     {
         ArgumentNullException.ThrowIfNull(host);
         var local = host.Attach(PlayerId.Local);
-        // The battle screens replay the turns other players end from the player's event stream on the port (ADR 0053).
+        // The battle screens show what other players do from the player's event stream on the port (ADR 0053).
         var feed = new BattleSessionFeed(local);
         // Every battle unit is the local player's to command until a second player attaches.
         host.UseCampaign(campaign);
@@ -54,22 +54,23 @@ internal static class CampaignComposition
         var (presentation, assets) = (content.Content.Presentation, content.Assets);
         return WithOptions(new(session, content.Content.RuntimeRules, content.Geoscape, assets.Font, assets.Localize)
         {
-            // ADR 0049's transition: the battle's briefing, next turn and message windows are the layer's, over its 640x400 screens.
-            Layer = LayerScreenClient.CreateContext(presentation, assets.Language, content.Options),
             VersionDisplay = content.VersionDisplay,
             CurrencySymbol = presentation.Constants.CurrencySymbol,
+            BattleContent = content.BattleScripts is { } scripts ? new(content.BattleSprites, scripts, content.Content.BattleLook, content.ActiveMods.Contains("xcom2")) : null,
+            // ~SavedBattleGame: MapDataSet::unloadData of its terrains.
+            BattleEnded = content.BattleSprites.ReleaseTerrains,
         }, content);
     }
 
     /// <summary>
     /// The set-options action's end for the local player (ADR 0054, "The legacy clients get the new options and language"): the geoscape's and its battle's
-    /// client take the strings and the options of <paramref name="content"/>, and their layer's context its language, keys and interface options.
+    /// client take the strings and the options of <paramref name="content"/>. The language, the keys and the interface options of the application's screen
+    /// context, on whose stack both are, are the application's own (<see cref="ScreenApp.ApplyOptions"/>).
     /// </summary>
     public static void UseOptions(GeoscapeClient client, GameContent content)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(content);
-        if (client.Setup.Layer is { } layer) LayerScreenClient.UseOptions(layer, content.Assets.Language, content.Options);
         client.UseOptions(WithOptions(client.Setup, content));
     }
 

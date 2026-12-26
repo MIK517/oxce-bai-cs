@@ -2,8 +2,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -78,7 +77,7 @@ public sealed class BattleAiAttacksTests
         arena.Battle.AddUnit(unit);
         arena.Battle.SetTile(unit, At(x, y));
         unit.SetDirection(6);
-        Array.Fill(unit.TurnsSinceSpotted, (byte)255);
+        unit.TurnsSinceSpotted.Fill(255);
         return unit;
     }
 
@@ -571,6 +570,7 @@ public sealed class BattleAiAttacksTests
         arena.Battle.MeleeAction(arena.Alien, memory);
         Assert.Equal((BattleActionType.Hit, melee), (memory.AttackAction.Type, memory.AttackAction.Weapon));
         Assert.Equal(2, arena.Alien.Direction);
+        Assert.Equal([new UnitTurned(arena.Alien.Id, 2, 2, 0, BattleTurnStop.Arrived) { AtOnce = true }], arena.Battle.Events.Of<UnitTurned>());
     }
 
     [Fact]

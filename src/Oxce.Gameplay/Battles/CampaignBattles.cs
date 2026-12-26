@@ -88,7 +88,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     /// The visibility hooks a battle runs: the ones a load already installed, or the content's.
     /// </summary>
     private IBattleHooks? ScriptHooksOf(BattleState battle) =>
-        battle.Hooks as BattleScriptHooks ?? BattleScriptHooks.For(campaign.Content);
+        battle.Hooks as BattleScriptHooks ?? BattleScriptHooks.For(campaign.ScriptTags);
 
     /// <summary>Hands a battle command to the battle's runtime; with no battle it is refused with <paramref name="unavailable"/>.</summary>
     private CampaignCommandResult Forward(IBattleCommand command, CampaignReason unavailable) =>
@@ -124,6 +124,11 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Command<KneelUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<SetTimeUnitReserve>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<ToggleKneelReserve>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<SetNameDisplay>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<SetPersonalLight>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<KeepMapVision>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<MarkUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        registry.Command<ClearAllTimeUnits>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<ClearTimeUnits>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<SetActiveHand>(command => Forward(command, BattleSelectionReasons.Unavailable));
         registry.Command<ToggleHandForReactions>(command => Forward(command, BattleSelectionReasons.Unavailable));
@@ -201,7 +206,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             // The battle is over: what its units raised along the way (the dropped equipment) is not for the screens.
             battle.Events.Clear();
             return new CampaignCommandResult(events);
-        });
+        }, returnRaised: false);
         if (runtime.Fault is null && !result.Events.Any(static raised => raised is CampaignActionBlocked)) SetBattle(next);
         return result;
     }
@@ -261,13 +266,13 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private void RunLoadedPanics()
     {
         if (_runtime is not { } runtime || runtime.State is not { PanicsPending: true } battle) return;
-        if (BattleState.UnplayedOptionRefusal(campaign.Content, battle.Options) is not null || battle.VoxelDataFault() is not null) return;
+        if (BattleState.UnplayedOptionRefusal(campaign.Content, battle.Options) is not null || battle.Field.VoxelDataFault() is not null) return;
         battle.PanicsPending = false;
         runtime.Guard(() =>
         {
             battle.HandlePanics(battle.Side);
             return new CampaignCommandResult([]);
-        });
+        }, returnRaised: false);
     }
 
     private BattleTerrainLoader Loader(IBattleTerrainFiles files)
@@ -288,9 +293,15 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public bool OutcomePending() => campaign.Read(() => _battle?.PendingOutcome is not null);
 
     public IReadOnlyList<BattleUnitController> QueryControllers() => campaign.Read(() => _battle is { } battle
-        ? battle.Units.Select(static unit => new BattleUnitController(unit.Id, unit.Faction,
-            unit.Controller.Kind == BattleControllerKind.Player ? unit.Controller.PlayerSlot : -1)).ToArray()
+        ? battle.Units.Select(static unit => new BattleUnitController(unit.Id, unit.Faction, SlotOf(unit.Controller))
+        {
+            // As PrepareNewTurn gives it back.
+            Home = unit.Faction == unit.OriginalFaction ? null
+                : (unit.OriginalFaction, SlotOf(unit.HomeController ?? BattleUnitSnapshot.DefaultController(unit.OriginalFaction))),
+        }).ToArray()
         : []);
+
+    private static int SlotOf(BattleController controller) => controller.Kind == BattleControllerKind.Player ? controller.PlayerSlot : -1;
 
     public IReadOnlyList<ICampaignEvent> FilterEvents(IReadOnlyList<ICampaignEvent> events, Func<BattleViewer?> viewer) =>
         campaign.Read(() => _battle is { } battle ? battle.Events.ShownTo(events, viewer) : [.. events.Where(static raised => !BattleEventAudience.IsFiltered(raised))]);
@@ -580,8 +591,16 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public BattleLevelView? QueryLevel(BattleViewer viewer, int level) => ReadBattle(battle => battle.LevelView(viewer, level));
 
+    public BattleDarkTerrain? QueryDarkTerrain(BattleViewer viewer) => ReadBattle(battle => battle.DarkTerrain(viewer));
+
+    public BattleScriptValuesView? QueryScriptValues(BattleViewer viewer) => ReadBattle(battle => battle.ScriptValuesView(viewer));
+
+    public IReadOnlyList<BattleItemView>? QueryItems(BattleViewer viewer) => ReadBattle(battle => battle.ItemViews(viewer));
+
     public BattleUnitInfo? QueryUnitInfo(BattleViewer viewer, int unitId) =>
         ReadBattle(battle => battle.UnitInfo(viewer, unitId));
+
+    public BattleMedikitAimView? QueryMedikitAim(BattleViewer viewer, int unitId, int itemId) => ReadBattle(battle => battle.MedikitAim(viewer, unitId, itemId));
 
     public BattleLegalActions? QueryLegalActions(BattleViewer viewer, int unitId) =>
         ReadBattle(battle => battle.LegalActions(viewer, unitId));
@@ -600,6 +619,11 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public BattleAimView? QueryAim(BattleViewer viewer, int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") =>
         ReadBattle(battle => battle.AimView(ResearchGate(), viewer, unitId, itemId, kind, target, forceFire, skill));
+
+    public BattleCursorView? QueryCursor(BattleViewer viewer, BattleCursorAim aim, BattlePosition target, bool ctrl) =>
+        ReadBattle(battle => battle.CursorView(ResearchGate(), viewer, aim, target, ctrl));
+
+    public IReadOnlyList<BattleContactMark>? QueryContacts(BattleViewer viewer) => ReadBattle(battle => battle.ContactMarks(viewer));
 
     /// <summary>
     /// A view of the battle, or null with none. The views run the rules (the aim's sight runs the visibility scripts):
@@ -683,6 +707,12 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         {
             get => campaign.TogglePersonalLight;
             set => campaign.TogglePersonalLight = value;
+        }
+
+        public BattleMapVision MapVision
+        {
+            get => campaign.MapVision;
+            set => campaign.MapVision = value;
         }
 
         /// <summary>Soldier::getRankString: the soldier type's own rank names, or the defaults.</summary>

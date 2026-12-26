@@ -19,12 +19,29 @@ internal sealed class BattleItem(int id, string itemType)
         {
             if (value == _itemType) return;
             _itemType = value;
+            Counted();
             _rule = null;
         }
     }
 
     private string _itemType = itemType;
     private RuntimeItemRule? _rule;
+
+    /// <summary>The counter of the battle that holds the item, null before it is added to one.</summary>
+    internal BattleChangeCounter? Changes { get; set; }
+
+    private void Set<T>(ref T field, T value)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        Counted();
+    }
+
+    private void Counted()
+    {
+        Changes?.Count();
+        Changes?.NoteItem();
+    }
 
     /// <summary>
     /// The item rule object (<c>BattleItem::_rules</c>), resolved by <see cref="BindRule"/> when the item is created or restored and
@@ -50,28 +67,34 @@ internal sealed class BattleItem(int id, string itemType)
     /// The order the item arrived on its tile or in its owner's inventory (Tile::getInventory and BattleUnit::getInventory push to the
     /// back): 0 until an inventory move or a relocation, then the battle's arrival counter. Ties keep creation order.
     /// </summary>
-    public long ArrivalOrder { get; set; }
+    public long ArrivalOrder { get; set => Set(ref field, value); }
 
     /// <summary>The tile the item lies on, or null while it is carried or nowhere.</summary>
-    public BattlePosition? Tile { get; set; }
+    public BattlePosition? Tile { get; set => Set(ref field, value); }
 
     /// <summary>The unit carrying the item, or null.</summary>
-    public int? OwnerUnitId { get; set; }
+    public int? OwnerUnitId { get; set => Set(ref field, value); }
 
     /// <summary>BattleItem::getPreviousOwner: the unit that carried it before (setOwner keeps the last owner), or null.</summary>
-    public int? PreviousOwnerUnitId { get; set; }
+    public int? PreviousOwnerUnitId { get; set => Set(ref field, value); }
 
     /// <summary>BattleItem::getUnit: the unit a corpse item is (dead or unconscious), or null.</summary>
-    public int? CorpseUnitId { get; set; }
+    public int? CorpseUnitId { get; set => Set(ref field, value); }
 
     /// <summary>BattleItem's <c>_inventoryMoveCostPercent</c>: starts at the rule's.</summary>
-    public int InventoryMoveCostPercent { get; set; } = 100;
+    public int InventoryMoveCostPercent { get; set => Set(ref field, value); } = 100;
 
     /// <summary>BattleItem::isFuseEnabled: the primed fuse has been triggered (setFuseTimer derives it).</summary>
-    public bool FuseEnabled { get; set; }
+    public bool FuseEnabled
+    {
+        get => _fuseEnabled;
+        set => Set(ref _fuseEnabled, value);
+    }
+
+    private bool _fuseEnabled;
 
     /// <summary>BattleItem::getTurnFlag (<c>droppedOnAlienTurn</c>).</summary>
-    public bool DroppedOnAlienTurn { get; set; }
+    public bool DroppedOnAlienTurn { get; set => Set(ref field, value); }
 
     /// <summary>The item's script values (owner <c>BattleItem</c>); null for an item created without content.</summary>
     internal ScriptValueState? ScriptValues { get; set; }
@@ -89,18 +112,32 @@ internal sealed class BattleItem(int id, string itemType)
     }
 
     /// <summary>The inventory slot rule (STR_GROUND on a tile) and the position in it.</summary>
-    public string Slot { get; set; } = "";
-    public int SlotX { get; set; }
-    public int SlotY { get; set; }
+    public string Slot { get; set => Set(ref field, value); } = "";
+    public int SlotX { get; set => Set(ref field, value); }
+    public int SlotY { get; set => Set(ref field, value); }
 
     /// <summary>BattleItem::getAmmoQuantity: starts at the rule's clip size.</summary>
-    public int AmmoQuantity { get; set; }
+    public int AmmoQuantity { get; set => Set(ref field, value); }
 
     /// <summary>BattleItem::getFuseTimer: -1 when not primed.</summary>
-    public int FuseTimer { get; set; } = -1;
+    public int FuseTimer
+    {
+        get => _fuseTimer;
+        set => Set(ref _fuseTimer, value);
+    }
+
+    private int _fuseTimer = -1;
+
+    /// <summary>The fuse a throw is tried with, which a refused one puts back: neither is counted as a change of the battle.</summary>
+    internal void SetTrialFuse(int timer, bool enabled)
+    {
+        (_fuseTimer, _fuseEnabled) = (timer, enabled);
+        // An attack that goes on tells its new fuse; a refused one drops its events.
+        Changes?.NoteItem();
+    }
 
     /// <summary>BattleItem::getXCOMProperty: recovered as X-COM's own equipment after the battle.</summary>
-    public bool XcomProperty { get; set; }
+    public bool XcomProperty { get; set => Set(ref field, value); }
 
     /// <summary>
     /// BattleItem::_ammoItem: the item loaded in each of the four ammo slots (the weapon's own ID for a slot without
@@ -108,19 +145,22 @@ internal sealed class BattleItem(int id, string itemType)
     /// </summary>
     public int?[] AmmoSlots { get; } = new int?[AmmoSlotCount];
 
+    /// <summary>What one of <see cref="AmmoSlots"/> holds.</summary>
+    internal void SetAmmoSlot(int slot, int? itemId) => Set(ref AmmoSlots[slot], itemId);
+
     /// <summary>BattleItem::isWeaponWithAmmo: a firearm or melee weapon with at least one slot that takes ammo.</summary>
-    public bool IsWeaponWithAmmo { get; set; }
+    public bool IsWeaponWithAmmo { get; set => Set(ref field, value); }
 
     /// <summary>BattleItem::isAmmo: loaded into a weapon.</summary>
-    public bool IsAmmo { get; set; }
+    public bool IsAmmo { get; set => Set(ref field, value); }
 
     /// <summary>BattleItem::isSpecialWeapon: a unit's special built-in item, owned but in no inventory section.</summary>
-    public bool IsSpecialWeapon { get; set; }
+    public bool IsSpecialWeapon { get; set => Set(ref field, value); }
 
     /// <summary>BattleItem::getHealQuantity, getPainKillerQuantity, getStimulantQuantity (medikits).</summary>
-    public int HealQuantity { get; set; }
-    public int PainKillerQuantity { get; set; }
-    public int StimulantQuantity { get; set; }
+    public int HealQuantity { get; set => Set(ref field, value); }
+    public int PainKillerQuantity { get; set => Set(ref field, value); }
+    public int StimulantQuantity { get; set => Set(ref field, value); }
 
     /// <summary>RuleItem::AmmoSlotMax.</summary>
     internal const int AmmoSlotCount = 4;

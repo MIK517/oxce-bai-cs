@@ -13,34 +13,27 @@ namespace Oxce.Gameplay.Battles;
 /// </summary>
 internal sealed partial class BattleState
 {
-    /// <summary>The side after <paramref name="side"/>: X-COM, then the aliens, then the neutral side.</summary>
-    private static BattleFaction SideAfter(BattleFaction side) => side switch
-    {
-        BattleFaction.Player => BattleFaction.Hostile,
-        BattleFaction.Hostile => BattleFaction.Neutral,
-        _ => BattleFaction.Player,
-    };
-
     /// <summary>
-    /// Whether a human plays the side: X-COM always, any other side while a player slot controls a unit that began on it and is not out (a side whose slot units are all dead or
-    /// down has nobody to send its end turn command, so the AI plays it).
+    /// Whether a human plays the side: X-COM always, any other side while a player slot controls a unit that is on it now and is not out (a side whose slot units are all dead, down or
+    /// held by another side has nobody to send its end turn command, so the AI plays it). <c>BattlescapeGame::think</c> gives every side but X-COM's to the AI, whoever holds its units.
     /// </summary>
     internal bool IsHumanSide(BattleFaction side)
     {
         if (side == BattleFaction.Player) return true;
         foreach (var unit in _units)
-            if (unit.OriginalFaction == side && !unit.IsOut && unit.Controller.Kind == BattleControllerKind.Player) return true;
+            if (unit.Faction == side && !unit.IsOut && unit.Controller.Kind == BattleControllerKind.Player) return true;
         return false;
     }
 
     /// <summary>
-    /// The end turn command's checks, made before anything changes: the unit is a live unit of the side on turn, and nothing stops any side change the command
+    /// The end turn command's checks, made before anything changes: the unit is one of the side on turn (it names the sender only, whose the session has checked it is, so one that is out will do: the last of a side
+    /// may fall in its own turn, and the reference's button asks for none), and nothing stops any side change the command
     /// would run (<see cref="TurnEndRefusal"/>, the recovery scripts of each later side's units, a wave the reference could not deploy).
     /// </summary>
     internal CampaignReason? EndTurnRefusal(int unitId, RuntimeContent content, BattleRestoreCampaign campaign)
     {
         if (Phase != BattlePhase.InProgress) return BattleSelectionReasons.Unavailable;
-        if (UnitById(unitId) is not { } unit || unit.Faction != Side || unit.Status is BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe)
+        if (UnitById(unitId) is not { } unit || unit.Faction != Side)
             return BattleFlowReasons.TurnEndUnitUnknown;
         if (TurnEndRefusal(content, campaign) is { } refusal) return refusal;
         var next = NextSide;
@@ -121,7 +114,7 @@ internal sealed partial class BattleState
             }
             // The battlescape thinks again: the deaths and the falls first.
             RunStates();
-            ResolveFalls(out _);
+            ResolveFalls(raise: true);
             if (IsHumanSide(Side))
             {
                 HandlePanics(Side);

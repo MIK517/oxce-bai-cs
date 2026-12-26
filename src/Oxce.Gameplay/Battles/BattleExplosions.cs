@@ -146,7 +146,7 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>ExplosionBState</c>: the damage of a thrown or fired item that explodes, of a unit that blows up with its death, of an exploding terrain part,
-    /// or of a hit that did not explode. The animation, sound and camera are presentation and draw nothing here.
+    /// or of a hit that did not explode. The events carry how it looks and sounds (<see cref="BlastEffect"/>, <see cref="ImpactEffect"/>); the camera is the client's.
     /// </summary>
     private sealed class ExplosionState : QueuedState
     {
@@ -165,9 +165,11 @@ internal sealed partial class BattleState
         private bool _areaOfEffect;
         private bool _hit;
         private readonly int _terrainMeleeTilePart;
+        // Where a melee or psi attack's event goes among the raised ones: before the time units and ammunition its state spent (ADR 0055); null for where the attack is worked out.
+        private readonly int? _place;
 
         public ExplosionState(BattleState battle, RuntimeRuleCatalog ruleCatalog, BattleAttack attack, BattlePosition center, BattlePosition before, int? tile,
-            bool lowerWeapon, int range, int explosionCounter, int terrainMeleeTilePart = 0)
+            bool lowerWeapon, int range, int explosionCounter, int terrainMeleeTilePart = 0, int? place = null)
         {
             _battle = battle;
             _rules = ruleCatalog;
@@ -179,12 +181,14 @@ internal sealed partial class BattleState
             _range = range;
             _explosionCounter = explosionCounter;
             _terrainMeleeTilePart = terrainMeleeTilePart;
+            _place = place;
         }
 
         /// <summary>ExplosionBState::init.</summary>
         public override void Init()
         {
             var rangeAttack = true;
+            var (psi, miss, told) = (false, false, false);
             if (_attack.DamageItem is { } damageItem)
             {
                 var itemRule = damageItem.Rule;
@@ -219,33 +223,44 @@ internal sealed partial class BattleState
                 // The unit a hit or a psi attack lands on: the one overlapping the tile of the voxel.
                 BattleUnit? struck = null;
                 if ((hit || type == RuntimeBattleItem.PsiAmpBattleType) && _battle.Contains(BattleGeometry.TileOfVoxel(_center)))
-                    struck = _battle.OverlappingUnit(_battle.Map.TileIndex(BattleGeometry.TileOfVoxel(_center)));
+                    struck = _battle.Field.OverlappingUnit(_battle.Map.TileIndex(BattleGeometry.TileOfVoxel(_center)));
 
-                var miss = false;
+                psi = type == RuntimeBattleItem.PsiAmpBattleType && _attack.Type != BattleActionType.Use && !hit;
                 if (_attack.Type == BattleActionType.SelfDestruct)
                 {
                     if (!RandomChance.Percent(_battle.Random, damageItem.BattleRule.Combat.SpecialChance)) _power = 0;
                 }
                 else if (type == RuntimeBattleItem.PsiAmpBattleType && !hit)
                 {
+                    // (An attack on nobody has no event of its own.)
+                    told = psi && struck is not null && _attack is { Attacker: not null, Weapon: not null };
                     // Only a psi attack that is the item's own use keeps its power (and its blast, below); the others do no damage.
                     if (_attack.Type != BattleActionType.Use) _power = 0;
-                    if (!_battle.PsiAttack(_attack, struck))
+                    if (!_battle.PsiAttack(_attack, struck, _center, _place))
                     {
                         _power = 0;
                         miss = true;
                     }
+                    else _battle.NoticePsiAttack(_attack, struck);
                 }
                 else if (type == RuntimeBattleItem.MeleeBattleType || hit)
                 {
+                    var place = _place ?? _battle.Events.Count;
                     var success = _battle.MeleeAttack(_attack, struck, _terrainMeleeTilePart);
                     if (!success)
                     {
                         _power = 0;
                         miss = true;
                     }
-                    _battle.Events.Add(new UnitMeleeAttacked(_attack.Attacker?.Id ?? -1, _attack.Weapon?.Id ?? -1, struck?.Id ?? -1, _center,
-                        _terrainMeleeTilePart, success));
+                    var (look, sound) = _battle.ImpactEffect(_attack.Weapon ?? damageItem, damageItem, _center, hit, psi: false, miss);
+                    _battle.Events.Insert(place, new UnitMeleeAttacked(_attack.Attacker?.Id ?? -1, _attack.Weapon?.Id ?? -1, struck?.Id ?? -1, _center,
+                        _terrainMeleeTilePart, success)
+                    {
+                        Look = look,
+                        Sound = sound,
+                        HitSound = hit && _power > 0 ? _battle.MeleeHitSound(_attack.Weapon ?? damageItem, damageItem, _center) : null,
+                    });
+                    told = true;
                 }
                 else if (type == RuntimeBattleItem.FirearmBattleType && _power <= 0)
                 {
@@ -282,7 +297,8 @@ internal sealed partial class BattleState
             {
                 if (_power > 0)
                 {
-                    _battle.Events.Add(new BattleExploded(_center, _power, _radius, _tile is not null));
+                    var (look, sound) = _battle.BlastEffect(_attack.DamageItem, _power, _explosionCounter);
+                    _battle.Events.Add(new BattleExploded(_center, _power, _radius, _tile is not null) { Look = look, Sound = sound, Chained = _explosionCounter > 0 });
                     _battle.Explode(_attack, _center, _power, _damageType, _radius, rangeAttack);
                 }
                 else
@@ -292,7 +308,13 @@ internal sealed partial class BattleState
             }
             else
             {
-                // A bullet hit.
+                // A bullet hit (told with the attack when that has an event of its own).
+                if (!told && _attack.DamageItem is { } item)
+                {
+                    var (look, sound) = _battle.ImpactEffect(_attack.Weapon ?? item, item, _center, _hit, psi, miss);
+                    if (look is not null || sound is not null)
+                        _battle.Events.Add(new AttackLanded(_attack.Attacker?.Id ?? -1, _attack.Weapon?.Id ?? -1, item.Id, _center, look, sound));
+                }
                 _battle.Hit(_attack, _center, _power, _damageType, rangeAttack, _terrainMeleeTilePart);
             }
 
@@ -441,12 +463,14 @@ internal sealed partial class BattleState
         if (!RandomChance.Percent(Random, chance)) return false;
 
         // Placement searches from the side facing the attacker; the unit faces as the attacker does, else a random way (PlaceSpawnedUnit).
+        var place = Events.Count;
         var checkDirection = attack.Attacker is { } shooter ? (shooter.Direction + 4) % 8 : 0;
         if (PlaceSpawnedUnit(rule, SpawnOwner(attack), CampaignLink?.Difficulty ?? 0, position, checkInside: true, checkDirection,
                 attack.Attacker?.Direction, Random, new UnitEquipment(this, RequiredRules, Random)) is not { } unit)
             return false;
         // This happens fairly rarely, so do a full recalculation of the units in range.
         Sight().CalculateFov(unit.Position!.Value);
+        Events.Insert(place, new UnitSpawned(unit.Id, unit.RequiredPosition, unit.Direction));
         MarkChanged();
         return true;
     }
@@ -468,7 +492,7 @@ internal sealed partial class BattleState
         var (created, landed) = PlaceSpawnedItem(rule, owner, position, new UnitEquipment(this, RequiredRules, Random));
         if (GlowRange(created) is { } range && (created.Tile ?? landed) is { } at)
         {
-            CalculateLighting(BattleLightLayer.Items, at);
+            Field.CalculateLighting(BattleLightLayer.Items, at);
             Sight().CalculateFov(at, range, updateTiles: false);
         }
         MarkChanged();
@@ -602,7 +626,7 @@ internal sealed partial class BattleState
                 if (Map.TileAt(position.X, position.Y, position.Z + 1) is var above and >= 0) ApplyGravity(Map.PositionOf(above));
             }
         }
-        CalculateLighting(BattleLightLayer.Ambient, centerTile, maxRadius + 1, true);
+        Field.CalculateLighting(BattleLightLayer.Ambient, centerTile, maxRadius + 1, true);
         var sight = Sight();
         sight.CalculateFov(centerTile, maxRadius + 1, true, true);
         if (attack.Attacker is { Position: { } attackerPosition } &&
@@ -620,7 +644,7 @@ internal sealed partial class BattleState
     {
         var damage = type.RandomDamage(rayPower, RequiredRules.Campaign.Interception, Random);
         var position = Map.PositionOf(dest);
-        var unit = OverlappingUnit(dest);
+        var unit = Field.OverlappingUnit(dest);
 
         toRemove.Clear();
         if (unit is not null)
@@ -728,8 +752,8 @@ internal sealed partial class BattleState
                 if (MissionType == BaseDefenseMissionType && data.IsBaseModule) CountModuleLost(pos);
                 // this trick is to follow transformed object parts (object can become a ground)
                 var next = currentPart;
-                if (data.DieMcd != 0 && DestroyedForm(tiles[i], currentPart, data) is { } dead) next = dead.ObjectType;
-                if (DestroyPart(tiles[i], currentPart, ObjectiveType)) objective = true;
+                if (data.DieMcd != 0 && Field.DestroyedForm(tiles[i], currentPart, data) is { } dead) next = dead.ObjectType;
+                if (Field.DestroyPart(tiles[i], currentPart, ObjectiveType)) objective = true;
                 currentPart = next;
                 if (Map.MapData(tiles[i], currentPart) is { } taken)
                 {
@@ -744,18 +768,18 @@ internal sealed partial class BattleState
             if (fireProof < remainingPower &&
                 (Map.MapData(tiles[i], BattleTilePart.Floor) is not null || Map.MapData(tiles[i], BattleTilePart.ObjectPart) is not null))
             {
-                SetTileAlight(tiles[i], fuel);
-                SetTileSmoke(tiles[i], Math.Clamp(15 - fireProof / 10, 1, 12));
+                Field.SetAlight(tiles[i], fuel);
+                Field.SetSmoke(tiles[i], Math.Clamp(15 - fireProof / 10, 1, 12));
             }
             // add some smoke if tile was destroyed and not set on fire
             if (destroyed)
             {
                 if (Map.Fire(tiles[i]) != 0 && Map.MapData(tiles[i], BattleTilePart.Floor) is null && Map.MapData(tiles[i], BattleTilePart.ObjectPart) is null)
-                    SetTileFire(tiles[i], 0); // if the object set the floor on fire, and the floor was subsequently destroyed, the fire needs to go out
+                    Field.SetFire(tiles[i], 0); // if the object set the floor on fire, and the floor was subsequently destroyed, the fire needs to go out
                 if (Map.Fire(tiles[i]) == 0)
                 {
                     var smoke = Random.NextInclusive(1, volume / 2 + 3) + volume / 2;
-                    if (smoke > Map.Smoke(tiles[i])) SetTileSmoke(tiles[i], Math.Clamp(smoke, 0, 15));
+                    if (smoke > Map.Smoke(tiles[i])) Field.SetSmoke(tiles[i], Math.Clamp(smoke, 0, 15));
                 }
             }
         }

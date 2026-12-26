@@ -97,7 +97,7 @@ public sealed class BattleEntryPointTests
 
     private static (CampaignState Campaign, CampaignCommandResult Result) Landing(bool alienBase, string baseRace)
     {
-        var (content, campaign) = StrategicLandingTests.Create(rules: BattleStartTests.Rules, files: RequiredFiles("BLANKS", "TESTSET"),
+        var (content, campaign) = StrategicLandingTests.Create(rules: BattleScenario.Rules, files: RequiredFiles("BLANKS", "TESTSET"),
             finalRules: EntryRules);
         var snapshot = campaign.Capture();
         var ufo = snapshot.World.Ufos[0];
@@ -117,7 +117,7 @@ public sealed class BattleEntryPointTests
             },
         }).WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { Destination = target } });
         campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        campaign.BattleTerrainFiles = BattleStartTests.TerrainFiles();
+        campaign.BattleTerrainFiles = BattleScenario.TerrainFiles();
         var requested = AssertLandingRequested(campaign);
         return (campaign, campaign.Execute(new AnswerLanding(requested.Confirmation, LandingAnswer.Yes)));
     }
@@ -207,7 +207,7 @@ public sealed class BattleEntryPointTests
     [Fact]
     public void TheFinalMissionsBattleIsTheFinalDeploymentsWithItsRaceAndTheCraftOnTheMap()
     {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], BattleStartTests.Rules, finalRules: EntryRules,
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], BattleScenario.Rules, finalRules: EntryRules,
             files: RequiredFiles("BLANKS", "TESTSET"));
         var snapshot = CreateSnapshot(content, "Final battle").WithCraft("SHIP", craft => craft with
         {
@@ -221,7 +221,7 @@ public sealed class BattleEntryPointTests
                 .. owner.Soldiers.Skip(1)] }],
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(3));
-        campaign.BattleTerrainFiles = BattleStartTests.TerrainFiles();
+        campaign.BattleTerrainFiles = BattleScenario.TerrainFiles();
         var request = Assert.IsType<DeploymentRequested>(Assert.Single(campaign.Execute(new LaunchFinalMission(owner.Id, "SHIP", 1)).Events))
             .Request;
 

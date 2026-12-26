@@ -238,13 +238,6 @@ public sealed record ScriptRegisterDefinition(
     bool IsOutput)
 {
     public bool IsInput { get; init; }
-
-    public ScriptRegisterDefinition Validate()
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(Name);
-        ArgumentOutOfRangeException.ThrowIfNegative(Offset);
-        return this;
-    }
 }
 
 public sealed class ScriptCompileResult

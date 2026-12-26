@@ -60,8 +60,7 @@ step (the destination tile occupied by another unit, the `_falling` reset at eac
 take its first step is a refusal with a reason where the reference ends silently; a walk whose first step is taken and whose later one cannot is a stop with
 its reason in the events. No refusal can be met after a step (the reaction fire of branch 5, a proximity explosion, a burning floor's hit that reaches a unit or an explosion and a fall that knocks a unit out are rules that run, not refusals), so the walk runs
 on the live battle with no copy first (Phase 7 branch 5 S11 retired the copy that branch 4 used; ADR 0038's failure model stands, and a command that refuses after a change throws).
-`moveUpDown` always walks normally with Shift off (the reference reuses the flags of the last `primaryAction`), and a move type the armor does not allow (a run, strafe or sneak)
-is refused where the reference falls back to a normal walk; the player's client sends neither.
+`moveUpDown` walks with the flags of the player's last walk command, and a move type the armor does not allow is a normal walk, as in the reference (since Phase 7 branch 8 and Phase 8 branch 3 S17b, ADR 0045 and 0055).
 
 **Fire, smoke and terrain destruction (S9).** The animation offsets the reference draws (`RNG::generate(0, 3)`) in `ignite`, `setFire`, `addSmoke` and `setSmoke` are
 presentation and draw nothing, so a burn or spread draws fewer numbers than the reference (the stream is not compared). A `dieMCD` past the data set

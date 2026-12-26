@@ -74,7 +74,7 @@ internal sealed partial class BattleState
         if (terrainMeleeTilePart > 0) return true;
         if (attack.Type != BattleActionType.CloseQuarters && victim is not null && RequiredRules.Campaign.ExtendedMeleeReactions == 2 &&
             attack.Attacker is { } attacker && !victim.MeleeAttackedBy.Contains(attacker.Id))
-            victim.MeleeAttackedBy.Add(attacker.Id);
+            victim.AddMeleeAttacker(attacker.Id);
         return MeleeAttackCalculate(attack, victim) > 0;
     }
 
@@ -354,7 +354,7 @@ internal sealed partial class BattleState
         ammo.IsAmmo = false;
         if (ammo == weapon) return;
         for (var slot = 0; slot < BattleItem.AmmoSlotCount; slot++)
-            if (weapon.AmmoSlots[slot] == ammo.Id) weapon.AmmoSlots[slot] = null;
+            if (weapon.AmmoSlots[slot] == ammo.Id) weapon.SetAmmoSlot(slot, null);
     }
 
     /// <summary>
@@ -378,6 +378,9 @@ internal sealed partial class BattleState
         /// <summary>Whether a hit was struck.</summary>
         public bool Performed { get; private set; }
 
+        /// <summary>Where the event of the attack goes among the raised ones.</summary>
+        private int _place;
+
         private bool SpendTimeUnits()
         {
             if (cost.Shortfall() is var shortfall && shortfall != BattleActionShortfall.None)
@@ -385,6 +388,8 @@ internal sealed partial class BattleState
                 Result = ShortfallMessage(shortfall);
                 return false;
             }
+            // The attack comes before what it cost (ADR 0055).
+            _place = battle.Events.Count;
             unit.SpendCost(cost);
             return true;
         }
@@ -469,7 +474,7 @@ internal sealed partial class BattleState
             Performed = true;
             _reaction = true;
             battle.PushFront(new ExplosionState(battle, battle.RequiredRules, new BattleAttack(BattleActionType.Hit, unit, weapon, _ammo), damage, damage, null,
-                lowerWeapon: true, range: 0, explosionCounter: 0, terrainMeleeTilePart: part));
+                lowerWeapon: true, range: 0, explosionCounter: 0, terrainMeleeTilePart: part, _place));
         }
 
         public override void Think()
@@ -482,7 +487,7 @@ internal sealed partial class BattleState
             }
 
             // if the unit burns floor tiles, burn floor tiles
-            if (battle.SpecialAbilityOf(unit) is 2 or 3) battle.Ignite(battle.Map.TileIndex(target), BurnFloorIgnitePower);
+            if (battle.SpecialAbilityOf(unit) is 2 or 3) battle.Field.Ignite(battle.Map.TileIndex(target), BurnFloorIgnitePower, battle.Random);
 
             if (_hitNumber > 0 &&
                 // not performing a reaction attack
@@ -510,7 +515,7 @@ internal sealed partial class BattleState
     /// unit's hand or among its special weapons, offer the hit, be usable (research, depth, psi, hands: <c>canUseWeapon</c>) and be paid for; a unit stands in
     /// the facing direction (<see cref="ValidMeleeRange"/>) or a part of the terrain can be struck (<see cref="ValidTerrainMeleeRange"/>), else
     /// <c>STR_THERE_IS_NO_ONE_THERE</c>. There is no turn: the unit hits where it faces. Then the state runs with the explosions and deaths it starts and the falls
-    /// they cause (<see cref="RunStates"/>, <see cref="ResolveFalls(out bool)"/>). A refusal comes before the strike and leaves the battle as it was.
+    /// they cause (<see cref="RunStates"/>, <see cref="ResolveFalls(bool)"/>). A refusal comes before the strike and leaves the battle as it was.
     /// </summary>
     internal CampaignReason? MeleeAttackAction(BattleResearchGate research, int unitId, int itemId, bool altPressed)
     {
@@ -548,7 +553,7 @@ internal sealed partial class BattleState
         RunStates();
         if (!state.Performed) return state.Result.Length == 0 ? BattleAttackReasons.NotPerformed : BattleAttackReasons.ForMessage(state.Result);
         MarkChanged();
-        ResolveFalls(out _);
+        ResolveFalls(raise: true);
         return null;
     }
 

@@ -14,7 +14,7 @@ namespace Oxce.Gameplay.Battles;
 /// A family keeps one <see cref="BattleScript"/> per owner (programs are built once, so a run allocates nothing), fills <see cref="BattleScript.Inputs"/> by
 /// <see cref="InputIndex"/> and <see cref="BattleScript.Outputs"/> by the parser's output order, and reads the outputs after <see cref="BattleScript.Run"/>.
 /// </summary>
-internal sealed class BattleScriptRunner(RuntimeContent content)
+internal sealed class BattleScriptRunner(ScriptTagTable tags)
 {
     /// <summary>
     /// What a battle script run does on an error. The reference's worker logs an invalid operation (a zero divisor) and returns with the registers as they stand, so
@@ -23,13 +23,12 @@ internal sealed class BattleScriptRunner(RuntimeContent content)
     /// </summary>
     internal static readonly ScriptExecutionOptions Options = new() { ContinueOnRuntimeError = true };
 
-    private ScriptTagTable? _tags;
     private readonly Dictionary<string, ScriptProgram> _identities = [];
 
-    public RuntimeContent Content { get; } = content ?? throw new ArgumentNullException(nameof(content));
+    /// <summary>The tag names and values the <c>getTag</c> getters read and the rules' <c>setTag</c> writes: the campaign's table.</summary>
+    public ScriptTagTable Tags { get; } = tags ?? throw new ArgumentNullException(nameof(tags));
 
-    /// <summary>The content's tag names and initial values the <c>getTag</c> getters read, built when the first script runs.</summary>
-    public ScriptTagTable Tags => _tags ??= ScriptTagTable.For(Content);
+    public RuntimeContent Content => Tags.Content;
 
     /// <summary>The position of a parser's input in <see cref="BattleScript.Inputs"/> (the catalog's order), by the name the script sees it under.</summary>
     public static int InputIndex(string parser, string name)
@@ -61,6 +60,9 @@ internal sealed class BattleScriptRunner(RuntimeContent content)
 
     /// <summary>The script of a parser whose owner's program is <paramref name="current"/> (the program the reference generates from a coefficient bonus), with the events around it.</summary>
     public BattleScript Create(string parser, ScriptProgram current) => new(this, parser, Plan(parser), current);
+
+    /// <summary>The script of these events and program, or of the parser's default for none.</summary>
+    public BattleScript Create(string parser, ScriptEventPlan? plan, ScriptProgram? current) => new(this, parser, plan, current ?? DefaultOf(parser) ?? IdentityOf(parser));
 
     /// <summary>The global events of a parser, or null when it has none.</summary>
     public ScriptEventPlan? Plan(string parser)
@@ -159,5 +161,30 @@ internal sealed class BattleScript
         Array.Clear(_mapped);
         Array.Clear(Inputs);
         if (status != ScriptExecutionStatus.Completed) throw new InvalidOperationException($"The {Parser} script failed: {failure ?? status.ToString()}.");
+    }
+
+    /// <summary>What of its inputs an answer of <see cref="RunEach"/> depended on, for a script that asks (<see cref="Follow"/>).</summary>
+    public ScriptInfluence? Influence => _frame.Influence;
+
+    /// <summary>From now on <see cref="Influence"/> follows these inputs and bindings.</summary>
+    public void Follow(Func<string, byte> ofInput, Func<string, byte> ofBinding) => _frame.Influence = new ScriptInfluence(Programs, ofInput, ofBinding);
+
+    /// <summary>The place in <see cref="Programs"/> of the program that <see cref="RunEach"/> runs, or that ended it.</summary>
+    public int Running { get; private set; }
+
+    /// <summary>
+    /// The run with the providers given, for the presentation scripts: null when every program completed, else why one did not. They run one by one, so that <see cref="Running"/> says which, also when a handler throws.
+    /// </summary>
+    public string? RunEach(ScriptHostBindings providers)
+    {
+        for (var index = 0; index < _slots.Length; index++) _mapped[index] = _slots[index] < 0 ? default : Inputs[_slots[index]];
+        Array.Clear(Inputs);
+        Influence?.Start();
+        for (Running = 0; Running < Programs.Count; Running++)
+        {
+            var outcome = ScriptVm.ExecuteWithInputs(Programs[Running], Outputs, _mapped, Outputs, _frame, BattleScriptRunner.Options, providers);
+            if (outcome.Status != ScriptExecutionStatus.Completed) return outcome.FailureMessage ?? outcome.Status.ToString();
+        }
+        return null;
     }
 }

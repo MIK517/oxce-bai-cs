@@ -37,6 +37,11 @@ public static class IndexedImageCodec
             return IndexedLbmCodec.Decode(nested, maxPixels);
         }
 
-        throw new InvalidDataException("Input is not a supported indexed PNG, GIF, BMP, PBM, or ILBM image.");
+        if (IndexedPcxCodec.HasSignature(signature))
+        {
+            return IndexedPcxCodec.Decode(nested, maxPixels);
+        }
+
+        throw new InvalidDataException("Input is not a supported indexed PNG, GIF, BMP, PBM, ILBM, or PCX image.");
     }
 }

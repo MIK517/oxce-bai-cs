@@ -4,8 +4,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -480,7 +479,7 @@ public sealed class BattleAiPickUpTests
         // A wall between them stops the tile sight, so there is no nearest node to use.
         arena.Put(28, 29, 0, BattleTilePart.WestWall, UfoDoorCost);
         arena.Relight();
-        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Field.ResetVisibilityCache();
         Assert.Equal(10000, arena.Battle.TuCostToReachPosition(alien, At(27, 29), few));
         // Four tiles is too far, whatever it sees.
         Assert.Equal(10000, arena.Battle.TuCostToReachPosition(alien, At(25, 29), few));
@@ -491,23 +490,36 @@ public sealed class BattleAiPickUpTests
     {
         var arena = Far();
         var alien = arena.Alien;
-        Assert.True(arena.Battle.HasTileSight(alien, At(29, 29), At(26, 29)));
+        Assert.True(arena.Battle.Field.HasTileSight(alien, At(29, 29), At(26, 29)));
         // A wall put there afterwards changes nothing while the answer is kept (and the answers for the tiles on the line are kept with it).
         arena.Put(28, 29, 0, BattleTilePart.WestWall, UfoDoorCost);
         arena.Relight();
-        Assert.True(arena.Battle.HasTileSight(alien, At(29, 29), At(26, 29)));
-        Assert.True(arena.Battle.HasTileSight(alien, At(28, 29), At(26, 29)));
-        arena.Battle.ResetVisibilityCache();
-        Assert.False(arena.Battle.HasTileSight(alien, At(29, 29), At(26, 29)));
+        Assert.True(arena.Battle.Field.HasTileSight(alien, At(29, 29), At(26, 29)));
+        Assert.True(arena.Battle.Field.HasTileSight(alien, At(28, 29), At(26, 29)));
+        arena.Battle.Field.ResetVisibilityCache();
+        Assert.False(arena.Battle.Field.HasTileSight(alien, At(29, 29), At(26, 29)));
         // An object that blocks less than ten light does not stop the tile line, where a wall without one does.
         arena.Clear(28, 29, 0, BattleTilePart.WestWall);
         arena.Put(28, 29, 0, BattleTilePart.ObjectPart, Wall);
         arena.Relight();
-        arena.Battle.ResetVisibilityCache();
-        Assert.True(arena.Battle.HasTileSight(alien, At(29, 29), At(26, 29)));
-        Assert.True(arena.Battle.HasTileSight(alien, At(29, 29), At(29, 29)));
+        arena.Battle.Field.ResetVisibilityCache();
+        Assert.True(arena.Battle.Field.HasTileSight(alien, At(29, 29), At(26, 29)));
+        Assert.True(arena.Battle.Field.HasTileSight(alien, At(29, 29), At(29, 29)));
         // A tile outside the map has no sight.
-        Assert.False(arena.Battle.HasTileSight(alien, At(29, 29), At(40, 29)));
+        Assert.False(arena.Battle.Field.HasTileSight(alien, At(29, 29), At(40, 29)));
+    }
+
+    [Fact]
+    public void ANewMapStartsWithNoTileSightKept()
+    {
+        // The next stage makes a new TileEngine, whose _visibilityCache is empty.
+        var arena = Far();
+        Assert.True(arena.Battle.Field.HasTileSight(arena.Alien, At(29, 29), At(26, 29)));
+        arena.Put(28, 29, 0, BattleTilePart.WestWall, UfoDoorCost);
+        arena.Relight();
+        Assert.True(arena.Battle.Field.HasTileSight(arena.Alien, At(29, 29), At(26, 29)));
+        arena.Battle.ReplaceMap(arena.Map);
+        Assert.False(arena.Battle.Field.HasTileSight(arena.Alien, At(29, 29), At(26, 29)));
     }
 
     // ---- the AI side's panic ----
@@ -908,10 +920,10 @@ public sealed class BattleAiPickUpTests
         arena.Put(26, 29, 0, BattleTilePart.Floor, RampLow);
         arena.Put(28, 29, 0, BattleTilePart.WestWall, UfoDoorCost);
         arena.Relight();
-        Assert.True(arena.Battle.HasTileSight(arena.Alien, At(29, 29), At(26, 29)));
-        arena.Battle.ResetVisibilityCache();
+        Assert.True(arena.Battle.Field.HasTileSight(arena.Alien, At(29, 29), At(26, 29)));
+        arena.Battle.Field.ResetVisibilityCache();
         arena.Alien.Kneeled = true;
-        Assert.False(arena.Battle.HasTileSight(arena.Alien, At(29, 29), At(26, 29)));
+        Assert.False(arena.Battle.Field.HasTileSight(arena.Alien, At(29, 29), At(26, 29)));
     }
 
     [Fact]
@@ -921,12 +933,12 @@ public sealed class BattleAiPickUpTests
         raised.Put(29, 29, 1, BattleTilePart.Floor, RampLow);
         raised.Put(26, 29, 1, BattleTilePart.Floor, Floor);
         raised.Relight();
-        Assert.False(raised.Battle.HasTileSight(raised.Alien, At(29, 29, 1), At(26, 29, 1)));
+        Assert.False(raised.Battle.Field.HasTileSight(raised.Alien, At(29, 29, 1), At(26, 29, 1)));
         var flat = Far();
         flat.Put(29, 29, 1, BattleTilePart.Floor, Floor);
         flat.Put(26, 29, 1, BattleTilePart.Floor, Floor);
         flat.Relight();
-        Assert.True(flat.Battle.HasTileSight(flat.Alien, At(29, 29, 1), At(26, 29, 1)));
+        Assert.True(flat.Battle.Field.HasTileSight(flat.Alien, At(29, 29, 1), At(26, 29, 1)));
     }
 
     [Fact]
@@ -937,7 +949,7 @@ public sealed class BattleAiPickUpTests
             var arena = Far(terrain: WithBarriers);
             setup(arena);
             arena.Relight();
-            return arena.Battle.HasTileSight(arena.Alien, At(29, 29), At(26, 29));
+            return arena.Battle.Field.HasTileSight(arena.Alien, At(29, 29), At(26, 29));
         }
 
         // The object that stops sight on the tile the step leaves: exempt below ten, not at ten.
@@ -973,7 +985,7 @@ public sealed class BattleAiPickUpTests
 
     // ---- the tile sight cache's resets ----
 
-    private static bool Sees(Arena arena) => arena.Battle.HasTileSight(arena.Alien, At(29, 29), At(26, 29));
+    private static bool Sees(Arena arena) => arena.Battle.Field.HasTileSight(arena.Alien, At(29, 29), At(26, 29));
 
     [Fact]
     public void ADoorThatOpensResetsTheTileSightCacheAndOneThatDoesNotOpenLeavesIt()
@@ -983,7 +995,7 @@ public sealed class BattleAiPickUpTests
         arena.Put(29, 29, 0, BattleTilePart.WestWall, UfoDoorCost);
         arena.Relight();
         Assert.False(Sees(arena));
-        Assert.Null(arena.Battle.UnitOpensDoor(arena.Alien, true, -1, out var door));
+        var door = arena.Battle.UnitOpensDoor(arena.Alien, true, -1);
         Assert.Equal(BattleDoorResult.UfoDoorOpened, door.Result);
         Assert.True(Sees(arena));
 
@@ -993,7 +1005,7 @@ public sealed class BattleAiPickUpTests
         shut.Relight();
         Assert.False(Sees(shut));
         shut.Alien.TimeUnits = 0;
-        Assert.Null(shut.Battle.UnitOpensDoor(shut.Alien, true, -1, out door));
+        door = shut.Battle.UnitOpensDoor(shut.Alien, true, -1);
         Assert.Equal(BattleDoorResult.NotEnoughTimeUnits, door.Result);
         shut.Clear(29, 29, 0, BattleTilePart.WestWall);
         shut.Relight();
@@ -1008,7 +1020,7 @@ public sealed class BattleAiPickUpTests
         arena.Map.SetDoorFrame(arena.Tile(28, 29), BattleTilePart.WestWall, true);
         arena.Relight();
         Assert.True(Sees(arena));
-        Assert.Equal(1, arena.Battle.CloseUfoDoors());
+        Assert.Equal(1, arena.Battle.Field.CloseUfoDoors());
         // (The caller recomputes the light the closed door changes; the cache is what this checks.)
         arena.Relight();
         Assert.False(Sees(arena));
@@ -1017,7 +1029,7 @@ public sealed class BattleAiPickUpTests
         Assert.True(Sees(none));
         none.Put(28, 29, 0, BattleTilePart.WestWall, UfoDoorCost);
         none.Relight();
-        Assert.Equal(0, none.Battle.CloseUfoDoors());
+        Assert.Equal(0, none.Battle.Field.CloseUfoDoors());
         Assert.True(Sees(none));
     }
 
@@ -1058,8 +1070,8 @@ public sealed class BattleAiPickUpTests
     {
         var arena = Far();
         var original = LoadedGun(arena, 27, 29);
-        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var battle = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var battle = BattleScenario.Battle(restored);
         battle.Options = new BattleOptions { Pathing = new BattlePathingOptions { BrutalAi = false } };
         var alien = battle.Units.Single(static unit => unit.Faction == BattleFaction.Hostile);
         var soldier = battle.Units.Single(static unit => unit.Faction == BattleFaction.Player);

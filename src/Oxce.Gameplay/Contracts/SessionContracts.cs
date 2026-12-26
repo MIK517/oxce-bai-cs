@@ -56,7 +56,9 @@ public interface IUnitControllers
 
 /// <summary>
 /// Receives the events the session commits that its player's viewer may see, whoever caused them (ADR 0037 rule 3); a batch with
-/// nothing left to see is not delivered. Calls come in commit order, on the thread that executed the command, and must not submit commands.
+/// nothing left to see is not delivered. Calls come in commit order, one at a time, and must not submit commands. They come on the thread that commits
+/// the command: the caller's for a command that runs at once, and for a background one (<see cref="IBackgroundCommand"/>) the thread that completes the run (the frame thread), never the
+/// worker that ran it.
 /// </summary>
 public interface ISessionClient
 {

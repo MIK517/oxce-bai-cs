@@ -5,9 +5,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 using static Oxce.CompatibilityTests.BattleThrowingTests;
@@ -44,8 +42,8 @@ public sealed class BattleTurnEndTests
         arena.See();
         foreach (var unit in arena.Battle.Units)
         {
-            Array.Fill(unit.TurnsSinceSpotted, (byte)255);
-            Array.Fill(unit.TurnsSinceSeenBy, 255);
+            unit.TurnsSinceSpotted.Fill(255);
+            unit.TurnsSinceSeenBy.Fill(255);
         }
     }
 
@@ -298,8 +296,8 @@ public sealed class BattleTurnEndTests
     {
         var (arena, _) = Load();
         Blind(arena);
-        Array.Fill(arena.Alien.TurnsSinceSpotted, (byte)5);
-        Array.Fill(arena.Alien.TurnsLeftSpottedForSnipers, (byte)2);
+        arena.Alien.TurnsSinceSpotted.Fill(5);
+        arena.Alien.TurnsLeftSpottedForSnipers.Fill(2);
         arena.Alien.TurnsSinceSpotted[(int)BattleFaction.Neutral] = 255;
         arena.Alien.TurnsLeftSpottedForSnipers[(int)BattleFaction.Player] = 0;
         arena.Map.SetDangerous(arena.Tile(12, 12), true);
@@ -394,7 +392,7 @@ public sealed class BattleTurnEndTests
             StringComparison.Ordinal);
         var (campaign, _) = Requested(scripted, "UFO_SUITED");
         Started(campaign);
-        Assert.Null(BattleStartTests.Battle(campaign).TurnEndRefusal(campaign.Content, BattleRestoreCampaign.From(campaign)));
+        Assert.Null(BattleScenario.Battle(campaign).TurnEndRefusal(campaign.Content, BattleRestoreCampaign.From(campaign)));
     }
 
     [Fact]
@@ -448,11 +446,11 @@ public sealed class BattleTurnEndTests
         {
             var (scripted, _) = Requested(SightRules(0) + extra, "UFO_SUITED");
             Started(scripted);
-            Assert.Equal(code, BattleStartTests.Battle(scripted).TurnEndRefusal(scripted.Content, BattleRestoreCampaign.From(scripted))?.Code);
+            Assert.Equal(code, BattleScenario.Battle(scripted).TurnEndRefusal(scripted.Content, BattleRestoreCampaign.From(scripted))?.Code);
         }
 
         var (arena, _) = Load();
-        arena.Battle.VoxelData = new BattleVoxelData(new ushort[16]);
+        arena.Battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
         Assert.Equal("battle.line-of-fire-data-invalid",
             arena.Battle.TurnEndRefusal(arena.Campaign.Content, BattleRestoreCampaign.From(arena.Campaign))!.Code);
     }
@@ -580,7 +578,7 @@ public sealed class BattleTurnEndTests
         Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         Assert.Contains(campaign.Execute(new ConfirmBriefing()).Events, static raised => raised is BattleOutcomePending { Crash: true });
-        Assert.True(BattleStartTests.Battle(campaign).Units.Single(static unit => unit.OriginalFaction == BattleFaction.Hostile).IsSurrendering);
+        Assert.True(BattleScenario.Battle(campaign).Units.Single(static unit => unit.OriginalFaction == BattleFaction.Hostile).IsSurrendering);
     }
 
     [Fact]
@@ -805,10 +803,10 @@ public sealed class BattleTurnEndTests
         var (arena, _) = Load(more: static rules => Replaced(rules, "shade: 0\n    width: 30", "shade: 15\n    width: 30"));
         arena.Relight();
         var tile = At(22, 22);
-        var dark = arena.Battle.TileShade(tile);
+        var dark = arena.Battle.Field.TileShade(tile);
         arena.Map.SetFire(arena.Tile(22, 22), 3);
         End(arena, BattleFaction.Hostile);
-        Assert.True(arena.Battle.TileShade(tile) < dark);
+        Assert.True(arena.Battle.Field.TileShade(tile) < dark);
     }
 
     [Fact]

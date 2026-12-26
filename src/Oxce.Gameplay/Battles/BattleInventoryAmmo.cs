@@ -24,7 +24,7 @@ internal sealed partial class BattleState
         if (!NeedsAmmoForSlot(weapon, slot)) return null;
         var old = weapon.AmmoSlots[slot] is { } id ? FindItem(id) : null;
         if (old is not null) old.IsAmmo = false;
-        weapon.AmmoSlots[slot] = ammo?.Id;
+        weapon.SetAmmoSlot(slot, ammo?.Id);
         if (ammo is not null)
         {
             MoveToOwner(ammo, null);

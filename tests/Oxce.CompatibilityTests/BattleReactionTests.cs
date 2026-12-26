@@ -2,7 +2,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Contracts;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -1296,7 +1296,7 @@ public sealed class BattleReactionTests
         var open = Reachable(null, false, 3);
         Assert.True(open > 0);
         // A post across the way hides part of the alien (an exposure of about 0.29): a threshold the open ground reaches is out of reach behind it, by the cover efficiency's share.
-        void Post(Arena arena) => arena.Put(13, 10, 0, BattleTilePart.ObjectPart, BattleSightTests.Post);
+        void Post(Arena arena) => arena.Put(13, 10, 0, BattleTilePart.ObjectPart, BattleScenario.Post);
         var covered = Reachable(null, false, 3, Post);
         Assert.InRange(covered, 1, open - 1);
         // A cover efficiency of 0 takes no account of the exposure, and 4 (100%) takes all of it, which lowers the chance more than 70% did.
@@ -1326,7 +1326,7 @@ public sealed class BattleReactionTests
     public void UnderTheRealisticAccuracyAndOffCentreShootingASpotterTakesTheOriginThatExposesMostOfTheMover()
     {
         // A slab beside the alien blocks the centre and the left of an eastward shot: the right origin exposes more of it.
-        void Slab(Arena arena) => arena.Put(14, 10, 0, BattleTilePart.ObjectPart, BattleSightTests.SlabNorth);
+        void Slab(Arena arena) => arena.Put(14, 10, 0, BattleTilePart.ObjectPart, BattleScenario.SlabNorth);
         var centre = Reachable(null, false, 3, Slab);
         var shifted = Reachable(null, true, 3, Slab);
         Assert.True(shifted > centre);
@@ -1340,11 +1340,11 @@ public sealed class BattleReactionTests
         // classic origin at the edge of the tile towards the mover is free of it and the eyes (z 21) see the mover over it: the spotter lists the mover under the classic accuracy only.
         void Terrain(Dictionary<string, byte[]> files)
         {
-            BattleSightTests.Terrain(files);
+            BattleScenario.Terrain(files);
             files["TERRAIN/TESTSET.MCD"] = [.. files["TERRAIN/TESTSET.MCD"], .. BattleTestTerrain.Record((16, 3), (17, 3))];
         }
         var probe = new Dictionary<string, byte[]>();
-        BattleSightTests.Terrain(probe);
+        BattleScenario.Terrain(probe);
         var pillar = probe["TERRAIN/TESTSET.MCD"].Length / Oxce.Formats.Terrain.McdTerrainCodec.RecordSize;
         var arena = Prepared(null, false, 3, before: arena => arena.Put(10, 10, 0, BattleTilePart.ObjectPart, pillar), terrain: Terrain);
         Assert.Empty(Spotters(arena, arena.Alien));

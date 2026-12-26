@@ -40,6 +40,17 @@ internal static class SharedResourceInputs
         return new SharedResourceHeader(length, BinaryPrimitives.ReadUInt32LittleEndian(prefix));
     }
 
+    /// <summary>The number of frames of a PCK file, which <c>SurfaceSet::loadPck</c> takes from the offsets beside it; a rest that makes no whole offset is refused in strict mode only.</summary>
+    internal static int ReadTabCount(VirtualFileEntry entry, InputValidationMode mode)
+    {
+        var header = ReadHeader(entry);
+        if (header.Length == 0) return 0;
+        if (header.Length < sizeof(uint)) return checked((int)(header.Length / sizeof(ushort)));
+        var width = header.FirstWord == 0 ? sizeof(uint) : sizeof(ushort);
+        if (mode == InputValidationMode.Strict && header.Length % width != 0) throw new InvalidDataException($"TAB resource '{entry.SourcePath}' is malformed.");
+        return checked((int)(header.Length / width));
+    }
+
     /// <summary>
     /// Number of sounds <c>CatFile</c> maps from a CAT file. Only the offset table is read;
     /// its validation follows <paramref name="mode"/>.

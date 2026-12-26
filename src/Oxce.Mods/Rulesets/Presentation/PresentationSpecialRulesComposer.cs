@@ -1,6 +1,10 @@
+using System.Collections.ObjectModel;
 using Oxce.Core.Diagnostics;
 using Oxce.Formats.Yaml;
+using Oxce.Mods.Discovery;
+using Oxce.Mods.Files;
 using Oxce.Mods.Loading;
+using Oxce.Mods.Metadata;
 
 namespace Oxce.Mods.Rulesets.Presentation;
 
@@ -18,10 +22,14 @@ internal static class PresentationSpecialRulesComposer
         var fontName = "Font.dat";
         var constants = PresentationConstants.Default;
         var backgrounds = new List<string>();
+        var transparencies = new List<ModTransparencies>();
 
         foreach (var document in documents.Documents)
         {
             var root = document.Root;
+            // Only a mod's resourceConfig file is read for them.
+            if (IsResourceConfig(document.Mod, document.File) && root.TryGet("transparencyLUTs", out var tints))
+                transparencies.Add(ReadTransparencies(tints!, document.Mod.Metadata));
             if (root.TryGet("fontName", out var font)) fontName = YamlValueReader.ReadString(font!);
             if (root.TryGet("hiddenMovementBackgrounds", out var hidden))
                 CampaignStart.CampaignStartYaml.ApplyEditableNames(backgrounds, hidden!, unique: false);
@@ -53,6 +61,7 @@ internal static class PresentationSpecialRulesComposer
             FontName = fontName,
             Constants = constants,
             HiddenMovementBackgrounds = Array.AsReadOnly(backgrounds.ToArray()),
+            Transparencies = transparencies.AsReadOnly(),
         };
 
         void Count(YamlMappingNode item)
@@ -66,7 +75,57 @@ internal static class PresentationSpecialRulesComposer
         }
     }
 
-    // Mod::loadConstants: the cursor colours, the GEO.CAT interface sounds and the currency symbol.
+    /// <summary>Whether a rule file is its mod's <c>resourceConfig</c>.</summary>
+    internal static bool IsResourceConfig(ModCandidate mod, VirtualFileEntry file) =>
+        mod.Metadata.ResourceConfigFile.Length != 0 && file.CanonicalPath == VirtualPath.NormalizeFile(mod.Metadata.ResourceConfigFile);
+
+    // Mod::loadResourceConfigFile's transparencyLUTs.
+    private static ModTransparencies ReadTransparencies(YamlNode node, ModMetadata mod)
+    {
+        const int opacityLevels = Runtime.RuntimeTransparencyTable.OpacityLevels;
+        var limit = mod.ReservedSpace * 1000 / ModTransparencies.SizeReduction;
+        var levels = new List<TransparencyTint>();
+        foreach (var lut in node switch { YamlSequenceNode list => list.Items, YamlMappingNode map => map.Entries.Select(static entry => entry.Value), _ => [] })
+        {
+            if (lut is not YamlMappingNode entry || !entry.TryGet("colors", out var colors) || colors is not YamlSequenceNode tints)
+                throw new YamlFormatException("unknown transparencyLUTs node type", lut.Span);
+            foreach (var tint in tints.Items)
+            {
+                if (levels.Count == limit * opacityLevels) throw new YamlFormatException("transparencyLUTs mod limit reach", tint.Span);
+                if (tint is not YamlSequenceNode values) throw new YamlFormatException("transparencyLUTs: a tint is a list.", tint.Span);
+                if (values.Items is [YamlScalarNode, ..])
+                {
+                    var (red, green, blue, strength) = (Byte(values, 0), Byte(values, 1), Byte(values, 2), values.Items.Count > 3 ? Byte(values, 3) : 2);
+                    // The reference's stand-in for a mix with the tint: like TFTD's own for a small strength, nearer to the tint for a large one.
+                    for (var opacity = 1; opacity <= opacityLevels; opacity++)
+                    {
+                        var share = Math.Min(opacity * strength, 64);
+                        var kept = 1.0f - share / 64.0f * (share / 64.0f);
+                        levels.Add(new TransparencyTint((byte)Math.Min(red * share, 255), (byte)Math.Min(green * share, 255),
+                            (byte)Math.Min(blue * share, 255), (byte)(255 * kept)));
+                    }
+                }
+                else
+                {
+                    // Each level written out, the most opaque one first.
+                    for (var opacity = opacityLevels - 1; opacity >= 0; opacity--)
+                    {
+                        if (opacity >= values.Items.Count || values.Items[opacity] is not YamlSequenceNode level)
+                            throw new YamlFormatException("transparencyLUTs: a tint has four numbers or four levels of four.", tint.Span);
+                        levels.Add(new TransparencyTint((byte)Byte(level, 0), (byte)Byte(level, 1), (byte)Byte(level, 2), (byte)(255 - Byte(level, 3))));
+                    }
+                }
+            }
+        }
+        return new ModTransparencies(mod.Id, limit, levels.AsReadOnly());
+
+        // A value outside 0 to 255 stops the load, as checkForSoftError does at the default validation level.
+        static int Byte(YamlSequenceNode values, int index) =>
+            (index < values.Items.Count ? YamlValueReader.ReadInt32(values.Items[index]) : -1) is >= 0 and <= 255 and var value
+                ? value : throw new YamlFormatException("transparencyLUTs: value outside allowed range", values.Span);
+    }
+
+    // Mod::loadConstants: the cursor colours, the GEO.CAT interface sounds, the currency symbol and the battle's sounds and sprites.
     private static PresentationConstants ReadConstants(YamlMappingNode node, PresentationConstants current, string modId)
     {
         var popup = current.WindowPopup.ToArray();
@@ -74,6 +133,9 @@ internal static class PresentationSpecialRulesComposer
         if (node.TryGet("windowPopup", out var popupNode) && popupNode is YamlSequenceNode popups)
             for (var index = 0; index < Math.Min(popup.Length, popups.Items.Count); index++)
                 popup[index] = PresentationYaml.ReadIndexReference(popups.Items[index], modId);
+        var battle = new Dictionary<string, RuleIndexReference>(current.BattleIndexes, StringComparer.Ordinal);
+        foreach (var key in PresentationConstants.BattleKeys)
+            if (node.TryGet(key, out var value)) battle[key] = PresentationYaml.ReadIndexReference(value!, modId);
         return current with
         {
             GeoscapeCursor = YamlValueReader.ReadInt32(node, "geoscapeCursor", current.GeoscapeCursor),
@@ -85,6 +147,8 @@ internal static class PresentationSpecialRulesComposer
             // A read-only collection, as the cache restores it, so a restored content compares equal.
             WindowPopup = Array.AsReadOnly(popup),
             CurrencySymbol = YamlValueReader.ReadString(node, "extendedCurrencySymbol", current.CurrencySymbol),
+            ExtendedSmokeOffset = YamlValueReader.ReadInt32(node, "extendedSmokeOffset", current.ExtendedSmokeOffset),
+            BattleIndexes = new ReadOnlyDictionary<string, RuleIndexReference>(battle),
         };
     }
 
@@ -218,10 +282,4 @@ internal static class PresentationSpecialRulesComposer
 
     private static bool OptionalBoolean(YamlMappingNode mapping, string key, bool defaultValue) =>
         mapping.TryGet(key, out var node) ? YamlValueReader.ReadBoolean(node!) : defaultValue;
-
-    private static SourceSpan UnknownSpan(string sourcePath)
-    {
-        var position = new SourcePosition(1, 1, 0);
-        return new SourceSpan(sourcePath, position, position);
-    }
 }

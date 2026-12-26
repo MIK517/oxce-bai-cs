@@ -149,6 +149,17 @@ internal sealed class BattlePathfinder
         _path.Clear();
     }
 
+    /// <summary>
+    /// The rest of a path that <see cref="Calculate(BattleUnit, BattlePosition, BattleActionMove, int)"/> found earlier, first step first, taken up as it is (a walk step by step, ADR 0055).
+    /// <paramref name="strafeMove"/> is the <see cref="StrafeMove"/> of that plan, which the directions do not tell: a one-step strafe may have found a longer way round.
+    /// </summary>
+    public void Resume(IReadOnlyList<int> directions, bool strafeMove)
+    {
+        AbortPath();
+        StrafeMove = strafeMove;
+        for (var index = directions.Count - 1; index >= 0; index--) _path.Add(directions[index]);
+    }
+
     /// <summary>Pathfinding::getMovementType: a missile flies, sneaking walks.</summary>
     private static int MovementTypeOf(BattleUnit unit, BattleActionMove bam, BattleUnit? missileTarget) =>
         missileTarget is not null ? BattleState.MovementTypeFly : bam == BattleActionMove.Sneak ? 0 : unit.MovementType;
@@ -454,6 +465,9 @@ internal sealed class BattlePathfinder
         if (bam == BattleActionMove.Missile && missileTarget is null) throw new ArgumentException("A missile's step has a target.", nameof(missileTarget));
         CheckSize(unit);
         var pos = BattleGeometry.Step(startPosition, direction);
+        // The commonest answers first: off the map, or up where nothing lifts the unit (every part needs it below).
+        if (!_map.Contains(startPosition) || !_map.Contains(pos)) return Invalid;
+        if (direction == Up && !ValidateUpDown(unit, _map.TileIndex(startPosition), Up, missileTarget is not null)) return Invalid;
 
         var missile = bam == BattleActionMove.Missile;
         var movementType = MovementTypeOf(unit, bam, missileTarget);
@@ -507,7 +521,7 @@ internal sealed class BattlePathfinder
                 maskOfPartsGoingUp |= maskCurrentPart;
             else if (direction < Up && !fly && belowDestination[i] >= 0 && CanFallDown(destinationTile[i]) && _map.TerrainLevel(belowDestination[i]) <= -12)
                 maskOfPartsGoingDown |= maskCurrentPart;
-            else if (!missile && fly && _battle.OverlappingUnit(destinationTile[i], BattleState.OverlapIgnoreSmall) is { } overlapping)
+            else if (!missile && fly && _battle.Field.OverlappingUnit(destinationTile[i], BattleField.OverlapIgnoreSmall) is { } overlapping)
             {
                 // 2 or more voxels poking into this tile = no go
                 if (overlapping != unit && overlapping != missileTarget && KnowsOf(unit, overlapping, friends: !IgnoreFriends)) return Invalid;
@@ -744,8 +758,31 @@ internal sealed class BattlePathfinder
         BattleUnit? missileTarget = null) =>
         BattlePathing.IsBlockedDirection(_map, MovementTypeOf(unit, bam, missileTarget), start, direction, _options.StrictBlockedChecking, missileTarget is not null);
 
-    private bool IsBlockedDirection(BattleUnit unit, int startTile, int direction, BattleActionMove bam, BattleUnit? missileTarget) =>
-        IsBlockedDirection(unit, _map.PositionOf(startTile), direction, bam, missileTarget);
+    /// <summary>The directions blocked from each tile for a movement type, asked eight times a tile by every search and so kept until the terrain changes; bit 8: known.</summary>
+    private readonly short[]?[] _blockedDirections = new short[]?[3];
+    private int _blockedRevision;
+
+    private bool IsBlockedDirection(BattleUnit unit, int startTile, int direction, BattleActionMove bam, BattleUnit? missileTarget)
+    {
+        var movementType = MovementTypeOf(unit, bam, missileTarget);
+        if (missileTarget is not null || (uint)movementType >= (uint)_blockedDirections.Length || direction > 7)
+            return IsBlockedDirection(unit, _map.PositionOf(startTile), direction, bam, missileTarget);
+        if (_blockedRevision != _map.TerrainRevision)
+        {
+            foreach (var known in _blockedDirections) if (known is not null) Array.Clear(known);
+            _blockedRevision = _map.TerrainRevision;
+        }
+        var directions = _blockedDirections[movementType] ??= new short[_map.TileCount];
+        if (directions[startTile] == 0)
+        {
+            var blocked = 0x100;
+            var start = _map.PositionOf(startTile);
+            for (var way = 0; way < 8; way++)
+                if (BattlePathing.IsBlockedDirection(_map, movementType, start, way, _options.StrictBlockedChecking)) blocked |= 1 << way;
+            directions[startTile] = (short)blocked;
+        }
+        return (directions[startTile] & 1 << direction) != 0;
+    }
 
     /// <summary>
     /// Pathfinding::isBlocked for the floor and the object part of a tile (-1 is no tile, outside the map): a unit in the way that the

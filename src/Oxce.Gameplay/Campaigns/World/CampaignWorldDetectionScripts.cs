@@ -71,7 +71,6 @@ internal sealed partial class CampaignWorld
                     continue;
                 }
                 if (!providers.Add(binding.Id.Value)) continue;
-                if (DetectionTagSupported(binding)) _ = GetDetectionTagName(binding.Parameters[2].Type.Id.Value, 0);
                 builder.Add(binding.Id, (_, arguments) => InvokeDetectionBinding(binding, arguments));
             }
             _detectionFrame.Prepare(candidate);

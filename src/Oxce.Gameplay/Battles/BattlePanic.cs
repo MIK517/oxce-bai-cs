@@ -41,7 +41,7 @@ internal sealed partial class BattleState
                 }
                 if (found is null) return;
                 HandlePanickingUnit(found);
-                ResolveFalls(out _);
+                ResolveFalls(raise: true);
             }
             // Every unit leaves its panic standing, so a unit handled twice is a defect.
             throw new InvalidOperationException("A panicking unit was not handled.");
@@ -228,9 +228,10 @@ internal sealed partial class BattleState
         // Include the cost for facing the target.
         var turnCost = Math.Abs(unit.Direction - unit.DirectionTo(target));
         if (turnCost > 4) turnCost = 8 - turnCost;
+        var place = Events.Count;
         unit.SpendTimeUnits(turnCost * unit.TurnCost(RequiredRules));
         var action = new BattleAimAction(unit, type, weapon, target) { PanicHandled = !PanicsRunning };
-        PushFront(new FreeTurnState(this, unit, target));
+        PushFront(new FreeTurnState(this, unit, target, place));
         // Even if we don't have enough time units to turn and shoot, we still want to turn.
         if (cost.Shortfall() == BattleActionShortfall.None) PushNext(new ProjectileFlyState(this, action, cost));
         return true;
@@ -238,9 +239,9 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>UnitTurnBState</c> with <c>chargeTUs</c> off and no targeting: the unit turns to face the tile, an eighth at a time with the field of view updated
-    /// after each, and pays nothing (the berserk's turn was paid for already).
+    /// after each, and pays nothing (the berserk's turn was paid for already). Its event goes to <paramref name="place"/>, before that payment.
     /// </summary>
-    private sealed class FreeTurnState(BattleState battle, BattleUnit unit, BattlePosition target) : QueuedState
+    private sealed class FreeTurnState(BattleState battle, BattleUnit unit, BattlePosition target, int place) : QueuedState
     {
         public override void Init()
         {
@@ -255,12 +256,14 @@ internal sealed partial class BattleState
         public override void Think()
         {
             var sight = battle.Sight();
+            var (body, turret) = (unit.Direction, unit.DirectionTurret);
             do
             {
                 unit.Turn(false);
                 sight.CalculateFov(unit);
             }
             while (unit.Status == BattleUnitStatus.Turning);
+            battle.RaiseFreeTurn(unit, body, turret, place, turretAlone: false, atOnce: false);
             battle.PopState();
         }
     }

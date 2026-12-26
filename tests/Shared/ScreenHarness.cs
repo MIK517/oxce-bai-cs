@@ -74,8 +74,8 @@ internal sealed class ScreenHarness
     internal static RuntimePresentationContent RestyledContent => RestyledFixtureContent.Value;
 
     /// <summary>
-    /// The layer's context a legacy battle client opens its layer screens in (<see cref="LayerScreenClient.CreateContext"/>),
-    /// on <paramref name="content"/> (<see cref="PublicContent"/> by default) with the <c>en-US</c> <see cref="BattleLayerStrings"/> and <paramref name="strings"/> and the clock at
+    /// The context of an application of its own (<see cref="ScreenApp"/>, a 640x400 window over the original base resolution), on whose stack a battle's
+    /// screens open and which <see cref="BattleScreensInput"/> drives; on <paramref name="content"/> (<see cref="PublicContent"/> by default) with the <c>en-US</c> <see cref="BattleLayerStrings"/> and <paramref name="strings"/> and the clock at
     /// <paramref name="clock"/> (0 without one); <paramref name="language"/> gives the plural rules.
     /// </summary>
     internal static ScreenContext BattleLayer(IReadOnlyDictionary<string, string>? strings = null, Func<long>? clock = null,
@@ -86,10 +86,13 @@ internal sealed class ScreenHarness
             ["en-US"] = BattleLayerStrings.Concat(strings ?? new Dictionary<string, string>())
                 .GroupBy(static pair => pair.Key).ToDictionary(static group => group.Key, static group => group.Last().Value),
         };
-        var context = LayerScreenClient.CreateContext(content ?? PublicContent,
-            RuntimeLanguage.Load(language, UserOptions.Defaults.GetInt("wordwrap"), "en-US", static _ => [], static _ => true, extra), options ?? UserOptions.Defaults);
-        context.Clock = clock ?? (static () => 0);
-        return context;
+        var app = new ScreenApp(content ?? PublicContent, options ?? UserOptions.Defaults, static () => 0, o =>
+            RuntimeLanguage.Load(language, o.GetInt("wordwrap"), "en-US", static _ => [], static _ => true, extra));
+        app.Display.UpdateBattlescapeScale(change: false);
+        app.Display.UseBase(static _ => (ScreenContext.OriginalWidth, ScreenContext.OriginalHeight));
+        app.Context.Clock = clock ?? (static () => 0);
+        BattleScreensInput.Register(app);
+        return app.Context;
     }
 
     /// <summary>The strings of <see cref="BattleLayer"/> without others: the turn and side lines name their argument after the key.</summary>
@@ -124,34 +127,34 @@ internal sealed class ScreenHarness
     internal static readonly Oxce.Gameplay.Contracts.BattleBriefing WaveBriefing = new("STR_WAVE", "STR_WAVE_BRIEFING", "GMWAVE", "BACK_HARNESS", "", 1, 0,
         true, false, false, "ALPHA", "CRAFT 1", Oxce.Gameplay.Contracts.BattlePhase.InProgress);
 
-    /// <summary>A press of the left button at the logical position of a layer client's states, in its 640x400 frame.</summary>
-    internal static GameInputEvent LayerClick(LayerScreenClient client, int x, int y)
+    /// <summary>A press of the left button at a logical position of the stack's top, in the application's window.</summary>
+    internal static GameInputEvent LayerPress(ScreenContext layer, int x, int y)
     {
-        ArgumentNullException.ThrowIfNull(client);
-        var (offsetX, offsetY) = client.Compositor.LegacyOffset;
-        return GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, offsetX + 2 * x + 1, offsetY + 2 * y + 1, 1, 1);
+        ArgumentNullException.ThrowIfNull(layer);
+        var (windowX, windowY) = ToWindow(BattleScreensInput.App(layer), x, y);
+        return GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, windowX, windowY, 1, 1);
     }
 
-    /// <summary>A click (press and release of the left button) at a logical position of the layer client on top of <paramref name="screens"/>.</summary>
-    internal static void LayerClick(Oxce.Engine.ScreenNavigator screens, int x, int y)
+    /// <summary>A click (press and release of the left button) at a logical position of the state on top of <paramref name="screens"/>.</summary>
+    internal static void LayerClick(Oxce.Engine.Battlescape.BattleScreens screens, int x, int y)
     {
         ArgumentNullException.ThrowIfNull(screens);
-        var press = LayerClick(Assert.IsType<LayerScreenClient>(screens.Top), x, y);
+        var press = LayerPress(screens.Layer, x, y);
         screens.HandleInput(press);
         screens.HandleInput(press with { Kind = GameInputEventKind.PointerReleased, PointerButtons = 0 });
     }
 
-    /// <summary>The top state of the layer client on top of <paramref name="screens"/>, of type <typeparamref name="T"/>.</summary>
-    internal static T LayerTop<T>(Oxce.Engine.ScreenNavigator screens)
+    /// <summary>The state of the layer on top of <paramref name="screens"/>, of type <typeparamref name="T"/>.</summary>
+    internal static T LayerTop<T>(Oxce.Engine.Battlescape.BattleScreens screens)
         where T : ScreenState
     {
         ArgumentNullException.ThrowIfNull(screens);
-        return Assert.IsType<T>(Assert.IsType<LayerScreenClient>(screens.Top).Compositor.Top);
+        return Assert.IsType<T>(screens.Top);
     }
 
-    /// <summary>Whether the top of <paramref name="screens"/> is a layer client whose top state is a <typeparamref name="T"/>.</summary>
-    internal static bool IsLayerTop<T>(Oxce.Engine.ScreenNavigator screens)
-        where T : ScreenState => screens?.Top is LayerScreenClient { Compositor.Top: T };
+    /// <summary>Whether the top of <paramref name="screens"/> is a <typeparamref name="T"/>.</summary>
+    internal static bool IsLayerTop<T>(Oxce.Engine.Battlescape.BattleScreens screens)
+        where T : ScreenState => screens?.Top is T;
 
     internal ScreenApp App { get; }
 
@@ -439,11 +442,16 @@ internal sealed class ScreenHarness
     }
 
     // The pointer in window coordinates whose logical position (ScreenApp.ToLogical, truncated) is (x, y).
-    private (float X, float Y) ToWindow(int x, int y)
+    private (float X, float Y) ToWindow(int x, int y) => ToWindow(App, x, y);
+
+    private static (float X, float Y) ToWindow(ScreenApp app, int x, int y)
     {
-        var display = App.Display;
-        var window = ((float)Math.Ceiling(x * display.ScaleX) + display.CursorLeftBlackBand, (float)Math.Ceiling(y * display.ScaleY) + display.CursorTopBlackBand);
-        var back = App.ToLogical((int)window.Item1, (int)window.Item2);
+        // The states over a 640x400 screen are doubled in its frame.
+        var (offsetX, offsetY) = app.Compositor.LegacyOffset;
+        var (frameX, frameY) = app.Compositor.LegacyFrame ? (2 * x + offsetX, 2 * y + offsetY) : (x, y);
+        var fit = app.Placement;
+        var window = ((float)Math.Ceiling(frameX * fit.ScaleX) + fit.CursorLeft, (float)Math.Ceiling(frameY * fit.ScaleY) + fit.CursorTop);
+        var back = app.ToLogical((int)window.Item1, (int)window.Item2);
         if ((int)back.X != x || (int)back.Y != y) throw new InvalidOperationException($"The logical position ({x}, {y}) has no window position at this display's scale.");
         return window;
     }

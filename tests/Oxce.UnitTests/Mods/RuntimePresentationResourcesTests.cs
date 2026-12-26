@@ -221,29 +221,6 @@ public sealed class RuntimePresentationResourcesTests
     }
 
     [Fact]
-    public void TheBattlescapeSurfacesAreRefused()
-    {
-        using var fixture = new TemporaryModFixture("fontName: Font.dat\n");
-        Write(fixture, "UFOGRAPH/MAN_0F0.BDY", [0xFF, 1]);
-        Write(fixture, "UFOGRAPH/MAN_1M0.SPK", [0xFD, 0xFF]);
-        Write(fixture, "UFOGRAPH/TAC01.BDY", [0xFF, 1]);
-        Write(fixture, "UFOGRAPH/X.BDY", [0xFF, 1]);
-        Write(fixture, "GEOGRAPH/X.SCR", [1]);
-        var presentation = Build(fixture);
-
-        Assert.Equal(1, presentation.GetSurface("X.SCR").GetPixel(0, 0));
-        Assert.Throws<InvalidOperationException>(() => presentation.GetSurface("X.SPK"));
-        // TAC01.BDY names TAC01.SCR, not TAC01.PCK.
-        Assert.Throws<InvalidOperationException>(() => presentation.GetSurface("TAC01.PCK"));
-        foreach (var name in new[] { "UNIBORD.PCK", "MAN_0F0.SPK", "MAN_1M0.SPK", "TAC01.SCR", "X.PCK" })
-            Assert.Equal($"Surface {name} requires the battlescape resources (Phase 8 branch 3).",
-                Assert.Throws<NotSupportedException>(() => presentation.GetSurface(name)).Message);
-        // TAC00.SCR, the battle's window background, is the screens' (S16): without its game file it is the file map's.
-        Assert.Equal("FileRecord::at(UFOGRAPH/TAC00.SCR): requested file not found.",
-            Assert.Throws<InvalidOperationException>(() => presentation.GetSurface("TAC00.SCR")).Message);
-    }
-
-    [Fact]
     public void TheBattlesWindowBackgroundIsLoadedRawFromUfograph()
     {
         using var fixture = new TemporaryModFixture("fontName: Font.dat\n");
@@ -422,7 +399,7 @@ public sealed class RuntimePresentationResourcesTests
             """);
         Write(fixture, "Resources/marker.bmp", Bmp(2, 1, [6, 7]));
 
-        var frame = Build(fixture).GetSurfaceSet(RuntimeSurfaces.MarkerSet).Frames[4];
+        var frame = Build(fixture).GetSurfaceSet(RuntimeSurfaces.MarkerSet).Find(4)!;
         Assert.Equal((2, 1, 6, 7), (frame.Width, frame.Height, frame.GetPixel(0, 0), frame.GetPixel(1, 0)));
     }
 
@@ -447,16 +424,12 @@ public sealed class RuntimePresentationResourcesTests
         var presentation = Build(fixture);
 
         var texture = presentation.GetSurfaceSet(RuntimeSurfaces.TextureSet);
-        Assert.Equal([0, 1], texture.Frames.Keys.Order());
-        Assert.Equal(7, texture.Frames[1].GetPixel(0, 0));
+        Assert.Equal([0, 1], texture.Indexes.Order());
+        Assert.Equal(7, texture.Find(1)!.GetPixel(0, 0));
         var markers = presentation.GetSurfaceSet(RuntimeSurfaces.MarkerSet);
-        Assert.Equal([2, 3], markers.Frames.Keys.Order());
-        Assert.Equal((3, 3, 5), (markers.Frames[3].Width, markers.Frames[3].Height, markers.Frames[3].GetPixel(0, 0)));
+        Assert.Equal([2, 3], markers.Indexes.Order());
+        Assert.Equal((3, 3, 5), (markers.Find(3)!.Width, markers.Find(3)!.Height, markers.Find(3)!.GetPixel(0, 0)));
         Assert.Same(markers, presentation.GetSurfaceSet(RuntimeSurfaces.MarkerSet));
-        Assert.Equal("Surface set BASEBITS.PCK requires the geoscape's and basescape's surface sets (Phase 8 branches 7 and 8).",
-            Assert.Throws<NotSupportedException>(() => presentation.GetSurfaceSet("BASEBITS.PCK")).Message);
-        Assert.Equal("Surface set HANDOB.PCK requires the battlescape's surface sets (Phase 8 branch 3).",
-            Assert.Throws<NotSupportedException>(() => presentation.GetSurfaceSet("HANDOB.PCK")).Message);
     }
 
     [Fact]
@@ -489,10 +462,10 @@ public sealed class RuntimePresentationResourcesTests
         Write(fixture, "Resources/marker.bmp", Bmp(3, 2, [9, 9, 9, 9, 9, 9]));
         var presentation = Build(fixture);
 
-        var texture = presentation.GetSurfaceSet(RuntimeSurfaces.TextureSet).Frames[0];
+        var texture = presentation.GetSurfaceSet(RuntimeSurfaces.TextureSet).Find(0)!;
         // The image past the cell is drawn too, and the replaced frame's own pixels are cleared.
         Assert.Equal((32, 32, 1, 3, 0), (texture.Width, texture.Height, texture.GetPixel(0, 0), texture.GetPixel(2, 0), texture.GetPixel(31, 31)));
-        var marker = presentation.GetSurfaceSet(RuntimeSurfaces.MarkerSet).Frames[2];
+        var marker = presentation.GetSurfaceSet(RuntimeSurfaces.MarkerSet).Find(2)!;
         Assert.Equal([3, 4, 0, 7, 8, 0], marker.Pixels.ToArray());
         Assert.Equal((3, 2), (marker.Width, marker.Height));
     }

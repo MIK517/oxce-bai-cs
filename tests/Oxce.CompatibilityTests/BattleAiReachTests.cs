@@ -3,9 +3,8 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
 namespace Oxce.CompatibilityTests;
@@ -55,9 +54,9 @@ public sealed class BattleAiReachTests
         arena.Alien.Stats = arena.Alien.Stats with { TimeUnits = 60, Stamina = 60, Strength = 200 };
         arena.Alien.TimeUnits = 60;
         arena.Alien.Energy = 60;
-        arena.Battle.ResetVisibilityCache();
+        arena.Battle.Field.ResetVisibilityCache();
         // The first turn's sight has spotted both sides; start from nothing known.
-        foreach (var unit in arena.Battle.Units) Array.Fill(unit.TileLastSpottedBy, -1);
+        foreach (var unit in arena.Battle.Units) unit.TileLastSpottedBy.Fill(-1);
         return arena;
     }
 
@@ -82,7 +81,7 @@ public sealed class BattleAiReachTests
         arena.Battle.AddUnit(unit);
         arena.Battle.SetTile(unit, At(x, y));
         unit.SetDirection(6);
-        Array.Fill(unit.TurnsSinceSpotted, (byte)255);
+        unit.TurnsSinceSpotted.Fill(255);
         return unit;
     }
 
@@ -480,7 +479,7 @@ public sealed class BattleAiReachTests
         Assert.False(arena.Battle.IsPositionVisibleToEnemy(alien, arena.Map.PositionOf(onlyAlien)));
         // An ally of the AI's unit that sees a tile the enemy does not is no enemy.
         var ally = Extra(arena, 980, BattleFaction.Hostile, 25, 20);
-        arena.Battle.AddToVisibleTiles(ally, onlyAlien);
+        arena.Battle.Field.AddToVisibleTiles(ally, onlyAlien);
         Assert.False(arena.Battle.IsPositionVisibleToEnemy(alien, arena.Map.PositionOf(onlyAlien)));
         // An enemy that is out sees nothing, though it still has tiles in its list.
         var inView = arena.Tile(13, 10);
@@ -504,8 +503,8 @@ public sealed class BattleAiReachTests
         var arena = Build(big: true);
         var (alien, soldier) = (arena.Alien, arena.Soldier);
         Assert.Equal(2, alien.ArmorSize);
-        soldier.ClearVisibleTiles(arena.Map);
-        arena.Battle.AddToVisibleTiles(soldier, arena.Tile(20 + offsetX, 20 + offsetY));
+        arena.Battle.Field.ClearVisibleTiles(soldier);
+        arena.Battle.Field.AddToVisibleTiles(soldier, arena.Tile(20 + offsetX, 20 + offsetY));
         Assert.Equal(visible, arena.Battle.IsPositionVisibleToEnemy(alien, At(20, 20)));
     }
 
@@ -528,8 +527,8 @@ public sealed class BattleAiReachTests
         if (opening != 2) arena.Put(x, y + 1, 0, BattleTilePart.NorthWall, Wall);
         if (opening != 1) arena.Put(x + 1, y, 0, BattleTilePart.WestWall, Wall);
         arena.Relight();
-        arena.Battle.ResetVisibilityCache();
-        var seeing = new[] { (20, 20), (21, 20), (20, 21), (21, 21) }.Where(tile => arena.Battle.HasTileSight(alien, At(tile.Item1, tile.Item2), At(checkX, checkY))).ToList();
+        arena.Battle.Field.ResetVisibilityCache();
+        var seeing = new[] { (20, 20), (21, 20), (20, 21), (21, 21) }.Where(tile => arena.Battle.Field.HasTileSight(alien, At(tile.Item1, tile.Item2), At(checkX, checkY))).ToList();
         Assert.Equal([(fromX, fromY)], seeing);
         Assert.True(arena.Battle.IsPositionVisibleToEnemy(alien, At(checkX, checkY), tileLineOfSightMode: true));
     }

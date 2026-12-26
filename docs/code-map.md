@@ -14,20 +14,20 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Benchmarks](#oxcebenchmarks) | 19 | Engine, Formats, Mods, Rendering, Resources, Savegames |
 | [Oxce.App](#oxceapp) | 13 | Engine, Extensions, Formats, Mods, Platform.Sdl, Rendering, Savegames |
 | [Oxce.Core](#oxcecore) | 21 | - |
-| [Oxce.Engine](#oxceengine) | 112 | Core, Gameplay, Rendering, Resources |
+| [Oxce.Engine](#oxceengine) | 141 | Core, Gameplay, Rendering, Resources |
 | [Oxce.Extensions.Abstractions](#oxceextensionsabstractions) | 3 | - |
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
-| [Oxce.Formats](#oxceformats) | 36 | Core |
-| [Oxce.Gameplay](#oxcegameplay) | 348 | Core, Mods, Scripting |
-| [Oxce.Mods](#oxcemods) | 113 | Core, Formats, Scripting |
-| [Oxce.Platform.Sdl](#oxceplatformsdl) | 11 | Core, Engine, Rendering |
+| [Oxce.Formats](#oxceformats) | 37 | Core |
+| [Oxce.Gameplay](#oxcegameplay) | 371 | Core, Mods, Scripting |
+| [Oxce.Mods](#oxcemods) | 119 | Core, Formats, Scripting |
+| [Oxce.Platform.Sdl](#oxceplatformsdl) | 12 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
 | [Oxce.Savegames](#oxcesavegames) | 11 | Core, Formats, Gameplay, Mods |
-| [Oxce.Scripting](#oxcescripting) | 25 | Core |
-| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 455 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
+| [Oxce.Scripting](#oxcescripting) | 26 | Core |
+| [Oxce.CompatibilityTests](#oxcecompatibilitytests) | 489 | Core, Engine, FixtureSupport, Formats, Gameplay, Mods, Rendering, ResourceBrowser, Resources, Savegames, Scripting |
 | [Oxce.TestExtension](#oxcetestextension) | 1 | Extensions.Abstractions |
-| [Oxce.UnitTests](#oxceunittests) | 170 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
+| [Oxce.UnitTests](#oxceunittests) | 187 | App, Core, Engine, Extensions, Extensions.Abstractions, FixtureSupport, Formats, Mods, Platform.Sdl, Rendering, Resources, Savegames, Scripting, TestExtension |
 | [Oxce.FixtureSupport](#oxcefixturesupport) | 6 | - |
 | [Oxce.FixtureTool](#oxcefixturetool) | 1 | FixtureSupport, Formats, Mods, Savegames |
 | [Oxce.ResourceBrowser](#oxceresourcebrowser) | 2 | Formats, Mods, Platform.Sdl, Rendering, Resources |
@@ -151,7 +151,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Engine
 
-`src/Oxce.Engine` - 112 files.
+`src/Oxce.Engine` - 141 files.
 
 ### `Oxce.Engine`
 
@@ -183,34 +183,68 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 - `BattleAfterScreen` (class) [BattleAfterScreen.cs](../src/Oxce.Engine/Battlescape/BattleAfterScreen.cs) - The windows `DebriefingState::btnOkClick` pushes under the debriefing (Phase 7 branch 7 S10b), shown in the order the reference displays...
 - `BattleAfterScreen.Window` (enum) [BattleAfterScreen.cs](../src/Oxce.Engine/Battlescape/BattleAfterScreen.cs) - A window of the sequence.
-- `BattleCamera` (class) [BattleCamera.cs](../src/Oxce.Engine/Battlescape/BattleCamera.cs) - The battlescape camera's map-side state (`Camera`: `up`, `down`, `setViewLevel`, `centerOnPosition`, `toggleShowAllLayers`): the tile at...
+- `BattleSoundCue` (record struct) [BattleAnimator.cs](../src/Oxce.Engine/Battlescape/BattleAnimator.cs) - A sound of what the battlescape shows: its index in `BATTLE.CAT` (`BATTLE2.CAT` in the depths) and the angle it is heard from (`Map.Sound...
 - `BattleDebriefingScreen` (class) [BattleDebriefingScreen.cs](../src/Oxce.Engine/Battlescape/BattleDebriefingScreen.cs) - `DebriefingState` (Phase 7 branch 7 S9): the report `FinishBattle` made, on its three pages.
 - `BattleCrashScreen` (class) [BattleEnding.cs](../src/Oxce.Engine/Battlescape/BattleEnding.cs) - `AliensCrashState`: the briefing found every alien dead in the crash.
 - `BattleEndingScreen` (class) [BattleEnding.cs](../src/Oxce.Engine/Battlescape/BattleEnding.cs) - A battle whose finish ended the campaign (the win or lose cutscene of `finishBattle`): the reference plays the video and shows the statis...
+- `BattleInfobox` (record) [BattleInfobox.cs](../src/Oxce.Engine/Battlescape/BattleInfobox.cs) - The infobox of an event: `handlePanickingUnit`'s, `UnitDieBState::think`'s and `BattlescapeGame::psiAttackMessage`'s.
 - `BattleInventoryScreen` (class) [BattleInventoryScreen.cs](../src/Oxce.Engine/Battlescape/BattleInventoryScreen.cs) - `InventoryState`: one unit's sections, carried items and the items on its tile, from `IBattleInventoryQuery`.
 - `BattleMedikitScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - `MedikitState` (Phase 7 branch 6 S27): the screen a medikit's use line opens on the unit it chose.
 - `BattleScannerScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - `ScannerState` and `ScannerView`: the 19 by 19 tiles around the unit that used a motion scanner, with a blip for each unit that moved (it...
 - `BattleMindProbeScreen` (class) [BattleItemScreens.cs](../src/Oxce.Engine/Battlescape/BattleItemScreens.cs) - The page a mind probe shows (`UnitInfoState` in the reference): the unit's bars, fatal wounds, statistics and the armor on each side, as...
+- `ActionMenuItem` (class) [BattleMenuStates.cs](../src/Oxce.Engine/Battlescape/BattleMenuStates.cs) - `ActionMenuItem`: a line of the action menu in a frame of its own.
+- `ActionMenuState` (class) [BattleMenuStates.cs](../src/Oxce.Engine/Battlescape/BattleMenuStates.cs) - `ActionMenuState` and `SkillMenuState`: what a weapon, or a soldier's skills, can do, a line each from the panel upwards.
+- `PrimeGrenadeState` (class) [BattleMenuStates.cs](../src/Oxce.Engine/Battlescape/BattleMenuStates.cs) - `PrimeGrenadeState` over the action menu: 24 buttons with the turns until a grenade goes off.
 - `InfoboxState` (class) [BattleMessageStates.cs](../src/Oxce.Engine/Battlescape/BattleMessageStates.cs) - `InfoboxState`: the battlescape's message in a high-contrast frame (a panic, a berserk unit, a death, a mind control), closed by any key...
 - `InfoboxOKState` (class) [BattleMessageStates.cs](../src/Oxce.Engine/Battlescape/BattleMessageStates.cs) - `InfoboxOKState`: the battlescape's message with an OK button (a soldier that died of a fatal wound or fell unconscious), closed by the b...
 - `ConfirmEndMissionState` (class) [BattleMessageStates.cs](../src/Oxce.Engine/Battlescape/BattleMessageStates.cs) - `ConfirmEndMissionState`: ending the turn with soldiers whose wounds are fatal (the rules' `EndMissionConfirmationAsked`).
 - `AbortMissionState` (class) [BattleMessageStates.cs](../src/Oxce.Engine/Battlescape/BattleMessageStates.cs) - `AbortMissionState`: the units in the craft or the entrance, in the exit and outside, as the rules count them (`BattleAbortView`), and th...
-- `BattleReplayFrame` (record struct) [BattleReplay.cs](../src/Oxce.Engine/Battlescape/BattleReplay.cs) - One beat of a replayed action: the unit it concerns, where a unit that moved now stands (a step or a fall; null for the others) and the l...
-- `BattleReplay` (class) [BattleReplay.cs](../src/Oxce.Engine/Battlescape/BattleReplay.cs) - Turns the events of a command into the frames the battlescape replays: the walk's steps and the shots, hits, blasts, deaths and reactions...
+- `BattleModelDifferences` (record) [BattlePresentationModel.cs](../src/Oxce.Engine/Battlescape/BattlePresentationModel.cs) - What of a `BattlePresentationModel` was not as the next view shows it: the tiles, units and items by position and ID (for a unit or item...
+- `BattlePresentationModel` (class) [BattlePresentationModel.cs](../src/Oxce.Engine/Battlescape/BattlePresentationModel.cs) - The battle as a client draws it (ADR 0050, ADR 0055, "The client model"): made from the viewer's views once, then advanced by the events...
 - `BattleScreenBase` (class) [BattleScreenBase.cs](../src/Oxce.Engine/Battlescape/BattleScreenBase.cs) - Frame, palette, revision and message handling the battle screens share.
-- `BattleSessionFeed` (class) [BattleSessionFeed.cs](../src/Oxce.Engine/Battlescape/BattleSessionFeed.cs) - The player's event stream for the battle client (`ISessionPort.TakeEvents`, ADR 0053), read at each `Take` as a remote client will: it ke...
-- `BattleEnvironmentLine` (record struct) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - One environmental line of the next-turn screen: the faction it hurt, the message key and its colour (`NextTurnState`'s `_txtMessage2` and...
-- `BattleTurnNotice` (record) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - What the next-turn screen (`NextTurnState`) shows when a side's turn starts.
-- `BattleTurnStep` (record) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - One beat of a turn change: the next-turn screen (null for none) and then the frames of the events that followed it.
-- `BattleTurnPlan` (class) [BattleTurnPlan.cs](../src/Oxce.Engine/Battlescape/BattleTurnPlan.cs) - Cuts the events of an end turn command into what the reference shows in order: the end of the side's own turn, then for each side change...
+- `BattleScreens` (class) [BattleScreens.cs](../src/Oxce.Engine/Battlescape/BattleScreens.cs) - The battle's screens on the application's stack (ADR 0055), above the geoscape's state: the presentation layer's states as they are and e...
+- `BattleSessionFeed` (class) [BattleSessionFeed.cs](../src/Oxce.Engine/Battlescape/BattleSessionFeed.cs) - The player's event stream for the battle client (`ISessionPort.TakeEvents`, ADR 0053), read at each `Take` as a remote client will: what...
+- `BattleSprites` (class) [BattleSprites.cs](../src/Oxce.Engine/Battlescape/BattleSprites.cs) - The battle sprite service (ADR 0050): the frames of the game's and the mods' surface sets and of the terrains' data sets as surfaces to d...
+- `TerrainSprites` (record) [BattleSprites.cs](../src/Oxce.Engine/Battlescape/BattleSprites.cs) - A terrain object to draw: its look, and its sprite at each of the eight steps of the animation, null where its set has none.
+- `ArmorSprites` (record) [BattleSprites.cs](../src/Oxce.Engine/Battlescape/BattleSprites.cs) - An armor to draw a unit with: its look and the sheet that its drawing routine takes the frames of.
+- `BattleSpriteSet` (class) [BattleSprites.cs](../src/Oxce.Engine/Battlescape/BattleSprites.cs) - A surface set to draw from: each frame becomes a surface when it is first asked for.
+- `BattleEnvironmentLine` (record struct) [BattleTurnNotice.cs](../src/Oxce.Engine/Battlescape/BattleTurnNotice.cs) - One environmental line of the next-turn screen: the faction it hurt, the message key and its colour (`NextTurnState`'s `_txtMessage2` and...
+- `BattleTurnNotice` (record) [BattleTurnNotice.cs](../src/Oxce.Engine/Battlescape/BattleTurnNotice.cs) - What the next-turn screen (`NextTurnState`) shows when a side's turn starts.
 - `BriefingState` (class) [BattleTurnStates.cs](../src/Oxce.Engine/Battlescape/BattleTurnStates.cs) - `BriefingState`: the mission's title, target and craft lines and description on the deployment's background and palette, at the geoscape'...
 - `NextTurnState` (class) [BattleTurnStates.cs](../src/Oxce.Engine/Battlescape/BattleTurnStates.cs) - `NextTurnState`: the screen that hides the map when a side's turn starts, lined up with the hidden movement screen at `Map::getMessageY`,...
 - `BattleAfterHooks` (record) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - What the windows after the debriefing need beyond the battle's queries (Phase 7 branch 7 S10b): the pending containment decisions, the op...
+- `BattleScreenContent` (record) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - What `BattlescapeState` draws with: the battle's sprites, the mods' presentation scripts, the look of the rules, and whether the mod `xco...
 - `BattleUiContext` (class) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - What the battle screens share (Phase 7 branch 3 S6): the command target, the queries for one viewer, the font, the language and the stack...
-- `BattleUiContext.Color` (class) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - Palette indices of the placeholder drawing.
-- `BattleViewModel` (class) [BattleViewModel.cs](../src/Oxce.Engine/Battlescape/BattleViewModel.cs) - A battlescape client's view of the battle (Phase 7 branch 3 S5): what the battle's queries answer for its viewer, its own selection and i...
-- `BattlescapeClient` (class) [BattlescapeClient.cs](../src/Oxce.Engine/Battlescape/BattlescapeClient.cs) - The battlescape screen (`BattlescapeState`) on the indexed loop: the level the camera shows as a flat plan of the tiles the viewer may se...
-- `BattlescapeClient.SpecialButtonKind` (enum) [BattlescapeClient.cs](../src/Oxce.Engine/Battlescape/BattlescapeClient.cs) - The buttons `updateUiButton` shows after the reserve buttons: the special weapon's, the skills' and the psi amp's.
+- `BattleUiContext.Color` (class) [BattleUiContext.cs](../src/Oxce.Engine/Battlescape/BattleUiContext.cs) - The colours of the 640x400 screens: palette indices, and the groups of the shades that the font takes.
+- `BattleViewModel` (class) [BattleViewModel.cs](../src/Oxce.Engine/Battlescape/BattleViewModel.cs) - What a battlescape client does in the battle (Phase 7 branch 3 S5): its commands, its own selection, its menus and its aim, with what the...
+- `BattlescapeMessage` (class) [BattlescapeMessage.cs](../src/Oxce.Engine/Battlescape/BattlescapeMessage.cs) - The reference's `BattlescapeMessage`: what the map shows instead of the terrain while the other side moves out of sight, a window over th...
+- `BattlescapeState` (class) [BattlescapeState.Panel.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Panel.cs)
+- `BattlescapeState.HandPanel` (class) [BattlescapeState.Panel.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Panel.cs) - A hand of the panel: the item's picture, which is a button, with its numbers.
+- `BattlescapeState` (class) [BattlescapeState.Play.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Play.cs) - What the player does: the clicks on the map, the panel's buttons and the keys, each a command of `BattleViewModel` or a change of what th...
+- `BattlescapeState` (class) [BattlescapeState.Sight.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Sight.cs) - The buttons of the units in sight and of those that need help, the night vision and the brightness, and the keys that change only what th...
+- `BattlescapeState` (class) [BattlescapeState.Turns.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Turns.cs) - What the battle does: the events of the session, which `BattleAnimator` plays or the model takes one beat a step of the application, the...
+- `BattlescapeState` (class) [BattlescapeState.Walk.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Walk.cs) - The player's walk with its preview, the buttons of a touch screen and the fatal wounds.
+- `BattlescapeState.TouchButtonsChange` (enum) [BattlescapeState.Walk.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.Walk.cs) - What `toggleTouchButtons` does: at the end of a turn, at the start of one, or by the player's choice.
+- `BattlescapeState` (class) [BattlescapeState.cs](../src/Oxce.Engine/Battlescape/BattlescapeState.cs) - The reference's `BattlescapeState`: the battle's screen, with the `Map` and the panel over its bottom.
+- `BattleEdgeScroll` (enum) [Camera.cs](../src/Oxce.Engine/Battlescape/Camera.cs) - Options::battleEdgeScroll (`ScrollType`).
+- `Camera` (class) [Camera.cs](../src/Oxce.Engine/Battlescape/Camera.cs) - The reference's `Camera` (Camera.cpp): where the battle's map is on the screen, which level is shown, and the scrolling by the screen's e...
+- `Explosion` (class) [Explosion.cs](../src/Oxce.Engine/Battlescape/Explosion.cs) - The reference's `Explosion`: one sprite of an impact at a voxel, a frame at each call once its delay is over.
+- `ItemSprite` (class) [ItemSprite.cs](../src/Oxce.Engine/Battlescape/ItemSprite.cs) - The reference's `ItemSprite`: an item on a floor, whose scripts choose its frame of `FLOOROB.PCK` and its colours.
+- `BattlePathPreview` (enum) [Map.Cursor.cs](../src/Oxce.Engine/Battlescape/Map.Cursor.cs) - Pathfinding.h's `PathPreview`: what the map shows of a path before the unit walks it.
+- `Map` (class) [Map.Cursor.cs](../src/Oxce.Engine/Battlescape/Map.Cursor.cs) - What Map::drawTerrain draws for the player who plans: the cursor's text and pictures, the waypoints, the path's preview and the arrows ov...
+- `Map` (class) [Map.Explosions.cs](../src/Oxce.Engine/Battlescape/Map.Explosions.cs) - The impacts of Map::drawTerrain (`_explosions`), drawn over the whole map.
+- `Map` (class) [Map.Hidden.cs](../src/Oxce.Engine/Battlescape/Map.Hidden.cs) - What of Map::draw hides the map while another side moves out of sight.
+- `Map` (class) [Map.Projectile.cs](../src/Oxce.Engine/Battlescape/Map.Projectile.cs) - What of Map::drawTerrain and Map::animate shows a shot or a throw: the projectile with its shadow, the camera that goes with it, and the...
+- `Map` (class) [Map.Terrain.cs](../src/Oxce.Engine/Battlescape/Map.Terrain.cs) - Map::drawTerrain and what it needs beside the units (`Map.Units.cs`): the shades, the animation's step and the obstacles' marks.
+- `Map` (class) [Map.Units.cs](../src/Oxce.Engine/Battlescape/Map.Units.cs) - Map::drawUnit, with the unit that moves between tiles, and the units' part of Map::animate.
+- `Map` (class) [Map.Vision.cs](../src/Oxce.Engine/Battlescape/Map.Vision.cs) - Map's night vision, which fades in and out, and its brightness: how this player sees the map, which no other player sees.
+- `CursorType` (enum) [Map.cs](../src/Oxce.Engine/Battlescape/Map.cs) - Map.h's `CursorType`: what the cursor on the map is drawn as; `None` also keeps the map from scrolling by the edge and the keys.
+- `Map` (class) [Map.cs](../src/Oxce.Engine/Battlescape/Map.cs) - The reference's `Map` (Map.cpp): the battle's map as a widget of the whole screen, drawn from the client's model (`BattlePresentationMode...
+- `MapDragScroll` (class) [MapDragScroll.cs](../src/Oxce.Engine/Battlescape/MapDragScroll.cs) - The dragging of the battle's map with a mouse button (`battleDragScrollButton`), which the reference has in `BattlescapeState` (`mapPress...
+- `Projectile` (class) [Projectile.cs](../src/Oxce.Engine/Battlescape/Projectile.cs) - The reference's `Projectile` as the client has it: a shot or a throw on the way that the host has worked out, of which the player is show...
+- `UnitSprite` (class) [UnitSprite.Routines.cs](../src/Oxce.Engine/Battlescape/UnitSprite.Routines.cs) - The drawing routines.
+- `UnitSprite` (class) [UnitSprite.cs](../src/Oxce.Engine/Battlescape/UnitSprite.cs) - The reference's `UnitSprite`: a unit put together from the frames of its armor's sheet and of what it holds, by the drawing routine of th...
+- `WarningMessage` (class) [WarningMessage.cs](../src/Oxce.Engine/Battlescape/WarningMessage.cs) - The reference's `WarningMessage`: a line over the battle's panel, on a background that darkens until the line goes.
 
 ### `Oxce.Engine.Diagnostics`
 
@@ -218,7 +252,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ### `Oxce.Engine.Geoscape`
 
-- `GeoscapeAssets` (class) [GeoscapeAssets.cs](../src/Oxce.Engine/Geoscape/GeoscapeAssets.cs) - Indexed resources the globe draws with: PAL_GEOSCAPE and the `TEXTURE.DAT` and `GlobeMarkers` surface sets of the presentation projection...
+- `GeoscapeAssets` (class) [GeoscapeAssets.cs](../src/Oxce.Engine/Geoscape/GeoscapeAssets.cs) - Indexed resources the globe draws with: PAL_GEOSCAPE and the `TEXTURE.DAT` and `GlobeMarkers` surface sets of the presentation projection.
 - `GeoscapeClient` (class) [GeoscapeClient.Bases.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Bases.cs) - Base placement on the globe: BuildNewBaseState (radar preview under the pointer), ConfirmNewBaseState (cost and area), BaseNameState and...
 - `GeoscapeClient` (class) [GeoscapeClient.Battle.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Battle.cs) - The host loop's battle hand-over (Phase 7 branch 3 S6b): when the session has a battle, the screens of its phase (`BattleUiContext.Open`)...
 - `GeoscapeClient` (class) [GeoscapeClient.Interceptions.cs](../src/Oxce.Engine/Geoscape/GeoscapeClient.Interceptions.cs) - The interception windows (DogfightState) over the globe and the dogfight timer of `GeoscapeState::think` (D3): while any window is open t...
@@ -301,7 +335,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `OptionsAdvancedState` (class) [OptionsAdvancedState.cs](../src/Oxce.Engine/Menus/OptionsAdvancedState.cs) - `OptionsAdvancedState`: the flags and the numbers without a page of their own.
 - `OptionsAudioState` (class) [OptionsAudioState.cs](../src/Oxce.Engine/Menus/OptionsAudioState.cs) - `OptionsAudioState`: the volumes, the preferred formats and the mute in the background.
 - `OptionsBaseState` (class) [OptionsBaseState.cs](../src/Oxce.Engine/Menus/OptionsBaseState.cs) - `OptionsBaseState`: the frame of every options page, with the pages' buttons, the tooltip, OK, Cancel and the defaults.
-- `OptionsBattlescapeState` (class) [OptionsBattlescapeState.cs](../src/Oxce.Engine/Menus/OptionsBattlescapeState.cs) - `OptionsBattlescapeState`: the map's scrolling, the speeds, the path preview and the messages; stored until the battlescape is ported (Ph...
+- `OptionsBattlescapeState` (class) [OptionsBattlescapeState.cs](../src/Oxce.Engine/Menus/OptionsBattlescapeState.cs) - `OptionsBattlescapeState`: the map's scrolling, the speeds, the path preview and the messages, which a running battle takes at once (`UiO...
 - `OptionsConfirmState` (class) [OptionsConfirmState.cs](../src/Oxce.Engine/Menus/OptionsConfirmState.cs) - `OptionsConfirmState`: asks whether the new display stays, and brings the old one back after fifteen seconds.
 - `OptionsControlsState` (class) [OptionsControlsState.cs](../src/Oxce.Engine/Menus/OptionsControlsState.cs) - `OptionsControlsState`: the keys.
 - `OptionsDefaultsState` (class) [OptionsDefaultsState.cs](../src/Oxce.Engine/Menus/OptionsDefaultsState.cs) - `OptionsDefaultsState`: asks before every option goes back to its default, which is applied as the page's OK does.
@@ -343,8 +377,6 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `InterfaceActionKind` (enum) [InterfaceAction.cs](../src/Oxce.Engine/Widgets/InterfaceAction.cs) - The SDL events `InteractiveSurface::handle` tells apart.
 - `InterfaceAction` (class) [InterfaceAction.cs](../src/Oxce.Engine/Widgets/InterfaceAction.cs) - The reference's `Action` (Action.cpp) in logical coordinates: one input event as the surfaces of a screen see it.
 - `KeyBindings` (class) [KeyBindings.cs](../src/Oxce.Engine/Widgets/KeyBindings.cs) - ADR 0051's action map: every key option of the user options (`keyOk`, `keyCancel`, `keyBattleEndTurn` …) as the SDL3 key code the host's...
-- `LayerScreenClient` (class) [LayerScreenClient.cs](../src/Oxce.Engine/Widgets/LayerScreenClient.cs) - ADR 0049's transition inside a stack of 640x400 clients (`ScreenNavigator`): an `IIndexedLoopClient` hosting a `ScreenCompositor` of its...
-- `LegacyClientState` (class) [LayerScreenClient.cs](../src/Oxce.Engine/Widgets/LayerScreenClient.cs) - A legacy client below a `LayerScreenClient`: its frame and palette as the compositor's legacy screen.
 - `LegacyLoopState` (class) [LegacyLoopState.cs](../src/Oxce.Engine/Widgets/LegacyLoopState.cs) - ADR 0054's active legacy state: a 640x400 client (the geoscape with its own `ScreenNavigator`) as one state of the application's stack.
 - `LegacyScreenState` (class) [LegacyScreenState.cs](../src/Oxce.Engine/Widgets/LegacyScreenState.cs) - ADR 0049's transition: a 640x400 battlescape, geoscape or logistics screen kept until its branch rebuilds it on the layer.
 - `NumberText` (class) [NumberText.cs](../src/Oxce.Engine/Widgets/NumberText.cs) - The reference's `NumberText` (NumberText.cpp): an unsigned number in built-in 3x5 digits, optionally with a shaded border, offset to the...
@@ -373,6 +405,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `TextList` (class) [TextList.cs](../src/Oxce.Engine/Widgets/TextList.cs) - The reference's `TextList` (TextList.cpp): the columns, the rows of `Text` cells laid out as `addRow` lays them out, scrolling with the u...
 - `ToggleTextButton` (class) [ToggleTextButton.cs](../src/Oxce.Engine/Widgets/ToggleTextButton.cs) - The reference's `ToggleTextButton` (ToggleTextButton.cpp): a `TextButton` that a left or right press toggles, drawn pressed through a gro...
 - `UiOptions` (class) [UiOptions.cs](../src/Oxce.Engine/Widgets/UiOptions.cs) - The interface options the reference's widgets read live from `Options` at draw time: one instance per screen context (`ScreenContext.Ui`)...
+- `OthersPlayPress` (enum) [UiOptions.cs](../src/Oxce.Engine/Widgets/UiOptions.cs) - What a press does while others play in a battle (`UserOptionCatalog.OthersPlayPressId`).
 - `WidgetGroup<T>` (class) [WidgetGroup.cs](../src/Oxce.Engine/Widgets/WidgetGroup.cs) - The pointer a screen hands its grouped buttons (`TextButton **`, `ImageButton **`, `BattlescapeButton **`): the group's selected button,...
 - `WidgetTimer` (class) [WidgetTimer.cs](../src/Oxce.Engine/Widgets/WidgetTimer.cs) - The reference's `Timer` (Timer.cpp) as a widget uses it: a surface handler called at most once per `Think` when the interval has passed o...
 - `WindowPopup` (enum) [Window.cs](../src/Oxce.Engine/Widgets/Window.cs) - Window.h's WindowPopup: which way a window grows when it opens.
@@ -435,7 +468,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Formats
 
-`src/Oxce.Formats` - 36 files.
+`src/Oxce.Formats` - 37 files.
 
 ### `Oxce.Formats`
 
@@ -462,12 +495,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Formats.Images`
 
 - `BdyImageCodec` (class) [BdyImageCodec.cs](../src/Oxce.Formats/Images/BdyImageCodec.cs)
-- `IndexedBmpCodec` (class) [IndexedBmpCodec.cs](../src/Oxce.Formats/Images/IndexedBmpCodec.cs)
+- `IndexedBmpCodec` (class) [IndexedBmpCodec.cs](../src/Oxce.Formats/Images/IndexedBmpCodec.cs) - Indexed BMP images as SDL_image 1.2.13 reads them (`IMG_bmp.c`): 1, 4 and 8 bits a pixel, and run-length encoded rows, whose encoding (BI...
 - `IndexedGifCodec` (class) [IndexedGifCodec.cs](../src/Oxce.Formats/Images/IndexedGifCodec.cs)
 - `IndexedImageCodec` (class) [IndexedImageCodec.cs](../src/Oxce.Formats/Images/IndexedImageCodec.cs)
 - `IndexedImageData` (class) [IndexedImageData.cs](../src/Oxce.Formats/Images/IndexedImageData.cs)
 - `IndexedLbmCodec` (class) [IndexedLbmCodec.cs](../src/Oxce.Formats/Images/IndexedLbmCodec.cs)
-- `IndexedPngCodec` (class) [IndexedPngCodec.cs](../src/Oxce.Formats/Images/IndexedPngCodec.cs)
+- `IndexedPcxCodec` (class) [IndexedPcxCodec.cs](../src/Oxce.Formats/Images/IndexedPcxCodec.cs) - PCX images with one plane of 8 bits or one to four planes of 1 bit, as SDL_image 1.2's `IMG_LoadPCX_RW` gives them to `Surface::loadImage`.
+- `IndexedPngCodec` (class) [IndexedPngCodec.cs](../src/Oxce.Formats/Images/IndexedPngCodec.cs) - PNG images that `Surface::loadImage` takes as 8-bit ones: lodepng reads those of 8 bits a pixel, indexed or grey, and SDL_image 1.2.13 (l...
 - `PckSpriteSetCodec` (class) [PckSpriteSetCodec.cs](../src/Oxce.Formats/Images/PckSpriteSetCodec.cs)
 - `RawIndexedImageCodec` (class) [RawIndexedImageCodec.cs](../src/Oxce.Formats/Images/RawIndexedImageCodec.cs)
 - `SpkImageCodec` (class) [SpkImageCodec.cs](../src/Oxce.Formats/Images/SpkImageCodec.cs)
@@ -528,7 +562,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Gameplay
 
-`src/Oxce.Gameplay` - 348 files.
+`src/Oxce.Gameplay` - 371 files.
 
 ### `Oxce.Gameplay`
 
@@ -537,6 +571,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 ### `Oxce.Gameplay.Battles`
 
 - `BattleItemSnapshot` (record) [BattleItemSnapshot.cs](../src/Oxce.Gameplay/Battles/BattleItemSnapshot.cs) - One saved item (`SavedBattleGame::load`'s item passes and `BattleItem::load` and `save`, Phase 7 branch 2 S4).
+- `BattlePresentationScripts` (class) [BattlePresentationScripts.cs](../src/Oxce.Gameplay/Battles/BattlePresentationScripts.cs) - The presentation scripts of the loaded content (ADR 0055, "Presentation scripts", Phase 8 branch 3 S12).
 - `BattleSnapshot` (record) [BattleSnapshot.cs](../src/Oxce.Gameplay/Battles/BattleSnapshot.cs) - The persistence boundary of `BattleState` (Phase 7 branch 2): what `SavedBattleGame::load` reads and `save` writes, as values.
 - `BattleTileSnapshot` (record struct) [BattleSnapshot.cs](../src/Oxce.Gameplay/Battles/BattleSnapshot.cs) - One saved tile (Tile::loadBinary and saveBinary, or the old Tile::load): each part's map data ID and data set ID (-1 for none), smoke, fi...
 - `BattleFactionDiscovery` (record struct) [BattleSnapshot.cs](../src/Oxce.Gameplay/Battles/BattleSnapshot.cs) - The tile parts the hostile and neutral factions have discovered on one tile, one bit per part (floor 1, west wall 2, north wall 4, object...
@@ -757,6 +792,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `MonthlySatisfaction` (enum) [MonthlyCycle.cs](../src/Oxce.Gameplay/Campaigns/MonthlyCycle.cs) - Country::Satisfaction, with the reference's script values.
 - `ProductionProgress` (class) [ProductionProgress.cs](../src/Oxce.Gameplay/Campaigns/ProductionProgress.cs) - Production::getAmountProduced and the completion count at Production::step.
 - `ResearchItemLifecycle` (class) [ResearchItemLifecycle.cs](../src/Oxce.Gameplay/Campaigns/ResearchItemLifecycle.cs) - Needed-item return at Base::removeResearch, before corpse recovery.
+- `ScriptTagTable` (class) [ScriptTagTable.cs](../src/Oxce.Gameplay/Campaigns/ScriptTagTable.cs) - What a `getTag` binding reads that is not an object's own values: the tag a script's tag index names (the content's tag catalog), the ini...
 - `SoldierKill` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - BattleUnitKills: one entry of a soldier's kill list.
 - `SoldierDiaryState` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - SoldierDiary's counters, kill list and mission IDs, which commendations read.
 - `MissionStatisticSnapshot` (record) [SoldierDiary.cs](../src/Oxce.Gameplay/Campaigns/SoldierDiary.cs) - MissionStatistics: one finished battle in the save's `missionStatistics`.
@@ -902,17 +938,48 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ReinforcementsArrived` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A reinforcement wave brought units at the start of the aliens' turn `Turn` (`NextTurnState`'s "STR_REINFORCEMENTS_ALERT").
 - `BattleBriefing` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - What the briefing screen shows (`BriefingState`): title and description keys, music, background and cutscene, the palette and text offset...
 - `IBattleBriefingQuery` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The briefing of the current battle, or null while there is none or it is in progress.
+- `BattleHeldItemView` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - An item in a unit's hand (`getRightHandWeapon`, `getLeftHandWeapon`), as whoever sees the unit is shown it: which one and its type, not i...
+- `BattleUnitValues` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A unit's numbers, which only its own side is shown: time units, energy, health (0 or less for a dead unit), stun, morale, mana, the fatal...
+- `BattleRecolorView` (record struct) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A pair of `BattleUnit::getRecolor`: the colour group of the sprite's pixels and the colour that takes its place.
+- `BattleUnitLook` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - What `UnitSprite` and the selection arrow read of a unit beside its pose: the armor (whose rule has the sheet and the drawing routine), i...
 - `BattleUnitView` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - A unit as a viewer sees it.
 - `BattleOverview` (record) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The battle as a viewer sees it; `Revision` changes with every committed battle change.
+- `BattleMapVision` (record struct) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - How a player sees the map: with night vision (`_nightVisionOn`), and the brightness mode (`_debugVisionMode`), 0 for none.
 - `IBattleQuery` (interface) [BattleContracts.cs](../src/Oxce.Gameplay/Contracts/BattleContracts.cs) - The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).
+- `BattleCursorAim` (record) [BattleCursorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleCursorContracts.cs) - What a player aims (`BattleAction` while it is `targeting`): the unit, the weapon and its action, whether a spray's waypoints are set, an...
+- `BattleCursorColor` (enum) [BattleCursorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleCursorContracts.cs) - The colours of the text at the map's cursor (`Map.cpp`'s `TXT_*`).
+- `BattleCursorView` (record) [BattleCursorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleCursorContracts.cs) - What the map's cursor says of the tile that is aimed at (`Map::drawTerrain`, `Map.cpp:1413-1838`), all of it in numbers: the client write...
+- `BattleContactMark` (record struct) [BattleCursorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleCursorContracts.cs) - A mark that Alt shows for a living unit of another side (`Map.cpp:1998-2056`): where X-COM last saw it, at most a turn ago, or (`Scanned`...
+- `IBattleCursorQueries` (interface) [BattleCursorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleCursorContracts.cs) - What the map's drawing asks of the host while the player aims or holds Alt.
 - `BattleDoorResult` (enum) [BattleDoorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleDoorContracts.cs) - What a unit's try at a door did (the result of `TileEngine::unitOpensDoor`).
+- `BattleDoorChecks` (class) [BattleDoorContracts.cs](../src/Oxce.Gameplay/Contracts/BattleDoorContracts.cs) - Where a unit looks for a door on its way: the rules open it there, and a client waits there for a UFO's to open.
+- `BattleSound` (record struct) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - A sound the reference plays, picked by the host: its index in `BATTLE.CAT` (`BATTLE2.CAT` in the depths, `getSoundByDepth`) and where it...
+- `BattleUnseenTime` (record struct) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - The time that something takes which the viewer does not see: the calls of its state and the milliseconds between two of them, 0 for those...
+- `BattleSoundHeard` (record) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - What is left of an event for a side that sees neither its units nor its place (a death, a hit, a melee or psi attack, a door, a medikit):...
+- `BattleImpactKind` (enum) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - Which set an impact's sprites are of (`Explosion`'s big and hit flags), with its own number of frames where the rules give none.
+- `BattleImpactLook` (record) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - The animation of an impact (`ExplosionBState::init`, `Explosion`): the set, the first sprite in it, how many frames there are and the mil...
+- `AttackLanded` (record) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - A shot or a thrown item hit where it ended without a blast (the bullet hit of `ExplosionBState::init`), or a psi attack met nobody: whose...
+- `BattleMoveKind` (enum) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - How a unit moves along its path (`BattleActionMove`, whose values the `selectMoveSoundUnit` script reads).
+- `BattleStepSounds` (record) [BattleEffectContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEffectContracts.cs) - What `UnitWalkBState::playMovementSound` reads during a step, for the client that plays its phases: the unit's own sound (-1 for none), t...
 - `BattleExploded` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A blast the explosion state set off (`ExplosionBState`): where its center is (a voxel), its power and radius, and whether a terrain explo...
 - `UnitHit` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit took a hit (`TileEngine::hitUnit`): who, by whom (-1 for no attacker), the health it lost and what it has left.
-- `UnitDied` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit died (`checkForCasualties`'s death state): its murderer's ID, or -1 when there is none (bleeding, fire, a terrain blast).
-- `UnitKnockedOut` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit's stun reached its health and it fell unconscious.
+- `UnitDied` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit died (`checkForCasualties`, with the constructor of its death's state): its murderer's ID, or -1 when there is none (bleeding, fir...
+- `UnitKnockedOut` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit's stun reached its health and it falls unconscious, when its `UnitCollapsed` comes.
+- `UnitCollapsed` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit that died or was knocked out goes down (`UnitDieBState::think`), and what follows tells its body.
 - `UnitConverted` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit turned into another (`convertUnit`): the one that died and the one that stands where it was.
 - `TileIgnited` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A tile caught fire (`Tile::ignite`): where, and for how many turns it burns.
-- `UnitIgnited` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit started burning (`BattleUnit::damage` set its fire): the turns it burns for.
+- `TileSmokeChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A tile's smoke or fire changed (`Tile::setSmoke`, `setFire`): what the tile has now.
+- `TilePartChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A part of a tile was replaced (`Tile::destroy`'s destroyed form, scorched earth, a swinging door's other form) or removed: what is there...
+- `TileDoorChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A door opened or closed (`TileEngine::unitOpensDoor`, `checkAdjacentDoors`, `closeUfoDoors`), one event for each door part.
+- `BattleSightChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - What a side sees changed since the event before (`TileEngine::calculateFOV`, `calculateLighting`): the tiles it knows whose discovered pa...
+- `BattleDarkTerrainChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - What stands or lies on tiles whose floor a side does not know changed, and with it the black shapes (`BattleDarkTerrain`) that it is show...
+- `PersonalLightToggled` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - X-COM's personal light went on or off (`TileEngine::togglePersonalLighting`); the shades and the sight it changes follow.
+- `TileItemsChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - The items lying on a tile changed (`Tile::addItem`, `removeItem`: a drop, a throw that landed, a pick-up, a corpse, a spawned or destroye...
+- `BattleItemsChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - The items a side is shown (`IBattleViewQuery.QueryItems`) changed since the event before: those with another value (ammunition, fuse, cha...
+- `BattleUnitsChanged` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - The units a side is shown (`IBattleViewQuery`'s overview) changed since the event before, each as its view has it now: the numbers of its...
+- `UnitSpawned` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit came into the battle (`spawnNewUnit`, `convertUnit`, a wave of reinforcements): where it stands and the direction it faces.
+- `UnitRevived` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - An unconscious unit woke up and stands again (`reviveUnconsciousUnits`: after a blast or a hit, a medikit, at a new turn): where, which m...
+- `UnitIgnited` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A unit on its feet started burning (`BattleUnit::damage` set its fire): the turns it burns for.
 - `UnitFired` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A shot left the weapon (`ProjectileFlyBState::createNewProjectile`, after the ammunition was spent): the unit, the weapon, the ammunition...
 - `UnitAttackStopped` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - An attack that turned its unit stopped before it fired (`ProjectileFlyBState::init`'s checks, or the turn running out of time units): the...
 - `UnitCloseQuartersFailed` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A close quarters combat check failed before a shot (the mod's `enableCloseQuartersCombat`): the shooter, the neighbour who struck first,...
@@ -921,7 +988,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UnitMindControlled` (record) [BattleEventContracts.cs](../src/Oxce.Gameplay/Contracts/BattleEventContracts.cs) - A mind control succeeded (`BA_MINDCONTROL`): the unit now fights for `Faction`, commanded through the controller's slot (-1 for the AI) u...
 - `BattleUnitController` (record) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - A unit and the player slot that controls it (ADR 0038); `ControllerSlot` is -1 for the AI.
 - `IBattleControllerQuery` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's controller table, for every faction.
-- `IBattleEventAudience` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's per-viewer event filter (audit B2): what a viewer of a faction may see of the events the last battle command returned.
+- `IBattleEventAudience` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's per-viewer event filter (audit B2): what a viewer of a faction may see of the events its commands returned.
 - `IBattleHostQueries` (interface) [BattleHostContracts.cs](../src/Oxce.Gameplay/Contracts/BattleHostContracts.cs) - The battle's host-side queries: the viewer-taking ones, the controller table and the event filter.
 - `MoveInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s drop: a unit's item goes to a position of an inventory section (a hand, a grid slot, or the ground of the unit'...
 - `AutoPlaceInventoryItem` (record) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - `Inventory::mouseClick`'s Ctrl click: a ground item goes to the best section that holds it (the cheapest to reach a hand when `Smart`, th...
@@ -937,14 +1004,15 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IBattleInventoryQuery` (interface) [BattleInventoryContracts.cs](../src/Oxce.Gameplay/Contracts/BattleInventoryContracts.cs) - What the inventory screen reads (ADR 0038: a viewer sees only its own faction's inventory).
 - `TurnUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Turning a unit towards a tile (`BattlescapeGame::secondaryAction`, the right click: `UnitTurnBState`): the unit turns one eighth at a tim...
 - `KneelUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The kneel button (`BattlescapeState::btnKneelClick`, `BattlescapeGame::kneel`): the unit kneels, or stands up when it kneels, for the tim...
-- `BattleMoveType` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - How a unit moves along a path (`BattleActionMove` without the guided missile): the player's client sends `Normal`.
+- `BattleMoveType` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - How a unit moves along a path (`BattleActionMove` without the guided missile), as a player asks for it: what the armor does not allow is...
 - `WalkUnit` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Walking, or flying, to a tile (`BattlescapeGame::primaryAction`'s "start walking" and `UnitWalkBState`): the path is calculated for the m...
 - `MoveUnitUpDown` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The unit up and down buttons (`BattlescapeGame::moveUpDown`): a flying unit, or one on a ladder or a lift, moves one level.
 - `BattleWalkStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Why a walk ended.
+- `BattleWalkRest` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - What is left of a walk after the steps that a command asked for: `Move`, `Directions`, `KeepsFacing` and `SpottedCount` are the `WalkUnit...
 - `UnitStepped` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - One step of a walk: a tile in a direction (0-7, 8 up, 9 down), what it cost and where the unit stands afterwards (a step down stairs or o...
 - `UnitWalkTurned` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A turn of one eighth during a walk: the direction now and the time units it cost (turning is free except before the first step).
 - `UnitWalkOpenedDoor` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A door opened on the way: what happened, how many door parts opened, where light and sight were updated and the time units it cost.
-- `UnitFell` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit moved by gravity during a walk: a unit that fell, or one that moved out of the way of a falling unit.
+- `UnitFell` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A unit moved by gravity (`UnitFallBState`), without a sound: it fell, or it stepped aside from under a falling unit.
 - `UnitsSpotted` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - The units a walker saw for the first time this turn (the walk stopped there unless it ignores them).
 - `UnitWalkEnded` (record) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - A walk ended: why, how many steps it took and what it cost in all (the kneel, the doors, the turns before the first step and the steps).
 - `BattleTurnStop` (enum) [BattleMovementContracts.cs](../src/Oxce.Gameplay/Contracts/BattleMovementContracts.cs) - Why a turn ended.
@@ -967,9 +1035,39 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IBattlePlayerQueries` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - One player's battle queries (ADR 0037 rule 4, ADR 0038): the viewer is fixed by the session from the player's controller slots, so a clie...
 - `BattleAiProgress` (record) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - The AI's turn as it runs (a presentation addition, ADR 0043): the side on turn, the units of it the AI thinks for and how many of them ar...
 - `IBattleAiProgressQuery` (interface) [BattlePlayerContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePlayerContracts.cs) - The published progress of the running AI turn.
+- `BattleScriptValuesView` (record) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - What the content's presentation scripts read of the battle and that no other view has (ADR 0055, "Presentation scripts"): numbers in the...
+- `BattleScriptUnitValues` (record) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - A unit's values.
+- `BattleScriptItemValues` (record) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - An item's type and values.
+- `BattleScriptValuesChanged` (record) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - What a side's `BattleScriptValuesView` has changed since the event before: the battle's values (null when they are the same), the units a...
+- `BattleScreenState` (record struct) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - What of the screen the scripts ask for (`SavedBattleGame::ScriptRegisterUnitAnimations`): the map's animation frame, the held keys, the d...
+- `BattleMotion` (enum) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - What a unit's animation makes of its status (`UnitStatus`); the simulation resolves an action whole, so only the client knows.
+- `BattleUnitMotion` (record struct) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - A unit's animation as it stands: the motion, the phase of its walk (0 to 7), whether a floor shows above it, its breath's frames (-1 for...
+- `IBattleScriptScene` (interface) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - The battle as a client shows it, which its scripts are run over.
+- `BattleColorInfluence` (enum) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - What the colour of a pixel depended on beside the pixel itself, which decides how long it is kept and for which pixels under it.
+- `BattlePixelColors` (class) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - The colours that a recolour script gives a sprite's pixels, worked out when a colour is first asked for.
+- `BattleColorPages` (class) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - The pages of 256 colours that a scene's tables share: a table that starts anew gives its pages back, so there are no more than were in us...
+- `BattleVaporParticle` (record struct) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - A particle of a shot's vapour as its scripts leave it (`Projectile::addVaporCloud`): the vapour table's index (-1 for no particle), and i...
+- `BattleVaporCloud` (record struct) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - What the particles of one cloud have in common: the weapon and its ammunition, how many there are, and in sub-voxels the way flown, the w...
+- `IBattleSceneScripts` (interface) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - The presentation scripts over one scene (ADR 0055): `selectUnitSprite`, `recolorUnitSprite` and the others, each with its mod's events an...
+- `IBattlePresentationScripts` (interface) [BattlePresentationScriptContracts.cs](../src/Oxce.Gameplay/Contracts/BattlePresentationScriptContracts.cs) - The content's presentation scripts, linked once.
+- `BattleProjectileLook` (record) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - How a projectile looks and flies (`Projectile::Projectile`): the ammunition's values, with the weapon's where the ammunition has none.
+- `BattleFlightGap` (record struct) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - A stretch of a flight that a side does not see: so many voxels, after the first `After` of those that it sees.
+- `BattleUnseenFlight` (record) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - What tells the time of a flight of which a side sees nothing: the speeds of its look, whether it is a throw, whether it is at its end at...
+- `BattleVoxelCover` (record struct) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - What the drawing asks the host about one voxel of a flight (`Map::drawTerrain`): the height the shadow falls on under it (`TileEngine::ca...
+- `BattleAccuracyOutcome` (enum) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - What a roll of the realistic accuracy came to, as `applyAccuracyRealistic` prints it.
+- `BattleAccuracyRoll` (record) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - The roll of a shot under `battleRealisticAccuracy`, for the line that `battleRealisticDisplayRolls` (X-COM's shots) and `battleRealisticD...
+- `BattleObstacleView` (record) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - Something that stopped a line of fire (`Tile::setObstacle`), which `Map` pulses for 2.5 seconds: a part of the tile, or with `Part` null...
+- `UnitPelletLanded` (record) [BattleProjectileContracts.cs](../src/Oxce.Gameplay/Contracts/BattleProjectileContracts.cs) - One of a shotgun's other pellets landed (`ProjectileFlyBState::think`, whose first pellet is `UnitFired`'s): the voxel, what it hit (`Uni...
 - `BattleReserveKind` (enum) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The time units a side keeps for a shot (`btnReserveClick`'s four buttons: none, snap, aimed and auto).
 - `SetTimeUnitReserve` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A reserve button of the battlescape (`BattlescapeState::btnReserveClick` calling `BattlescapeGame::setTUReserved`): the saved time unit r...
 - `ToggleKneelReserve` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The kneel reserve button (`btnReserveKneelClick`): the saved `kneelReserved` is flipped.
+- `SetNameDisplay` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The right click on the unit's numbers (`btnStatsClick`, `SavedBattleGame::setNameDisplay`): the battlescape shows the soldiers' names wit...
+- `NameDisplayChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The battlescape shows the soldiers' names now, or their callsigns.
+- `SetPersonalLight` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The personal light's key (`btnPersonalLightingClick`, `TileEngine::togglePersonalLighting`): the light of all X-COM's units goes on or of...
+- `KeepMapVision` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - `Map::persistToggles`: a player's night vision and brightness (`_debugVisionMode`, 0 to 2) as the player last set them.
+- `MarkUnit` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - Alt and C over the map: the unit of X-COM's side on the tile, or the one whose top reaches into it (`Tile::getOverlappingUnit`), takes th...
+- `UnitMarked` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A unit's custom marker now, 0 for none.
+- `ClearAllTimeUnits` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - Ctrl, Shift and Del: the units of the side on turn that are not out give up their time units (`BattleUnit::clearTimeUnits`), those of the...
 - `SetActiveHand` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The hand buttons' first step (`btnLeftHandItemClick`, `btnRightHandItemClick`: `setActiveLeftHand`, `setActiveRightHand`): the unit's act...
 - `ToggleHandForReactions` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - The hand buttons' right click (`toggleRightHandForReactions`, `toggleLeftHandForReactions`): without `Ctrl` the hand becomes the preferre...
 - `HandForReactionsChanged` (record) [BattleReserveContracts.cs](../src/Oxce.Gameplay/Contracts/BattleReserveContracts.cs) - A hand's reaction flags were toggled: the unit's preferred hand now, and whether each hand's reactions are disabled.
@@ -984,6 +1082,10 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleTilePart` (enum) [BattleTerrainContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTerrainContracts.cs) - TilePart: the four parts of a tile, in MAP record order.
 - `EndTurn` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - The end turn button (`BattlescapeGame::requestEndTurn`): the side on turn ends its turn, and the battle runs every side change up to the...
 - `UnitPanicked` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - A unit's panic or berserk was handled (`BattlescapeGame::handlePanickingUnit`): the unit panicked (`Berserk` false) or went berserk, and...
+- `AiUnitSelected` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - The AI plays its side's turn and is at this unit now (`SavedBattleGame::getSelectedUnit` in `BattlescapeGame::handleAI`), -1 for one that...
+- `UnitCried` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - A unit of the AI's that charges cries (`aggroSound`, `handleAI`), once in its actions.
+- `BattlePsiNotice` (enum) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - What the infobox of a psi attack that succeeded says (`PsiAttackNoticed`).
+- `PsiAttackNoticed` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - The infobox of a psi attack that succeeded (`BattlescapeGame::psiAttackMessage`): the victim, which is named only when the aliens control...
 - `BattleCasualtyNotice` (enum) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - What a death's or a collapse's infobox says (`UnitCasualtyNoticed`).
 - `UnitCasualtyNoticed` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - The notice of a unit of X-COM's that went out (`UnitDieBState::think`'s last frame, and `convertInfected` under `battleNotifyDeath`): it...
 - `NextTurnScreenPushed` (record) [BattleTurnContracts.cs](../src/Oxce.Gameplay/Contracts/BattleTurnContracts.cs) - `NextTurnState` was pushed for the side that is now on turn (`BattlescapeGame::endTurn` pushes it at every side's start but the neutral s...
@@ -1001,13 +1103,25 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UnitSkipped` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A unit was skipped.
 - `BattleActionKind` (enum) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - What a battle client can ask for now that the rules list as legal for a unit; later branches add their own.
 - `BattleLegalActions` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The legal actions for a viewer's unit now (only those the rules would accept, none faked for later branches), and the other units of its...
-- `BattleSelectionView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - What the selection looks like to a viewer: the saved selection and undo unit (only when they are the viewer's side's), the units of the s...
+- `BattleSelectionView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - What the selection looks like to a viewer: the saved selection and undo unit (only when they are the viewer's side's, and the undo unit o...
 - `BattleTilePartView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A discovered part of a tile: the terrain object (data set name and index in it) and the part it occupies.
 - `BattleTileItemView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - An item lying on a visible tile floor.
+- `BattleItemView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - An item a viewer is shown: one that lies on a tile whose floor the viewer's side knows, one that a unit of the side carries, or the ammun...
+- `BattleItemValues` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - An item's numbers: rounds, the fuse's turns (-1 for an item that is not primed) and a medikit's charges.
+- `BattleBodyMark` (enum) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - What `Map::drawTerrain` draws over an unconscious unit's body: the first of burning, wounded, losing health (`hasNegativeHealthRegen`) an...
 - `BattleTileView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A tile as a viewer sees it: only its discovered parts (with the tile's shade, 0 full light to 15 dark: `Tile::getShade`), the smoke and f...
+- `BattleDarkPart` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A terrain object that a viewer sees only the black shape of: the index of its data set in `BattleDarkTerrain.DataSets` and its index ther...
+- `BattleDarkItem` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The black shape of the item that a tile shows (`Tile::getTopItem`) where the viewer's side does not know the floor: the frame of `FLOOROB...
+- `BattleDarkTerrain` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The parts that the viewer's side does not know, of the tiles whose floor it does not know, and the items on them.
+- `BattleDarkTile` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The black shapes on one tile as they are now.
+- `BattleKnownWalls` (enum) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The walls of a tile that a side discovered, which it can without the floor.
+- `BattleTileSight` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - What a side knows of a tile (`BattleTileView.FloorKnown`, `BattleTileView.Visible`, `BattleTileView.LastExplored`, `BattleTileView.KnownW...
+- `BattleBareTile` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - What a side knows now of a tile that has nothing to show, which is in no view.
 - `BattleLevelView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - One level of the map for a viewer: the map size and the tiles it may see, in index order.
 - `BattlePsiButtonView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - The psi button (`BattlescapeState::updateUiButton`, `BattlescapeGame::psiButtonAction`, Phase 7 branch 6 S27): the unit's psi amp special...
 - `BattleUnitInfo` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - `BattlescapeState::updateSoldierInfo`: a viewer's own unit with its bars, hands, the hostile units it sees and its wounded (and burning)...
+- `BattleSoldierLook` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A soldier's type, rank (0 for a rookie), armor and face (`Soldier::getLook`, `getLookVariant`), by which the client's own content has the...
+- `BattleMedikitAimView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - Whom a medikit in the unit's hand, or of its special button, would treat now (`BattlescapeState::txtTooltipInExtra`): the original side o...
 - `BattlePathMarker` (enum) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - How a previewed step stands against the unit's time units, energy and reserve (`Pathfinding::refreshPath`'s marker colours).
 - `BattlePathStepView` (record struct) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - One tile of a previewed path: where the unit stands after the step, the direction it took (0-7, 8 up, 9 down), and the time units and ene...
 - `BattlePathView` (record) [BattleViewContracts.cs](../src/Oxce.Gameplay/Contracts/BattleViewContracts.cs) - A path as a player would see it previewed (`Pathfinding::calculate` then `refreshPath`): the steps, the time units and energy the whole w...
@@ -1063,7 +1177,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Mods
 
-`src/Oxce.Mods` - 113 files.
+`src/Oxce.Mods` - 119 files.
 
 ### `Oxce.Mods`
 
@@ -1303,6 +1417,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `VideoRule` (record) [PresentationRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationRules.cs)
 - `ExtraSpriteDeclaration` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs)
 - `ExtraSoundDeclaration` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs)
+- `TransparencyTint` (record struct) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs) - One level of a tint of `transparencyLUTs`: what is added to a colour and how much of the colour stays, 0 to 255 (`Mod::_transparencies`).
+- `ModTransparencies` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs) - The `transparencyLUTs` of a mod's `resourceConfig` file (`Mod::loadResourceConfigFile`).
 - `PresentationSpecialRules` (class) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs)
 - `PresentationConstants` (record) [PresentationSpecialRules.cs](../src/Oxce.Mods/Rulesets/Presentation/PresentationSpecialRules.cs) - The presentation keys of `Mod::loadConstants` the screen layer reads (the `constants` section), with the reference's `Mod::resetGlobalSta...
 
@@ -1356,6 +1472,16 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeArmorStepCosts` (record) [RuntimeBattleEquipment.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleEquipment.cs) - Armor's per-step `moveCost` percentages: (time percent, energy percent) of each kind of step.
 - `RuntimeBattleUnitRule` (record) [RuntimeBattleEquipment.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleEquipment.cs) - Unit's battle fields: statistics, built-in weapon sets (plain and weighted), melee and psi weapons, living weapon, race.
 - `RuntimeUnitHeights` (record) [RuntimeBattleEquipment.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleEquipment.cs) - The voxel heights of a unit standing, kneeling and floating (the unit rule's or soldier's, unless the armor sets its own).
+- `RuntimeBattleLook` (class) [RuntimeBattleLook.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleLook.cs) - What the battlescape's drawing reads of the rules: how things look, and nothing that a battle is decided by, so that the screens do not d...
+- `RuntimeHeldItemLook` (record) [RuntimeBattleLook.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleLook.cs) - An item in a hand: the first of its eight frames of `HANDOB.PCK`, and whether it takes both hands, is built in and is drawn although it is.
+- `RuntimeHandItemLook` (record) [RuntimeBattleLook.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleLook.cs) - An item in a hand of the panel: its frame of `BIGOBS.PCK` (-1 for none), its size in an inventory, whether it takes both hands and blocks...
+- `RuntimeAvatarLook` (record) [RuntimeBattleLook.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleLook.cs) - An armor's images of a soldier (`RuntimeArmorPresentation`).
+- `RuntimeArmorLook` (record) [RuntimeBattleLook.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleLook.cs) - An armor's sheet, the torso it forces (0 by gender, 1 always male, 2 always female), its drawing routine, the frames of its collapse and...
+- `RuntimeBodyMarks` (enum) [RuntimeBattlePresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattlePresentation.cs) - The marks over an unconscious unit's body that a mod has an image for.
+- `RuntimeBattlePresentation` (record) [RuntimeBattlePresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattlePresentation.cs) - The battle's sounds and sprites of the `constants` section (`Mod::loadConstants`, with `Mod::resetGlobalStatics`'s defaults), moved into...
+- `RuntimeDeathSounds` (record) [RuntimeBattlePresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattlePresentation.cs) - A rule's sounds of a death by gender (`deathMale`, `deathFemale`); one is drawn from the list.
+- `RuntimeArmorPresentation` (record) [RuntimeBattlePresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattlePresentation.cs) - The keys of an armor rule that only the drawing and the sounds of a unit read (`Armor::load`): the sheet of its sprites, the torso its dr...
+- `RuntimeSoldierLook` (record) [RuntimeBattlePresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattlePresentation.cs) - What the battle's panel reads of a soldier's type (`RuleSoldier`): the first frames of the rank in `SMOKE.PCK` and in `TinyRanks`, the fr...
 - `RuntimeBattleRules` (class) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - The rule families only the battlescape reads (Phase 7, ADR 0038), linked as one group by `Link`, apart from the strategic families.
 - `RuntimeTerrain` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - RuleTerrain as the battle generator reads it (sprites stay with presentation).
 - `RuntimeEnviroChances` (record struct) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - The environmental conditions' global chances per faction (EnvironmentalCondition::globalChance).
@@ -1364,6 +1490,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeMapBlock` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - MapBlock: size (the MAP header's height replaces `Height` when loaded), groups and revealed floors.
 - `RuntimeMcdPatch` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - MCDPatch: entries in rule order.
 - `RuntimeMcdPatchEntry` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - One MCDPatch data entry: the integer and boolean properties it sets and its LOFTS, if any.
+- `RuntimeArticleResearch` (record) [RuntimeBattleRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeBattleRules.cs) - What research an article of the Ufopaedia needs, and which closes it once all of it is done.
 - `RuntimeCraftTemplateWeapon` (record) [RuntimeCraftTemplate.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeCraftTemplate.cs)
 - `RuntimeCraftTemplateVehicle` (record) [RuntimeCraftTemplate.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeCraftTemplate.cs)
 - `RuntimeCraftTemplate` (record) [RuntimeCraftTemplate.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeCraftTemplate.cs)
@@ -1389,6 +1516,9 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeItemDamageRule` (record) [RuntimeItemDamageRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemDamageRules.cs) - The projection of a `RuleDamageType` (`RuleDamageType.cpp`, the predefined types of `Mod::Mod` and an item's `damageType`, `blastRadius`...
 - `RuntimeItemDamageRule.IDamageRoll` (interface) [RuntimeItemDamageRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemDamageRules.cs) - A way to pick the number between two bounds: a draw, the lowest, or the highest.
 - `RuntimeDamageConversions` (record) [RuntimeItemDamageRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemDamageRules.cs)
+- `RuntimeItemAnimation` (record struct) [RuntimeItemPresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemPresentation.cs) - An animation of an item rule: its first frame in the set (-1 for none) and how many frames it has (`hitAnimFrames` and the others; 0 or l...
+- `RuntimeItemVapor` (record struct) [RuntimeItemPresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemPresentation.cs) - What a projectile leaves behind it (`RuleItem::getVaporColor`, `getVaporDensity`, `getVaporProbability`): the colour (an index of the tra...
+- `RuntimeItemPresentation` (record) [RuntimeItemPresentation.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeItemPresentation.cs) - The keys of an item rule that only its drawing and its sounds read (`RuleItem::load`), with every index moved into its mod's range as `Mo...
 - `TextDirection` (enum) [RuntimeLanguage.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeLanguage.cs) - Language.h's TextDirection.
 - `TextWrapping` (enum) [RuntimeLanguage.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeLanguage.cs) - Language.h's TextWrapping, the `wordwrap` option's values.
 - `LanguageWarnings` (class) [RuntimeLanguage.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeLanguage.cs) - Language::getString's warnings, each key once for as long as the game runs (the static `notFoundIds`): one object outlives the languages...
@@ -1460,10 +1590,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeMissionScriptRule` (record) [RuntimeStrategicScriptRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeStrategicScriptRules.cs) - RuleMissionScript, shared by ordinary and tagged adhoc scheduling.
 - `RuntimeArcScriptRule` (record) [RuntimeStrategicScriptRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeStrategicScriptRules.cs)
 - `RuntimeEventScriptRule` (record) [RuntimeStrategicScriptRules.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeStrategicScriptRules.cs)
+- `RuntimeSurfaceSet` (class) [RuntimeSurfaceSets.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaceSets.cs) - A surface set of `Mod::_sets`: its frames by runtime index, the game's first, then the mods'.
+- `RuntimeTerrainObject` (record) [RuntimeSurfaceSets.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaceSets.cs) - What the map's drawing reads of a terrain object (`MapData`).
+- `RuntimeSurfaceSetLoader` (class) [RuntimeSurfaceSets.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaceSets.cs) - Builds the surface sets: the game's as `Mod::loadVanillaResources` and `Mod::loadBattlescapeResources` do, the hair of the option `battle...
 - `RuntimeImage` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - An 8-bit indexed image of the presentation projection: a surface of `Mod::_surfaces` or a frame of a set.
-- `RuntimeSurfaceSet` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - A surface set of `Mod::_sets`: its frames by runtime index, the game's first, then the mods'.
 - `RuntimeSurfaceCatalog` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - `Mod::_surfaces` as the screens read it so far, each surface built when it is first asked for (Mod::getSurface with the reference's defau...
-- `RuntimeSurfaces` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - The battlescape's surface names, and the globe's surface sets, `TEXTURE.DAT` and `GlobeMarkers`, built as `Mod::loadVanillaResources` and...
+- `RuntimeSurfaces` (class) [RuntimeSurfaces.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeSurfaces.cs) - The globe's sets and the reference's exceptions for a resource that is not there.
+- `RuntimeTransparencyTable` (class) [RuntimeTransparencyTables.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeTransparencyTables.cs) - One of `Mod::getLUTs`: for each tint of the mods' `transparencyLUTs`, each level of opacity and each colour of a battle palette, the pale...
 - `RuntimeUfoStats` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - Craft-shaped statistics of a UFO, including the race bonus applied when a mission assigns its race.
 - `RuntimeUfoRule` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - The world-simulation projection of a UFO rule.
 - `RuntimeTrajectoryWaypoint` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - One trajectory waypoint.
@@ -1481,6 +1614,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimeReinforcementWave` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - The ReinforcementsData wave: the pre-requisites NextTurnState::determineReinforcements checks before it deploys (difficulty range, the ob...
 - `RuntimeDeploymentData` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - DeploymentData: an alien rank (or a custom unit type), quantities by difficulty (low, medium, high), random extras (`dQty`, `extraQty`),...
 - `RuntimeAlienRaceEvolution` (record) [RuntimeWorldProjections.cs](../src/Oxce.Mods/Rulesets/Runtime/RuntimeWorldProjections.cs) - Reference: `AlienDeployment::getAlienRaceEvolution` tuples.
+- `WaiterRunsTaskScheduler` (class) [WaiterRunsTaskScheduler.cs](../src/Oxce.Mods/Rulesets/Runtime/WaiterRunsTaskScheduler.cs) - The thread pool for a `Parallel` loop called from a thread of its own, as the application's load is.
 
 ### `Oxce.Mods.Rulesets.TerrainDeployment`
 
@@ -1504,7 +1638,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Platform.Sdl
 
-`src/Oxce.Platform.Sdl` - 11 files.
+`src/Oxce.Platform.Sdl` - 12 files.
 
 ### `Oxce.Platform.Sdl`
 
@@ -1532,6 +1666,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `IndexedTextSize` (record struct) [IndexedSpriteFont.cs](../src/Oxce.Rendering/IndexedSpriteFont.cs)
 - `IndexedSurface` (class) [IndexedSurface.cs](../src/Oxce.Rendering/IndexedSurface.cs) - Managed representation of the engine's canonical 8-bit indexed surface.
 - `IndexedPoint` (record struct) [IndexedSurface.cs](../src/Oxce.Rendering/IndexedSurface.cs)
+- `SurfaceRegion` (record struct) [IndexedSurface.cs](../src/Oxce.Rendering/IndexedSurface.cs) - `GraphSubset`: a rectangle of a surface, without its right column and bottom row; it may reach outside.
 
 ## Oxce.Resources
 
@@ -1573,7 +1708,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Scripting
 
-`src/Oxce.Scripting` - 25 files.
+`src/Oxce.Scripting` - 26 files.
 
 ### `Oxce.Scripting`
 
@@ -1640,6 +1775,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ScriptTagTypeId` (record struct) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
 - `ScriptTagTypeDefinition` (record) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
 - `ScriptTagDefinition` (record) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
+- `ScriptRuleListMod` (record) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs) - A mod as `ModScriptGlobal::addMod` knows it: its name and its offset, 1000 times what the mods before it reserve.
 - `ScriptTagCatalog` (class) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
 - `ScriptTagCatalogBuilder` (class) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs)
 - `ScriptValueEntry` (record) [ScriptTags.cs](../src/Oxce.Scripting/Globals/ScriptTags.cs) - A tag's value; a `RuleList` value also names its mod in `Text` (null for a value no mod has), as the reference saves it.
@@ -1667,6 +1803,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ScriptBindingContext` (struct) [ScriptHostBindings.cs](../src/Oxce.Scripting/Runtime/ScriptHostBindings.cs)
 - `ScriptHostBindings` (class) [ScriptHostBindings.cs](../src/Oxce.Scripting/Runtime/ScriptHostBindings.cs)
 - `ScriptHostBindingsBuilder` (class) [ScriptHostBindings.cs](../src/Oxce.Scripting/Runtime/ScriptHostBindings.cs)
+- `ScriptInfluence` (class) [ScriptInfluence.cs](../src/Oxce.Scripting/Runtime/ScriptInfluence.cs) - Follows some marked inputs and bindings through the runs of a chain of programs and says which of them the answer depended on, so that a...
 - `ScriptExecutionOptions` (record) [ScriptVm.cs](../src/Oxce.Scripting/Runtime/ScriptVm.cs)
 - `ScriptExecutionStatus` (enum) [ScriptVm.cs](../src/Oxce.Scripting/Runtime/ScriptVm.cs)
 - `ScriptTraceEntry` (record) [ScriptVm.cs](../src/Oxce.Scripting/Runtime/ScriptVm.cs)
@@ -1696,7 +1833,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.CompatibilityTests
 
-`tests/Oxce.CompatibilityTests` - 455 files.
+`tests/Oxce.CompatibilityTests` - 489 files.
 
 ### `Oxce.CompatibilityTests`
 
@@ -1704,11 +1841,19 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleAcceptanceDriver` (internal class) [BattleAcceptanceDriver.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceDriver.cs) - Phase 7 branch 4 S11: the scripted soldier of the acceptance battles.
 - `BattleAcceptanceFinish` (internal class) [BattleAcceptanceFinish.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceFinish.cs) - Phase 7 branch 7 S11: the end of the acceptance battles.
 - `BattleAcceptanceTurns` (internal class) [BattleAcceptanceTurns.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceTurns.cs) - Phase 7 branch 6 S28: the scripted turns of the acceptance battles.
+- `BattleLiveScripts` (internal class) [BattleLiveScripts.cs](../tests/Oxce.CompatibilityTests/BattleLiveScripts.cs) - The presentation scripts run over the live battle with the bindings of the battle's own scripts, as the reference runs them: what `Battle...
+- `BattleModelSupport` (internal class) [BattleModelSupport.cs](../tests/Oxce.CompatibilityTests/BattleModelSupport.cs) - A battlescape client's view model (`BattleViewModel`) over an arena, without a screen.
 - `BattleOracleRecord` (internal class) [BattleOracleRecord.cs](../tests/Oxce.CompatibilityTests/BattleOracleRecord.cs) - Phase 7 branch 8 S19a: the port's side of the reference battle oracle.
 - `BattleOracleRun` (internal class) [BattleOracleRun.cs](../tests/Oxce.CompatibilityTests/BattleOracleRun.cs) - Phase 7 branch 8 S19k: how a run takes the reference battle oracle.
 - `DebriefStage` (internal enum) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - The last part of the debriefing a test runs (the parts before it run too).
 - `BattleOutcomeTestSupport` (internal class) [BattleOutcomeTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleOutcomeTestSupport.cs) - Helpers the branch 7 outcome tests (the debriefing, finishing, containment and next stage) share: rule text, snapshot edits, a debriefing...
 - `BattleSaveConformance` (internal class) [BattleSaveConformance.cs](../tests/Oxce.CompatibilityTests/BattleSaveConformance.cs) - The conformance reader (Phase 7 plan, branch 2 decisions): applies the reading rules of the reference's `SavedBattleGame::load` (`src/Sav...
+- `BattleScenario` (internal class) [BattleScenario.cs](../tests/Oxce.CompatibilityTests/BattleScenario.cs) - The battles the tests share (audit TD3), for a `using static`.
+- `BattleScenario` (internal class) [BattleScenarioRules.cs](../tests/Oxce.CompatibilityTests/BattleScenarioRules.cs) - The rules and the files of the battles a landing starts.
+- `BattleScenario` (internal class) [BattleScenarioTerrain.cs](../tests/Oxce.CompatibilityTests/BattleScenarioTerrain.cs) - The arena's terrain: the parts by their MAP IDs in TESTSET, and the file with their records.
+- `BattleScreenMods` (class) [BattleScreenMods.cs](../tests/Oxce.CompatibilityTests/BattleScreenMods.cs) - The panel's mod with the items, the soldiers and the terrain of a battle's rules; its files stay until the class is done, as the screens...
+- `BattleSideFollower` (internal class) [BattleSideFollower.cs](../tests/Oxce.CompatibilityTests/BattleSideFollower.cs) - Plays commands and rules on an arena whose two sides are played by people, with a `BattleSideModel` of each that must equal its side's vi...
+- `BattleSideModel` (internal class) [BattleSideModel.cs](../tests/Oxce.CompatibilityTests/BattleSideModel.cs) - The client's model of a side (`BattlePresentationModel`), set from its view and advanced by the events it is sent alone (ADR 0050's rule,...
 - `BattleTestSupport` (internal class) [BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs) - Helpers the battle tests share: rule text edits, command results, a runtime over an arena, the walk's last event and a loaded gun.
 - `BattleTestTerrain` (internal class) [BattleTestTerrain.cs](../tests/Oxce.CompatibilityTests/BattleTestTerrain.cs) - Synthetic terrain files for battle tests: MCD records, MAP blocks and an in-memory file port.
 - `ContentStateDump` (internal class) [ContentStateDump.cs](../tests/Oxce.CompatibilityTests/ContentStateDump.cs) - Deterministic dump of every instance field reachable from an object graph.
@@ -1716,7 +1861,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `StrategicReadinessTestContent` (internal class) [StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 - `StrategicWorldTestSupport` (internal class) [StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs) - Shared setup and assertions for the strategic-world compatibility tests.
 
-<details><summary>441 test classes</summary>
+<details><summary>467 test classes</summary>
 
 - `BaseDefenseDeploymentTests` ([BaseDefenseDeploymentTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseDeploymentTests.cs))
 - `BaseDefenseMapTests` ([BaseDefenseMapTests.cs](../tests/Oxce.CompatibilityTests/BaseDefenseMapTests.cs))
@@ -1734,18 +1879,16 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleAiPsiTests` ([BattleAiPsiTests.cs](../tests/Oxce.CompatibilityTests/BattleAiPsiTests.cs))
 - `BattleAiReachTests` ([BattleAiReachTests.cs](../tests/Oxce.CompatibilityTests/BattleAiReachTests.cs))
 - `BattleAiTurnTests` ([BattleAiTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleAiTurnTests.cs))
+- `BattleAiUnitEventTests` ([BattleAiUnitEventTests.cs](../tests/Oxce.CompatibilityTests/BattleAiUnitEventTests.cs))
 - `BattleAutoEndTests` ([BattleAutoEndTests.cs](../tests/Oxce.CompatibilityTests/BattleAutoEndTests.cs))
 - `BattleCampaignSaveTests` ([BattleCampaignSaveTests.cs](../tests/Oxce.CompatibilityTests/BattleCampaignSaveTests.cs))
 - `BattleCasualtyFollowUpTests` ([BattleCasualtyFollowUpTests.cs](../tests/Oxce.CompatibilityTests/BattleCasualtyFollowUpTests.cs))
 - `BattleCasualtyTests` ([BattleCasualtyTests.cs](../tests/Oxce.CompatibilityTests/BattleCasualtyTests.cs))
-- `BattleClientCombatTests` ([BattleClientCombatTests.cs](../tests/Oxce.CompatibilityTests/BattleClientCombatTests.cs))
-- `BattleClientItemUseTests` ([BattleClientItemUseTests.cs](../tests/Oxce.CompatibilityTests/BattleClientItemUseTests.cs))
-- `BattleClientMovementTests` ([BattleClientMovementTests.cs](../tests/Oxce.CompatibilityTests/BattleClientMovementTests.cs))
-- `BattleClientTurnTests` ([BattleClientTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleClientTurnTests.cs))
 - `BattleCombatGroundworkTests` ([BattleCombatGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleCombatGroundworkTests.cs))
 - `BattleCombatHookScriptTests` ([BattleCombatHookScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleCombatHookScriptTests.cs))
 - `BattleContainmentTests` ([BattleContainmentTests.cs](../tests/Oxce.CompatibilityTests/BattleContainmentTests.cs))
 - `BattleCreationScriptTests` ([BattleCreationScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleCreationScriptTests.cs))
+- `BattleCursorQueryTests` ([BattleCursorQueryTests.cs](../tests/Oxce.CompatibilityTests/BattleCursorQueryTests.cs))
 - `BattleDamageTests` ([BattleDamageTests.cs](../tests/Oxce.CompatibilityTests/BattleDamageTests.cs))
 - `BattleDebriefOracleTests` ([BattleDebriefOracleTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefOracleTests.cs))
 - `BattleDebriefingFinishTests` ([BattleDebriefingFinishTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingFinishTests.cs))
@@ -1754,7 +1897,8 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleDebriefingTests` ([BattleDebriefingTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingTests.cs))
 - `BattleDebriefingUnitsTests` ([BattleDebriefingUnitsTests.cs](../tests/Oxce.CompatibilityTests/BattleDebriefingUnitsTests.cs))
 - `BattleDoorTests` ([BattleDoorTests.cs](../tests/Oxce.CompatibilityTests/BattleDoorTests.cs))
-- `BattleEndClientTests` ([BattleEndClientTests.cs](../tests/Oxce.CompatibilityTests/BattleEndClientTests.cs))
+- `BattleEffectEventTests` ([BattleEffectEventTests.cs](../tests/Oxce.CompatibilityTests/BattleEffectEventTests.cs))
+- `BattleEndScreenTests` ([BattleEndScreenTests.cs](../tests/Oxce.CompatibilityTests/BattleEndScreenTests.cs))
 - `BattleEndTurnTests` ([BattleEndTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleEndTurnTests.cs))
 - `BattleEntryPointTests` ([BattleEntryPointTests.cs](../tests/Oxce.CompatibilityTests/BattleEntryPointTests.cs))
 - `BattleEventFilterTests` ([BattleEventFilterTests.cs](../tests/Oxce.CompatibilityTests/BattleEventFilterTests.cs))
@@ -1767,11 +1911,16 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleHitScriptTests` ([BattleHitScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleHitScriptTests.cs))
 - `BattleInventoryAmmoTests` ([BattleInventoryAmmoTests.cs](../tests/Oxce.CompatibilityTests/BattleInventoryAmmoTests.cs))
 - `BattleInventoryTests` ([BattleInventoryTests.cs](../tests/Oxce.CompatibilityTests/BattleInventoryTests.cs))
+- `BattleItemEventTests` ([BattleItemEventTests.cs](../tests/Oxce.CompatibilityTests/BattleItemEventTests.cs))
 - `BattleItemUseTests` ([BattleItemUseTests.cs](../tests/Oxce.CompatibilityTests/BattleItemUseTests.cs))
 - `BattleLaunchTests` ([BattleLaunchTests.cs](../tests/Oxce.CompatibilityTests/BattleLaunchTests.cs))
 - `BattleLightingTests` ([BattleLightingTests.cs](../tests/Oxce.CompatibilityTests/BattleLightingTests.cs))
 - `BattleLineOfFireTests` ([BattleLineOfFireTests.cs](../tests/Oxce.CompatibilityTests/BattleLineOfFireTests.cs))
+- `BattleMapEventTests` ([BattleMapEventTests.cs](../tests/Oxce.CompatibilityTests/BattleMapEventTests.cs))
 - `BattleMeleeTests` ([BattleMeleeTests.cs](../tests/Oxce.CompatibilityTests/BattleMeleeTests.cs))
+- `BattleModelCombatTests` ([BattleModelCombatTests.cs](../tests/Oxce.CompatibilityTests/BattleModelCombatTests.cs))
+- `BattleModelItemUseTests` ([BattleModelItemUseTests.cs](../tests/Oxce.CompatibilityTests/BattleModelItemUseTests.cs))
+- `BattleModelMovementTests` ([BattleModelMovementTests.cs](../tests/Oxce.CompatibilityTests/BattleModelMovementTests.cs))
 - `BattleMovementGroundworkTests` ([BattleMovementGroundworkTests.cs](../tests/Oxce.CompatibilityTests/BattleMovementGroundworkTests.cs))
 - `BattleMultiStageAcceptanceTests` ([BattleMultiStageAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/BattleMultiStageAcceptanceTests.cs))
 - `BattleNewTurnScriptTests` ([BattleNewTurnScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleNewTurnScriptTests.cs))
@@ -1782,8 +1931,12 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleOffCentreSightTests` ([BattleOffCentreSightTests.cs](../tests/Oxce.CompatibilityTests/BattleOffCentreSightTests.cs))
 - `BattleOracleSaveTests` ([BattleOracleSaveTests.cs](../tests/Oxce.CompatibilityTests/BattleOracleSaveTests.cs))
 - `BattleOracleTests` ([BattleOracleTests.cs](../tests/Oxce.CompatibilityTests/BattleOracleTests.cs))
+- `BattlePanelQueryTests` ([BattlePanelQueryTests.cs](../tests/Oxce.CompatibilityTests/BattlePanelQueryTests.cs))
 - `BattlePanicTests` ([BattlePanicTests.cs](../tests/Oxce.CompatibilityTests/BattlePanicTests.cs))
 - `BattlePathfindingTests` ([BattlePathfindingTests.cs](../tests/Oxce.CompatibilityTests/BattlePathfindingTests.cs))
+- `BattlePresentationScriptTests` ([BattlePresentationScriptTests.cs](../tests/Oxce.CompatibilityTests/BattlePresentationScriptTests.cs))
+- `BattlePresentationTests` ([BattlePresentationTests.cs](../tests/Oxce.CompatibilityTests/BattlePresentationTests.cs))
+- `BattleProjectileEventTests` ([BattleProjectileEventTests.cs](../tests/Oxce.CompatibilityTests/BattleProjectileEventTests.cs))
 - `BattlePsiTests` ([BattlePsiTests.cs](../tests/Oxce.CompatibilityTests/BattlePsiTests.cs))
 - `BattleReactionFireTests` ([BattleReactionFireTests.cs](../tests/Oxce.CompatibilityTests/BattleReactionFireTests.cs))
 - `BattleReactionTests` ([BattleReactionTests.cs](../tests/Oxce.CompatibilityTests/BattleReactionTests.cs))
@@ -1815,10 +1968,24 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `BattleThrowingTests` ([BattleThrowingTests.cs](../tests/Oxce.CompatibilityTests/BattleThrowingTests.cs))
 - `BattleTurnEndTests` ([BattleTurnEndTests.cs](../tests/Oxce.CompatibilityTests/BattleTurnEndTests.cs))
 - `BattleTurnKneelTests` ([BattleTurnKneelTests.cs](../tests/Oxce.CompatibilityTests/BattleTurnKneelTests.cs))
+- `BattleTurnScreenTests` ([BattleTurnScreenTests.cs](../tests/Oxce.CompatibilityTests/BattleTurnScreenTests.cs))
+- `BattleUnitEventTests` ([BattleUnitEventTests.cs](../tests/Oxce.CompatibilityTests/BattleUnitEventTests.cs))
 - `BattleUnitTurnTests` ([BattleUnitTurnTests.cs](../tests/Oxce.CompatibilityTests/BattleUnitTurnTests.cs))
 - `BattleViewTests` ([BattleViewTests.cs](../tests/Oxce.CompatibilityTests/BattleViewTests.cs))
 - `BattleVisibilityScriptTests` ([BattleVisibilityScriptTests.cs](../tests/Oxce.CompatibilityTests/BattleVisibilityScriptTests.cs))
+- `BattleWalkStepsTests` ([BattleWalkStepsTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkStepsTests.cs))
 - `BattleWalkTests` ([BattleWalkTests.cs](../tests/Oxce.CompatibilityTests/BattleWalkTests.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Attacks.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Attacks.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Hidden.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Hidden.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Input.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Input.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Items.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Items.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Press.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Press.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Shots.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Shots.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Sight.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Sight.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Steps.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Steps.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Walk.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Walk.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.Weapons.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.Weapons.cs))
+- `BattlescapePlayTests` ([BattlescapePlayTests.cs](../tests/Oxce.CompatibilityTests/BattlescapePlayTests.cs))
 - `BinaryFixtureTests` ([BinaryFixtureTests.cs](../tests/Oxce.CompatibilityTests/BinaryFixtureTests.cs))
 - `CampaignFoundationFixtureTests` ([CampaignFoundationFixtureTests.cs](../tests/Oxce.CompatibilityTests/CampaignFoundationFixtureTests.cs))
 - `CampaignSaveRegressionFixtureTests` ([CampaignSaveRegressionFixtureTests.cs](../tests/Oxce.CompatibilityTests/CampaignSaveRegressionFixtureTests.cs))
@@ -1855,10 +2022,13 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PrivateBattleGenerationRosigmaEarlyTests` ([PrivateBattleGenerationRosigmaEarlyTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationRosigmaEarlyTests.cs))
 - `PrivateBattleGenerationStagedTests` ([PrivateBattleGenerationStagedTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationStagedTests.cs))
 - `PrivateBattleGenerationTests` ([PrivateBattleGenerationTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleGenerationTests.cs))
+- `PrivateBattleMapTests` ([PrivateBattleMapTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleMapTests.cs))
 - `PrivateBattleOutcomeAcceptanceRosigmaTests` ([PrivateBattleOutcomeAcceptanceRosigmaTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleOutcomeAcceptanceRosigmaTests.cs))
 - `PrivateBattleOutcomeAcceptanceTests` ([PrivateBattleOutcomeAcceptanceTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleOutcomeAcceptanceTests.cs))
+- `PrivateBattleResourcesTests` ([PrivateBattleResourcesTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleResourcesTests.cs))
 - `PrivateBattleSavePlayTests` ([PrivateBattleSavePlayTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleSavePlayTests.cs))
 - `PrivateBattleSaveTests` ([PrivateBattleSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleSaveTests.cs))
+- `PrivateBattleScreenPlayTests` ([PrivateBattleScreenPlayTests.cs](../tests/Oxce.CompatibilityTests/PrivateBattleScreenPlayTests.cs))
 - `PrivateCampaignSaveTests` ([PrivateCampaignSaveTests.cs](../tests/Oxce.CompatibilityTests/PrivateCampaignSaveTests.cs))
 - `PrivateCatCorpusTests` ([PrivateCatCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateCatCorpusTests.cs))
 - `PrivateCatSoundCorpusTests` ([PrivateCatSoundCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivateCatSoundCorpusTests.cs))
@@ -1873,6 +2043,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PrivateOracleManifestTests` ([PrivateOracleManifestTests.cs](../tests/Oxce.CompatibilityTests/PrivateOracleManifestTests.cs))
 - `PrivatePaletteCorpusTests` ([PrivatePaletteCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivatePaletteCorpusTests.cs))
 - `PrivatePckCorpusTests` ([PrivatePckCorpusTests.cs](../tests/Oxce.CompatibilityTests/PrivatePckCorpusTests.cs))
+- `PrivatePresentationScriptTests` ([PrivatePresentationScriptTests.cs](../tests/Oxce.CompatibilityTests/PrivatePresentationScriptTests.cs))
 - `PrivateResourceBrowserTests` ([PrivateResourceBrowserTests.cs](../tests/Oxce.CompatibilityTests/PrivateResourceBrowserTests.cs))
 - `PrivateStrategicLogisticsTests` ([PrivateStrategicLogisticsTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicLogisticsTests.cs))
 - `PrivateStrategicOneDayTests` ([PrivateStrategicOneDayTests.cs](../tests/Oxce.CompatibilityTests/PrivateStrategicOneDayTests.cs))
@@ -2174,7 +2345,11 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.UnitTests
 
-`tests/Oxce.UnitTests` - 170 files.
+`tests/Oxce.UnitTests` - 187 files.
+
+### `Oxce.UnitTests.App`
+
+- `GameLogReader` (internal class) [GameLogReader.cs](../tests/Oxce.UnitTests/App/GameLogReader.cs) - Reads `openxcom.log` while the game can write to it.
 
 ### `Oxce.UnitTests.Architecture.Planted`
 
@@ -2194,7 +2369,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `PlantedRoot` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 - `PlantedAllowed` (internal class) [PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
-<details><summary>169 test classes</summary>
+<details><summary>185 test classes</summary>
 
 - `CampaignCompositionTests` ([CampaignCompositionTests.cs](../tests/Oxce.UnitTests/App/CampaignCompositionTests.cs))
 - `CampaignSdlCommandTests` ([CampaignSdlCommandTests.cs](../tests/Oxce.UnitTests/App/CampaignSdlCommandTests.cs))
@@ -2211,8 +2386,18 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `UserFolderResolverTests` ([UserFolderResolverTests.cs](../tests/Oxce.UnitTests/Core/UserFolderResolverTests.cs))
 - `UserOptionArgumentsTests` ([UserOptionArgumentsTests.cs](../tests/Oxce.UnitTests/Core/UserOptionArgumentsTests.cs))
 - `AbandonGameStateTests` ([AbandonGameStateTests.cs](../tests/Oxce.UnitTests/Engine/AbandonGameStateTests.cs))
+- `BattleMapTerrainTests` ([BattleMapCursorTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapCursorTests.cs))
+- `BattleMapTerrainTests` ([BattleMapTerrainTests.Explosions.cs](../tests/Oxce.UnitTests/Engine/BattleMapTerrainTests.Explosions.cs))
+- `BattleMapTerrainTests` ([BattleMapTerrainTests.Hidden.cs](../tests/Oxce.UnitTests/Engine/BattleMapTerrainTests.Hidden.cs))
+- `BattleMapTerrainTests` ([BattleMapTerrainTests.Projectile.cs](../tests/Oxce.UnitTests/Engine/BattleMapTerrainTests.Projectile.cs))
+- `BattleMapTerrainTests` ([BattleMapTerrainTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapTerrainTests.cs))
+- `BattleMapTests` ([BattleMapTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapTests.cs))
+- `BattleMenuStatesTests` ([BattleMenuStatesTests.cs](../tests/Oxce.UnitTests/Engine/BattleMenuStatesTests.cs))
 - `BattleMessageStateTests` ([BattleMessageStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleMessageStateTests.cs))
 - `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))
+- `BattleUnitSpriteTests` ([BattleUnitSpriteTests.Motion.cs](../tests/Oxce.UnitTests/Engine/BattleUnitSpriteTests.Motion.cs))
+- `BattleUnitSpriteTests` ([BattleUnitSpriteTests.cs](../tests/Oxce.UnitTests/Engine/BattleUnitSpriteTests.cs))
+- `BattlescapeStateTests` ([BattlescapeStateTests.cs](../tests/Oxce.UnitTests/Engine/BattlescapeStateTests.cs))
 - `CampaignLogisticsClientTests` ([CampaignLogisticsClientTests.cs](../tests/Oxce.UnitTests/Engine/CampaignLogisticsClientTests.cs))
 - `ConfirmLoadStateTests` ([ConfirmLoadStateTests.cs](../tests/Oxce.UnitTests/Engine/ConfirmLoadStateTests.cs))
 - `DeleteGameStateTests` ([DeleteGameStateTests.cs](../tests/Oxce.UnitTests/Engine/DeleteGameStateTests.cs))
@@ -2225,7 +2410,6 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `GlobeRendererTests` ([GlobeRendererTests.cs](../tests/Oxce.UnitTests/Engine/GlobeRendererTests.cs))
 - `GlobeViewTests` ([GlobeViewTests.cs](../tests/Oxce.UnitTests/Engine/GlobeViewTests.cs))
 - `InputAudioTests` ([InputAudioTests.cs](../tests/Oxce.UnitTests/Engine/InputAudioTests.cs))
-- `LayerScreenClientTests` ([LayerScreenClientTests.cs](../tests/Oxce.UnitTests/Engine/LayerScreenClientTests.cs))
 - `LegacyLoopStateTests` ([LegacyLoopStateTests.cs](../tests/Oxce.UnitTests/Engine/LegacyLoopStateTests.cs))
 - `ListLoadStateTests` ([ListLoadStateTests.cs](../tests/Oxce.UnitTests/Engine/ListLoadStateTests.cs))
 - `ListSaveStateTests` ([ListSaveStateTests.cs](../tests/Oxce.UnitTests/Engine/ListSaveStateTests.cs))
@@ -2281,6 +2465,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `YamlCompatibilityWriterTests` ([YamlCompatibilityWriterTests.cs](../tests/Oxce.UnitTests/Formats/YamlCompatibilityWriterTests.cs))
 - `AlienQuantitiesTests` ([AlienQuantitiesTests.cs](../tests/Oxce.UnitTests/Gameplay/AlienQuantitiesTests.cs))
 - `AlienRacesTests` ([AlienRacesTests.cs](../tests/Oxce.UnitTests/Gameplay/AlienRacesTests.cs))
+- `BattleFieldTests` ([BattleFieldTests.cs](../tests/Oxce.UnitTests/Gameplay/BattleFieldTests.cs))
 - `BattlePathingTests` ([BattlePathingTests.cs](../tests/Oxce.UnitTests/Gameplay/BattlePathingTests.cs))
 - `BattleStateTests` ([BattleStateTests.cs](../tests/Oxce.UnitTests/Gameplay/BattleStateTests.cs))
 - `BattleUnitStatsTests` ([BattleUnitStatsTests.cs](../tests/Oxce.UnitTests/Gameplay/BattleUnitStatsTests.cs))
@@ -2304,6 +2489,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `SessionClockTests` ([SessionClockTests.cs](../tests/Oxce.UnitTests/Gameplay/SessionClockTests.cs))
 - `SessionPortTests` ([SessionPortTests.cs](../tests/Oxce.UnitTests/Gameplay/SessionPortTests.cs))
 - `SoldierGenerationTests` ([SoldierGenerationTests.cs](../tests/Oxce.UnitTests/Gameplay/SoldierGenerationTests.cs))
+- `SoldierNamesTests` ([SoldierNamesTests.cs](../tests/Oxce.UnitTests/Gameplay/SoldierNamesTests.cs))
 - `SoldierPilotingTests` ([SoldierPilotingTests.cs](../tests/Oxce.UnitTests/Gameplay/SoldierPilotingTests.cs))
 - `WorldAlienBaseHuntingTests` ([WorldAlienBaseHuntingTests.cs](../tests/Oxce.UnitTests/Gameplay/WorldAlienBaseHuntingTests.cs))
 - `WorldAlienMissionGenerationTests` ([WorldAlienMissionGenerationTests.cs](../tests/Oxce.UnitTests/Gameplay/WorldAlienMissionGenerationTests.cs))
@@ -2341,14 +2527,18 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `RuntimePresentationResourcesTests` ([RuntimePresentationResourcesTests.cs](../tests/Oxce.UnitTests/Mods/RuntimePresentationResourcesTests.cs))
 - `RuntimeRuleLinkerTests` ([RuntimeRuleLinkerTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeRuleLinkerTests.cs))
 - `RuntimeStartingConditionTests` ([RuntimeStartingConditionTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeStartingConditionTests.cs))
+- `RuntimeSurfaceSetTests` ([RuntimeSurfaceSetTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeSurfaceSetTests.cs))
 - `RuntimeTerrainCriterionTests` ([RuntimeTerrainCriterionTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeTerrainCriterionTests.cs))
+- `RuntimeTransparencyTableTests` ([RuntimeTransparencyTableTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeTransparencyTableTests.cs))
 - `StrategicScriptLinkingTests` ([StrategicScriptLinkingTests.cs](../tests/Oxce.UnitTests/Mods/StrategicScriptLinkingTests.cs))
 - `TerrainDeploymentRuleCatalogTests` ([TerrainDeploymentRuleCatalogTests.cs](../tests/Oxce.UnitTests/Mods/TerrainDeploymentRuleCatalogTests.cs))
 - `TypedRuleFamilyLoaderTests` ([TypedRuleFamilyLoaderTests.cs](../tests/Oxce.UnitTests/Mods/TypedRuleFamilyLoaderTests.cs))
 - `VirtualFileCatalogTests` ([VirtualFileCatalogTests.cs](../tests/Oxce.UnitTests/Mods/VirtualFileCatalogTests.cs))
+- `WaiterRunsTaskSchedulerTests` ([WaiterRunsTaskSchedulerTests.cs](../tests/Oxce.UnitTests/Mods/WaiterRunsTaskSchedulerTests.cs))
 - `SdlAudioPlaybackDeviceTests` ([SdlAudioPlaybackDeviceTests.cs](../tests/Oxce.UnitTests/Platform/SdlAudioPlaybackDeviceTests.cs))
 - `SdlEventTranslatorTests` ([SdlEventTranslatorTests.cs](../tests/Oxce.UnitTests/Platform/SdlEventTranslatorTests.cs))
 - `SdlScreenHostTests` ([SdlScreenHostTests.cs](../tests/Oxce.UnitTests/Platform/SdlScreenHostTests.cs))
+- `ShownFrameTests` ([ShownFrameTests.cs](../tests/Oxce.UnitTests/Platform/ShownFrameTests.cs))
 - `IndexedFrameConverterTests` ([IndexedFrameConverterTests.cs](../tests/Oxce.UnitTests/Rendering/IndexedFrameConverterTests.cs))
 - `IndexedSpriteFontTests` ([IndexedSpriteFontTests.cs](../tests/Oxce.UnitTests/Rendering/IndexedSpriteFontTests.cs))
 - `IndexedSurfaceTests` ([IndexedSurfaceTests.cs](../tests/Oxce.UnitTests/Rendering/IndexedSurfaceTests.cs))
@@ -2360,6 +2550,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 - `ScriptApiAndHostTests` ([ScriptApiAndHostTests.cs](../tests/Oxce.UnitTests/Scripting/ScriptApiAndHostTests.cs))
 - `ScriptCompilerAndVmTests` ([ScriptCompilerAndVmTests.cs](../tests/Oxce.UnitTests/Scripting/ScriptCompilerAndVmTests.cs))
 - `ScriptEventsAndValuesTests` ([ScriptEventsAndValuesTests.cs](../tests/Oxce.UnitTests/Scripting/ScriptEventsAndValuesTests.cs))
+- `ScriptInfluenceTests` ([ScriptInfluenceTests.cs](../tests/Oxce.UnitTests/Scripting/ScriptInfluenceTests.cs))
 - `ScriptLexerTests` ([ScriptLexerTests.cs](../tests/Oxce.UnitTests/Scripting/ScriptLexerTests.cs))
 - `ScriptRuntimeFrameTests` ([ScriptRuntimeFrameTests.cs](../tests/Oxce.UnitTests/Scripting/ScriptRuntimeFrameTests.cs))
 - `ScriptSymbolsAndIrTests` ([ScriptSymbolsAndIrTests.cs](../tests/Oxce.UnitTests/Scripting/ScriptSymbolsAndIrTests.cs))
@@ -2411,7 +2602,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleAcceptanceCombat.Outcome` (record) - What a battle's combat did.
 - `BattleAcceptanceCombat.Timing` (record) - The cost of the attack commands, in microseconds (medians, one sample per command; a Debug build) and of the one copy of the battle that...
 - `BattleAcceptanceCombat.Part` (record)
-- members: `Fight`, `HasGrenade`, `HasFirearm`, `IsGrenade`, `RecordReloadDiscovered`
+- members: `Fight`, `HasGrenade`, `HasFirearm`, `IsGrenade`, `HandWithGrenade`, `RecordReloadDiscovered`
 
 ### [tests/Oxce.CompatibilityTests/BattleAcceptanceDriver.cs](../tests/Oxce.CompatibilityTests/BattleAcceptanceDriver.cs)
 
@@ -2436,6 +2627,17 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleAcceptanceTurns.ILabelledTiming` (interface) - A timing artifact's entry: one per label and build.
 - members: `Gate`, `Build`, `Build`, `Play`, `ForgetWhatTheSaveDrops`
 
+### [tests/Oxce.CompatibilityTests/BattleLiveScripts.cs](../tests/Oxce.CompatibilityTests/BattleLiveScripts.cs)
+
+- `BattleLiveScripts` (class) - The presentation scripts run over the live battle with the bindings of the battle's own scripts, as the reference runs them: what `Battle...
+- members: `MoveSound`, `Vapor`, `Run`, `BurnShade`
+
+### [tests/Oxce.CompatibilityTests/BattleModelSupport.cs](../tests/Oxce.CompatibilityTests/BattleModelSupport.cs)
+
+- `BattleModelSupport` (class) - A battlescape client's view model (`BattleViewModel`) over an arena, without a screen.
+- `BattleModelSupport.RuntimeTarget` (class) - The commands run through a battle runtime whose draws are scripted, and are listed in `sent`.
+- members: `Execute`, `ModelOf`, `CampaignModel`, `Pick`, `PickSkill`, `TryAimAt`, `AimAt`
+
 ### [tests/Oxce.CompatibilityTests/BattleOracleRecord.cs](../tests/Oxce.CompatibilityTests/BattleOracleRecord.cs)
 
 - `BattleOracleRecord` (class) - Phase 7 branch 8 S19a: the port's side of the reference battle oracle.
@@ -2458,10 +2660,43 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `BattleSaveConformance` (class) - The conformance reader (Phase 7 plan, branch 2 decisions): applies the reading rules of the reference's `SavedBattleGame::load` (`src/Sav...
 - members: `CheckSave`, `Check`
 
+### [tests/Oxce.CompatibilityTests/BattleScenario.cs](../tests/Oxce.CompatibilityTests/BattleScenario.cs)
+
+- `BattleScenario` (class) - The battles the tests share (audit TD3), for a `using static`.
+- `BattleScenario.Arena` (record)
+- members: `Requested`, `Started`, `Battle`, `Open`, `Set`, `Place`, `PeekedTiles`, `TileShade`, `East`, `SightRules`, `Map`, `Tile`, `Put`, `Clear`, `Stand`, `Relight`, `Forget`, `See`, `Sees`, `Flat`, `Front`, `Plain`, `Duel`, `Shot`, `Hurt`
+
+### [tests/Oxce.CompatibilityTests/BattleScenarioRules.cs](../tests/Oxce.CompatibilityTests/BattleScenarioRules.cs)
+
+- `BattleScenario` (class) - The rules and the files of the battles a landing starts.
+- members: `Rules`, `TerrainFiles`
+
+### [tests/Oxce.CompatibilityTests/BattleScenarioTerrain.cs](../tests/Oxce.CompatibilityTests/BattleScenarioTerrain.cs)
+
+- `BattleScenario` (class) - The arena's terrain: the parts by their MAP IDs in TESTSET, and the file with their records.
+- members: `Floor`, `Wall`, `LowWall`, `SlabNorth`, `SlabSouth`, `Slope`, `Post`, `GravLift`, `UfoDoor`, `Terrain`, `StairFloor`, `SwingDoorCost`, `OpenDoorPart`, `UfoDoorCost`, `SwingDoorFree`, `CostlyOpenDoor`, `SwingDoorSameWall`, `PlainWestWall`, `SwingDoorNowhere`, `RampLow`, `DeathTrapFloor`, `RampHigh`, `BurnFloor`, `BrittleFloor`, `Crate`, `Rubble`, `Barrel`, `Objective`, `Sturdy`, `Brick`, `Chaff`, `BaseModule`, `PowderFloor`, `Fuse`, `Dud`, `BlastWall`, `BlastDoor`, `ThinWall`, `DiagWall`, `Powder`, `SolidWall`, `DoorWall`, `BigNorth`, `BigEast`, `BigSouth`, `BigWest`, `BigWestNorth`, `BigNesw`, `BigNwse`, `BigEastSouth`
+
+### [tests/Oxce.CompatibilityTests/BattleScreenMods.cs](../tests/Oxce.CompatibilityTests/BattleScreenMods.cs)
+
+- `BattleScreenMods` (class) - The panel's mod with the items, the soldiers and the terrain of a battle's rules; its files stay until the class is done, as the screens...
+- `BattleScreenMods.Lifetime` (class) - The run's end.
+- members: `Shared`, `Of`, `Of`, `Context`, `Dispose`, `Dispose`
+
+### [tests/Oxce.CompatibilityTests/BattleSideFollower.cs](../tests/Oxce.CompatibilityTests/BattleSideFollower.cs)
+
+- `BattleSideFollower` (class) - Plays commands and rules on an arena whose two sides are played by people, with a `BattleSideModel` of each that must equal its side's vi...
+- `BattleSideFollower.Rule` (record)
+- members: `Shared`, `Night`, `Runtime`, `Follow`, `Follow`, `Follow`
+
+### [tests/Oxce.CompatibilityTests/BattleSideModel.cs](../tests/Oxce.CompatibilityTests/BattleSideModel.cs)
+
+- `BattleSideModel` (class) - The client's model of a side (`BattlePresentationModel`), set from its view and advanced by the events it is sent alone (ADR 0050's rule,...
+- members: `Model`, `Apply`, `AssertIsTheView`
+
 ### [tests/Oxce.CompatibilityTests/BattleTestSupport.cs](../tests/Oxce.CompatibilityTests/BattleTestSupport.cs)
 
 - `BattleTestSupport` (class) - Helpers the battle tests share: rule text edits, command results, a runtime over an arena, the walk's last event and a loaded gun.
-- members: `Replaced`, `Refusal`, `Refusal`, `RuntimeOf`, `Events`, `End`, `GunFor`
+- members: `Replaced`, `Refusal`, `Refusal`, `RuntimeOf`, `Events`, `Actions`, `End`, `GunFor`, `Key`, `Step`, `Run`, `Press`, `WarningOf`
 
 ### [tests/Oxce.CompatibilityTests/BattleTestTerrain.cs](../tests/Oxce.CompatibilityTests/BattleTestTerrain.cs)
 
@@ -2483,6 +2718,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 ### [tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs)
 
 - `StrategicReadinessTestContent` (class)
+- `StrategicReadinessTestContent.Entry` (record)
 - members: `Load`, `Load`, `AssertSameContent`
 
 ### [tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs](../tests/Oxce.CompatibilityTests/StrategicWorldTestSupport.cs)
@@ -2497,6 +2733,11 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `LifecycleExtension` (class) - Keeps no state and reports each step of its life.
 - `ThrowOnEventExtension` (class)
 - members: `Initialize`, `Shutdown`, `Attach`, `OnEvent`, `Detach`, `CaptureState`, `RestoreState`, `Initialize`, `Shutdown`, `Attach`, `OnEvent`, `Detach`, `Initialize`, `Shutdown`, `Attach`, `OnEvent`, `Detach`
+
+### [tests/Oxce.UnitTests/App/GameLogReader.cs](../tests/Oxce.UnitTests/App/GameLogReader.cs)
+
+- `GameLogReader` (class) - Reads `openxcom.log` while the game can write to it.
+- members: `ReadAllLines`, `Open`
 
 ### [tests/Oxce.UnitTests/Architecture/PlantedReferences.cs](../tests/Oxce.UnitTests/Architecture/PlantedReferences.cs)
 
@@ -2522,6 +2763,16 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `AllocationMeasurement` (class)
 - members: `Name`
 
+### [tests/Shared/BattlePanelFixture.cs](../tests/Shared/BattlePanelFixture.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
+
+- `BattlePanelFixture` (class) - The harness's mod with what the battle's panel needs: each frame of a set is filled with one colour, its number after the set's first.
+- members: `IconPixel`, `MenuText`, `SquadSight`, `Load`, `Write`, `Rules`, `WriteImages`
+
+### [tests/Shared/BattleScreensInput.cs](../tests/Shared/BattleScreensInput.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
+
+- `BattleScreensInput` (class) - Drives a battle's screens through the application whose stack they are on, as the window's loop does.
+- members: `Register`, `App`, `Count`, `Frame`, `Cycle`, `HandleInput`, `Tick`, `Battle`, `Pass`
+
 ### [tests/Shared/GameplayVerification.cs](../tests/Shared/GameplayVerification.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
 - `GameplayVerification` (class) - Turns on the gameplay self-checks that only tests run.
@@ -2532,10 +2783,16 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `ManualSessionScheduler` (class) - A scheduler that holds the work until the test runs it, so a test can pin the session's busy state between the submit and the run (ADR 00...
 - members: `Pending`, `Start`, `RunNext`
 
+### [tests/Shared/PlainBattleScripts.cs](../tests/Shared/PlainBattleScripts.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
+
+- `PlainBattleScripts` (class) - The presentation scripts of a game without any, as the drawing asks for them; a test may answer itself.
+- `PlainBattleScripts.PartColors` (class)
+- members: `Select`, `Color`, `Particle`, `Over`, `UnitSprite`, `ItemSprite`, `UnitColors`, `ItemColors`, `MoveSound`, `Vapor`, `Take`
+
 ### [tests/Shared/ScreenHarness.cs](../tests/Shared/ScreenHarness.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
 - `ScreenHarness` (class) - ADR 0049's screen harness (Phase 8 branch 1 S15): a `ScreenApp` driven as the SDL host drives it, without a window.
-- members: `UpdateSnapshotsVariable`, `PublicContent`, `RestyledContent`, `BattleLayer`, `BattleLayerStrings`, `NextTurnLines`, `AbortLines`, `WaveBriefing`, `LayerClick`, `LayerClick`, `App`, `Context`, `Compositor`, `Top`, `Pointer`, `Cycle`, `Advance`, `Move`, `Click`, `Press`, `Release`, `Wheel`, `Click`, `Key`, `KeyCode`, `Type`, `Frame`, `Dump`, `Describe`, `MatchSnapshot`, `MatchSnapshot`, `MatchSnapshotHash`, `FrameHash`, `EncodePng`, `UpdateSnapshots`
+- members: `UpdateSnapshotsVariable`, `PublicContent`, `RestyledContent`, `BattleLayer`, `BattleLayerStrings`, `NextTurnLines`, `AbortLines`, `WaveBriefing`, `LayerPress`, `LayerClick`, `App`, `Context`, `Compositor`, `Top`, `Pointer`, `Cycle`, `Advance`, `Move`, `Click`, `Press`, `Release`, `Wheel`, `Click`, `Key`, `KeyCode`, `Type`, `Frame`, `Dump`, `Describe`, `MatchSnapshot`, `MatchSnapshot`, `MatchSnapshotHash`, `FrameHash`, `EncodePng`, `UpdateSnapshots`
 
 ### [tests/Shared/ScriptedDraws.cs](../tests/Shared/ScriptedDraws.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
@@ -2548,7 +2805,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 - `TestFixtures.FixedClock` (class)
 - `TestFixtures.CountingMinimumRandomSource` (class)
 - `TestFixtures.RecordingMinimumRandomSource` (class)
-- members: `LogisticsModId`, `CategoryTrait`, `PrivateCorpus`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ManifestPath`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
+- members: `LogisticsModId`, `CategoryTrait`, `PrivateCorpus`, `DefaultCampaignId`, `Engine`, `RepositoryPath`, `PublicModsPath`, `CreatePlan`, `RuntimeRuleLinkingMods`, `CreateRuntimeRuleLinkingPlan`, `LoadStrategicLogistics`, `CreateLogisticsCampaign`, `LogisticsSaveOptions`, `LoadLogisticsSave`, `VerifiedExpectedPath`, `ReadVerifiedExpected`, `LoadVerifiedManifest`, `ManifestPath`, `LoadVerifiedManifest`, `ReadKeyValues`, `Rows`, `AssertJsonEqual`, `RequirePrivateMods`, `RequireOwnedData`, `RequirePrivateInstallation`, `CorpusFiles`, `ForEachCorpusFile`, `WriteGameImages`, `CopyDirectory`, `Instance`, `UtcNow`, `IntegerCalls`, `UnitCalls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`, `Calls`, `State`, `NextExclusive`, `NextInclusive`, `NextUnit`, `Restore`
 
 ### Helpers nested in test classes
 
@@ -2600,6 +2857,7 @@ A test is listed when it names the manifest id or its expected file.
 
 | Manifest | Reference | Expected | Tests |
 | --- | --- | --- | --- |
+| [battle-camera](../fixtures/manifests/battle-camera.json) | cpp-reference | `battle/camera.expected.json` | `BattleMapTests` ([BattleMapTests.cs](../tests/Oxce.UnitTests/Engine/BattleMapTests.cs)) |
 | [binary-endian-primitives](../fixtures/manifests/binary-endian-primitives.json) | cpp-reference | `binary/endian-primitives.expected.json` | `BinaryFixtureTests` ([BinaryFixtureTests.cs](../tests/Oxce.CompatibilityTests/BinaryFixtureTests.cs)) |
 | [bootstrap-json](../fixtures/manifests/bootstrap-json.json) | tool-self-test | `bootstrap/canonical-json.expected.json` | `FixturePipelineTests` ([FixturePipelineTests.cs](../tests/Oxce.CompatibilityTests/FixturePipelineTests.cs)) |
 | [campaign-foundation](../fixtures/manifests/campaign-foundation.json) | cpp-reference | `savegames/campaign-foundation.expected.json` | `CampaignFoundationFixtureTests` ([CampaignFoundationFixtureTests.cs](../tests/Oxce.CompatibilityTests/CampaignFoundationFixtureTests.cs)) |
@@ -2719,7 +2977,7 @@ A test is listed when it names the manifest id or its expected file.
 | `mods/resource-resolution` | `ResourceResolutionFixtureTests` ([ResourceResolutionFixtureTests.cs](../tests/Oxce.CompatibilityTests/ResourceResolutionFixtureTests.cs)) |
 | `mods/rule-operations` | `Phase3ContentCorpusTests` ([Phase3ContentCorpusTests.cs](../tests/Oxce.CompatibilityTests/Phase3ContentCorpusTests.cs))<br>`RulesetCompositionFixtureTests` ([RulesetCompositionFixtureTests.cs](../tests/Oxce.CompatibilityTests/RulesetCompositionFixtureTests.cs)) |
 | `mods/runtime-rule-linking` | `RuntimeRuleLinkingBenchmarks (benchmark)` ([RuntimeRuleLinkingBenchmarks.cs](../benchmarks/Oxce.Benchmarks/RuntimeRuleLinkingBenchmarks.cs))<br>`CompiledResourceDependencyTests` ([CompiledResourceDependencyTests.cs](../tests/Oxce.CompatibilityTests/CompiledResourceDependencyTests.cs))<br>`RuntimeRuleLinkingFixtureTests` ([RuntimeRuleLinkingFixtureTests.cs](../tests/Oxce.CompatibilityTests/RuntimeRuleLinkingFixtureTests.cs))<br>`StartingPersonnelFixtureTests` ([StartingPersonnelFixtureTests.cs](../tests/Oxce.CompatibilityTests/StartingPersonnelFixtureTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`RuntimeRuleLinkerTests` ([RuntimeRuleLinkerTests.cs](../tests/Oxce.UnitTests/Mods/RuntimeRuleLinkerTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
-| `mods/screen-harness` | `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))<br>`OptionsPageTests` ([OptionsPageTests.cs](../tests/Oxce.UnitTests/Engine/OptionsPageTests.cs))<br>`OptionsVideoStateTests` ([OptionsVideoStateTests.cs](../tests/Oxce.UnitTests/Engine/OptionsVideoStateTests.cs))<br>`ScreenHarness (helper)` ([ScreenHarness.cs](../tests/Shared/ScreenHarness.cs)) |
+| `mods/screen-harness` | `BattleTurnStateTests` ([BattleTurnStateTests.cs](../tests/Oxce.UnitTests/Engine/BattleTurnStateTests.cs))<br>`OptionsPageTests` ([OptionsPageTests.cs](../tests/Oxce.UnitTests/Engine/OptionsPageTests.cs))<br>`OptionsVideoStateTests` ([OptionsVideoStateTests.cs](../tests/Oxce.UnitTests/Engine/OptionsVideoStateTests.cs))<br>`BattlePanelFixture (helper)` ([BattlePanelFixture.cs](../tests/Shared/BattlePanelFixture.cs))<br>`ScreenHarness (helper)` ([ScreenHarness.cs](../tests/Shared/ScreenHarness.cs)) |
 | `mods/script-content` | `Phase3ContentBenchmarks (benchmark)` ([Phase3ContentBenchmarks.cs](../benchmarks/Oxce.Benchmarks/Phase3ContentBenchmarks.cs)) |
 | `mods/strategic-logistics` | `PublicCampaignFixtures (benchmark)` ([PublicCampaignFixtures.cs](../benchmarks/Oxce.Benchmarks/PublicCampaignFixtures.cs))<br>`StrategicLogisticsFixtureTests` ([StrategicLogisticsFixtureTests.cs](../tests/Oxce.CompatibilityTests/StrategicLogisticsFixtureTests.cs))<br>`StrategicReadinessTestContent (helper)` ([StrategicReadinessTestContent.cs](../tests/Oxce.CompatibilityTests/StrategicReadinessTestContent.cs))<br>`StrategicWorldOptionalBaseCraftTests` ([StrategicWorldOptionalBaseCraftTests.cs](../tests/Oxce.CompatibilityTests/StrategicWorldOptionalBaseCraftTests.cs))<br>`GeoscapeClientTests` ([GeoscapeClientTests.cs](../tests/Oxce.UnitTests/Engine/GeoscapeClientTests.cs))<br>`InstallationContentLoaderTests` ([InstallationContentLoaderTests.cs](../tests/Oxce.UnitTests/Mods/InstallationContentLoaderTests.cs))<br>`InstalledModsTests` ([InstalledModsTests.cs](../tests/Oxce.UnitTests/Mods/InstalledModsTests.cs))<br>`OxceSaveAdapterTests` ([OxceSaveAdapterTests.cs](../tests/Oxce.UnitTests/Savegames/OxceSaveAdapterTests.cs))<br>`TestFixtures (helper)` ([TestFixtures.cs](../tests/Shared/TestFixtures.cs)) |
 | `mods/terrain-deployment-rules` | `TerrainDeploymentRulesFixtureTests` ([TerrainDeploymentRulesFixtureTests.cs](../tests/Oxce.CompatibilityTests/TerrainDeploymentRulesFixtureTests.cs)) |

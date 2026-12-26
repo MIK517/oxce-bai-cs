@@ -265,6 +265,76 @@ public sealed class LegacyLoopStateTests
     }
 
     [Fact]
+    public void AStateNotYetInitialisedHasItsClientsPaletteAndDoesNotTick()
+    {
+        var (app, below) = Running();
+        app.Think();
+        var colors = new Rgba32[IndexedPalette.ColorCount];
+        Array.Fill(colors, new Rgba32(9, 8, 7));
+        var client = new Recorder { Palette = new IndexedPalette(colors) };
+        var state = new LegacyLoopState(app.Context, client);
+        // A window opened over the state in the same event takes the palette.
+        Assert.Equal(new Rgba32(9, 8, 7), state.Palette[77]);
+        below.OnTick = () => app.Compositor.Push(state);
+        _now += 51;
+        app.Think();
+        // Three steps, of which the first opened it.
+        Assert.Equal((1, 0), (below.Log.Count, client.Log.Count));
+        app.BeginCycle();
+        Assert.Equal(1, client.Reveals);
+        _now += 17;
+        app.Think();
+        Assert.Single(client.Log);
+    }
+
+    [Fact]
+    public void TheClosedCallbackRunsOnceTheStateHasLeftTheStack()
+    {
+        var (app, below) = Running();
+        var client = new Recorder();
+        var tops = new List<IIndexedLoopClient>();
+        app.Compositor.Push(new LegacyLoopState(app.Context, client) { Closed = () => tops.Add(((LegacyLoopState)app.Compositor.Top!).Client) });
+        app.BeginCycle();
+        client.OnInput = _ => client.Exit = true;
+        app.HandleInput(Key('x'));
+        Assert.Same(below, Assert.Single(tops));
+    }
+
+    [Fact]
+    public void AClientsFrameOfAnotherSizeIsCopiedToTheTopLeft()
+    {
+        var app = NewApp(UserOptions.Defaults);
+        var client = new Recorder { Frame = new IndexedSurface(320, 200) };
+        client.Frame.Clear(3);
+        // Colour 0 is copied as well.
+        client.Frame.SetPixel(5, 5, 0);
+        var frame = new IndexedSurface(LegacyScreenState.FrameWidth, LegacyScreenState.FrameHeight);
+        frame.Clear(7);
+        new LegacyLoopState(app.Context, client).DrawLegacy(frame);
+        Assert.Equal((3, 0, 3, 7, 7), (frame.GetPixel(0, 0), frame.GetPixel(5, 5), frame.GetPixel(319, 199), frame.GetPixel(320, 199), frame.GetPixel(319, 200)));
+    }
+
+    // BattlescapeState::resize: a scale that divides the screen follows the window, a fixed one stays, and a state without a hook leaves the base alone.
+    [Theory]
+    [InlineData(DisplayScaleType.Screen, true, 900, 500, 100, 50)]
+    [InlineData(DisplayScaleType.ScreenDiv2, true, 450, 250, 50, 25)]
+    [InlineData(DisplayScaleType.Scale2X, true, 640, 400, 0, 0)]
+    [InlineData(DisplayScaleType.Screen, false, 800, 450, 0, 0)]
+    public void AStateOfTheBattleTakesTheBaseResolutionOfTheResizedWindow(DisplayScaleType scale, bool battle, int width, int height, int deltaX, int deltaY)
+    {
+        var (app, _) = Running(UserOptions.Defaults.With("displayWidth", "800").With("displayHeight", "450").With("allowResize", "true")
+            .With("battlescapeScale", ((int)scale).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        app.Display.UpdateBattlescapeScale(change: false);
+        app.Display.UseBase(static display => display.BattlescapeBase);
+        var above = new Menu(app.Context);
+        Func<Display, (int, int)?>? resized = battle ? static display => display.ResizedBattlescapeBase : null;
+        // Two of the battle's screens, as the inventory over the battlescape: the base changes once and what is above both moves by it.
+        LegacyLoopState[] states = [.. Enumerable.Range(0, 2).Select(_ => new LegacyLoopState(app.Context, new Recorder()) { ResizedBase = resized })];
+        app.Display.Resize(900, 500, [.. app.Compositor.States, .. states, above]);
+        Assert.Equal((width, height, (deltaX, deltaY)), (app.Context.BaseWidth, app.Context.BaseHeight, above.Moved));
+    }
+
+    [Fact]
     public void TheCursorTakesTheShadesNearestToTheGeoscapeCursorsInItsPalette()
     {
         var content = ScreenHarness.PublicContent;
@@ -312,6 +382,10 @@ public sealed class LegacyLoopStateTests
 
         public bool ClosesOnKey { get; init; }
 
+        public (int X, int Y) Moved { get; private set; }
+
+        public override void Resize(ref int deltaX, ref int deltaY) => Moved = (deltaX, deltaY);
+
         public override void Handle(InterfaceAction action)
         {
             if (action.Kind is not (InterfaceActionKind.KeyDown or InterfaceActionKind.KeyUp)) return;
@@ -334,7 +408,7 @@ public sealed class LegacyLoopStateTests
 
         public int Reveals { get; private set; }
 
-        public IndexedSurface Frame { get; } = new(LegacyScreenState.FrameWidth, LegacyScreenState.FrameHeight);
+        public IndexedSurface Frame { get; init; } = new(LegacyScreenState.FrameWidth, LegacyScreenState.FrameHeight);
 
         public IndexedPalette Palette { get; set; } = IndexedPalette.CreateGrayscale();
 

@@ -1081,7 +1081,8 @@ psi amp lines), `Battlescape/BattlescapeState.cpp` (`btnEndTurnClick`, `btnPsiCl
     the port's on stays until Phase 8 brings `autoCombat`);
   - branch 8: the AI turn's timing on the largest map once `battle.combat-script-unsupported` lifts;
   - permanent port decisions, never lifted: `battle.cancel-walk-unsupported`, `battle.save-off-turn-unsupported` (ADR
-    0042) and `battle.save-after-start-waves-unsupported` (ADR 0039).
+    0042) and `battle.save-after-start-waves-unsupported` (ADR 0039). *(Phase 8 branch 3 S18b and S19 ported the
+    cancelled walk after all, and S23 removed its refusal.)*
 
 ### Slices
 
@@ -1147,6 +1148,7 @@ S29's decisions (the mechanism and its reasons are [ADR 0043](decisions/0043-hos
   inline by default, manual in tests, a dedicated background thread in `Oxce.App`) starts the run; the thread captures the
   execution context, so `AsyncLocal` test switches flow, and its stack is no smaller than the frame thread's. ADR 0038's
   model is unchanged: the run is still one command with one result, and `BattleTurnPlan` and `StartTurn` replay it as now.
+  *(Phase 8 branch 3 S23 removed both; `BattlescapeState` shows the run's events.)*
 - **Two locks, one rule.** The worker holds the campaign's `_transactionGate` (`CampaignState.Execute`) and the extension
   session's lock for the whole run, and every campaign read (`QueryOverview`, `CaptureForSave`, the capability queries,
   the battle host queries with `QueryControllers`) takes `_transactionGate`. So while the session is busy **nothing on
@@ -1202,8 +1204,8 @@ S29's decisions (the mechanism and its reasons are [ADR 0043](decisions/0043-hos
   value read while the run is open. `IBattlePlayerQueries.QueryRunProgress()` filters it with the snapshotted viewer (ADR
   0037 rule 4): the side on turn always, and the counts only for a side the viewer's faction plays (a hostile side a
   second player holds, or that side's AI units), since the number of aliens left is hidden information the reference
-  never shows; for the aliens' turn in single-player the message shows the side and no count. The reference has no
-  progress line; ADR 0043 records it as a presentation addition.
+  never shows; for the aliens' turn in single-player the message shows the side and no count. (The reference's own bar, a
+  percentage of the time units used, came with Phase 8 branch 3 S22: ADR 0043.)
 - **Queries with no session.** `BattlePlayerQueries.ForViewer` (`CampaignLogisticsClient`'s fallback with no handle) is never
   busy (`Busy` false, no snapshot): such queries only ever sit beside the inline scheduler, which is the default.
 - **Files.** `Oxce.Gameplay`: `CampaignSession` and `SessionHandle`, `SessionRun`, `ISessionCommandScheduler` and its inline
@@ -1267,7 +1269,7 @@ defaults below).
     so `finishBattle` never runs: no item drop, no `tallySummonedVIPs` or `removeSummonedPlayerUnits`, no next stage, no
     cutscene and no ending. The port records this outcome as a crash (not aborted, no exit count) in the briefing, and
     `FinishBattle` runs only the debriefing for it (steps 2-4 below); `battle.no-live-aliens` retires.
-- **Abort is a command.** `AbortMission(UnitId)` names a live X-COM unit the sender owns, as `EndTurn` does. It is refused on
+- **Abort is a command.** `AbortMission(UnitId)` names an X-COM unit the sender owns (a live one until Phase 8 branch 3 S24), as `EndTurn` does. It is refused on
   another side's turn, before the first turn and with an outcome pending (input validation). The numbers `AbortMissionState`
   shows are a viewer-scoped query, `QueryAbort` (`AbortMissionState.cpp:70-152`):
   - the units in the entrance, in the exit and outside, each with its VIPs (`tallyUnits`);

@@ -3,7 +3,7 @@ using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -545,11 +545,11 @@ public sealed class BattleGravityTests
         flare.FuseTimer = 2;
         flare.FuseEnabled = true;
         arena.Relight();
-        var lit = arena.Battle.TileShade(At(11, 11, 0));
+        var lit = arena.Battle.Field.TileShade(At(11, 11, 0));
         Assert.True(lit < 15, $"{lit}");
         arena.Battle.ResolveFalls();
         Assert.DoesNotContain(flare, arena.Battle.Items);
-        Assert.Equal(15, arena.Battle.TileShade(At(11, 11, 0)));
+        Assert.Equal(15, arena.Battle.Field.TileShade(At(11, 11, 0)));
     }
 
     [Fact]
@@ -561,11 +561,11 @@ public sealed class BattleGravityTests
         arena.Battle.ApplyGravity(arena.Soldier.Position);
         var flare = Drop(arena, "FLARE_TRIGGERED", At(11, 11, 0));
         arena.Relight();
-        Assert.Equal(15, arena.Battle.TileShade(At(11, 11, 0)));
+        Assert.Equal(15, arena.Battle.Field.TileShade(At(11, 11, 0)));
         arena.Battle.ResolveFalls();
         Assert.Contains(flare, arena.Battle.Items);
         Assert.True(flare.FuseEnabled);
-        Assert.True(arena.Battle.TileShade(At(11, 11, 0)) < 15);
+        Assert.True(arena.Battle.Field.TileShade(At(11, 11, 0)) < 15);
     }
 
     [Fact]

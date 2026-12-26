@@ -6,7 +6,7 @@ using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleNextStageTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -286,9 +286,9 @@ public sealed class BattleNextStageAdoptionTests
                 unit.AddToVisibleUnits(unit == copy.UnitById(soldier.Id) ? alien.Id : soldier.Id);
                 unit.AddVisibleTile(3);
                 unit.AddLofTile(4);
-                Array.Fill(unit.TurnsSinceSpotted, (byte)3);
-                Array.Fill(unit.TurnsLeftSpottedForSnipers, (byte)2);
-                Array.Fill(unit.TileLastSpottedForBlindShotBy, 9);
+                unit.TurnsSinceSpotted.Fill(3);
+                unit.TurnsLeftSpottedForSnipers.Fill(2);
+                unit.TileLastSpottedForBlindShotBy.Fill(9);
             }
         });
 

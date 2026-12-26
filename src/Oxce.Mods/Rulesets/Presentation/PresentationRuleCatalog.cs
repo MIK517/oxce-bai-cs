@@ -68,11 +68,7 @@ public sealed class PresentationRuleCatalog
         RulesetCompositionOptions compositionOptions,
         TypedRuleLoadOptions? typedOptions)
     {
-        var resourceConfigDocuments = documents.Filter(static (mod, file) =>
-        {
-            var configured = mod.Metadata.ResourceConfigFile;
-            return configured.Length != 0 && file.CanonicalPath == VirtualPath.NormalizeFile(configured);
-        });
+        var resourceConfigDocuments = documents.Filter(PresentationSpecialRulesComposer.IsResourceConfig);
         var resourceConfig = RulesetComposer.Compose(
             resourceConfigDocuments,
             [RequiredSection("soundDefs")],

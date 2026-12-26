@@ -10,9 +10,8 @@ using Oxce.Scripting.Globals;
 using Oxce.Scripting.Runtime;
 using Oxce.Scripting.Types;
 using Xunit;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleScriptWriteBindingTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -33,7 +32,7 @@ public sealed class BattleScriptGameWriteBindingTests
 
     private static Arena Make() => Flat(distance: 5, edit: static rules => rules + Tags);
 
-    private static BattleScriptHost HostOf(Arena arena) => arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, ScriptTagTable.For(arena.Campaign.Content));
+    private static BattleScriptHost HostOf(Arena arena) => arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, arena.Campaign.ScriptTags);
 
     private static int TagIndex(Arena arena, string owner, string name)
     {
@@ -60,7 +59,7 @@ public sealed class BattleScriptGameWriteBindingTests
     {
         var compiled = ScriptCompiler.Compile(source + " return;", ScriptParserDefinition.FromCatalog("createUnit"));
         Assert.True(compiled.Succeeded, "compile: " + string.Join("; ", compiled.Diagnostics.Select(static diagnostic => diagnostic.Message)));
-        var script = new BattleScript(new BattleScriptRunner(arena.Campaign.Content), "createUnit", null, compiled.Program!);
+        var script = new BattleScript(new BattleScriptRunner(arena.Campaign.ScriptTags), "createUnit", null, compiled.Program!);
         script.Inputs[BattleScriptRunner.InputIndex("createUnit", "unit")] = ScriptRuntimeValue.FromReference(arena.Soldier);
         script.Inputs[BattleScriptRunner.InputIndex("createUnit", "battle_game")] = ScriptRuntimeValue.FromReference(arena.Battle);
         script.Run(arena.Battle);
@@ -421,7 +420,7 @@ public sealed class BattleScriptGameWriteBindingTests
         {
             ran = true;
             var copy = new Arena(arena.Campaign, scratch, scratch.Units.Single(unit => unit.Id == arena.Soldier.Id), arena.Alien, arena.Rules);
-            var host = new BattleScriptHost(scratch, ScriptTagTable.For(arena.Campaign.Content));
+            var host = new BattleScriptHost(scratch, arena.Campaign.ScriptTags);
             scratch.ScriptHost = host;
             var soldier = host.Soldier(copy.Soldier)!;
             Call(copy, "GeoscapeSoldier.Stats.setFiring", soldier, 99);
@@ -444,7 +443,7 @@ public sealed class BattleScriptGameWriteBindingTests
         Assert.Empty(PersonalOf(arena).ScriptValues);
         Assert.Equal(0, Read(arena, "GeoscapeGame.getTag", arena.Campaign, geoTag));
         Assert.Equal(0, Read(arena, "Country.getTag", arena.Campaign.CountryStates[0], countryTag));
-        Assert.Equal(0, ScriptTagTable.For(arena.Campaign.Content).ModValue("Tag.MOD_TAG"));
+        Assert.Equal(0, arena.Campaign.ScriptTags.ModValue("Tag.MOD_TAG"));
         Assert.Equal(0, Read(arena, "RuleSkill.getTag", arena.Rules.Skills[arena.Rules.Skills.TryGet("SKILL_T", out var skillRule) ? skillRule : default].Value, TagIndex(arena, "RuleSkill", "RSKILL_TAG")));
         Assert.Empty(arena.Battle.ScriptValues?.Capture() ?? []);
     }
@@ -471,9 +470,9 @@ public sealed class BattleScriptGameWriteBindingTests
         Call(arena, "RuleSkill.setTag", skill, skillTag, 7);
         Assert.Equal((3, 4, 5, 6, 7), (Read(arena, "BattleGame.getTag", arena.Battle, gameTag), Read(arena, "GeoscapeGame.getTag", campaign, geoTag),
             Read(arena, "Country.getTag", country, countryTag), Read(arena, "RuleMod.getTag", arena.Rules, modTag), Read(arena, "RuleSkill.getTag", skill, skillTag)));
-        // The battle's, the game's and the country's values are saved; the mod's and the skill's live with the content's table (as the reference's Mod's do), so a load of the
-        // same content and the next battle read them, and a table made afresh does not.
-        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(3), TerrainFiles(Terrain));
+        // The battle's, the game's and the country's values are saved; the mod's and the skill's live with the host's table (as the reference's Mod's do), so a load that
+        // is given it and the next battle read them, and a table made afresh does not.
+        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(3), TerrainFiles(Terrain), scriptTags: campaign.ScriptTags);
         var loadedBattle = Battle(restored);
         var loaded = arena with { Campaign = restored, Battle = loadedBattle, Soldier = loadedBattle.Units.Single(unit => unit.Id == arena.Soldier.Id) };
         Assert.Equal(3, Read(loaded, "BattleGame.getTag", loadedBattle, gameTag));
@@ -482,7 +481,7 @@ public sealed class BattleScriptGameWriteBindingTests
         Assert.Equal(6, Read(loaded, "RuleMod.getTag", loaded.Rules, modTag));
         Assert.Equal(7, Read(loaded, "RuleSkill.getTag", skill, skillTag));
         Assert.Equal(0, new ScriptTagTable(campaign.Content).ModValue("Tag.MOD_TAG"));
-        Assert.Same(ScriptTagTable.For(campaign.Content), new BattleScriptRunner(restored.Content).Tags);
+        Assert.Same(campaign.ScriptTags, restored.ScriptTags);
         Assert.Equal(6, host.Tags!.ModValue("Tag.MOD_TAG"));
         // A tag index no tag has, and a null receiver, write nothing.
         var revision = arena.Battle.Revision;
@@ -492,6 +491,41 @@ public sealed class BattleScriptGameWriteBindingTests
             Call(arena, name, null, tag, 1);
         Assert.Equal(revision, arena.Battle.Revision);
         Assert.Equal(3, Read(arena, "BattleGame.getTag", arena.Battle, gameTag));
+    }
+
+    [Fact]
+    public void TwoHostsWithATableEachOverOneContentShareNoWrite()
+    {
+        // ADR 0055: the table is the host's. A host that restores the campaign with its own table, and one that is given none, start from the rules' values.
+        var arena = Make();
+        var content = arena.Campaign.Content;
+        var modTag = TagIndex(arena, "RuleMod", "MOD_TAG");
+        Call(arena, "RuleMod.setTag", arena.Rules, modTag, 6);
+        var table = new ScriptTagTable(content);
+        foreach (var given in new[] { table, null })
+        {
+            var other = CampaignState.Restore(arena.Campaign.Capture(), content, new SplitMix64RandomSource(3), TerrainFiles(Terrain), scriptTags: given);
+            Assert.True(given is null ? !ReferenceEquals(other.ScriptTags, arena.Campaign.ScriptTags) : ReferenceEquals(other.ScriptTags, given));
+            var hosted = arena with { Campaign = other, Battle = Battle(other) };
+            Assert.Equal(0, Read(hosted, "RuleMod.getTag", hosted.Rules, modTag));
+            Call(hosted, "RuleMod.setTag", hosted.Rules, modTag, 9);
+            Assert.Equal((6, 9), (Read(arena, "RuleMod.getTag", arena.Rules, modTag), Read(hosted, "RuleMod.getTag", hosted.Rules, modTag)));
+        }
+        // The staged tick's shadow is of the same host.
+        Assert.Same(arena.Campaign.ScriptTags, arena.Campaign.CreateShadow(withoutBattle: true).ScriptTags);
+        // Rule objects are the content's own: a table of other content would answer for none of them.
+        Assert.Throws<ArgumentException>(() => CampaignState.Restore(arena.Campaign.Capture(), content, new SplitMix64RandomSource(3), TerrainFiles(Terrain),
+            scriptTags: new ScriptTagTable(Make().Campaign.Content)));
+    }
+
+    [Fact]
+    public void AGeneratedAndARestoredBattlesScriptsUseTheCampaignsTable()
+    {
+        var arena = Flat(distance: 5, edit: static rules => rules + Tags.Replace("extended:\n",
+            "extended:\n  scripts:\n    visibilityUnit:\n      - new: seen\n        offset: 1\n        code: |\n          return current_visibility visibility_mode;\n", StringComparison.Ordinal));
+        Assert.Same(arena.Campaign.ScriptTags, arena.Battle.ScriptHost!.Tags);
+        var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new SplitMix64RandomSource(3), TerrainFiles(Terrain), scriptTags: arena.Campaign.ScriptTags);
+        Assert.Same(arena.Campaign.ScriptTags, Battle(restored).ScriptHost!.Tags);
     }
 
     // ---- RuleMod's offsets ----
@@ -504,31 +538,8 @@ public sealed class BattleScriptGameWriteBindingTests
     ];
 
     [Fact]
-    public void AnIndexAtOrAboveTheSetsSharedCountMovesIntoTheNamedModsRange()
+    public void EachOffsetBindingMovesAnIndexOfItsOwnSetByItsArgument()
     {
-        var builder = new ScriptTagCatalogBuilder();
-        builder.SetRuleListNames(["base", "addon", "patch"]);
-        var catalog = builder.Build();
-        var offsets = new Dictionary<string, int> { ["base"] = 0, ["addon"] = 3000, ["patch"] = 5000 };
-        var sounds = new Dictionary<string, int> { ["BATTLE.CAT"] = 10, ["GEO.CAT"] = 2 };
-        var sprites = new Dictionary<string, int> { ["HIT.PCK"] = 4, ["SMOKE.PCK"] = 0 };
-        int Offset(string set, bool sound, int index, int mod) => BattleScriptBindings.RuntimeIndex(catalog, sound ? sounds : sprites, offsets, set, index, mod);
-        // A sound or sprite of the shared range stays, whatever mod is named.
-        Assert.Equal((9, 3, -1), (Offset("BATTLE.CAT", true, 9, 1), Offset("HIT.PCK", false, 3, 2), Offset("SMOKE.PCK", false, -1, 2)));
-        // At the shared count it moves by the named mod's offset: the load order's, not the count's.
-        Assert.Equal((3010, 5004, 5000, 2), (Offset("BATTLE.CAT", true, 10, 1), Offset("HIT.PCK", false, 4, 2), Offset("SMOKE.PCK", false, 0, 2), Offset("GEO.CAT", true, 2, 0)));
-        Assert.Equal((13, 3017), (Offset("GEO.CAT", true, 13, 0), Offset("GEO.CAT", true, 17, 1)));
-        // A set with no shared count shares nothing; a value no mod has is added as it stands.
-        Assert.Equal((7, 1005, 3), (Offset("NO_SUCH.SET", false, 7, 0), Offset("HIT.PCK", false, 5, 1000), Offset("HIT.PCK", false, 4, -1)));
-    }
-
-    [Fact]
-    public void EachOffsetBindingMovesAnIndexOfItsOwnSetByTheNamedModsOffset()
-    {
-        var builder = new ScriptTagCatalogBuilder();
-        builder.SetRuleListNames(["base", "addon"]);
-        var catalog = builder.Build();
-        var offsets = new Dictionary<string, int> { ["base"] = 0, ["addon"] = 3000 };
         // Every set has its own shared count, so an index that is shared in one set and not in the next tells a swapped name.
         var sounds = new Dictionary<string, int> { ["BATTLE.CAT"] = 10, ["GEO.CAT"] = 20 };
         var sprites = new Dictionary<string, int> { ["BASEBITS.PCK"] = 30, ["BIGOBS.PCK"] = 40, ["FLOOROB.PCK"] = 50, ["HANDOB.PCK"] = 60, ["HIT.PCK"] = 70, ["SMOKE.PCK"] = 80 };
@@ -536,13 +547,12 @@ public sealed class BattleScriptGameWriteBindingTests
         foreach (var (name, set, sound) in Offsets)
         {
             var shared = (sound ? sounds : sprites)[set];
-            Assert.Equal(shared - 1, BattleScriptBindings.OffsetOf(name, catalog, sounds, sprites, offsets, shared - 1, 1));
-            Assert.Equal(shared + 3000, BattleScriptBindings.OffsetOf(name, catalog, sounds, sprites, offsets, shared, 1));
-            // The same index is shared in the sets whose count is above it.
-            Assert.Equal(5, BattleScriptBindings.OffsetOf(name, catalog, sounds, sprites, offsets, 5, 1));
+            int Offset(int index, int mod) => BattleScriptBindings.OffsetOf(name, sounds, sprites, index, mod);
+            Assert.Equal((shared - 1, shared + 3000, shared + 1), (Offset(shared - 1, 3000), Offset(shared, 3000), Offset(shared, 1)));
+            Assert.Equal((5, -1, shared + 8, shared - 1), (Offset(5, 3000), Offset(-1, 3000), Offset(shared + 8, 0), Offset(shared, -1)));
+            // A set with no shared count shares nothing.
+            Assert.Equal(3000, BattleScriptBindings.OffsetOf(name, new Dictionary<string, int>(), new Dictionary<string, int>(), 0, 3000));
         }
-        // A mod the content has no offset for adds its index, as a plain integer.
-        Assert.Equal(11, BattleScriptBindings.RuntimeIndex(catalog, sounds, new Dictionary<string, int>(), "BATTLE.CAT", 10, 1));
     }
 
     [Fact]

@@ -3,7 +3,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 
@@ -131,5 +131,5 @@ internal static class BattleOutcomeTestSupport
     }
 
     /// <summary>The live battle of the arena's campaign.</summary>
-    internal static BattleState Live(Arena arena) => BattleStartTests.Battle(arena.Campaign);
+    internal static BattleState Live(Arena arena) => BattleScenario.Battle(arena.Campaign);
 }

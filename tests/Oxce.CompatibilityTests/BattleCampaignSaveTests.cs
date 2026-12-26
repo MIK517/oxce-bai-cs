@@ -21,15 +21,15 @@ public sealed class BattleCampaignSaveTests
 {
     private static (CampaignState Campaign, BattleState Battle) Started(string deployment = "UFO_SCOUT")
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, deployment);
-        BattleStartTests.Started(campaign);
-        return (campaign, BattleStartTests.Battle(campaign));
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, deployment);
+        BattleScenario.Started(campaign);
+        return (campaign, BattleScenario.Battle(campaign));
     }
 
     private static OxceSaveLoadOptions Options(CampaignState campaign, bool terrain = true) =>
         new(campaign.Identity.MasterId, campaign.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal))
         {
-            BattleTerrainFiles = terrain ? BattleStartTests.TerrainFiles() : null,
+            BattleTerrainFiles = terrain ? BattleScenario.TerrainFiles() : null,
         };
 
     /// <summary>The campaign's snapshot with its battle past the briefing, the pre-battle inventory and startFirstTurn (turn 1).</summary>
@@ -52,7 +52,7 @@ public sealed class BattleCampaignSaveTests
     private static YamlMappingNode[] Mappings(YamlMappingNode owner, string key) =>
         owner.TryGet(key, out var node) && node is YamlSequenceNode sequence ? [.. sequence.Items.Cast<YamlMappingNode>()] : [];
 
-    private static BattleState LoadedBattle(CampaignState campaign) => BattleStartTests.Battle(campaign);
+    private static BattleState LoadedBattle(CampaignState campaign) => BattleScenario.Battle(campaign);
 
     [Fact]
     public void ABattleIsSavedFromItsBriefingOnAndAFirstTurnBattleIsSavedAndReloaded()
@@ -105,7 +105,7 @@ public sealed class BattleCampaignSaveTests
     public void TheBattlescapeFlagsAreSetWhenTheBattleStartsAndRoundTrip()
     {
         // The UFO and the craft that lands at it are moving when the landing is confirmed.
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules, adjust: static snapshot => (snapshot with
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, adjust: static snapshot => (snapshot with
         {
             World = snapshot.World with
             {
@@ -118,7 +118,7 @@ public sealed class BattleCampaignSaveTests
         var moving = campaign.Capture();
         Assert.Equal(300, Assert.Single(moving.World.Ufos).Speed);
         Assert.Equal(700, moving.Bases[0].Crafts.Single(static craft => craft.RuleId == "SHIP").Logistics!.Speed);
-        BattleStartTests.Started(campaign);
+        BattleScenario.Started(campaign);
         // setCraft and setUfo: the landing craft and its UFO are in the battlescape and stand still (setInBattlescape(true)
         // calls setSpeed(0), which clears the speed vector); the base is not in the battlescape.
         var snapshot = AtFirstTurn(campaign);
@@ -215,10 +215,10 @@ public sealed class BattleCampaignSaveTests
     {
         // The suited deployment's aliens have no item set, so generation fails in deployAliens, after deployXCOM's armor
         // pass changed the soldier's armor (the reference throws there); the refusal changes nothing on the campaign.
-        var rules = BattleStartTests.Rules.Replace("    enviroEffects: ENV_SUIT\n    data: [{customUnitType: ALIEN, lowQty: 1, itemSets: [[]]}]\n",
+        var rules = BattleScenario.Rules.Replace("    enviroEffects: ENV_SUIT\n    data: [{customUnitType: ALIEN, lowQty: 1, itemSets: [[]]}]\n",
             "    enviroEffects: ENV_SUIT\n    data: [{customUnitType: ALIEN, lowQty: 1, itemSets: []}]\n", StringComparison.Ordinal);
-        Assert.NotEqual(BattleStartTests.Rules, rules);
-        var (campaign, _) = BattleStartTests.Requested(rules, "UFO_SUITED");
+        Assert.NotEqual(BattleScenario.Rules, rules);
+        var (campaign, _) = BattleScenario.Requested(rules, "UFO_SUITED");
         var before = campaign.Capture();
         var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new StartBattle()).Events));
         Assert.Equal((BattleHostReasons.GenerationFailedCode, "Unit generator encountered an error: item set not defined"),
@@ -231,14 +231,14 @@ public sealed class BattleCampaignSaveTests
     public void ATransformationIntoTheSameArmorIsRemembered()
     {
         // getArmorTransformation returns the same armor: deployXCOM still calls setTransformedArmor and setArmor.
-        var rules = BattleStartTests.Rules.Replace("armorTransformations: {ARMOR: SUIT}", "armorTransformations: {ARMOR: ARMOR}",
+        var rules = BattleScenario.Rules.Replace("armorTransformations: {ARMOR: SUIT}", "armorTransformations: {ARMOR: ARMOR}",
             StringComparison.Ordinal);
-        Assert.NotEqual(BattleStartTests.Rules, rules);
-        var (campaign, request) = BattleStartTests.Requested(rules, "UFO_SUITED");
-        BattleStartTests.Started(campaign);
+        Assert.NotEqual(BattleScenario.Rules, rules);
+        var (campaign, request) = BattleScenario.Requested(rules, "UFO_SUITED");
+        BattleScenario.Started(campaign);
         var personal = campaign.Capture().Bases[0].Soldiers.Single(soldier => soldier.Id == Assert.Single(request.Soldiers)).Personal!;
         Assert.Equal(("ARMOR", "ARMOR", ""), (personal.Armor, personal.TransformedArmor, personal.ReplacedArmor));
-        var unit = Assert.Single(BattleStartTests.Battle(campaign).Units, static unit => unit.Faction == BattleFaction.Player);
+        var unit = Assert.Single(BattleScenario.Battle(campaign).Units, static unit => unit.Faction == BattleFaction.Player);
         Assert.Equal(("ARMOR", "ARMOR"), (unit.ArmorId, unit.OriginalArmorId));
     }
 
@@ -246,16 +246,16 @@ public sealed class BattleCampaignSaveTests
     public void AReplacementIntoABiggerArmorIsDropped()
     {
         // "cannot switch into a bigger armor size!": the soldier keeps its armor and nothing is remembered.
-        var rules = BattleStartTests.Rules.Replace("defaultArmor: {RECRUIT: {SUIT: 2}}", "defaultArmor: {RECRUIT: {VEHICLE_ARMOR: 2}}",
+        var rules = BattleScenario.Rules.Replace("defaultArmor: {RECRUIT: {SUIT: 2}}", "defaultArmor: {RECRUIT: {VEHICLE_ARMOR: 2}}",
             StringComparison.Ordinal);
-        Assert.NotEqual(BattleStartTests.Rules, rules);
-        var (campaign, request) = BattleStartTests.Requested(rules, "UFO_REPLACED");
+        Assert.NotEqual(BattleScenario.Rules, rules);
+        var (campaign, request) = BattleScenario.Requested(rules, "UFO_REPLACED");
         var before = campaign.Capture().Bases[0].Soldiers.Single(soldier => soldier.Id == Assert.Single(request.Soldiers)).Personal!;
-        BattleStartTests.Started(campaign);
+        BattleScenario.Started(campaign);
         var personal = campaign.Capture().Bases[0].Soldiers.Single(soldier => soldier.Id == Assert.Single(request.Soldiers)).Personal!;
         Assert.Equivalent(before, personal, strict: true);
         Assert.Equal(("ARMOR", "", ""), (personal.Armor, personal.TransformedArmor, personal.ReplacedArmor));
-        var unit = Assert.Single(BattleStartTests.Battle(campaign).Units, static unit => unit.Faction == BattleFaction.Player);
+        var unit = Assert.Single(BattleScenario.Battle(campaign).Units, static unit => unit.Faction == BattleFaction.Player);
         Assert.Equal(("ARMOR", ""), (unit.ArmorId, unit.OriginalArmorId));
     }
 
@@ -277,7 +277,7 @@ public sealed class BattleCampaignSaveTests
     [Fact]
     public void WithoutABattleTheHeadersBattleLinesAreDroppedAndABattleGameThatIsNoMappingFails()
     {
-        var (campaign, _) = BattleStartTests.Requested(BattleStartTests.Rules);
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules);
         var text = OxceSaveAdapter.EmitNewCampaign(campaign.Capture());
         Assert.False(Document(text, 0).TryGet("turn", out _));
         Assert.False(Document(text, 1).TryGet("battleGame", out _));

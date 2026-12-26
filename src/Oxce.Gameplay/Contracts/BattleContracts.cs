@@ -149,9 +149,79 @@ public interface IBattleBriefingQuery
     BattleBriefing? QueryBriefing();
 }
 
-/// <summary>A unit as a viewer sees it.</summary>
+/// <summary>An item in a unit's hand (<c>getRightHandWeapon</c>, <c>getLeftHandWeapon</c>), as whoever sees the unit is shown it: which one and its type, not its ammunition or fuse.</summary>
+public sealed record BattleHeldItemView(int ItemId, string ItemType);
+
+/// <summary>
+/// A unit's numbers, which only its own side is shown: time units, energy, health (0 or less for a dead unit), stun, morale, mana, the fatal wounds by body part (<c>UnitBodyPart</c>: head, torso, right
+/// and left arm, right and left leg) and the armor left by side (<c>UnitSide</c>: front, left, right, rear, under, then the four that rules leave at 0).
+/// </summary>
+public sealed record BattleUnitValues(int TimeUnits, int Energy, int Health, int Stun, int Morale, int Mana, IReadOnlyList<int> FatalWounds, IReadOnlyList<int> Armor)
+{
+    /// <summary>Equal by the numbers, those of the two lists included.</summary>
+    public bool Equals(BattleUnitValues? other) => other is not null && (TimeUnits, Energy, Health, Stun, Morale, Mana) == (other.TimeUnits, other.Energy, other.Health, other.Stun, other.Morale, other.Mana) &&
+        FatalWounds.SequenceEqual(other.FatalWounds) && Armor.SequenceEqual(other.Armor);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(TimeUnits, Energy, Health, Stun, Morale, Mana);
+}
+
+/// <summary>A pair of <c>BattleUnit::getRecolor</c>: the colour group of the sprite's pixels and the colour that takes its place.</summary>
+public readonly record struct BattleRecolorView(int Group, int Color);
+
+/// <summary>
+/// What <c>UnitSprite</c> and the selection arrow read of a unit beside its pose: the armor (whose rule has the sheet and the drawing routine), its size, the turret's type (-1 for none), the gender, the
+/// side it was created for (the colour of the facing arrow), whether it flies now and by its armor (<c>getMovementType</c>, <c>getOriginalMovementType</c>), its heights and its recolour pairs.
+/// </summary>
+public sealed record BattleUnitLook(string ArmorId, int Size, int TurretType, bool Female, BattleFaction OriginalFaction, bool Flies, bool OriginallyFlies, int StandHeight, int KneelHeight, int FloatHeight,
+    IReadOnlyList<BattleRecolorView> Recolors)
+{
+    /// <summary>Equal by the values, the recolour pairs included.</summary>
+    public bool Equals(BattleUnitLook? other) => other is not null && ArmorId == other.ArmorId && (Size, TurretType, Female, OriginalFaction, Flies, OriginallyFlies) ==
+        (other.Size, other.TurretType, other.Female, other.OriginalFaction, other.Flies, other.OriginallyFlies) &&
+        (StandHeight, KneelHeight, FloatHeight) == (other.StandHeight, other.KneelHeight, other.FloatHeight) && Recolors.SequenceEqual(other.Recolors);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(ArmorId, Size, TurretType, Female, OriginalFaction, Flies);
+}
+
+/// <summary>A unit as a viewer sees it. A unit at rest is in the first phase of its walk (<c>BattleUnit::_walkPhase</c> is 0 whenever a walk has ended), so the view has no phase.</summary>
 public sealed record BattleUnitView(int Id, BattleFaction Faction, BattlePosition? Position)
 {
+    /// <summary>How it looks; null for a unit without rules, which only a battle built by hand has.</summary>
+    public BattleUnitLook? Look { get; init; }
+
+    /// <summary>The directions the body and the turret face (0 north, clockwise to 7), and whether it kneels or floats.</summary>
+    public int Direction { get; init; }
+    public int TurretDirection { get; init; }
+    public bool Kneeled { get; init; }
+    public bool Floating { get; init; }
+
+    /// <summary>Whether the left hand is the active one (<c>getActiveHand</c>): of two two-handed weapons, the active hand's is drawn (<c>UnitSprite::sortRifles</c>).</summary>
+    public bool LeftHandActive { get; init; }
+
+    /// <summary><c>getRankInt</c>, for a viewer of the unit's side (the panel's rank); null for any other.</summary>
+    public int? Rank { get; init; }
+
+    /// <summary>How far the unit sees in the dark, in tiles, for a viewer of its side (<c>Map::reShade</c>'s local night vision); null for any other.</summary>
+    public int? DarkViewDistance { get; init; }
+
+    /// <summary>
+    /// The chance in percent, at each step of the map's animation, that a unit whose armor breathes bubbles starts to (<c>BattleUnit::breathe</c>): 105 less its morale. Null for any other unit. Whoever sees
+    /// the unit is told, as the reference shows it by the bubbles.
+    /// </summary>
+    public int? BreathChance { get; init; }
+
+    /// <summary>The turns it still burns (<c>BattleUnit::getFire</c>), 0 when it does not: the flames are drawn on every unit that is seen. Also 0 for a viewer of another side while the unit is out, as nothing is drawn on a body but its <see cref="BattleBodyMark"/>.</summary>
+    public int Fire { get; init; }
+
+    /// <summary>What it holds, null for an empty hand. A built-in weapon is among them: whether one is drawn is its rule's (<c>fixedWeaponShow</c>), and sprite scripts read it either way.</summary>
+    public BattleHeldItemView? RightHand { get; init; }
+    public BattleHeldItemView? LeftHand { get; init; }
+
+    /// <summary>The unit's numbers for a viewer of the side it fights for now, null for any other.</summary>
+    public BattleUnitValues? Values { get; init; }
+
     /// <summary>The player slot that controls the unit (ADR 0038), or -1 for the AI.</summary>
     public int ControllerSlot { get; init; } = -1;
 
@@ -190,7 +260,34 @@ public sealed record BattleOverview(
     public int MapBackgroundColor { get; init; } = DefaultMapBackgroundColor;
 
     public const int DefaultMapBackgroundColor = 15;
+
+    /// <summary><c>SavedBattleGame::getAnimFrame</c> as the battle was saved, from which the map's animation goes on; the steps since are the client's own.</summary>
+    public int AnimationFrame { get; init; }
+
+    /// <summary>Whether X-COM's units carry their personal light now, for X-COM's viewers; null for any other. <see cref="PersonalLightToggled"/> changes it.</summary>
+    public bool? PersonalLight { get; init; }
+
+    /// <summary>The rule of the battle's enviro effects, empty for none, whose image marks the bodies that lose health (<see cref="BattleBodyMark.Shocked"/>).</summary>
+    public string EnviroEffectsId { get; init; } = "";
+
+    /// <summary><c>BattlescapeState</c>'s <c>_manaBarVisible</c>: the mod has the mana's bar (<c>mana.battleUI</c>) and the feature, and its research is done.</summary>
+    public bool ManaBar { get; init; }
+
+    /// <summary><c>SavedBattleGame::isNameDisplay</c>: the soldiers' names are shown and not their callsigns; <see cref="SetNameDisplay"/> changes it.</summary>
+    public bool NamesShown { get; init; }
+
+    /// <summary><c>SavedBattleGame::getGlobalShade</c>: 0 by day to 15 in the darkest night.</summary>
+    public int GlobalShade { get; init; }
+
+    /// <summary>The night vision and brightness that <c>Map</c>'s constructor starts with, for X-COM's viewers; off for any other (<see cref="KeepMapVision"/>).</summary>
+    public BattleMapVision Vision { get; init; }
+
+    /// <summary><c>RuleEnviroEffects::ignoreAutoNightVisionUserSetting</c>: the battle's environment does not let the night vision go on by itself.</summary>
+    public bool IgnoresAutoNightVision { get; init; }
 }
+
+/// <summary>How a player sees the map: with night vision (<c>_nightVisionOn</c>), and the brightness mode (<c>_debugVisionMode</c>), 0 for none.</summary>
+public readonly record struct BattleMapVision(bool NightVision, int Brightness);
 
 /// <summary>The current battle, if any, as a viewer sees it (ADR 0038: every battle query takes a viewer).</summary>
 public interface IBattleQuery

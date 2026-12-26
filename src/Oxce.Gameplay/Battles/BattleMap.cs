@@ -34,9 +34,15 @@ internal sealed partial class BattleMap
         _ => value,
     };
 
+    /// <summary>The counter of the battle the map is in, null outside one.</summary>
+    internal BattleChangeCounter? Changes { get; set; }
+
+    private void Set<T>(ref T field, T value) => BattleChangeCounter.Set(Changes, ref field, value);
+
     private readonly List<BattleMapDataSet> _dataSets;
     private int[] _ids = [];
     private int[] _sets = [];
+    private BattleMapData?[] _data = [];
     private byte[] _discovered = [];
     private byte[] _discoveredHostile = [];
     private byte[] _discoveredNeutral = [];
@@ -92,9 +98,11 @@ internal sealed partial class BattleMap
         Width = width;
         Length = length;
         Height = height;
+        TerrainRevision++;
         var tiles = width * length * height;
         _ids = new int[tiles * PartCount];
         _sets = new int[tiles * PartCount];
+        _data = new BattleMapData?[tiles * PartCount];
         Array.Fill(_ids, -1);
         Array.Fill(_sets, -1);
         _discovered = new byte[tiles];
@@ -145,19 +153,17 @@ internal sealed partial class BattleMap
         (_ids[tile * PartCount + (int)part], _sets[tile * PartCount + (int)part]);
 
     /// <summary>The terrain object in a tile part, or null.</summary>
-    public BattleMapData? MapData(int tile, BattleTilePart part)
-    {
-        var (id, set) = Part(tile, part);
-        return id < 0 || set < 0 ? null : _dataSets[set].Objects[id];
-    }
+    public BattleMapData? MapData(int tile, BattleTilePart part) => _data[tile * PartCount + (int)part];
 
     /// <summary>Tile::setMapData; (-1, -1) clears the part.</summary>
     public void SetPart(int tile, BattleTilePart part, int id, int set)
     {
         if (id >= 0 && ((uint)set >= (uint)_dataSets.Count || (uint)id >= (uint)_dataSets[set].Objects.Count))
             throw new InvalidOperationException($"Tile part refers to missing map data {id} in set {set}.");
-        _ids[tile * PartCount + (int)part] = id < 0 ? -1 : id;
-        _sets[tile * PartCount + (int)part] = id < 0 ? -1 : set;
+        TerrainRevision++;
+        _data[tile * PartCount + (int)part] = id < 0 ? null : _dataSets[set].Objects[id];
+        Set(ref _ids[tile * PartCount + (int)part], id < 0 ? -1 : id);
+        Set(ref _sets[tile * PartCount + (int)part], id < 0 ? -1 : set);
     }
 
     private const int NoUnit = int.MinValue;
@@ -165,7 +171,7 @@ internal sealed partial class BattleMap
     /// <summary>Tile::getUnit: the ID of the unit standing on the tile, or null.</summary>
     public int? UnitAt(int tile) => _units[tile] == NoUnit ? null : _units[tile];
 
-    public void SetUnitAt(int tile, int? unitId) => _units[tile] = unitId ?? NoUnit;
+    public void SetUnitAt(int tile, int? unitId) => Set(ref _units[tile], unitId ?? NoUnit);
 
     /// <summary>A copy of which unit stands on each tile, for a trial run to put back.</summary>
     internal int[] CaptureUnits() => (int[])_units.Clone();
@@ -247,6 +253,7 @@ internal sealed partial class BattleMap
     public void SetDiscovered(int tile, BattleTilePart part, bool discovered)
     {
         if (IsDiscovered(tile, part) == discovered) return;
+        Changes?.Count();
         if (!discovered) _discovered[tile] = (byte)(_discovered[tile] & ~(1 << (int)part));
         else
         {
@@ -280,6 +287,7 @@ internal sealed partial class BattleMap
         }
         var flags = DiscoveryOf(faction);
         if (IsDiscovered(tile, part, faction) == discovered) return;
+        Changes?.Count();
         if (!discovered) flags[tile] = (byte)(flags[tile] & ~(1 << (int)part));
         else
         {
@@ -321,10 +329,10 @@ internal sealed partial class BattleMap
     /// </summary>
     public bool Dangerous(int tile) => _dangerous[tile];
 
-    public void SetDangerous(int tile, bool dangerous) => _dangerous[tile] = dangerous;
+    public void SetDangerous(int tile, bool dangerous) => Set(ref _dangerous[tile], dangerous);
 
-    public void SetSmoke(int tile, int smoke) => _smoke[tile] = checked((byte)smoke);
-    public void SetFire(int tile, int fire) => _fire[tile] = checked((byte)fire);
+    public void SetSmoke(int tile, int smoke) => Set(ref _smoke[tile], checked((byte)smoke));
+    public void SetFire(int tile, int fire) => Set(ref _fire[tile], checked((byte)fire));
 
     /// <summary>
     /// Tile::getOverlaps: how much smoke or fire was added to the tile this turn (a <c>Uint8</c>; runtime state, which no save keeps).
@@ -346,8 +354,8 @@ internal sealed partial class BattleMap
     public void SetExplosive(int tile, int power, int damageType, bool force = false)
     {
         if (!force && _explosive[tile] >= power) return;
-        _explosive[tile] = unchecked((short)power);
-        _explosiveType[tile] = unchecked((byte)damageType);
+        Set(ref _explosive[tile], unchecked((short)power));
+        Set(ref _explosiveType[tile], unchecked((byte)damageType));
     }
 
     /// <summary>
@@ -361,7 +369,8 @@ internal sealed partial class BattleMap
     {
         if (part is not (BattleTilePart.WestWall or BattleTilePart.NorthWall))
             throw new ArgumentOutOfRangeException(nameof(part), "Only walls keep a door frame in the save.");
-        _doorFrames[tile] = open ? (byte)(_doorFrames[tile] | 1 << (int)part) : (byte)(_doorFrames[tile] & ~(1 << (int)part));
+        TerrainRevision++;
+        Set(ref _doorFrames[tile], open ? (byte)(_doorFrames[tile] | 1 << (int)part) : (byte)(_doorFrames[tile] & ~(1 << (int)part)));
     }
 
     /// <summary>Tile::isUfoDoorOpen: the part is a UFO door and its frame is set.</summary>
@@ -369,10 +378,13 @@ internal sealed partial class BattleMap
 
     private const int FactionCount = 3;
 
-    /// <summary>Tile::getLastExplored: the turn the faction last explored the tile, 0 for never.</summary>
+    /// <summary>The turn the faction last explored the tile as the save keeps it, 0 for never; the rules and views read it with the battle's turn.</summary>
     public int LastExplored(int tile, BattleFaction faction) => _lastExplored[tile * FactionCount + FactionIndex(faction)];
 
-    public void SetLastExplored(int tile, BattleFaction faction, int turn) => _lastExplored[tile * FactionCount + FactionIndex(faction)] = turn;
+    /// <summary>Tile::getLastExplored: the same for the battle's <paramref name="turn"/>; one that is not reached yet, which only an edited save has, counts as never.</summary>
+    public int LastExplored(int tile, BattleFaction faction, int turn) => LastExplored(tile, faction) is var explored && explored <= turn ? explored : 0;
+
+    public void SetLastExplored(int tile, BattleFaction faction, int turn) => Set(ref _lastExplored[tile * FactionCount + FactionIndex(faction)], turn);
 
     private static int FactionIndex(BattleFaction faction) => Enum.IsDefined(faction) ? (int)faction
         : throw new ArgumentOutOfRangeException(nameof(faction));

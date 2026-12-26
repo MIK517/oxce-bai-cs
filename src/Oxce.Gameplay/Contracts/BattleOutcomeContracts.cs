@@ -4,7 +4,7 @@ namespace Oxce.Gameplay.Contracts;
 
 /// <summary>
 /// The abort mission window's OK (<c>AbortMissionState::btnOkClick</c>: <c>setAborted(true)</c>, then <c>finishBattle(true, inExit)</c>): X-COM leaves the
-/// battle. <see cref="UnitId"/> names a live unit of the sending slot on X-COM's turn (any of them: the reference needs no unit). The battle records its
+/// battle. <see cref="UnitId"/> names a unit of the sending slot on X-COM's turn (any of them, dead or alive: the reference needs no unit). The battle records its
 /// outcome, which <c>FinishBattle</c> (a later slice) consumes; the other battle commands and saves are refused meanwhile. The craft deployment preview's abort
 /// is branch 3's <c>battle.preview-unsupported</c>.
 /// </summary>

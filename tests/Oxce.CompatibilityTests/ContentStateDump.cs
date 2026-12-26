@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -86,9 +87,9 @@ internal static class ContentStateDump
                 var items = new List<object?>();
                 foreach (var item in sequence) items.Add(item);
                 // Sets and dictionaries exposed only through generic interfaces have no stable order.
-                var unordered = runtimeType.GetInterfaces().Any(static type => type.IsGenericType &&
+                var unordered = Unordered.GetOrAdd(runtimeType, static collection => collection.GetInterfaces().Any(static type => type.IsGenericType &&
                     (type.GetGenericTypeDefinition() == typeof(IReadOnlySet<>) || type.GetGenericTypeDefinition() == typeof(ISet<>) ||
-                     type.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)));
+                     type.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>))));
                 _text.Append('[');
                 if (unordered)
                     foreach (var text in items.Select(item => Nested(item, depth)).Order(StringComparer.Ordinal))
@@ -104,15 +105,27 @@ internal static class ContentStateDump
                 return;
             }
             _text.Append('{');
-            for (var type = runtimeType; type is not null && type != typeof(object); type = type.BaseType)
-                foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                    .OrderBy(static field => field.Name, StringComparer.Ordinal))
-                {
-                    _text.Append(field.Name).Append('=');
-                    Write(field.GetValue(value), depth + 1);
-                    _text.Append(';');
-                }
+            foreach (var field in Fields.GetOrAdd(runtimeType, FieldsOf))
+            {
+                _text.Append(field.Name).Append('=');
+                Write(field.GetValue(value), depth + 1);
+                _text.Append(';');
+            }
             _text.Append('}');
+        }
+
+        private static readonly ConcurrentDictionary<Type, bool> Unordered = new();
+
+        private static readonly ConcurrentDictionary<Type, FieldInfo[]> Fields = new();
+
+        /// <summary>The type's own fields by name, then its base's.</summary>
+        private static FieldInfo[] FieldsOf(Type runtimeType)
+        {
+            var fields = new List<FieldInfo>();
+            for (var type = runtimeType; type is not null && type != typeof(object); type = type.BaseType)
+                fields.AddRange(type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                    .OrderBy(static field => field.Name, StringComparer.Ordinal));
+            return [.. fields];
         }
 
         private string Nested(object? value, int depth)

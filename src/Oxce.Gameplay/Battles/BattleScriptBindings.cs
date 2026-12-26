@@ -19,13 +19,14 @@ internal sealed class BattleScriptTile(BattleState battle, int index)
 }
 
 /// <summary>What the battle's script bindings read: the battle, and through it the rules.</summary>
-internal sealed partial class BattleScriptHost(BattleState battle, ScriptTagTable? tags = null)
+internal sealed partial class BattleScriptHost(BattleState? battle, ScriptTagTable? tags = null)
 {
-    public BattleState Battle { get; } = battle;
+    /// <summary>The battle; a host without one (<see cref="BattleSceneScripts"/>) only serves the handlers that read the rules or compute.</summary>
+    public BattleState Battle => battle ?? throw new InvalidOperationException("The script host has no battle.");
 
     /// <summary>The content's tag names, initial values and globals the <c>getTag</c> getters read; without it (a battle built by hand) a tag reads 0.</summary>
     public ScriptTagTable? Tags { get; } = tags;
-    public RuntimeRuleCatalog Rules => Battle.RequiredRules;
+    public RuntimeRuleCatalog Rules => battle is null && Tags is { } content ? content.Content.RuntimeRules : Battle.RequiredRules;
 
     /// <summary>The script value for a tile index (<c>Tile*</c>), null for an index off the map.</summary>
     public BattleScriptTile? Tile(int index)
@@ -92,7 +93,9 @@ internal static partial class BattleScriptBindings
     private static readonly ScriptTypeId PositionType = ReferenceScriptApiCatalog.Instance.TryGetType("Position", out var position) ? position!.Id : default;
 
     /// <summary>UnitSide's <c>SIDE_MAX</c> and UnitBodyPart's <c>BODYPART_MAX</c>.</summary>
-    private const int SideMax = BattleUnit.ArmorSides, BodyPartMax = 6;
+    private const int SideMax = BattleUnit.ArmorSides;
+
+    internal const int BodyPartMax = 6;
 
     public static bool TryGet(string name, out BattleScriptHandler handler) => Handlers.TryGetValue(name, out handler!);
 
@@ -194,13 +197,13 @@ internal static partial class BattleScriptBindings
     private static BattlePosition TilePosition(BattleScriptTile tile) => tile.Battle.Map.PositionOf(tile.Index);
 
     /// <summary>Position::distance of two tiles or voxels (a float, truncated by the int result); a voxel position wraps to Sint16 as <c>toVoxel</c> does.</summary>
-    private static int Distance(BattlePosition a, BattlePosition b)
+    internal static int Distance(BattlePosition a, BattlePosition b)
     {
         int x = a.X - b.X, y = a.Y - b.Y, z = a.Z - b.Z;
         return Truncate(MathF.Sqrt(x * x + y * y + z * z));
     }
 
-    private static BattlePosition Voxel(BattlePosition tile) => new(W(tile.X * 16), W(tile.Y * 16), W(tile.Z * 24));
+    internal static BattlePosition Voxel(BattlePosition tile) => new(W(tile.X * 16), W(tile.Y * 16), W(tile.Z * 24));
 
     private static void RegisterTile()
     {

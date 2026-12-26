@@ -6,7 +6,7 @@ using Oxce.Gameplay.Contracts;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleAbortTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -586,11 +586,11 @@ public sealed class BattleDebriefingFinishTests
             (multiUfo ? "\nalienMissions:\n  - type: MISSION_RETALIATION\n    multiUfoRetaliation: true\n" : "") + extraRules, files: BaseDefenseDeploymentTests.SpawnNodes,
             rules: rules => (edit ?? (static text => text))(Replaced(rules, "facilities:\n", "facilities:\n  - type: XB_LIFT\n    mapName: XB_00\n    lift: true\n")),
             adjustBase: adjustBase, adjust: adjust);
-        BattleStartTests.Started(campaign);
+        BattleScenario.Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
         Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
         Assert.IsType<BattleFirstTurnStarted>(Assert.Single(campaign.Execute(new StartFirstTurn()).Events));
-        return (campaign, BattleStartTests.Battle(campaign));
+        return (campaign, BattleScenario.Battle(campaign));
     }
 
     private static BattleDebriefing FinishDefense(CampaignState campaign, BattleState battle) => RunDebriefing(campaign, battle, DebriefStage.AfterUnits);

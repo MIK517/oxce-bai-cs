@@ -85,6 +85,7 @@ public sealed class RuntimeContent
         Resources = resources;
         RuntimeRules = runtimeRules;
         Presentation = presentation;
+        BattleLook = new RuntimeBattleLook(runtimeRules, presentation);
     }
 
     public ContentLoadCapabilities Capabilities { get; }
@@ -96,6 +97,9 @@ public sealed class RuntimeContent
     public ResolvedResourceCatalog Resources { get; }
     public RuntimeRuleCatalog RuntimeRules { get; }
     public RuntimePresentationContent Presentation { get; }
+
+    /// <summary>What the battlescape draws by, of the rules.</summary>
+    public RuntimeBattleLook BattleLook { get; }
 }
 
 public sealed class ContentCompatibilityData
@@ -401,6 +405,7 @@ internal sealed class ContentScriptCompiler
         });
 
     private readonly ModLoadPlan _plan;
+    private readonly ScriptRuleListMod[] _ruleList;
     private readonly ContentBuildSession _content;
     private readonly IDiagnosticSink _diagnostics;
     private readonly ContentSnapshotOptions _options;
@@ -415,6 +420,7 @@ internal sealed class ContentScriptCompiler
     private readonly List<ContentScriptArtifact> _otherScripts = [];
     private readonly List<ContentScriptEventPlan> _eventPlans = [];
     private readonly List<ContentInitialScriptValue> _initialValues = [];
+    private readonly HashSet<(string Section, string RuleId, string Tag)> _initialValueKeys = [];
     private int _compiledScriptCount;
     private int _tagCatalogBuildCount;
 
@@ -425,6 +431,7 @@ internal sealed class ContentScriptCompiler
         ContentSnapshotOptions options)
     {
         _plan = plan;
+        _ruleList = [.. plan.Groups.Zip(plan.CreateResourceRanges(), static (group, range) => new ScriptRuleListMod(group.Mod.Metadata.Id, range.Offset))];
         _content = content;
         _diagnostics = diagnostics;
         _options = options;
@@ -471,7 +478,7 @@ internal sealed class ContentScriptCompiler
             _tagTypesByOwner.Add(type.Name[..^".Tag".Length], new ScriptTagTypeId(type.Id.Value));
         }
         _tagBuilder.AddValueType("RuleList");
-        _tagBuilder.SetRuleListNames(_plan.Groups.Select(static group => group.Mod.Metadata.Id));
+        _tagBuilder.SetRuleList(_ruleList);
     }
 
     private void CompileDocuments()
@@ -629,21 +636,19 @@ internal sealed class ContentScriptCompiler
                 Type = new Oxce.Scripting.Types.ScriptTypeRef(type!.Id),
             });
         }
-        for (var index = 0; index < _plan.Groups.Count; index++)
+        foreach (var mod in _ruleList)
         {
-            var name = "RuleList." + _plan.Groups[index].Mod.Metadata.Id;
+            var name = "RuleList." + mod.Name;
             if (names.Add(name))
             {
                 constants.Add(new ScriptConstantDeclaration(
-                    name, index, parserNames, GeneratedReference));
+                    name, mod.Offset, parserNames, GeneratedReference));
             }
         }
-        var currentIndex = _plan.Groups.Select(static group => group.Mod.Metadata.Id)
-            .ToList().FindIndex(id => string.Equals(id, currentModId, StringComparison.Ordinal));
         constants.Add(new ScriptConstantDeclaration(
             "RuleList.master", 0, parserNames, GeneratedReference));
         constants.Add(new ScriptConstantDeclaration(
-            "RuleList.current", currentIndex, parserNames, GeneratedReference));
+            "RuleList.current", _ruleList.FirstOrDefault(mod => mod.Name == currentModId)?.Offset ?? -1, parserNames, GeneratedReference));
         var scope = _baseApi.CreateScope(constants);
         _apiScopes.Add(key, scope);
         return scope;
@@ -975,7 +980,7 @@ internal sealed class ContentScriptCompiler
             var name = entry.ScalarKey;
             var qualifiedName = "Tag." + name;
             if (name is null ||
-                !api.Constants.Any(constant => string.Equals(constant.Name, qualifiedName, StringComparison.Ordinal)) ||
+                !api.TryGetConstant(qualifiedName, out _) ||
                 !_tagBuilder.TryGetTag(ownerType, qualifiedName, out var tag))
             {
                 Invalid($"Rule '{section}/{ruleId}' references unknown script tag '{name}'.",
@@ -988,8 +993,9 @@ internal sealed class ContentScriptCompiler
                 "RuleList" => ResolveRuleList(YamlValueReader.ReadString(entry.Value), api),
                 _ => throw new InvalidOperationException($"Unsupported validated tag value type '{tag.ValueType}'."),
             };
-            _initialValues.RemoveAll(item => item.OwnerSection == section && item.OwnerId == ruleId &&
-                item.TagName == tag.Name);
+            // A later value of the same rule replaces the earlier one.
+            if (!_initialValueKeys.Add((section, ruleId, tag.Name)))
+                _initialValues.RemoveAll(item => item.OwnerSection == section && item.OwnerId == ruleId && item.TagName == tag.Name);
             _initialValues.Add(new ContentInitialScriptValue(
                 section, ruleId, owner, tag.Name, tag.ValueType, value,
                 sourcePath, entry.Value.Span.Start.Line));
@@ -999,8 +1005,7 @@ internal sealed class ContentScriptCompiler
     private static int ResolveRuleList(string name, ScriptApiCatalog api)
     {
         var qualified = name.StartsWith("RuleList.", StringComparison.Ordinal) ? name : "RuleList." + name;
-        var constant = api.Constants.SingleOrDefault(item => string.Equals(item.Name, qualified, StringComparison.Ordinal));
-        return constant?.Value ?? throw new YamlFormatException($"Unknown RuleList value '{name}'.", default);
+        return api.TryGetConstant(qualified, out var constant) ? constant.Value : throw new YamlFormatException($"Unknown RuleList value '{name}'.", default);
     }
 
     private ContentScriptArtifact? CompileSource(

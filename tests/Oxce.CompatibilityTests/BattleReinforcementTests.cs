@@ -5,7 +5,7 @@ using Oxce.TestSupport;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
 using static Oxce.CompatibilityTests.BattlePanicTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -20,13 +20,13 @@ public sealed class BattleReinforcementTests
     private static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
 
     /// <summary>A custom-unit group of the wave: <paramref name="quantity"/> aliens with an empty item set.</summary>
-    private static string Aliens(int quantity, string extra = "") => $"{{customUnitType: ALIEN, alienRank: 3, lowQty: {quantity}, highQty: {quantity}, itemSets: [[]]{extra}}}";
+    internal static string Aliens(int quantity, string extra = "") => $"{{customUnitType: ALIEN, alienRank: 3, lowQty: {quantity}, highQty: {quantity}, itemSets: [[]]{extra}}}";
 
     /// <summary>A wave of turn 1 that uses no nodes and every block, unless <paramref name="more"/> says otherwise.</summary>
-    private static string Wave(string group, string more = "useSpawnNodes: false, mapBlockFilterType: 0", string type = "W") =>
+    internal static string Wave(string group, string more = "useSpawnNodes: false, mapBlockFilterType: 0", string type = "W") =>
         $"{{type: {type}, turns: [1], {more}, data: [{group}]}}";
 
-    private static Arena Open(string wave) => OpenWith(wave, static rules => rules);
+    internal static Arena Open(string wave) => OpenWith(wave, static rules => rules);
 
     /// <summary>The arena with the wave, and the rules edited further by <paramref name="edit"/>.</summary>
     private static Arena OpenWith(string wave, Func<string, string> edit)
@@ -204,8 +204,8 @@ public sealed class BattleReinforcementTests
         int[] first = [10, 0, 0, 1, 0, 2, 2, 5, 0];
         Run(control, first);
         Assert.Equal((1, 0), (control.Battle.ReinforcementsMemory["W"], control.Battle.ReinforcementsMemory["Z"]));
-        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var reloaded = control with { Campaign = restored, Battle = BattleStartTests.Battle(restored) };
+        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var reloaded = control with { Campaign = restored, Battle = BattleScenario.Battle(restored) };
         Assert.Equal(control.Battle.ReinforcementsMemory, reloaded.Battle.ReinforcementsMemory);
         var (controlBefore, reloadedBefore) = (control.Battle.Units.Count, reloaded.Battle.Units.Count);
         Assert.Equal(controlBefore, reloadedBefore);

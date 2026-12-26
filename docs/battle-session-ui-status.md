@@ -278,7 +278,7 @@ Gaps with an owner:
   spotted hostile units and discovered tiles only.
 - `clearUnitSelection` when a unit dies and `_lastSelectedUnit`, `handlePanickingUnit`'s selection and the reselection at the end of a turn (`getNextUnitToSelect`) are branch 6's.
 - With no selection a client starts from `SelectUnit` on the first listed unit; a command on a selected unit is what the session can authorize.
-- `updateSoldierInfo`'s list of stunned allies with negative health regeneration, the `VISIBLE_MAX` cap and the burning option (`oxceShowBurningAsWounded`) are the screen's over `QueryUnitInfo`. Fire is reported on every discovered floor (the reference draws it with smoke).
+- Fire is reported on every discovered floor (the reference draws it with smoke). (`updateSoldierInfo`'s stunned allies, the cap of ten and `oxceShowBurningAsWounded` were a gap here until Phase 8 branch 3 S18.)
 - The camera's pixel offset, scrolling, the cursor and `Map` drawing are the screens' (S6); the view model keeps only the map-side state.
 
 ## S6 — Battlescape screens (2026-10-31)

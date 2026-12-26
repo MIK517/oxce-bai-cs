@@ -4,7 +4,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -53,7 +53,7 @@ public sealed class BattleInventoryTests
     {
         var events = campaign.Execute(command).Events;
         Assert.Equal("", events.OfType<CampaignActionBlocked>().SingleOrDefault()?.Reason ?? "");
-        return Assert.IsType<InventoryItemMoved>(Assert.Single(events));
+        return Assert.IsType<InventoryItemMoved>(Assert.Single(Actions(events)));
     }
 
     private static (string Slot, int X, int Y, int? Owner, BattlePosition? Tile) Where(BattleState battle, int item)
@@ -98,6 +98,17 @@ public sealed class BattleInventoryTests
         // Standing in the air only because a script changed its movement type is the same: nothing falls until a gravity call, so test the close itself.
         battle.ApplyGravity(soldier.Position);
         battle.ResolveFalls();
+        Assert.Equal(ground, soldier.Position);
+    }
+
+    [Fact]
+    public void TheFallThatFollowsAnInventoryMoveIsToldAfterTheMove()
+    {
+        var (campaign, battle, soldier, ground) = WalkerInTheAir();
+        var above = soldier.Position!.Value;
+        var events = Actions(campaign.Execute(new MoveInventoryItem(soldier.Id, Gun, "STR_GROUND", 0, 0)).Events).ToList();
+        Assert.IsType<InventoryItemMoved>(events[0]);
+        Assert.Equal(new UnitFell(soldier.Id, above, ground), Assert.Single(events.OfType<UnitFell>()));
         Assert.Equal(ground, soldier.Position);
     }
 

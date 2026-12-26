@@ -7,8 +7,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -79,7 +78,7 @@ public sealed class BattleMeleeTests
         Assert.Equal(80, arena.Soldier.TimeUnits);
         Assert.Equal(BattleUnitStatus.Standing, arena.Soldier.Status);
         var events = arena.Battle.Events.Drain();
-        Assert.Equal(new UnitMeleeAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, new BattlePosition(11 * 16 + 8 - 1, 10 * 16 + 8, 11), 0, true), events[0]);
+        Assert.Equal(new UnitMeleeAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, new BattlePosition(11 * 16 + 8 - 1, 10 * 16 + 8, 11), 0, true), Outcome(events[0]));
         Assert.Equal(new UnitHit(arena.Alien.Id, arena.Soldier.Id, 100 - arena.Alien.Health, arena.Alien.Health), events[1]);
         Assert.True(arena.Alien.Health < 100);
         // The unit that was struck remembers who did it.
@@ -119,7 +118,7 @@ public sealed class BattleMeleeTests
         var gun = Gun(arena);
         Assert.Null(Hit(arena, gun));
         var events = arena.Battle.Events.Drain();
-        Assert.Equal(new UnitMeleeAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, new BattlePosition(11 * 16 + 7, 10 * 16 + 8, 11), 0, false), Assert.Single(events));
+        Assert.Equal(new UnitMeleeAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, new BattlePosition(11 * 16 + 7, 10 * 16 + 8, 11), 0, false), Outcome(Assert.Single(events)));
         Assert.Equal((100, 80, BattleUnitStatus.Standing), (arena.Alien.Health, arena.Soldier.TimeUnits, arena.Soldier.Status));
     }
 
@@ -197,7 +196,7 @@ public sealed class BattleMeleeTests
 
     // ---- the ammunition ----
 
-    private static Arena Rod(int spendPerShot = 1, string gunExtra = "", string clipExtra = "") => Arm(gun: "", more: rules =>
+    internal static Arena Rod(int spendPerShot = 1, string gunExtra = "", string clipExtra = "") => Arm(gun: "", more: rules =>
     {
         rules = Replaced(rules, "- type: GUN\n    battleType: 1\n    compatibleAmmo: [CLIP]",
             $"- type: GUN\n    battleType: 3\n    compatibleAmmo: [CLIP]\n    confMelee: {{ammoSlot: 0, spendPerShot: {spendPerShot}}}\n    costMelee: {{time: 20}}\n    accuracyMelee: 100\n{gunExtra}");
@@ -981,9 +980,8 @@ public sealed class BattleMeleeTests
         var gun = Gun(arena);
         var runtime = RuntimeOf(arena);
         var result = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, BattleAimKind.Hit));
-        Assert.IsType<UnitMeleeAttacked>(result.Events[0]);
-        Assert.IsType<UnitHit>(result.Events[1]);
-        Assert.Equal(2, result.Events.Count);
+        // The strike, the time units it cost, and the hit (what it took is the AI's side's, which nobody watches).
+        Assert.Equal([typeof(UnitMeleeAttacked), typeof(BattleUnitsChanged), typeof(UnitHit)], result.Events.Select(static raised => raised.GetType()));
         Assert.Equal(80, arena.Soldier.TimeUnits);
         // A kind the battle does not know (the shots are in BattleShootingTests, the throw in BattleThrowingTests, the launch in BattleLaunchTests).
         var shot = runtime.Execute(new Attack(arena.Soldier.Id, gun.Id, (BattleAimKind)99));

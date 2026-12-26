@@ -81,40 +81,33 @@ the port holds it differently:
 - `makeVisible` sets the player's spotting of the unit (`BattleUnit::_visible`, which the port keeps per faction, D2); `Tile.makeDiscovered`
   discovers the player's flags only, never the other factions' (ADR 0039). A unit's `getVisibleUnitsCount` is the length of its visible list;
   for a null unit the result register keeps the value it held, as the reference's wrapper leaves `ret` alone.
-- A `RuleList` tag value is the index of a mod in load order (`master` 0, `current` the last), -1 for a name no mod has. A save writes the
-  mod's name, and an empty name for a value no mod has (the reference writes an empty node); it reads an unknown or empty name as -1. The
-  names come from the content's tag catalog (`ScriptTagCatalog.RuleListNames`), which the compiled content cache carries (format version 2).
-  The reference's value of mod *i* is 1000 times the running sum of the earlier mods' `reservedSpace` (`Mod::addMod`, `setMod`), and a plain
-  integer such as 1 names no mod there, so it saves as an empty node. The port keeps the index, which is what its `RuleList.<mod>` constants
-  have been since Phase 4: a script that logs or computes with a `RuleList` value sees the index, and an index saves as that mod's name.
-  A strategic owner's `RuleList` tags are saved and read the same way.
+- A `RuleList` value is the reference's: the mod's offset, 1000 times the running sum of the earlier mods' `reservedSpace` (`Mod::addMod`, `setMod`), with `master` 0, `current` the last
+  mod's and -1 for a name no mod has. In a rule's program `RuleList.current` is the offset of the mod that the program comes from, and scripts add it to a sprite's or sound's index. A save writes the
+  mod's name, and an empty name for a value no mod has (the reference writes an empty node); it reads an unknown or empty name as -1. The names and offsets come from the content's tag
+  catalog (`ScriptTagCatalog.RuleList`), which the compiled content cache carries (format version 6). A strategic owner's `RuleList` tags are saved and read the same way.
+  (Until Phase 8 branch 3 S13 the value was the mod's index in load order, and a program that adds it to an index got another frame than in the reference.)
 - The armor's sides are the nine of the reference's `SIDE_MAX` (`Unit.h`): the writers and getters take sides 0 to 8. The reference does not
   initialise the maximum of the four diagonal sides (5 to 8), which the port starts at 0.
 
 ## The write side of the battle game, the soldier and the offsets (S3)
 
 - **The message's audience.** `flashMessage` and `flashLongMessage` raise the event `BattleMessageFlashed` (the key and up to four integer arguments,
-  which the client translates); the reference calls `BattlescapeState::warningRaw` on the one screen it has, X-COM's, so the event reaches the
+  which the client translates and shows on the battle's panel, `BattlescapeState.ShowInfobox`, since Phase 8 branch 3 S24); the reference calls `BattlescapeState::warningRaw` on the one screen it has, X-COM's, so the event reaches the
   viewers of X-COM's side only (`BattleEventAudience`), never the aliens' or the neutral side's. A battle that has not confirmed its briefing has no screen in the
   reference either (`flashMessageVariadicScriptImpl` returns when `getBattleState()` is null, which holds through generation and the briefing's spawn from
   primed items), so the port raises no event in the briefing phase. A flash is no state of the battle: it does not change the revision. A headless
   battle in the reference flashes nothing; the port's always has the event stream.
 - **The offsets' `RuleList` argument.** `RuleMod.getSoundOffsetBattle`, `getSoundOffsetGeo` and the six `getSpriteOffset*` add the second argument to
-  an index at or above the set's shared count (`Mod.cpp:6602`, `offset<f>`), and the reference's argument is a `RuleList` value, which there *is* the
-  mod's offset (1000 times the running sum of the earlier mods' reserved space, `Mod::addMod`). The port's `RuleList` value is the mod's index (S2), so the
-  binding names the mod by that index and adds the mod's `ModOffsets` entry (the same allocation the resource resolver gives the mod's own indices); the
-  shared counts are `SharedSoundCounts` and the new `SharedSpriteCounts`, both carried by the compiled content cache (format version 3). A value no mod
-  has (a plain integer, an index past the last mod) is added as it stands, as the reference adds any integer. A script that passes a `RuleList`
-  constant gets the same runtime index as the reference. A raw integer that a script computed itself and that is also a mod's index (0 to the mod
-  count minus one) is read as that mod, where the reference adds it: the two cannot be told apart once `RuleList` is an index. A set with no shared
-  count in the content (an installation without its TAB; the reference fails the load there) shares nothing, so every index of it moves.
-- **Rule and mod tag writes.** `RuleMod.setTag` and `RuleSkill.setTag` write into the content's one `ScriptTagTable` (`ScriptTagTable.For`), which
-  every battle, load and strategic script of that content reads. The reference keeps these values in the `Mod`, which `Game::loadMods` builds once at
+  an index at or above the set's shared count (`Mod.cpp:6602`, `offset<f>`), whatever integer it is. The shared counts are `SharedSoundCounts` and `SharedSpriteCounts`, both carried by the
+  compiled content cache. A set with no shared count in the content (an installation without its TAB; the reference fails the load there) shares nothing, so every index of it moves.
+- **Rule and mod tag writes.** `RuleMod.setTag` and `RuleSkill.setTag` write into the one `ScriptTagTable` that the application makes
+  with the loaded content and gives to each campaign over it ([ADR 0055](0055-battle-map.md); until Phase 8 branch 3 S1 a static keyed by the content),
+  which every battle, load and strategic script of the host reads. The reference keeps these values in the `Mod`, which `Game::loadMods` builds once at
   start-up and when the mod list changes, and never saves them: a write survives the next battle and a load until the game restarts. The port does the
-  same for as long as the content object lives (a load with the same mods keeps it) and does not put them into a save.
+  same for as long as the application keeps the content (a load and a new campaign keep it, a restart does not) and does not put them into a save.
 - **Trial copies.** The briefing's spawn check and the other trial copies run scripts on a copy of the battle whose campaign link takes a write to the
   geoscape soldier, the geoscape game or a country without effect (as it takes a death), and which drops a `RuleMod` or `RuleSkill` tag write (the
-  content's table is shared with the live battle): a script run there changes the copy's own battle values only. The reference has no trial copy.
+  campaign's table is shared with the live battle): a script run there changes the copy's own battle values only. The reference has no trial copy.
 - **Soldier tags the content lacks.** A soldier's saved `tags` entry the content does not declare is dropped on load, as `ScriptValuesBase::loadBase`
   does. The other owners' (game, country, craft, UFO) still refuse such a save.
 - **Random draws.** Every `randomChance`, `randomRange` and `randomRangeSymmetric` of the battle game and of a `RandomState` draws from the one
@@ -136,8 +129,8 @@ bound step limit of the first section apply). The decisions of the slice:
   an action no skill chose. A reaction's `skill` is the skill of the unit that drew it, its `action_target` the unit on the original action's target
   tile and its `move` the original action's move type.
 - **`moveUpDown`'s move type.** The reference walks up and down with the current action's flags, which keep what the last walk command set. The
-  battle keeps the move type of each player's last walk command (a command the armor does not allow resets it to normal, a turn command clears a strafe, as
-  `secondaryAction` sets the flag again) and `MoveUpDown` plans and walks with it. The reference has one client and one such action; the port keeps one per commanding player (the unit's
+  battle keeps the move type of each player's last walk command (what the armor does not allow resets it to normal; a turn command sets or clears the strafe over a run or sneak, as
+  `secondaryAction` sets that flag again) and whether it ignored spotted units, and `MoveUpDown` plans and walks with them. The reference has one client and one such action; the port keeps one per commanding player (the unit's
   controller), as the host-authoritative design asks. It is not saved: a loaded battle starts normal, as a restarted client's current action would.
 - **The action of a player's walk.** The reference's walk state keeps the client's current action: its type is none (only the AI's walk is `BA_WALK`), its target the walk's destination, its
   weapon the last item the player clicked and its skill whatever was left there. The port gives the reaction scripts the type none, the destination as `action_target` and the move type, but a

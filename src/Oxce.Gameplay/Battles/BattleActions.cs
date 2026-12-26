@@ -92,6 +92,13 @@ internal sealed record BattleOptions
     /// <summary><c>Options::battleRealisticShotDispersion</c> (1, the slot of the mod's deviations: 0 realistic, 1 normal; read by the realistic accuracy's miss).</summary>
     public int RealisticShotDispersion { get; init; } = 1;
 
+    /// <summary>
+    /// <c>Options::battleRealisticDisplayRolls</c> and <c>battleRealisticDisplayOthersRolls</c> (off): the rolls of the realistic accuracy are shown, for X-COM's units and for the others
+    /// (<see cref="UnitFired.Roll"/>). They change no rule.
+    /// </summary>
+    public bool RealisticDisplayRolls { get; init; }
+    public bool RealisticDisplayOthersRolls { get; init; }
+
     /// <summary>The options pathfinding reads, at their defaults.</summary>
     public BattlePathingOptions Pathing { get; init; } = new();
 
@@ -134,6 +141,10 @@ internal sealed record BattleOptions
     /// <c>togglePersonalLighting</c>).
     /// </summary>
     public int TogglePersonalLightType { get; init; } = 1;
+
+    /// <summary><c>Options::oxceToggleNightVisionType</c> (1) and <c>oxceToggleBrightnessType</c> (0), HIDDEN too: where a player's night vision and brightness are kept, as <see cref="TogglePersonalLightType"/> has it (<c>Map::persistToggles</c>).</summary>
+    public int ToggleNightVisionType { get; init; } = 1;
+    public int ToggleBrightnessType { get; init; }
 
     /// <summary>
     /// The battle option the rules model at one value only that the options this set was read from give another (<see cref="UnportedFixed"/>), or null: a battle played under it
@@ -199,6 +210,8 @@ internal sealed record BattleOptions
                 "battleRealisticImprovedLof" => options with { RealisticImprovedLof = Flag(text) },
                 "battleRealisticCoverEfficiency" => options with { RealisticCoverEfficiency = Number(text) },
                 "battleRealisticShotDispersion" => options with { RealisticShotDispersion = Number(text) },
+                "battleRealisticDisplayRolls" => options with { RealisticDisplayRolls = Flag(text) },
+                "battleRealisticDisplayOthersRolls" => options with { RealisticDisplayOthersRolls = Flag(text) },
                 "forcedAbsoluteCosts" => options with { ForcedAbsoluteCosts = Flag(text) },
                 "oxceReactionFireThreshold" => options with { ReactionFireThreshold = Number(text) },
                 "aiCheatMode" => options with { AiCheatMode = Number(text) },
@@ -217,6 +230,8 @@ internal sealed record BattleOptions
                 "autosaveFrequency" => options with { AutosaveFrequency = Number(text) },
                 "forceFire" => options with { ForceFire = Flag(text) },
                 "oxceTogglePersonalLightType" => options with { TogglePersonalLightType = Number(text) },
+                "oxceToggleNightVisionType" => options with { ToggleNightVisionType = Number(text) },
+                "oxceToggleBrightnessType" => options with { ToggleBrightnessType = Number(text) },
                 "strictBlockedChecking" => options with { Pathing = options.Pathing with { StrictBlockedChecking = Flag(text) } },
                 "sneakyAI" => options with { Pathing = options.Pathing with { SneakyAi = Flag(text) } },
                 // (brutalAI and brutalCivilians are ints: 2 makes every unit of the side a Leeroy Jenkins, BattleUnit::isLeeroyJenkins)

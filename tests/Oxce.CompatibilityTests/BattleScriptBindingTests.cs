@@ -5,7 +5,7 @@ using Oxce.Scripting.Compilation;
 using Oxce.Scripting.Runtime;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 

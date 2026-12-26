@@ -51,6 +51,16 @@ internal sealed partial class BattleState
 
     // ---- the medikit ----
 
+    /// <summary>What the hands' tooltips say of the unit a medikit would be used on.</summary>
+    internal BattleMedikitAimView? MedikitAim(BattleViewer viewer, int unitId, int itemId)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        if (UnitById(unitId) is not { IsOut: false, Position: not null } user || user.Faction != viewer.Faction || ItemById(itemId) is not { HasRule: true } weapon ||
+            weapon.Rule.BattleType != RuntimeBattleItem.MedikitBattleType ||
+            weapon != HandItem(user, right: true) && weapon != HandItem(user, right: false) && weapon != SpecialIconWeapon(user) || MedikitTarget(user, weapon) is not { } target) return null;
+        return new BattleMedikitAimView(target.OriginalFaction, target.IsOut, target == user);
+    }
+
     /// <summary>
     /// The unit a medikit is used on (<c>ActionMenuState::handleAction</c>): an unconscious unit on the user's tile that can bleed (or the medikit allows the immune), is no big unit and is of a
     /// faction the medikit allows on the ground; else the unit the user could strike in front of it (<c>validMeleeRange</c>, no enemy preferred) of a faction the medikit allows standing;
@@ -188,6 +198,9 @@ internal sealed partial class BattleState
         user.MedikitScreenSkill = _actionSkill is { } active && active.Unit == user ? active.Skill : null;
     }
 
+    /// <summary>RuleItem::getHitSound, which a medikit plays without a place (<c>TileEngine::medikitUse</c>) and a mind probe at its target (<c>BattlescapeGame::primaryAction</c>).</summary>
+    private BattleSound? UseSound(BattleItem item, BattlePosition? at) => SoundAt(DrawSound(item.BattleRule.Presentation.HitSounds), at);
+
     private static void CloseMedikitScreen(BattleUnit user)
     {
         user.MedikitScreen = null;
@@ -214,6 +227,8 @@ internal sealed partial class BattleState
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
+        var place = Events.Count;
+        var sound = UseSound(weapon, null);
         user.SpendCost(cost);
         var wasUnconscious = target.Status == BattleUnitStatus.Unconscious;
         var canContinue = MedikitUse(user, weapon, target, action, bodyPart, out var healing);
@@ -221,10 +236,12 @@ internal sealed partial class BattleState
         if (canContinue && weapon.BattleRule.Medikit.Type == RuntimeMedikit.Normal) SetMedikitScreen(user, weapon, target);
         else CloseMedikitScreen(user);
         MedikitRemoveIfEmpty(weapon);
-        Events.Add(new MedikitUsed(user.Id, weapon.Id, target.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, wasUnconscious && target.Status != BattleUnitStatus.Unconscious, canContinue,
-            MedikitScreenView(weapon, target)));
+        // The use comes before what it changed: the time units, the charge, a unit that woke or died, a spent medikit (ADR 0055).
+        Events.Insert(place, new MedikitUsed(user.Id, weapon.Id, target.Id, (BattleMedikitAction)healing.Action, healing.BodyPart, wasUnconscious && target.Status != BattleUnitStatus.Unconscious, canContinue,
+            MedikitScreenView(weapon, target))
+        { Sound = sound });
         MarkChanged();
-        ResolveFalls(out _);
+        ResolveFalls(raise: true);
         return null;
     }
 
@@ -303,7 +320,7 @@ internal sealed partial class BattleState
         if (position is { } at)
         {
             // limit area of the following calls to the position
-            CalculateLighting(BattleLightLayer.Items, at, 2, true);
+            Field.CalculateLighting(BattleLightLayer.Items, at, 2, true);
             Sight().CalculateFov(at, 1, false);
         }
     }
@@ -312,7 +329,7 @@ internal sealed partial class BattleState
     private static void HealBodyPart(BattleUnit unit, int part, int woundAmount, int healthAmount)
     {
         if ((uint)part >= BodyParts || unit.FatalWounds[part] == 0) return;
-        unit.FatalWounds[part] = Bound(unit.FatalWounds[part] - woundAmount, 0, BaseStatLimit);
+        unit.SetFatalWounds(part, Bound(unit.FatalWounds[part] - woundAmount, 0, BaseStatLimit));
         unit.Health = Bound(unit.Health + healthAmount, Math.Min(unit.Health, 1), unit.Stats.Health);
     }
 
@@ -349,6 +366,7 @@ internal sealed partial class BattleState
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
+        var place = Events.Count;
         user.SpendCost(cost);
         var origin = user.RequiredPosition;
         var blips = new List<BattleScanBlip>();
@@ -359,9 +377,11 @@ internal sealed partial class BattleState
                     var at = new BattlePosition(origin.X + x, origin.Y + y, z);
                     if (!Contains(at) || UnitOnTile(Map.TileIndex(at)) is not { MotionPoints: not 0 } unit) continue;
                     var frame = Math.Min(unit.MotionPoints / 5, 5);
-                    if (frame >= 0) blips.Add(new BattleScanBlip(at, frame));
+                    if (frame < 0) continue;
+                    unit.ScannedTurn = Turn;
+                    blips.Add(new BattleScanBlip(at, frame));
                 }
-        Events.Add(new ItemScanned(user.Id, weapon.Id, user.Direction, blips));
+        Events.Insert(place, new ItemScanned(user.Id, weapon.Id, user.Direction, blips));
         NonTargetUse(user, weapon);
         return null;
     }
@@ -375,7 +395,7 @@ internal sealed partial class BattleState
     {
         UpdateGameStateAfterScript(new BattleAttack(BattleActionType.Use, user, weapon, weapon), null);
         MarkChanged();
-        ResolveFalls(out _);
+        ResolveFalls(raise: true);
     }
 
     /// <summary>
@@ -393,13 +413,15 @@ internal sealed partial class BattleState
         var shortfall = cost.Shortfall();
         if (shortfall == BattleActionShortfall.NoAction) return BattleAttackReasons.ActionNotOffered;
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
+        var place = Events.Count;
         user.SpendCost(cost);
         var stats = victim.Stats;
         var armor = new int[BattleUnit.SideUnder + 1];
         Array.Copy(victim.CurrentArmor, armor, armor.Length);
-        Events.Add(new MindProbed(user.Id, weapon.Id, victim.Id, new BattleMindProbeView(victim.Id, victim.SoldierId, victim.UnitType, victim.Faction, victim.TimeUnits, stats.TimeUnits,
+        Events.Insert(place, new MindProbed(user.Id, weapon.Id, victim.Id, new BattleMindProbeView(victim.Id, victim.SoldierId, victim.UnitType, victim.Faction, victim.TimeUnits, stats.TimeUnits,
             victim.Energy, stats.Stamina, victim.Health, stats.Health, victim.StunLevel, victim.Morale, victim.Mana, stats.Mana, victim.FatalWounds.Sum(), stats.Firing, stats.Throwing,
-            stats.Strength, stats.Reactions, stats.Melee, stats.PsiStrength, stats.PsiSkill, stats.Bravery, armor)));
+            stats.Strength, stats.Reactions, stats.Melee, stats.PsiStrength, stats.PsiSkill, stats.Bravery, armor))
+        { Sound = UseSound(weapon, target) });
         MarkChanged();
         return null;
     }

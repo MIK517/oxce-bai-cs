@@ -8,8 +8,7 @@ using Oxce.Scripting.Compilation;
 using Oxce.Scripting.Runtime;
 using Oxce.Scripting.Types;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -39,7 +38,7 @@ public sealed class BattleScriptWriteBindingTests
         values[0] = ScriptRuntimeValue.FromReference(receiver);
         for (var index = 0; index < Math.Min(arguments.Length, values.Length - 1); index++)
             values[1 + index] = arguments[index] is int scalar ? ScriptRuntimeValue.FromScalar(scalar) : ScriptRuntimeValue.FromReference(arguments[index]);
-        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, ScriptTagTable.For(arena.Campaign.Content)), declaration, values);
+        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, arena.Campaign.ScriptTags), declaration, values);
         return values;
     }
 
@@ -50,7 +49,7 @@ public sealed class BattleScriptWriteBindingTests
         values[0] = ScriptRuntimeValue.FromReference(receiver);
         for (var index = 0; index < arguments.Length; index++) values[2 + index] = ScriptRuntimeValue.FromScalar(arguments[index]);
         Assert.True(BattleScriptBindings.TryGet(getter, out var handler), getter);
-        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, ScriptTagTable.For(arena.Campaign.Content)), declaration, values);
+        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, arena.Campaign.ScriptTags), declaration, values);
         return values[1].Scalar;
     }
 
@@ -471,7 +470,7 @@ public sealed class BattleScriptWriteBindingTests
         Assert.Null(unit.ScriptValues);
         Call(arena, "BattleUnit.setTag", unit, Index(unitType, "UNIT_TAG"), 7);
         Call(arena, "BattleItem.setTag", item, Index(itemType, "ITEM_TAG"), -3);
-        // A RuleList value is a mod's index, -1 for a name no mod has (the test content has one mod, so index 0, which is never saved, and -1 are the values here).
+        // A RuleList value is a mod's offset, -1 for a name no mod has (the test content has one mod, so 0, which is never saved, and -1 are the values here).
         Call(arena, "BattleUnit.setTag", unit, Index(unitType, "UNIT_LIST"), -1);
         Assert.Equal(7, unit.ScriptValues!.Get("Tag.UNIT_TAG"));
         Assert.Equal(-3, item.ScriptValues!.Get("Tag.ITEM_TAG"));
@@ -491,7 +490,7 @@ public sealed class BattleScriptWriteBindingTests
     }
 
     [Fact]
-    public void AStrategicRuleListTagIsSavedAsAModNameAndLoadedBackAsItsIndex()
+    public void AStrategicRuleListTagIsSavedAsAModNameAndLoadedBackAsItsOffset()
     {
         var arena = Make();
         var campaign = arena.Campaign;
@@ -507,7 +506,7 @@ public sealed class BattleScriptWriteBindingTests
         // The saved name of no mod loads as -1 (as an integer it would not even parse).
         var entry = Assert.Single(Load(text).Campaign.Capture().ScriptValues);
         Assert.Equal(("GEO_LIST", "RuleList", -1), (entry.TagName, entry.ValueType, entry.Value));
-        // A mod's name loads as the mod's index, which for the first mod is 0 and so keeps no value.
+        // A mod's name loads as the mod's offset, which for the first mod is 0 and so keeps no value.
         Assert.Empty(Load(text.Replace("GEO_LIST: \"\"", "GEO_LIST: master")).Campaign.Capture().ScriptValues);
     }
 
@@ -521,7 +520,7 @@ public sealed class BattleScriptWriteBindingTests
             "unit.getRightHandWeapon i; if neq i null; i.setAmmoQuantity 1; end; unit.getInventoryItem w 0; w.InventoryMoveCost.setBaseTimePercent 33; return;";
         var compiled = ScriptCompiler.Compile(source, ScriptParserDefinition.FromCatalog("createUnit"));
         Assert.True(compiled.Succeeded, "compile: " + string.Join("; ", compiled.Diagnostics.Select(static diagnostic => diagnostic.Message)));
-        var runner = new BattleScriptRunner(arena.Campaign.Content);
+        var runner = new BattleScriptRunner(arena.Campaign.ScriptTags);
         var script = new BattleScript(runner, "createUnit", null, compiled.Program!);
         var firing = unit.Stats.Firing;
         var first = arena.Battle.OrderedInventoryOf(unit).First();

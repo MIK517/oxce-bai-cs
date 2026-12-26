@@ -33,7 +33,7 @@ public sealed class OptionsAdvancedState : OptionsListState
         List.SetAlign(TextHorizontalAlign.Right, 1);
         List.SetColumns(List.Width - right, right);
         List.OnMouseClick(Change, 0);
-        List.OnMouseOver(_ => Tooltip.SetText(OptionAt(List.SelectedRow) is { } option ? Tr(option.Description + "_DESC").Text : ""));
+        List.OnMouseOver(_ => Tooltip.SetText(OptionAt(List.SelectedRow) is { } option ? OptionText(option.Description + "_DESC") : ""));
         List.OnMouseOut(_ => Tooltip.SetText(""));
 
         int Measure(string id)
@@ -100,7 +100,7 @@ public sealed class OptionsAdvancedState : OptionsListState
     {
         "aiCheatMode" => (-1, 2),
         "brutalAI" or "brutalCivilians" or "shootingSpreadMode" or "oxceFOW" or "displayHiddenAlienActivity" or "oxceInterceptGuiMaintenanceTime"
-            or "oxceShowETAMode" or "oxceShowAccuracyOnCrosshair" or "oxceCrashedOrLanded" => (0, 2),
+            or UserOptionCatalog.OthersPlayPressId or "oxceShowETAMode" or "oxceShowAccuracyOnCrosshair" or "oxceCrashedOrLanded" => (0, 2),
         "battleExplosionHeight" or "preprimeGrenades" => (0, 3),
         "battleRealisticShotDispersion" => (0, 1),
         "battleRealisticCoverEfficiency" => (0, 4),

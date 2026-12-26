@@ -91,7 +91,38 @@ internal sealed partial class BattleState
             total++;
             if (unit.DontReselect) done++;
         }
-        _aiProgress = new BattleAiProgress(Side, total, done);
+        _aiProgress = new BattleAiProgress(Side, total, done) { Percent = AiPercent() };
+    }
+
+    /// <summary><c>BattlescapeGame::think</c>'s progress: 100 less the mean of what is left of the time units, in percent, of the side's units, 0 for one that has done its turn.</summary>
+    private int AiPercent()
+    {
+        var (units, left) = (0, 0);
+        foreach (var unit in _units)
+        {
+            if (unit.IsOut || unit.Faction != Side || !AiThinksFor(unit)) continue;
+            units++;
+            if (!unit.DontReselect && unit.Stats.TimeUnits > 0) left += unit.TimeUnits * 100 / unit.Stats.TimeUnits;
+        }
+        return 100 - (units == 0 ? 0 : left / units);
+    }
+
+    /// <summary>The side on turn is the AI's alone, whose turn is told (<see cref="AiUnitSelected"/>). A side that a player plays with some units of the AI's among them has no hidden movement, which the reference has no case of.</summary>
+    private bool _aiPlays;
+
+    private int _toldAiPercent;
+
+    private void TellAiUnit(bool centers = false)
+    {
+        _toldAiPercent = AiPercent();
+        Events.Add(new AiUnitSelected(SelectedUnitId ?? -1, Side, _toldAiPercent, centers));
+    }
+
+    /// <summary>The AI goes on with another unit, or with none: whoever sees the unit has it in the middle of the map.</summary>
+    private void SelectAiUnit(BattleUnit? unit, bool centers = true)
+    {
+        SelectedUnitId = unit?.Id;
+        if (_aiPlays) TellAiUnit(centers && unit is not null);
     }
 
     /// <summary>The classic AI over the moves and attacks of S18 to S20.</summary>
@@ -99,6 +130,9 @@ internal sealed partial class BattleState
 
     /// <summary><c>BattlescapeGame::_AIActionCounter</c>.</summary>
     private int _aiActionCounter;
+
+    /// <summary><c>BattlescapeGame::_playedAggroSound</c>: a unit that charges is heard once in its actions, wherever it is.</summary>
+    private bool _playedAggroSound;
 
     /// <summary><c>BattlescapeGame::_nextUnitToSelect</c>, which a <see cref="BattleActionType.Wait"/> selects (never cleared, as the reference's).</summary>
     internal BattleUnit? NextUnitToSelect { get; set; }
@@ -109,6 +143,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal void RunAiTurn()
     {
+        _aiPlays = !AiUnitsOnly;
         try { RunAiTurnCore(); }
         finally { _aiProgress = null; }
     }
@@ -122,7 +157,7 @@ internal sealed partial class BattleState
             // A request for the end of the turn (battleAutoEnd's: the last objective of a destroy mission) leaves a 0 in the list: the AI gets no further action.
             if (EndTurnRequested) return;
             // think: the falls first.
-            ResolveFalls(out _);
+            ResolveFalls(raise: true);
             ResetUnitHitStates();
             var selected = SelectedUnitId is { } id ? UnitById(id) : null;
             if (selected is null)
@@ -130,13 +165,15 @@ internal sealed partial class BattleState
                 // popState: the selected unit went out (or none is selected): the counter starts over for the next one.
                 _aiActionCounter = 0;
                 selected = SelectPlayerUnit(null, 1, true, false, false);
-                SelectedUnitId = selected?.Id;
+                // (think has no centring for the first unit of a turn, popState for the one after a unit that went out.)
+                SelectAiUnit(selected, centers: guard > 0);
                 if (selected is null) return;
                 continue;
             }
             if (HandlePanickingUnit(selected, aiTurn: true)) continue;
             PublishAiProgress();
             if (HandleAi(selected)) return;
+            if (_aiPlays && AiPercent() != _toldAiPercent) TellAiUnit();
         }
     }
 
@@ -163,7 +200,7 @@ internal sealed partial class BattleState
         if (_aiActionCounter >= 2 || unit.DontReselect || !BattleSight.IsAiControlled(unit) || unit.TurnsSinceStunned == 0 && !brutal)
         {
             var next = SelectPlayerUnit(unit, 1, true, wantsToEnd, false);
-            SelectedUnitId = next?.Id;
+            SelectAiUnit(next);
             _aiActionCounter = 0;
             return next is null;
         }
@@ -173,7 +210,7 @@ internal sealed partial class BattleState
         var sight = Sight();
         sight.CalculateFov(unit.RequiredPosition, 1, updateTiles: false);
         _aiActionCounter++;
-        if (_aiActionCounter == 1) unit.IsHiding = false;
+        if (_aiActionCounter == 1) (unit.IsHiding, _playedAggroSound) = (false, false);
 
         var action = new BattleAiAction(unit, _aiActionCounter);
         Think(unit, action);
@@ -204,6 +241,12 @@ internal sealed partial class BattleState
             Think(unit, action);
         }
 
+        if (unit.Charging is not null && !_playedAggroSound && unit.UnitRule is { AggroSounds.Count: > 0 } charging)
+        {
+            _playedAggroSound = true;
+            if (SoundAt(DrawSound(charging.AggroSounds, unit.Id), unit.Position) is { } cry) Events.Add(new UnitCried(unit.Id, cry));
+        }
+
         var ended = false;
         switch (action.Type)
         {
@@ -226,12 +269,12 @@ internal sealed partial class BattleState
                 var idleTurns = unit.RequiredPosition != action.Target && unit.DirectionTo(action.Target) != unit.Direction;
                 if (!idleTurns) AiTurn(unit, action.Target, action.Type, action.Kneel);
                 var other = SelectPlayerUnit(unit, 1, true, WantsToEndTurn(unit), false);
-                SelectedUnitId = other?.Id;
+                SelectAiUnit(other);
                 ended = other is null;
                 if (idleTurns) AiTurn(unit, action.Target, action.Type, action.Kneel);
                 break;
             case BattleActionType.Wait:
-                SelectedUnitId = (NextUnitToSelect is { } mate && AiThinksFor(mate) ? mate : SelectPlayerUnit(unit, 1, true, false, false))?.Id;
+                SelectAiUnit(NextUnitToSelect is { } mate && AiThinksFor(mate) ? mate : SelectPlayerUnit(unit, 1, true, false, false));
                 break;
         }
         MarkChanged();
@@ -394,13 +437,15 @@ internal sealed partial class BattleState
         var eighths = 0;
         var stop = BattleTurnStop.NoTurn;
         var door = BattleDoorAttempt.None;
+        // The turn's event comes before what the turn or its door changed and before the kneel (ADR 0055).
+        var place = Events.Count;
         if (!turns)
         {
             if (type == BattleActionType.None)
             {
                 // Try to open a door; seeing more tiles afterwards means it was opened and the unit shall proceed.
                 var tilesBefore = unit.VisibleTiles.Count;
-                UnitOpensDoor(unit, true, -1, out door);
+                door = UnitOpensDoor(unit, true, -1);
                 if (BattleSight.IsAiControlled(unit) && unit.VisibleTiles.Count > tilesBefore) CheckForReactivation(unit);
                 if (door.Result == BattleDoorResult.NotEnoughTimeUnits) result = "STR_NOT_ENOUGH_TIME_UNITS";
                 changed = door.Changed;
@@ -448,10 +493,11 @@ internal sealed partial class BattleState
             if (stop == BattleTurnStop.Arrived && kneel && !unit.Floating && !unit.Kneeled)
             {
                 var kneelCost = unit.KneelChangeCost;
+                var kneelPlace = Events.Count;
                 if (unit.SpendTimeUnits(kneelCost))
                 {
                     unit.Kneel(!unit.Kneeled);
-                    Events.Add(new UnitKneeled(unit.Id, unit.Kneeled, kneelCost));
+                    Events.Insert(kneelPlace, new UnitKneeled(unit.Id, unit.Kneeled, kneelCost));
                     // Kneeling or standing up can reveal new terrain or units.
                     sight.CalculateFov(unit.RequiredPosition, 1, updateTiles: false);
                     CheckReactionFire(unit, new BattleReactionOrigin(BattleActionType.Kneel));
@@ -460,7 +506,7 @@ internal sealed partial class BattleState
             }
         }
         if (eighths != 0 || door.Changed)
-            Events.Add(new UnitTurned(unit.Id, unit.Direction, eighths, spent + door.TimeUnitsSpent, stop, door.Result, door.DoorsOpened, door.Centre));
+            Events.Insert(place, new UnitTurned(unit.Id, unit.Direction, eighths, spent + door.TimeUnitsSpent, stop, door.Result, door.DoorsOpened, door.Centre) { Sound = DoorSound(unit, door.Result) });
         RunStates();
         return new(changed, result);
     }

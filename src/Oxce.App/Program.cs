@@ -154,7 +154,7 @@ Console.WriteLine("Use --sdl-audio-smoke to run the SDL3 managed-mixer playback 
 Console.WriteLine("Use --campaign-sdl <installation> <master> <add-on|-> <save|-> [--load] to run the campaign view;");
 Console.WriteLine("--load starts from the save instead of a new campaign.");
 Console.WriteLine("Use --campaign-sdl-smoke <installation> <master> <add-on|-> for an unattended geoscape window run.");
-Console.WriteLine("Use --sdl-menu-smoke [game options] for an unattended run of the full flow: the options, a restart from the mod list, a new campaign saved, its options changed and abandoned, its save loaded, then a battle save of the master's folder.");
+Console.WriteLine("Use --sdl-menu-smoke [game options] for an unattended run of the full flow: the options, a restart from the mod list, a new campaign saved, its options changed and abandoned, its save loaded, then a battle save of the master's folder, whose battle it aborts and closes.");
 Console.WriteLine("Both unattended runs save options, so they need a user folder of their own: --user-folder=<path>, or -user in the game options.");
 Console.WriteLine("Without one of these commands the game itself starts; use -help for its options.");
 Console.WriteLine("Prefix --user-folder=<path> to force the folder of options.cfg and the saves; otherwise it is the first usable of the application folder's user subfolder,");

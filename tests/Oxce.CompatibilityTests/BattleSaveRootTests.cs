@@ -5,6 +5,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Savegames.Oxce;
+using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.CompatibilityTests;
@@ -17,7 +18,7 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleSaveRootTests
 {
-    private static readonly string Rules = BattleStartTests.Rules + """
+    private static readonly string Rules = BattleScenario.Rules + """
 
         extended:
           tags:
@@ -28,13 +29,13 @@ public sealed class BattleSaveRootTests
 
     internal static (Oxce.Gameplay.Campaigns.CampaignState Campaign, BattleState Battle) Generated(string? rules = null)
     {
-        var (campaign, _) = BattleStartTests.Requested(rules ?? Rules);
-        BattleStartTests.Started(campaign);
-        return (campaign, BattleStartTests.Battle(campaign));
+        var (campaign, _) = BattleScenario.Requested(rules ?? Rules);
+        BattleScenario.Started(campaign);
+        return (campaign, BattleScenario.Battle(campaign));
     }
 
     /// <summary>The test terrain's files (BattleStartTests), through a fresh loader.</summary>
-    internal static BattleTerrainLoader Terrain() => new(SharedContent.Value.RuntimeRules.Battle, BattleStartTests.TerrainFiles());
+    internal static BattleTerrainLoader Terrain() => new(SharedContent.Value.RuntimeRules.Battle, BattleScenario.TerrainFiles());
 
     internal static YamlMappingNode Parse(string yaml) =>
         (YamlMappingNode)YamlCompatibilityReader.Parse(yaml, "battle.yaml").Documents[0].Root;
@@ -333,15 +334,15 @@ public sealed class BattleSaveRootTests
     [Fact]
     public void RuleListTagsAreReadAndWrittenAsModNames()
     {
-        // ModScriptGlobal::loadRuleList and saveRuleList: master is the first mod, current the last, a name its mod's index, an unknown name -1; a value no mod has
+        // ModScriptGlobal::loadRuleList and saveRuleList: master is the first mod, current the last, a name its mod's offset, an unknown name -1; a value no mod has
         // is saved as an empty name.
         var content = SharedContent.Value;
-        var names = content.Tags.RuleListNames;
-        Assert.NotEmpty(names);
+        var mods = content.Tags.RuleList;
+        Assert.NotEmpty(mods);
         int Read(string name) => OxceBattleSave.Read(Parse(Minimal + $"tags: {{LIST_TAG: {name}}}\n"), content).ScriptValues.Single().Value;
         Assert.Equal(0, Read("master"));
-        Assert.Equal(names.Count - 1, Read("current"));
-        Assert.Equal(names.Count - 1, Read(names[^1]));
+        Assert.Equal(mods[^1].Offset, Read("current"));
+        Assert.Equal(mods[^1].Offset, Read(mods[^1].Name));
         Assert.Equal(-1, Read("NO_SUCH_MOD"));
         // The reference saves a value no mod has as a key with no value; that node reads as no mod.
         Assert.Equal(-1, Read(""));
@@ -355,15 +356,47 @@ public sealed class BattleSaveRootTests
     }
 
     [Fact]
-    public void ARuleListNameIsTheIndexOfItsModInLoadOrder()
+    public void ARuleListNameIsTheOffsetOfItsMod()
     {
-        // master is the first mod and current the last whatever their names; any other name is its mod's index, and a name no mod has is -1.
+        // master is the first mod and current the last whatever their names; any other name is its mod's offset, and a name no mod has is -1.
         var builder = new Oxce.Scripting.Globals.ScriptTagCatalogBuilder();
-        builder.SetRuleListNames(["base", "addon", "patch"]);
+        builder.SetRuleList([new("base", 0), new("addon", 3000), new("patch", 5000)]);
         var tags = builder.Build();
-        Assert.Equal([0, 2, 1, 2, 0, -1, -1], RuleListNames.Select(name => OxceBattleSave.RuleListIndex(name, tags)));
+        Assert.Equal([0, 5000, 3000, 5000, 0, -1, -1], RuleListNames.Select(tags.RuleListValue));
         var none = new Oxce.Scripting.Globals.ScriptTagCatalogBuilder().Build();
-        Assert.Equal([0, 0, -1], NoModNames.Select(name => OxceBattleSave.RuleListIndex(name, none)));
+        Assert.Equal([0, 0, -1], NoModNames.Select(none.RuleListValue));
+    }
+
+    /// <summary>Both readers of a save's tags give a mod's offset, which the master's reserved space makes 3000 for the add-on, and name the mod again when they write.</summary>
+    [Fact]
+    public void ASavesRuleListTagsAreTheOffsetsOfTheLoadedMods()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"oxce-rule-list-{Guid.NewGuid():N}");
+        try
+        {
+            Write("game", "isMaster: true\nreservedSpace: 3\n", "extended:\n  tags:\n    BattleGame: {LIST_TAG: RuleList}\n    GeoscapeGame: {GEO_LIST: RuleList}\n");
+            Write("addon", "master: game\nreservedSpace: 2\n", "");
+            Write("patch", "master: game\n", "");
+            var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(root, "game", ["game", "addon", "patch"])).Content;
+            foreach (var (name, value, mod) in new[] { ("master", 0, "game"), ("addon", 3000, "addon"), ("patch", 5000, "patch"), ("current", 5000, "patch"), ("NO_SUCH_MOD", -1, null) })
+            {
+                var saved = Parse(Minimal + $"tags: {{LIST_TAG: {name}}}\n");
+                var entry = new Oxce.Scripting.Globals.ScriptValueEntry("LIST_TAG", "RuleList", value, mod);
+                Assert.Equal([entry], OxceBattleSave.Read(saved, content).ScriptValues);
+                Assert.Equal([entry with { TagName = "GEO_LIST" }], Oxce.Gameplay.Campaigns.SoldierNodeReader.ReadScriptValues(Parse($"tags: {{GEO_LIST: {name}}}\n"), content.Tags, "GeoscapeGame"));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        void Write(string mod, string metadata, string rules)
+        {
+            Directory.CreateDirectory(Path.Combine(root, mod, "Ruleset"));
+            File.WriteAllText(Path.Combine(root, mod, "metadata.yml"), $"id: {mod}\nname: {mod}\nversion: 1.0\n{metadata}");
+            File.WriteAllText(Path.Combine(root, mod, "Ruleset", "rules.rul"), rules);
+        }
     }
 
     private static readonly string[] NoModNames = ["master", "current", "other"];

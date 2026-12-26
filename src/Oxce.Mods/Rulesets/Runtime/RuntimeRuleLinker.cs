@@ -318,7 +318,7 @@ public static class RuntimeRuleLinker
                             Array.AsReadOnly(pair.Value.ToArray()))).ToArray())),
                 MonthlyMaintenance = rule.Value.Values.GetInteger("monthlyMaintenance"),
                 MonthlySalary = rule.Value.Values.GetInteger("monthlySalary"),
-                Battle = RuntimeBattleEquipment.ItemOf(rule, categoryReplacements, content.CampaignStart.Settings.Combat),
+                Battle = RuntimeBattleEquipment.ItemOf(rule, categoryReplacements, content.CampaignStart.Settings.Combat, resources),
             });
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -348,7 +348,7 @@ public static class RuntimeRuleLinker
                     rule.Value.Integers["personalLightHostile"],
                     rule.Value.Integers["personalLightNeutral"]),
                 Script = ArmorScriptFields(rule.Value, itemHandles, researchHandles),
-                Battle = RuntimeBattleEquipment.ArmorOf(rule, itemPowers),
+                Battle = RuntimeBattleEquipment.ArmorOf(rule, itemPowers, resources),
             });
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -379,6 +379,8 @@ public static class RuntimeRuleLinker
                 SpawnedTemplate = RuntimeSoldierTemplateLoader.Read(rule.Value.SpawnedSoldierTemplate),
                 RankCount = rule.Value.RankStrings.Count,
                 RankStrings = rule.Value.RankStrings,
+                StatStrings = Array.AsReadOnly(CampaignStartSettingsComposer.ReadStatStrings(rule.Value.StatStrings).ToArray()),
+                Look = RuntimeSoldierLook.Of(rule.Value, resources),
                 PanicSounds = Array.AsReadOnly(PanicSoundKeys
                     .Where(key => rule.Value.Sounds[key].Count != 0).ToArray()),
                 Salaries = Array.AsReadOnly(new[] { rule.Value.Integers["costSalary"], rule.Value.Integers["costSalarySquaddie"],
@@ -483,7 +485,7 @@ public static class RuntimeRuleLinker
             BuildFamily<UnitRuleFamily, UnitRule, RuntimeUnitRule>(generation,
                 content.PersonnelTactical.Units, rule => new(rule.Id)
                 {
-                    Battle = RuntimeBattleEquipment.UnitOf(rule),
+                    Battle = RuntimeBattleEquipment.UnitOf(rule, resources),
                     Value = rule.Value.Integers["value"],
                     CivilianRecoveryType = rule.Value.Strings["civilianRecoveryType"],
                     SpawnedPersonName = rule.Value.Strings["spawnedPersonName"],
@@ -631,7 +633,8 @@ public static class RuntimeRuleLinker
             scriptBuild.Family,
             settings)
         {
-            Battle = RuntimeBattleRules.Link(content.TerrainDeployment, resources, RuntimeBattleEquipment.Link(content.PersonnelTactical, content.EquipmentProduction)),
+            Battle = RuntimeBattleRules.Link(content.TerrainDeployment, resources, RuntimeBattleEquipment.Link(content.PersonnelTactical, content.EquipmentProduction, resources),
+                content.Presentation.Special, content.MissionEvents.Ufopaedia),
         };
         cancellationToken.ThrowIfCancellationRequested();
         return new RuntimeRuleLinkResult(catalog, compatibility, Array.AsReadOnly(issues.ToArray()));
@@ -1213,12 +1216,6 @@ public static class RuntimeRuleLinker
         where TProjection : notnull => new(generation, source.Rules.Select(rule =>
             new RuntimeRule<TProjection>(rule.Id, project(rule), rule.CreationSource, rule.LastUpdateSource)));
 
-    private static RuntimeRuleFamily<TFamily, RuntimeIdentityRule> IdentityFamily<TFamily, TRule>(
-        ContentGenerationId generation,
-        TypedRuleSection<TRule> source)
-        where TRule : notnull => BuildFamily<TFamily, TRule, RuntimeIdentityRule>(
-            generation, source, static rule => new RuntimeIdentityRule(rule.Id));
-
     private static RuleHandle<TFamily>? OptionalRuntime<TFamily>(
         Dictionary<string, RuleHandle<TFamily>> handles,
         string id) => id.Length != 0 && handles.TryGetValue(id, out var handle) ? handle : null;
@@ -1328,9 +1325,11 @@ public static class RuntimeRuleLinker
     /// Mod::getOffset(marker, 8): a frame above the nine shared globe markers is offset into the
     /// declaring mod's range whether or not that mod supplies the frame.
     /// </summary>
-    private static int GlobeMarker(RuleIndexReference reference, ResolvedResourceCatalog resources) =>
-        reference.Index <= 8 ? reference.Index
-            : checked(reference.Index + resources.ModOffsets.GetValueOrDefault(reference.ModId));
+    private static int GlobeMarker(RuleIndexReference reference, ResolvedResourceCatalog resources)
+    {
+        var offset = resources.IndexOffset(reference);
+        return reference.Index <= 8 ? reference.Index : checked(reference.Index + offset);
+    }
 
     private static RuntimeIndexedResourceReference Resource(
         RuleIndexReference reference,
@@ -1339,6 +1338,7 @@ public static class RuntimeRuleLinker
         ResolvedResourceCatalog resources)
     {
         var set = defaultSet;
+        _ = resources.IndexOffset(reference);
         if (resources.TryResolveIndex(kind, set, reference.ModId, reference.Index, out var resolved))
         {
             return new RuntimeIndexedResourceReference(

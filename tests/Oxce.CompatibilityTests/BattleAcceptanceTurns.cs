@@ -12,7 +12,7 @@ namespace Oxce.CompatibilityTests;
 /// <summary>
 /// Phase 7 branch 6 S28: the scripted turns of the acceptance battles. The player ends turns (the <c>EndTurn</c> command, with the AI playing the hostile side) until the
 /// battle's outcome is pending or for a number of turns. Each turn the battle validates, each viewer's filtered events and sight hold only what its side may know, the turn passes to the
-/// player's next one, the end turn's events cut into the client's screens and replays, and the battle saves and reloads at a player's turn and goes on as the live one does, event for
+/// player's next one, the end turn's events heard by the player's side, and the battle saves and reloads at a player's turn and goes on as the live one does, event for
 /// event. A battle whose hostile side is a second player slot hands the turn to that slot. Refusals are the named ones of later branches. The cost of each AI turn is recorded in the
 /// performance baselines.
 /// </summary>
@@ -77,7 +77,7 @@ internal static class BattleAcceptanceTurns
     /// Ends up to <paramref name="turns"/> turns of the player. <paramref name="reload"/> writes the campaign as a save and loads it again (null skips the reload). A battle that has
     /// not the player's turn in progress is left as it is.
     /// </summary>
-    internal static Outcome Play(string label, BattlescapeClient screen, CampaignState campaign, BattleState battle, int turns, Func<CampaignState, CampaignState>? reload, bool secondSlot)
+    internal static Outcome Play(string label, BattleUiContext context, CampaignState campaign, BattleState battle, int turns, Func<CampaignState, CampaignState>? reload, bool secondSlot)
     {
         var host = campaign.GetQuery<IBattleHostQueries>()!;
         var aiUnits = battle.Units.Count(static unit => unit.Faction == BattleFaction.Hostile && !unit.IsOut && unit.Controller.Kind == BattleControllerKind.Ai);
@@ -105,7 +105,7 @@ internal static class BattleAcceptanceTurns
                 Assert.Null(campaign.QuerySaveRefusal());
                 ForgetWhatTheSaveDrops(battle);
                 clone = reload(campaign);
-                cloneBattle = BattleStartTests.Battle(clone);
+                cloneBattle = BattleScenario.Battle(clone);
                 Assert.Equal((BattleFaction.Player, battle.Turn, BattlePhase.InProgress), (cloneBattle.Side, cloneBattle.Turn, cloneBattle.Phase));
                 cloneBattle.Validate(placement: false);
                 BattleAcceptanceDriver.AssertSameSight(campaign, clone, cloneBattle, mayDiscoverMore: true, where: $"{label}, turn {turn} (battle turn {battle.Turn}): ");
@@ -115,7 +115,7 @@ internal static class BattleAcceptanceTurns
                 if (secondSlot && turn == 0)
                 {
                     var fork = reload(campaign);
-                    second = SecondSlot(BattleStartTests.Battle(fork), fork);
+                    second = SecondSlot(BattleScenario.Battle(fork), fork);
                 }
                 // The reloaded battle plays the same turn first (its events and its state are compared below, with the live battle's).
                 var cloneSoldier = cloneBattle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut && unit.Controller.Kind == BattleControllerKind.Player);
@@ -124,6 +124,7 @@ internal static class BattleAcceptanceTurns
                 cloneRefusal = cloneResult.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code;
                 cloneEvents = cloneRefusal is null ? cloneResult.Events : null;
             }
+            var model = new BattleSideModel(battle, BattleFaction.Player);
             var start = Stopwatch.GetTimestamp();
             var result = campaign.Execute(new EndTurn(soldier.Id));
             var elapsed = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
@@ -145,8 +146,10 @@ internal static class BattleAcceptanceTurns
             battle.Validate(placement: false);
             PrivateBattleGenerationTests.AssertOtherSidesSeeOnlyTheirOwn(campaign, battle);
             AssertFiltered(battle, host, result.Events, seenBefore);
-            var plan = BattleTurnPlan.From(host.FilterEvents(result.Events, static () => BattleViewer.LocalPlayer));
-            Assert.NotEmpty(plan);
+            model.Apply(campaign, result.Events);
+            model.AssertIsTheView($"{label}, turn index {turn}: ");
+            // The client has a side's screen to show, or the battle's end.
+            Assert.Contains(host.FilterEvents(result.Events, static () => BattleViewer.LocalPlayer), static raised => raised is NextTurnScreenPushed or BattleOutcomePending);
             foreach (var raised in result.Events)
                 switch (raised)
                 {
@@ -163,7 +166,7 @@ internal static class BattleAcceptanceTurns
                 }
             bleeding += battle.Units.Count(static unit => !unit.IsOut && unit.FatalWounds.Sum() > 0);
             recovered += battle.Units.Count(unit => unconscious.Contains(unit.Id) && unit.Status != BattleUnitStatus.Unconscious && !unit.IsOut);
-            screen.Model.Refresh();
+            context.Model.Refresh();
         }
         // The AI's units act where the rules and their items say: with an AI side alive over several turns, some unit of it walked, shot, threw, struck or used psi.
         Assert.True(played < 2 || aiUnits == 0 || steps + shots + throws + melee + psi > 0, $"{label}: {aiUnits} AI units did nothing in {played} turns.");
@@ -220,7 +223,7 @@ internal static class BattleAcceptanceTurns
         var live = new int[battle.Map.TileCount, layers.Length];
         for (var tile = 0; tile < battle.Map.TileCount; tile++)
             foreach (var layer in layers) live[tile, (int)layer] = battle.Map.Light(tile, layer);
-        battle.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
+        battle.Field.CalculateLighting(BattleLightLayer.Ambient, null, 0, true);
         for (var tile = 0; tile < battle.Map.TileCount; tile++)
             foreach (var layer in layers)
             {
@@ -228,7 +231,7 @@ internal static class BattleAcceptanceTurns
                 Assert.True(layer == BattleLightLayer.Ambient ? difference is 0 or 2 : difference == 0,
                     $"The live battle's {layer} light of tile {tile} differs from a recomputation by {difference}.");
             }
-        battle.ResetVisibilityCache();
+        battle.Field.ResetVisibilityCache();
         foreach (var unit in battle.Units)
         {
             unit.ReachablePositions = new(BattlePositionOrder.Instance);
@@ -262,6 +265,10 @@ internal static class BattleAcceptanceTurns
     {
         Assert.Equal((live.Side, live.Turn, live.PendingOutcome is null), (reloaded.Side, reloaded.Turn, reloaded.PendingOutcome is null));
         reloaded.Validate(placement: false);
+        // What a side sees changed is left out: a load works the light and the sight out anew, where the live battle's may be older (the sun under a roof that burned away), so the
+        // same turn changes other tiles, and with them the items and units a side comes to know (their values are compared as state below). Each is compared with its own battle's view (BattleSideModel).
+        liveEvents = [.. liveEvents.Where(static raised => raised is not (BattleSightChanged or BattleDarkTerrainChanged or BattleScriptValuesChanged or BattleItemsChanged or BattleUnitsChanged))];
+        reloadedEvents = [.. reloadedEvents.Where(static raised => raised is not (BattleSightChanged or BattleDarkTerrainChanged or BattleScriptValuesChanged or BattleItemsChanged or BattleUnitsChanged))];
         for (var index = 0; index < Math.Min(liveEvents.Count, reloadedEvents.Count); index++)
             Assert.True(Describe(liveEvents[index]) == Describe(reloadedEvents[index]),
                 $"{label}, turn index {turn}: the reload's event {index} is {Describe(reloadedEvents[index])}, the live battle's {Describe(liveEvents[index])}.");
@@ -315,6 +322,11 @@ internal static class BattleAcceptanceTurns
                 if (shown.Count == 0) continue;
                 var stamp = battle.Events.StampOf(original);
                 Assert.True(stamp is not null, $"{faction} is shown {original.GetType().Name}, which the sink never stamped.");
+                if (shown[0] is BattleSoundHeard heard)
+                {
+                    AssertOnlyHeard(original, heard, stamp!, faction);
+                    continue;
+                }
                 var shownIds = BattleEventAudience.Named(shown[0])!.Value.Ids.Where(static id => id >= 0).ToHashSet();
                 foreach (var id in named.Ids.Where(static id => id >= 0))
                 {
@@ -340,6 +352,29 @@ internal static class BattleAcceptanceTurns
         }
     }
 
+    /// <summary>An event is reduced to its own sounds and its time, and only for a viewer whose side saw neither the units it is about nor the tile of its impact.</summary>
+    private static void AssertOnlyHeard(ICampaignEvent original, BattleSoundHeard heard, BattleEventStamp stamp, BattleFaction faction)
+    {
+        var (about, impact, first, then, time) = original switch
+        {
+            UnitCollapsed fallen => (new[] { fallen.UnitId }, false, fallen.Sound, (BattleSound?)null, fallen.Time),
+            UnitWalkOpenedDoor opened => ([opened.UnitId], false, opened.Sound, null, default),
+            UnitTurned turned => ([turned.UnitId], false, turned.Sound, null, default),
+            MedikitUsed used => ([used.UnitId], false, used.Sound, null, default),
+            UnitCried cried => ([cried.UnitId], false, cried.Sound, null, default),
+            // (A seen attacker's own part was told when it fired.)
+            AttackLanded landed => ([], true, landed.Sound, null, BattleUnseenTime.Of(landed.Look)),
+            UnitMeleeAttacked melee => ([melee.UnitId, melee.TargetUnitId], true, melee.Sound, melee.HitSound, BattleUnseenTime.Of(melee.Look)),
+            UnitPsiAttacked psi => ([psi.UnitId, psi.TargetUnitId], psi.Look is not null, psi.Sound, null, psi.Voxel is null ? default : BattleUnseenTime.Of(psi.Look)),
+            _ => throw new InvalidOperationException($"{original.GetType().Name} is reduced to a sound."),
+        };
+        // In a turn of the AI's it has no place, but where a seen unit's attack landed.
+        var placed = original is AttackLanded { UnitId: >= 0 and var attacker } && stamp.Sees(attacker, faction);
+        BattleSound? From(BattleSound? sound) => sound is { } played && stamp.AiPlays && !placed ? played with { Across = null } : sound;
+        Assert.Equal(new BattleSoundHeard(From(first), From(then)) { Time = time }, heard);
+        Assert.True(!about.Any(id => stamp.Sees(id, faction)) && !(impact && stamp.KnowsPath(0, faction)), $"{faction} only hears a {original.GetType().Name} that it saw.");
+    }
+
     /// <summary>
     /// The hostile units go to a second player slot: the player's end turn hands the turn to it (nothing thinks, nothing moves), and that slot's end turn gives it back, to the player's
     /// next turn or the pending outcome. Null when no live hostile unit is left or the battle is over; a later branch's refusal code when the turn is refused.
@@ -353,12 +388,22 @@ internal static class BattleAcceptanceTurns
         foreach (var alien in aliens) alien.Controller = BattleController.Human(1);
         var at = aliens.ToDictionary(static unit => unit.Id, static unit => unit.Position);
         var turn = battle.Turn;
+        BattleSideModel[] models = [new(battle, BattleFaction.Player), new(battle, BattleFaction.Hostile)];
+        void Follow(CampaignCommandResult result)
+        {
+            foreach (var model in models)
+            {
+                model.Apply(campaign, result.Events);
+                model.AssertIsTheView("Second slot: ");
+            }
+        }
         var first = campaign.Execute(new EndTurn(soldier.Id));
         if (first.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
         {
             BattleAcceptanceDriver.RequireLaterBranch(blocked.Code);
             return blocked.Code;
         }
+        Follow(first);
         Assert.Null(battle.PendingOutcome);
         Assert.Equal((BattleFaction.Hostile, turn), (battle.Side, battle.Turn));
         Assert.All(aliens.Where(static unit => !unit.IsOut), unit => Assert.Equal(at[unit.Id], unit.Position));
@@ -370,6 +415,7 @@ internal static class BattleAcceptanceTurns
             BattleAcceptanceDriver.RequireLaterBranch(refused.Code);
             return refused.Code;
         }
+        Follow(second);
         Assert.True(battle.PendingOutcome is not null || (battle.Side, battle.Turn) == (BattleFaction.Player, turn + 1), $"The second slot's end turn passed to {battle.Side} {battle.Turn}.");
         return battle.PendingOutcome is null ? "handed over and back" : "handed over, outcome";
     }

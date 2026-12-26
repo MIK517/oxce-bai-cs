@@ -318,6 +318,21 @@ public sealed class ScreenInputTests
         Assert.Equal((4, 4), (app.Compositor.Cursor.X, app.Compositor.Cursor.Y));
     }
 
+    /// <summary>SDL_GetKeyState, which SDL empties when the window loses the keyboard.</summary>
+    [Fact]
+    public void TheKeysThatAreDownAreKnownUntilTheirReleaseOrTheFocusGoes()
+    {
+        var (app, _) = Running();
+        app.HandleInput(Key(' ', InputKeyModifiers.None));
+        app.HandleInput(Key(' ', InputKeyModifiers.None, repeat: true));
+        Assert.Equal((true, false), (app.Context.IsHeld("keyNightVisionHold"), app.Context.IsHeld("keyNightVisionToggle")));
+        app.HandleInput(Key(' ', InputKeyModifiers.Shift, released: true));
+        Assert.False(app.Context.IsHeld("keyNightVisionHold"));
+        app.HandleInput(Key(' ', InputKeyModifiers.None));
+        app.HandleInput(GameInputEvent.Simple(GameInputEventKind.FocusLost, 0, 1));
+        Assert.False(app.Context.IsHeld("keyNightVisionHold"));
+    }
+
     [Fact]
     public void ThePauseModeSlowsOrPausesTheLoopAndTheBackgroundMuteFollowsTheFocus()
     {

@@ -5,6 +5,7 @@ using Oxce.Engine.Battlescape;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Battles.Terrain;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Rulesets.Content;
@@ -83,7 +84,7 @@ public sealed class PrivateBattleSaveTests
         Assert.SkipUnless(Directory.Exists(saves), "The private save corpus is not available in this checkout.");
         var (content, _, options) = Load(installation, "40k", "40k_ROSIGMA_edits");
         var path = Directory.EnumerateFiles(saves).Where(static file => file.EndsWith(".sav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).First();
-        var battle = BattleStartTests.Battle(OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options).Campaign);
+        var battle = BattleScenario.Battle(OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options).Campaign);
         var hooks = Assert.IsType<BattleScriptHooks>(battle.Hooks);
         var units = battle.Units.Where(static unit => !unit.IsOut && unit.Position is not null).ToArray();
         var soldiers = units.Where(static unit => unit.Faction == BattleFaction.Player && unit.SoldierId is not null).ToArray();
@@ -148,7 +149,7 @@ public sealed class PrivateBattleSaveTests
         Assert.NotEmpty(skills);
         var path = Directory.EnumerateFiles(saves).Where(static file => file.EndsWith(".sav", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).First();
         var loaded = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
-        var battle = BattleStartTests.Battle(loaded.Campaign);
+        var battle = BattleScenario.Battle(loaded.Campaign);
         var hooks = Assert.IsType<BattleScriptHooks>(battle.Hooks);
         var actor = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && unit.Status == BattleUnitStatus.Standing);
         foreach (var rule in skills)
@@ -179,22 +180,19 @@ public sealed class PrivateBattleSaveTests
         Assert.NotEqual("", battle.DeploymentId);
         // S5: the campaign's load restores the same battle (its deployment from the UFO in the battlescape), which the
         // campaign may save (past its first turn), and its rewrite holds the battle as the module writes it.
-        var held = BattleStartTests.Battle(loaded.Campaign);
+        var held = BattleScenario.Battle(loaded.Campaign);
         // Phase 7 branch 6 S8: the content's visibility scripts run in the load's sight.
-        var runsScripts = BattleScriptHooks.For(content) is not null;
+        var runsScripts = BattleScriptHooks.For(new ScriptTagTable(content)) is not null;
         Assert.Equal(runsScripts, held.Hooks is BattleScriptHooks);
         // Rosigma binds visibilityUnit scripts and events, so its battles run them on the load.
         if (rosigma) Assert.True(runsScripts, name);
         AssertFreeUnitWalks(path, content, options);
         // Phase 7 branch 3 S7: the loaded battle opens directly in the battlescape, which draws and ticks for the local player,
         // and no viewer of another side sees a unit its side did not spot.
-        var context = PrivateBattleGenerationTests.Context(loaded.Campaign);
+        var context = PrivateBattleGenerationTests.Context(loaded.Campaign, options.ActiveMods.Contains("xcom2"));
         Assert.True(context.Open());
         Assert.Equal(1, context.Screens.Count);
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        context.Screens.Tick(TimeSpan.FromMilliseconds(16));
-        Assert.True(screen.Frame.Width > 0 && screen.Frame.Height > 0);
-        Assert.Contains(screen.Frame.Pixels.ToArray(), static pixel => pixel is >= BattleUiContext.Color.FloorShade and < BattleUiContext.Color.FloorShade + 16);
+        PrivateBattleGenerationTests.AssertDrawn(context);
         PrivateBattleGenerationTests.AssertOtherSidesSeeOnlyTheirOwn(loaded.Campaign, held);
         Assert.Equal(battle.DeploymentId, held.DeploymentId);
         Assert.Null(loaded.Campaign.QuerySaveRefusal());
@@ -254,10 +252,10 @@ public sealed class PrivateBattleSaveTests
         var name = Path.GetFileName(path);
         var loadedFile = OxceSaveAdapter.LoadFile(path, content, new SplitMix64RandomSource(1), options);
         var campaign = loadedFile.Campaign;
-        var battle = BattleStartTests.Battle(campaign);
-        var context = PrivateBattleGenerationTests.Context(campaign);
+        var battle = BattleScenario.Battle(campaign);
+        var context = PrivateBattleGenerationTests.Context(campaign, options.ActiveMods.Contains("xcom2"));
         Assert.True(context.Open());
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
         var view = campaign.GetQuery<IBattleViewQuery>()!;
         var discovered = Enumerable.Range(0, battle.Height).Sum(level => view.QueryLevel(BattleViewer.LocalPlayer, level)!.Tiles.Count);
         Assert.True(discovered > 0, $"{name}: no tile is discovered after the load.");
@@ -265,21 +263,21 @@ public sealed class PrivateBattleSaveTests
         var label = $"{Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(path)))}/{name}";
         BattleAcceptanceDriver.Measure(label, campaign, battle);
         if (battle.Side != BattleFaction.Player || battle.Phase != BattlePhase.InProgress) return;
-        var outcome = BattleAcceptanceDriver.Walk(screen, battle);
+        var outcome = BattleAcceptanceDriver.Walk(context, battle);
         // A battle whose armors bind a visibility script refuses even the selection (branch 8): the refusal is named, not silent.
         Assert.NotNull(outcome);
         Assert.True(outcome!.Refusal is not null || outcome.Steps > 0, name);
-        BattleAcceptanceDriver.Record(label, outcome, BattleAcceptanceDriver.OpenDoor(screen, battle));
+        BattleAcceptanceDriver.Record(label, outcome, BattleAcceptanceDriver.OpenDoor(context, battle));
         // Phase 7 branch 5 S11: a player unit with a weapon attacks, or the attack is refused for a named reason (a later branch's, for a battle whose armors
         // bind a visibility script); a grenade is thrown where a soldier carries one.
-        var fight = BattleAcceptanceCombat.Fight(label, context, screen, campaign, battle);
+        var fight = BattleAcceptanceCombat.Fight(label, context, campaign, battle);
         Assert.True(fight.Shot is not null || fight.ShotRefusal is not null, $"{name}: no soldier attacked and no refusal was named.");
         if (fight.Shot is null) BattleAcceptanceDriver.RequireLaterBranch(fight.ShotRefusal!);
         // Placement is the generator's rule; a saved battle keeps its units where they were.
         battle.Validate(placement: false);
         // Phase 7 branch 6 S28: the loaded battle ends turns (the AI plays the hostile side), or the command is refused for a named reason of a later branch; it saves and reloads at
         // the player's turn and goes on.
-        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: 4, reload: live =>
+        var played = BattleAcceptanceTurns.Play(label, context, campaign, battle, turns: 4, reload: live =>
             OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), loadedFile.Source), name, content, new SplitMix64RandomSource(1), options).Campaign, secondSlot: false);
         Assert.True(played.Turns > 0 || played.Stopped is not null, $"{name}: no turn was played and none was refused.");
         // Phase 7 branch 7 S11: the battle is aborted when it has no outcome and finished; the debriefing's state is checked and its save reads back.

@@ -19,7 +19,7 @@ namespace Oxce.CompatibilityTests;
 public sealed class BattleSaveUnitTests
 {
     // A painted armor and a unit rule with the constructor's inputs, added to the battle rules' lists.
-    private static readonly string UnitRules = BattleStartTests.Rules
+    private static readonly string UnitRules = BattleScenario.Rules
         .Replace("\narmors:\n", "\narmors:\n" +
             "  - type: PAINTED_ARMOR\n" +
             "    frontArmor: 12\n" +
@@ -720,12 +720,12 @@ public sealed class BattleSaveUnitTests
     [Fact]
     public void ADeploymentThatDoesNotMarkCiviliansKeepsTheUnitRulesVip()
     {
-        var rules = BattleStartTests.Rules.Replace("markCiviliansAsVIP: true", "markCiviliansAsVIP: false", StringComparison.Ordinal)
+        var rules = BattleScenario.Rules.Replace("markCiviliansAsVIP: true", "markCiviliansAsVIP: false", StringComparison.Ordinal)
             .Replace("  - type: CIVILIAN\n    armor: SMALL_VEHICLE_ARMOR\n", "  - type: CIVILIAN\n    armor: SMALL_VEHICLE_ARMOR\n    vip: true\n",
                 StringComparison.Ordinal);
-        var (campaign, _) = BattleStartTests.Requested(rules, "UFO_CIVILIANS");
-        BattleStartTests.Started(campaign);
-        var civilians = BattleStartTests.Battle(campaign).Units.Where(static unit => unit.Faction == BattleFaction.Neutral).ToArray();
+        var (campaign, _) = BattleScenario.Requested(rules, "UFO_CIVILIANS");
+        BattleScenario.Started(campaign);
+        var civilians = BattleScenario.Battle(campaign).Units.Where(static unit => unit.Faction == BattleFaction.Neutral).ToArray();
         Assert.NotEmpty(civilians);
         // markAsVIP only adds to the rule's vip flag (BattleUnit(Unit*) sets it from the rule).
         Assert.All(civilians, static civilian => Assert.True(civilian.IsVip));

@@ -5,7 +5,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -29,19 +29,6 @@ public sealed class BattleMovementGroundworkTests
     private static string WithGun(string extra) => Replaced(Rules, GunText, GunText + "\n    " + extra);
 
     private static string WithSuit(string extra) => Replaced(Rules, SuitText, SuitText + "\n    " + extra);
-
-    internal static (CampaignState Campaign, BattleState Battle, BattleUnit Soldier, RuntimeRuleCatalog Rules) Open(string? rules = null,
-        Action<Dictionary<string, byte[]>>? terrain = null, string ufo = "UFO_SUITED", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
-    {
-        var (campaign, _) = Requested(rules ?? Rules, ufo, adjust: adjust);
-        if (terrain is not null) campaign.BattleTerrainFiles = TerrainFiles(terrain);
-        Started(campaign);
-        Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
-        Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-        Assert.IsType<BattleFirstTurnStarted>(Assert.Single(campaign.Execute(new StartFirstTurn()).Events));
-        var battle = Battle(campaign);
-        return (campaign, battle, battle.Units.Single(static unit => unit.Faction == BattleFaction.Player), campaign.Content.RuntimeRules);
-    }
 
     private static BattleItem Gun(BattleState battle, BattleUnit unit) =>
         battle.InventoryOf(unit).Single(static item => item.ItemType == "GUN" && item.Slot == "STR_RIGHT_HAND");
@@ -520,13 +507,6 @@ public sealed class BattleMovementGroundworkTests
     private static void HoleAndLadder(Dictionary<string, byte[]> files) =>
         files["TERRAIN/TESTSET.MCD"] = Mcd(Record((42, 2)), Record((42, 3)), Record((42, 4), (59, 2)), Record((32, 1)), Record((34, 1)));
 
-    internal static int Set(BattleState battle, string name) => battle.Map.DataSets.ToList().FindIndex(set => set.Name == name);
-
-    internal static void Place(BattleState battle, BattlePosition position, BattleTilePart part, int id) =>
-        battle.Map.SetPart(battle.Map.TileIndex(position), part, id, Set(battle, "TESTSET"));
-
-    internal static BattlePosition East(BattlePosition position, int distance = 1) => position with { X = position.X + distance };
-
     [Fact]
     public void AWholeStepMovesTheUnitsTileSetsItsFacingAndGainsMotionPoints()
     {
@@ -588,13 +568,13 @@ public sealed class BattleMovementGroundworkTests
         var upstairs = start with { Z = start.Z + 1 };
         Assert.True(battle.Map.HasNoFloor(upstairs));
         // A floating tile without a ladder has no floor; with a ladder object the unit stands on it.
-        battle.UpdateTileFloorState(soldier);
+        battle.Field.UpdateTileFloorState(soldier);
         Assert.False(soldier.HaveNoFloorBelow);
         battle.SetTile(soldier, upstairs);
         Assert.True(soldier.HaveNoFloorBelow);
         Place(battle, upstairs, BattleTilePart.ObjectPart, 4);
         Assert.True(battle.Map.HasLadder(battle.Map.TileIndex(upstairs)));
-        battle.UpdateTileFloorState(soldier);
+        battle.Field.UpdateTileFloorState(soldier);
         Assert.False(soldier.HaveNoFloorBelow);
         // A ladder on a wall counts too.
         Place(battle, upstairs, BattleTilePart.ObjectPart, 0);
@@ -616,18 +596,18 @@ public sealed class BattleMovementGroundworkTests
             Stats = soldier.Stats,
         };
         battle.AddUnit(vehicle);
-        battle.UpdateTileFloorState(vehicle);
+        battle.Field.UpdateTileFloorState(vehicle);
         Assert.False(vehicle.HaveNoFloorBelow);
         var tiles = BattleMap.Footprint(origin, 2).ToArray();
         foreach (var tile in tiles.Skip(1)) Place(battle, tile, BattleTilePart.Floor, 3);
-        battle.UpdateTileFloorState(vehicle);
+        battle.Field.UpdateTileFloorState(vehicle);
         Assert.False(vehicle.HaveNoFloorBelow);
         Place(battle, tiles[0], BattleTilePart.Floor, 3);
-        battle.UpdateTileFloorState(vehicle);
+        battle.Field.UpdateTileFloorState(vehicle);
         Assert.True(vehicle.HaveNoFloorBelow);
         // A unit on no tile has floor.
         var nowhere = new BattleUnit(902, BattleFaction.Player, BattleController.Human(0)) { HaveNoFloorBelow = true };
-        battle.UpdateTileFloorState(nowhere);
+        battle.Field.UpdateTileFloorState(nowhere);
         Assert.False(nowhere.HaveNoFloorBelow);
     }
 

@@ -5,8 +5,8 @@ namespace Oxce.Gameplay.Contracts;
 /// <summary>
 /// The end turn button (<c>BattlescapeGame::requestEndTurn</c>): the side on turn ends its turn, and the battle runs every side change up to the next
 /// side a human plays (X-COM's, or a hostile or neutral side a second slot controls), with the end of each turn, each unit's start of turn, the
-/// environmental conditions and the panics (Phase 7 branch 6 S11). <see cref="UnitId"/> names a live unit of the sending slot on the side on turn (any of
-/// them, as for the reserve buttons: the reference needs no unit). The fatal wounds confirmation (<c>ConfirmEndMissionState</c>) is the client's.
+/// environmental conditions and the panics (Phase 7 branch 6 S11). <see cref="UnitId"/> names a unit of the sending slot on the side on turn (any of
+/// them, dead or alive, as for the reserve buttons: the reference needs no unit). The fatal wounds confirmation (<c>ConfirmEndMissionState</c>) is the client's.
 /// </summary>
 public sealed record EndTurn(int UnitId) : IBattleCommand, IUnitCommand, IBackgroundCommand;
 
@@ -34,6 +34,52 @@ public sealed record UnitPanicked(int UnitId, bool Berserk, bool Flees) : ICampa
     public bool Seen { get; init; } = true;
 
     /// <summary><c>BattleUnit::getGender</c> (0 male, 1 female): the infobox's message has a form for each.</summary>
+    public int Gender { get; init; }
+}
+
+/// <summary>
+/// The AI plays its side's turn and is at this unit now (<c>SavedBattleGame::getSelectedUnit</c> in <c>BattlescapeGame::handleAI</c>), -1 for one that the viewer's side does not see or for none. The map is hidden behind
+/// the message of the hidden movement unless the unit is seen (<c>Map::draw</c>). A unit that comes into sight later is told by <see cref="BattleSightChanged.AiUnitId"/>. It is raised when a side's turn begins that no
+/// player plays, at each selection, and when the <paramref name="Progress"/> changed.
+/// </summary>
+/// <param name="UnitId">The unit.</param>
+/// <param name="Side">The side on turn.</param>
+/// <param name="Progress">How much of their time units the side's units have used, in percent (<c>Map::refreshAIProgress</c>), as X-COM's screen shows it.</param>
+/// <param name="Centers">The camera goes to the unit.</param>
+public sealed record AiUnitSelected(int UnitId, BattleFaction Side, int Progress, bool Centers = false) : ICampaignEvent;
+
+/// <summary>A unit of the AI's that charges cries (<c>aggroSound</c>, <c>handleAI</c>), once in its actions. A side that does not see it gets the sound alone (<see cref="BattleSoundHeard"/>).</summary>
+public sealed record UnitCried(int UnitId, BattleSound Sound) : ICampaignEvent;
+
+/// <summary>What the infobox of a psi attack that succeeded says (<see cref="PsiAttackNoticed"/>).</summary>
+public enum BattlePsiNotice
+{
+    /// <summary>STR_IS_UNDER_ALIEN_CONTROL, with the victim's name.</summary>
+    AlienControl,
+
+    /// <summary>STR_MORALE_ATTACK_SUCCESSFUL.</summary>
+    MoraleAttack,
+
+    /// <summary>STR_MIND_CONTROL_SUCCESSFUL.</summary>
+    MindControl,
+
+    /// <summary>STR_MIND_CONTROL_SUCCESSFUL_ALT, for an alien that a weapon turns into a civilian (<c>convertToCivilian</c>).</summary>
+    MindControlToCivilian,
+}
+
+/// <summary>
+/// The infobox of a psi attack that succeeded (<c>BattlescapeGame::psiAttackMessage</c>): the victim, which is named only when the aliens control it (else -1). It is shown on X-COM's screen, seen or not, so
+/// X-COM's viewers alone get it.
+/// </summary>
+public sealed record PsiAttackNoticed(int UnitId, BattlePsiNotice Notice) : ICampaignEvent
+{
+    /// <summary>As <see cref="UnitPanicked.UnitType"/>.</summary>
+    public string UnitType { get; init; } = "";
+
+    /// <summary>The soldier's name, empty for any other unit.</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary><c>BattleUnit::getGender</c> (0 male, 1 female).</summary>
     public int Gender { get; init; }
 }
 

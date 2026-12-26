@@ -241,6 +241,7 @@ internal static class CampaignStartSettingsComposer
             {
                 ManaEnabled = Read(manaSettings, "enabled", combat.ManaEnabled),
                 ManaUnlockResearch = Read(manaSettings, "unlockResearch", combat.ManaUnlockResearch),
+                ManaBar = Read(manaSettings, "battleUI", combat.ManaBar),
             };
         }
         if (root.TryGet("realisticAccuracy", out var realistic) && realistic is YamlMappingNode realisticSettings)
@@ -292,27 +293,31 @@ internal static class CampaignStartSettingsComposer
             };
         if (root.TryGet("statStrings", out var strings) && strings is YamlSequenceNode sequence)
         {
-            var all = new List<CampaignStatString>(debriefing.StatStrings);
-            foreach (var item in sequence.Items)
-            {
-                if (item is not YamlMappingNode entry) continue;
-                var conditions = new List<CampaignStatStringCondition>();
-                foreach (var stat in StatStringConditions)
-                {
-                    if (!entry.TryGet(stat, out var node)) continue;
-                    int minimum = 0, maximum = 255;
-                    if (node is YamlSequenceNode bounds)
-                    {
-                        if (bounds.Items.Count > 0 && bounds.Items[0] is not YamlNullNode) minimum = YamlValueReader.ReadInt32(bounds.Items[0]);
-                        if (bounds.Items.Count > 1 && bounds.Items[1] is not YamlNullNode) maximum = YamlValueReader.ReadInt32(bounds.Items[1]);
-                    }
-                    conditions.Add(new CampaignStatStringCondition(stat, minimum, maximum));
-                }
-                all.Add(new CampaignStatString(Read(entry, "string", string.Empty), Array.AsReadOnly(conditions.ToArray())));
-            }
-            debriefing = debriefing with { StatStrings = Array.AsReadOnly(all.ToArray()) };
+            debriefing = debriefing with { StatStrings = Array.AsReadOnly([.. debriefing.StatStrings, .. ReadStatStrings(sequence.Items)]) };
         }
         return debriefing;
+    }
+
+    /// <summary>StatString::load for each entry, of the mod's list or of a soldier type's own.</summary>
+    internal static IEnumerable<CampaignStatString> ReadStatStrings(IEnumerable<YamlNode> entries)
+    {
+        foreach (var item in entries)
+        {
+            if (item is not YamlMappingNode entry) continue;
+            var conditions = new List<CampaignStatStringCondition>();
+            foreach (var stat in StatStringConditions)
+            {
+                if (!entry.TryGet(stat, out var node)) continue;
+                int minimum = 0, maximum = 255;
+                if (node is YamlSequenceNode bounds)
+                {
+                    if (bounds.Items.Count > 0 && bounds.Items[0] is not YamlNullNode) minimum = YamlValueReader.ReadInt32(bounds.Items[0]);
+                    if (bounds.Items.Count > 1 && bounds.Items[1] is not YamlNullNode) maximum = YamlValueReader.ReadInt32(bounds.Items[1]);
+                }
+                conditions.Add(new CampaignStatStringCondition(stat, minimum, maximum));
+            }
+            yield return new CampaignStatString(Read(entry, "string", string.Empty), Array.AsReadOnly(conditions.ToArray()));
+        }
     }
 
     private const int HitChanceTableSize = 40 * 61;

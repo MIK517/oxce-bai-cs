@@ -90,19 +90,7 @@ public sealed class BinaryDataWriter
         value.CopyTo(TakeSpan(value.Length));
     }
 
-    public void WriteZeroes(int count)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(count);
-        TakeSpan(count).Clear();
-    }
-
     public byte[] ToArray() => _buffer.WrittenSpan.ToArray();
-
-    public void WriteTo(Stream destination)
-    {
-        ArgumentNullException.ThrowIfNull(destination);
-        destination.Write(_buffer.WrittenSpan);
-    }
 
     private Span<byte> TakeSpan(int count)
     {

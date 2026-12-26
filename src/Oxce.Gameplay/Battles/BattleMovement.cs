@@ -27,7 +27,7 @@ internal sealed partial class BattleUnit
     /// <summary>BattleUnit::getLastPosition: where the unit stood before its last step.</summary>
     public BattlePosition? LastPosition { get; set; }
 
-    /// <summary>BattleUnit::_haveNoFloorBelow (<see cref="BattleState.UpdateTileFloorState"/>).</summary>
+    /// <summary>BattleUnit::_haveNoFloorBelow (<see cref="BattleField.UpdateTileFloorState"/>).</summary>
     public bool HaveNoFloorBelow { get; set; }
 
     /// <summary>
@@ -234,44 +234,15 @@ internal sealed partial class BattleState
     {
         unit.EnsureBound(rules);
         var armor = ArmorOf(rules, unit);
-        var equipment = rules.Battle.Equipment;
-        var own = unit.SoldierId is not null
-            ? equipment.SoldierHeights.GetValueOrDefault(unit.UnitType)
-            : unit.UnitRule is { } unitRule ? unitRule.Heights : null;
-        if (own is null) throw new InvalidOperationException($"Battle unit {unit.Id} is a {unit.UnitType}, which does not exist.");
+        if (OwnHeights(rules, unit) is not { } own) throw new InvalidOperationException($"Battle unit {unit.Id} is a {unit.UnitType}, which does not exist.");
         return new RuntimeUnitHeights(armor.StandHeight == -1 ? own.Stand : armor.StandHeight, armor.KneelHeight == -1 ? own.Kneel : armor.KneelHeight,
             armor.FloatHeight == -1 ? own.Floating : armor.FloatHeight);
     }
 
-    /// <summary>
-    /// BattleUnit::updateTileFloorState: whether nothing holds the unit up. A big unit has floor when any of its tiles does; a small
-    /// one has none when its tile has none and no ladder. A unit on no tile has floor.
-    /// </summary>
-    internal void UpdateTileFloorState(BattleUnit unit)
-    {
-        ArgumentNullException.ThrowIfNull(unit);
-        if (unit.Position is not { } position)
-        {
-            unit.HaveNoFloorBelow = false;
-            return;
-        }
-        unit.HaveNoFloorBelow = true;
-        if (unit.IsBigUnit)
-        {
-            var last = unit.ArmorSize - 1;
-            for (var x = last; x >= 0; x--)
-                for (var y = last; y >= 0; y--)
-                {
-                    var covered = position with { X = position.X + x, Y = position.Y + y };
-                    if (Contains(covered) && !Map.HasNoFloor(covered))
-                    {
-                        unit.HaveNoFloorBelow = false;
-                        return;
-                    }
-                }
-        }
-        else unit.HaveNoFloorBelow &= Map.HasNoFloor(position) && !Map.HasLadder(Map.TileIndex(position));
-    }
+    /// <summary>The heights of the unit's or soldier's rule; null for a type that does not exist.</summary>
+    private static RuntimeUnitHeights? OwnHeights(RuntimeRuleCatalog rules, BattleUnit unit) => unit.SoldierId is not null
+        ? rules.Battle.Equipment.SoldierHeights.GetValueOrDefault(unit.UnitType)
+        : unit.UnitRule?.Heights;
 
     /// <summary>
     /// BattleUnit::setTile: the unit moves to a tile. The tiles it leaves name it no more, the tiles under its armor size from the new
@@ -286,13 +257,9 @@ internal sealed partial class BattleState
         if (!Contains(tile)) throw new InvalidOperationException($"Tile {tile} is outside the map.");
         if (unit.Position == tile) return;
 
-        if (unit.Position is { } previous)
-            foreach (var covered in BattleMap.Footprint(previous, unit.ArmorSize))
-                if (Contains(covered) && Map.UnitAt(Map.TileIndex(covered)) == unit.Id) Map.SetUnitAt(Map.TileIndex(covered), null);
+        Field.Leave(unit);
         unit.Position = tile;
-        UpdateTileFloorState(unit);
-        foreach (var covered in BattleMap.Footprint(tile, unit.ArmorSize))
-            if (Contains(covered)) Map.SetUnitAt(Map.TileIndex(covered), unit.Id);
+        Field.Occupy(unit);
 
         // The unit could have changed from flying to walking or the reverse.
         if (unit.Status == BattleUnitStatus.Walking && unit.HaveNoFloorBelow && unit.MovementType == MovementTypeFly)
@@ -316,9 +283,9 @@ internal sealed partial class BattleState
     /// A whole step of <c>BattleUnit::startWalking</c> and <c>keepWalking</c> (the animation phases collapsed): the unit faces the
     /// direction (a vertical step keeps its facing), stops kneeling, takes to the air when it has no floor or climbs, arrives on the
     /// destination tile, lands when it has floor there, finishes a strafing step facing its face direction and gains the motion points
-    /// of a step. The cost, doors, other units and falls belong to the walk that calls this.
+    /// of a step. The cost, doors, other units and falls belong to the walk that calls this. Returns whether the unit walks on the tile it leaves and on the one it reaches (it flies there otherwise).
     /// </summary>
-    internal void WalkStep(BattleUnit unit, int direction, BattlePosition destination)
+    internal (bool From, bool To) WalkStep(BattleUnit unit, int direction, BattlePosition destination)
     {
         var rules = RequiredRules;
         ArgumentNullException.ThrowIfNull(unit);
@@ -346,7 +313,9 @@ internal sealed partial class BattleState
         unit.Kneeled = false;
 
         // keepWalking, to the end of the cycle
+        var walksFrom = unit.Status == BattleUnitStatus.Walking;
         SetTile(unit, destination);
+        var walksTo = unit.Status == BattleUnitStatus.Walking;
         if (unit.Floating && !unit.HaveNoFloorBelow) unit.Floating = false;
         unit.Status = BattleUnitStatus.Standing;
         unit.VerticalDirection = 0;
@@ -358,5 +327,6 @@ internal sealed partial class BattleState
         // Motion points for the motion scanner blips: a big unit 30, a tall small one 4, else 3.
         unit.MotionPoints += unit.IsBigUnit ? 30 : HeightsOf(rules, unit).Stand > 16 ? 4 : 3;
         MarkChanged();
+        return (walksFrom, walksTo);
     }
 }

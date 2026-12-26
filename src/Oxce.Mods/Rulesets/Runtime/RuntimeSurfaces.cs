@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using Oxce.Formats.Binary;
 using Oxce.Formats.Images;
-using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.Presentation;
 
 namespace Oxce.Mods.Rulesets.Runtime;
@@ -27,6 +26,9 @@ public sealed class RuntimeImage
 
     /// <summary>The pixels, row by row.</summary>
     public ReadOnlySpan<byte> Pixels => _pixels;
+
+    /// <summary>The same pixels for a surface that draws from the image without copying it.</summary>
+    public ReadOnlyMemory<byte> Memory => _pixels;
 
     /// <summary>Surface::getPixel: a pixel outside the image is 0.</summary>
     public byte GetPixel(int x, int y) => x < 0 || y < 0 || x >= Width || y >= Height ? (byte)0 : _pixels[y * Width + x];
@@ -70,38 +72,32 @@ public sealed class RuntimeImage
     internal void Put(int x, int y, byte value) => SetPixel(x, y, value);
 }
 
-/// <summary>A surface set of <c>Mod::_sets</c>: its frames by runtime index, the game's first, then the mods'.</summary>
-public sealed class RuntimeSurfaceSet(string name, FrozenDictionary<int, RuntimeImage> frames)
-{
-    public string Name { get; } = name;
-    public FrozenDictionary<int, RuntimeImage> Frames { get; } = frames;
-}
-
 /// <summary>
 /// <c>Mod::_surfaces</c> as the screens read it so far, each surface built when it is first asked for (Mod::getSurface with
 /// the reference's default <c>lazyLoadResources</c>): the game's image (<c>Mod::loadVanillaResources</c>'
-/// <c>GEODATA/INTERWIN.DAT</c> and every <c>GEOGRAPH</c> SCR, BDY and SPK image, and <c>UFOGRAPH/TAC00.SCR</c>), the
-/// single-image <c>extraSprites</c> replacing or adding it (<c>Mod::loadExtraSprite</c>), then <c>Mod::modResources</c>'
-/// geoscape fix-ups. A surface that cannot be built fails for itself only.
+/// <c>GEODATA/INTERWIN.DAT</c> and every <c>GEOGRAPH</c> SCR, BDY and SPK image, then <c>Mod::loadBattlescapeResources</c>'
+/// panels and inventory images of <c>UFOGRAPH</c>), the single-image <c>extraSprites</c> replacing or adding it (<c>Mod::loadExtraSprite</c>), then <c>Mod::modResources</c>'
+/// fix-ups. A surface that cannot be built fails for itself only.
 /// </summary>
 public sealed class RuntimeSurfaceCatalog
 {
     private const int ScreenWidth = 320;
     private const int ScreenHeight = 200;
     private const string BattleWindowBackground = "TAC00.SCR";
-    private const string BattleWindowBackgroundFile = "UFOGRAPH/TAC00.SCR";
-    private const string InterwinFile = "GEODATA/INTERWIN.DAT";
+    internal const string BattleWindowBackgroundFile = "UFOGRAPH/TAC00.SCR";
+    internal const string InterwinFile = "GEODATA/INTERWIN.DAT";
 
     private readonly Func<string, byte[]?> _readFile;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<ExtraSpriteDeclaration>> _sprites;
     private readonly bool _manaEnabled;
     private readonly Lazy<FrozenDictionary<string, string>> _geographFiles;
+    private readonly Lazy<FrozenDictionary<string, string>> _ufographFiles;
     private readonly ConcurrentDictionary<string, Lazy<RuntimeImage?>> _loaded = new(StringComparer.Ordinal);
 
     /// <param name="readFile">The bytes of a file in the virtual file system, or <see langword="null"/> when absent.</param>
     /// <param name="listFiles">The file names of a virtual folder.</param>
     /// <param name="sprites">The <c>extraSprites</c> packs by type, in load order.</param>
-    /// <param name="manaEnabled">The <c>mana</c> section's <c>enabled</c>, which sets BACK06.SCR's row height.</param>
+    /// <param name="manaEnabled">The <c>mana</c> section's <c>enabled</c>, which sets the row height of BACK06.SCR and UNIBORD.PCK.</param>
     public RuntimeSurfaceCatalog(Func<string, byte[]?> readFile, Func<string, IReadOnlyList<string>> listFiles,
         IReadOnlyDictionary<string, IReadOnlyList<ExtraSpriteDeclaration>> sprites, bool manaEnabled)
     {
@@ -116,6 +112,26 @@ public sealed class RuntimeSurfaceCatalog
             foreach (var name in listFiles("GEOGRAPH").Order(StringComparer.Ordinal)) files[name.ToUpperInvariant()] = name;
             return files.ToFrozenDictionary(StringComparer.Ordinal);
         });
+        _ufographFiles = new(() => ListPanels(listFiles("UFOGRAPH").Order(StringComparer.Ordinal).ToArray()));
+    }
+
+    /// <summary>
+    /// Mod::loadBattlescapeResources' surfaces by name, each with its file: the panels that are SPK images under another name, the
+    /// BDY images of TFTD under the name that UFO's image has, and the inventory's SPK images; a later one replaces an earlier.
+    /// </summary>
+    private static FrozenDictionary<string, string> ListPanels(string[] names)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var panel in new[] { "TAC01.SCR", "DETBORD.PCK", "DETBORD2.PCK", "ICONS.PCK", "MEDIBORD.PCK", "SCANBORD.PCK", "UNIBORD.PCK" })
+            if (names.Contains(panel, StringComparer.OrdinalIgnoreCase)) files[panel] = panel;
+        foreach (var name in names.Where(static name => name.EndsWith(".bdy", StringComparison.OrdinalIgnoreCase)))
+        {
+            var stem = name.ToUpperInvariant()[..^3];
+            files[stem + (stem.StartsWith("MAN", StringComparison.Ordinal) ? "SPK" : stem == "TAC01." ? "SCR" : "PCK")] = name;
+        }
+        foreach (var name in names.Where(static name => name.EndsWith(".spk", StringComparison.OrdinalIgnoreCase)))
+            files[name.ToUpperInvariant()] = name;
+        return files.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -138,6 +154,7 @@ public sealed class RuntimeSurfaceCatalog
             "ALTGEOBORD.SCR" => surface ?? MirrorGeobord(Require("GEOBORD.SCR")),
             "ALTBACK07.SCR" => surface ?? MoveBack07Rows(),
             "BACK06.SCR" when surface is not null => RedrawBack06(surface),
+            "UNIBORD.PCK" when surface is not null => RedrawUnibord(surface),
             _ => surface,
         };
     }
@@ -153,7 +170,7 @@ public sealed class RuntimeSurfaceCatalog
             // The reference reads the first file of an empty map (undefined behaviour); the port refuses (ADR 0049).
             if (pack.Files.Count == 0) throw new InvalidDataException($"Single image {pack.Type} lists no files.");
             var file = pack.Files.MinBy(static file => file.Key).Value;
-            surface = RuntimeImage.Decode(_readFile(file) ?? throw RuntimeSurfaces.FileNotFound(file));
+            surface = RuntimeSurfaces.ReadImage(_readFile, file);
         }
         return surface;
     }
@@ -165,13 +182,20 @@ public sealed class RuntimeSurfaceCatalog
         if (name == BattleWindowBackground)
             return Raw(_readFile(BattleWindowBackgroundFile) ?? throw RuntimeSurfaces.FileNotFound(BattleWindowBackgroundFile), ScreenWidth, ScreenHeight);
         if (name == "INTERWIN.DAT") return Raw(_readFile(InterwinFile) ?? throw RuntimeSurfaces.FileNotFound(InterwinFile), 160, 600);
+        if (_ufographFiles.Value.TryGetValue(name, out var panel) && _readFile("UFOGRAPH/" + panel) is { } panelData)
+            return Packed(panelData, bdy: panel.EndsWith(".bdy", StringComparison.OrdinalIgnoreCase));
         var kind = Path.GetExtension(name);
         if (kind is not (".SCR" or ".BDY" or ".SPK") || !_geographFiles.Value.TryGetValue(name, out var file) ||
             _readFile("GEOGRAPH/" + file) is not { } data)
             return null;
-        if (kind == ".SCR") return Raw(data, ScreenWidth, ScreenHeight);
+        return kind == ".SCR" ? Raw(data, ScreenWidth, ScreenHeight) : Packed(data, bdy: kind == ".BDY");
+    }
+
+    /// <summary>Surface::loadBdy and loadSpk, on a surface of the screen's size.</summary>
+    private static RuntimeImage Packed(byte[] data, bool bdy)
+    {
         var image = new byte[ScreenWidth * ScreenHeight];
-        if (kind == ".BDY") BdyImageCodec.Decode(new BinaryDataReader(data), image, ScreenWidth);
+        if (bdy) BdyImageCodec.Decode(new BinaryDataReader(data), image, ScreenWidth);
         else SpkImageCodec.Decode(new BinaryDataReader(data), image);
         return new RuntimeImage(ScreenWidth, ScreenHeight, image);
     }
@@ -213,7 +237,7 @@ public sealed class RuntimeSurfaceCatalog
         return alt;
     }
 
-    /// <summary>Mod::modResources' BACK06.SCR: the stat rows redrawn for the mana setting. The battlescape's UNIBORD.PCK is branch 3's.</summary>
+    /// <summary>Mod::modResources' BACK06.SCR: the stat rows redrawn for the mana setting.</summary>
     private RuntimeImage RedrawBack06(RuntimeImage back06)
     {
         var rowHeight = _manaEnabled ? 10 : 11;
@@ -222,6 +246,27 @@ public sealed class RuntimeSurfaceCatalog
         if (!_manaEnabled)
             for (var y = 72; y < 80; ++y) for (var x = 0; x < ScreenWidth; ++x) back06.CopyPixel(x, y, x, y + (y == 79 ? 2 : 1));
         return back06;
+    }
+
+    /// <summary>Mod::modResources' UNIBORD.PCK, the battle's unit info screen: its stat rows moved closer together, and without mana the graph's top moved down.</summary>
+    private RuntimeImage RedrawUnibord(RuntimeImage unibord)
+    {
+        for (var y = 39; y < 199; y += 10) for (var x = 0; x < 169; ++x) unibord.CopyPixel(x, y, x, 30);
+        for (var y = _manaEnabled ? 191 : 190; y > (_manaEnabled ? 28 : 37); y -= 9) for (var x = 0; x < 169; ++x) unibord.CopyPixel(x, y, x, 199);
+        if (_manaEnabled)
+        {
+            for (var x = 0; x < ScreenWidth; ++x) unibord.CopyPixel(x, 199, x, 30);
+            return unibord;
+        }
+        for (var y = 37; y > 29; --y)
+        {
+            for (var x = 0; x < ScreenWidth; ++x)
+            {
+                unibord.CopyPixel(x, y, x, y - 8);
+                unibord.Put(x, y - 8, 0);
+            }
+        }
+        return unibord;
     }
 
     /// <summary>Surface::loadRaw: the file's bytes fill the surface row by row; a short file leaves the rest 0.</summary>
@@ -233,102 +278,32 @@ public sealed class RuntimeSurfaceCatalog
     }
 }
 
-/// <summary>
-/// The battlescape's surface names, and the globe's surface sets, <c>TEXTURE.DAT</c> and <c>GlobeMarkers</c>, built as
-/// <c>Mod::loadVanillaResources</c> and <c>ExtraSprites::loadSurfaceSet</c> build them.
-/// </summary>
+/// <summary>The globe's sets and the reference's exceptions for a resource that is not there.</summary>
 public static class RuntimeSurfaces
 {
     public const string TextureSet = "TEXTURE.DAT";
     public const string MarkerSet = "GlobeMarkers";
-    private const int TextureSize = 32;
-
-    /// <summary>
-    /// Mod::loadBattlescapeResources' fixed surfaces: the battle renderer's (branch 3), refused here. <c>TAC00.SCR</c>, the
-    /// battle's window background, is loaded with the screens' surfaces (Phase 8 branch 1 S16).
-    /// </summary>
-    private static readonly FrozenSet<string> BattlescapeSurfaces = FrozenSet.ToFrozenSet(
-        ["TAC01.SCR", "DETBORD.PCK", "DETBORD2.PCK", "ICONS.PCK", "MEDIBORD.PCK", "SCANBORD.PCK", "UNIBORD.PCK"],
-        StringComparer.Ordinal);
-
-    /// <summary>
-    /// Whether <c>Mod::loadBattlescapeResources</c> owns the surface: its fixed names, a <c>UFOGRAPH</c> BDY image's name
-    /// (<c>MAN*.SPK</c>, <c>TAC01.SCR</c> or <c>*.PCK</c>) or a <c>UFOGRAPH</c> SPK image's.
-    /// </summary>
-    internal static bool IsBattlescapeSurface(string name, Func<string, IReadOnlyList<string>> listFiles)
-    {
-        if (BattlescapeSurfaces.Contains(name)) return true;
-        foreach (var file in listFiles("UFOGRAPH"))
-        {
-            var upper = file.ToUpperInvariant();
-            if (upper.EndsWith(".SPK", StringComparison.Ordinal) && upper == name) return true;
-            if (!upper.EndsWith(".BDY", StringComparison.Ordinal)) continue;
-            var stem = upper[..^3];
-            if ((stem.StartsWith("MAN", StringComparison.Ordinal) ? stem + "SPK" : stem == "TAC01." ? stem + "SCR" : stem + "PCK") == name)
-                return true;
-        }
-        return false;
-    }
 
     /// <summary>FileRecord::at's exception for a file the virtual file system lacks (FileMap.cpp).</summary>
     public static InvalidOperationException FileNotFound(string path) => new($"FileRecord::at({path}): requested file not found.");
 
+    /// <summary>Surface::loadImage by a file's name, which its exceptions begin with.</summary>
+    internal static RuntimeImage ReadImage(Func<string, byte[]?> readFile, string path)
+    {
+        var data = readFile(path) ?? throw FileNotFound(path);
+        try
+        {
+            return RuntimeImage.Decode(data);
+        }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException or OverflowException)
+        {
+            throw new InvalidDataException($"{path}: {error.Message}", error);
+        }
+    }
+
     /// <summary>Mod::getRule's exception for a surface no file and no pack gives.</summary>
     internal static InvalidOperationException SpriteNotFound(string name) => new($"Sprite {name} not found");
 
-    /// <summary>
-    /// The sets <c>Mod::loadVanillaResources</c> builds for the geoscape's and basescape's screens (the <c>GEOGRAPH</c>
-    /// sets and the empty sets mods fill), refused until branches 7 and 8; every other set is the battle's (branch 3).
-    /// </summary>
-    private static readonly FrozenSet<string> GeoscapeSets = FrozenSet.ToFrozenSet(
-        ["BASEBITS.PCK", "INTICON.PCK", "SCANG.DAT", "CustomArmorPreviews", "CustomItemPreviews", "TinyRanks", "Touch"],
-        StringComparer.Ordinal);
-
-    /// <summary>
-    /// A globe surface set: <c>TEXTURE.DAT</c>'s 32x32 frames of <c>GEOGRAPH/TEXTURE.DAT</c> (SurfaceSet::loadDat), then
-    /// each set's <c>extraSprites</c> frames at their resolved indices (ExtraSprites::loadSurfaceSet): a whole image at its own
-    /// size, or a subdivided image drawn from the cell's corner into the frame it replaces, or into a new frame of the set's
-    /// size. <c>GlobeMarkers</c> starts empty, so its first pack that is no single image gives the set's size.
-    /// </summary>
-    /// <param name="name">The set.</param>
-    /// <param name="readFile">The bytes of a file in the virtual file system, or <see langword="null"/> when absent.</param>
-    /// <param name="resources">The resolved frames.</param>
-    /// <param name="packs">The set's <c>extraSprites</c> packs, in load order.</param>
-    public static RuntimeSurfaceSet LoadGlobeSet(string name, Func<string, byte[]?> readFile, ResolvedResourceCatalog? resources,
-        IReadOnlyList<ExtraSpriteDeclaration>? packs = null)
-    {
-        ArgumentNullException.ThrowIfNull(readFile);
-        if (name is not (TextureSet or MarkerSet))
-            throw new NotSupportedException(GeoscapeSets.Contains(name)
-                ? $"Surface set {name} requires the geoscape's and basescape's surface sets (Phase 8 branches 7 and 8)."
-                : $"Surface set {name} requires the battlescape's surface sets (Phase 8 branch 3).");
-        var frames = new Dictionary<int, RuntimeImage>();
-        if (name == TextureSet)
-        {
-            // SurfaceSet::loadDat: the file map throws for a missing file, which stops the reference's load.
-            const string path = "GEOGRAPH/TEXTURE.DAT";
-            RuntimeImage.ReadDatFrames(readFile(path) ?? throw FileNotFound(path), TextureSize, TextureSize, frames);
-        }
-        var (setWidth, setHeight) = name == TextureSet ? (TextureSize, TextureSize)
-            : packs?.FirstOrDefault(static pack => !pack.SingleImage) is { } first
-                ? first.SubX != 0 && first.SubY != 0 ? (first.SubX, first.SubY) : (first.Width, first.Height)
-                : (0, 0);
-        var decoded = new Dictionary<string, RuntimeImage>(StringComparer.Ordinal);
-        foreach (var descriptor in resources?.Descriptors ?? [])
-        {
-            if (descriptor.Kind != ResourceKind.Sprite || descriptor.RuntimeIndex is not { } index ||
-                descriptor.OwnerSection != "extraSprites" || descriptor.OwnerId != name) continue;
-            if (!decoded.TryGetValue(descriptor.CanonicalPath, out var image))
-                decoded[descriptor.CanonicalPath] = image = RuntimeImage.Decode(readFile(descriptor.CanonicalPath)
-                    ?? throw FileNotFound(descriptor.CanonicalPath));
-            if (descriptor.SubFrame is not { } cell)
-            {
-                frames[index] = image;
-                continue;
-            }
-            var (width, height) = frames.TryGetValue(index, out var replaced) ? (replaced.Width, replaced.Height) : (setWidth, setHeight);
-            frames[index] = RuntimeImage.Copy(image.Pixels, image.Width, image.Height, cell.X, cell.Y, width, height);
-        }
-        return new RuntimeSurfaceSet(name, frames.ToFrozenDictionary());
-    }
+    /// <summary>Mod::getRule's exception for a surface set no file and no pack gives.</summary>
+    internal static InvalidOperationException SetNotFound(string name) => new($"Sprite Set {name} not found");
 }

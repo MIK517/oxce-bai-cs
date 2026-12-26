@@ -17,10 +17,7 @@ internal sealed partial class BattleState
         Phase == BattlePhase.Briefing || Side != BattleFaction.Player || Phase == BattlePhase.Inventory && !inventoryWalk
             ? BattleSelectionReasons.Unavailable : null;
 
-    internal BattleUnit? UnitById(int id) => _units.Find(unit => unit.Id == id);
-
-    /// <summary>Tile::getUnit: the unit standing on the tile (any tile of a big unit), or null.</summary>
-    internal BattleUnit? UnitOnTile(int tile) => Map.UnitAt(tile) is { } id ? UnitById(id) : null;
+    internal BattleUnit? UnitById(int id) => _unitsById.GetValueOrDefault(id);
 
     /// <summary>BattleUnit::hasInventory: the unit's armor has an inventory.</summary>
     private static bool HasInventory(BattleUnit unit) =>
@@ -31,14 +28,14 @@ internal sealed partial class BattleState
         unit.Faction == side && !unit.IsOut && (!checkReselect || !unit.DontReselect) && (!checkInventory || HasInventory(unit));
 
     /// <summary>
-    /// The slot whose selection is the saved one (ADR 0039): the lowest human slot among the units that fight for the side on turn
-    /// (X-COM's in single player), or -1 when no human controls one.
+    /// The slot whose selection is the saved one (ADR 0039): the lowest human slot among the units that are on the side on turn now
+    /// (X-COM's in single player; a unit another side holds counts for its holder's side, as in <see cref="IsHumanSide"/>), or -1 when no human controls one.
     /// </summary>
     internal int WritingSlot()
     {
         var slot = -1;
         foreach (var unit in _units)
-            if (unit.OriginalFaction == Side && unit.Controller.Kind == BattleControllerKind.Player && (slot < 0 || unit.Controller.PlayerSlot < slot))
+            if (unit.Faction == Side && unit.Controller.Kind == BattleControllerKind.Player && (slot < 0 || unit.Controller.PlayerSlot < slot))
                 slot = unit.Controller.PlayerSlot;
         return slot;
     }
@@ -178,7 +175,7 @@ internal sealed partial class BattleState
         result = null;
         saved = false;
         if (SelectionUnit(unitId, out _) is { } refusal) return refusal;
-        if (UnitById(targetId) is not { } target || !Sees(Side, target)) return BattleSelectionReasons.UnitUnknown;
+        if (UnitById(targetId) is not { } target || !IsShownTo(Side, target)) return BattleSelectionReasons.UnitUnknown;
         var spotter = _units
             .Where(unit => IsSelectable(unit, Side, false, false) && unit.HasVisibleUnit(target))
             .OrderByDescending(static unit => unit.Stats.TimeUnits > 0 ? unit.TimeUnits * 100 / unit.Stats.TimeUnits : 0)
@@ -212,7 +209,7 @@ internal sealed partial class BattleState
     {
         var own = IsViewersSide(viewer) && Phase != BattlePhase.Briefing;
         int? selected = own && SelectedUnitId is { } id && UnitById(id) is { Faction: var faction } && faction == viewer.Faction ? id : null;
-        int? undo = own && UndoUnitId is { } undoId && UnitById(undoId) is { Faction: var undoFaction } && undoFaction == viewer.Faction ? undoId : null;
+        int? undo = own ? UndoCandidate()?.Id : null;
         var selectable = own
             ? _units.Where(unit => IsSelectable(unit, Side, true, false)).Select(static unit => unit.Id).ToArray()
             : [];
@@ -258,6 +255,9 @@ internal sealed partial class BattleState
         return new BattleLegalActions(unitId, actions, others);
     }
 
+    /// <summary>The stun level, as a percentage of the health left, from which a standing unit is shown as about to pass out.</summary>
+    private const int PassingOutPercent = 75;
+
     internal BattleUnitInfo? UnitInfo(BattleViewer viewer, int unitId)
     {
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
@@ -267,13 +267,17 @@ internal sealed partial class BattleState
         // updateSoldierInfo: the units this unit sees (its visible-unit list, in order), then the hostile units any unit of its side sees.
         var direct = unit.VisibleUnits;
         var visible = direct.Concat(_units.Where(other => other.OriginalFaction == BattleFaction.Hostile && !other.IsOut &&
-                (viewer.Faction == BattleFaction.Player ? other.IsVisibleToPlayer(RequiredRules) : other.IsSpottedBy(viewer.Faction)) && !direct.Contains(other.Id))
+                (viewer.Faction == BattleFaction.Player || other.Faction != viewer.Faction) && IsShownTo(viewer.Faction, other) && !direct.Contains(other.Id))
             .Select(static other => other.Id)).ToArray();
         // updateSoldierInfo's wounded list: units under the player's control (the unconscious too) with fatal wounds; burning ones are the
         // client's option (oxceShowBurningAsWounded).
         var indicated = _units.Where(other => other.Faction == viewer.Faction && other.Status is not (BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe) && !other.DisableIndicators).ToArray();
         var wounded = indicated.Where(static other => other.FatalWounds.Sum() > 0).Select(static other => other.Id).ToArray();
         var burning = indicated.Where(static other => other.Fire > 0).Select(static other => other.Id).ToArray();
+        // Its two lists of units about to pass out: the first asks for the side that a unit came with, the second for the one it is on.
+        var passingOut = _units.Where(other => other.OriginalFaction == viewer.Faction && other.Status == BattleUnitStatus.Unconscious && !other.DisableIndicators && HasNegativeHealthRegen(other))
+            .Concat(_units.Where(other => other.Faction == viewer.Faction && other is { IsOut: false, Health: > 0, DisableIndicators: false } && other.StunLevel * 100 / other.Health >= PassingOutPercent));
+        var soldier = unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId) : null;
         return new BattleUnitInfo(unit.Id, unit.SoldierId, unit.UnitType, unit.TimeUnits, unit.Stats.TimeUnits, unit.Energy, unit.Stats.Stamina,
             unit.Health, unit.Stats.Health, unit.StunLevel, unit.Morale, unit.Mana, unit.Stats.Mana, unit.Kneeled,
             Hand(right: true), Hand(right: false), visible, wounded, burning, unit.FatalWounds.Sum(),
@@ -281,8 +285,19 @@ internal sealed partial class BattleState
             EmptyHandSpecialWeapon(unit) is { } empty ? new BattleTileItemView(empty.Id, empty.ItemType) : null,
             SpecialWeapons(unit).Select(static special => special.Id).ToArray(),
             unit.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand,
-            EmptyHandSpecialWeapon(unit, shown: true) is { } shown ? new BattleTileItemView(shown.Id, shown.ItemType) : null, HasSkills(unit), PsiButton(unit));
+            EmptyHandSpecialWeapon(unit, shown: true) is { } shown ? new BattleTileItemView(shown.Id, shown.ItemType) : null, HasSkills(unit), PsiButton(unit))
+        {
+            Name = soldier is null ? "" : soldier.Personal.Callsign.Length != 0 && !NameDisplay ? $"\"{SoldierNames.Cut(soldier.Personal.Callsign, SoldierNames.MaximumLength)}\"" : SoldierNames.WithStats(soldier, RequiredRules, StatStringPsi()),
+            NameId = soldier is not null || unit.SoldierId is not null ? "" : unit.UnitType.Contains("STR_", StringComparison.Ordinal) ? unit.UnitType : unit.UnitRule?.Race ?? "",
+            DirectlyVisibleCount = direct.Count,
+            WoundedOrBurningUnitIds = [.. indicated.Where(static other => other.FatalWounds.Sum() > 0 || other.Fire > 0).Select(static other => other.Id)],
+            PassingOutUnitIds = [.. passingOut.Select(static other => other.Id)],
+            Soldier = soldier is null ? null : new BattleSoldierLook(soldier.SoldierType, soldier.Personal.Rank, soldier.Personal.Armor, soldier.Personal.Gender != 0, soldier.Personal.Look, soldier.Personal.LookVariant),
+        };
     }
+
+    /// <summary>The <c>psiStrengthEval</c> of <c>Soldier::calcStatString</c>: the option, once the research of the psi laboratory is done.</summary>
+    private bool StatStringPsi() => CampaignLink is { Campaign.Options.PsiStrengthEval: true } link && RequiredRules.Campaign.Debriefing.PsiRequirements.All(link.Research.IsResearched);
 
     /// <summary>
     /// <c>updateUiButton</c>'s psi button: the unit's psi amp special weapon unless it is the special button's one, when its rule has a panic or a use cost; <c>psiButtonAction</c> aims the panic
@@ -297,44 +312,68 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// One level as the viewer sees it. Tile parts show where the viewer's side has discovered them (the reference's flags for X-COM, the
-    /// port's for the other sides, which also see the tiles they have explored); items and smoke only on a tile whose floor shows; a unit
-    /// only when the viewer sees it.
+    /// One level as the viewer sees it (<see cref="TileViewOf"/>).
     /// </summary>
     internal BattleLevelView? LevelView(BattleViewer viewer, int level)
     {
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
         if (level < 0 || level >= Height) return null;
         var tiles = new List<BattleTileView>();
-        var itemsByTile = new Dictionary<BattlePosition, List<BattleTileItemView>>();
-        foreach (var item in _items)
-            if (item.Tile is { } at && at.Z == level && item.Slot == GroundSlot && item.OwnerUnitId is null)
-            {
-                if (!itemsByTile.TryGetValue(at, out var list)) itemsByTile[at] = list = [];
-            }
-        foreach (var position in itemsByTile.Keys.ToArray())
-            itemsByTile[position] = [.. ItemsOnTile(position).Select(static item => new BattleTileItemView(item.Id, item.ItemType))];
-        for (var y = 0; y < Length; y++)
-            for (var x = 0; x < Width; x++)
-            {
-                var position = new BattlePosition(x, y, level);
-                var tile = Map.TileIndex(position);
-                var explored = viewer.Faction != BattleFaction.Player && Map.LastExplored(tile, viewer.Faction) > 0;
-                var parts = new List<BattleTilePartView>();
-                foreach (var part in Enum.GetValues<BattleTilePart>())
-                {
-                    if (!(explored || Map.IsDiscovered(tile, part, viewer.Faction))) continue;
-                    var (id, set) = Map.Part(tile, part);
-                    if (id >= 0 && set >= 0) parts.Add(new BattleTilePartView(part, Map.DataSets[set].Name, id));
-                }
-                var floorShown = explored || Map.IsDiscovered(tile, BattleTilePart.Floor, viewer.Faction);
-                var items = floorShown && itemsByTile.TryGetValue(position, out var onTile) ? onTile : [];
-                int? standing = Map.UnitAt(tile) is { } unitId && UnitById(unitId) is { } unit && !unit.IsOut && Sees(viewer.Faction, unit) ? unitId : null;
-                var smoke = floorShown ? Map.Smoke(tile) : 0;
-                var fire = floorShown ? Map.Fire(tile) : 0;
-                if (parts.Count == 0 && items.Count == 0 && standing is null && smoke == 0 && fire == 0) continue;
-                tiles.Add(new BattleTileView(position, parts, smoke, fire, items, standing, Map.Shade(tile)));
-            }
+        var withItems = PlacesWithItems();
+        for (var tile = Map.TileIndex(new(0, 0, level)); tile < Map.TileIndex(new(0, 0, level + 1)); tile++)
+            if (TileViewOf(viewer.Faction, tile, withItems) is { } view) tiles.Add(view);
         return new BattleLevelView(level, Width, Length, Height, tiles, Revision);
+    }
+
+    /// <summary>The parts and items that the viewer's side does not know, on tiles whose floor it does not know (<see cref="BattleDarkTerrain"/>).</summary>
+    internal BattleDarkTerrain DarkTerrain(BattleViewer viewer)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        var parts = new BattleDarkPart[Map.TileCount * BattleMap.PartCount];
+        var items = new BattleDarkItem[Map.TileCount];
+        var sight = new BattleTileSight[Map.TileCount];
+        for (var tile = 0; tile < Map.TileCount; tile++)
+        {
+            var known = sight[tile] = SightOf(viewer.Faction, tile);
+            items[tile] = BattleDarkItem.None;
+            for (var part = BattleTilePart.Floor; part <= BattleTilePart.ObjectPart; part++) parts[tile * BattleMap.PartCount + (int)part] = DarkPartOf(known, tile, part);
+        }
+        foreach (var place in PlacesWithItems())
+        {
+            var tile = Map.TileIndex(place);
+            items[tile] = DarkItemOf(sight[tile], tile, place);
+        }
+        return new BattleDarkTerrain(Array.AsReadOnly([.. Map.DataSets.Select(static set => set.Name)]), parts, items, sight);
+    }
+
+    private BattleDarkPart DarkPartOf(BattleTileSight known, int tile, BattleTilePart part) => !known.Knows(part) && Map.Part(tile, part) is { Id: >= 0, Set: >= 0 } object_
+        ? new BattleDarkPart(checked((short)object_.Set), Map.IsUfoDoorOpen(tile, part), object_.Id) : BattleDarkPart.None;
+
+    private BattleDarkItem DarkItemOf(BattleTileSight known, int tile, BattlePosition place)
+    {
+        if (known.FloorKnown || ItemsOnTile(place).ToList() is not { Count: > 0 } lying || TopItem(lying) is not { HasRule: true } top) return BattleDarkItem.None;
+        var mark = MarkOf(top, ShownMarks);
+        return Math.Max(-1, top.BattleRule.Presentation.FloorSprite) is var sprite && (sprite >= 0 || mark != BattleBodyMark.None) ? new BattleDarkItem(sprite, Map.TerrainLevel(tile), mark) : BattleDarkItem.None;
+    }
+
+    /// <summary>The tiles with a body whose mark may have changed since the last settling.</summary>
+    private IEnumerable<int> TilesOfWrittenBodies() => WroteBodies
+        ? _items.Where(item => item.CorpseUnitId is { } body && _unitWatch!.Written.Contains(body) && LiesAt(item) is not null).Select(item => Map.TileIndex(LiesAt(item)!.Value)) : [];
+
+    /// <summary>
+    /// Tells a watched side the black shapes that changed: what the reference draws black is what stands there now, so a wall destroyed out of sight is gone at once. (Players trust each other: ADR 0037.)
+    /// </summary>
+    void IBattleFieldOutput.DarkTerrainChanged(BattleFaction side, IReadOnlyCollection<int> tiles)
+    {
+        List<BattleDarkTile>? changed = null;
+        foreach (var tile in new SortedSet<int>(tiles.Concat(_itemWatch?.Changed ?? []).Concat(TilesOfWrittenBodies())))
+        {
+            var known = SightOf(side, tile);
+            if (known.FloorKnown) continue;
+            var place = Map.PositionOf(tile);
+            (changed ??= []).Add(new BattleDarkTile(place, DarkPartOf(known, tile, BattleTilePart.Floor), DarkPartOf(known, tile, BattleTilePart.WestWall), DarkPartOf(known, tile, BattleTilePart.NorthWall),
+                DarkPartOf(known, tile, BattleTilePart.ObjectPart), DarkItemOf(known, tile, place)));
+        }
+        if (changed is not null) Events.Add(new BattleDarkTerrainChanged(side, changed.AsReadOnly()));
     }
 }

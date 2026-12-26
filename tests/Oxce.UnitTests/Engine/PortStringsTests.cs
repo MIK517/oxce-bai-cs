@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
+using Oxce.Core.Options;
 using Oxce.Engine;
-using Oxce.Engine.Battlescape;
-using Oxce.Gameplay.Contracts;
 using Xunit;
 
 namespace Oxce.UnitTests.Engine;
@@ -12,26 +11,13 @@ public sealed partial class PortStringsTests
     [Fact]
     public void APortKeyIsTheLanguagesStringThenThePortsEnglishThenTheKey()
     {
-        Dictionary<string, string> language = new(StringComparer.Ordinal) { ["PORT_REPLAY_DIES"] = "L'unite {0} meurt" };
+        Dictionary<string, string> language = new(StringComparer.Ordinal) { ["PORT_UNNAMED_UNIT"] = "Unite {0}" };
         string Localize(string key) => language.GetValueOrDefault(key, key);
 
-        Assert.Equal("L'unite 4 meurt", PortStrings.Get(Localize, "PORT_REPLAY_DIES", 4));
-        Assert.Equal("Unit 4 burns", PortStrings.Get(Localize, "PORT_REPLAY_BURNS", 4));
+        Assert.Equal("Unite 4", PortStrings.Get(Localize, "PORT_UNNAMED_UNIT", 4));
+        Assert.Equal("facing 4", PortStrings.Get(Localize, "PORT_SCANNER_FACING", 4));
         Assert.Equal("PORT_UNKNOWN", PortStrings.Get(Localize, "PORT_UNKNOWN"));
-        Assert.Equal("Walk ends: Done after 3 steps (12 TU, 6 En)", PortStrings.Get(Localize, "PORT_REPLAY_WALK_ENDS", "Done", 3, 12, 6));
-    }
-
-    [Fact]
-    public void TheReplayLinesAreLookedUpInTheBattlesLanguage()
-    {
-        Dictionary<string, string> language = new(StringComparer.Ordinal)
-        {
-            ["PORT_REPLAY_DIES"] = "L'unite {0} meurt",
-            ["PORT_IMPACT_WALL"] = "mur",
-        };
-        var frames = BattleReplay.From([new UnitDied(4, 2), new UnitIgnited(4, 2)], key => language.GetValueOrDefault(key, key));
-
-        Assert.Equal(["L'unite 4 meurt", "Unit 4 burns"], frames.Select(static frame => frame.Text));
+        Assert.Equal("HP 3/12  Stun 6  Morale 90  En 4/5", PortStrings.Get(Localize, "PORT_MEDIKIT_STATS", 3, 12, 6, 90, 4, 5));
     }
 
     [Fact]
@@ -43,6 +29,8 @@ public sealed partial class PortStringsTests
                 && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                 && Path.GetFileName(file) != "PortStrings.cs")
             .SelectMany(static file => PortKey().Matches(File.ReadAllText(file)).Select(static match => match.Groups[1].Value))
+            // The options that only the port has, by the texts that the options' pages show.
+            .Concat(UserOptionCatalog.PortOnly.SelectMany(static info => new[] { info.Description, info.Description + "_DESC" }))
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.Empty(used.Where(static key => !PortStrings.English.ContainsKey(key)).Order(StringComparer.Ordinal));

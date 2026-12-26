@@ -22,6 +22,20 @@ public sealed class ModLoadPlan
 
     public IReadOnlyList<ModLoadGroup> Groups { get; }
 
+    /// <summary>Mod::loadAll's offsets, by the place in <see cref="Groups"/>: a mod's own sprites and sounds start 1000 further for each thousand that the mods before it reserve, and take <c>Size</c>.</summary>
+    internal IReadOnlyList<(int Offset, int Size)> CreateResourceRanges()
+    {
+        var ranges = new List<(int Offset, int Size)>(Groups.Count);
+        var offset = 0;
+        foreach (var group in Groups)
+        {
+            var size = checked(group.Mod.Metadata.ReservedSpace * 1000);
+            ranges.Add((offset, size));
+            offset = checked(offset + size);
+        }
+        return ranges;
+    }
+
     /// <summary>
     /// The installation-wide <c>common</c> layers, mapped once below every mod layer. The
     /// reference maps them in <c>FileMap::setup</c> before any mod, so they are the lowest

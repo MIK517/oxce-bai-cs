@@ -6,9 +6,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Savegames.Oxce;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleMovementGroundworkTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 
@@ -61,9 +59,9 @@ public sealed class BattleSightCoverageTests
         Assert.Equal(BattleVoxelType.Empty, sight.VoxelCheck(voxel, null));
         // The 30 voxel soldier pokes 6 voxels into the open tile above, which holds its pillar there.
         Assert.Equal(BattleVoxelType.Unit, sight.VoxelCheck(new BattlePosition(168, 168, 26), null));
-        Assert.Equal(arena.Soldier, arena.Battle.OverlappingUnit(arena.Tile(10, 10, 1)));
+        Assert.Equal(arena.Soldier, arena.Battle.Field.OverlappingUnit(arena.Tile(10, 10, 1)));
         var short22 = Flat();
-        Assert.Null(short22.Battle.OverlappingUnit(short22.Tile(10, 10, 1)));
+        Assert.Null(short22.Battle.Field.OverlappingUnit(short22.Tile(10, 10, 1)));
     }
 
     [Fact]
@@ -92,14 +90,14 @@ public sealed class BattleSightCoverageTests
         // Tile shade 9 is not dark (darker than maxDarknessToSeeUnits is), shade 10 is.
         var dark = Flat(15, 12);
         dark.Map.AddLight(dark.Tile(22, 10), 6, BattleLightLayer.Items);
-        Assert.Equal(9, dark.Battle.TileShade(At(22, 10, 0)));
+        Assert.Equal(9, dark.Battle.Field.TileShade(At(22, 10, 0)));
         dark.Forget();
-        dark.Battle.RecalculateFov();
+        dark.Battle.Field.RecalculateFov();
         Assert.True(Arena.Sees(dark.Soldier, dark.Alien));
         dark.Map.ResetLightMulti(dark.Tile(22, 10), BattleLightLayer.Items);
         dark.Map.AddLight(dark.Tile(22, 10), 5, BattleLightLayer.Items);
         dark.Forget();
-        dark.Battle.RecalculateFov();
+        dark.Battle.Field.RecalculateFov();
         Assert.False(Arena.Sees(dark.Soldier, dark.Alien));
     }
 
@@ -132,7 +130,7 @@ public sealed class BattleSightCoverageTests
         Assert.True(Arena.Sees(arena.Soldier, arena.Alien));
         var item = arena.Battle.InventoryOf(arena.Soldier).First(static held => held.Slot == "STR_RIGHT_HAND");
         var result = arena.Campaign.Execute(new MoveInventoryItem(arena.Soldier.Id, item.Id, "STR_LEFT_HAND", 0, 0));
-        var moved = Assert.Single(result.Events); Assert.True(moved is InventoryItemMoved, (moved as CampaignActionBlocked)?.Reason);
+        var moved = Assert.Single(BattleTestSupport.Actions(result.Events)); Assert.True(moved is InventoryItemMoved, (moved as CampaignActionBlocked)?.Reason);
         Assert.False(Arena.Sees(arena.Soldier, arena.Alien));
     }
 
@@ -178,7 +176,7 @@ public sealed class BattleSightCoverageTests
         Assert.IsType<BattleScriptHooks>(Battle(scripted).Hooks);
 
         var (campaign, battle, _, _) = Open(SightRules(0), Terrain);
-        battle.VoxelData = new BattleVoxelData(new ushort[16]);
+        battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
         Assert.Equal("battle.line-of-fire-data-invalid", battle.FirstTurnRefusal(campaign.Content, BattleRestoreCampaign.From(campaign))!.Code);
 
         // A save naming a template the file lacks is corrupted; so is a discovery tile outside the map.

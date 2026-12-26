@@ -316,7 +316,7 @@ The decisions and differences are in [ADR 0054](decisions/0054-menus-saves-and-o
   that is not ironman. `battle.options-unsupported` is now only a developer command's message.
 - Not here: the touch buttons (ADR 0051), the base screens' quick save (the reference has none).
 - The smoke runs open a campaign and write no save. `GameApplicationTests` runs each kind of save over the application's real
-  composition. The saves a battle asks for are tested from its client (`BattleEndClientTests`, `BattleAfterScreenTests`,
+  composition. The saves a battle asks for are tested from its client (`BattleEndScreenTests`, then `BattleEndClientTests`, `BattleAfterScreenTests`,
   `GeoscapeBattleHostTests`) and from the request to the file (`GameApplicationTests`), not in one run; S15 plays the whole way.
 
 The branch audit (S16) changed the keys: the options key does nothing with Ctrl, Alt or Shift held (a button's key,
@@ -447,7 +447,7 @@ The decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "The
 |---|---|
 | `OptionsBaseState::btnOkClick` over a campaign | `GameOptions.Apply` asks the host (the constructor's `setCampaign`, `GameApplication.SetCampaignOptions` to `GameSession.SetOptions` with `ModUserOptions.WithFixed`) before anything is applied or saved; `Refusal` is the reason's code, shown by `PORT_CAMPAIGN_OPTIONS_REFUSED` |
 | `OptionsBaseState::btnCancelClick` (`Options::load`) | `GameOptions.Cancel` gives the campaign the saved options through the host when they differ from those in force, and its clients then (the constructor's `campaignChanged`, `GameApplication.UseCampaignContent`); after a refusal every option stays in force |
-| `OptionsBaseState::restart` (a new `GeoscapeState` and `BattlescapeState`) | `GameApplication.ShowCampaign`: the campaign's content anew from the options and language in force, `GameSession.UseContent`, `CampaignComposition.UseOptions` (`LayerScreenClient.UseOptions` on the layer's context in place, `GeoscapeClient.UseOptions`, which gives an open battle's `BattleUiContext` its strings and options) |
+| `OptionsBaseState::restart` (a new `GeoscapeState` and `BattlescapeState`) | `GameApplication.ShowCampaign`: the campaign's content anew from the options and language in force, `GameSession.UseContent`, `CampaignComposition.UseOptions` (`GeoscapeClient.UseOptions`, which gives an open battle's `BattleUiContext` its strings and options) |
 
 - `ApplicationOptions` and `GameOptions.CampaignCode` are gone: the host's answer replaces the list, so the eight options ADR 0054 left
   out are stored as the others; `oxceShowETAMode` is the geoscape's `ShowEtaMode` (`CampaignComposition`).
@@ -571,17 +571,15 @@ The branch is complete (S0 to S16). What the next branches take over from it:
 - Refusals left in the menus: `menu.new-battle-unsupported` (branch 11), `menu.intro-unsupported` (branch 11),
   `menu.fps-counter-unsupported` (branch 11, logged when `fpsCounter` is on), `menu.original-saves-unsupported` (branch 13, the list's
   Original X-Com button), `campaign.load-ended-unsupported` and `campaign.save-ended-unsupported` (branch 10, `StatisticsState`).
-- Stored only, for their branches: the geoscape's options (branch 7), the battlescape's but `battleNotifyDeath` (branch 3), the audio
+- Stored only, for their branches: the geoscape's options (branch 7), the battlescape's but `battleNotifyDeath` (branch 3, done: its S23 names who has the rest), the audio
   and `ScreenApp.VolumesChanged` (branch 5).
 - Low audit findings left open, cheap for whoever touches the code next:
-  - S10 A6: no test shows that `--sdl-menu-smoke` and `--campaign-sdl-smoke` call `GameCommand.HasSmokeFolder` (`Program.cs`); only the
-    check itself is tested.
   - S13b L1: after Restore defaults the host gets `language` empty, where the reference holds the loaded ID; nothing in the campaign
     reads it yet, so a first reader of the campaign's `language` must resolve it.
   - S14 L3: `GameApplication.GetMods`' fallback to the installation's activation is unreachable after a start, and `SaveMods`' I/O
     failure path (the log line) is untested.
   - S14 L4: no test opens `ModListState` over `GameApplication` with the public fixture; `ModListStateTests` use a fake application.
-- `--sdl-menu-smoke` loads a battle save only when the user folder's master has one: put one of the private corpus's (for example
+- `--sdl-menu-smoke` loads a battle save only when the user folder's master has one, aborts its battle and closes the windows after it (branch 3 S9): put one of the private corpus's (for example
   `fixtures/private/saves/vanilla-ufo/battlescape/battlescape.sav`) in `<user>/xcom1` to cover it.
 
 Open: none known.

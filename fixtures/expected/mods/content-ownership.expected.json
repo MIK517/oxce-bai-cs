@@ -7,11 +7,11 @@
   ],
   "initialValues": {
     "MASTER_ONLY/Tag.MASTER_POWER": 0,
-    "ADDON_ONLY/Tag.ADDON_POWER": 1
+    "ADDON_ONLY/Tag.ADDON_POWER": 1000
   },
   "scriptResults": {
     "MASTER_ONLY/selectItemSprite": 0,
-    "ADDON_ONLY/selectItemSprite": 1
+    "ADDON_ONLY/selectItemSprite": 1000
   },
   "sharedItemDeferredProperties": 2
 }

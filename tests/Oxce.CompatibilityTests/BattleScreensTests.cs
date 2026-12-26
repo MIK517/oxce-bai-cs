@@ -8,41 +8,35 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 7 branch 3 S6: the battlescape screens on <see cref="ScreenNavigator"/>, driven by scripted input over a generated battle
+/// Phase 7 branch 3 S6: the battlescape screens on the application's stack, driven by scripted input over a generated battle
 /// (no pixels are compared). The reference screens are <c>BriefingState</c>, <c>InventoryState</c> and <c>BattlescapeState</c>
 /// (<c>src/Battlescape/*.cpp</c> at 4df3a5e); every decision shown comes from the rules' queries and commands.
 /// </summary>
 public sealed class BattleScreensTests
 {
-    private const uint Tab = 9, Enter = 13, Escape = 27, Right = 0x4000004f, Down = 0x40000051, PageUp = 0x4000004b;
+    private const uint Tab = 9, Enter = 13, Escape = 27, Right = 0x4000004f, Down = 0x40000051;
 
-    private static (CampaignState Campaign, BattleState Battle, BattleUiContext Context) Open(BattlePhase phase, string? rules = null)
+    private static (CampaignState Campaign, BattleState Battle, BattleUiContext Context) Open(BattlePhase phase, string? rules = null,
+        Func<ICampaignCommandTarget, ICampaignCommandTarget>? wrap = null)
     {
         var (campaign, _) = Requested(rules ?? Rules, "UFO_CRAFTED", [new("VEHICLE", 0), new("VEHICLE_B", 0)]);
         Started(campaign);
         var battle = Battle(campaign);
         if (phase >= BattlePhase.Inventory) campaign.Execute(new ConfirmBriefing());
         if (phase == BattlePhase.InProgress) campaign.Execute(new StartFirstTurn());
-        var context = new BattleUiContext(campaign, BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator())
-        {
-            Layer = ScreenHarness.BattleLayer(),
-        };
-        return (campaign, battle, context);
+        return (campaign, battle, BattleScreenMods.Context(campaign, wrap));
     }
 
     private static GameInputEvent Key(uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
         GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers);
 
-    private static GameInputEvent Click(float x, float y, byte button = 1) =>
-        GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, button, 1);
-
-    private static void Press(ScreenNavigator screens, uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
-        Assert.True(screens.HandleInput(Key(key, modifiers)));
+    private static void Press(BattleScreens screens, uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) =>
+        screens.HandleInput(Key(key, modifiers));
 
     [Fact]
     public void TheBriefingLeadsThroughThePreBattleInventoryIntoTheBattlescape()
@@ -51,15 +45,17 @@ public sealed class BattleScreensTests
         Assert.True(context.Open());
         var briefing = ScreenHarness.LayerTop<BriefingState>(context.Screens);
         Assert.Equal(BattlePhase.Briefing, briefing.Briefing.Phase);
-        var revision = context.Screens.PresentationRevision;
         Press(context.Screens, Enter);
         // Confirming the briefing replaced it with the inventory that is closed by the first turn.
         Assert.Equal(1, context.Screens.Count);
         var inventory = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
-        Assert.NotEqual(revision, context.Screens.PresentationRevision);
         Assert.Equal(BattlePhase.Inventory, battle.Phase);
         Assert.NotNull(inventory.Inventory);
+        // BattlescapeState::init opens the turn-1 save over the battlescape once the turn's screen, which goes above it, has closed.
+        object? saved = null;
+        context.FirstTurnStarted = () => saved = context.Screens.Top;
         Press(context.Screens, Escape);
+        Assert.IsType<BattlescapeState>(saved);
         Assert.Equal(BattlePhase.InProgress, battle.Phase);
         // The first turn's screen, which the briefing left under the inventory, shows over the battlescape; a key closes it.
         var first = ScreenHarness.LayerTop<NextTurnState>(context.Screens);
@@ -69,8 +65,36 @@ public sealed class BattleScreensTests
         Assert.Empty(first.Notice.Environment);
         Assert.Null(context.FirstTurnNotice);
         Press(context.Screens, Escape);
-        Assert.IsType<BattlescapeClient>(context.Screens.Top);
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
+    }
+
+    /// <summary>btnHelpClick where the host has no menus, as the developer commands.</summary>
+    [Fact]
+    public void TheOptionsKeyWithoutAMenuHostIsRefusedByName()
+    {
+        var (_, battle, context) = Open(BattlePhase.InProgress);
+        Assert.Null(context.Menu);
+        Assert.True(context.Open());
+        context.Screens.Cycle();
+        var screen = Assert.IsType<BattlescapeState>(context.Screens.Top);
+        var revision = battle.Revision;
+        Press(context.Screens, Escape);
+        Assert.Same(screen, context.Screens.Top);
+        Assert.Equal((true, BattlescapeState.OptionsCode, revision), (screen.Warning.Visible, screen.Warning.Content, battle.Revision));
+    }
+
+    [Fact]
+    public void TheBattlesScreensWithoutTheApplicationsStackOrDisplayAreRefusedByName()
+    {
+        var (campaign, _, shown) = Open(BattlePhase.InProgress);
+        // A context of its own, on no application.
+        var context = new BattleUiContext(campaign, shown.Queries, new ScreenContext(shown.Layer.Content, shown.Layer.Language));
+        Assert.Contains("ScreenContext.Screens", Assert.Throws<InvalidOperationException>(() => context.Screens.Top).Message, StringComparison.Ordinal);
+        // With a stack, but no window.
+        var stack = new ScreenCompositor(context.Layer);
+        Assert.Contains("application's display", Assert.Throws<InvalidOperationException>(() => context.Open()).Message, StringComparison.Ordinal);
+        Assert.Empty(stack.States);
     }
 
     /// <summary>The campaign with events added to <see cref="ConfirmBriefing"/>'s result, as a battle with conditions and a wave would raise them.</summary>
@@ -86,25 +110,13 @@ public sealed class BattleScreensTests
     [Fact]
     public void TheFirstTurnsScreenTakesTheConditionsAndTheWavesOfConfirmBriefingsEvents()
     {
-        var (campaign, _, open) = Open(BattlePhase.Briefing);
-        var context = new BattleUiContext(new AddedEvents(campaign,
-                new EnvironmentalConditionApplied(BattleFaction.Neutral, "STR_GAS", 3), new ReinforcementsArrived(0, ScreenHarness.WaveBriefing, Alert: false)),
-            BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator())
-        { Layer = open.Layer };
+        var (_, _, context) = Open(BattlePhase.Briefing, wrap: static inner => new AddedEvents(inner,
+            new EnvironmentalConditionApplied(BattleFaction.Neutral, "STR_GAS", 3), new ReinforcementsArrived(0, ScreenHarness.WaveBriefing, Alert: false)));
         Assert.True(context.Open());
         Press(context.Screens, Enter);
         Assert.Equal(new BattleEnvironmentLine(BattleFaction.Neutral, "STR_GAS", 3), Assert.Single(context.FirstTurnNotice!.Environment));
         // A wave at turn 0 with a briefing has no alert: only the "tell me more" button.
         Assert.Equal((false, ScreenHarness.WaveBriefing), (context.FirstTurnNotice.Reinforcements, context.FirstTurnNotice.ReinforcementBriefing));
-    }
-
-    [Fact]
-    public void ALayerScreenOpenedByAHostThatBuiltNoLayerIsRefusedByName()
-    {
-        var (_, _, context) = Open(BattlePhase.Briefing);
-        context.Layer = null;
-        var refusal = Assert.Throws<InvalidOperationException>(() => context.Open());
-        Assert.Contains("BattleUiContext.Layer", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -122,10 +134,11 @@ public sealed class BattleScreensTests
         Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
         Assert.Equal(first.Id, context.Model.SelectedUnitId);
         Press(context.Screens, Escape);
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
+        Press(context.Screens, Escape);
+        context.Screens.Cycle();
+        var screen = Assert.IsType<BattlescapeState>(context.Screens.Top);
         Assert.Equal(second.Id, battle.SelectedUnitId);
-        Assert.Equal(second.Id, context.Model.SelectedUnitId);
-        Assert.NotNull(screen);
+        Assert.Equal((second.Id, second.Id), (context.Model.SelectedUnitId!.Value, screen.Map.Model.Screen.SelectedUnitId));
     }
 
     [Fact]
@@ -144,7 +157,7 @@ public sealed class BattleScreensTests
         Assert.Equal(1, battle.Turn);
         ScreenHarness.LayerTop<NextTurnState>(context.Screens);
         Press(context.Screens, Enter);
-        Assert.IsType<BattlescapeClient>(context.Screens.Top);
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
     }
 
@@ -153,8 +166,8 @@ public sealed class BattleScreensTests
     {
         var (_, _, context) = Open(BattlePhase.InProgress);
         Assert.True(context.Open());
-        Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        var none = new BattleUiContext(new NoCommands(), BattlePlayerQueries.ForViewer(Requested(Rules, "UFO_CRAFTED", [new("VEHICLE", 0)]).Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator());
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
+        var none = new BattleUiContext(new NoCommands(), BattlePlayerQueries.ForViewer(Requested(Rules, "UFO_CRAFTED", [new("VEHICLE", 0)]).Campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), ScreenHarness.BattleLayer());
         Assert.False(none.Open());
         Assert.Null(none.CreateScreen());
     }
@@ -165,16 +178,14 @@ public sealed class BattleScreensTests
         var (campaign, battle, context) = Open(BattlePhase.Briefing);
         battle.Depth = 2;
         context.Open();
-        var layer = Assert.IsType<LayerScreenClient>(context.Screens.Top);
         ScreenHarness.LayerTop<BriefingState>(context.Screens);
         // Someone else already confirmed it: the rules refuse a second confirmation (the reference has none), and the briefing comes back with the code in an infobox.
         campaign.Execute(new ConfirmBriefing());
         Press(context.Screens, Enter);
-        Assert.Same(layer, context.Screens.Top);
         var refused = ScreenHarness.LayerTop<InfoboxState>(context.Screens);
         Assert.Equal("battle.not-in-briefing", refused.Text.Content);
         Assert.Equal(ScreenHarness.PublicContent.GetPalette("PAL_BATTLESCAPE_2").Colors[15], refused.Palette[15]);
-        Assert.IsType<BriefingState>(layer.States[^2]);
+        Assert.IsType<BriefingState>(context.Layer.Screens!.States[^2]);
     }
 
     [Fact]
@@ -207,117 +218,26 @@ public sealed class BattleScreensTests
     }
 
     [Fact]
-    public void TheBattlescapeSelectsSkipsChangesLevelAndShowsTheUnit()
-    {
-        var (_, battle, context) = Open(BattlePhase.InProgress);
-        context.Open();
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        var model = screen.Model;
-        var first = model.SelectedUnitId;
-        Assert.NotNull(first);
-        var revision = screen.PresentationRevision;
-        Press(context.Screens, Tab);
-        Assert.NotEqual(first, model.SelectedUnitId);
-        Assert.True(screen.PresentationRevision > revision);
-        var second = model.SelectedUnitId;
-        Press(context.Screens, 'k');
-        Assert.Equal(second, model.Selection!.UndoUnitId);
-        Press(context.Screens, 'r');
-        Assert.Equal(second, model.SelectedUnitId);
-        Press(context.Screens, 'k', InputKeyModifiers.LeftShift);
-        Assert.Equal(second, model.Selection!.UndoUnitId);
-        // The level keys stop at the map's levels; the panel reads the unit's bars.
-        var level = model.Camera.ViewLevel;
-        Press(context.Screens, PageUp);
-        Assert.Equal(Math.Min(level + 1, battle.Height - 1), model.Camera.ViewLevel);
-        Press(context.Screens, 'c');
-        Assert.NotNull(model.SelectedUnit);
-        Assert.Contains(BattleActionKind.SkipUnit, model.Actions!.Actions);
-        Assert.Contains(screen.Frame.Pixels.ToArray(), pixel => pixel is >= BattleUiContext.Color.FloorShade and < BattleUiContext.Color.FloorShade + 16);
-        // Every distinct terrain object without a sprite is listed once.
-        Assert.NotEmpty(context.Diagnostics);
-        Assert.All(context.Diagnostics, static note => Assert.StartsWith("missing sprite ", note));
-    }
-
-    [Fact]
-    public void AClickOnAUnitSelectsItAndAClickOnATileWalksOrShowsTheRulesRefusal()
-    {
-        var (_, _, context) = Open(BattlePhase.InProgress);
-        context.Open();
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        var model = screen.Model;
-        model.Camera.SetViewLevel(0);
-        model.Refresh();
-        var target = model.Level!.Tiles.First(tile => tile.UnitId is { } id && id != model.SelectedUnitId && model.Overview!.Units.Single(u => u.Id == id).Faction == BattleFaction.Player);
-        var size = screen.TileSize;
-        Assert.True(context.Screens.HandleInput(Click(target.Position.X * size + 1, target.Position.Y * size + 1)));
-        Assert.Equal(target.UnitId, model.SelectedUnitId);
-        var empty = model.Level!.Tiles.First(tile => tile.UnitId is null);
-        context.Screens.HandleInput(Click(empty.Position.X * size + 1, empty.Position.Y * size + 1));
-        // The click is a walk now (branch 4): it ran, or the rules refused it with their own code.
-        Assert.True(model.LastEvents.Count > 0 || screen.Message.StartsWith("battle.walk-", StringComparison.Ordinal), screen.Message);
-        // A click outside the map area does nothing.
-        var revision = screen.PresentationRevision;
-        context.Screens.HandleInput(Click(MapEdge, 10));
-        Assert.Equal(revision, screen.PresentationRevision);
-    }
-
-    private const int MapEdge = BattlescapeClient.MapWidth + 4;
-
-    [Fact]
-    public void TheButtonsOfLaterBranchesAreRefusedByTheirOwnersName()
-    {
-        var (_, battle, context) = Open(BattlePhase.InProgress);
-        context.Open();
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        var revision = battle.Revision;
-        foreach (var (key, code, owner) in BattlescapeClient.LaterButtons)
-        {
-            Press(context.Screens, key);
-            Assert.Equal($"{code} ({owner})", screen.Message);
-        }
-        Assert.Equal(revision, battle.Revision);
-        // A refusal of the rules shows its code: it is the enemy's turn.
-        battle.Side = BattleFaction.Hostile;
-        Press(context.Screens, Tab);
-        Assert.Equal("battle.selection-unavailable", screen.Message);
-        Press(context.Screens, 'i');
-        Assert.Equal("battle.inventory-unavailable", screen.Message);
-    }
-
-    [Fact]
     public void TheInventoryOpensOverTheBattlescapeAndPoppingRevealsItAgain()
     {
         var (campaign, battle, context) = Open(BattlePhase.InProgress);
         // The first turn selected the vehicle on the craft inventory tile, which has no inventory: the map opens on the soldier.
         battle.SelectedUnitId = battle.Units.First(static unit => unit.SoldierId is not null).Id;
         context.Open();
-        var map = Assert.IsType<BattlescapeClient>(context.Screens.Top);
+        var map = Assert.IsType<BattlescapeState>(context.Screens.Top);
         Press(context.Screens, 'i');
         var inventory = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
-        Assert.True(context.Screens.Covers(map));
+        Assert.Same(map, context.Layer.Screens!.States[^2]);
         // Another player's command changes the battle while the inventory covers the map: the map reads it when revealed.
-        var before = map.PresentationRevision;
-        campaign.Execute(new SelectNextUnit(map.Model.SelectedUnitId!.Value));
+        var selected = battle.SelectedUnitId!.Value;
+        Assert.NotEqual(0, map.Map.Model.Units[selected].Values!.TimeUnits);
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, campaign.Execute(new ClearTimeUnits(selected)).Events));
         Press(context.Screens, Escape);
         Assert.Same(map, context.Screens.Top);
-        Assert.False(context.Screens.Covers(map));
-        Assert.True(map.PresentationRevision > before);
+        Assert.Equal(1, context.Screens.Count);
+        BattleTestSupport.Run(context);
+        Assert.Equal(0, map.Map.Model.Units[selected].Values!.TimeUnits);
         Assert.True(inventory.ExitRequested);
-    }
-
-    [Fact]
-    public void AChangeMadeElsewhereIsReadOnTheNextTick()
-    {
-        var (campaign, _, context) = Open(BattlePhase.InProgress);
-        context.Open();
-        var map = Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        var before = map.PresentationRevision;
-        Assert.True(context.Screens.Tick(TimeSpan.FromMilliseconds(16)));
-        Assert.Equal(before, map.PresentationRevision);
-        campaign.Execute(new SkipUnit(map.Model.SelectedUnitId!.Value));
-        context.Screens.Tick(TimeSpan.FromMilliseconds(16));
-        Assert.True(map.PresentationRevision > before);
     }
 
     [Fact]
@@ -334,68 +254,11 @@ public sealed class BattleScreensTests
     }
 
     [Fact]
-    public void TheBattlescapeOpensOnTheSelectedUnitAndTheCameraFollowsTheCenterKeys()
-    {
-        var (_, battle, context) = Open(BattlePhase.InProgress);
-        context.Open();
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        var model = screen.Model;
-        var position = battle.Units.Single(unit => unit.Id == model.SelectedUnitId).Position!.Value;
-        Assert.Equal((position.X, position.Y, position.Z), (model.Camera.Center.X, model.Camera.Center.Y, model.Camera.ViewLevel));
-        // The arrow keys scroll the camera one tile (up and left toward lower coordinates), the level stays.
-        model.Camera.CenterOn(new BattlePosition(5, 5, 0));
-        Press(context.Screens, 0x40000052);
-        Assert.Equal((5, 4, 0), (model.Camera.Center.X, model.Camera.Center.Y, model.Camera.ViewLevel));
-        Press(context.Screens, 0x40000050);
-        Assert.Equal((4, 4), (model.Camera.Center.X, model.Camera.Center.Y));
-        Press(context.Screens, 0x40000051);
-        Press(context.Screens, 0x4000004f);
-        Assert.Equal((5, 5, 0), (model.Camera.Center.X, model.Camera.Center.Y, model.Camera.ViewLevel));
-        // Home and C center again after the camera moved; Ctrl-C toggles all layers.
-        model.Camera.CenterOn(new BattlePosition(0, 0, 0));
-        Press(context.Screens, 'c');
-        Assert.Equal(position.X, model.Camera.Center.X);
-        model.Camera.CenterOn(new BattlePosition(0, 0, 0));
-        Press(context.Screens, 0x4000004a);
-        Assert.Equal(position.Y, model.Camera.Center.Y);
-        Press(context.Screens, 'c', InputKeyModifiers.LeftControl);
-        Assert.True(model.Camera.ShowAllLayers);
-        // The level buttons and the center button are silent no-ops when they cannot act.
-        model.Camera.SetViewLevel(0);
-        model.Refresh();
-        Press(context.Screens, '[');
-        Assert.Equal("", screen.Message);
-        Press(context.Screens, ']');
-        Assert.Equal(1, model.Camera.ViewLevel);
-        Press(context.Screens, ']');
-        Assert.Equal("", screen.Message);
-        Press(context.Screens, 0x4000004e);
-        Assert.Equal(0, model.Camera.ViewLevel);
-    }
-
-    [Fact]
-    public void TheOtherInputsOfTheReferenceAreRefusedByTheirOwnersName()
-    {
-        var (_, battle, context) = Open(BattlePhase.InProgress);
-        context.Open();
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
-        var revision = battle.Revision;
-        Press(context.Screens, Escape);
-        Assert.Equal(BattlescapeClient.OptionsCode, screen.Message);
-        Press(context.Screens, 'b', InputKeyModifiers.LeftControl);
-        Assert.Equal(BattlescapeClient.BriefingAgainCode, screen.Message);
-        // The middle button over a unit is the alien inventory of Phase 8.
-        var shown = screen.Model.Level!.Tiles.First(tile => tile.UnitId == screen.Model.SelectedUnitId).Position;
-        context.Screens.HandleInput(Click(shown.X * screen.TileSize + 1, shown.Y * screen.TileSize + 1, 2));
-        Assert.Equal(BattlescapeClient.AlienInventoryCode, screen.Message);
-        Assert.Equal(revision, battle.Revision);
-    }
-
-    [Fact]
     public void AnIdleInventoryDoesNotRedrawAndAnUnacceptedDropOrFirstTurnShowsTheRulesCode()
     {
         var (campaign, _, context) = Open(BattlePhase.Inventory);
         context.Open();
+        context.Screens.Cycle();
         var screen = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
         var revision = screen.PresentationRevision;
         for (var i = 0; i < 3; i++) context.Screens.Tick(TimeSpan.FromMilliseconds(16));
@@ -426,22 +289,6 @@ public sealed class BattleScreensTests
     }
 
     [Fact]
-    public void ASpriteProviderThatKnowsSomeObjectsLeavesDiagnosticsOnlyForTheOthers()
-    {
-        var (campaign, _, plain) = Open(BattlePhase.InProgress);
-        plain.Open();
-        var all = plain.Diagnostics.ToArray();
-        Assert.NotEmpty(all);
-        var known = all[0]["missing sprite ".Length..];
-        var sprites = new Oxce.Rendering.IndexedSurface(2, 2);
-        var context = new BattleUiContext(campaign, plain.Queries,
-            new ScreenNavigator(), sprites: (set, index) => $"{set}#{index}" == known ? sprites : null);
-        context.Open();
-        Assert.DoesNotContain(all[0], context.Diagnostics);
-        Assert.Equal(all.Length - 1, context.Diagnostics.Count);
-    }
-
-    [Fact]
     public void ClosingThePreBattleInventoryWithNoLiveSoldiersFinishesTheBattleIntoTheDebriefing()
     {
         var (_, battle, context) = Open(BattlePhase.Inventory);
@@ -458,10 +305,9 @@ public sealed class BattleScreensTests
     [Fact]
     public void AFinishTheRulesRefuseAtThePreBattleInventorysCloseIsTriedAgainByTheNextCloseWithItsOwnCode()
     {
-        var (campaign, battle, _) = Open(BattlePhase.Inventory);
         var refusing = true;
         var sent = new List<ICampaignCommand>();
-        var context = new BattleUiContext(new Refusing(campaign, sent, () => refusing), BattlePlayerQueries.ForViewer(campaign.GetQuery<IBattleHostQueries>()!, BattleViewer.LocalPlayer), new ScreenNavigator()) { Layer = ScreenHarness.BattleLayer() };
+        var (_, battle, context) = Open(BattlePhase.Inventory, wrap: inner => new Refusing(inner, sent, () => refusing));
         context.Open();
         var inventory = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
         foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
@@ -507,9 +353,8 @@ public sealed class BattleScreensTests
     [Fact]
     public void TheInventoryScreenSendsTheShiftKeyAndTheFuseTurnsItsButtonsAndDropsNeed()
     {
-        var (campaign, _, plain) = Open(BattlePhase.Inventory);
         var sent = new List<ICampaignCommand>();
-        var context = new BattleUiContext(new Recording(campaign, sent), plain.Queries, new ScreenNavigator()) { Layer = ScreenHarness.BattleLayer() };
+        var (_, _, context) = Open(BattlePhase.Inventory, wrap: inner => new Recording(inner, sent));
         context.Open();
         var screen = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
         // The unload button is a plain click or a Shift click (the quick unload); the prime button sends the chosen turns, 0 to 23.
@@ -534,9 +379,8 @@ public sealed class BattleScreensTests
         Assert.NotEmpty(sent.OfType<MoveInventoryItem>());
         Assert.All(sent.OfType<MoveInventoryItem>(), static command => Assert.True(command.Shift));
         // A plain drop carries no flag (on a fresh screen, since the drops above moved the items).
-        var (plainCampaign, _, plainFixture) = Open(BattlePhase.Inventory);
         sent.Clear();
-        var plainContext = new BattleUiContext(new Recording(plainCampaign, sent), plainFixture.Queries, new ScreenNavigator()) { Layer = ScreenHarness.BattleLayer() };
+        var (_, _, plainContext) = Open(BattlePhase.Inventory, wrap: inner => new Recording(inner, sent));
         plainContext.Open();
         screen = Assert.IsType<BattleInventoryScreen>(plainContext.Screens.Top);
         for (var slot = 0; slot < screen.Inventory!.Slots.Count; slot++)

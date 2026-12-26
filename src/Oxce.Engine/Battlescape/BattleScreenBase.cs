@@ -36,6 +36,11 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
         if (Poll()) Changed();
     }
 
+    /// <summary>The screen asked to exit and its state has left the stack.</summary>
+    internal virtual void LeftStack()
+    {
+    }
+
     /// <summary>Handles one input; true when the screen needs drawing again.</summary>
     protected abstract bool Handle(in GameInputEvent input);
 
@@ -57,10 +62,6 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
     protected void Text(string text, int x, int y, int group = BattleUiContext.Color.White) =>
         Context.Font.DrawText(Frame, text, x, y, group);
 
-    /// <summary>Text in a rule's palette colour (<c>Text::setColor</c>): each glyph pixel is shifted by it, as the reference's coloured text is.</summary>
-    protected void ShiftedText(string text, int x, int y, byte color) =>
-        Context.Font.DrawTextShifted(Frame, text, x, y, color);
-
     /// <summary>A filled button of the screens' common frame colour with its label at the text offset <paramref name="textDy"/> from the top.</summary>
     protected void DrawButton(int x, int y, int width, int height, string label, int textDy)
     {
@@ -77,8 +78,7 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
     /// </summary>
     protected void FinishBattleOrShowRefusal()
     {
-        if (BattleEnding.Finish(Context, out var refusal) is { } next) Context.Screens.Replace(next);
-        else Message = refusal;
+        if (!BattleEnding.Finish(Context, out var refusal)) Message = refusal;
     }
 
     protected static string Code(CampaignCommandResult result) =>

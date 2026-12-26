@@ -37,9 +37,10 @@ results change the campaign. While a battle exists the campaign refuses strategi
   the player faction always. The reference only keeps player-side state; hostile-side state is port-only data.
 - Every battle query takes a `BattleViewer` (faction, and later player). A viewer sees what its faction sees.
 - A client never chooses its viewer: the session derives it per player, on every call, from the controller table. The
-  viewer's faction is the one most of the player's units (dead ones included) belong to, so a unit a psi attack converts
-  does not move the player to another side unless it holds most of them; the lowest faction wins a tie, and the viewer's
-  slot is the lowest slot the player controls in that faction. A player that controls no unit has no viewer: its
+  viewer's faction is the one most of the player's units (dead ones included) belong to; the lowest faction wins a tie,
+  and the viewer's slot is the lowest slot the player has in that faction. A unit that another side holds by mind control
+  counts for its own player on the side it goes back to (Phase 8 branch 3 S24), so a player whose last unit is taken is
+  still told of the turn that did it, as far as its side sees; its holder alone commands it. A player with no unit has no viewer: its
   queries answer nothing and the session refuses it as having no slot. A command for a unit no human slot controls
   (an AI unit, or none) is refused without saying which.
 - Commands that act on a unit carry its stable battle unit ID (soldiers keep their soldier ID; other units are
@@ -62,6 +63,9 @@ nothing. Clients refresh from viewer-scoped queries and the battle revision.
   reachable state is a validation gap to close, not a reason for a forecast.
 - An exception during resolution is a defect. It faults the battle: the battle refuses every later command and the
   host offers the last save, as a determinism mismatch does for staged ticks.
+- A command that is refused after something was written is such a defect. `BattleRuntime.RunOnLiveBattle` finds it with
+  `BattleState.Changes`, a counter that moves with every mark and with every value a setter replaces, whether or not the
+  rule marked it, but for the few values that `BattleChangeCounter` names (BA6); `Revision` stays the clients' number, one step for a committed command.
 - Battles have no preflight, no forecast and no per-action copy.
 - Since the 2026-12-13 audit: the battle's views (the aim's sight runs the visibility scripts) fault the battle the
   same way when they throw, and answer null (BA10); the next stage's port exceptions fault the battle instead of

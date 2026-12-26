@@ -333,7 +333,7 @@ public sealed class PrivateBattleGenerationTests
         var actual = BattleSaveUnitTests.SightFree(reloaded.Capture().Battle!);
         Assert.Equivalent(expected, actual, strict: true);
         Assert.Equal(BattleSaveRootTests.Emit(OxceBattleSave.Write(expected)), BattleSaveRootTests.Emit(OxceBattleSave.Write(actual)));
-        var restored = BattleStartTests.Battle(reloaded);
+        var restored = BattleScenario.Battle(reloaded);
         Assert.Equal(battle.DeploymentId, restored.DeploymentId);
         foreach (var faction in Enum.GetValues<BattleFaction>())
         {
@@ -359,7 +359,7 @@ public sealed class PrivateBattleGenerationTests
     internal static string? AssertPlaysOrIsRefusedAtTheBriefing(LoadedFamily loaded, CampaignState campaign, BattleState battle, string staged = "", int turns = 10)
     {
         var label = battle.TerrainId + "/" + battle.MapScriptId + staged;
-        var context = Context(campaign);
+        var context = Context(campaign, loaded.Options.ActiveMods.Contains("xcom2"));
         Assert.True(context.Open("Target", "Craft"));
         ScreenHarness.LayerTop<BriefingState>(context.Screens);
         Press(context.Screens, 13);
@@ -381,18 +381,18 @@ public sealed class PrivateBattleGenerationTests
         // The first turn's screen over the battlescape; a key closes it.
         ScreenHarness.LayerTop<NextTurnState>(context.Screens);
         Press(context.Screens, 27);
-        var screen = Assert.IsType<BattlescapeClient>(context.Screens.Top);
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
         Assert.Equal((BattlePhase.InProgress, 1), (battle.Phase, battle.Turn));
-        AssertShown(context, screen, battle);
+        AssertShown(context, battle);
         AssertOtherSidesSeeOnlyTheirOwn(campaign, battle);
         // Phase 7 branch 4 S11: after the first turn a soldier leaves along a computed path, turns, kneels and stands, and a soldier opens a door
         // where one is in reach; only a refusal named by a later branch may stop the walk. Every viewer still sees only its own discoveries.
-        var outcome = BattleAcceptanceDriver.Walk(screen, battle);
+        var outcome = BattleAcceptanceDriver.Walk(context, battle);
         Assert.NotNull(outcome);
         Assert.True(outcome!.Refusal is null, "Every walk is refused: " + outcome.Refusal);
         Assert.True(outcome.Steps > 0 && outcome.To != outcome.From);
         Assert.True(outcome.Turned && outcome.KneltAndStood, $"The soldier turned {outcome.Turned} and knelt and stood {outcome.KneltAndStood}.");
-        var door = BattleAcceptanceDriver.OpenDoor(screen, battle);
+        var door = BattleAcceptanceDriver.OpenDoor(context, battle);
         BattleAcceptanceDriver.Record(label, outcome, door);
         // A UFO door opens on each of the six maps today.
         if (staged.Length == 0 && DoorsOpened.Contains(label)) Assert.NotNull(door);
@@ -400,7 +400,7 @@ public sealed class PrivateBattleGenerationTests
         // where the battle has one; the damage, deaths and destroyed terrain follow the rules and the battle still validates, saves and reloads.
         var hadFirearm = BattleAcceptanceCombat.HasFirearm(battle);
         var hadGrenade = BattleAcceptanceCombat.HasGrenade(battle);
-        var fight = BattleAcceptanceCombat.Fight(label, context, screen, campaign, battle);
+        var fight = BattleAcceptanceCombat.Fight(label, context, campaign, battle);
         Assert.True(fight.Shot is not null || !hadFirearm, $"No soldier fired: {fight.ShotRefusal}");
         Assert.True(fight.Shot is null || fight.ShotCount > 0);
         // A grenade is thrown; only a refusal that names a later branch's rule (not the harness's own "no prime line" or "no discovered tile") excuses a battle that threw none.
@@ -415,13 +415,13 @@ public sealed class PrivateBattleGenerationTests
         BattleSaveConformance.CheckSave(text);
         var reloaded = OxceSaveAdapter.Load(text, "battle.sav", loaded.Content, new SplitMix64RandomSource(17),
             loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign;
-        var restored = BattleStartTests.Battle(reloaded);
+        var restored = BattleScenario.Battle(reloaded);
         Assert.Equal((BattlePhase.InProgress, 1), (restored.Phase, restored.Turn));
-        var again = Context(reloaded);
+        var again = Context(reloaded, loaded.Options.ActiveMods.Contains("xcom2"));
         Assert.True(again.Open());
-        var shown = Assert.IsType<BattlescapeClient>(again.Screens.Top);
+        Assert.IsType<BattlescapeState>(again.Screens.Top);
         Assert.Equal(1, again.Screens.Count);
-        AssertShown(again, shown, restored);
+        AssertShown(again, restored);
         AssertOtherSidesSeeOnlyTheirOwn(reloaded, restored);
         // The reload computes the same lighting, field of view and spotting every viewer sees, and the battle still validates.
         restored.Validate();
@@ -438,7 +438,7 @@ public sealed class PrivateBattleGenerationTests
         }
         // Phase 7 branch 6 S28: the player ends turns (the AI plays the hostile side) until the outcome is pending or for ten turns; each turn validates, filters its events per viewer and
         // passes to the player; the battle saves and reloads at a player's turn and goes on; the hostile side as a second player slot gets the turn.
-        var played = BattleAcceptanceTurns.Play(label, screen, campaign, battle, turns: turns, reload: live =>
+        var played = BattleAcceptanceTurns.Play(label, context, campaign, battle, turns: turns, reload: live =>
             OxceSaveAdapter.Load(OxceSaveAdapter.EmitLoadedCampaign(live.Capture(), Sources.TryGetValue(live, out var from) ? from : throw new InvalidOperationException("The campaign was not loaded by LoadSave.")), "turns.sav", loaded.Content, new SplitMix64RandomSource(17),
                 loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign, secondSlot: true);
         Assert.True(played.Turns > 0 || played.Stopped is not null, $"{label}: no turn was played and none was refused.");
@@ -478,62 +478,162 @@ public sealed class PrivateBattleGenerationTests
             (header.ReadString("mission", ""), header.ReadString("target", ""), header.ReadString("craftOrBase", "")));
         var reloaded = OxceSaveAdapter.Load(text, "battle.sav", loaded.Content, new SplitMix64RandomSource(17),
             loaded.Options with { BattleTerrainFiles = loaded.Files }).Campaign;
-        Assert.Equal(BattlePhase.Briefing, BattleStartTests.Battle(reloaded).Phase);
-        var again = Context(reloaded);
+        Assert.Equal(BattlePhase.Briefing, BattleScenario.Battle(reloaded).Phase);
+        var again = Context(reloaded, loaded.Options.ActiveMods.Contains("xcom2"));
         Assert.True(again.Open("Target", "Craft"));
         ScreenHarness.LayerTop<BriefingState>(again.Screens);
         return code;
     }
 
     /// <summary>
-    /// The screens' context over a session: the commands go through the local player's handle, so unit commands are authorized against the
+    /// Phase 8 branch 3 S17: a generated battle passes its briefing, inventory and first turn's screen to <see cref="BattlescapeState"/> with the installation's own pictures; a soldier kneels by the
+    /// panel's button and walks by a click, the turns go round once, and an abort ends in the debriefing.
+    /// </summary>
+    [Fact]
+    public void AGeneratedBattleIsPlayedOnTheBattlescape()
+    {
+        WithFamily(TestFixtures.RequirePrivateInstallation(), "vanilla-ufo", loaded =>
+        {
+            var campaign = LoadSave(loaded, "vanilla-ufo", "Begining.sav");
+            Assert.NotNull(RunToDeployment(campaign, dispatch: true).Request);
+            var battle = Start(campaign);
+            var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
+            session.UseCampaign(campaign);
+            using var local = session.Attach(PlayerId.Local);
+            long now = 0;
+            var content = loaded.Content;
+            var context = new BattleUiContext(local, local.Battle!, ScreenHarness.BattleLayer(clock: () => now, content: content.Presentation))
+            {
+                Feed = new BattleSessionFeed(local),
+                Content = new BattleScreenContent(new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true),
+                    new BattlePresentationScripts(campaign.ScriptTags, static warning => Assert.Fail(warning)), content.BattleLook, Tftd: false),
+            };
+            Assert.True(context.Open("Target", "Craft"));
+            // Off the edges, which scroll the map.
+            Move(100, 60);
+            Press(context.Screens, 13);
+            Press(context.Screens, 27);
+            Press(context.Screens, 27);
+            var screen = Assert.IsType<BattlescapeState>(context.Screens.Top);
+            Finish();
+            var soldier = battle.Units.Single(unit => unit.Id == screen.Map.Model.Screen.SelectedUnitId);
+            Assert.Equal((BattleFaction.Player, soldier.Position), (soldier.Faction, screen.Map.Camera.CenterPosition));
+            Assert.True(context.Layer.Screens!.Draw().Pixels.ToArray().Distinct().Count() > 50);
+            Click(screen.KneelButton.X + 5, screen.KneelButton.Y + 5);
+            Finish();
+            Assert.True(soldier.Kneeled);
+            var from = soldier.Position!.Value;
+            // The first place on the screen from which a click takes the soldier somewhere.
+            for (var place = 0; place < 40 && soldier.Position == from; place++)
+            {
+                Click(100 + place % 8 * 16, 40 + place / 8 * 14);
+                Finish();
+            }
+            Assert.NotEqual(from, soldier.Position);
+            Click(screen.EndTurnButton.X + 5, screen.EndTurnButton.Y + 5);
+            for (var guard = 0; guard < 100_000 && (battle.Turn < 2 || context.Screens.Top != screen || screen.IsPlaying); guard++)
+            {
+                Tick();
+                if (context.Screens.Top != screen) Press(context.Screens, 13);
+            }
+            Assert.Equal((2, BattleFaction.Player), (screen.Map.Model.Turn, screen.Map.Model.Side));
+            Click(screen.AbortButton.X + 5, screen.AbortButton.Y + 5);
+            var abort = Assert.IsType<AbortMissionState>(context.Screens.Top);
+            Click(abort.Ok.X + 5, abort.Ok.Y + 5);
+            Finish();
+            Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+
+            void Tick()
+            {
+                now += 16;
+                context.Screens.Tick(TimeSpan.FromMilliseconds(16));
+            }
+
+            void Finish()
+            {
+                Tick();
+                for (var guard = 0; guard < 5000 && screen.IsPlaying && context.Screens.Top == screen; guard++) Tick();
+                Tick();
+            }
+
+            void Click(int x, int y)
+            {
+                Move(x, y);
+                var press = ScreenHarness.LayerPress(context.Layer, x, y);
+                context.Screens.HandleInput(press);
+                context.Screens.HandleInput(press with { Kind = GameInputEventKind.PointerReleased, PointerButtons = 0 });
+            }
+
+            void Move(int x, int y)
+            {
+                var press = ScreenHarness.LayerPress(context.Layer, x, y);
+                context.Screens.HandleInput(GameInputEvent.PointerMotion(0, 0, press.X, press.Y, 1, 1, 0));
+            }
+        });
+    }
+
+    /// <summary>
+    /// The screens' context over a session, with the installation's own pictures: the commands go through the local player's handle, so unit commands are authorized against the
     /// battle's controllers as in the host (the session lives as long as the campaign it wraps).
     /// </summary>
-    internal static BattleUiContext Context(CampaignState campaign)
+    internal static BattleUiContext Context(CampaignState campaign, bool tftd = false)
     {
         var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
         session.UseCampaign(campaign);
         var local = session.Attach(PlayerId.Local);
-        return new(local, local.Battle!, new ScreenNavigator()) { Layer = ScreenHarness.BattleLayer() };
+        var content = campaign.Content;
+        return new(local, local.Battle!, ScreenHarness.BattleLayer(content: content.Presentation))
+        {
+            Feed = new BattleSessionFeed(local),
+            Content = new BattleScreenContent(new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true),
+                new BattlePresentationScripts(campaign.ScriptTags, static warning => Assert.Fail(warning)), content.BattleLook, tftd),
+        };
     }
 
-    internal static void Press(ScreenNavigator screens, uint key) =>
-        Assert.True(screens.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None)));
+    internal static void Press(BattleScreens screens, uint key) =>
+        screens.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
 
-    /// <summary>The battlescape draws the viewer's level, runs on ticks and answers the soldier buttons.</summary>
-    private static void AssertShown(BattleUiContext context, BattlescapeClient screen, BattleState battle)
+    /// <summary>The battlescape runs on ticks until it rests, and draws.</summary>
+    internal static BattlescapeState AssertDrawn(BattleUiContext context)
     {
-        context.Screens.Tick(TimeSpan.FromMilliseconds(16));
-        Assert.True(screen.Frame.Width > 0 && screen.Frame.Height > 0);
-        Assert.Contains(screen.Frame.Pixels.ToArray(), static pixel => pixel is >= BattleUiContext.Color.FloorShade and < BattleUiContext.Color.FloorShade + 16);
-        Assert.NotNull(screen.Model.SelectedUnitId);
-        var selected = battle.Units.Single(unit => unit.Id == screen.Model.SelectedUnitId);
-        Assert.Equal(BattleFaction.Player, selected.Faction);
+        var screen = Assert.IsType<BattlescapeState>(context.Screens.Top);
+        BattleTestSupport.Run(context);
+        Assert.False(screen.IsPlaying);
+        Assert.True(context.Layer.Screens!.Draw().Pixels.ToArray().Distinct().Count() > 20);
+        return screen;
+    }
+
+    /// <summary>The battlescape is drawn and answers the key of the next unit.</summary>
+    private static void AssertShown(BattleUiContext context, BattleState battle)
+    {
+        var screen = AssertDrawn(context);
+        Assert.NotNull(context.Model.SelectedUnitId);
+        var selected = battle.Units.Single(unit => unit.Id == context.Model.SelectedUnitId);
+        Assert.Equal((BattleFaction.Player, selected.Id), (selected.Faction, screen.Map.Model.Screen.SelectedUnitId));
         if (battle.Side == BattleFaction.Player && battle.Units.Count(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut) > 1)
         {
             // (A soldier the acceptance's fight lost to a reaction is out: the next unit is the only one left.)
-            var revision = screen.PresentationRevision;
             Press(context.Screens, 9);
-            Assert.NotEqual(selected.Id, screen.Model.SelectedUnitId);
-            Assert.True(screen.PresentationRevision > revision);
+            Assert.NotEqual(selected.Id, screen.Map.Model.Screen.SelectedUnitId);
         }
     }
 
-    /// <summary>A viewer's tiles show a unit only when it is the viewer's side's or the side spotted it.</summary>
+    /// <summary>A viewer's tiles show a unit only when it is the viewer's side's, the side spotted it or, for X-COM's, its armor always shows it.</summary>
     internal static void AssertOtherSidesSeeOnlyTheirOwn(CampaignState campaign, BattleState battle)
     {
         var view = campaign.GetQuery<IBattleViewQuery>()!;
         foreach (var faction in Enum.GetValues<BattleFaction>())
         {
             var viewer = new BattleViewer(faction);
+            bool Seen(BattleUnit unit) => unit.Faction == faction || (faction == BattleFaction.Player ? unit.IsVisibleToPlayer(battle.RequiredRules) : unit.IsSpottedBy(faction));
             for (var level = 0; level < battle.Height; level++)
                 foreach (var tile in view.QueryLevel(viewer, level)!.Tiles.Where(static tile => tile.UnitId is not null))
                 {
                     var unit = battle.Units.Single(candidate => candidate.Id == tile.UnitId);
-                    Assert.True(unit.Faction == faction || unit.IsSpottedBy(faction), $"{faction} sees unit {unit.Id}, which it did not spot.");
+                    Assert.True(Seen(unit), $"{faction} sees unit {unit.Id}, which it did not spot.");
                 }
             Assert.All(campaign.GetQuery<IBattleQuery>()!.QueryBattle(viewer)!.Units, unit =>
-                Assert.True(unit.Faction == faction || battle.Units.Single(candidate => candidate.Id == unit.Id).IsSpottedBy(faction)));
+                Assert.True(Seen(battle.Units.Single(candidate => candidate.Id == unit.Id))));
         }
     }
 

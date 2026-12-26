@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A run by hand on a branch measures coverage as main does, before the merge.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,6 +19,8 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_NOLOGO: 1
   TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
+  # As tools/verify-local.py: the parallel tests wait for each other's collections under the workstation GC.
+  DOTNET_gcServer: 1
 
 jobs:
   build-and-test:
@@ -41,7 +45,9 @@ jobs:
       - name: Restore
         run: dotnet restore Oxce.slnx --locked-mode
 
+      # The rules and the line endings are the same on every system.
       - name: Verify formatting
+        if: runner.os == 'Linux'
         run: dotnet format Oxce.slnx --verify-no-changes --no-restore
 
       - name: Verify code map
@@ -60,12 +66,15 @@ jobs:
         run: dotnet build Oxce.slnx --configuration Release --no-restore
 
       - name: Test
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' || github.event_name == 'pull_request'
+        env:
+          # That no test changes a ruleset it shares with others: on the system whose tests are done first, as it takes a fifth more CPU time.
+          OXCE_VERIFY_SHARED_CONTENT: ${{ runner.os == 'Linux' && '1' || '0' }}
         run: dotnet test Oxce.slnx --configuration Release --no-build
 
-      # The Linux leg runs the same suites with coverage, so CI runs each suite once per system.
+      # Coverage makes the suites slower, so only main measures it, instead of the plain run.
       - name: Test with coverage
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && github.event_name != 'pull_request'
         shell: bash
         run: |
           mkdir -p artifacts/coverage
@@ -81,7 +90,7 @@ jobs:
             --results-directory artifacts/coverage
 
       - name: Upload coverage
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: coverage

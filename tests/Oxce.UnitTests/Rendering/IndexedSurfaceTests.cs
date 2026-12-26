@@ -103,6 +103,59 @@ public sealed class IndexedSurfaceTests
     }
 
     [Fact]
+    public void ShadedBlitDoesTheSameForEveryWidthPlaceAndShade()
+    {
+        var random = new Random(7);
+        for (var run = 0; run < 2000; run++)
+        {
+            var source = new IndexedSurface(random.Next(1, 70), random.Next(1, 4));
+            random.NextBytes(source.Pixels);
+            foreach (ref var pixel in source.Pixels)
+                if (random.Next(3) == 0) pixel = 0;
+            var (actual, expected) = (new IndexedSurface(50, 3), new IndexedSurface(50, 3));
+            random.NextBytes(actual.Pixels);
+            actual.Pixels.CopyTo(expected.Pixels);
+            var (left, top, shade, half, group) = (random.Next(-75, 55), random.Next(-4, 4), random.Next(-3, 22), random.Next(2) == 0, random.Next(-1, 16));
+
+            actual.BlitShaded(source, left, top, shade, half, group);
+
+            // helper::StandardShade and helper::ColorReplace, a pixel at a time.
+            for (var y = 0; y < source.Height; y++)
+                for (var x = half ? source.Width / 2 : 0; x < source.Width; x++)
+                {
+                    var pixel = source.GetPixel(x, y);
+                    if (pixel == 0 || x + left is < 0 or >= 50 || y + top is < 0 or >= 3) continue;
+                    var shaded = (byte)((group < 0 ? pixel : pixel & 15) + shade);
+                    var leaves = shaded >> 4 != (group < 0 ? pixel >> 4 : 0);
+                    expected.SetPixel(x + left, y + top, leaves ? (byte)15 : group < 0 ? shaded : (byte)(group * 16 + shaded));
+                }
+            Assert.True(expected.Pixels.SequenceEqual(actual.Pixels), $"run {run}: {source.Width} wide at {left}, {top}, shade {shade}, half {half}, group {group}");
+        }
+    }
+
+    [Fact]
+    public void AMaskedBlitDrawsWhatTheWholeOneDoesInsideTheMask()
+    {
+        var random = new Random(8);
+        for (var run = 0; run < 500; run++)
+        {
+            var source = new IndexedSurface(32, 40);
+            random.NextBytes(source.Pixels);
+            var (actual, whole, expected) = (new IndexedSurface(60, 60), new IndexedSurface(60, 60), new IndexedSurface(60, 60));
+            var (left, top, shade) = (random.Next(-40, 70), random.Next(-45, 70), random.Next(0, 17));
+            var mask = new SurfaceRegion(random.Next(-20, 70), random.Next(-20, 70), random.Next(-20, 70), random.Next(-20, 70));
+            whole.BlitShaded(source, left, top, shade);
+            for (var y = 0; y < 60; y++)
+                for (var x = 0; x < 60; x++)
+                    if (x >= mask.Left && x < mask.Right && y >= mask.Top && y < mask.Bottom) expected.SetPixel(x, y, whole.GetPixel(x, y));
+
+            actual.BlitShaded(source, left, top, shade, mask);
+
+            Assert.True(expected.Pixels.SequenceEqual(actual.Pixels), $"run {run}: at {left}, {top}, {mask}");
+        }
+    }
+
+    [Fact]
     public void ColorTransformsRetainTransparentIndex()
     {
         var surface = new IndexedSurface(4, 1);

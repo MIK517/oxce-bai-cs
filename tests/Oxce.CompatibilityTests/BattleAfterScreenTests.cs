@@ -7,11 +7,10 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleClientMovementTests;
 using static Oxce.CompatibilityTests.BattleContainmentTests;
 using static Oxce.CompatibilityTests.BattleDebriefingTests;
 using static Oxce.CompatibilityTests.BattleOutcomeTestSupport;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -49,12 +48,14 @@ public sealed class BattleAfterScreenTests
         List<CampaignSaveKind> saves = [];
         List<string?> refusals = [];
         List<int> opened = [];
-        var context = new BattleUiContext(ui.Commands, ui.Battle!, new ScreenNavigator(), localize: localize ?? (static id => id))
+        BattleUiContext? context = null;
+        context = new BattleUiContext(ui.Commands, ui.Battle!, ScreenHarness.BattleLayer(), localize: localize ?? (static id => id))
         {
-            Layer = ScreenHarness.BattleLayer(),
             SaveRequested = (kind, inBattle) =>
             {
                 Assert.False(inBattle);
+                // SaveGameState is pushed right above the geoscape: no window of the battle is left below it.
+                Assert.Equal(0, context!.Screens.Count);
                 saves.Add(kind);
                 refusals.Add(arena.Campaign.QuerySaveRefusal());
             },

@@ -84,6 +84,8 @@ OWNERS = {
 PORTED = {
     'AbandonGameState': ('AbandonGameState', 'AbandonGameStateTests'),
     'AbortMissionState': ('AbortMissionState', 'BattleMessageStateTests'),
+    'ActionMenuState': ('ActionMenuState', 'BattlescapePlayTests'),
+    'BattlescapeState': ('BattlescapeState', 'BattlescapeStateTests'),
     'BriefingState': ('BriefingState', 'BattleTurnStateTests'),
     'ConfirmEndMissionState': ('ConfirmEndMissionState', 'BattleMessageStateTests'),
     'ConfirmLoadState': ('ConfirmLoadState', 'ConfirmLoadStateTests'),
@@ -112,8 +114,10 @@ PORTED = {
     'OptionsNoAudioState': ('OptionsNoAudioState', 'OptionsPageTests'),
     'OptionsVideoState': ('OptionsVideoState', 'OptionsVideoStateTests'),
     'PauseState': ('PauseState', 'PauseStateTests'),
+    'PrimeGrenadeState': ('PrimeGrenadeState', 'BattleMenuStatesTests'),
     'SaveGameState': ('SaveGameState', 'SaveGameStateTests'),
     'SetWindowedRootState': ('SetWindowedRootState', 'OptionsVideoStateTests'),
+    'SkillMenuState': ('ActionMenuState', 'BattlescapePlayTests'),
     'StartState': ('StartState', 'StartStateTests'),
 }
 

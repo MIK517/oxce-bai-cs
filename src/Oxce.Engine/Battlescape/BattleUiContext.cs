@@ -16,21 +16,28 @@ namespace Oxce.Engine.Battlescape;
 /// </summary>
 public sealed record BattleAfterHooks(IContainmentQuery Containment, ICampaignEventWindowQuery EventWindows, Func<int, string> BaseName, Action<int> OpenBase, Oxce.Mods.Rulesets.Runtime.RuntimeRuleCatalog? Rules, Func<int?> FirstBaseId);
 
+/// <summary>What <see cref="BattlescapeState"/> draws with: the battle's sprites, the mods' presentation scripts, the look of the rules, and whether the mod <c>xcom2</c> is active.</summary>
+public sealed record BattleScreenContent(BattleSprites Sprites, IBattlePresentationScripts Scripts, RuntimeBattleLook Look, bool Tftd);
+
 /// <summary>
 /// What the battle screens share (Phase 7 branch 3 S6): the command target, the queries for one viewer, the font, the language and
 /// the stack the screens sit on. Screens lay out what the queries answer and send commands; they decide nothing.
 /// </summary>
 public sealed class BattleUiContext
 {
-    public BattleUiContext(ICampaignCommandTarget commands, IBattlePlayerQueries queries, ScreenNavigator screens,
-        IndexedSpriteFont? font = null, Func<string, string>? localize = null, Func<string, int, IndexedSurface?>? sprites = null)
+    /// <param name="commands">The session's commands.</param>
+    /// <param name="queries">The queries for one viewer.</param>
+    /// <param name="layer">The application's screen context: the language, the options and the stack the battle's screens go on.</param>
+    /// <param name="font">The font of the 640x400 screens.</param>
+    /// <param name="localize">The strings of the 640x400 screens.</param>
+    public BattleUiContext(ICampaignCommandTarget commands, IBattlePlayerQueries queries, ScreenContext layer,
+        IndexedSpriteFont? font = null, Func<string, string>? localize = null)
     {
         Commands = commands ?? throw new ArgumentNullException(nameof(commands));
         Queries = queries ?? throw new ArgumentNullException(nameof(queries));
-        Screens = screens ?? throw new ArgumentNullException(nameof(screens));
+        Screens = new BattleScreens(layer);
         Font = font ?? IndexedInterfaceFont.Create();
         Localize = localize ?? (static key => key);
-        Sprites = sprites;
         Model = new BattleViewModel(commands, queries);
     }
 
@@ -41,19 +48,24 @@ public sealed class BattleUiContext
 
     /// <summary>Whose view the queries answer for.</summary>
     public BattleViewer Viewer => Model.Viewer;
-    public ScreenNavigator Screens { get; }
+    /// <summary>The application's stack, on which the battle's screens are.</summary>
+    public BattleScreens Screens { get; }
+
+    /// <summary>The application's context, which the presentation layer's screens (ADR 0049) and the 640x400 ones are shown with.</summary>
+    public ScreenContext Layer => Screens.Layer;
+
     public IndexedSpriteFont Font { get; }
     /// <summary>The strings, which the options screens change over a running battle (<see cref="Geoscape.GeoscapeClient.UseOptions"/>).</summary>
     public Func<string, string> Localize { get; internal set; }
 
     /// <summary>
     /// The suffix of the plural form for a count (<c>LanguagePlurality::getSuffix</c>): the rules of the <see cref="Layer"/>'s
-    /// language, the one the host loaded; English's for a context without a layer.
+    /// language, the one the host loaded; English's before one is.
     /// </summary>
-    private string PluralSuffix(int count) => LanguagePlurality.GetSuffix(Layer?.Language?.Id ?? RuntimeLanguage.DefaultLanguage, unchecked((uint)count));
+    private string PluralSuffix(int count) => LanguagePlurality.GetSuffix(Layer.Language?.Id ?? RuntimeLanguage.DefaultLanguage, unchecked((uint)count));
 
-    /// <summary>The layer's strings with the language's line breaks, which its windows show; null without a layer.</summary>
-    public Func<string, string>? LayerText => Layer?.Language is { } language ? key => language.GetString(key).Text : null;
+    /// <summary>The layer's strings with the language's line breaks, which its windows show; null without a language.</summary>
+    public Func<string, string>? LayerText => Layer.Language is { } language ? key => language.GetString(key).Text : null;
 
     /// <summary>A faction's name, by the keys the reference's rules name the factions with.</summary>
     internal string FactionName(BattleFaction faction) => Localize(faction switch
@@ -82,9 +94,6 @@ public sealed class BattleUiContext
         return text.Replace("{N}", number, StringComparison.Ordinal).Replace("{0}", number, StringComparison.Ordinal);
     }
 
-    /// <summary>The sprite of a terrain object (data set and index), or null when the client has none; a missing one is a diagnostic.</summary>
-    public Func<string, int, IndexedSurface?>? Sprites { get; }
-
     /// <summary>
     /// Called by the pre-battle inventory screen when closing it started the first turn (<c>NextTurnState::close</c> sets the
     /// autosave on turn 1); the host that owns the save hooks it.
@@ -106,38 +115,57 @@ public sealed class BattleUiContext
     /// <summary>The keys of the pause menu, the saves and the quick load, which the host's menus answer; null for a host without menus.</summary>
     public Action<CampaignMenu, BattleMenuState>? Menu { get; set; }
 
+    /// <summary>Called when the rules have finished a battle and the debriefing or the ending follows (<c>SavedGame::setBattleGame(0)</c>), so that what was loaded for it can go.</summary>
+    public Action? Ended { get; set; }
+
     /// <summary>What the windows after the debriefing read and open (<see cref="BattleAfterScreen"/>); null for a host that has none, which then closes the debriefing as before.</summary>
     public BattleAfterHooks? After { get; set; }
 
-    /// <summary>The events other players' commands caused (the session's client of this one), replayed when the battlescape is idle; null for a host that attached none.</summary>
+    /// <summary>Called for each sound of what the battlescape shows, when it is heard; the audio branch (Phase 8 branch 5) plays them.</summary>
+    public Action<BattleSoundCue>? PlaySound { get; set; }
+
+    /// <summary>The events other players' commands caused (the session's client of this one), shown when the battlescape is idle; null for a host that attached none.</summary>
     public BattleSessionFeed? Feed { get; set; }
 
-    /// <summary>The client's own selection and camera; every screen of this client shares it.</summary>
+    /// <summary>The client's own commands, selection and aim; every screen of this client shares it.</summary>
     public BattleViewModel Model { get; }
 
-    /// <summary>Missing sprites and other things a screen drew a placeholder for, each once.</summary>
-    public SortedSet<string> Diagnostics { get; } = [];
-
     /// <summary>The screen for the battle's phase: the briefing, the pre-battle inventory or the battlescape (a loaded battle opens it directly).</summary>
-    public IIndexedLoopClient? CreateScreen(string targetName = "", string craftOrBaseName = "")
+    public ScreenState? CreateScreen(string targetName = "", string craftOrBaseName = "")
     {
         var overview = Queries.QueryBattle();
         if (overview is null) return null;
         return overview.Phase switch
         {
             BattlePhase.Briefing => CreateBriefing(targetName, craftOrBaseName),
-            BattlePhase.Inventory => new BattleInventoryScreen(this, preBattle: true),
-            _ => new BattlescapeClient(this),
+            BattlePhase.Inventory => Screens.State(new BattleInventoryScreen(this, preBattle: true)),
+            _ => CreateBattlescape(),
         };
     }
 
+    /// <summary>What the battle's screen draws with; the briefing and the inventory need none.</summary>
+    public BattleScreenContent? Content { get; init; }
+
+    /// <summary>The battlescape of a battle whose first turn has started, at the base resolution it is laid out in.</summary>
+    internal ScreenState CreateBattlescape()
+    {
+        Screens.UseBattlescapeBase();
+        return new BattlescapeState(this);
+    }
+
     /// <summary>
-    /// The context of the presentation layer's screens (ADR 0049) the battle opens over its 640x400 screens through a
-    /// <see cref="LayerScreenClient"/>: the briefing, the next turn screen, the abort and end of mission windows and the
-    /// infobox. The host's composition builds it with its language and display; a screen of the layer opened without it
-    /// throws <see cref="InvalidOperationException"/> (<see cref="RequireLayer"/>).
+    /// <c>NextTurnState</c> over the battlescape, at the map's message y, with <c>skipNextTurnScreen</c>; its close is the battlescape's to notice. A wave's "tell me more" opens its
+    /// <see cref="BriefingState"/>, information only and custom.
     /// </summary>
-    public ScreenContext? Layer { get; set; }
+    public void ShowNextTurn(BattleTurnNotice notice)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        ChangeHiddenMovementBackground(notice);
+        var battle = Model.Overview;
+        Screens.Push(new NextTurnState(Layer, notice, static () => { }, battle?.TurnLimit ?? 0, MessageY(Layer), HiddenMovementBackground,
+            battle?.MapBackgroundColor ?? BattleOverview.DefaultMapBackgroundColor, VersionDisplay, SkipNextTurnScreen,
+            () => Screens.Push(new BriefingState(Layer, notice.ReinforcementBriefing!, infoOnly: true, customBriefing: true)), battle?.Depth ?? 0));
+    }
 
     /// <summary>The option <c>skipNextTurnScreen</c>, which the host sets from the user options.</summary>
     public bool SkipNextTurnScreen { get; set; }
@@ -168,11 +196,7 @@ public sealed class BattleUiContext
 
     /// <summary><c>SavedBattleGame::setRandomHiddenMovementBackground</c>.</summary>
     private string RandomHiddenMovementBackground() =>
-        RequireLayer().Content.HiddenMovementBackgrounds is { Count: > 0 } backgrounds ? backgrounds[Seedless.NextExclusive(backgrounds.Count)] : "TAC00.SCR";
-
-    /// <summary>The layer's context, or the refusal of a layer screen opened by a host that built none.</summary>
-    public ScreenContext RequireLayer() => Layer ?? throw new InvalidOperationException(
-        "The battle's briefing, next turn and message windows are the presentation layer's (ADR 0049): the host sets BattleUiContext.Layer.");
+        Layer.Content.HiddenMovementBackgrounds is { Count: > 0 } backgrounds ? backgrounds[Seedless.NextExclusive(backgrounds.Count)] : "TAC00.SCR";
 
     /// <summary>
     /// The first turn's screen (<c>BriefingState::btnOkClick</c> pushes <c>NextTurnState</c> under the inventory): built from
@@ -203,9 +227,8 @@ public sealed class BattleUiContext
     /// <c>BriefingState</c> on the layer: <see cref="BeginBriefing"/> with the client's lines, then the rules' briefing; OK
     /// sends <see cref="ConfirmBriefing"/> (<see cref="Confirmed"/>).
     /// </summary>
-    internal IIndexedLoopClient? CreateBriefing(string targetName = "", string craftOrBaseName = "")
+    internal ScreenState? CreateBriefing(string targetName = "", string craftOrBaseName = "")
     {
-        var layer = RequireLayer();
         // The names are the client's composed lines; a second open of the briefing is refused by the rules and ignored.
         Commands.Execute(new BeginBriefing(targetName, craftOrBaseName));
         if (Queries.QueryBriefing() is not { } briefing)
@@ -214,43 +237,47 @@ public sealed class BattleUiContext
             if (Queries.QueryBattle()?.Phase == BattlePhase.Briefing) throw new InvalidOperationException("The battle in its briefing phase answers no briefing.");
             return CreateScreen();
         }
-        return new LayerScreenClient(layer, NewBriefing(layer, briefing));
+        return NewBriefing(briefing);
     }
 
-    private BriefingState NewBriefing(ScreenContext layer, BattleBriefing briefing) =>
-        new(layer, briefing, confirmed: () => Confirmed(layer, briefing));
+    private BriefingState NewBriefing(BattleBriefing briefing) => new(Layer, briefing, confirmed: () => Confirmed(briefing));
 
     /// <summary>
     /// <c>BriefingState::btnOkClick</c> after the pop: <see cref="ConfirmBriefing"/>, then the pre-battle inventory, or the
     /// aliens' crash window when no live alien is left after the spawns. A refusal of the rules (the reference has none)
     /// brings the briefing back with the code in an <see cref="InfoboxState"/>.
     /// </summary>
-    private void Confirmed(ScreenContext layer, BattleBriefing briefing)
+    private void Confirmed(BattleBriefing briefing)
     {
         var result = Commands.Execute(new ConfirmBriefing());
         if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
         {
-            var screens = layer.Screens!;
-            screens.Push(NewBriefing(layer, briefing));
-            screens.Push(new InfoboxState(layer, blocked.Code, Queries.QueryBattle()?.Depth ?? 0));
+            Screens.Push(NewBriefing(briefing));
+            Screens.Push(new InfoboxState(Layer, blocked.Code, Queries.QueryBattle()?.Depth ?? 0));
             return;
         }
         if (result.Events.OfType<BattleOutcomePending>().Any())
         {
-            Screens.Replace(new BattleCrashScreen(this));
+            Screens.UseGeoscapeBase();
+            Screens.Push(new BattleCrashScreen(this));
             return;
         }
         FirstTurnNotice = BattleTurnNotice.From(Queries.QueryBattle()?.Turn ?? 0, BattleFaction.Player, result.Events);
         var inventory = new BattleInventoryScreen(this, preBattle: true);
-        Screens.Replace(inventory);
+        Screens.Push(inventory);
         // InventoryState::init: when no unit has an inventory (a mission with just vehicles) the inventory closes at once.
         if (inventory.Inventory is null) inventory.CloseWhenNoUnitHasInventory();
     }
 
-    /// <summary>Pushes the screen of the battle's phase on the stack; false while there is no battle.</summary>
+    /// <summary>
+    /// Pushes the screen of the battle's phase on the stack; false while there is no battle. Past the briefing, which has the geoscape's
+    /// base resolution, the battle is a loaded one: <c>LoadGameState</c> gives it the battlescape's.
+    /// </summary>
     public bool Open(string targetName = "", string craftOrBaseName = "")
     {
         if (CreateScreen(targetName, craftOrBaseName) is not { } screen) return false;
+        if (screen is not BriefingState) Screens.UseBattlescapeBase();
+        if (screen is LegacyLoopState { Client: BattleInventoryScreen }) Screens.OpenInfoScreen();
         Screens.Push(screen);
         return true;
     }
@@ -258,38 +285,27 @@ public sealed class BattleUiContext
     internal static IndexedPalette CreatePalette()
     {
         var colors = new Rgba32[256];
-        Rgba32[] fixedColors =
-        [
-            new(0, 0, 0), new(10, 18, 32), new(28, 52, 76), new(70, 90, 60), new(150, 120, 80), new(120, 100, 160), new(110, 110, 110),
-            new(150, 150, 170), new(240, 120, 30), new(230, 220, 90), new(60, 200, 90), new(220, 60, 60), new(190, 190, 60), new(255, 255, 255),
-            new(0, 220, 220), new(60, 60, 80),
-        ];
-        for (var index = 0; index < fixedColors.Length; index++) colors[index] = fixedColors[index];
+        colors[0] = new(0, 0, 0);
+        colors[Color.Background] = new(10, 18, 32);
+        colors[Color.Panel] = new(28, 52, 76);
+        colors[Color.Fire] = new(240, 120, 30);
+        colors[Color.Hostile] = new(220, 60, 60);
+        colors[Color.Selected] = new(255, 255, 255);
+        colors[Color.Frame] = new(60, 60, 80);
         for (var shade = 0; shade < 16; shade++)
         {
             var brightness = (16 - shade) / 16.0;
             colors[16 + shade] = new((byte)(225 * brightness), (byte)(237 * brightness), (byte)(245 * brightness));
             colors[32 + shade] = new((byte)(125 * brightness), (byte)(215 * brightness), (byte)(165 * brightness));
             colors[48 + shade] = new((byte)(255 * brightness), (byte)(170 * brightness), (byte)(120 * brightness));
-            // The terrain shaded by the tile's light (Tile::getShade: 0 full light to 15 dark): floor, west and north walls, objects.
-            colors[Color.FloorShade + shade] = new((byte)(70 * brightness), (byte)(90 * brightness), (byte)(60 * brightness));
-            colors[Color.WallShade + shade] = new((byte)(150 * brightness), (byte)(120 * brightness), (byte)(80 * brightness));
-            colors[Color.ObjectShade + shade] = new((byte)(120 * brightness), (byte)(100 * brightness), (byte)(160 * brightness));
         }
         return new(colors);
     }
 
-    /// <summary>Palette indices of the placeholder drawing.</summary>
+    /// <summary>The colours of the 640x400 screens: palette indices, and the groups of the shades that the font takes.</summary>
     public static class Color
     {
-        public const byte Background = 1, Panel = 2, Floor = 3, WestWall = 4, NorthWall = 5, ObjectPart = 6, Smoke = 7, Fire = 8, Item = 9,
-            Xcom = 10, Hostile = 11, Neutral = 12, Selected = 13, Camera = 14, Frame = 15;
-
-        /// <summary>First index of the 16 shades of the floor, the walls and the objects; shade 0 is full light.</summary>
-        public const byte FloorShade = 64, WallShade = 80, ObjectShade = 96;
-
-        /// <summary>The path preview's marker colours (green, yellow, red) and the reachable tiles'.</summary>
-        public const byte PathAffordable = Xcom, PathReserved = Neutral, PathUnaffordable = Hostile, ReachableTile = Camera;
+        public const byte Background = 1, Panel = 2, Fire = 8, Hostile = 11, Selected = 13, Frame = 15;
 
         public const int White = 1, Green = 2, Orange = 3;
     }

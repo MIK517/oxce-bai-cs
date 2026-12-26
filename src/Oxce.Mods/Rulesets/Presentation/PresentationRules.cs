@@ -140,6 +140,7 @@ internal static class PresentationYaml
             var mod = YamlValueReader.ReadString(mapping.TryGet("mod", out value)
                 ? value!
                 : throw new YamlFormatException("Index reference is missing 'mod'.", node.Span));
+            if (mod.Length == 0) throw new YamlFormatException("Index reference has an empty 'mod'.", node.Span);
             return new RuleIndexReference(index, mod == "current" ? currentModId : mod);
         }
 

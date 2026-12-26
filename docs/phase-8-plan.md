@@ -3,8 +3,8 @@
 Plan date: 2026-12-13. Baseline: `main` at `573f8594` (the audit's housekeeping and correctness branch, PR #86).
 Reference: `../oxce-bai` (`4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`).
 Status: branch 1 is complete and audited: [presentation foundation status](presentation-foundation-status.md).
-Branch 2 is sliced below: [menus, saves and options status](menus-saves-options-status.md). Branches 3 to 14 are
-planned.
+Branch 2 is complete and audited: [menus, saves and options status](menus-saves-options-status.md). Branch 3 is complete and
+audited: [battle map status](battle-map-status.md). Branches 4 to 14 are planned.
 
 ## Goal and scope
 
@@ -66,6 +66,7 @@ Each is an ADR written by this planning slice; the branch that implements it rec
 | D5 | Game audio: a client audio service, music sources and decoders, MIDI and AdLib synthesis | [0052](decisions/0052-game-audio.md) | UI5 |
 | D6 | The client session port every Phase 8 screen uses | [0053](decisions/0053-client-session-port.md) | UI6 |
 | D7 | The game on one application stack with a start screen; menu services; saves as the host's action; options edited as a draft; the mod list and the log (branch 2) | [0054](decisions/0054-menus-saves-and-options.md) | BA4 |
+| D8 | The battle's screens on the application's stack; the event list, payload fields and views that drawing needs; the scripts' runner; the map and sight component (branch 3) | [0055](decisions/0055-battle-map.md) | BA1, BA2, BA8 |
 
 Later branches add their own ADRs at their S0: the scalers, shaders and display scaling, packaging and the updater
 strategy, accessibility (branch 12), the original save import's differences (branch 13), and each area's intentional
@@ -81,13 +82,13 @@ whose test is missing; CI runs it. The inventory is the screen count's one sourc
 
 ## Delivery shape
 
-Sequential feature branches, each from the previous merged `main`, each with a status record (Progress table, "Next"
-as its last section) and slices sized for one worker (about 1,200 changed lines of source and tests together, working
-and testable alone, reference files named). A branch's S0 writes its slices' scope into this plan; the status record
-keeps their state, audits and evidence. The slices of branches 1 and 2 are below. A screen is ported with its commands
-and queries; gameplay a screen needs that is missing is ported in the same branch, headless first. An options page is
-ported in branch 2 and stores its values; the branch that owns the behaviour applies them (audio in 5, display scaling
-and scalers in 12).
+Sequential feature branches, each from the previous merged `main`, each with a status record (Progress table, "Left to
+build on", and "Next" as its last section) and slices sized for one worker (about 1,200 changed lines of source and
+tests together, working and testable alone, reference files named). A branch's S0 writes its slices' scope into this
+plan; the status record keeps their state, audits and evidence. The slices of branches 1 to 3 are below. A screen is
+ported with its commands and queries; gameplay a screen needs that is missing is ported in the same branch, headless
+first. An options page is ported in branch 2 and stores its values; the branch that owns the behaviour applies them
+(audio in 5, display scaling and scalers in 12).
 
 | Order | Branch | Acceptance boundary |
 |---|---|---|
@@ -143,7 +144,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | Save key `geoscapeDebugLog` | 11 |
 | Manufacture shortcuts (`RuleManufacture::breakDown`) | 6 |
 | The pre-battle inventory's armor change and `initUnit` at its call site | 4 |
-| `battleConfirmFireMode`, the inventory's ground-item drop target, the spray state passed to `QueryAim` | 4 |
+| The inventory's ground-item drop target | 4 |
 | The reactor's free turn and the three events Phase 7 did not raise; BA2's map and item events | 3 |
 | The realistic cursor's display cases (no text at the shooter's tile, the exposure with Ctrl, `Map.cpp:1691-1705`) | 3 |
 | The player's run, strafe and sneak walk input (`WalkUnit.Move`) | 3 |
@@ -170,12 +171,20 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The Engine's layering exemption for `Campaigns` | 9 |
 | ST5 deferred rule keys: the presentation keys of `Mod.cpp` | 1 |
 | ST5 deferred rule keys: the rest (listed in the branch 1 status record's S5 section) | 14 |
-| The geoscape's and basescape's surface sets (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT`, the empty sets mods fill), refused by S5 | 7 and 8 |
-| The battlescape's surfaces and surface sets and the `UNIBORD.PCK` fix-up, refused by S5 | 3 |
+| The geoscape's and basescape's surface sets (`BASEBITS.PCK`, `INTICON.PCK`, `SCANG.DAT`, the empty sets mods fill), refused by S5 | Lifted by branch 3 S7, which loads every set; their drawing is 7's and 8's |
+| The battlescape's surfaces and surface sets and the `UNIBORD.PCK` fix-up, refused by S5 | Lifted by branch 3 S7; their drawing is S11 to S22's |
 | ST9 warm start (runs in the cache) | 12 |
 | ST9 a second large mod in the corpus | 14 |
 | TD3 shared battle scenario builders | 3 |
 | UI8 event delivery edge cases | 3 |
+| The battlescape's options that branch 2 stores only (scrolling, speeds, previews, tooltips, night vision, fog of war, the accuracy display, `battleHairBleach`, `battleSmoothCamera`) | 3 |
+| `traceAI`'s markers on the map, the debug keys of `BattlescapeState::handle` with its voxel and AI dumps, the warp (`Ctrl` + `W`) in debug mode | 11 |
+| `BattlescapeState`'s keys for branch 4's windows: the briefing, the turn diary and hit log (`appendToHitLog`, not recorded by the port yet), the experience list, the melee damage preview, the soldiers' AI list (`SoldiersAIState`) | 4 |
+| The sounds of the inventory: an item put down (`BattlescapeState.cpp:1946`, `Inventory.cpp`), a reload (`ItemReloadSound`, `BattleUnit.cpp:4139-4149`), priming there | 4 |
+| `BattlescapeState`'s keys that move or load items (`btnReloadClick`, `ready*Grenade`, `readyFlare`, `readyScanner`, `readyMedikit`, `clearLeftHand`), which have no command yet | 4 |
+| `BattlescapeState`'s personal light and custom marker keys, which have rules but no command | 3 |
+| `BattlescapeState`'s unit response sounds and `btnSelectMusicTrackClick`; the battle's sound cues played, its looped ambient sound (`BattlescapeState.cpp:795-799`) and its random ones | 5 |
+| The craft deployment preview's arrows and cells on the battle map (`Map::drawTerrain`), and its warp key (`Ctrl` + `W`, `BattlescapeState.cpp:3005`) | 8 |
 | Accessibility (implementation plan deliverable) | 12 |
 | The log warnings for a missing language key and a plural key read as singular (`Language::getString`), left out by branch 1's S6 and S7 | 2 (the user folder's log) |
 | `ScreenApp.KeyWarnings` written to the log; the window's icon and caption and `Options::save` at exit | 2 (done in S2 and S3) |
@@ -191,8 +200,8 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The video page's filters and shaders applied (`OptionsVideoState`, stored from branch 2) | 12 |
 | `CampaignUiAssets`, the legacy screens' font and one-line strings, removed with the last of them (after branches 3, 7, 8 and 9) | 9 |
 | `ScreenApp`: a late resize event handled after leaving fullscreen might overwrite the saved windowed size (read from the code, not reproduced): test it, and fix it if real | 2 (real, fixed in S3) |
-| `LayerScreenClient` halves the motion's `DeltaX` and `DeltaY`, which `InterfaceAction` documents as window pixels (nothing reads them yet): settle the unit | 3 or 7, whichever first reads them on a layer screen |
-| `LayerScreenClient` does not update `ScreenContext.CursorPosition`, which `TextList`'s Page Up and Down read on a screen with several scrollable lists | the first branch to host such a screen through it (4, 7, 8 or 9) |
+| `LayerScreenClient` halves the motion's `DeltaX` and `DeltaY`, which `InterfaceAction` documents as window pixels (nothing reads them yet): settle the unit | 3 (the class went with S9; S10 settles the unit) |
+| `LayerScreenClient` does not update `ScreenContext.CursorPosition`, which `TextList`'s Page Up and Down read on a screen with several scrollable lists | 3 (gone with S9: `ScreenApp` updates it) |
 
 ## Branch 1 — Presentation foundation
 
@@ -287,7 +296,57 @@ animation states (`UnitWalkBState`, `ProjectileFlyBState`, `ExplosionBState`, `M
 (`recolorUnitSprite`, `selectUnitSprite`, `recolorItemSprite`, `selectItemSprite`, `selectMoveSoundUnit`,
 `vaporParticle*`), the transparency tables `Mod::loadExtraResources` builds from the battlescape palettes, the surfaces and sets
 `Mod::loadBattlescapeResources` builds (except `TAC00.SCR`, loaded with the screens' surfaces since S16) and `modResources`' `UNIBORD.PCK` fix-up. ADR 0050: the map and item events, presentation payloads, the client presentation model and
-sequencer, the battle sprite service; sound cues recorded for branch 5. Also the hand-off rows owned by 3.
+sequencer, the battle sprite service; sound cues recorded for branch 5. [ADR 0055](decisions/0055-battle-map.md): what the
+events and views carry, and the battle on the application's stack. Also the hand-off rows owned by 3.
+
+| Slice | Scope |
+|---|---|
+| S0 | This section, [ADR 0055](decisions/0055-battle-map.md), the status record |
+| S1 | Ground work: the shared battle builders as `BattleScenario` in `tests/Oxce.CompatibilityTests`, not `tests/Shared`, which `Oxce.UnitTests` compiles too (TD3: the arena and flat map of `BattleSightTests`, the builders of `BattleDamageTests` and `BattleStartTests` and those of `BattleMovementGroundworkTests` they call, their `using static` users moved); the battle's monotonic change counter in place of `Revision`'s pending flag for the "refused after it changed" guard and the skill scripts' write check (BA6); `ScriptTagTable` made by the application with the content and given to each campaign instead of `Shared` (BA8, ADR 0055: a write still survives a load) |
+| S2 | The map and sight component (BA1): the map, its doors, `BattleFieldOfView`, `BattleLighting`, `BattleSight` and the tile bookkeeping moved out of `BattleState` into a runtime-owned class with a stated input and output; no behaviour change |
+| S3 | The map's events: a part changed, a door opened or closed, smoke and fire changed, at `BattleDoors`, `BattleFire`, `BattleExplosions` and the turn's end (`TileEngine` `explode`, `detonate`, `unitOpensDoor`, `closeUfoDoors`; `Tile` `destroy`, `ignite`, `addSmoke`); what a side sees changed after a sight or light pass (`calculateFOV`, `calculateLighting`), with the audience rules (the view's own test of a discovered floor or part, for `TileIgnited` too) and `BattleEventFilterTests` |
+| S3b | A battle that goes on while X-COM holds a mind-controlled alien: the aliens' turn is the AI's to play unless a unit that is on that side now has a human's controller (`BattlescapeGame::think`, `BattlescapeGame.cpp:230-268`; `BattleState.IsHumanSide`, `RunSideChanges`, `EndTurnRefusal`), the second player whose only alien is held, and ADR 0042's words on when a held unit comes back (`SavedBattleGame::endTurn`, `SavedBattleGame.cpp:1591-1620`; `BattleUnit::prepareNewTurn`); small, so with S4 |
+| S4 | The items' events: an item placed, removed or landed (`dropItem`, `spawnNewItem`, corpses, spent clips, pick-up, throw, the body of a unit that wakes up), its shown values changed (ammunition, fuse); the delivery edge cases (UI8: battle events in a host's batch kept by `BattleSessionFeed`, the stamps' lifetime, `ISessionClient`'s thread contract) |
+| S4b | The units' events: a unit spawned (`spawnNewUnit`, `convertUnit`, summoned units), an unconscious unit back on its feet (`reviveUnconsciousUnits` after a blast or hit, at a new turn and after a medikit), its shown values changed (ADR 0055: at each step, shot, hit and medikit, and at a new turn's recovery), the free turn of a reacting or panicking unit; the batch's cost measured on the private battles |
+| S5 | Shot and throw payloads: the item rules' presentation fields in the runtime projection (`bulletSprite`, `bulletSpeed`, `vapor*`, `fireSound`, `explosionSpeed`, `hit*`, `melee*`, `psi*`), `UnitFired` and the throw with the projectile's look, each voxel's shadow height and the two flags of what an object covers (`Map::drawTerrain`'s `castedShade` and `isVoxelVisible`), `followProjectiles`, the fire sound (`ProjectileFlyBState.cpp:529-578`), the shotgun's other pellets (`:772-850`) and the realistic rolls (`Projectile.cpp:785`, `:990`); the obstacles of a shot or throw without a line of fire, in `UnitAttackStopped` and `BattleAimView` (`Tile::setObstacle` in `canTargetUnit`, `canTargetTile` and `validateThrow`; `BattleObstacle`) |
+| S6 | The other payloads: explosions and hits (`ExplosionBState::init`, `explode`, `optValue`'s chain), melee and psi (`MeleeAttackBState`, `PsiAttackBState`), deaths (`UnitDieBState::playDeathSound`), falls, the walk's sound inputs (`UnitWalkBState::playMovementSound`), door and item-drop sounds; the armor rules' presentation fields (`spriteSheet`, faces and recolour, `moveSound`, `drawingRoutine`) |
+| S7 | The battlescape's resources: `Mod::loadBattlescapeResources` (the sets of `UNITS` and `UFOGRAPH`, `SPICONS.DAT`, `CURSOR.PCK`, `SMOKE.PCK`, `HIT.PCK`, `X1.PCK`, `MEDIBITS.DAT`, `DETBLOB.DAT`, the projectile sets, `BLANKS.PCK`, the panel's surfaces; the stop for version 1.0 data, a `CHRYS.PCK` without frame 225, `Mod.cpp:5835-5840`) with the mods' `extraSprites`, `modResources`' `UNIBORD.PCK` fix-up, `battleHairBleach`, `createTransparencyLUT` and the `transparencyLUTs` rule; the battle sprite service in `Oxce.App` with the terrains' sprites |
+| S8 | The presentation views and the client model: the tile (with an open UFO door's frame, which `TileDoorChanged` changes), unit and item views of ADR 0055, their queries, one test of a seen unit for views and events (`IsVisibleToPlayer`), the client's model set from a view and advanced by the events of S3 to S6, and the test that compares it with the next view over the arenas and the private battles |
+| S9 | The battle on the application's stack: `BattleUiContext`'s screens on `ScreenApp`'s compositor over the geoscape's `LegacyLoopState`, the layer screens without `LayerScreenClient`, the 640x400 battle screens each in a `LegacyLoopState`, the battlescape's base resolution (`Display.UpdateBattlescapeScale`, `Screen::updateScale`), the end of the battle back to the geoscape; the smoke runs |
+| S10 | `Camera` (`Camera.cpp` whole: the conversions, centring, the levels, `isOnScreen`, scrolling by edge, drag and keys with `battleScrollSpeed`, `battleEdgeScroll`, `battleDragScrollButton`, `battleDragScrollInvert`, `dragScrollTimeTolerance`, `dragScrollPixelTolerance`), the map widget's frame (`Map`'s constructor, `init`, `think`, `setSelectorPosition`, `mouseOver`), and the unit of `InterfaceAction`'s `DeltaX` and `DeltaY` |
+| S11 | The terrain drawn (`Map::drawTerrain`): floors, walls, objects and top items in order, `getWallShade`, `reShade`, the tile animation, the obstacles' pulse and timer (`enableObstacles`, `resetObstacles`; S5's data), smoke and fire, the cursor's boxes, `showAllLayers`, the fog of war (`oxceFOW`, `oxceFOWColor`); its first measurement on Rosigma's 60x60x8 maps |
+| S12 | The presentation scripts' runner (ADR 0055): the bindings scan at linking, the fields in S8's views, the seven kinds of program (`selectUnitSprite`, `recolorUnitSprite`, `selectItemSprite`, `recolorItemSprite`, `selectMoveSoundUnit`, `vaporParticleAmmo` and `vaporParticleWeapon`) with their defaults, the values the client answers (the held keys, night vision, brightness, the selected unit), the recolour tables; the corpus' programs all bound |
+| S13 | `UnitSprite`, first part: `draw`, `selectUnit`, `selectItem`, `blitBody`, `blitItem`, the drawing routines 0 to 3, 10, 13 to 15 and 22, `sortRifles`; `ItemSprite` whole; `Map::drawUnit` of a unit that stands |
+| S14 | `UnitSprite`, the other routines (4 to 9, 11, 12, 16 to 21), and moving units on the map: `Map::drawUnit`'s masks by direction, `calculateWalkingOffset`, `getTerrainLevel`; the wound, stun, burn and shock indicators, breathing |
+| S15 | The cursor and the previews: `Map`'s cursor types, the accuracy text (classic, realistic with its display cases, `Map.cpp:1691-1705`, Alt's damage and psi), `oxceShowAccuracyOnCrosshair`, `oxceDisableInfoOnThrowCursor`, the path preview (`battleNewPreviewPath`), waypoints, the selection arrow, the motion-scanner arrows with their query and the turn a scanner showed a unit (`setScannedTurn`, `ScannerView.cpp:69`, not recorded by the port yet; ADR 0055) |
+| S16 | `BattlescapeState`'s panel: its interface elements, buttons and images, `updateSoldierInfo` (bars, ranks, avatar, hands, `drawHandsItems`), the reserve buttons (`TFTDReserve`), the special, psi, launch and skills buttons, tooltips (`battleTooltips`), `WarningMessage`, the enviro effects' palettes, `resize`; in the harness only (the AI's progress bar went to S22) |
+| S17 | `BattlescapeState` takes the game over: `mapOver`, `mapPress`, `mapClick`, `BattlescapeGame::primaryAction` and `secondaryAction` as commands, the buttons (`oxceSwapDontReselectActions`) and the bound keys (`BattlescapeState::handle`), the mouse's thumb buttons for the next and previous soldier (`oxceThumbButtons`), the next unit selected and the autosave at the screen's start (`init`), the aiming menus, the screens it opens, the turn's flow of `BattlescapeClient`; the batch's events applied to the model one a tick; the legacy client left to its tests |
+| S17b | The rest of `BattlescapeState`'s play: run, strafe and sneak (`WalkUnit.Move`) and the turret's turn, the path's preview by click (`battleNewPreviewPath`), the names or callsigns by a right click on the unit's numbers (`btnStatsClick`, `setNameDisplay`: a new command and its event), the fatal wounds infobox (`Ctrl` + `F`), `battleConfirmFireMode`, the touch buttons' toggling (`oxceBattleTouchButtonsEnabled`) |
+| S18 | The rest of the screen: visible, wounded and passing-out unit buttons (`oxceShowBurningAsWounded`), night vision and brightness with the saved `toggleNightVision` and `toggleBrightness` (`Map::persistToggles`), `oxceAutoNightVisionThreshold`, `oxceNightVisionColor`, the personal light's toggle as a command, the custom marker (`Alt` + `C`), the zero time units, single-layer and quick-speed keys, the debug vision mode (`Ctrl` + `End`, `toggleDebugVisionMode`), the palettes' reset (`Ctrl` + `Home`) |
+| S18b | The walk step by step (ADR 0055, "A walk is cancelled between its steps"): the walk command with a planned route and a step limit (`Pathfinding`'s path, `UnitWalkBState::think`, `cancel`), the route told to its player, falls and reactions resolved in their step, and the test that a walk in steps equals the whole walk (state, events, random draws) over the arenas; the rules only |
+| S19 | The sequencer and the units' steps: a batch played in frame time over the client's model, `UnitWalkBState`, `UnitTurnBState`, `UnitFallBState`, kneeling and doors, `battleXcomSpeed`, `battleAlienSpeed`, off-screen steps at once, skipping; a player's walk sent a step at a time with the next one asked for when the last one's animation ends, and the right click that cancels it (`BattlescapeState::mapClick`, `BattlescapeGame::cancelCurrentAction`, `UnitWalkBState::cancel`; S18b); what a turn, kneel, door or step showed follows its event and is drawn with its animation (ADR 0055) |
+| S20 | Projectiles: `ProjectileFlyBState` as steps, `Projectile::move`, `getPosition`, `skipTrajectory`, thrown items and their shadow, `battleFireSpeed`, `battleThrownSpeed`, `Map::drawTerrain`'s bullet drawing and camera (`battleSmoothCamera`, which only projectiles read, `Map.cpp:136`, `:2600`; not followed with Alt held or `followProjectiles: false`, `ProjectileFlyBState.cpp:412-417`, `:617`), `addVaporCloud` and `Particle` |
+| S21 | Explosions and attacks: `Explosion`, `ExplosionBState`, `MeleeAttackBState`, `PsiAttackBState`, `UnitDieBState`, `UnitPanicBState`, the flash of a big blast, the camera on an explosion only when it follows the shot (`ExplosionBState.cpp:261`, `:354`) and restored after a shot, sound cues recorded with every step (the reference turns the flash off, so there is none) |
+| S21b | The sounds that no event has yet: a medikit's, a mind probe's, priming's and unpriming's, `aggroSound` |
+| S22 | The other side's turn: the hidden movement message (`Map::draw`'s conditions, `BattlescapeMessage`, `refreshAIProgress`, `oxceDisableThinkingProgressBar`), the camera on what the player sees, a whole AI turn played, ended or skipped by input, the infoboxes of a turn at their step |
+| S23 | The end of the old client: `BattlescapeClient`, `BattleReplay` and their drawing removed with their tests moved, every battlescape option of branch 2's hand-over applied or given an owner, `--sdl-menu-smoke` through a battle's turn, the frame's cost on Rosigma measured and brought into budget, the acceptance below, the matrices' rows; `battle.cancel-walk-unsupported` removed, with a note in the records that list it as permanent (`phase-7-status.md`, `phase-7-plan.md`, `battle-turns-ai-status.md`, ADR 0042) that S18b and S19 ported it |
+| S24 | Branch audit, in twelve parts (A to L) over the slices and the branch as a whole, and the reviews of its fixes |
+
+Each slice is about 1,200 changed lines of source and tests together (the estimates are in the [status
+record](battle-map-status.md#s0--planning-2026-12-22)). S2 and S23 move or delete more lines than they write. The game
+keeps `BattlescapeClient` until S17; from S17 the events move the drawn battle one a tick, and S19 to S21 give each its
+animation. The 640x400 item, inventory and debriefing screens stay until branch 4, opened over the new screen.
+
+Acceptance: a UFO, a TFTD and a Rosigma battle is drawn from the installation's own sprites, played for two turns with
+walking, shooting, throwing, a blast that opens a wall, a death and an aliens' turn, and saved; after every batch of the
+private battles the client's model equals the next view; the presentation scripts of the corpus run without an unbound
+name; no event or view names a tile, unit or item its viewer does not know, but for the motion-scanner marks, which have
+no unit ID (ADR 0055); the battlescape's options from branch 2 act
+at once; the frame at the battlescape's scale stays within a sixtieth of a second on Rosigma's 60x60x8 maps (Release)
+or the difference is recorded with its reason; the screen inventory has branch 3's states as ported; a right
+click stops a walking unit at the next tile and keeps its time units, and an X-COM turn that ends with a mind-controlled
+alien held is followed by the aliens' and X-COM's next; no client code refuses
+the wounded indicators or a cancelled walk; the routine suite passes.
 
 ### Branch 4 — Battle screens and inventory
 

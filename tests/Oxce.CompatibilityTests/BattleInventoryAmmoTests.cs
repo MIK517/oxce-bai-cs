@@ -3,7 +3,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -81,7 +81,7 @@ public sealed class BattleInventoryAmmoTests
     {
         var events = campaign.Execute(command).Events;
         Assert.Equal("", events.OfType<CampaignActionBlocked>().SingleOrDefault()?.Code ?? "");
-        return events;
+        return Actions(events);
     }
 
     /// <summary>The gun's clip replaced by a live BOMB (a grenade as ammunition) in the gun.</summary>

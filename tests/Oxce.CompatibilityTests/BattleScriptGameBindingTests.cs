@@ -8,8 +8,7 @@ using Oxce.Scripting.Globals;
 using Oxce.Scripting.Runtime;
 using Oxce.Scripting.Types;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 
 namespace Oxce.CompatibilityTests;
 
@@ -34,7 +33,7 @@ public sealed class BattleScriptGameBindingTests
         var values = new ScriptRuntimeValue[declaration.Parameters.Count(static parameter => parameter.Type.Id != ScriptPrimitiveTypes.Separator)];
         values[0] = ScriptRuntimeValue.FromReference(receiver);
         for (var index = 0; index < arguments.Length; index++) values[2 + index] = ScriptRuntimeValue.FromScalar(arguments[index]);
-        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, ScriptTagTable.For(arena.Campaign.Content)), declaration, values);
+        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, arena.Campaign.ScriptTags), declaration, values);
         return values;
     }
 
@@ -56,7 +55,7 @@ public sealed class BattleScriptGameBindingTests
         var values = new ScriptRuntimeValue[declaration.Parameters.Count(static parameter => parameter.Type.Id != ScriptPrimitiveTypes.Separator)];
         values[0] = ScriptRuntimeValue.FromReference(game);
         values[2] = ScriptRuntimeValue.FromReference(research);
-        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, ScriptTagTable.For(arena.Campaign.Content)), declaration, values);
+        handler(arena.Battle.ScriptHost ??= new BattleScriptHost(arena.Battle, arena.Campaign.ScriptTags), declaration, values);
         return values[1].Scalar;
     }
 

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using Oxce.Core.Diagnostics;
 using Oxce.Core.Graphics;
 using Oxce.Core.Text;
 using Oxce.Mods.Rulesets.Runtime;
@@ -45,11 +47,20 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// <summary>SDL_GetModState: the modifiers of the last key event, which the app keeps.</summary>
     public Input.InputKeyModifiers Modifiers { get; set; }
 
+    /// <summary>SDL_GetKeyState: the codes of the keys that are down, which the app keeps.</summary>
+    public ISet<uint> HeldKeys { get; } = new HashSet<uint>();
+
+    /// <summary>Whether the key of a key option is down now.</summary>
+    public bool IsHeld(string option) => Keys[option] is not 0 and var code && HeldKeys.Contains(unchecked((uint)code));
+
     /// <summary>
     /// The reference's <c>slowTick</c> in milliseconds, which the widgets' timers (a window's popup) read; the system's
     /// tick count unless a test or the app's loop gives its own.
     /// </summary>
     public Func<long> Clock { get; set; } = static () => Environment.TickCount64;
+
+    /// <summary>SDL_GetTicks: milliseconds since start, which no debug speed slows, unlike <see cref="Clock"/>. The app sets it.</summary>
+    public Func<uint> Ticks { get; set; } = static () => unchecked((uint)Environment.TickCount64);
 
     /// <summary>
     /// Window::popup's sound: one of <c>Window::soundPopup</c>, chosen by <c>RNG::seedless(0, 2)</c>, played when an
@@ -71,6 +82,9 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
 
     /// <summary>LoadGameState::think's emptied event queue: what the player pressed during a long step is dropped. The app sets it.</summary>
     public Action? DiscardInput { get; set; }
+
+    /// <summary>Told of what goes to the log and to no player.</summary>
+    public IDiagnosticSink Diagnostics { get; set; } = NullDiagnosticSink.Instance;
 
     /// <summary>
     /// <c>Options::keyboardMode</c>: <see langword="true"/> for <c>KEYBOARD_ON</c> (the default; a text edit types at its
@@ -108,6 +122,18 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// <see cref="Surface.InitText(RuntimeFont, RuntimeFont, RuntimeLanguage, UiOptions)"/>.
     /// </summary>
     public UiOptions Ui { get; } = new();
+
+    /// <summary>
+    /// The palettes that a battle's environment changes (<c>BattlescapeState</c>'s palette transformations), by name, for every screen that takes one while the battle lasts. The
+    /// reference changes the mod's own palettes and puts them back; here the content stays as it is.
+    /// </summary>
+    public IReadOnlyDictionary<string, ImmutableArray<Rgba32>> ChangedPalettes { get; set; } = ImmutableDictionary<string, ImmutableArray<Rgba32>>.Empty;
+
+    /// <summary>BattlescapeState::resetPalettes: the battle, or its screen, is gone, and the palettes that its environment changed are the content's again.</summary>
+    public void ResetPalettes() => ChangedPalettes = ImmutableDictionary<string, ImmutableArray<Rgba32>>.Empty;
+
+    /// <summary>Mod::getPalette, with the battle's changes.</summary>
+    internal ImmutableArray<Rgba32> PaletteColors(string name) => ChangedPalettes.TryGetValue(name, out var changed) ? changed : Content.GetPalette(name).Colors;
 
     /// <summary>
     /// The reference's <c>Game::getScreen</c> as a state reaches it: the base resolution and the reset a state asks for
@@ -387,7 +413,7 @@ public abstract class ScreenState
     /// </summary>
     public void SetStandardPalette(string palette, int backgroundBlock = -1)
     {
-        var standard = Context.Content.GetPalette(palette).Colors;
+        var standard = Context.PaletteColors(palette);
         // Every game palette has 256 colours; the reference reads past a shorter one's array (BACKPALS.DAT's 128).
         if (standard.Length != IndexedPalette.ColorCount)
             throw new InvalidOperationException($"Palette '{palette}' has {standard.Length} colours, not {IndexedPalette.ColorCount}.");
@@ -417,7 +443,7 @@ public abstract class ScreenState
     protected void SetBackgroundPalette(int block)
     {
         var offset = unchecked((byte)(unchecked((byte)block) * 16));
-        var colors = Context.Content.GetPalette(RuntimePalettes.BackgroundPalettes).Colors;
+        var colors = Context.PaletteColors(RuntimePalettes.BackgroundPalettes);
         if (offset + BackgroundPaletteColors > colors.Length)
             throw new InvalidOperationException(
                 $"Background palette block {block} is outside '{RuntimePalettes.BackgroundPalettes}' of {colors.Length} colours.");
@@ -490,6 +516,9 @@ public abstract class ScreenState
             if (_surfaces[index] is InteractiveSurface interactive) interactive.Handle(action);
         }
     }
+
+    /// <summary>The surfaces take the language's fonts again, for a state that stays while the language changes.</summary>
+    protected void InitTexts() => _surfaces.ForEach(InitText);
 
     /// <summary>State::redrawText: the texts, text buttons, text edits and text lists drawn again at once.</summary>
     public void RedrawText()

@@ -3,8 +3,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -142,8 +141,8 @@ public sealed class BattleNewTurnScriptTests
     public void AScriptedBattleSavedAndLoadedPlaysTheNextTurnsLikeTheNeverSavedBattle()
     {
         var control = Duel(more: ArmorScripts(Record));
-        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleStartTests.TerrainFiles(Terrain));
-        var loaded = BattleStartTests.Battle(restored);
+        var restored = CampaignState.Restore(control.Campaign.Capture(), control.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
+        var loaded = BattleScenario.Battle(restored);
         Assert.IsType<BattleScriptHooks>(loaded.Hooks);
         var reloaded = control with { Campaign = restored, Battle = loaded, Soldier = loaded.Units.Single(unit => unit.Id == control.Soldier.Id), Alien = loaded.Units.Single(unit => unit.Id == control.Alien.Id) };
         foreach (var side in new[] { BattleFaction.Player, BattleFaction.Hostile, BattleFaction.Neutral })

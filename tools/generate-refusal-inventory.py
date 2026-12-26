@@ -141,6 +141,7 @@ OVERRIDES = {
     'Research diary date requires three unsigned values.': 'input',
     'Campaign creation requires runtime-linked content.': 'input',
     'Campaign restoration requires runtime-linked content.': 'input',
+    'The script tag table was made for other content.': 'invariant',
     'Unsupported extension manifest schema {manifest.SchemaVersion}.': 'input',
     "Unsupported extension-state JSON kind '{element.ValueKind}'.": 'input',
     'Unsupported extension-state document schema.': 'input',
@@ -195,6 +196,11 @@ OVERRIDES = {
     ')} failed: {result.FailureMessage ?? result.DiagnosticCode}.': 'bound',
     'Country script failed: {result.FailureMessage ?? result.DiagnosticCode}.': 'bound',
     'The {Parser} script failed: {failure ?? status.ToString()}.': 'bound',
+    # The presentation scripts on the client (ADR 0055, S12): lines of the log for a program that asks what no view has, and what the runner's own wiring guarantees.
+    "The global {parser} script '{item.Name}' at offset {item.Offset} is not run: {why}.": 'input',
+    'The {script.ParserName} script of {script.OwnerId} is not run, its default is: {why}.': 'input',
+    'The script has no random stream.': 'invariant',
+    'The script host has no battle.': 'invariant',
     # The waiting site UFO's lift needs a destination and a speed the port can work out (battle-outcome-status: the port's own limit).
     'The UFO waiting on the mission site cannot take off again.': 'bound',
     # The memorial's soldiers are offered by SoldierTransformationListState; the memorial screens are Phase 8's.
@@ -209,6 +215,7 @@ OVERRIDES = {
     'The craft carries too many items.': 'action',
     'Craft weapon slot is outside its range.': 'action',
     'The screen shows the cleanup button only for an overcrowded prison type with prisoners under interrogation or on their way that exceed its space.': 'action',
+    'The way of moving is none of those that a player can ask for.': 'action',
     'The mod has no such inventory section.': 'action',
     'Priming and unpriming are the PrimeItem and UnprimeItem commands, not attacks.': 'action',
     # Caller invariants: the outcome's own UFO, craft and mission, a sale the preflight measured, the save's restore order, the

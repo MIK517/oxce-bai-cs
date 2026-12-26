@@ -146,8 +146,8 @@ evidence of a parse regression. The index preserves the ordered entries, first-v
 `TryGet` behavior, and duplicate enumeration through `GetAll`; the measured lookup gain
 justifies retaining it.
 
-The SDL host now uses an explicit presentation revision and keeps its RGBA staging
-buffer pinned for the run. An unchanged frame performs no indexed-to-RGBA conversion,
+The SDL host compares each drawn frame's pixels, palette and placement with the presented
+one's and keeps its RGBA staging buffer pinned for the run. An unchanged frame performs no indexed-to-RGBA conversion,
 texture upload, clear, copy, or present operation. This is a structural elimination of
 the entire idle-frame workload rather than a faster implementation of it; native SDL
 smoke validation remains part of the platform validation workflow.
@@ -636,7 +636,9 @@ The Windows SDL smoke (`--campaign-sdl-smoke`, owned installation, Direct3D 11) 
 presentation of 7.2 ms over 151 frames. That figure includes `SDL_RenderPresent`, which can wait for
 the compositor, so it is not comparable with the 4 ms presentation target. The smoke now also prints
 the average and maximum conversion and upload time without the present call (the host keeps no
-per-frame samples, so no p95) and the client tick p50/p95/maximum.
+per-frame samples, so no p95) and the client tick p50/p95/maximum. Since 2026-12-24 the host presents a frame only when
+it changed or the window may have lost it, so the smokes' counts and average times cover changed frames only and are not
+comparable with the figures recorded before.
 
 ### Shared per-tick flight projection (branch 5 S1, 2026-10-12)
 
@@ -849,6 +851,22 @@ Measured by the acceptance tests (`BattleAcceptanceTurns`, called from `PrivateB
 *(Superseded since branch 8 S11 (2026-12-06): the Rosigma battles are no longer refused and no longer unmeasured; see "Rosigma's largest map with its scripts on" below.)*
 
 An AI turn costs 0.7 to 11 seconds in Release (the slowest turns of the maps with 19 or more aliens are 5 to 11 seconds) and 2 to 128 seconds in Debug (a Debug figure moves by a half between runs when the run shares the machine with another); with four to seven aliens on a 40x40 map it is 0.7 to 1.3 seconds in Release. The 0.1 second of TFTD `battlescape 1.sav` is not an AI turn: its nine X-COM units are dead when the turn ends, so the end check finishes the battle before the aliens think. **This is a cost a player waits for on every end turn.** **Where it goes (the branch audit's profile, 2026-11-30):** a stopwatch inside the functions of the slowest Release turn of the private active-battle saves (8.7 s in the profiling run, 8.1 s in the table's; 130 brutal thinks, each scoring every tile its alien can reach) split the time as follows (inclusive, so the parts nest): the whole-map search `FindReachableNodes` 28% (2,073 searches of about 1.2 ms), `TileEngine::visibleTilesFrom` for the peeks 26% (29,917 calls of about 76 microseconds, one cone of lines each), the cross-vision count of each node's path (the enemy's visible-tile list walked for each tile of the path of each node, as the reference does) 8%, `hasTileSight` 6% (1.7 million calls) and the `getReachableBy` maps 18% with their searches. So the allocation residual is not the cost; the cost is the algorithm, which is the reference's (the original thinks one unit a timer tick and keeps drawing). Two changes that keep the behaviour were made: the whole-map search keeps its open set and visited list and sorts its nodes by a numeric key instead of LINQ (`OrderBy().ThenBy().Select().ToArray()`), and the cross-vision count reads a count of each enemy's visible tiles built once a think instead of walking the list; together they took the 36 AI turns of that run from 47.6 s to 44.8 s (6%). Cutting the turn to a frame needs a different approach (a cache of `visibleTilesFrom` per position and direction, a smaller search, or running the think off the frame loop) and no branch or ADR owns it (see [performance-targets.md](performance-targets.md#battle-ai-turns)). The first turn is the slowest where the aliens have not met X-COM and every alien's reach is whole (the base defense's 148 s Debug first turn, 25 aliens, falls to a median of 14 s), and the later turns cost less as the aliens' knowledge narrows the search and as units die. The Rosigma saves play their end turns now that the creation scripts are bound (S9) and stop at `battle.return-from-mission-script-unsupported` (S10's); their AI turn on the largest map is not measured, and S11 owns the measurement. The three generated Rosigma battles stay refused at the briefing with the same refusal. The table is one run of the whole acceptance for each build, so its order of magnitude is what it says (a run that shares the machine with another test run moves a time by a third; both columns are of the one run whose artifact, `private-battle-acceptance-turn-timings.json`, holds each battle's Debug and Release rows, taken after the audit's fixes, with the reloads at every turn whose forgotten caches make a turn after a reload a little dearer; the cross-vision count then kept a sparse count per enemy where it first built a map-sized one, which the table does not measure); the 25 aliens of the base defense are why its Debug first turn is the slowest. *(Superseded since branch 8 S11 (2026-12-06): the Rosigma battles are no longer refused and no longer unmeasured; see "Rosigma's largest map with its scripts on" below.)*
+
+### The brutal AI's turns with kept directions and views (2026-12-24)
+
+Pull request 89 keeps the blocked directions and the peeks' views until the terrain changes and walks its lines without allocating ([what is kept and the rule for code that writes the map](battle-map-status.md#s2--the-map-and-sight-component-2026-12-22)). Its audit measured the whole `EndTurn` on the private saves on the branch at 2d9d96c4, without and with it: Release, server GC, one run at a time, alternating. Seconds of all the turns of a save and megabytes allocated:
+
+| Save | Turns | Before (s) | With it (s) | Ratio | MB before / with |
+|---|---:|---:|---:|---:|---|
+| TFTD `battlescape 1.sav` | 4 | 33.6 | 23.3 | 0.69 | 16,385 / 4,936 |
+| `tftd-port-terror` | 4 | 16.0 | 11.1 | 0.69 | 5,747 / 2,493 |
+| `tftd-tleth` | 4 | 15.8 | 12.7 | 0.80 | 4,980 / 3,131 |
+| `ufo-alien-base` | 4 | 9.4 | 6.7 | 0.71 | 3,831 / 2,362 |
+| `ufo-base-defense` | 4 | 17.0 | 10.1 | 0.59 | 7,628 / 2,487 |
+| All five | 20 | 91.9 | 63.9 | 0.69 | 38,571 / 15,409 |
+| Rosigma `battlescape 1.sav` (60x60x8) | 3 | 256.1 | 203.0 | 0.79 | 42,769 / 34,806 |
+
+A second round of the five saves, disturbed by other work, gave 0.75, so the ratio is 0.7 to 0.75; Rosigma was measured once. The allocations do not depend on the load. A turn on Rosigma's largest map still takes 48 to 88 seconds. The tables of "Battle AI turns" above and of Rosigma's map below are from before this and from other runs: compare the ratio, not the seconds.
 
 ## Battle end: FinishBattle and the next stage (branch 7 S11, 2026-12-05)
 

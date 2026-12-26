@@ -4,8 +4,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -67,6 +66,18 @@ public sealed class BattleLaunchTests
         Assert.True(arena.Alien.Health < 100);
         // The first leg's flight ends at the first waypoint, in the air: no impact.
         Assert.Equal((int)BattleVoxelType.Empty, events.OfType<UnitFired>().First().Impact);
+        // The unit lowers its launcher after the last leg.
+        Assert.Equal([false, true], events.OfType<UnitFired>().Select(static leg => leg.IsLast));
+    }
+
+    /// <summary>The leg to the last waypoint goes on until it hits something or leaves the map, a thousand tiles far (Projectile::applyAccuracy's extendLine), so it never ends in the air as the others do.</summary>
+    [Fact]
+    public void TheLegToTheLastWaypointIsTheLastOneAlsoWhenItHitsNothing()
+    {
+        var (arena, gun, _) = Load();
+        Assert.Null(Launch(arena, gun, At(11, 10), At(12, 10), At(12, 12)));
+        Assert.Equal([((int)BattleVoxelType.Empty, false), ((int)BattleVoxelType.Empty, false), ((int)BattleVoxelType.OutOfBounds, true)],
+            arena.Battle.Events.Drain().OfType<UnitFired>().Select(static leg => (leg.Impact, leg.IsLast)));
     }
 
     [Fact]
@@ -115,6 +126,7 @@ public sealed class BattleLaunchTests
         var events = arena.Battle.Events.Drain();
         var fired = Assert.Single(events.OfType<UnitFired>());
         Assert.NotEqual((int)BattleVoxelType.Empty, fired.Impact);
+        Assert.True(fired.IsLast);
         var blast = Assert.Single(events.OfType<BattleExploded>());
         Assert.True(blast.Center.X / 16 <= 12, $"{blast.Center}");
         Assert.Equal((70, 2), (arena.Soldier.TimeUnits, clip.AmmoQuantity));

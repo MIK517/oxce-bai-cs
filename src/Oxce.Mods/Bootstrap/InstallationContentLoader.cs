@@ -4,6 +4,7 @@ using Oxce.Formats.Yaml;
 using Oxce.Mods.Discovery;
 using Oxce.Mods.Files;
 using Oxce.Mods.Loading;
+using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets;
 using Oxce.Mods.Rulesets.Content;
 
@@ -277,6 +278,12 @@ public static class InstallationContentLoader
             cancellationToken.ThrowIfCancellationRequested();
             stage = InstallationLoadStage.CacheLookup;
             progress?.Report(new InstallationLoadProgress(stage));
+            if (HasOutdatedChryssalid(plan.Plan!.VirtualFiles))
+            {
+                collector.Report(new DiagnosticEvent(ModDiagnosticCodes.OutdatedGameData, DiagnosticSeverity.Error, "Version 1.0 data detected"));
+                return Failure(new InstallationLoadFailure(InstallationLoadFailureKind.ContentBuild, stage,
+                    "Invalid CHRYS.PCK, please patch your X-COM data to the latest version"));
+            }
             var contentOptions = options.Content with
             {
                 RetainAuditArtifact = false,
@@ -379,6 +386,13 @@ public static class InstallationContentLoader
             CompiledContentCacheStatus.Disabled)
         { StartupMeasurements = measurements.Snapshot() };
     }
+
+    /// <summary>
+    /// Mod::loadBattlescapeResources: the chryssalid's sprites of the game's version 1.0 lack frame 225. The reference stops there
+    /// while loading, so the port does before it reads a rule or its cache.
+    /// </summary>
+    private static bool HasOutdatedChryssalid(VirtualFileCatalog files) =>
+        files.TryGet("UNITS/CHRYS.PCK", out _) && files.TryGet("UNITS/CHRYS.TAB", out var offsets) && SharedResourceInputs.ReadTabCount(offsets!, files.ValidationMode) <= 225;
 
     /// <summary>Options::getActiveMasterInfo: the active master itself, not a master it builds on (which the plan loads before it).</summary>
     private static string MasterVersion(ModLoadPlan plan, string masterId) =>

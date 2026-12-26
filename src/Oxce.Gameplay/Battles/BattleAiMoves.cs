@@ -354,8 +354,10 @@ internal sealed partial class BattleState
             var direction = FaceWindow(position);
             if (direction != -1 && direction != unit.Direction)
             {
+                var (body, turret, place) = (unit.Direction, unit.DirectionTurret, Events.Count);
                 unit.LookAt(direction, false);
                 while (unit.Status == BattleUnitStatus.Turning) unit.Turn(false);
+                RaiseFreeTurn(unit, body, turret, place, turretAlone: false);
             }
         }
 

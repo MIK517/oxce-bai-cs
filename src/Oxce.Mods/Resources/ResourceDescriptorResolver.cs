@@ -1,4 +1,5 @@
 using Oxce.Core.Diagnostics;
+using Oxce.Core.Text;
 using Oxce.Mods.Files;
 using Oxce.Mods.Loading;
 using Oxce.Mods.Rulesets;
@@ -13,6 +14,23 @@ public static class ResourceDescriptorResolver
     {
         ".png", ".gif", ".bmp", ".lbm", ".iff", ".pcx", ".tga", ".tif", ".tiff",
     };
+
+    /// <summary>ExtraSprites::isImageFile.</summary>
+    internal static bool IsImageFile(string name) => ImageExtensions.Contains(Path.GetExtension(name));
+
+    /// <summary>
+    /// SurfaceSet::getMaxSharedFrames: the indices of a set that every mod shares; one above them is moved into its mod's range. Only
+    /// the sets that <c>Mod::loadVanillaResources</c> counts have a limit: in any other set, a unit's sheet for one, an index is
+    /// the same frame for every mod. A counted set without a game file has none to share.
+    /// </summary>
+    internal static int SharedFrames(IReadOnlyDictionary<string, int> counts, string set) => counts.TryGetValue(set, out var count) ? count
+        : set == "X1.PCK" || SharedResourceInputs.Sprites.Any(counted => counted.SetId == set) ? 0 : int.MaxValue;
+
+    /// <summary>
+    /// SoundSet::getMaxSharedSounds: the same for a sound set. Only <c>BATTLE.CAT</c>, <c>GEO.CAT</c> and <c>BATTLE2.CAT</c> have a
+    /// limit, not the game's other sets, a mod's own or another one of <c>soundDefs</c>.
+    /// </summary>
+    internal static int SharedSounds(IReadOnlyDictionary<string, int> counts, string set) => counts.TryGetValue(set, out var count) ? count : int.MaxValue;
 
     private static readonly string[] MusicExtensions = [".flac", ".ogg", ".mp3", ".mod", ".wav", ".mid"];
 
@@ -51,10 +69,8 @@ public static class ResourceDescriptorResolver
                 {
                     continue;
                 }
-                var allocation = Allocation(declaration.Type == "TEXTURE.DAT"
-                    ? plan.Groups[0].Mod.Metadata.Id
-                    : declaration.Source.ModId, declaration.Source, declaration.Type);
-                var shared = sharedSprites.GetValueOrDefault(declaration.Type);
+                var allocation = Allocation(declaration.Source.ModId, declaration.Source, declaration.Type);
+                var shared = SharedFrames(sharedSprites, declaration.Type);
                 foreach (var file in declaration.Files.OrderBy(static item => item.Key))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -62,8 +78,8 @@ public static class ResourceDescriptorResolver
                     if (file.Value.EndsWith('/'))
                     {
                         foreach (var name in files.List(file.Value)
-                                     .Where(name => ImageExtensions.Contains(Path.GetExtension(name)))
-                                     .Order(StringComparer.Ordinal))
+                                     .Where(IsImageFile)
+                                     .Order(NaturalOrder.Instance))
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                             var declaredIndex = index++;
@@ -87,7 +103,15 @@ public static class ResourceDescriptorResolver
                         var rows = declaration.Height / declaration.SubY;
                         var lastIndex = (long)index + (long)columns * rows - 1;
                         if (columns * rows == 0) continue;
-                        if (index < 0 || lastIndex >= allocation.Size)
+                        // The reference gives a set without a count as many frames as asked for; the port has a limit.
+                        if ((long)columns * rows > options.MaximumDescriptors)
+                        {
+                            Report(ModDiagnosticCodes.InvalidResourceDescriptor,
+                                $"Extra sprite '{declaration.Type}' has more than {options.MaximumDescriptors} frames.",
+                                "extraSprites", declaration.Type, string.Empty, declaration.Source);
+                            continue;
+                        }
+                        if (index < 0 || lastIndex >= shared && lastIndex >= allocation.Size)
                         {
                             Report(ModDiagnosticCodes.InvalidResourceDescriptor,
                                 $"Resource indices {index}..{lastIndex} are outside mod '{declaration.Source.ModId}' reserved range 0..{allocation.Size - 1}.",
@@ -140,14 +164,14 @@ public static class ResourceDescriptorResolver
         {
             cancellationToken.ThrowIfCancellationRequested();
             var allocation = Allocation(declaration.Source.ModId, declaration.Source, declaration.Type);
-            var shared = sharedSounds.GetValueOrDefault(declaration.Type);
+            var shared = SharedSounds(sharedSounds, declaration.Type);
             foreach (var file in declaration.Files.OrderBy(static item => item.Key))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var index = file.Key;
                 if (file.Value.EndsWith('/'))
                 {
-                    foreach (var name in files.List(file.Value).Order(StringComparer.Ordinal))
+                    foreach (var name in files.List(file.Value).Order(NaturalOrder.Instance))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         var declaredIndex = index++;
@@ -327,7 +351,7 @@ public static class ResourceDescriptorResolver
         int? ResolveIndex(int index, int shared, ModAllocation allocation, string section, string ownerId,
             RuleOperationSource source)
         {
-            if (index < 0 || index >= allocation.Size)
+            if (index < 0 || index >= shared && index >= allocation.Size)
             {
                 Report(ModDiagnosticCodes.InvalidResourceDescriptor,
                     $"Resource index {index} is outside mod '{source.ModId}' reserved range 0..{allocation.Size - 1}.",
@@ -460,13 +484,7 @@ public static class ResourceDescriptorResolver
     private static Dictionary<string, ModAllocation> CreateAllocations(ModLoadPlan plan)
     {
         var result = new Dictionary<string, ModAllocation>(StringComparer.Ordinal);
-        var offset = 0;
-        foreach (var group in plan.Groups)
-        {
-            var size = checked(group.Mod.Metadata.ReservedSpace * 1000);
-            result.Add(group.Mod.Metadata.Id, new ModAllocation(offset, size));
-            offset = checked(offset + size);
-        }
+        foreach (var (group, range) in plan.Groups.Zip(plan.CreateResourceRanges())) result.Add(group.Mod.Metadata.Id, new ModAllocation(range.Offset, range.Size));
         return result;
     }
 
@@ -480,7 +498,7 @@ public static class ResourceDescriptorResolver
         {
             if (!sprites.ContainsKey(setId) && files.TryGet(path, out var entry))
             {
-                sprites[setId] = ReadTabCount(entry!);
+                sprites[setId] = SharedResourceInputs.ReadTabCount(entry!, files.ValidationMode);
             }
         }
         sprites.TryAdd("CustomArmorPreviews", 0);
@@ -492,7 +510,8 @@ public static class ResourceDescriptorResolver
         sprites.TryAdd("Touch", 10);
         if (sprites.TryGetValue("SMOKE.PCK", out var smoke)) sprites.TryAdd("X1.PCK", smoke);
 
-        foreach (var rule in presentation.ResourceConfigSoundDefinitions.Rules)
+        // The counted sets have a limit also when nothing fills them; soundDefs' other sets have none.
+        foreach (var rule in presentation.ResourceConfigSoundDefinitions.Rules.Where(static rule => SharedResourceInputs.Sounds.Any(counted => counted.SetId == rule.Id)))
         {
             var count = rule.Value.SoundRanges.Sum(static range => checked(range.Last - range.First + 1)) +
                 rule.Value.Sounds.Count;
@@ -507,17 +526,8 @@ public static class ResourceDescriptorResolver
                 sounds[setId] = entry is null ? 0 : SharedResourceInputs.ReadCatCount(entry, files.ValidationMode);
             }
         }
-        if (sounds.TryGetValue("BATTLE.CAT", out var battle)) sounds.TryAdd("BATTLE2.CAT", battle);
-    }
-
-    private static int ReadTabCount(VirtualFileEntry entry)
-    {
-        var header = SharedResourceInputs.ReadHeader(entry);
-        if (header.Length == 0) return 0;
-        if (header.Length < sizeof(uint)) return checked((int)(header.Length / sizeof(ushort)));
-        var width = header.FirstWord == 0 ? sizeof(uint) : sizeof(ushort);
-        if (header.Length % width != 0) throw new InvalidDataException($"TAB resource '{entry.SourcePath}' is malformed.");
-        return checked((int)(header.Length / width));
+        foreach (var (setId, _, _) in SharedResourceInputs.Sounds) sounds.TryAdd(setId, 0);
+        sounds.TryAdd("BATTLE2.CAT", sounds["BATTLE.CAT"]);
     }
 
     private readonly record struct ModAllocation(int Offset, int Size);

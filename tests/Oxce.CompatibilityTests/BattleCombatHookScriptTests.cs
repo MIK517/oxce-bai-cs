@@ -4,9 +4,7 @@ using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleDamageTests;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.BattleTestTerrain;
 
@@ -385,11 +383,11 @@ public sealed class BattleCombatHookScriptTests
     [Fact]
     public void AMoveTheArmorDoesNotAllowResetsTheMoveTypeToNormalAndAStrafeIsKeptWhereItIsAllowed()
     {
-        // A run that was allowed, then a strafe the armor refuses (the flags are cleared first, as primaryAction does): the up and down move walks normally.
+        // A run that was allowed, then a strafe the armor does not allow (the flags are cleared first, as primaryAction does): the up and down move walks normally.
         var refused = new MoveRecorder();
         var arena = Walker(refused, "    allowsStrafing: false\n");
         Assert.Equal("battle.walk-no-path", SetMove(arena, BattleMoveType.Run));
-        Assert.Equal("battle.walk-move-not-allowed", SetMove(arena, BattleMoveType.Strafe));
+        Assert.Equal("battle.walk-no-path", SetMove(arena, BattleMoveType.Strafe));
         Assert.Null(arena.Battle.MoveUpDown(arena.Soldier.Id, up: true));
         Assert.Equal([0], refused.Calls.Select(static call => call.Move).Distinct());
         Assert.NotEmpty(refused.Calls);
@@ -412,6 +410,37 @@ public sealed class BattleCombatHookScriptTests
         Assert.Null(arena.Battle.MoveUpDown(arena.Soldier.Id, up: true));
         Assert.Equal([0], recorder.Calls.Select(static call => call.Move).Distinct());
         Assert.NotEmpty(recorder.Calls);
+    }
+
+    [Fact]
+    public void ATurretsTurnSetsTheStrafeOfAnUpOrDownMove()
+    {
+        var recorder = new MoveRecorder();
+        var arena = Walker(recorder, "    allowsStrafing: true\n");
+        arena.Battle.Options = arena.Battle.Options with { Strafe = true };
+        arena.Soldier.TurretType = 0;
+        Assert.Null(arena.Battle.TurnTowards(arena.Soldier.Id, arena.Alien.Position!.Value, out _, withTurret: true));
+        Assert.Null(arena.Battle.MoveUpDown(arena.Soldier.Id, up: true));
+        Assert.Equal([2], recorder.Calls.Select(static call => call.Move).Distinct());
+    }
+
+    /// <summary>getMoveType reads the strafe before the run and the sneak, which stay below it: a turn without the turret brings them back.</summary>
+    [Theory]
+    [InlineData(BattleMoveType.Run, true, 2)]
+    [InlineData(BattleMoveType.Run, false, 1)]
+    [InlineData(BattleMoveType.Sneak, false, 3)]
+    public void ATurretsTurnKeepsTheRunOrSneakBelowTheStrafe(BattleMoveType before, bool strafes, int expected)
+    {
+        var recorder = new MoveRecorder();
+        var arena = Walker(recorder, "    allowsStrafing: true\n    allowsRunning: true\n    allowsSneaking: true\n");
+        // Who sneaks does not fly.
+        for (var z = 0; z < 2; z++) arena.Put(10, 10, z, BattleTilePart.Floor, GravLift);
+        arena.Soldier.TurretType = 0;
+        Assert.Equal("battle.walk-no-path", SetMove(arena, before));
+        Assert.Null(arena.Battle.TurnTowards(arena.Soldier.Id, arena.Alien.Position!.Value, out _, withTurret: true));
+        if (!strafes) Assert.Null(arena.Battle.TurnTowards(arena.Soldier.Id, arena.Alien.Position!.Value, out _));
+        Assert.Null(arena.Battle.MoveUpDown(arena.Soldier.Id, up: true));
+        Assert.Equal([expected], recorder.Calls.Select(static call => call.Move).Distinct());
     }
 
     [Fact]

@@ -266,12 +266,13 @@ public static partial class OxceSaveAdapter
             DebugMode = body.ReadBoolean("debug", false),
             Warned = body.ReadBoolean("warned", false),
             TogglePersonalLight = body.ReadBoolean("togglePersonalLight", true),
+            MapVision = new(body.ReadBoolean("toggleNightVision", false), body.ReadInt32("toggleBrightness", 0)),
             MissionStatistics = Array.AsReadOnly(Maps(body, "missionStatistics").Select(ReadMissionStatistic).ToArray()),
             Options = body.TryGet("oxcePortOptions", out var optionsNode)
                 ? ReadOptions(RequireMap(optionsNode!, "oxcePortOptions"))
                 : ReadReferenceOptions(body),
         };
-        var campaign = CampaignState.Restore(missing.LeaveOut(snapshot, random), content, random, options.BattleTerrainFiles, options.UserOptions);
+        var campaign = CampaignState.Restore(missing.LeaveOut(snapshot, random), content, random, options.BattleTerrainFiles, options.UserOptions, options.ScriptTags);
         // Reported only after a successful load, as the encoding is.
         if (missingMods.Length != 0)
             options.Diagnostics?.Report(new DiagnosticEvent(InactiveModsCode, DiagnosticSeverity.Warning,
@@ -337,13 +338,6 @@ public static partial class OxceSaveAdapter
         !body.TryGet("battleGame", out var battle) ? null
         : battle is YamlMappingNode map ? OxceBattleSave.Read(map, content, diagnostics)
         : throw new InvalidDataException("Battle save 'battleGame' is not a mapping.");
-
-    private static bool HasContents(YamlMappingNode map, string key) => map.TryGet(key, out var node) && node switch
-    {
-        YamlSequenceNode sequence => sequence.Items.Count != 0,
-        YamlMappingNode mapping => mapping.Entries.Count != 0,
-        _ => false,
-    };
 
     private static ReadOnlyCollection<CountrySnapshot> ReadCountries(YamlMappingNode body, RuntimeContent content, MissingRules missing) =>
         Array.AsReadOnly(Sequence(body, "countries").Select(node =>
@@ -625,6 +619,8 @@ public static partial class OxceSaveAdapter
             // SavedGame::save always writes it.
             Pair("warned", Boolean(snapshot.Warned)),
             Pair("togglePersonalLight", Boolean(snapshot.TogglePersonalLight)),
+            Pair("toggleNightVision", Boolean(snapshot.MapVision.NightVision)),
+            Pair("toggleBrightness", Integer(snapshot.MapVision.Brightness)),
             Pair("oxcePortOptions", BuildOptions(snapshot.Options)),
         ]);
     }

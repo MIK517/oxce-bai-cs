@@ -33,9 +33,9 @@ internal static class BattleGeometry
     /// <summary>Pathfinding::vectorToDirection of a horizontal vector (0 north, clockwise), or -1 for none.</summary>
     public static int VectorToDirection(int x, int y)
     {
-        for (var direction = 0; direction < 8; direction++)
-            if (DirectionX[direction] == x && DirectionY[direction] == y) return direction;
-        return -1;
+        if ((uint)(x + 1) > 2 || (uint)(y + 1) > 2) return -1;
+        ReadOnlySpan<sbyte> directions = [7, 0, 1, 6, -1, 2, 5, 4, 3];
+        return directions[(y + 1) * 3 + x + 1];
     }
 
     /// <summary>

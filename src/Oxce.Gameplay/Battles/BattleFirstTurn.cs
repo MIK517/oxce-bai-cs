@@ -57,7 +57,7 @@ internal sealed partial class BattleState
     /// <summary>
     /// What the battlescape's constructor does for every battle it opens, a loaded one included (<c>BattlescapeGame.cpp:194</c>):
     /// <c>checkForCasualties</c> as a hidden explosion kills, stuns or converts the units past the out threshold, and queues the units that
-    /// have no floor to fall. The falls are the caller's to resolve (<see cref="ResolveFalls()"/>).
+    /// have no floor to fall. The falls are the caller's to resolve (<see cref="ResolveFalls(bool)"/>).
     /// </summary>
     internal IReadOnlyList<BattleCasualty> OpenBattlescape()
     {
@@ -314,6 +314,7 @@ internal sealed partial class BattleState
     internal void RemoveItem(BattleItem item)
     {
         if (item.IsSpecialWeapon || !_items.Remove(item)) return;
+        _changes.NoteItem();
         MoveToOwner(item, null);
         foreach (var slot in item.AmmoSlots)
             if (slot is { } id && id != item.Id) _items.RemoveAll(ammo => ammo.Id == id);
@@ -346,7 +347,7 @@ internal sealed partial class BattleState
     /// What stops <see cref="StartFirstTurn"/> before it changes anything: the user options the battle does not play (<see cref="UnplayedOptionRefusal"/>) and unusable line of fire data.
     /// </summary>
     internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign) =>
-        UnplayedOptionRefusal(content, Options) ?? (VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null);
+        UnplayedOptionRefusal(content, Options) ?? (Field.VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null);
 
     /// <summary>
     /// The options gate of the briefing, the first turn and a running battle's every command: <c>autoCombat</c> on (<see cref="AutoCombatRefusal"/>) or an option the
@@ -417,8 +418,8 @@ internal sealed partial class BattleState
     internal void CloseInventory()
     {
         ApplyGravity(SelectedUnitId is { } chosen ? UnitById(chosen)?.Position : null);
-        CalculateLighting(BattleLightLayer.Items);
-        RecalculateFov();
+        Field.CalculateLighting(BattleLightLayer.Items);
+        Field.RecalculateFov();
     }
 
     /// <summary>
@@ -441,12 +442,7 @@ internal sealed partial class BattleState
         foreach (var unit in _units)
         {
             unit.InventoryTile = null;
-            if (!unit.IsOut && unit.Position is { } position)
-            {
-                foreach (var covered in BattleMap.Footprint(position, unit.ArmorSize)) Map.SetUnitAt(Map.TileIndex(covered), unit.Id);
-                // setTile ends with updateTileFloorState.
-                UpdateTileFloorState(unit);
-            }
+            if (!unit.IsOut && unit.Position is not null) Field.Occupy(unit);
             if (unit.Faction == BattleFaction.Player) unit.SetSpottedBy(BattleFaction.Player, true);
         }
         IsBeforeGame = false;

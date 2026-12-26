@@ -29,9 +29,10 @@ public sealed class BattleStateTests
         Assert.Equal(revision + 1, battle.Revision);
         battle.SetSpotted(alien, BattleFaction.Player, true);
         Assert.Equal(revision + 1, battle.Revision);
-        Assert.Equal([new BattleUnitView(7, BattleFaction.Player, new(1, 2, 0)) { ControllerSlot = 0, Whereabouts = new(1, 2, 0) },
+        Assert.Equal([new BattleUnitView(7, BattleFaction.Player, new(1, 2, 0)) { ControllerSlot = 0, Whereabouts = new(1, 2, 0), Rank = 0, DarkViewDistance = soldier.Vision.MaxViewDistanceAtDark, Values = new(0, 0, 0, 0, 100, 0, new int[6], new int[9]) },
             new BattleUnitView(BattleState.MaximumSoldierId, BattleFaction.Hostile, new(30, 30, 1)) { Whereabouts = new(30, 30, 1) }],
             battle.Overview(BattleViewer.LocalPlayer).Units);
+        // (The numbers are the viewer's own units' alone.)
         // Spotting is per faction: the neutral side has seen nobody.
         Assert.Equal([civilian.Id], battle.Overview(new BattleViewer(BattleFaction.Neutral)).Units.Select(static unit => unit.Id));
     }

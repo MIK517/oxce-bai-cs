@@ -3,8 +3,7 @@ using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
 using Xunit;
-using static Oxce.CompatibilityTests.BattleSightTests;
-using static Oxce.CompatibilityTests.BattleStartTests;
+using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -946,9 +945,9 @@ public sealed class BattleLineOfFireTests
         // Past the view distance nothing is seen.
         Assert.False(sight.IsTileInLos(plain, arena.Tile(29, 29), false));
         // Smoke along the way cuts the quality of the view below zero.
-        for (var x = 11; x <= 14; x++) arena.Battle.SetTileSmoke(arena.Tile(x, 10), 255);
+        for (var x = 11; x <= 14; x++) arena.Battle.Field.SetSmoke(arena.Tile(x, 10), 255);
         Assert.False(sight.IsTileInLos(plain, tile, false));
-        for (var x = 11; x <= 14; x++) arena.Battle.SetTileSmoke(arena.Tile(x, 10), 0);
+        for (var x = 11; x <= 14; x++) arena.Battle.Field.SetSmoke(arena.Tile(x, 10), 0);
         Assert.True(sight.IsTileInLos(plain, tile, false));
         // A wall, a north wall, a west wall or a unit on the way stops a line that does not end on the tile: the forced one at the middle too.
         arena.Put(12, 10, 0, Oxce.Gameplay.Contracts.BattleTilePart.ObjectPart, Wall);

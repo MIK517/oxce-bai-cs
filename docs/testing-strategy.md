@@ -132,8 +132,8 @@ directories, archive names, save directories, and save filenames.
 
 ## Running the suites
 
-`python tools/verify-local.py` is the local verify (AGENTS.md, test conventions). CI runs the build, format, the
-code map, refusal inventory and screen inventory checks and both suites on three systems, without the private corpus, so the
+`python tools/verify-local.py` is the local verify (AGENTS.md, test conventions). CI runs the build and
+both suites on three systems, and format and the code map, refusal inventory and screen inventory checks on Linux, without the private corpus, so the
 `Category=PrivateCorpus` classes and the `Category=BattleOracle` theories skip there: their evidence is the local
 run's summary in `artifacts/verify/`. Recorded times (Release with the server GC unless noted):
 
@@ -147,6 +147,12 @@ run's summary in `artifacts/verify/`. Recorded times (Release with the server GC
 
 The summary files of `verify-local.py` record later runs; update this table when a run's time changes by more than
 a third.
+
+Its compatibility runs, and the Linux tests of a pull request in CI, set `OXCE_VERIFY_SHARED_CONTENT=1`, by which every
+reuse of a test ruleset checks that no test changed it. Measured on the public compatibility suite (2026-12-24, 16 threads,
+other work on the machine): 403 s instead of 391, 2,796 s of CPU instead of 2,395 and a peak of 3.3 GB instead of 2.2. In
+CI it stays off on Windows and macOS, whose tests take longest. Coverage is measured on `main` only; to see a branch's
+before the merge, start the CI workflow on it by hand.
 
 ## Test and fixture runners
 

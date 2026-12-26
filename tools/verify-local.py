@@ -8,10 +8,12 @@ Usage:
     python tools/verify-local.py --fail-on-skip   # a skipped test fails the run (proves the private corpus was present)
 
 The options combine (`--routine --staging`). The solution is built once in Release; the test executables then run
-from their Release output with the server GC (the workstation GC starves the parallel tests), as up to three
+from their Release output with the server GC (the workstation GC starves the parallel tests; the unit tests, which it
+does not slow, keep it, as the game runs with it), as up to three
 processes started together: the unit tests, the compatibility tests without the private corpus classes, and the
 private corpus classes (each one battle or a few, all started at once: their longest battles are the critical
-path). Format, the code map and the refusal inventory run beside them. The run stops at the first failed check or
+path). Every reuse of a shared test ruleset checks that no test changed it (OXCE_VERIFY_SHARED_CONTENT=1). Format, the
+code map and the refusal inventory run beside them. The run stops at the first failed check or
 test and prints it.
 
 Output goes to artifacts/verify/: verify.log (every command's full output), one xUnit XML report per suite and a
@@ -186,12 +188,13 @@ class Run:
             self.execute("build", BUILD)
             if self.failed:
                 return
-            environment = dict(os.environ, DOTNET_gcServer="1")
+            environment = dict(os.environ, OXCE_VERIFY_SHARED_CONTENT="1")
             environment.pop("OXCE_ORACLE", None)
             if self.options.staging:
                 environment["OXCE_VERIFY_STAGING"] = "1"
             for name, command in suites(self.options.routine):
-                self.running.append(Suite(name, command, environment))
+                gc = "0" if name == "unit-tests" else "1"
+                self.running.append(Suite(name, command, dict(environment, DOTNET_gcServer=gc)))
             steps.insert(0, ("format", FORMAT + ["--no-restore"]))
         for name, command in steps:
             self.execute(name, command)
