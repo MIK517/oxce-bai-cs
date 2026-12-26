@@ -26,6 +26,21 @@ internal sealed class BattleChangeCounter
     public void NoteItem() => ItemWrites++;
 
     /// <summary>
+    /// Moves when an item changes its owner, its inventory section or its arrival order, and when the battle's list of items changes: what a unit carries is worked out again when it moved
+    /// (<see cref="BattleState.InventoryOf"/>). It may move for nothing, never the other way round.
+    /// </summary>
+    public long ItemPlaces { get; private set; }
+
+    public void NoteItemPlace() => ItemPlaces++;
+
+    /// <summary>The battle's list of items changed.</summary>
+    public void NoteItemList()
+    {
+        NoteItemPlace();
+        NoteItem();
+    }
+
+    /// <summary>
     /// The units of whom a value that a side is shown was written since <see cref="TakeUnitWrites"/>, or that changed sides or controller (<see cref="BattleState"/>'s TellUnitValues looks at them
     /// again). What a unit has in its hands is an item's write.
     /// </summary>

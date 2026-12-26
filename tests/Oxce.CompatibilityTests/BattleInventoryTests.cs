@@ -211,6 +211,42 @@ public sealed class BattleInventoryTests
     }
 
     [Fact]
+    public void WhatAUnitCarriesFollowsEveryChangeOfAnItemsPlace()
+    {
+        var arena = Duel();
+        var (battle, soldier, alien) = (arena.Battle, arena.Soldier, arena.Alien);
+        var gun = battle.InventoryOf(soldier).First(static item => item.ItemType == "GUN");
+        void Same()
+        {
+            foreach (var unit in new[] { soldier, alien })
+            {
+                var carried = battle.Items.Where(item => item.OwnerUnitId == unit.Id && item.Slot.Length != 0).ToArray();
+                Assert.Equal(carried, battle.InventoryOf(unit));
+                Assert.Equal(carried.OrderBy(static item => item.ArrivalOrder), battle.OrderedInventoryOf(unit));
+            }
+        }
+
+        Same();
+        var (slot, before) = (gun.Slot, battle.InventoryOf(soldier));
+        gun.Slot = "";
+        Same();
+        Assert.DoesNotContain(gun, battle.InventoryOf(soldier));
+        // A list that was handed out stays as it was, also for a caller that moves the items it goes through.
+        Assert.Contains(gun, before);
+        gun.Slot = slot;
+        gun.OwnerUnitId = alien.Id;
+        Same();
+        Assert.Contains(gun, battle.InventoryOf(alien));
+        gun.OwnerUnitId = soldier.Id;
+        gun.ArrivalOrder = battle.Items.Max(static item => item.ArrivalOrder) + 1;
+        Same();
+        Assert.Same(gun, battle.OrderedInventoryOf(soldier)[^1]);
+        battle.RemoveItem(gun);
+        Same();
+        Assert.DoesNotContain(gun, battle.InventoryOf(soldier));
+    }
+
+    [Fact]
     public void AMoveInTheBattleNeedsTheTimeUnitsAndAnUnknownCostIsRefusedOnlyWhereItIsCharged()
     {
         var (campaign, _, soldier) = Open(firstTurn: true);

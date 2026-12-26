@@ -327,7 +327,7 @@ public sealed partial class BattleScriptBindingTests
             ("var Position p; var Position q; set p 1 2 3; set q 4 5 6; swap p q; p.getZ current_visibility;", 6),
             ("var Position p; var Position q; set p 1 2 3; set q 4 5 6; swap p q; q.getY current_visibility;", 2),
             // A declaration without a value starts at zero in every loop pass.
-            ("var int n; loop var it observer_unit.getInventoryItem.list; var Position p; p.addY 1; p.addZ 1; p.getY n; add current_visibility n; p.getZ n; add current_visibility n; end;", 2 * arena.Battle.OrderedInventoryOf(arena.Soldier).Count()),
+            ("var int n; loop var it observer_unit.getInventoryItem.list; var Position p; p.addY 1; p.addZ 1; p.getY n; add current_visibility n; p.getZ n; add current_visibility n; end;", 2 * arena.Battle.OrderedInventoryOf(arena.Soldier).Length),
         ]);
         var refused = ScriptCompiler.Compile("var Position p; var Position q; if eq p q; set current_visibility 1; end; return current_visibility visibility_mode;", ScriptParserDefinition.FromCatalog(Parser));
         Assert.False(refused.Succeeded);

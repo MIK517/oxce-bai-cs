@@ -868,6 +868,22 @@ Pull request 89 keeps the blocked directions and the peeks' views until the terr
 
 A second round of the five saves, disturbed by other work, gave 0.75, so the ratio is 0.7 to 0.75; Rosigma was measured once. The allocations do not depend on the load. A turn on Rosigma's largest map still takes 48 to 88 seconds. The tables of "Battle AI turns" above and of Rosigma's map below are from before this and from other runs: compare the ratio, not the seconds.
 
+### The brutal AI's turns with kept inventories and stat bonuses (2026-12-26)
+
+A profile of Rosigma's `battlescape 1.sav` showed two causes for most of the AI's turn. 55% went to looking through all items of the battle for what one unit carries (`InventoryOf`, asked for every tile the AI scores and by the mod's scripts). 62% of what then remained went to the stat bonus scripts: 6.27 million runs in one turn, of which 99.94% asked what had been answered since the battle last changed. Both answers are now kept: what the units carry until an item changes its place (`BattleChangeCounter.ItemPlaces`), and the stat bonuses while the AI thinks about one unit and nothing is written (`BattleState.ThinkStatBonuses`, which says why no longer).
+
+Release, workstation GC, each run a process of its own, alternating, two `EndTurn` commands per run, medians of three:
+
+| Save | Before (s) | With it (s) | Ratio | MB before / with |
+|---|---:|---:|---:|---|
+| UFO `battlescape.sav` | 3.25 | 3.26 | 1.00 | 323 / 251 |
+| TFTD `battlescape 1.sav` | 15.66 | 13.36 | 0.85 | 3,136 / 1,763 |
+| Rosigma `battlescape 1.sav` (60x60x8) | 92.5 | 37.4 | 0.40 | 23,467 / 8,291 |
+
+The first turn on Rosigma takes 24.7 seconds instead of 60.4. All events, the units, the fire and smoke and the random state after the turns were the same in every run, and the whole test suite with the private saves was run once with every kept answer compared with a fresh one. What is left has no single cause: lines of sight (`VoxelCheck` 18%, `TilesInView` 7%) and path costs (`GetTuCost` 14%).
+
+`TieredPGO=0`, which makes a warm start 0.6 s shorter, makes these turns slower (Rosigma 52.9 s, TFTD 16.2 s), so it stays on.
+
 ## Battle end: FinishBattle and the next stage (branch 7 S11, 2026-12-05)
 
 Measured by the acceptance tests (`BattleAcceptanceFinish`, called at the end of `PrivateBattleGenerationTests` and `PrivateBattleSaveTests` and from `PrivateBattleOutcomeAcceptanceTests`; recorded in `artifacts/private-battle-acceptance-finish-timings.json` and `-stage-timings.json`, which hold these figures). `FinishBattle` (the whole debriefing: statistics, diaries, recovery, the campaign's changes, the battle deleted) after an abort or an outcome, in milliseconds as the command ran:
