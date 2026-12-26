@@ -81,7 +81,7 @@ public sealed class ScriptInfluenceTests
         long before = 0;
         for (var run = 0; run < 200; run++)
         {
-            if (run == 100) before = GC.GetAllocatedBytesForCurrentThread();
+            if (run == 100) before = AllocationMeasurement.Start();
             influence.Start();
             succeeded &= ScriptVm.ExecuteWithInputs(program, outputs, inputs, outputs, frame, hostBindings: bindings).Succeeded;
         }

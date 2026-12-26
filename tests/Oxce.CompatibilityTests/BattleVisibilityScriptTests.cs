@@ -398,7 +398,7 @@ public sealed class BattleVisibilityScriptAllocationTests
         var inputs = new BattleVisibilityInputs(arena.Battle, arena.Soldier, arena.Alien, arena.Tile(15, 10), 80, 324, 20, 0, 0, 0, 0);
         var hooks = arena.Battle.Hooks;
         for (var warm = 0; warm < 8; warm++) hooks.VisibilityUnit(inputs, 100);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         var total = 0;
         for (var run = 0; run < 2000; run++) total += hooks.VisibilityUnit(inputs, 100);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);

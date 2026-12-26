@@ -193,7 +193,7 @@ public sealed class CampaignFoundationTests
         campaign.Execute(new AdvanceCampaignTime(1));
         // Up to the month boundary: the month tick is staged and opens the monthly report (branch 6 S3).
         var ticks = TicksBeforeMonth(campaign.Time);
-        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var allocatedBefore = AllocationMeasurement.Start();
         var result = campaign.Execute(new AdvanceCampaignTime(ticks));
         var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
         var advanced = Assert.Single(result.Events.OfType<CampaignTimeAdvanced>());
@@ -219,7 +219,7 @@ public sealed class CampaignFoundationTests
         var daysBefore = campaign.DaysPassed;
         // Up to the month boundary, whose staged tick has its own cost (branch 6 S3).
         var ticks = TicksBeforeMonth(campaign.Time);
-        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var allocatedBefore = AllocationMeasurement.Start();
 
         campaign.Execute(new AdvanceCampaignTime(ticks));
 

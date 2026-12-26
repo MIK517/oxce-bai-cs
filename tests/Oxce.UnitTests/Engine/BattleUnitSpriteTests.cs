@@ -664,7 +664,7 @@ public sealed partial class BattleUnitSpriteTests
         var map = NewMap(unit, Tile(at, 1, level: -8) with { Items = [new(11, "STR_PISTOL", Top: true)] });
         map.Model.Screen = new BattleScreenState(0, Alt: true);
         for (var step = 0; step < 16; step++) Frame();
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         for (var step = 0; step < 16; step++) Frame();
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
 

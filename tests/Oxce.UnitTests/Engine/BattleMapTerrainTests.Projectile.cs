@@ -605,7 +605,7 @@ public sealed partial class BattleMapTerrainTests
         Fly(map, Flight(Bullet with { VaporColor = 0, VaporDensity = 3, VaporProbability = 100, CameraFollows = true }, East(30)), 20);
         for (var step = 0; step < 100; step++) Frame();
         Assert.True(map.VaporCount > 20);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         for (var step = 0; step < 16; step++) Frame();
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 0);
 
@@ -616,7 +616,7 @@ public sealed partial class BattleMapTerrainTests
         for (var step = 0; step < 4; step++) Frame();
         Assert.Equal(0, map.VaporCount);
         projectile = map.Launch(shot);
-        before = GC.GetAllocatedBytesForCurrentThread();
+        before = AllocationMeasurement.Start();
         for (var call = 0; call < 20; call++) projectile.Move();
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 0);
         Frame();

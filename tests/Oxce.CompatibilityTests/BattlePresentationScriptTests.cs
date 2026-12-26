@@ -777,7 +777,7 @@ public sealed class BattlePresentationScriptAllocationTests
             return total + scripts.ItemColors(77, "CLIP", 9, frame, 1)[40, 3];
         }
         for (var warm = 0; warm < 40; warm++) Frame(warm);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         var sum = 0;
         for (var frame = 0; frame < 100; frame++) sum += Frame(frame);
         Assert.Equal((0L, true), (GC.GetAllocatedBytesForCurrentThread() - before, sum > 0));

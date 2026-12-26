@@ -3,10 +3,20 @@ using Xunit;
 namespace Oxce.TestSupport;
 
 // Tests that assert exactly zero bytes with GC.GetAllocatedBytesForCurrentThread run alone, after the parallel tests.
-// Runtime work driven by other tests in the process (GCs, tier-up) can land a few hundred bytes on the measuring
-// thread; running alone removes that noise without loosening the assertion.
+// Running alone is not enough: a background collection that earlier tests left running can end during the measurement.
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class AllocationMeasurement
 {
     public const string Name = "Allocation measurement";
+
+    /// <summary>
+    /// The thread's allocated bytes, to be taken from its bytes after what is measured. The runtime counts the unused rest of the thread's
+    /// allocation buffer (up to 8 KB) as allocated when a background collection takes the buffer away. A blocking collection first ends a
+    /// background one and empties the buffer, so nothing is left to be counted.
+    /// </summary>
+    public static long Start()
+    {
+        GC.Collect();
+        return GC.GetAllocatedBytesForCurrentThread();
+    }
 }
