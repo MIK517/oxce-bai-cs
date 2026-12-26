@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-site-spawn-reference.ps1",
-      "size": 6726,
-      "sha256": "5ea32a0a42610f6e708e0817cd96794901c894c5195060a07dd28ce80f5a8c87"
+      "size": 5176,
+      "sha256": "c0a4278ef5eb306ebed3fba1bea8aeee7f61113750be77a8e89c5a658edcc00d"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-site-spawn.rul",

@@ -20,9 +20,14 @@
       "sha256": "9411d9e2b74cf6c7cd4e2fc929911988739c617b6f1cf3890f7d5484caa3246a"
     },
     {
-      "size": 6264,
+      "size": 3821,
       "path": "tools/capture-strategic-commendations-reference.ps1",
-      "sha256": "f13222d6686ebac1bae61d2f00f7a715bd059f3e0bb042e5b1003b14cbfb413f"
+      "sha256": "83fa29aeb2438bb53831ed57efbfd186414283bd4731d5b707de38a05460a753"
+    },
+    {
+      "size": 8745,
+      "path": "tools/ReferenceCapture.psm1",
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

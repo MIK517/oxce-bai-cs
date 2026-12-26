@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-mission-counter-reference.ps1",
-      "size": 2863,
-      "sha256": "634cde82d1e220aa6e0e840c9f2602c9244c68befb8a30e5d1d713ac252e9d8a"
+      "size": 930,
+      "sha256": "cf7f34810e8b40835e533e6d9e2bc28c43bcc4cd981b86161f9f5973bb0ab98a"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

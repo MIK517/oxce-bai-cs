@@ -21,8 +21,13 @@
     },
     {
       "path": "tools/capture-strategic-world-lifecycle-reference.ps1",
-      "size": 13641,
-      "sha256": "7957a316e250fe04c1410da5b0a6a1e4d388a311bbe5fe624bb66dd755b43ac1"
+      "size": 11162,
+      "sha256": "980dd8f6909a77af7a2b0bb36234e3d2e2fd08b74bf5609b9011dcb8db32bde1"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/reference-probes/savegames/strategic_world_probe.cpp",

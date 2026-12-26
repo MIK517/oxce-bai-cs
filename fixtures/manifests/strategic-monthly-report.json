@@ -20,9 +20,14 @@
       "sha256": "8320f5e6ddca4deafd94290667b8b2f7c54970c5ad5ba7dd19bb99cc116c417f"
     },
     {
-      "size": 5315,
+      "size": 2936,
       "path": "tools/capture-strategic-monthly-report-reference.ps1",
-      "sha256": "8058af37aa6dff43acf6f994d4663e23d6f2ca1a32f78d6b15f070f8adcadbe1"
+      "sha256": "4fbb37bac98769c032742a4e70eaa168185656a0b932d95d6f6a13678cfd38eb"
+    },
+    {
+      "size": 8745,
+      "path": "tools/ReferenceCapture.psm1",
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-infiltration-reference.ps1",
-      "size": 2930,
-      "sha256": "e8a746c32727d2a15833a47ec91b86d1965f139d371bd8fba0a029fb50a37aa1"
+      "size": 1027,
+      "sha256": "740bfd72ca33b68502f754ba4c0b6255803689cf2ef855a40714a9482c751626"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-infiltration.rul",

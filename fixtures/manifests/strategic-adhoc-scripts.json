@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-adhoc-scripts-reference.ps1",
-      "size": 2775,
-      "sha256": "8e2e2fe88ba4d582e521e0f5594dcf6be4f9ae243915896608d9eda6acc5fb78"
+      "size": 1295,
+      "sha256": "6912804298a7a8364076fad48b58945883b0671cc04a656a025148903fff9e5d"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-adhoc-scripts.rul",

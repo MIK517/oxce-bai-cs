@@ -18,7 +18,8 @@
     { "path": "fixtures/public/mods/strategic-logistics/logistics/SoldierName/test.nam", "size": 140, "sha256": "327bf8baba548f2c71ac30b6c01f768b424c2c31681a89f64d850c60a76b4e2a" },
     { "path": "fixtures/public/mods/strategic-logistics/logistics/metadata.yml", "size": 93, "sha256": "96541ca5d20767174f5c1dea04d5e42a6cb9f5d8a3ba9b4344def2e37026f478" },
     { "path": "fixtures/reference-probes/savegames/strategic_logistics_probe.cpp", "size": 4679, "sha256": "bc0892d730f75293d4eb2f170eac80f84713a697a8ca45089e03731fbc4a246f" },
-    { "path": "tools/capture-strategic-logistics-reference.ps1", "size": 3467, "sha256": "99d265248c0fce4d8011f9b28082436c9f7739fc92a4e4b82e03f48cf15a7642" }
+    { "path": "tools/capture-strategic-logistics-reference.ps1", "size": 1403, "sha256": "f0ce259143d82665d4331c2a31b9f8140378b51da5f56f9b86804ed041516d34" },
+    { "path": "tools/ReferenceCapture.psm1", "size": 8745, "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c" }
   ],
   "normalization": ["compact-json"],
   "expected": "fixtures/expected/savegames/strategic-logistics.expected.json"

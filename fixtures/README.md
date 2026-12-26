@@ -76,6 +76,12 @@ The scripts discover the conventional sibling checkout and the categorized
 `C#/...` plus `CPP/...` layout. Otherwise pass `-ReferenceRoot` or set the portable
 `OXCE_REFERENCE_ROOT` environment variable.
 
+What the scripts share (finding the checkout at the pinned commit, cutting blocks out of its sources, compiling and
+running the probe) is `tools/ReferenceCapture.psm1`. The manifests that pin a capture script pin the module too. After
+a change to the module, a script or a probe, `.\tools\compare-captures.ps1` (`-Only <id>` for some) captures again and
+compares every output with the committed expected file; update the digests only when it reports no difference. The
+battle oracle's and the battle map's scripts stand alone: they pin private oracles that take much longer to capture.
+
 ## The reference battle oracle (private)
 
 The Phase 7 battle oracle (`tools/capture-battle-oracle-reference.ps1`, harness

@@ -20,9 +20,14 @@
       "sha256": "06830e38ef55d99e41c66f93e0b3f69a79503e0e21e6b2caaaa57d5e3d584cba"
     },
     {
-      "size": 3684,
+      "size": 1251,
       "path": "tools/capture-strategic-event-payload-reference.ps1",
-      "sha256": "029ac0f725a5a16fd9435e2dcad35151d0fc5513005c58588b3ce4397f3a06f8"
+      "sha256": "1d6babb1c7fe8e0704f4e5203911a12e6d41a68087424ed19c82e6139782d221"
+    },
+    {
+      "size": 8745,
+      "path": "tools/ReferenceCapture.psm1",
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

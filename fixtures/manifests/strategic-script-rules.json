@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-script-rules-reference.ps1",
-      "size": 3496,
-      "sha256": "0267aa5e98d5f8825e68d23cf87b7789877da7ba63f869aa695a363da888e003"
+      "size": 1479,
+      "sha256": "7556ec7f0508d02f9732d165642bccb6228b7d224a25479db0cd2e5db1fb0a59"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-script-rules.rul",

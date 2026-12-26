@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-alien-base-monthly-reference.ps1",
-      "size": 3672,
-      "sha256": "55fea84a7b36b0d7244c31ce0e1a0b315b4edf948ab923d10315fd177e82725b"
+      "size": 1676,
+      "sha256": "2476d609c6382c09e7128c9b56ad856b52d1bd8c358971327087581e7da94ac1"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-alien-base-monthly.rul",

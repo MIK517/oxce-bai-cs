@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-detection-damage-reference.ps1",
-      "size": 4400,
-      "sha256": "ccd74a268f34d043ffaca4e0d845ee2b9a1b1a9fd25135845252820813df1fb5"
+      "size": 2347,
+      "sha256": "eeccde7672848c60adc6244236e11bcfb9975354b55a1b2e5cdc1b5ad5628d87"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

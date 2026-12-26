@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-world-newborn-monthly-reference.ps1",
-      "size": 3687,
-      "sha256": "f7cb15e3f49538c8e524b2e01f851c9aa35ccb10892c4c43a430c21d6af4cb75"
+      "size": 1682,
+      "sha256": "a383ad76bec593a4d4d3028fdca420593b08d557ac99dbb94a3f35818d82c5ad"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-world-newborn-monthly.rul",

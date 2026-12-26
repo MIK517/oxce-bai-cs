@@ -20,9 +20,14 @@
       "sha256": "03fcebd63f336c95d4fb67d4cc2d6d3de48886c38a3cd95b772a6f7915fffbb6"
     },
     {
-      "size": 7405,
+      "size": 4946,
       "path": "tools/capture-strategic-dogfight-reference.ps1",
-      "sha256": "6b823cc706d564f463d79f3898ef3e7cf15e94f72e077308b6e30a42cfe8659c"
+      "sha256": "bb795d7844380f37c515e3a083248d1c328722682fe04f9da78444735956c5f8"
+    },
+    {
+      "size": 8745,
+      "path": "tools/ReferenceCapture.psm1",
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

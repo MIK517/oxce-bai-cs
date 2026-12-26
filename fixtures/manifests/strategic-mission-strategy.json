@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-mission-strategy-reference.ps1",
-      "size": 3351,
-      "sha256": "72709a424903fc340019c7eff20589866d384eab8cb9f6710be25728c01c8fdc"
+      "size": 1401,
+      "sha256": "64cf004ca2e2f75e654f946ce54143dfab7a816507fcebdf20c04e84c25f1583"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-mission-strategy.rul",

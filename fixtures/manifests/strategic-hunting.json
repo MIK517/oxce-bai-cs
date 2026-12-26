@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-hunting-reference.ps1",
-      "size": 23123,
-      "sha256": "8107aded677222089e91bb4dcc2b675b4a3cb50bd383e903c9acac803c5d39e8"
+      "size": 20965,
+      "sha256": "82363ce461b59d1d994a934a88798267b2f3fe47caa70e778935ac2eefd0a0e2"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-hunting.rul",

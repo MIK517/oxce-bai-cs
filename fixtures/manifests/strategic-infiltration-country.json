@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-infiltration-country-reference.ps1",
-      "size": 3032,
-      "sha256": "93daf8d71ce8fa16ee581e0aef300bc099d3cf82be77e89a9a58d36f17134959"
+      "size": 1077,
+      "sha256": "8daf73f0654b46654b9fb2b1c2f85dff1182649e1dd428b58d2414fd5c7af890"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-objective-base.rul",

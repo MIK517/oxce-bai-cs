@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-mission-site-candidates-reference.ps1",
-      "size": 2831,
-      "sha256": "c8ccb2383f4bca9610956754130b3311fdbf56cc9ddce73f7fc7b81ca3d054ac"
+      "size": 944,
+      "sha256": "6dc0bbea608b10d68288d2cbf0e1eb21893897f82fa01cfc4180715bd7b43100"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-mission-site-scripts.rul",

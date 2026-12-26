@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-retaliation-spawn-reference.ps1",
-      "size": 2812,
-      "sha256": "49e07a406be67c355daf43e876c3e8f69bcec320f7f5ad1a1e47db01a128f518"
+      "size": 887,
+      "sha256": "c4f641b80cbfa2c8db1a76d0a020a8f74219b5f87d101902014c3423d5ba18e9"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

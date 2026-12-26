@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-site-timer-reference.ps1",
-      "size": 4881,
-      "sha256": "6b314762a9bac893ef3d6e5d79384f4af88dde4e77975e4fff46239bbc13e857"
+      "size": 2780,
+      "sha256": "36869796efd851fe032fbc8d0b833e68641906a277103772b25cb2716fe56931"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-site-timer.rul",

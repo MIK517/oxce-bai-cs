@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-world-composition-reference.ps1",
-      "size": 4140,
-      "sha256": "8ea1034871d3d4719d52d132b963402353a63e488ec897f68789b480978b78d8"
+      "size": 2100,
+      "sha256": "1fae3e1d426747b5c3148698141ff81d1b178a6dde8666022ec403bd6cd3d6dd"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-world-composition.rul",
