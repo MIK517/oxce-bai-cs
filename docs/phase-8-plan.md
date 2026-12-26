@@ -4,7 +4,8 @@ Plan date: 2026-12-13. Baseline: `main` at `573f8594` (the audit's housekeeping 
 Reference: `../oxce-bai` (`4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`).
 Status: branch 1 is complete and audited: [presentation foundation status](presentation-foundation-status.md).
 Branch 2 is complete and audited: [menus, saves and options status](menus-saves-options-status.md). Branch 3 is complete and
-audited: [battle map status](battle-map-status.md). Branches 4 to 14 are planned.
+audited: [battle map status](battle-map-status.md). Branch 4 is in progress: [battle screens and inventory
+status](battle-screens-inventory-status.md). Branches 5 to 14 are planned.
 
 ## Goal and scope
 
@@ -67,6 +68,7 @@ Each is an ADR written by this planning slice; the branch that implements it rec
 | D6 | The client session port every Phase 8 screen uses | [0053](decisions/0053-client-session-port.md) | UI6 |
 | D7 | The game on one application stack with a start screen; menu services; saves as the host's action; options edited as a draft; the mod list and the log (branch 2) | [0054](decisions/0054-menus-saves-and-options.md) | BA4 |
 | D8 | The battle's screens on the application's stack; the event list, payload fields and views that drawing needs; the scripts' runner; the map and sight component (branch 3) | [0055](decisions/0055-battle-map.md) | BA1, BA2, BA8 |
+| D9 | The inventory open on the host while its screen is; layouts as data and as campaign state; the hit log on the client; auto combat as a switch of each player's slot; the inventory component (branch 4) | [0056](decisions/0056-battle-screens-and-inventory.md) | BA1, BA5 |
 
 Later branches add their own ADRs at their S0: the scalers, shaders and display scaling, packaging and the updater
 strategy, accessibility (branch 12), the original save import's differences (branch 13), and each area's intentional
@@ -85,7 +87,7 @@ whose test is missing; CI runs it. The inventory is the screen count's one sourc
 Sequential feature branches, each from the previous merged `main`, each with a status record (Progress table, "Left to
 build on", and "Next" as its last section) and slices sized for one worker (about 1,200 changed lines of source and
 tests together, working and testable alone, reference files named). A branch's S0 writes its slices' scope into this
-plan; the status record keeps their state, audits and evidence. The slices of branches 1 to 3 are below. A screen is
+plan; the status record keeps their state, audits and evidence. The slices of branches 1 to 4 are below. A screen is
 ported with its commands and queries; gameplay a screen needs that is missing is ported in the same branch, headless
 first. An options page is ported in branch 2 and stores its values; the branch that owns the behaviour applies them
 (audio in 5, display scaling and scalers in 12).
@@ -143,7 +145,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The starting base's `inBattlescape` and `retaliationTarget` (`Base::load` from `Mod::newSave`), named by a warning until then | 6 |
 | Save key `geoscapeDebugLog` | 11 |
 | Manufacture shortcuts (`RuleManufacture::breakDown`) | 6 |
-| The pre-battle inventory's armor change and `initUnit` at its call site | 4 |
+| The inventory's armor change and `initUnit` at its call site (`InventoryState.cpp:496`, `tryArmorChange`): the reference has it only for the inventory with a base (ADR 0056) | 8 |
 | The inventory's ground-item drop target | 4 |
 | The reactor's free turn and the three events Phase 7 did not raise; BA2's map and item events | 3 |
 | The realistic cursor's display cases (no text at the shooter's tile, the exposure with Ctrl, `Map.cpp:1691-1705`) | 3 |
@@ -155,6 +157,16 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The user folder's `mods` folder and log file | 2 |
 | The extended links screens (`oxceLinks`): the battle's and the inventory's | 4 |
 | The extended links screen of the geoscape | 7 |
+| The openers of screens ported in branch 4 (ADR 0056): `BriefingLightState` (`TargetInfoState`), `CommendationState` from the monthly report (`MonthlyReportState.cpp:365`) | 7 |
+| What is left of the 640x400 `BattleAfterScreen` after branch 4 (ADR 0056): the event window | 7 |
+| What is left of the 640x400 `BattleAfterScreen`: the stores and containment windows. The later of 7 and 9 deletes the screen, `BattleScreenBase` and its `LeftStack` call in `BattleScreens` | 9 |
+| The openers of screens ported in branch 4: `CannotReequipState` from the craft's equipment, `SoldiersAIState` for soldiers and crafts; the links of the inventory that need a base (armor, avatar) | 8 |
+| `SoldierDiaryLightState` from the inventory, with or without a base (`keyInventoryDiaryLight`, `InventoryState.cpp:871`) | 8 |
+| The Manufacture and Purchase buttons of `CannotReequipState` (`CannotReequipState.cpp:140-151`) | 9 |
+| `NotesState` from both extended links screens of the battle (`ExtendedInventoryLinksState.cpp:178`, `ExtendedBattlescapeLinksState.cpp:198`) | 10 |
+| The Ufopaedia from branch 4's screens: the inventory (`keyGeoUfopedia`, the middle click on an item and on the armor, the links button with an item held), `AlienInventoryState` and `AlienInventory` (`AlienInventoryState.cpp:476`, `AlienInventory.cpp:261`), the lists of `CommendationState` and `CommendationLateState` | 10 |
+| The hand weapons' numbers of `AlienInventoryState` under `debug`, the debug button of `ExtendedBattlescapeLinksState` | 11 |
+| In the battle's debug mode: the mind probe by Ctrl and the middle click (`BattlescapeState.cpp:1127-1131`), the time units given back by Shift at the inventory's opening (`InventoryState.cpp:330`) | 11 |
 | The minimap | 4 |
 | The alien bases' and finals' acceptance play | 14 |
 | BA1 `BattleState` split: map and sight | 3 |
@@ -180,7 +192,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The battlescape's options that branch 2 stores only (scrolling, speeds, previews, tooltips, night vision, fog of war, the accuracy display, `battleHairBleach`, `battleSmoothCamera`) | 3 |
 | `traceAI`'s markers on the map, the debug keys of `BattlescapeState::handle` with its voxel and AI dumps, the warp (`Ctrl` + `W`) in debug mode | 11 |
 | `BattlescapeState`'s keys for branch 4's windows: the briefing, the turn diary and hit log (`appendToHitLog`, not recorded by the port yet), the experience list, the melee damage preview, the soldiers' AI list (`SoldiersAIState`) | 4 |
-| The sounds of the inventory: an item put down (`BattlescapeState.cpp:1946`, `Inventory.cpp`), a reload (`ItemReloadSound`, `BattleUnit.cpp:4139-4149`), priming there | 4 |
+| The sounds of the inventory: an item put down (`Mod::ITEM_DROP`, `Inventory.cpp`, `InventoryState.cpp`), a reload there (`Inventory.cpp:1084`) and by `btnReloadClick` (`BattlescapeState.cpp:1946`; `ItemReloadSound`, `BattleUnit.cpp:4139-4149`), priming there | 4 |
 | `BattlescapeState`'s keys that move or load items (`btnReloadClick`, `ready*Grenade`, `readyFlare`, `readyScanner`, `readyMedikit`, `clearLeftHand`), which have no command yet | 4 |
 | `BattlescapeState`'s personal light and custom marker keys, which have rules but no command | 3 |
 | `BattlescapeState`'s unit response sounds and `btnSelectMusicTrackClick`; the battle's sound cues played, its looped ambient sound (`BattlescapeState.cpp:795-799`) and its random ones | 5 |
@@ -355,9 +367,47 @@ Reference: `InventoryState` and `Inventory`, `InventoryLoadState`, `InventorySav
 `MiniMapState`, `ActionMenuState`, `PrimeGrenadeState`, `MedikitState`, `ScannerState`, `SkillMenuState`,
 `BriefingLightState`, `AliensCrashState`, `CannotReequipState`, `DebriefingState`, `PromotionsState`,
 `CommendationState`, `CommendationLateState`, `NoExperienceState`, `ExperienceOverviewState`, `TurnDiaryState`,
-`SoldierArmorState` (`SA_BATTLESCAPE`). Gameplay: the inventory's five flows and global layouts, the open and close
-commands (BA5), the armor change with `initUnit`, `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`,
-`autoCombat`, `battleConfirmFireMode`; the hand-off rows owned by 4.
+`SoldiersAIState` for the battle's units. Gameplay: the inventory's five flows and global layouts, the open and close
+commands (BA5), `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`, `autoCombat`; the hand-off rows owned by 4.
+The decisions are in [ADR 0056](decisions/0056-battle-screens-and-inventory.md).
+
+| Slice | Scope |
+|---|---|
+| S0 | This section, [ADR 0056](decisions/0056-battle-screens-and-inventory.md), the status record |
+| S1 | Ground work: the inventory component (BA1): the moves, the ammunition, the layout's save and the close's settling (`BattleInventory.cs`, `BattleInventoryAmmo.cs`, `CloseInventory` in `BattleFirstTurn.cs`) moved out of `BattleState` into a class of the runtime, as S2 of branch 3 did with the map; the campaign's battle forwards (`CampaignBattles`: 29 of its 35 commands, and the queries) made from the runtime's registry; `StartBattle`, `BeginBriefing`, `ConfirmBriefing`, `StartFirstTurn`, `FinishBattle` and `EndTurn` keep the campaign's handlers; no behaviour change |
+| S2 | The open and close commands (BA5, ADR 0056; `InventoryState`'s constructor and destructor, `btnInventoryClick`'s `cancelAllActions`), with the commands that keep it open (ADR 0056), used by the present 640x400 screen until S7; the battle keys that move or load items as commands with their keys bound: `btnReloadClick` with `BattleUnit::reloadAmmo` and the reload's sound (`ItemReloadSound`, `BattlescapeState.cpp:1946`), `readyItem` with `takeItem`, `putItem` and `primeItem` (`keyReady*`), `clearLeftHand` (`keyClearLeftHand`). The ready keys and `clearLeftHand` make no sound and never drop: `putItem`'s last try, the ground, always fails (`fitItemToInventory`, `BattleUnit.cpp:3246`), so without room or time units the hand stays full with `STR_NOT_ENOUGH_TIME_UNITS` |
+| S3 | The three options' rules: `battleInstantGrenade` (`BattleItem::fuseThrowEvent`), `weaponSelfDestruction` (`UnitDieBState::convertUnitToCorpse`), `instantPrime` (`RuleItem::getFuseTimerType` with every reader, the client's prime menu too); `BattleOptions.UnportedFixed` and `battle.fixed-option-unsupported` removed. The hit log's event: each hit's size (`TileEngine::hitUnit`; null for a hit without an attacker) and the reaction fire's begin (`TileEngine.cpp:3330`), each with its audience (ADR 0056) and `BattleEventFilterTests`: an unseen attacker, no attacker, an unseen reactor, a side that is not part of the fight |
+| S4 | The inventory's flows, headless, first part: `onClearInventory` (`TileEngine::itemDropInventory`), `onAutoequip` (`BattlescapeGenerator::autoEquip` for one unit with `overrideEquipmentLayout`, out of `XcomCargo`), `_createInventoryTemplate` and `_applyInventoryTemplate` with a layout that travels in the command and its checks (ADR 0056: the count, the names, the section and cell of the item, the ammunition of the weapon's slot, the fuse), each with a test that nothing changed; `edtSoldierChange` (the rename); all but the rename refused in a running battle; their refusals removed |
+| S5 | The flows, second part: the campaign's global layouts (save, load, name, armor; `saveGlobalLayout`, `loadGlobalLayout`), in a running battle only the save of a global layout; the save keys `globalEquipmentLayout*`, all fifty whatever `oxceMaxEquipmentLayoutTemplates` says, `SavedGame::loadTemplates` from the starting base's `globalTemplates` (the craft loadouts in it keep their warning), the personal layout (`btnCreatePersonalTemplateClick`, `btnApplyPersonalTemplateClick`, `includePrimeStateInSavedLayout`, `oxcePersonalLayoutIncludingArmor` for the saved armor); `UseInventoryFeature`'s refused values gone; the saves matrix' row |
+| S6 | The `Inventory` widget drawn: the query's fields it needs (costs from section to section, weight, names, quantities, the unit's look), `drawGrid`, `drawGridLabels` (`oxceDisableInventoryTuCost`), `drawItems` with the item scripts, stack numbers, the fuse, corpse and wound indicators, `drawSelectedItem`; the ground: `arrangeGround`, `canBeStacked`, the pages, `isInSearchString`; `BIGOBS.PCK` by `BattleSprites` |
+| S7 | The widget played and `InventoryState`, first part: `Inventory::mouseClick` (pick up, drop, loading, the quick swap, Ctrl with `oxceSmartCtrlEquip`, Shift, the right click's priming with `PrimeGrenadeState` in its inventory form, `Inventory.cpp:1161`), `quickDrop`, `unload` (`oxceInventoryUnloadFixedWeapons`), its warnings and sounds; the state with its paperdoll, the previous and next unit, `updateStats`, OK, unload, ground and rank buttons (the rank button names `UnitStatsCode` until S10), before the mission and in the battle; it replaces `BattleInventoryScreen`, which goes with its tests moved |
+| S8 | `InventoryState`, second part: the copied template's buttons and keys (`keyInvCreateTemplate`, `keyInvApplyTemplate`, `keyInvClear`, `keyInvAutoEquip`), the name's edit, the quick search, `invMouseOver` with the item's name, ammunition and medikit texts, `calculateCurrentDamageTooltip`, `showMoreStatsInInventoryView`, the button tooltips, `oxceInventoryShowUnitSlot`, `oxceInventorySplitScrollButton`, `oxceInventoryDropItemOverPaperdoll` |
+| S9 | `InventoryLoadState`, `InventorySaveState`, `InventoryPersonalState`, the number keys of the global layouts (`btnGlobalEquipmentLayoutClick`, `handle`), all by `oxceMaxEquipmentLayoutTemplates` with its fallback (`Mod.cpp:2483`; the option is not in branch 3's table), `keyInventorySave`, `keyInventoryLoad`, `keyInv*PersonalEquipment`; `ExtendedInventoryLinksState` without a base (`oxceLinks`, `oxceFatFingerLinks`, `oxceLinksDisableTextEdit`); what needs a base stays hidden (branch 8), Ufopaedia, diary and notes answer with their owner's code |
+| S10 | `UnitInfoState`: a unit's own stats from the panel (`btnStatsClick`, `keyBattleStats`) and from the inventory with the previous and next unit, and a mind probe's from `MindProbed`; the query's fields it needs (`BattleUnitInfo` has the panel's), the bars and armor values; `maximizeInfoScreens`; `BattleMindProbeScreen` goes |
+| S11 | `AlienInventoryState` and `AlienInventory` (the middle click on a unit, `BattlescapeState.cpp:1125-1137`; `oxceDisableAlienInventory`) with their query, for a unit the side sees now; the hand weapons' numbers under `debug` are branch 11's |
+| S12 | `MedikitState` with `MedikitView`, `ScannerState` with `ScannerView`, in place of the 640x400 ones: the body parts, the wound list, the three buttons and their messages, the end of an empty kit; the scanner's animated blobs and arrows |
+| S13 | `MiniMapState` and `MiniMapView` (`keyBattleMap`, the panel's button): the tiles, units and items from the client's model (the units' `getMiniMapSpriteIndex`, `hiddenOnMinimap`, primed items in red, the bug hunt), the levels, the wheel, the click and drag that move the map's camera, `maximizeInfoScreens` |
+| S14 | The windows of the battlescape's keys: the client's hit log (`HitLog`, its lines from the client's own events and S3's by ADR 0056's rules), its infobox (`Ctrl` + `H`) and `TurnDiaryState` (`Ctrl` + `Alt` + `H`; `oxceDisableHitLog`), the experience infobox (`Ctrl` + `E`), `NoExperienceState` (`Ctrl` + `Alt` + `E`) and `ExperienceOverviewState` (`Ctrl` + `Shift` + `E`) with their query, the melee damage preview (`Ctrl` + `M`, `getMeleeDamagePreview`) with its query |
+| S15 | `ExtendedBattlescapeLinksState` (its buttons act through the screen's own; notes, music and the debug button by their owners' codes, `oxceReplaceNotesLink`), the briefing again (`Ctrl` + `B`, `BattlescapeState.cpp:2752`: `BriefingState` with `infoOnly`); `AliensCrashState` in place of the present screen; `BriefingLightState`, in the harness only (its opener is branch 7's) |
+| S16 | `DebriefingState` over `MissionDebriefReport`: the pages and `applyVisibility`, the score and recovery lists, the soldiers' stats, the tooltips, the rating, the end's keys; Sell and Transfer by branch 9's codes; `BattleDebriefingScreen` goes, with `BattleEndingScreen` where it only stood before it |
+| S17 | What follows the debriefing's OK (`btnOkClick`): `PromotionsState`, `CommendationState` (the monthly report opens it in branch 7), `CommendationLateState` with what its report needs beside the soldiers' IDs, `CannotReequipState`, in the reference's order; `BattleAfterScreen` keeps the stores, containment and event windows (9, 7) |
+| S18 | `autoCombat`'s rules (ADR 0056): the slot's switch, the event that tells the slot of its changes, and its options (`autoCombatEachCombat`, `autoCombatEachTurn`, `autoCombatControlPerUnit`, `autoCombatDefaultHWP`, `autoCombatDefaultMindControl`, `autoCombatDefaultRemain`), the units' flags, one think and action a command for the client's selected unit or none (`BattlescapeGame::think`, `handleAI`), the next selection in its answer, a refusal for a unit the AI does not play, the turn's end only when no unit at all can be selected, `aiCheatMode` 0 for X-COM's side, the AI for units of X-COM's side (`AIModule.cpp:3225` and the other readers of `isAIControlled`); `battle.auto-combat-unsupported` removed; headless, over the arenas, with tests of a mixed squad (flags on and off) and of the switch at a new turn, a battle's start and a load |
+| S19 | `autoCombat` played: the client's loop between the animations, which waits at a unit the AI does not play and goes on when one it plays is selected; its option written at every change of the switch, by the key or by the rules, with a test over a new turn and a load; the toggle key (`Ctrl` + `keyToggleAutoPlay`), `SoldiersAIState` for the battle's units (`keyAIList`; branch 8 adds the soldiers' and craft's lists), the cursor and buttons meanwhile, whole turns on the private battles |
+| S20 | The end of the 640x400 battle screens but `BattleAfterScreen` (`BattleUiContext`'s use of them, `BattleScreens`' info screens); `BattleScreenBase` and its `LeftStack` call stay for `BattleAfterScreen` until branches 7 and 9; every option of [branch 3's table](battle-map-status.md#s23--the-end-of-the-old-client-2026-12-25) for branch 4 applied, and `oxceMaxEquipmentLayoutTemplates`, which it lacks; the acceptance below; the matrices, the screen inventory, the smoke run |
+| S21 | Branch audit: every slice and the branch as a whole, and the reviews of its fixes |
+
+Each slice is about 1,200 changed lines of source and tests together (the estimates are in the [status
+record](battle-screens-inventory-status.md#s0--planning-2026-12-26)). `ActionMenuState`, `PrimeGrenadeState` and `SkillMenuState` came
+with branches 1 and 3, `battleConfirmFireMode` with branch 3's S17b.
+
+Acceptance: a soldier of a UFO, a TFTD and a Rosigma battle is equipped before the mission by hand, by a copied template, a
+global and a personal layout and the automatic equipment, and the layouts are the same after a save and a load; in the
+battle the inventory costs what its labels say and the item light and the falls come at its close; every key and button of
+the battlescape opens its window or names its later branch; a private battle is won, and debriefed on the reference's
+screens to the geoscape; the same battles are played for two turns by `autoCombat`, stopped and taken over between
+two actions; no view or event of this branch tells of a unit or item its viewer's side does not know; a layout from a client
+that is too long, names unknown things, or has an item, ammunition or fuse where it cannot be is refused before any
+change; the screen inventory has branch 4's states as ported; no client code refuses what the hand-off table gives branch 4; the routine suite passes.
 
 ### Branch 5 — Game audio
 
@@ -387,9 +437,11 @@ Reference: `src/Basescape/` `BasescapeState`, `BaseInfoState`, `MonthlyCostsStat
 (`BuildFacilitiesState`, `PlaceFacilityState`, `DismantleFacilityState`, and the first base's `PlaceLiftState`,
 `SelectStartFacilityState`, `PlaceStartFacilityState`), `Craft*State` (with `CraftEquipmentLoadState`,
 `CraftEquipmentSaveState`), `Soldier*State` (diaries, memorial, armor, avatar, bonus, rank, transformations),
-`SackSoldierState`, `SoldiersAIState`, the training states of `src/Geoscape` (`AllocateTrainingState`,
+`SackSoldierState`, `SoldiersAIState` (the soldiers' and crafts' lists), the training states of `src/Geoscape` (`AllocateTrainingState`,
 `AllocatePsiTrainingState`, `TrainingState`, `PsiTrainingState`, `TrainingFinishedState`); `InventoryState` with a
-base; the craft deployment preview's battle mode.
+base: its battle (`BattlescapeGenerator::runInventory`), the armor change (`SoldierArmorState` with `SA_BATTLESCAPE`,
+`initUnit`), the armor of a loaded layout, the avatar and the ground to the base (`onMoveGroundInventoryToBase`); the craft
+deployment preview's battle mode.
 
 ### Branch 9 — Economy screens
 
