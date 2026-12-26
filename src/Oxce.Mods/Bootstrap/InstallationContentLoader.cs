@@ -346,7 +346,9 @@ public static class InstallationContentLoader
             if (cacheKey is not null)
             {
                 using (measurements.Measure(InstallationStartupStage.CacheWrite))
-                    CompiledContentCache.TryWrite(cacheKey, snapshot, cacheOptions, cancellationToken);
+                    if (CompiledContentCache.TryWrite(cacheKey, snapshot, cacheOptions, cancellationToken) is { } reason)
+                        collector.Report(new DiagnosticEvent(ModDiagnosticCodes.CompiledCacheNotWritten, DiagnosticSeverity.Warning,
+                            $"The compiled content could not be cached, so the next start builds it again: {reason}"));
             }
             stage = InstallationLoadStage.Completed;
             progress?.Report(new InstallationLoadProgress(stage));

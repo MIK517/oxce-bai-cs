@@ -162,7 +162,8 @@ reuse planning while retaining explicit control of build-only lifetimes. See
 The production bootstrap may restore a versioned compiled-content reconstruction image
 after planning. Its key binds the ordered ruleset contents, resource identities, mod
 metadata, compatibility/compiler revisions, and current limits. A hit still creates a
-fresh generation and reruns runtime rule linking; failures fall back to the normal build.
+fresh generation and reruns runtime rule linking; failures fall back to the normal build,
+and an image that cannot be written is a warning (`OXCE-MOD-0041`).
 Audit tools bypass this optimization so compatibility evidence always exercises source
 parsing and composition. See
 [ADR 0022](decisions/0022-versioned-compiled-content-cache.md).

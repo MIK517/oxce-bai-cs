@@ -19,7 +19,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 | [Oxce.Extensions](#oxceextensions) | 3 | Core, Extensions.Abstractions, Gameplay |
 | [Oxce.Formats](#oxceformats) | 37 | Core |
 | [Oxce.Gameplay](#oxcegameplay) | 371 | Core, Mods, Scripting |
-| [Oxce.Mods](#oxcemods) | 119 | Core, Formats, Scripting |
+| [Oxce.Mods](#oxcemods) | 121 | Core, Formats, Scripting |
 | [Oxce.Platform.Sdl](#oxceplatformsdl) | 12 | Core, Engine, Rendering |
 | [Oxce.Rendering](#oxcerendering) | 5 | Core |
 | [Oxce.Resources](#oxceresources) | 1 | Core, Formats, Mods, Rendering |
@@ -1177,7 +1177,7 @@ line numbers are omitted so that ordinary edits do not invalidate the map.
 
 ## Oxce.Mods
 
-`src/Oxce.Mods` - 119 files.
+`src/Oxce.Mods` - 121 files.
 
 ### `Oxce.Mods`
 

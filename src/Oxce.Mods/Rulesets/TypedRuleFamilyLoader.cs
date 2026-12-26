@@ -108,6 +108,7 @@ public sealed record TypedRule<TRule>(
     RuleCompatibilityData CompatibilityData)
     where TRule : notnull
 {
+    [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<DeferredRuleProperty> DeferredProperties => CompatibilityData.DeferredProperties;
 }
 
