@@ -222,9 +222,6 @@ public sealed class BattleScreensTests
         Assert.Equal("", screen.Message);
         Assert.Empty(screen.Inventory!.Carried);
         Assert.Equal(ground.Union(held).Order(), screen.Inventory!.Ground.Select(static item => item.ItemId).Order());
-        // A feature of a later part is refused by the rules' name, and nothing changes.
-        Press(context.Screens, 'e');
-        Assert.Equal("battle.inventory-template-unsupported", screen.Message);
         Press(context.Screens, Tab, InputKeyModifiers.LeftShift);
         Assert.NotNull(screen.Inventory);
     }

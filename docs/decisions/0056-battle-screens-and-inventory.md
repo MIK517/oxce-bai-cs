@@ -95,6 +95,11 @@ number keys reach and the save window writes. A save keeps all fifty (`SavedGame
 reference reads and writes only as many as the option says (`SavedGame.cpp:705`, `:862`), which would lose layouts to a
 changed option and is not a rule of the game.
 
+As built in S5: the host refuses an index outside the fifty. The armor kept with a layout is asked for by the command, as the save window's two buttons and the client's
+`oxcePersonalLayoutIncludingArmor` do. A stored entry whose item or section the mod does not have is left out untold, as a load leaves it out, and so is one on the ground, whose item stays there. As in
+the reference, a layout always keeps its fuses and the inventory always sets them; `includePrimeStateInSavedLayout` decides only whether a new battle sets them.
+Two queries show the global layouts and a soldier's personal one, both in a running battle too.
+
 **The armor change moves to branch 8**, with `initUnit` at its call site, `SoldierArmorState` (`SA_BATTLESCAPE`), the avatar
 and "ground to base": without a base the reference does none of them, and the inventory with a base is branch 8's. This
 branch saves and shows the armor of a global or personal layout (`oxcePersonalLayoutIncludingArmor`) and changes nothing on
@@ -106,8 +111,10 @@ and items as its input, moves, ammunition, layouts and the settle at the close a
 automatic equipment and the screen's are the same function (`BattlescapeGenerator::autoEquip`), for all units or one. The
 reference's function first tries each item (`addItem` with `testMode`), but loads a clip into an empty hand weapon even then, and next, when that clip has the
 best score, puts it into the other hand's empty weapon or a section too: in two places at once. The port loads in the try as well, so each empty hand weapon gets the clip it gets in the
-reference, but a clip that is loaded is not placed again (S4). It still counts as the item that the unit gets in that pass, so the other units' turns are the
-reference's; the pass counts as one in which an item was given, also where the reference finds no room or strength for the second place and may stop there. A section
+reference, but a clip that is loaded is not placed again (S4). It still counts as the item that the unit gets in that pass, so the other units' turns in that pass are the
+reference's; the pass counts as one in which an item was given, also where the reference finds no room or strength for the second place and may stop there. The second copy
+also takes cells and strength in the reference and lowers the score of the next clip of its type, so in later passes a soldier of the port can take an item that has no room there, or take the
+items in another order. A section
 without a move cost to a hand, where the reference reads past its table, counts as 0 for the choice, as for the AI's pick-up (ADR 0042). The
 campaign's battle forwards are made from the runtime's registry instead of written by hand; a command's answer without a
 battle is stated where the command is registered.

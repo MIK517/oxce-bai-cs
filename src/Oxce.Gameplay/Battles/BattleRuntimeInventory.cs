@@ -45,6 +45,52 @@ internal sealed partial class BattleRuntime
         return new CampaignCommandResult([new SoldierRenamed(unit.Id, soldier, command.Name)]);
     }
 
+    /// <summary>
+    /// <c>saveGlobalLayout</c>, which the save window reaches in a running battle too. The reference bounds the index by its option, a client's; the campaign has all fifty. The layout is of the unit
+    /// as it is now, whatever ends up on the ground by the close.
+    /// </summary>
+    private CampaignCommandResult SaveGlobalLayout(SaveGlobalInventoryLayout command)
+    {
+        if (State.Inventory.Available(command.UnitId, out var unit) is { } refusal) return Blocked(refusal);
+        if (GlobalLayout(command.Index) is not { } layout) return Blocked(BattleInventoryReasons.LayoutUnknown);
+        if (command.Name is { } name && !SoldierNames.CanBeTyped(name)) return Blocked(BattleInventoryReasons.NameInvalid);
+        layout = new(command.Name ?? layout.Name, command.IncludeArmor && unit!.SoldierId is not null ? unit.ArmorId : "", State.Inventory.LayoutOf(unit!).AsReadOnly());
+        Link!.ChangeCampaign(campaign => campaign.SetGlobalEquipmentLayout(command.Index, layout));
+        State.MarkChanged();
+        return new CampaignCommandResult([new GlobalInventoryLayoutSaved(unit!.Id, command.Index)]);
+    }
+
+    /// <summary><c>loadGlobalLayout</c>; <c>loadGlobalLayoutArmor</c> changes no armor without a base (<c>tryArmorChange</c>).</summary>
+    private CampaignCommandResult LoadGlobalLayout(LoadGlobalInventoryLayout command)
+    {
+        if (State.Inventory.AvailableBeforeBattle(command.UnitId, out var unit) is { } refusal) return Blocked(refusal);
+        if (GlobalLayout(command.Index) is not { } layout) return Blocked(BattleInventoryReasons.LayoutUnknown);
+        return Applied(unit!.Id, () => State.Inventory.Take(unit, State.Inventory.Known(layout.Items)));
+    }
+
+    private GlobalEquipmentLayout? GlobalLayout(int index) =>
+        Link?.Campaign?.GlobalEquipmentLayouts is { } layouts && index >= 0 && index < layouts.Count ? layouts[index] : null;
+
+    /// <summary><c>btnCreatePersonalTemplateClick</c>.</summary>
+    private CampaignCommandResult SavePersonalLayout(SavePersonalInventoryLayout command)
+    {
+        if (State.Inventory.AvailableBeforeBattle(command.UnitId, out var unit) is { } refusal) return Blocked(refusal);
+        var (layout, armor) = (State.Inventory.LayoutOf(unit!).AsReadOnly(), command.IncludeArmor ? unit!.ArmorId : "");
+        if (unit!.SoldierId is not { } soldier || Link?.ChangeSoldier(soldier, state => state with { PersonalEquipmentLayout = layout, PersonalEquipmentArmor = armor }) != true)
+            return Blocked(BattleInventoryReasons.NoSoldier);
+        State.MarkChanged();
+        return new CampaignCommandResult([new PersonalInventoryLayoutSaved(unit.Id)]);
+    }
+
+    /// <summary><c>btnApplyPersonalTemplateClick</c>.</summary>
+    private CampaignCommandResult LoadPersonalLayout(LoadPersonalInventoryLayout command)
+    {
+        if (State.Inventory.AvailableBeforeBattle(command.UnitId, out var unit) is { } refusal) return Blocked(refusal);
+        if (unit!.SoldierId is not { } id || Link?.SoldierOf(id) is not { } soldier) return Blocked(BattleInventoryReasons.NoSoldier);
+        if (State.Inventory.Known(soldier.Personal.PersonalEquipmentLayout) is not { Length: > 0 } layout) return Blocked(BattleInventoryReasons.NoPersonalLayout);
+        return Applied(unit.Id, () => State.Inventory.Take(unit, layout));
+    }
+
     /// <summary>Every open inventory closes: the side's turn ends.</summary>
     internal void SettleInventories()
     {
@@ -87,6 +133,7 @@ internal sealed partial class BattleRuntime
         Contracts.CloseInventory or KeepMapVision or SetNameDisplay => true,
         Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem or Contracts.UseInventoryFeature or Contracts.PrimeItem or Contracts.UnprimeItem
             or Contracts.ClearInventory or Contracts.AutoEquipInventory or Contracts.ApplyInventoryLayout or Contracts.RenameSoldier
+            or Contracts.SaveGlobalInventoryLayout or Contracts.LoadGlobalInventoryLayout or Contracts.SavePersonalInventoryLayout or Contracts.LoadPersonalInventoryLayout
             or Contracts.SelectNextUnit { InventoryOnly: true } => forItsUnit,
         _ => false,
     };

@@ -8,16 +8,16 @@ namespace Oxce.Engine.Battlescape;
 /// <c>InventoryState</c>: one unit's sections, carried items and the items on its tile, from <see cref="IBattleInventoryQuery"/>. A keyboard
 /// stands in for the mouse: Up and Down pick an item, Left and Right a section, Enter drops the item in the first place of that section
 /// the rules accept (<c>CheckInventoryMove</c>), G is the Ctrl click, Tab and Shift-Tab the next and previous soldier and Escape closes
-/// (before the first turn that is <see cref="StartFirstTurn"/>, which saves the equipment layout), C clears and A equips automatically. The buttons of features not ported yet
-/// send <see cref="UseInventoryFeature"/>, so their refusal comes from the rules. Shift is the reference's Shift click: with Enter it is the quick swap of a loaded weapon
+/// (before the first turn that is <see cref="StartFirstTurn"/>, which saves the equipment layout), C clears and A equips automatically. The layouts
+/// have no keys here: they come with the reference's inventory (Phase 8 branch 4 S9). Shift is the reference's Shift click: with Enter it is the quick swap of a loaded weapon
 /// (<c>MoveInventoryItem.Shift</c>) and with the unload button the quick unload; <c>+</c> and <c>-</c> choose the turns of a settable fuse (<c>PrimeGrenadeState</c>) that the prime button sends.
 /// </summary>
 public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
 {
     private static readonly (uint Key, InventoryFeature? Feature, string Label)[] Features =
     [
-        ('u', InventoryFeature.UnloadAmmo, "PORT_FEATURE_UNLOAD"), ('p', InventoryFeature.Prime, "PORT_FEATURE_PRIME"), ('s', InventoryFeature.SaveLayout, "PORT_FEATURE_SAVE_LAYOUT"), ('o', InventoryFeature.LoadLayout, "PORT_FEATURE_LOAD_LAYOUT"),
-        (KeyClear, null, "PORT_FEATURE_CLEAR"), (KeyAutoEquip, null, "PORT_FEATURE_AUTOEQUIP"), ('e', InventoryFeature.Template, "PORT_FEATURE_TEMPLATE"),
+        ('u', InventoryFeature.UnloadAmmo, "PORT_FEATURE_UNLOAD"), ('p', InventoryFeature.Prime, "PORT_FEATURE_PRIME"),
+        (KeyClear, null, "PORT_FEATURE_CLEAR"), (KeyAutoEquip, null, "PORT_FEATURE_AUTOEQUIP"),
     ];
 
     private const uint KeyClear = 'c';

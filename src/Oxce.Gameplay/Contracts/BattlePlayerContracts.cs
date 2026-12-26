@@ -43,6 +43,12 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
     /// <inheritdoc cref="IBattleInventoryQuery.QueryInventoryLayout"/>
     IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(int unitId);
 
+    /// <inheritdoc cref="IBattleInventoryQuery.QueryGlobalInventoryLayouts"/>
+    IReadOnlyList<GlobalInventoryLayoutView>? QueryGlobalInventoryLayouts();
+
+    /// <inheritdoc cref="IBattleInventoryQuery.QueryPersonalInventoryLayout"/>
+    PersonalInventoryLayoutView? QueryPersonalInventoryLayout(int unitId);
+
     /// <summary>The refusal code a move would get, or null when it would go through; nothing changes.</summary>
     string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY);
 

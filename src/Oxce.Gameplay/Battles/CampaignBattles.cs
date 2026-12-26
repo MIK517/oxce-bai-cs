@@ -628,6 +628,13 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(BattleViewer viewer, int unitId) =>
         ReadBattle(battle => battle.Inventory.CopyLayout(viewer, unitId));
 
+    public IReadOnlyList<GlobalInventoryLayoutView>? QueryGlobalInventoryLayouts(BattleViewer viewer) => ReadBattle(_ => viewer.Faction != BattleFaction.Player ? null
+        : CampaignSnapshot.ReadOnly(campaign.GlobalEquipmentLayouts.Select(static (layout, index) => new GlobalInventoryLayoutView(index, layout.Name, layout.ArmorId, layout.Items.Count == 0))));
+
+    public PersonalInventoryLayoutView? QueryPersonalInventoryLayout(BattleViewer viewer, int unitId) => ReadBattle(battle =>
+        viewer.Faction == BattleFaction.Player && battle.Inventory.Available(unitId, out var unit) is null && unit!.SoldierId is { } id && campaign.BattleSoldier(id) is { Personal: var personal }
+            ? new PersonalInventoryLayoutView(personal.PersonalEquipmentLayout, personal.PersonalEquipmentArmor) : null);
+
     public string? CheckInventoryMove(BattleViewer viewer, int unitId, int itemId, string slot, int slotX, int slotY) => ReadBattle(battle =>
     {
         // The code the move itself would get: a faulted battle refuses every command.

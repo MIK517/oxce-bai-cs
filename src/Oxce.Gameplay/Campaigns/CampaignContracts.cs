@@ -300,6 +300,8 @@ public sealed record CampaignSnapshot(
     public IReadOnlyDictionary<string, int> MonthlyPurchaseLog { get; init; } = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
     /// <summary>SavedGame::_customRuleCraftDeployments: craft type to its [x, y, z, dir] deployment points.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyList<int>>> CustomRuleCraftDeployments { get; init; } = EmptyCraftDeployments;
+    /// <summary>The campaign's equipment layouts by their index, without the unused ones at the end.</summary>
+    public IReadOnlyList<GlobalEquipmentLayout> GlobalEquipmentLayouts { get; init; } = [];
     public bool DebugMode { get; init; }
     /// <summary>SavedGame::_warned: the monthly report has warned about funds at or below defeatFunds.</summary>
     public bool Warned { get; init; }

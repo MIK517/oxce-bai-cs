@@ -264,6 +264,8 @@ public static partial class OxceSaveAdapter
                         YamlValueReader.ReadSequence(node, point => (IReadOnlyList<int>)Array.AsReadOnly(
                             YamlValueReader.ReadSequence(point, YamlValueReader.ReadInt32)))), StringComparer.Ordinal))
                 : CampaignSnapshot.EmptyCraftDeployments,
+            GlobalEquipmentLayouts = GlobalEquipmentLayout.Read(body, content.RuntimeRules, name => missing.Report("global equipment layout entry with", name),
+                reason => missing.ReportDamaged("global equipment layout entry", reason)),
             DebugMode = body.ReadBoolean("debug", false),
             Warned = body.ReadBoolean("warned", false),
             TogglePersonalLight = body.ReadBoolean("togglePersonalLight", true),
@@ -616,6 +618,7 @@ public static partial class OxceSaveAdapter
             Pair("manufactureRuleStatus", snapshot.ManufactureRuleStatus.Count == 0 ? null :
                 IntMapping(snapshot.ManufactureRuleStatus)),
             Pair("monthlyPurchaseLimitLog", snapshot.MonthlyPurchaseLog.Count == 0 ? null : IntMapping(snapshot.MonthlyPurchaseLog)),
+            .. GlobalLayouts(snapshot.GlobalEquipmentLayouts),
             Pair("debug", snapshot.DebugMode ? Boolean(true) : null),
             // SavedGame::save always writes it.
             Pair("warned", Boolean(snapshot.Warned)),
@@ -730,6 +733,18 @@ public static partial class OxceSaveAdapter
             Pair("fuseTimer", item.FuseTimer >= 0 ? Integer(item.FuseTimer) : null),
             Pair("fixed", item.Fixed ? Boolean(true) : null),
         ]);
+    }
+
+    /// <summary>SavedGame::save's equipment layouts, each key only when it is set: all fifty, where the reference writes as many as <c>oxceMaxEquipmentLayoutTemplates</c> says (ADR 0056).</summary>
+    private static IEnumerable<(string Key, YamlNode? Value)> GlobalLayouts(IReadOnlyList<GlobalEquipmentLayout> layouts)
+    {
+        for (var index = 0; index < GlobalEquipmentLayout.Count; index++)
+        {
+            var layout = index < layouts.Count ? layouts[index] : GlobalEquipmentLayout.Empty;
+            yield return Pair(GlobalEquipmentLayout.ItemsKey(index), layout.Items.Count == 0 ? null : Sequence(layout.Items.Select(BuildLayoutItem)));
+            yield return Pair(GlobalEquipmentLayout.NameKey(index), layout.Name.Length == 0 ? null : Scalar(layout.Name));
+            yield return Pair(GlobalEquipmentLayout.ArmorKey(index), layout.ArmorId.Length == 0 ? null : Scalar(layout.ArmorId));
+        }
     }
 
     private static YamlMappingNode BuildSoldier(SoldierSnapshot value, SaveEntityIndex index)
@@ -986,6 +1001,7 @@ public static partial class OxceSaveAdapter
         var craft = map.TryGet("craft", out var node) ? RequireMap(node!, "soldier craft") : null;
         var diary = map.TryGet("diary", out var diaryNode) ? RequireMap(diaryNode!, "soldier diary") : null;
         Action<string>? layoutLeftOut = loaded ? name => missing.Report("equipment layout entry with", name) : null;
+        Action<string>? layoutDamaged = loaded ? reason => missing.ReportDamaged("equipment layout entry", reason) : null;
         return new(map.ReadString("name", ""), map.ReadString("callsign", ""), map.ReadInt32("nationality", 0),
             map.ReadInt32("gender", 0), map.ReadInt32("look", 0), map.ReadInt32("lookVariant", 0), map.ReadString("armor", ""),
             Stats("initialStats"), Stats("currentStats"))
@@ -1013,8 +1029,8 @@ public static partial class OxceSaveAdapter
             ReplacedArmor = map.ReadString("replacedArmor", ""),
             TransformedArmor = map.ReadString("transformedArmor", ""),
             PersonalEquipmentArmor = map.ReadString("personalEquipmentArmor", ""),
-            EquipmentLayout = SoldierNodeReader.ReadEquipmentLayout(map, content.RuntimeRules, leftOut: layoutLeftOut),
-            PersonalEquipmentLayout = SoldierNodeReader.ReadEquipmentLayout(map, content.RuntimeRules, "personalEquipmentLayout", layoutLeftOut),
+            EquipmentLayout = SoldierNodeReader.ReadEquipmentLayout(map, content.RuntimeRules, leftOut: layoutLeftOut, damaged: layoutDamaged),
+            PersonalEquipmentLayout = SoldierNodeReader.ReadEquipmentLayout(map, content.RuntimeRules, "personalEquipmentLayout", layoutLeftOut, layoutDamaged),
             Death = map.TryGet("death", out var deathNode) ? SoldierNodeReader.ReadDeath(deathNode!) : null,
             Recovery = (float)map.ReadDouble("recovery", 0),
             PsiTraining = map.ReadBoolean("psiTraining", false),

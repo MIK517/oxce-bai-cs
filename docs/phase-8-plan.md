@@ -133,12 +133,13 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | Client codes: an event's cutscene | 11 |
 | `oxceAutoSell` and the `autoSales` save key (a preset of the sell screen opened from the debriefing, `SellState.cpp:281-286`, `:841-856`) | 9 |
 | Save key `toggleNightVision`, `toggleBrightness` | 3 |
-| Save keys `globalEquipmentLayout*` (inventory templates) | 4 |
+| Save keys `globalEquipmentLayout*` (inventory templates) | 4 (done, S5) |
 | Save key `poppedResearch` | 7 |
 | Save keys `globalCraftLoadout*` | 8 |
 | Save key `hiddenPurchaseItems` | 9 |
 | Save keys `graph*Toggles`, `userNotes`, `ufopediaRuleStatus` | 10 |
-| The starting base's `globalTemplates` (`Mod::newSave`, `SavedGame::loadTemplates`), named by a warning until then: the equipment layouts | 4 |
+| The starting base's `globalTemplates` (`Mod::newSave`, `SavedGame::loadTemplates`), named by a warning until then: the equipment layouts | 4 (done, S5) |
+| The default starting base's `globalTemplates` and `ufopediaRuleStatus` for a quick battle's campaign (`NewBattleState.cpp:463-471`); the equipment layouts by `GlobalEquipmentLayout.Read` | 11 |
 | The starting base's `globalTemplates`: the craft loadouts | 8 |
 | The starting base's `ufopediaRuleStatus` (`Mod::newSave`), named by a warning until then | 10 |
 | The starting base's `transfers`, `research` and `productions` (`Base::load` from `Mod::newSave`), named by a warning until then | 9 |
@@ -460,7 +461,7 @@ follow-up and the battle's middle click. Stats for Nerds shows an item's fuse ty
 ### Branch 11 — Cutscenes and debug facilities
 
 Reference: `CutsceneState`, `VideoState`, `SlideshowState`, `FlcPlayer` (playback with its sound), the intro, the
-endings (which open branch 10's `StatisticsState` after them), an event's cutscene, `NewBattleState`, `TestState`,
+endings (which open branch 10's `StatisticsState` after them), an event's cutscene, `NewBattleState` (with its starting base's templates), `TestState`,
 `TestPaletteState`, the debug modes and their keys, screenshots, the FPS counter; the hand-off rows owned by 11.
 
 ### Branch 12 — Platform and packaging

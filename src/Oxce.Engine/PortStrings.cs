@@ -42,11 +42,8 @@ public static class PortStrings
         ["PORT_FIXED"] = "fixed",
         ["PORT_FEATURE_UNLOAD"] = "U unload",
         ["PORT_FEATURE_PRIME"] = "P prime",
-        ["PORT_FEATURE_SAVE_LAYOUT"] = "S save layout",
-        ["PORT_FEATURE_LOAD_LAYOUT"] = "O load layout",
         ["PORT_FEATURE_CLEAR"] = "C clear",
         ["PORT_FEATURE_AUTOEQUIP"] = "A autoequip",
-        ["PORT_FEATURE_TEMPLATE"] = "E template",
         ["PORT_FEATURE_FUSE"] = "{0} (fuse {1}, +/-)",
 
         ["PORT_UNNAMED_UNIT"] = "Unit {0}",

@@ -16,7 +16,7 @@ for the session rules.
 | S2 the inventory's open and close (BA5), the keys that move or load items | Done (2026-12-26) |
 | S3 `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`; the hit log's event | Done (2026-12-26) |
 | S4 the inventory's flows: clear, automatic equipment, templates, rename | Done (2026-12-26) |
-| S5 the global and personal layouts with their save keys | Not started |
+| S5 the global and personal layouts with their save keys | Done (2026-12-26) |
 | S6 the `Inventory` widget drawn, the ground's arrangement | Not started |
 | S7 the widget played, `InventoryState`, first part | Not started |
 | S8 `InventoryState`, second part | Not started |
@@ -235,6 +235,29 @@ Tests: `BattleInventoryLayoutTests`; the audiences in `BattleEventFilterTests`.
 **The audit** (S4-H1, M1, M2, L1): the automatic equipment does not place a clip that its try has loaded, so none is loaded and carried at once; an entry whose place (in a
 client's layout) or ammunition slot the rules no longer allow is left out and told, not refused; a section with no move cost to a hand counts as 0 there. All are in ADR 0056.
 
+## S5 — The global and personal layouts (2026-12-26)
+
+Reference: `InventoryState::saveGlobalLayout`, `loadGlobalLayout`, `btnCreatePersonalTemplateClick`, `btnApplyPersonalTemplateClick`, `InventorySaveState::saveTemplate`,
+`SavedGame::loadTemplates` and `save`, `Mod::newSave`. Headless; the 640x400 screen lost the three keys that were refused (S, O, E) and got none.
+
+**Commands** (`BattleRuntimeInventory.cs`): `SaveGlobalInventoryLayout`, which runs in a running battle too, `LoadGlobalInventoryLayout`, `SavePersonalInventoryLayout`,
+`LoadPersonalInventoryLayout`. All leave the open inventory open. A load goes through S4's `ApplyLayout` and tells `InventoryLayoutApplied`; it does not ask whether an item may be at its
+place, as a new battle does not.
+
+- A null name keeps the layout's own (the number keys with Ctrl), an empty one clears it. The global layout of a unit that is no soldier has no armor.
+- Without a personal layout the load is refused with the reference's message as its text key, and the inventory stays as it is; an empty global layout clears it.
+- `UseInventoryFeature` has the unload and the priming only; another value is refused (`battle.inventory-feature-unknown`).
+
+**State** (`CampaignEquipmentLayouts.cs`): fifty `GlobalEquipmentLayout`s, in the snapshot without the unused ones at the end. `GlobalEquipmentLayout.Read` reads a save's body and the starting
+base's `globalTemplates` alike; the linker's warning is left for the craft loadouts in it. An entry without its rules, or one that cannot be read (no mapping, no item or section, a value of the wrong type), is left
+out and the rest is kept, as the reference catches each entry's error; a soldier's two layouts are read the same way. A loaded save reports it, a new campaign does not. More than fifty layouts or 10,000 entries in all are not restored.
+
+**Queries:** `QueryGlobalInventoryLayouts` (all fifty: name, armor, whether empty) and `QueryPersonalInventoryLayout`.
+
+The review of S4's fixes (S4F2-L1): ADR 0056 names what else follows from not carrying a loaded clip.
+
+Tests: `BattleInventoryLayoutTests.Stored.cs`; the audiences in `BattleEventFilterTests`, the warning in `RuntimeRuleLinkerTests`.
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -263,29 +286,24 @@ From this branch:
 - **S3:** `BattleOptions.FuseTypeOf` is the only way to ask whether a fuse is set by the player (S4's copied template, S7's prime
   menu). The hit log goes by `UnitHit.Size` and `ReactionFireBegan`; the battlescape's client shows neither yet (S14).
 
-- **S4:** `BattleInventory.ApplyLayout` applies a layout and `LayoutOf` makes one, for any source (S5); `CheckLayout` is for a layout that a client sent. A
-  layout from the campaign or a soldier can name what the mod no longer has, or a place that is gone: `ApplyLayout` takes the item and the section for granted, so S5 leaves such entries out. It does not ask whether the item may be at the place
-  (`MayBeAt`, for a client's layout only): S5 applies a stored layout without asking, as the reference, with a test.
-  S8 sends the four commands and keeps the copied template from `QueryInventoryLayout`; the sound of all but the rename is `ITEM_DROP`, the screen's own.
+- **S4:** S8 sends the four commands and keeps the copied template from `QueryInventoryLayout`; the sound of all but the rename is `ITEM_DROP`, the screen's own.
+- **S5:** S9 sends the four layout commands: the save window's buttons and the number keys name the index and whether the armor is kept, and the client shows as many of the fifty as its
+  `oxceMaxEquipmentLayoutTemplates` says. `PersonalInventoryLayoutSaved` is `STR_PERSONAL_EQUIPMENT_SAVED`; a refusal's text key is the other message. `ITEM_DROP` sounds after the number keys' save and load and after
+  the personal save and load, also when there is no personal layout; the save and the load window are silent (`InventorySaveState::saveTemplate`, `InventoryLoadState::lstLayoutClick`). The reference's load window only names the index, and `InventoryState::init` loads it once on return. With a base (branch 8) the armor is changed before the layout is applied.
 
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S5**, the global and personal layouts with their save keys, headless ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR
-0056](decisions/0056-battle-screens-and-inventory.md), "One operation for every layout" and "Global layouts are campaign state"):
+**S6**, the `Inventory` widget drawn, with the ground's arrangement ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR
+0056](decisions/0056-battle-screens-and-inventory.md), "The screen holds what the reference's screen holds"). The first part of this branch that draws: the 640x400 inventory
+stays in use until S7.
 
-- The campaign's global layouts: save, load, name and armor (`saveGlobalLayout`, `loadGlobalLayout`), named by their index. In a running battle only the save is
-  allowed.
-- The save keys `globalEquipmentLayout{n}`, `...Name{n}` and `...Armor{n}`, all fifty whatever `oxceMaxEquipmentLayoutTemplates` says, with the saves matrix' row;
-  `SavedGame::loadTemplates` from the starting base's `globalTemplates` (`RuntimeRuleLinker.DeferStartingBaseKey`; the craft loadouts in it keep their warning).
-- The personal layout: `btnCreatePersonalTemplateClick`, `btnApplyPersonalTemplateClick`, `includePrimeStateInSavedLayout`,
-  `oxcePersonalLayoutIncludingArmor` for the saved armor. The armor is saved and shown, and changes nothing on loading.
-- The refused values of `InventoryFeature` go (`SaveLayout`, `LoadLayout`, `Template`) with `battle.inventory-layout-screens-unsupported` and
-  `battle.inventory-template-unsupported`, and the keys of the 640x400 screen that send them.
+- `BattleInventoryView` has no costs, weight, look, names, medikit quantities or sprites: S6 adds what the widget draws ("Found in the code while planning").
+- The ground has no positions in the rules; `Inventory::arrangeGround`, its pages and the search are the client's.
 
-Uses "S1", "S2" and "S4" of "Left to build on", and the soldier's layouts in "Found in the code while planning".
+Uses from branch 3's list "Every screen" and "Item and unit pictures", from this branch's "S1".
 
-Then **S6**, the `Inventory` widget drawn, with the ground's arrangement.
+Then **S7**, the widget played and the first part of `InventoryState`.
 
-Open decisions: none for S5. For S6: whether `Inventory` needs a second file for its ground.
+Open decision for S6: whether `Inventory` needs a second file for its ground.

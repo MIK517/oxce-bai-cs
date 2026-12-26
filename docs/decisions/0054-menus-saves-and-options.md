@@ -90,7 +90,7 @@ installation. The reference's text (a DOS imitation) is ported with its terminal
 - *Differences.* A starting base with a name and no site loses the name, since the player gives it one; the reference starts the
   world with it before the base has a site. A longitude is brought into one turn (a whole turn on the equator becomes the last
   value below it, since 0, 0 is no site), and a latitude beyond the poles or a value that is not finite starts no campaign. A
-  starting base's `globalTemplates`, `ufopediaRuleStatus`, `transfers`, `research`, `productions`, `inBattlescape` and
+  starting base's `globalTemplates` (since branch 4 S5 only its craft loadouts), `ufopediaRuleStatus`, `transfers`, `research`, `productions`, `inBattlescape` and
   `retaliationTarget` are left out with a warning until the branches that own them. A
   campaign that cannot be opened shows its reason over the difficulties and is logged; the reference has no such
   case.
@@ -162,7 +162,8 @@ reference asks.
   returns), discovered research, missions, UFOs, events, sites, alien bases, a region's missions in the alien strategy, equipment layout entries
   and script tags. A craft weapon leaves its slot empty, and a soldier's armor becomes the first soldier type's. A mission whose region or
   race is gone stays, interrupted, with the first one. Each is a warning in the log (`OXCE-SAVE-RULE`), also when the save's mods are all
-  active, and the next save no longer has it. The links to what is left out are dropped in silence, as are commendations and research
+  active, and the next save no longer has it. An equipment layout entry that cannot be read (a value of the wrong type, no item or section)
+  is left out with the same warning, as the reference catches the error of each entry alone. The links to what is left out are dropped in silence, as are commendations and research
   diary entries, which the reference does not log either.
 - *Rules that changed.* What the rules still have but no longer allow follows the reference too: a craft has the weapon slots of its rule
   (more weapons are left out, missing ones are empty slots), items that a craft's inventory does not take are left out with a warning

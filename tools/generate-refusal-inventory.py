@@ -333,6 +333,9 @@ NOT_REASONS = {
     'No save was written on this exit.',  # a line of the host's crash report (audit UI7)
     # A rule the save names and the active mods do not have: logged, left out, and the load goes on (Phase 8 branch 2 S7).
     'Failed to load {kind} {id}: the active mods do not have it.',
+    # An equipment layout entry that cannot be read: logged, left out, and the load goes on (Phase 8 branch 4 S5).
+    'An equipment layout entry is no mapping.',
+    "An equipment layout entry has no '{key}'.",
 }
 
 # The restrictions S13-S16 decided rather than marked (Phase 7 closure, S20), each with the decision it relies on (branch audit
@@ -366,11 +369,14 @@ OVERRIDES_TAIL = {
     # The reference's own refusals and the states that disable a command: the player's command is refused.
     'The battle is past its briefing.': 'action',
     'The first turn starts when the pre-battle inventory closes after the briefing.': 'action',
-    'The inventory is cleared, equipped automatically or by a layout only before the first turn.': 'action',
+    'The inventory is cleared, equipped automatically or by a layout, and a personal layout saved, only before the first turn.': 'action',
     # A layout and a name that a client sends (ADR 0056).
     'The layout has a fuse below -1 (not primed).': 'action',
     'The layout names an item that the mod does not have, or has the wrong word on whether it is a fixed one.': 'action',
     'The layout puts an item on the ground.': 'action',
+    'The campaign has no equipment layout of that number.': 'action',
+    'The inventory has no such feature.': 'action',
+    'The soldier has no personal layout (STR_PERSONAL_EQUIPMENT_NOT_DEFINED).': 'action',
     "The name is too long or has characters that cannot be typed into the name's field.": 'action',
     "The inventory opens after the briefing, and in the battle only on X-COM's turn.": 'action',
     'The player has no inventory open.': 'action',

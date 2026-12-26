@@ -473,15 +473,12 @@ public sealed class BattleInventoryTests
         Assert.Null(campaign.GetQuery<IBattleInventoryQuery>()!.QueryInventory(BattleViewer.LocalPlayer, 1000000));
     }
 
-    [Theory]
-    [InlineData(InventoryFeature.SaveLayout, "battle.inventory-layout-screens-unsupported")]
-    [InlineData(InventoryFeature.LoadLayout, "battle.inventory-layout-screens-unsupported")]
-    [InlineData(InventoryFeature.Template, "battle.inventory-template-unsupported")]
-    public void TheFeaturesThatArriveLaterAreRefusedByName(InventoryFeature feature, string code)
+    [Fact]
+    public void AFeatureThatTheInventoryDoesNotHaveIsRefused()
     {
         var (campaign, battle, soldier) = Open();
         var revision = battle.Revision;
-        Assert.Equal(code, Refusal(campaign, new UseInventoryFeature(soldier.Id, Gun, feature)));
+        Assert.Equal("battle.inventory-feature-unknown", Refusal(campaign, new UseInventoryFeature(soldier.Id, Gun, (InventoryFeature)2)));
         Assert.Equal(revision, battle.Revision);
     }
 

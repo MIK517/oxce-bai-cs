@@ -17,7 +17,7 @@ namespace Oxce.CompatibilityTests;
 /// <c>edtSoldierChange</c> (<c>src/Battlescape/InventoryState.cpp</c>), with <c>TileEngine::itemDropInventory</c> and <c>BattlescapeGenerator::autoEquip</c>. A soldier without items stands on an
 /// empty tile before the first turn; each test hands out what it needs. The belt has two cells, the back pack one.
 /// </summary>
-public sealed class BattleInventoryLayoutTests
+public sealed partial class BattleInventoryLayoutTests
 {
     private const string Ground = "STR_GROUND";
     private const string Right = "STR_RIGHT_HAND";

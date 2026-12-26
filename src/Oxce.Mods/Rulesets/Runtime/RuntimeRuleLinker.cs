@@ -1067,7 +1067,9 @@ public static class RuntimeRuleLinker
             }
 
             // Mod::newSave gives both to the new campaign.
-            DeferStartingBaseKey("globalTemplates", "the equipment templates are Phase 8 branch 4's and the craft loadouts branch 8's (SavedGame::loadTemplates)");
+            var templates = node.TryGet("globalTemplates", out var templatesNode) ? templatesNode as YamlMappingNode : null;
+            if (templates?.Entries.Any(static entry => entry.ScalarKey?.StartsWith("globalCraftLoadout", StringComparison.Ordinal) == true) == true)
+                DeferStartingBaseKey("globalTemplates", "its craft loadouts are Phase 8 branch 8's (SavedGame::loadTemplates); its equipment layouts are given");
             DeferStartingBaseKey("ufopediaRuleStatus", "the articles' status is Phase 8 branch 10's (SavedGame::loadUfopediaRuleStatus)");
             // Base::load reads these of the starting base too (Mod::newSave).
             DeferStartingBaseKey("transfers", "the base's transfers are Phase 8 branch 9's (Base::load)");
@@ -1092,6 +1094,7 @@ public static class RuntimeRuleLinker
                 Latitude = YamlValueReader.ReadDouble(node, "lat", 0),
                 Name = node.TryGet("name", out var baseName) ? YamlValueReader.ReadString(baseName!) : string.Empty,
                 FakeUnderwater = Flag(node, "fakeUnderwater"),
+                GlobalTemplates = templates,
             };
 
             void DeferStartingBaseKey(string key, string reason)

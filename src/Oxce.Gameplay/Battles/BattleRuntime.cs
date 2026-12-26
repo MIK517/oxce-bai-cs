@@ -159,6 +159,7 @@ internal sealed partial class BattleRuntime
             or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.SetNameDisplay or Contracts.SetPersonalLight or Contracts.KeepMapVision or Contracts.MarkUnit or Contracts.ClearTimeUnits or Contracts.ClearAllTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
             or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem
             or Contracts.ClearInventory or Contracts.AutoEquipInventory or Contracts.ApplyInventoryLayout or Contracts.RenameSoldier
+            or Contracts.SaveGlobalInventoryLayout or Contracts.LoadGlobalInventoryLayout or Contracts.SavePersonalInventoryLayout or Contracts.LoadPersonalInventoryLayout
             or Contracts.OpenInventory or Contracts.CloseInventory or Contracts.ReloadWeapon or Contracts.ReadyItem or Contracts.ClearLeftHand;
 
     /// <summary>
@@ -271,6 +272,10 @@ internal sealed partial class BattleRuntime
         commands.Add<ApplyInventoryLayout>(BattleInventoryReasons.Unavailable, static (runtime, command) =>
             runtime.State.Inventory.PlanLayout(command.UnitId, command.Layout, out var apply) is { } refusal ? Blocked(refusal) : runtime.Applied(command.UnitId, apply!));
         commands.Add<RenameSoldier>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.RenameSoldier(command));
+        commands.Add<SaveGlobalInventoryLayout>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.SaveGlobalLayout(command));
+        commands.Add<LoadGlobalInventoryLayout>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.LoadGlobalLayout(command));
+        commands.Add<SavePersonalInventoryLayout>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.SavePersonalLayout(command));
+        commands.Add<LoadPersonalInventoryLayout>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.LoadPersonalLayout(command));
         commands.Add<ReloadWeapon>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.ReloadWeapon(command.UnitId)));
         commands.Add<ReadyItem>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.ReadyItem(command.UnitId, command.Item)));
         commands.Add<ClearLeftHand>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.ClearLeftHand(command.UnitId)));
@@ -342,7 +347,7 @@ internal sealed partial class BattleRuntime
         return new CampaignCommandResult([]);
     }
 
-    /// <summary>The unload and the pre-battle priming of the inventory screen; the other features are refused by name.</summary>
+    /// <summary>The unload and the pre-battle priming of the inventory screen.</summary>
     private CampaignCommandResult UseInventoryFeature(UseInventoryFeature command)
     {
         Func<IReadOnlyList<ICampaignEvent>>? apply;
@@ -355,7 +360,7 @@ internal sealed partial class BattleRuntime
                 if (State.Inventory.PlanPrime(command.UnitId, command.ItemId, command.Turns, out apply) is { } primeRefusal) return Blocked(primeRefusal);
                 return Applied(command.UnitId, apply!);
             default:
-                return Blocked(State.Phase == BattlePhase.Briefing ? BattleInventoryReasons.Unavailable : BattleInventoryReasons.For(command.Feature));
+                return Blocked(BattleInventoryReasons.FeatureUnknown);
         }
     }
 

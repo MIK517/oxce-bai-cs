@@ -6,7 +6,7 @@ using Oxce.Mods.Rulesets.Runtime;
 namespace Oxce.Gameplay.Battles;
 
 /// <summary>
-/// The inventory's flows for a whole unit (Phase 8 branch 4 S4, ADR 0056): <c>InventoryState::onClearInventory</c>, <c>onAutoequip</c>, <c>_createInventoryTemplate</c> and
+/// The inventory's flows for a whole unit (Phase 8 branch 4 S4 and S5, ADR 0056): <c>InventoryState::onClearInventory</c>, <c>onAutoequip</c>, <c>_createInventoryTemplate</c> and
 /// <c>_applyInventoryTemplate</c>. They run before the first turn only: the reference hides their buttons in the battle (<c>_tu</c>).
 /// </summary>
 internal sealed partial class BattleInventory
@@ -14,7 +14,7 @@ internal sealed partial class BattleInventory
     /// <summary>The most entries a layout that a client sends may have; far more than a unit can carry.</summary>
     internal const int MaximumLayoutItems = 1000;
 
-    private CampaignReason? AvailableBeforeBattle(int unitId, out BattleUnit? unit) =>
+    internal CampaignReason? AvailableBeforeBattle(int unitId, out BattleUnit? unit) =>
         Available(unitId, out unit) ?? (ChargesTimeUnits ? BattleInventoryReasons.BeforeBattleOnly : null);
 
     /// <summary><c>_createInventoryTemplate</c> for the viewer's own unit, before the battle; else null.</summary>
@@ -25,7 +25,7 @@ internal sealed partial class BattleInventory
     /// What the unit carries as a layout (<c>_createInventoryTemplate</c>, <c>saveEquipmentLayout</c>, <c>EquipmentLayoutItem</c>). A fixed weapon is kept only for the ammunition it holds in
     /// its first slot; other items only when the mod lets them go on a craft.
     /// </summary>
-    private List<SoldierLayoutItem> LayoutOf(BattleUnit unit)
+    internal List<SoldierLayoutItem> LayoutOf(BattleUnit unit)
     {
         var entries = new List<SoldierLayoutItem>();
         foreach (var item in _input.OrderedInventoryOf(unit))
@@ -80,11 +80,24 @@ internal sealed partial class BattleInventory
         apply = () =>
         {
             SoldierLayoutItem[] allowed = [.. layout!.Where(MayBeAt)];
-            var missing = ApplyLayout(unit, allowed) || allowed.Length != layout!.Count;
-            _output.MarkChanged();
-            return [new InventoryLayoutApplied(unit.Id, missing)];
+            return Take(unit, allowed, missing: allowed.Length != layout!.Count);
         };
         return null;
+    }
+
+    /// <summary>
+    /// What can be asked for of a layout that the host stored (<c>loadGlobalLayout</c>, <c>btnApplyPersonalTemplateClick</c>). <c>EquipmentLayoutItem::load</c> leaves out an entry whose item or section the
+    /// mod does not have, so it is not told; neither is one on the ground, where its item stays.
+    /// </summary>
+    internal SoldierLayoutItem[] Known(IReadOnlyList<SoldierLayoutItem> stored) =>
+        [.. stored.Where(entry => Rules.TryGetBattleItem(entry.ItemType, out _) && Section(entry.Slot) is { Type: not RuntimeBattleInventory.Ground })];
+
+    /// <summary>The unit drops all it can and takes the layout's items (<see cref="ApplyLayout"/>).</summary>
+    internal IReadOnlyList<ICampaignEvent> Take(BattleUnit unit, IReadOnlyList<SoldierLayoutItem> layout, bool missing = false)
+    {
+        missing |= ApplyLayout(unit, layout);
+        _output.MarkChanged();
+        return [new InventoryLayoutApplied(unit.Id, missing)];
     }
 
     /// <summary>

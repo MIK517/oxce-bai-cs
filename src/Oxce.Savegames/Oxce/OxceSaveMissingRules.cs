@@ -15,7 +15,7 @@ namespace Oxce.Savegames.Oxce;
 /// </summary>
 public static partial class OxceSaveAdapter
 {
-    /// <summary>A part of the save that the active mods do not have or do not allow there; the campaign goes on without it.</summary>
+    /// <summary>A part of the save that the active mods do not have or do not allow there, or an equipment layout entry that cannot be read; the campaign goes on without it.</summary>
     public const string MissingRuleCode = "OXCE-SAVE-RULE";
 
     private sealed class MissingRules(RuntimeRuleCatalog rules)
@@ -97,6 +97,9 @@ public static partial class OxceSaveAdapter
         }
 
         public void Report(string kind, string id) => _messages.Add($"Failed to load {kind} {id}: the active mods do not have it.");
+
+        /// <summary>A part that the reference's load function gives up alone, with its error in the log ("Error loading Layout").</summary>
+        public void ReportDamaged(string kind, string reason) => _messages.Add($"Failed to load {kind}: {reason}");
 
         private ReadOnlyCollection<T> Known<T, TFamily, TRule>(IEnumerable<T> entries, Func<T, string> id, RuntimeRuleFamily<TFamily, TRule> family, string kind)
             where TRule : notnull => ReadOnly(entries.Where(entry => Has(family, id(entry), kind)));

@@ -217,7 +217,11 @@ public static class CampaignFactory
             [startingBase],
             EmptyScriptValues(content, "GeoscapeGame"),
             scriptTags)
-        { Options = request.Options }.InitializeNew();
+        {
+            Options = request.Options,
+            // Mod::newSave: SavedGame::loadTemplates.
+            GlobalEquipmentLayouts = template.GlobalTemplates is { } templates ? GlobalEquipmentLayout.Read(templates, rules) : [],
+        }.InitializeNew();
     }
 
     /// <summary>

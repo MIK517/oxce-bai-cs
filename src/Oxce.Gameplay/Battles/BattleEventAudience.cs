@@ -249,6 +249,8 @@ internal static class BattleEventAudience
         Add<InventoryAutoEquipped>(e => [e.UnitId], own: true);
         Add<InventoryLayoutApplied>(e => [e.UnitId], own: true);
         Add<SoldierRenamed>(e => [e.UnitId], own: true);
+        Add<GlobalInventoryLayoutSaved>(e => [e.UnitId], own: true);
+        Add<PersonalInventoryLayoutSaved>(e => [e.UnitId], own: true);
         Add<HandForReactionsChanged>(e => [e.UnitId], own: true);
         Add<ActiveHandChanged>(e => [e.UnitId], own: true);
         Add<TimeUnitReserveChanged>(e => [e.UnitId], own: true);

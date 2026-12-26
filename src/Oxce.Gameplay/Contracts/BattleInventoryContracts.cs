@@ -91,6 +91,24 @@ public sealed record ApplyInventoryLayout(int UnitId, IReadOnlyList<SoldierLayou
 /// <summary><c>InventoryState::edtSoldierChange</c>: the soldier's new name, also in a running battle. It is stored and shown as it is.</summary>
 public sealed record RenameSoldier(int UnitId, string Name) : IBattleCommand, IUnitCommand;
 
+/// <summary>
+/// <c>InventoryState::saveGlobalLayout</c>, also in a running battle: what the unit carries becomes the campaign's layout of the index (0 to 49), which all players share. A <paramref name="Name"/>
+/// is the save window's, null keeps the layout's own (the number keys with Ctrl). <paramref name="IncludeArmor"/> also keeps a soldier's armor; without it the layout has none.
+/// </summary>
+public sealed record SaveGlobalInventoryLayout(int UnitId, int Index, string? Name, bool IncludeArmor) : IBattleCommand, IUnitCommand;
+
+/// <summary><c>InventoryState::loadGlobalLayout</c>: the unit takes the campaign's layout of the index, as <see cref="ApplyInventoryLayout"/>; an empty one clears the inventory. The layout's armor changes nothing.</summary>
+public sealed record LoadGlobalInventoryLayout(int UnitId, int Index) : IBattleCommand, IUnitCommand;
+
+/// <summary>
+/// <c>InventoryState::btnCreatePersonalTemplateClick</c>: what the soldier carries becomes its personal layout, before the first turn. <paramref name="IncludeArmor"/> is the client's
+/// <c>oxcePersonalLayoutIncludingArmor</c>: its armor is kept too, else none is.
+/// </summary>
+public sealed record SavePersonalInventoryLayout(int UnitId, bool IncludeArmor) : IBattleCommand, IUnitCommand;
+
+/// <summary><c>InventoryState::btnApplyPersonalTemplateClick</c>: the soldier takes its personal layout; without one nothing changes (<c>STR_PERSONAL_EQUIPMENT_NOT_DEFINED</c>).</summary>
+public sealed record LoadPersonalInventoryLayout(int UnitId) : IBattleCommand, IUnitCommand;
+
 public sealed record InventoryCleared(int UnitId) : ICampaignEvent;
 
 public sealed record InventoryAutoEquipped(int UnitId) : ICampaignEvent;
@@ -100,7 +118,19 @@ public sealed record InventoryLayoutApplied(int UnitId, bool ItemsMissing) : ICa
 
 public sealed record SoldierRenamed(int UnitId, int SoldierId, string Name) : ICampaignEvent;
 
-/// <summary>What an inventory screen can ask for beyond the moves: the unload and the pre-battle priming run, the others are refused by their own names.</summary>
+/// <summary>The campaign's layout of the index is what the unit carries now.</summary>
+public sealed record GlobalInventoryLayoutSaved(int UnitId, int Index) : ICampaignEvent;
+
+/// <summary>The soldier's personal layout is what it carries now (<c>STR_PERSONAL_EQUIPMENT_SAVED</c>).</summary>
+public sealed record PersonalInventoryLayoutSaved(int UnitId) : ICampaignEvent;
+
+/// <summary>One of the campaign's layouts as the save and load windows list it: an <paramref name="Empty"/> one has no items, but may have a name or an armor.</summary>
+public sealed record GlobalInventoryLayoutView(int Index, string Name, string ArmorId, bool Empty);
+
+/// <summary>A soldier's personal layout, with the armor it was saved with ("" for none).</summary>
+public sealed record PersonalInventoryLayoutView(IReadOnlyList<SoldierLayoutItem> Items, string ArmorId);
+
+/// <summary>What an inventory screen can ask for an item beyond the moves.</summary>
 public enum InventoryFeature
 {
     /// <summary>Unloading a weapon or unpriming a grenade (<c>Inventory::unload</c>: the button, or Shift on the item with <c>Shift</c>).</summary>
@@ -108,19 +138,10 @@ public enum InventoryFeature
 
     /// <summary>The right click of the pre-battle inventory: primes an item with a fuse (for <c>Turns</c> when the fuse is settable) or unprimes a primed one.</summary>
     Prime,
-
-    /// <summary>Saving a unit's layout under a name (<c>InventorySaveState</c>).</summary>
-    SaveLayout,
-
-    /// <summary>Loading a saved layout (<c>InventoryLoadState</c>).</summary>
-    LoadLayout,
-
-    /// <summary>Applying a global or personal equipment template, or creating a personal one.</summary>
-    Template,
 }
 
 /// <summary>
-/// A feature of the inventory screen: the unload and the pre-battle priming run; the others arrive later and are always refused by the feature's name.
+/// A feature of the inventory screen: the unload or the pre-battle priming.
 /// <paramref name="Shift"/> is the Shift click of an unload (the quick unload), <paramref name="Turns"/> the turns of a settable fuse.
 /// </summary>
 public sealed record UseInventoryFeature(int UnitId, int ItemId, InventoryFeature Feature, bool Shift = false, int Turns = 0) : IBattleCommand, IUnitCommand;
@@ -184,6 +205,12 @@ public interface IBattleInventoryQuery
     /// may not go on a craft. Null in a running battle, and where <see cref="QueryInventory"/> is.
     /// </summary>
     IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(BattleViewer viewer, int unitId);
+
+    /// <summary>All of the campaign's layouts (<c>InventoryLoadState</c>, <c>InventorySaveState</c>), of which a client shows as many as its <c>oxceMaxEquipmentLayoutTemplates</c> says; null for a viewer that is not X-COM's.</summary>
+    IReadOnlyList<GlobalInventoryLayoutView>? QueryGlobalInventoryLayouts(BattleViewer viewer);
+
+    /// <summary>The personal layout of the unit's soldier (<c>InventoryPersonalState</c>), also in a running battle. Null where <see cref="QueryInventory"/> is, and for a unit that is no soldier.</summary>
+    PersonalInventoryLayoutView? QueryPersonalInventoryLayout(BattleViewer viewer, int unitId);
 
     /// <summary>The refusal code a move would get, or null when it would go through; nothing changes.</summary>
     string? CheckInventoryMove(BattleViewer viewer, int unitId, int itemId, string slot, int slotX, int slotY);
@@ -253,11 +280,8 @@ internal static class BattleInventoryReasons
     internal static readonly CampaignReason ItemNeedsNoFuse = new("battle.inventory-prime-not-offered",
         "The item has no fuse, or no time cost to prime or unprime it.");
 
-    internal static readonly CampaignReason LayoutScreensUnsupported = new("battle.inventory-layout-screens-unsupported",
-        "Saving and loading named inventory layouts is not ported yet (Phase 8, the remaining inventory flows).");
-
     internal static readonly CampaignReason BeforeBattleOnly = new("battle.inventory-before-battle-only",
-        "The inventory is cleared, equipped automatically or by a layout only before the first turn.");
+        "The inventory is cleared, equipped automatically or by a layout, and a personal layout saved, only before the first turn.");
 
     internal static readonly CampaignReason LayoutSize = new("battle.inventory-layout-size",
         "The layout is missing or has too many entries.");
@@ -271,19 +295,19 @@ internal static class BattleInventoryReasons
     internal static readonly CampaignReason LayoutFuse = new("battle.inventory-layout-fuse",
         "The layout has a fuse below -1 (not primed).");
 
+    internal static readonly CampaignReason LayoutUnknown = new("battle.inventory-layout-unknown",
+        "The campaign has no equipment layout of that number.");
+
+    internal static readonly CampaignReason NoPersonalLayout = new("battle.inventory-no-personal-layout",
+        "The soldier has no personal layout (STR_PERSONAL_EQUIPMENT_NOT_DEFINED).")
+    { TextKey = "STR_PERSONAL_EQUIPMENT_NOT_DEFINED" };
+
     internal static readonly CampaignReason NoSoldier = new("battle.inventory-no-soldier",
-        "The unit is no soldier, so it has no name to change.");
+        "The unit is no soldier, so it has no name to change and no layout of its own.");
 
     internal static readonly CampaignReason NameInvalid = new("battle.inventory-name-invalid",
         "The name is too long or has characters that cannot be typed into the name's field.");
 
-    internal static readonly CampaignReason TemplateUnsupported = new("battle.inventory-template-unsupported",
-        "Creating and applying a soldier's personal layout is not ported yet (Phase 8, the soldiers' layouts and the remaining inventory flows).");
-
-    internal static CampaignReason For(InventoryFeature feature) => feature switch
-    {
-        InventoryFeature.Template => TemplateUnsupported,
-        InventoryFeature.SaveLayout or InventoryFeature.LoadLayout => LayoutScreensUnsupported,
-        _ => throw new ArgumentOutOfRangeException(nameof(feature), feature, "The feature runs; it has no refusal of its own."),
-    };
+    internal static readonly CampaignReason FeatureUnknown = new("battle.inventory-feature-unknown",
+        "The inventory has no such feature.");
 }
