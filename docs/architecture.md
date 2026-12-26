@@ -61,8 +61,8 @@ App -> Formats, Mods, Rendering
 ```
 
 `tests/Oxce.UnitTests/Architecture/ProjectDependencyTests.cs` enforces this graph. For a
-per-project index of namespaces, public types, test helpers and fixture ownership see the
-generated [code map](code-map.md).
+per-project index of namespaces, public types, test helpers and fixture ownership, generate the
+code map (`python3 tools/generate-code-map.py` writes `docs/code-map.md`, which is not committed).
 
 `Gameplay` must not reference `Savegames`. `Savegames` is an external adapter that
 references gameplay-owned, save-neutral capture and restoration contracts. The
