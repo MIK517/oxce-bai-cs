@@ -158,6 +158,7 @@ internal sealed partial class BattleRuntime
         command is Contracts.AbortMission or Contracts.SelectUnit or Contracts.SelectNextUnit or Contracts.SkipUnit or Contracts.ReselectSkippedUnit or Contracts.SelectSpotter
             or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.SetNameDisplay or Contracts.SetPersonalLight or Contracts.KeepMapVision or Contracts.MarkUnit or Contracts.ClearTimeUnits or Contracts.ClearAllTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
             or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem
+            or Contracts.ClearInventory or Contracts.AutoEquipInventory or Contracts.ApplyInventoryLayout or Contracts.RenameSoldier
             or Contracts.OpenInventory or Contracts.CloseInventory or Contracts.ReloadWeapon or Contracts.ReadyItem or Contracts.ClearLeftHand;
 
     /// <summary>
@@ -263,6 +264,13 @@ internal sealed partial class BattleRuntime
         commands.Add<AutoPlaceInventoryItem>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.AutoPlaceInventory(command)));
         commands.Add<OpenInventory>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.OpenInventory(command));
         commands.Add<CloseInventory>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.CloseInventory(command));
+        commands.Add<ClearInventory>(BattleInventoryReasons.Unavailable, static (runtime, command) =>
+            runtime.State.Inventory.PlanClear(command.UnitId, out var clear) is { } refusal ? Blocked(refusal) : runtime.Applied(command.UnitId, clear!));
+        commands.Add<AutoEquipInventory>(BattleInventoryReasons.Unavailable, static (runtime, command) =>
+            runtime.State.Inventory.PlanAutoEquip(command.UnitId, out var equip) is { } refusal ? Blocked(refusal) : runtime.Applied(command.UnitId, equip!));
+        commands.Add<ApplyInventoryLayout>(BattleInventoryReasons.Unavailable, static (runtime, command) =>
+            runtime.State.Inventory.PlanLayout(command.UnitId, command.Layout, out var apply) is { } refusal ? Blocked(refusal) : runtime.Applied(command.UnitId, apply!));
+        commands.Add<RenameSoldier>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.RenameSoldier(command));
         commands.Add<ReloadWeapon>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.ReloadWeapon(command.UnitId)));
         commands.Add<ReadyItem>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.ReadyItem(command.UnitId, command.Item)));
         commands.Add<ClearLeftHand>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.ClearLeftHand(command.UnitId)));

@@ -245,6 +245,10 @@ internal static class BattleEventAudience
         Add<InventoryAmmoLoaded>(e => [e.UnitId], own: true);
         Add<HandKeyStopped>(e => [e.UnitId], own: true);
         Add<InventoryItemUnloaded>(e => [e.UnitId], own: true);
+        Add<InventoryCleared>(e => [e.UnitId], own: true);
+        Add<InventoryAutoEquipped>(e => [e.UnitId], own: true);
+        Add<InventoryLayoutApplied>(e => [e.UnitId], own: true);
+        Add<SoldierRenamed>(e => [e.UnitId], own: true);
         Add<HandForReactionsChanged>(e => [e.UnitId], own: true);
         Add<ActiveHandChanged>(e => [e.UnitId], own: true);
         Add<TimeUnitReserveChanged>(e => [e.UnitId], own: true);

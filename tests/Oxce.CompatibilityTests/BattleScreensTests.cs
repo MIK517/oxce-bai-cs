@@ -191,7 +191,7 @@ public sealed class BattleScreensTests
     [Fact]
     public void ThePreBattleInventoryDropsItemsWalksSoldiersAndRefusesFeaturesByName()
     {
-        var (_, _, context) = Open(BattlePhase.Inventory);
+        var (_, battle, context) = Open(BattlePhase.Inventory);
         context.Open();
         var screen = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
         var view = screen.Inventory!;
@@ -210,9 +210,21 @@ public sealed class BattleScreensTests
         // The test rules define no cost for this move: the rules' refusal is shown and nothing moves.
         Assert.Equal("battle.inventory-cost-unknown", screen.Message);
         Assert.Contains(screen.Inventory!.Ground, item => item.ItemId == carried.ItemId);
+        // The automatic equipment fills the freed place with the first of the equal items on the ground, not the one dropped last; the clearing puts all down.
+        var ground = screen.Inventory!.Ground.Select(static item => item.ItemId).ToArray();
+        var held = screen.Inventory!.Carried.Select(static item => item.ItemId).ToArray();
+        Assert.NotEqual(carried.ItemId, ground[0]);
+        foreach (var unit in battle.Units.Where(static unit => unit.SoldierId is not null)) unit.Stats = unit.Stats with { Strength = 50 };
+        Press(context.Screens, 'a');
+        Assert.Equal("", screen.Message);
+        Assert.Equal([ground[0]], screen.Inventory!.Carried.Select(static item => item.ItemId).Except(held));
+        Press(context.Screens, 'c');
+        Assert.Equal("", screen.Message);
+        Assert.Empty(screen.Inventory!.Carried);
+        Assert.Equal(ground.Union(held).Order(), screen.Inventory!.Ground.Select(static item => item.ItemId).Order());
         // A feature of a later part is refused by the rules' name, and nothing changes.
-        Press(context.Screens, 'r');
-        Assert.Equal("battle.inventory-rename-unsupported", screen.Message);
+        Press(context.Screens, 'e');
+        Assert.Equal("battle.inventory-template-unsupported", screen.Message);
         Press(context.Screens, Tab, InputKeyModifiers.LeftShift);
         Assert.NotNull(screen.Inventory);
     }

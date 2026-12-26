@@ -6,6 +6,7 @@ using Oxce.Core.Diagnostics;
 using Oxce.Core.Random;
 using Oxce.Formats.Yaml;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Scripting.Globals;
 

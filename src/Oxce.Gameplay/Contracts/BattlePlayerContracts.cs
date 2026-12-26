@@ -40,6 +40,9 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
     BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "");
     BattleInventoryView? QueryInventory(int unitId);
 
+    /// <inheritdoc cref="IBattleInventoryQuery.QueryInventoryLayout"/>
+    IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(int unitId);
+
     /// <summary>The refusal code a move would get, or null when it would go through; nothing changes.</summary>
     string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY);
 

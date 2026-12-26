@@ -476,10 +476,7 @@ public sealed class BattleInventoryTests
     [Theory]
     [InlineData(InventoryFeature.SaveLayout, "battle.inventory-layout-screens-unsupported")]
     [InlineData(InventoryFeature.LoadLayout, "battle.inventory-layout-screens-unsupported")]
-    [InlineData(InventoryFeature.ClearInventory, "battle.inventory-clear-unsupported")]
-    [InlineData(InventoryFeature.AutoEquip, "battle.inventory-autoequip-unsupported")]
     [InlineData(InventoryFeature.Template, "battle.inventory-template-unsupported")]
-    [InlineData(InventoryFeature.RenameSoldier, "battle.inventory-rename-unsupported")]
     public void TheFeaturesThatArriveLaterAreRefusedByName(InventoryFeature feature, string code)
     {
         var (campaign, battle, soldier) = Open();

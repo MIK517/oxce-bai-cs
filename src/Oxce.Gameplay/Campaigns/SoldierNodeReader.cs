@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Oxce.Formats.Yaml;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Globals;
 

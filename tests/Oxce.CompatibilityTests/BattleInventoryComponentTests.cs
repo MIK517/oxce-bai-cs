@@ -45,6 +45,8 @@ public sealed class BattleInventoryComponentTests
         }
 
         public void SetDangerZone(BattlePosition tile, BattleItem grenade, BattleUnit dropper) => Told.Add($"danger {grenade.Id} {dropper.Id} {tile.X},{tile.Y}");
+        public void DropInventory(BattlePosition tile, BattleUnit unit) => Told.Add($"drop {unit.Id} {tile.X},{tile.Y}");
+        public void AutoEquip(BattleUnit unit, IReadOnlyList<BattleItem> items) => Told.Add($"equip {unit.Id} {items.Count}");
         public void ApplyGravity(BattlePosition? tile) => Told.Add(tile is { } at ? $"gravity {at.X},{at.Y}" : "gravity nowhere");
         public void MarkChanged() => Marks++;
 

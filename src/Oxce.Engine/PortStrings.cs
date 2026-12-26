@@ -47,7 +47,6 @@ public static class PortStrings
         ["PORT_FEATURE_CLEAR"] = "C clear",
         ["PORT_FEATURE_AUTOEQUIP"] = "A autoequip",
         ["PORT_FEATURE_TEMPLATE"] = "E template",
-        ["PORT_FEATURE_RENAME"] = "R rename",
         ["PORT_FEATURE_FUSE"] = "{0} (fuse {1}, +/-)",
 
         ["PORT_UNNAMED_UNIT"] = "Unit {0}",

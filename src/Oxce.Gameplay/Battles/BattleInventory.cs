@@ -44,6 +44,12 @@ internal interface IBattleInventoryOutput
     /// <summary>The tiles in the blast of a live grenade dropped at a unit's feet are dangerous for the AI (<c>TileEngine::setDangerZone</c>).</summary>
     void SetDangerZone(BattlePosition tile, BattleItem grenade, BattleUnit dropper);
 
+    /// <summary>What the unit carries, but for its fixed items, lies on the tile, the fuses that can be unprimed off (<c>TileEngine::itemDropInventory</c> with <c>unprimeItems</c>).</summary>
+    void DropInventory(BattlePosition tile, BattleUnit unit);
+
+    /// <summary>The unit, when it is a soldier, takes the best of the items, whatever its layout (<c>BattlescapeGenerator::autoEquip</c>).</summary>
+    void AutoEquip(BattleUnit unit, IReadOnlyList<BattleItem> items);
+
     /// <summary>The unit and the items on the tile fall when nothing holds them (<c>TileEngine::applyGravity</c>); a unit's fall is queued.</summary>
     void ApplyGravity(BattlePosition? tile);
 
@@ -53,7 +59,7 @@ internal interface IBattleInventoryOutput
 /// <summary>
 /// The battle's inventory (audit BA1, ADR 0056): <c>Inventory::mouseClick</c>'s pick up and drop, <c>fitItem</c>, <c>overlapItems</c>,
 /// <c>RuleInventory::fitItemInSlot</c>, <c>BattleItem::getMoveToCost</c>, <c>BattleItem::occupiesSlot</c>, <c>TileEngine::itemMoveInventory</c>,
-/// the ammunition and the fuses (<c>BattleInventoryAmmo.cs</c>), <c>InventoryState::saveEquipmentLayout</c> and what the screen's destructor
+/// the ammunition and the fuses (<c>BattleInventoryAmmo.cs</c>), the layouts, clearing and the automatic equipment (<c>BattleInventoryLayouts.cs</c>), <c>InventoryState::saveEquipmentLayout</c> and what the screen's destructor
 /// settles (<see cref="Close"/>). It reads the battle through <see cref="IBattleInventoryInput"/>, changes the units' time units and the items' places,
 /// ammunition and fuses, and answers through <see cref="IBattleInventoryOutput"/> and the map (<see cref="BattleField"/>: who stands on a tile, the light and
 /// the sight at the close). The battle keeps the lists of the units and items and what each unit carries.
@@ -101,11 +107,11 @@ internal sealed partial class BattleInventory
     /// <summary>Whether the moves cost time units: the battle's inventory does (<c>_tu</c>), the pre-battle one does not.</summary>
     internal bool ChargesTimeUnits => _input.Phase == BattlePhase.InProgress;
 
-    /// <summary>BattleItem::occupiesSlot(x, y) and occupiesSlot(x, y, item): a held item fills its hand; a grid item its rectangle.</summary>
-    private bool Occupies(BattleItem holder, int x, int y, BattleItem? other)
+    /// <summary>BattleItem::occupiesSlot(x, y) and occupiesSlot(x, y, item) for an item in the section: a held item fills its hand; a grid item its rectangle.</summary>
+    private static bool Occupies(BattleItem holder, RuntimeBattleInventory slot, int x, int y, BattleItem? other)
     {
-        if (other is not null && other.Id == holder.Id || holder.Slot.Length == 0) return false;
-        if (Section(holder.Slot) is { Type: RuntimeBattleInventory.Hand }) return true;
+        if (holder.Slot != slot.Id || other is not null && other.Id == holder.Id) return false;
+        if (slot.Type == RuntimeBattleInventory.Hand) return true;
         var rule = holder.BattleRule;
         if (other is null)
             return x >= holder.SlotX && x < holder.SlotX + rule.InventoryWidth && y >= holder.SlotY && y < holder.SlotY + rule.InventoryHeight;
@@ -115,15 +121,15 @@ internal sealed partial class BattleInventory
     }
 
     /// <summary>BattleUnit::getItem(slot, x, y) for a section that is not the ground.</summary>
-    private BattleItem? ItemAt(BattleUnit unit, RuntimeBattleInventory slot, int x, int y) =>
-        _input.OrderedInventoryOf(unit).FirstOrDefault(candidate => candidate.Slot == slot.Id && Occupies(candidate, x, y, null));
+    internal BattleItem? ItemAt(BattleUnit unit, RuntimeBattleInventory slot, int x, int y) =>
+        _input.OrderedInventoryOf(unit).FirstOrDefault(candidate => Occupies(candidate, slot, x, y, null));
 
     /// <summary>Inventory::overlapItems for a section that is not the ground.</summary>
-    private bool Overlaps(BattleUnit unit, BattleItem item, RuntimeBattleInventory slot, int x, int y) =>
-        _input.OrderedInventoryOf(unit).Any(candidate => candidate.Slot == slot.Id && Occupies(candidate, x, y, item));
+    internal bool Overlaps(BattleUnit unit, BattleItem item, RuntimeBattleInventory slot, int x, int y) =>
+        _input.OrderedInventoryOf(unit).Any(candidate => Occupies(candidate, slot, x, y, item));
 
     /// <summary>RuleInventory::fitItemInSlot for a hand or a grid section: every cell of the item's rectangle is a slot.</summary>
-    private static bool FitsInSlot(RuntimeBattleInventory slot, RuntimeBattleItem item, int x, int y)
+    internal static bool FitsInSlot(RuntimeBattleInventory slot, RuntimeBattleItem item, int x, int y)
     {
         if (slot.Type != RuntimeBattleInventory.Slot) return true;
         var total = item.InventoryWidth * item.InventoryHeight;
@@ -137,7 +143,7 @@ internal sealed partial class BattleInventory
     }
 
     /// <summary>RuleItem::canBePlacedIntoInventorySection: no list allows every section; the ground is always allowed.</summary>
-    private static bool CanBePlaced(RuntimeBattleItem item, RuntimeBattleInventory slot) =>
+    internal static bool CanBePlaced(RuntimeBattleItem item, RuntimeBattleInventory slot) =>
         item.SupportedInventorySections.Count == 0 || slot.Type == RuntimeBattleInventory.Ground || item.SupportedInventorySections.Contains(slot.Id);
 
     /// <summary>
@@ -441,35 +447,12 @@ internal sealed partial class BattleInventory
         return [];
     }
 
-    /// <summary>
-    /// InventoryState::saveEquipmentLayout: each X-COM soldier's unit keeps its inventory as the soldier's layout. A fixed weapon is
-    /// kept only for the ammunition it holds in its first slot; other items only when the mod lets them go on a craft.
-    /// </summary>
-    internal IReadOnlyDictionary<int, IReadOnlyList<Campaigns.SoldierLayoutItem>> SaveEquipmentLayout()
+    /// <summary>InventoryState::saveEquipmentLayout: each X-COM soldier's unit keeps its inventory as the soldier's layout (<see cref="LayoutOf"/>).</summary>
+    internal IReadOnlyDictionary<int, IReadOnlyList<SoldierLayoutItem>> SaveEquipmentLayout()
     {
-        var layouts = new Dictionary<int, IReadOnlyList<Campaigns.SoldierLayoutItem>>();
+        var layouts = new Dictionary<int, IReadOnlyList<SoldierLayoutItem>>();
         foreach (var unit in _input.Units)
-        {
-            if (unit.SoldierId is not { } soldier) continue;
-            var entries = new List<Campaigns.SoldierLayoutItem>();
-            foreach (var item in _input.OrderedInventoryOf(unit))
-            {
-                var rule = item.BattleRule;
-                if (rule.Fixed)
-                {
-                    if (!(item.IsWeaponWithAmmo && item.AmmoSlots[0] != item.Id && item.AmmoSlots[0] is not null)) continue;
-                }
-                else if (rule.IgnoreInCraftEquip)
-                {
-                    continue;
-                }
-                var ammo = new string[BattleItem.AmmoSlotCount];
-                for (var slot = 0; slot < ammo.Length; slot++)
-                    ammo[slot] = item.IsWeaponWithAmmo && item.AmmoSlots[slot] is { } id && id != item.Id && _input.FindItem(id) is { } loaded ? loaded.ItemType : "";
-                entries.Add(new Campaigns.SoldierLayoutItem(item.ItemType, item.Slot, item.SlotX, item.SlotY, ammo, item.FuseTimer, rule.Fixed));
-            }
-            layouts[soldier] = entries;
-        }
+            if (unit.SoldierId is { } soldier) layouts[soldier] = LayoutOf(unit);
         return layouts;
     }
 

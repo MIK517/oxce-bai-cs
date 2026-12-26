@@ -90,6 +90,7 @@ public sealed class BattlescapeStateTests
         public BattleSkillMenuView? QuerySkillMenu(int unitId) => throw new NotSupportedException();
         public BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") => throw new NotSupportedException();
         public BattleInventoryView? QueryInventory(int unitId) => throw new NotSupportedException();
+        public IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(int unitId) => throw new NotSupportedException();
         public string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY) => throw new NotSupportedException();
         public BattleAiProgress? QueryRunProgress() => throw new NotSupportedException();
     }

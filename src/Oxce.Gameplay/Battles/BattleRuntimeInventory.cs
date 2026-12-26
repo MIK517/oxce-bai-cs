@@ -34,6 +34,17 @@ internal sealed partial class BattleRuntime
         return new CampaignCommandResult([]);
     }
 
+    /// <summary><c>edtSoldierChange</c>. The unit's own name, with the stat string, is made from the soldier's whenever it is shown.</summary>
+    private CampaignCommandResult RenameSoldier(RenameSoldier command)
+    {
+        if (State.Inventory.Available(command.UnitId, out var unit) is { } refusal) return Blocked(refusal);
+        if (unit!.SoldierId is not { } soldier) return Blocked(BattleInventoryReasons.NoSoldier);
+        if (!SoldierNames.CanBeTyped(command.Name)) return Blocked(BattleInventoryReasons.NameInvalid);
+        if (Link?.ChangeSoldier(soldier, state => state with { Name = command.Name }) != true) return Blocked(BattleInventoryReasons.NoSoldier);
+        State.MarkChanged();
+        return new CampaignCommandResult([new SoldierRenamed(unit.Id, soldier, command.Name)]);
+    }
+
     /// <summary>Every open inventory closes: the side's turn ends.</summary>
     internal void SettleInventories()
     {
@@ -75,6 +86,7 @@ internal sealed partial class BattleRuntime
     {
         Contracts.CloseInventory or KeepMapVision or SetNameDisplay => true,
         Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem or Contracts.UseInventoryFeature or Contracts.PrimeItem or Contracts.UnprimeItem
+            or Contracts.ClearInventory or Contracts.AutoEquipInventory or Contracts.ApplyInventoryLayout or Contracts.RenameSoldier
             or Contracts.SelectNextUnit { InventoryOnly: true } => forItsUnit,
         _ => false,
     };

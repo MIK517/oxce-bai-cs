@@ -8,18 +8,20 @@ namespace Oxce.Engine.Battlescape;
 /// <c>InventoryState</c>: one unit's sections, carried items and the items on its tile, from <see cref="IBattleInventoryQuery"/>. A keyboard
 /// stands in for the mouse: Up and Down pick an item, Left and Right a section, Enter drops the item in the first place of that section
 /// the rules accept (<c>CheckInventoryMove</c>), G is the Ctrl click, Tab and Shift-Tab the next and previous soldier and Escape closes
-/// (before the first turn that is <see cref="StartFirstTurn"/>, which saves the equipment layout). The buttons of features not ported yet
+/// (before the first turn that is <see cref="StartFirstTurn"/>, which saves the equipment layout), C clears and A equips automatically. The buttons of features not ported yet
 /// send <see cref="UseInventoryFeature"/>, so their refusal comes from the rules. Shift is the reference's Shift click: with Enter it is the quick swap of a loaded weapon
 /// (<c>MoveInventoryItem.Shift</c>) and with the unload button the quick unload; <c>+</c> and <c>-</c> choose the turns of a settable fuse (<c>PrimeGrenadeState</c>) that the prime button sends.
 /// </summary>
 public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
 {
-    private static readonly (uint Key, InventoryFeature Feature, string Label)[] Features =
+    private static readonly (uint Key, InventoryFeature? Feature, string Label)[] Features =
     [
-        ('u', InventoryFeature.UnloadAmmo, "PORT_FEATURE_UNLOAD"),        ('p', InventoryFeature.Prime, "PORT_FEATURE_PRIME"), ('s', InventoryFeature.SaveLayout, "PORT_FEATURE_SAVE_LAYOUT"), ('o', InventoryFeature.LoadLayout, "PORT_FEATURE_LOAD_LAYOUT"),
-        ('c', InventoryFeature.ClearInventory, "PORT_FEATURE_CLEAR"), ('a', InventoryFeature.AutoEquip, "PORT_FEATURE_AUTOEQUIP"), ('e', InventoryFeature.Template, "PORT_FEATURE_TEMPLATE"),
-        ('r', InventoryFeature.RenameSoldier, "PORT_FEATURE_RENAME"),
+        ('u', InventoryFeature.UnloadAmmo, "PORT_FEATURE_UNLOAD"), ('p', InventoryFeature.Prime, "PORT_FEATURE_PRIME"), ('s', InventoryFeature.SaveLayout, "PORT_FEATURE_SAVE_LAYOUT"), ('o', InventoryFeature.LoadLayout, "PORT_FEATURE_LOAD_LAYOUT"),
+        (KeyClear, null, "PORT_FEATURE_CLEAR"), (KeyAutoEquip, null, "PORT_FEATURE_AUTOEQUIP"), ('e', InventoryFeature.Template, "PORT_FEATURE_TEMPLATE"),
     ];
+
+    private const uint KeyClear = 'c';
+    private const uint KeyAutoEquip = 'a';
 
     // The query rebuilds the loaded ammunition list every time, so record equality would see a change on every tick.
     private static readonly IEqualityComparer<BattleInventoryItemView> ItemComparer = new ItemEquality();
@@ -79,7 +81,9 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
         var model = Context.Model;
         model.Refresh();
         if (model.SelectedUnitId is { } id) return id;
-        return model.Overview?.Units.FirstOrDefault(unit => unit.Faction == Context.Viewer.Faction && unit.ControllerSlot == Context.Viewer.PlayerSlot)?.Id;
+        // Without a selection, which a second slot's client does not have before the first turn: the unit it showed, else the slot's first with an inventory.
+        if (_view is { } shown && Context.Queries.QueryInventory(shown.UnitId) is not null) return shown.UnitId;
+        return model.Overview?.Units.FirstOrDefault(unit => unit.Faction == Context.Viewer.Faction && unit.ControllerSlot == Context.Viewer.PlayerSlot && Context.Queries.QueryInventory(unit.Id) is not null)?.Id;
     }
 
     private void Reload()
@@ -109,7 +113,7 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
                 Close();
                 return true;
             case KeyTab:
-                if (!Context.Model.NextInventoryUnit(backwards: Shift(input))) Message = Context.Model.Message;
+                if (!Context.Model.NextInventoryUnit(backwards: Shift(input), _view?.UnitId)) Message = Context.Model.Message;
                 Reload();
                 _item = 0;
                 return true;
@@ -131,10 +135,11 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
                     Run(new AutoPlaceInventoryItem(view.UnitId, auto.ItemId, Smart: true));
                 return true;
         }
-        foreach (var (featureKey, feature, _) in Features)
+        foreach (var (featureKey, named, _) in Features)
             if (key == featureKey && _view is { } open)
             {
-                Run(new UseInventoryFeature(open.UnitId, CurrentItem?.ItemId ?? -1, feature, Shift(input), PrimeTurns));
+                Run(named is { } feature ? new UseInventoryFeature(open.UnitId, CurrentItem?.ItemId ?? -1, feature, Shift(input), PrimeTurns)
+                    : key == KeyClear ? new ClearInventory(open.UnitId) : new AutoEquipInventory(open.UnitId));
                 return true;
             }
         return false;

@@ -56,19 +56,29 @@ fixed weapon (`EquipmentLayoutItem`), in the shape `SoldierLayoutItem` has alrea
 - the copied template travels in the command (from the view the client has, or back to the host). The host treats it as
   untrusted, since `_applyInventoryTemplate` (`InventoryState.cpp:1421`) takes position, ammunition and fuse unchecked from a
   layout its own code made. Before any change it refuses a layout with too many entries, an unknown section or type, the
-  ground as a section, an item that may not be in the section (`canBePlacedIntoInventorySection`) or does not fit its cell
-  (`fitItemInSlot`), ammunition that the weapon does not take in that slot, or a fuse below -1 (not primed). The fuse
+  ground as a section, or a fuse below -1 (not primed). The fuse
   is not checked against the item's fuse type, as the game itself sets others: the automatic equipment sets 0 on a grenade of
   any type (`preprimeGrenades`, `BattlescapeGenerator.cpp:1458-1476`), and a script -1 to 100 on any item
   (`setFuseTimerScript`, `BattleItem.cpp:1470`). It has no upper bound: a map block's `fuseTimers`, `fuseTimerMin` and
   `fuseTimerMax` set any number of turns the mod writes (`BattlescapeGenerator.cpp:2283`, `:2323`, `:2348`), and a long fuse does
   no harm. A `fuseTimers` range below -1 means nothing; a layout with such an item is refused, an accepted limit.
-  An overlap is no refusal: that item stays on the ground, as in the reference. It
+  An overlap is no refusal: that item stays on the ground, as in the reference. As built in S4: the bound is 1,000 entries; an
+  entry must say rightly whether its item is a fixed one; a fixed weapon's place is only compared with the places of the unit's own, so it is not
+  checked. A place that the item may not have (section or cells) and ammunition for another slot than the one that a load puts it in (`getSlotForAmmo`) are no
+  refusals either: a battle can hold such an item after the mod changed, since neither a load nor a new battle's layouts (`placeItemByLayout`) ask, and a copy
+  names it. The item stays on the ground, and the layout is told as incomplete, where the reference would place it: the place is a client's word, a move by hand
+  to it is refused too (`canBePlacedIntoInventorySection`, `fitItemInSlot`), nothing is lost, and only a mod changed under a save leads there. A global or a personal
+  layout is the host's own, so its places are not asked, as in the reference, whose new battle places the same entries (S5). In any layout, a weapon is not reloaded, and stays
+  on the ground, told, with ammunition for another slot than a load puts it in, as a new battle's layouts (`setAmmoPreMission`) and a load by hand do not either; the reference
+  would load it, and could match one clip for two slots that both take it. A weapon that still holds just what the entry names is taken as it is. Ammunition
+  named for an item that takes none, or that the mod does not have, is no refusal: the item that takes none is placed and nothing is told, as in the reference; a weapon is told. The layout to copy comes from a query of its own (`QueryInventoryLayout`), as which items it leaves out is a rule.
+  An item left on the ground by an overlap is not told as a missing one. It
   takes nothing but what lies on the unit's tile or is carried, as the reference does;
 - a global layout is named by its index, a personal one by the soldier. The host reads or writes the unit's inventory
   itself.
 
-A name is text a player wrote: bounded, stored and shown as it is, never translated or parsed. The five refused values of
+A name is text a player wrote: bounded, stored and shown as it is, never translated or parsed. The bound is 100 characters, of those that the
+reference's field takes (`TextEdit::isValidChar`), which itself is bounded by its width in pixels (S4). The five refused values of
 `InventoryFeature` go; each flow has a command of its own.
 
 In a running battle the host refuses all of these flows but two: saving a global layout, and the rename. Loading a global
@@ -94,6 +104,11 @@ as a parameter (in base or not), so it adds callers, not a second screen.
 **The inventory's rules are a class of the runtime** (BA1), as the map and sight are since ADR 0055: with the battle's units
 and items as its input, moves, ammunition, layouts and the settle at the close as its operations. The generator's
 automatic equipment and the screen's are the same function (`BattlescapeGenerator::autoEquip`), for all units or one. The
+reference's function first tries each item (`addItem` with `testMode`), but loads a clip into an empty hand weapon even then, and next, when that clip has the
+best score, puts it into the other hand's empty weapon or a section too: in two places at once. The port loads in the try as well, so each empty hand weapon gets the clip it gets in the
+reference, but a clip that is loaded is not placed again (S4). It still counts as the item that the unit gets in that pass, so the other units' turns are the
+reference's; the pass counts as one in which an item was given, also where the reference finds no room or strength for the second place and may stop there. A section
+without a move cost to a hand, where the reference reads past its table, counts as 0 for the choice, as for the AI's pick-up (ADR 0042). The
 campaign's battle forwards are made from the runtime's registry instead of written by hand; a command's answer without a
 battle is stated where the command is registered.
 

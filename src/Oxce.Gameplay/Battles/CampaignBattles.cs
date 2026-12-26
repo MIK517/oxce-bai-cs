@@ -625,6 +625,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public BattleInventoryView? QueryInventory(BattleViewer viewer, int unitId) =>
         ReadBattle(battle => battle.Inventory.ViewOf(viewer, unitId));
 
+    public IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(BattleViewer viewer, int unitId) =>
+        ReadBattle(battle => battle.Inventory.CopyLayout(viewer, unitId));
+
     public string? CheckInventoryMove(BattleViewer viewer, int unitId, int itemId, string slot, int slotX, int slotY) => ReadBattle(battle =>
     {
         // The code the move itself would get: a faulted battle refuses every command.

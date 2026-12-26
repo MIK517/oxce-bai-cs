@@ -557,7 +557,7 @@ public sealed class BattleViewModel
     /// <summary>
     /// Takes the rules' selection as this client's own (<c>BattlescapeState</c> shows <c>getSelectedUnit</c>), for when the rules
     /// moved it themselves: <c>startFirstTurn</c> selects the unit standing on the inventory tile. A negative ID is no selection;
-    /// the unit of another slot, which this client cannot command, leaves its own selection (ADR 0039).
+    /// a unit outside the viewer's slot leaves its own selection (ADR 0039).
     /// </summary>
     public void FollowSelection(int unitId)
     {
@@ -573,8 +573,16 @@ public sealed class BattleViewModel
     /// <summary>The next soldier button (right click: the previous one).</summary>
     public bool Next(bool backwards = false) => SendFromSelection(unit => new SelectNextUnit(unit, backwards), backwards);
 
-    /// <summary>The inventory screen's previous and next soldier: units with an inventory.</summary>
-    public bool NextInventoryUnit(bool backwards = false) => SendFromSelection(unit => new SelectNextUnit(unit, backwards, InventoryOnly: true), backwards);
+    /// <summary>
+    /// The inventory screen's previous and next soldier: units with an inventory. A client without a selection walks from <paramref name="shown"/>, the unit on the screen: before the first turn it
+    /// cannot select one, as the saved selection may be another slot's (ADR 0039).
+    /// </summary>
+    public bool NextInventoryUnit(bool backwards = false, int? shown = null)
+    {
+        Refresh();
+        CancelAim();
+        return Send(new SelectNextUnit(_selected ?? shown ?? SlotUnit(), backwards, InventoryOnly: true));
+    }
 
     /// <summary>"Next and stop", by list order or by distance.</summary>
     public bool Skip(bool byDistance = false) => SendFromSelection(unit => new SkipUnit(unit, byDistance));

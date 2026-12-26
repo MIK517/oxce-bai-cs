@@ -67,6 +67,39 @@ public sealed record ClearLeftHand(int UnitId) : IBattleCommand, IUnitCommand;
 /// <summary>A ready key could not do all of its work: <paramref name="Reason"/> is the message's key.</summary>
 public sealed record HandKeyStopped(int UnitId, string Reason) : ICampaignEvent;
 
+/// <summary>
+/// EquipmentLayoutItem: an item the soldier wants in a section at a position, the ammunition for each of its four
+/// ammo slots ("" for none), the fuse timer (-1 unprimed) and whether it is a fixed weapon.
+/// </summary>
+public sealed record SoldierLayoutItem(string ItemType, string Slot, int SlotX, int SlotY, IReadOnlyList<string> AmmoItems, int FuseTimer, bool Fixed);
+
+/// <summary>
+/// <c>InventoryState::onClearInventory</c>: what the unit carries, but for its fixed items, goes to the ground, its fuses switched off where they can be. Before the first turn only, as the
+/// automatic equipment and a layout are.
+/// </summary>
+public sealed record ClearInventory(int UnitId) : IBattleCommand, IUnitCommand;
+
+/// <summary><c>InventoryState::onAutoequip</c>: the soldier takes the most useful things from the ground, to those it carries, as soldiers without a layout do when a battle starts.</summary>
+public sealed record AutoEquipInventory(int UnitId) : IBattleCommand, IUnitCommand;
+
+/// <summary>
+/// <c>InventoryState::btnApplyTemplateClick</c>: the unit puts everything down and takes what the layout names from the ground, as far as it is there. The layout is the client's, copied by
+/// <see cref="IBattleInventoryQuery.QueryInventoryLayout"/>; an empty one clears the inventory. The host checks every entry before anything changes (ADR 0056).
+/// </summary>
+public sealed record ApplyInventoryLayout(int UnitId, IReadOnlyList<SoldierLayoutItem> Layout) : IBattleCommand, IUnitCommand;
+
+/// <summary><c>InventoryState::edtSoldierChange</c>: the soldier's new name, also in a running battle. It is stored and shown as it is.</summary>
+public sealed record RenameSoldier(int UnitId, string Name) : IBattleCommand, IUnitCommand;
+
+public sealed record InventoryCleared(int UnitId) : ICampaignEvent;
+
+public sealed record InventoryAutoEquipped(int UnitId) : ICampaignEvent;
+
+/// <summary>A layout was applied; with <paramref name="ItemsMissing"/> some item or ammunition of it was not there, or may not go where the layout has it (<c>STR_NOT_ENOUGH_ITEMS_FOR_TEMPLATE</c>).</summary>
+public sealed record InventoryLayoutApplied(int UnitId, bool ItemsMissing) : ICampaignEvent;
+
+public sealed record SoldierRenamed(int UnitId, int SoldierId, string Name) : ICampaignEvent;
+
 /// <summary>What an inventory screen can ask for beyond the moves: the unload and the pre-battle priming run, the others are refused by their own names.</summary>
 public enum InventoryFeature
 {
@@ -82,17 +115,8 @@ public enum InventoryFeature
     /// <summary>Loading a saved layout (<c>InventoryLoadState</c>).</summary>
     LoadLayout,
 
-    /// <summary>Clearing the unit's inventory to the ground (<c>InventoryState::onClearInventory</c>).</summary>
-    ClearInventory,
-
-    /// <summary>Equipping the unit automatically (<c>InventoryState::onAutoequip</c>).</summary>
-    AutoEquip,
-
     /// <summary>Applying a global or personal equipment template, or creating a personal one.</summary>
     Template,
-
-    /// <summary>Renaming the soldier from the inventory screen.</summary>
-    RenameSoldier,
 }
 
 /// <summary>
@@ -154,6 +178,12 @@ public interface IBattleInventoryQuery
 {
     /// <summary>The unit's inventory, or null when the viewer's faction does not own the unit or the inventory is not open to it.</summary>
     BattleInventoryView? QueryInventory(BattleViewer viewer, int unitId);
+
+    /// <summary>
+    /// What the unit carries as a layout that <see cref="ApplyInventoryLayout"/> takes (<c>InventoryState::btnCreateTemplateClick</c>): without the fixed items that hold no ammunition and without what
+    /// may not go on a craft. Null in a running battle, and where <see cref="QueryInventory"/> is.
+    /// </summary>
+    IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(BattleViewer viewer, int unitId);
 
     /// <summary>The refusal code a move would get, or null when it would go through; nothing changes.</summary>
     string? CheckInventoryMove(BattleViewer viewer, int unitId, int itemId, string slot, int slotX, int slotY);
@@ -226,24 +256,33 @@ internal static class BattleInventoryReasons
     internal static readonly CampaignReason LayoutScreensUnsupported = new("battle.inventory-layout-screens-unsupported",
         "Saving and loading named inventory layouts is not ported yet (Phase 8, the remaining inventory flows).");
 
-    internal static readonly CampaignReason ClearUnsupported = new("battle.inventory-clear-unsupported",
-        "Clearing a unit's inventory to the ground is not ported yet (Phase 8, the remaining inventory flows).");
+    internal static readonly CampaignReason BeforeBattleOnly = new("battle.inventory-before-battle-only",
+        "The inventory is cleared, equipped automatically or by a layout only before the first turn.");
 
-    internal static readonly CampaignReason AutoEquipUnsupported = new("battle.inventory-autoequip-unsupported",
-        "Automatic equipping from the inventory screen is not ported yet (Phase 8, the remaining inventory flows).");
+    internal static readonly CampaignReason LayoutSize = new("battle.inventory-layout-size",
+        "The layout is missing or has too many entries.");
+
+    internal static readonly CampaignReason LayoutItemUnknown = new("battle.inventory-layout-item-unknown",
+        "The layout names an item that the mod does not have, or has the wrong word on whether it is a fixed one.");
+
+    internal static readonly CampaignReason LayoutGround = new("battle.inventory-layout-ground",
+        "The layout puts an item on the ground.");
+
+    internal static readonly CampaignReason LayoutFuse = new("battle.inventory-layout-fuse",
+        "The layout has a fuse below -1 (not primed).");
+
+    internal static readonly CampaignReason NoSoldier = new("battle.inventory-no-soldier",
+        "The unit is no soldier, so it has no name to change.");
+
+    internal static readonly CampaignReason NameInvalid = new("battle.inventory-name-invalid",
+        "The name is too long or has characters that cannot be typed into the name's field.");
 
     internal static readonly CampaignReason TemplateUnsupported = new("battle.inventory-template-unsupported",
-        "Applying and creating inventory templates, which write the soldier's personal layout, is not ported yet (Phase 8, the soldiers' layouts and the remaining inventory flows).");
-
-    internal static readonly CampaignReason RenameUnsupported = new("battle.inventory-rename-unsupported",
-        "Renaming a soldier from the inventory screen is not ported yet (Phase 8, the remaining inventory flows).");
+        "Creating and applying a soldier's personal layout is not ported yet (Phase 8, the soldiers' layouts and the remaining inventory flows).");
 
     internal static CampaignReason For(InventoryFeature feature) => feature switch
     {
-        InventoryFeature.ClearInventory => ClearUnsupported,
-        InventoryFeature.AutoEquip => AutoEquipUnsupported,
         InventoryFeature.Template => TemplateUnsupported,
-        InventoryFeature.RenameSoldier => RenameUnsupported,
         InventoryFeature.SaveLayout or InventoryFeature.LoadLayout => LayoutScreensUnsupported,
         _ => throw new ArgumentOutOfRangeException(nameof(feature), feature, "The feature runs; it has no refusal of its own."),
     };

@@ -1,18 +1,13 @@
 using System.Collections.ObjectModel;
 using Oxce.Core.Random;
 using Oxce.Formats.Yaml;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Globals;
 
 namespace Oxce.Gameplay.Campaigns;
 
 public sealed record SoldierCommendation(string RuleId, string Noun, int DecorationLevel);
-
-/// <summary>
-/// EquipmentLayoutItem: an item the soldier wants in a section at a position, the ammunition for each of its four
-/// ammo slots ("" for none), the fuse timer (-1 unprimed) and whether it is a fixed weapon.
-/// </summary>
-public sealed record SoldierLayoutItem(string ItemType, string Slot, int SlotX, int SlotY, IReadOnlyList<string> AmmoItems, int FuseTimer, bool Fixed);
 
 /// <summary>SoldierDeath: the time (<c>GameTime</c>'s fields, zero when not read) and the kill that caused it (none: missing in action).</summary>
 public sealed record SoldierDeathState(int Second, int Minute, int Hour, int Weekday, int Day, int Month, int Year, SoldierKill? Cause);

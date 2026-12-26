@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using Oxce.Gameplay.Battles.Generation;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
@@ -49,6 +51,16 @@ internal sealed partial class BattleState : IBattleInventoryInput, IBattleInvent
     void IBattleInventoryOutput.AddToTile(BattleItem item, BattlePosition tile) => AddToTile(item, tile);
     void IBattleInventoryOutput.SetDangerZone(BattlePosition tile, BattleItem grenade, BattleUnit dropper) =>
         SetDangerZone(tile, ExplosionRadius(grenade, new BattleAttack(BattleActionType.Throw, dropper, grenade, grenade)), dropper);
+    void IBattleInventoryOutput.DropInventory(BattlePosition tile, BattleUnit unit) => ItemDropInventory(tile, unit, deleteFixedItems: false, unprimeItems: true);
+
+    void IBattleInventoryOutput.AutoEquip(BattleUnit unit, IReadOnlyList<BattleItem> items)
+    {
+        var preprime = (CampaignLink?.Campaign?.Options ?? new CampaignOptions()).PreprimeGrenades;
+        // The items join the end of the unit's inventory in the order it takes them.
+        foreach (var item in AutomaticEquipment.Equip(this, AiEquipment, RequiredRules, [unit], items, GlobalShade, allowAutoLoadout: true, preprime))
+            if (item.OwnerUnitId == unit.Id) item.ArrivalOrder = NextArrival();
+    }
+
     void IBattleInventoryOutput.ApplyGravity(BattlePosition? tile) => ApplyGravity(tile);
     void IBattleInventoryOutput.MarkChanged() => MarkChanged();
 }

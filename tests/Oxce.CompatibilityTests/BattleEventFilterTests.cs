@@ -792,6 +792,7 @@ public sealed class BattleEventFilterTests
         [
             new ItemUnprimed(FirstVehicle, 9), new InventoryAmmoLoaded(FirstVehicle, 9, 10, 0, -1, "", 4), new InventoryItemUnloaded(FirstVehicle, 9, 10, "STR_RIGHT_HAND", "STR_BELT", 4),
             new HandKeyStopped(FirstVehicle, "STR_NOT_ENOUGH_TIME_UNITS"), new HandForReactionsChanged(FirstVehicle, "STR_RIGHT_HAND", false, false), new UnitsSpotted(FirstVehicle, [alien.Id]),
+            new InventoryCleared(FirstVehicle), new InventoryAutoEquipped(FirstVehicle), new InventoryLayoutApplied(FirstVehicle, true), new SoldierRenamed(FirstVehicle, 1, "Anna"),
         ];
         foreach (var raised in shared.Concat(own)) battle.Events.Add(raised);
         var (player, hostile) = Shown(campaign, [.. shared, .. own]);

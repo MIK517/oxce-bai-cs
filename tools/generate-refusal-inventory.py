@@ -366,6 +366,12 @@ OVERRIDES_TAIL = {
     # The reference's own refusals and the states that disable a command: the player's command is refused.
     'The battle is past its briefing.': 'action',
     'The first turn starts when the pre-battle inventory closes after the briefing.': 'action',
+    'The inventory is cleared, equipped automatically or by a layout only before the first turn.': 'action',
+    # A layout and a name that a client sends (ADR 0056).
+    'The layout has a fuse below -1 (not primed).': 'action',
+    'The layout names an item that the mod does not have, or has the wrong word on whether it is a fixed one.': 'action',
+    'The layout puts an item on the ground.': 'action',
+    "The name is too long or has characters that cannot be typed into the name's field.": 'action',
     "The inventory opens after the briefing, and in the battle only on X-COM's turn.": 'action',
     'The player has no inventory open.': 'action',
     'The kind of item to ready is not one of the eight.': 'action',

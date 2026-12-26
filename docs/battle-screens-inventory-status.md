@@ -15,7 +15,7 @@ for the session rules.
 | S1 the inventory component, the battle forwards from the registry (BA1) | Done (2026-12-26) |
 | S2 the inventory's open and close (BA5), the keys that move or load items | Done (2026-12-26) |
 | S3 `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`; the hit log's event | Done (2026-12-26) |
-| S4 the inventory's flows: clear, automatic equipment, templates, rename | Not started |
+| S4 the inventory's flows: clear, automatic equipment, templates, rename | Done (2026-12-26) |
 | S5 the global and personal layouts with their save keys | Not started |
 | S6 the `Inventory` widget drawn, the ground's arrangement | Not started |
 | S7 the widget played, `InventoryState`, first part | Not started |
@@ -206,6 +206,35 @@ Tests: in the classes of each rule (`BattleThrowingTests`, `BattleTurnEndTests`,
 `BattleDamageTests`, `BattleReactionFireTests`, `BattlescapePlayTests`), the audiences in `BattleEventFilterTests`, the slots in
 `BattleViewTests` and `BattleInventoryOpenTests`, the second slot's client in `BattleSessionQueryTests`.
 
+## S4 — The inventory's flows (2026-12-26)
+
+Reference: `InventoryState::onClearInventory`, `onAutoequip`, `_createInventoryTemplate`, `_applyInventoryTemplate`, `edtSoldierChange`,
+`TileEngine::itemDropInventory`, `BattlescapeGenerator::autoEquip`, `EquipmentLayoutItem`. Headless: the 640x400 screen got the keys of the
+clearing and the automatic equipment only (C, A), as it goes in S7.
+
+**Commands** (`BattleInventoryLayouts.cs`): `ClearInventory`, `AutoEquipInventory`, `ApplyInventoryLayout`, each planned and then applied, refused in a running
+battle with `battle.inventory-before-battle-only`; `RenameSoldier` (`BattleRuntimeInventory.cs`), in a running battle too. All four leave the open
+inventory open. The layout to copy is the query `QueryInventoryLayout` (null in a running battle), with the same function as the layouts saved at
+the first turn.
+
+- The checks of a layout, before anything changes, are in [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "One operation for every layout".
+- `InventoryLayoutApplied.ItemsMissing` is the message `STR_NOT_ENOUGH_ITEMS_FOR_TEMPLATE`. An item whose place is taken is not told, as in the reference; one of a client's layout that the rules do not let be at its place is (S4-M1).
+- Dropped ammunition that is itself a fixed item is gone, as `TileEngine::itemDrop` drops none.
+- The rename changes the soldier; the unit's name, with the stat string or the callsign, is made from it whenever it is shown.
+
+**One function.** `AutomaticEquipment.Equip` is `autoEquip` for the soldiers of a new battle and for the button's unit, which takes what is there whatever its layout and
+`disableAutoEquip` say. `UnitEquipment` has no `Overlaps`, `FitsInSlot` and section check of its own any more: it asks `BattleInventory`. `SoldierLayoutItem` is in
+the contracts now, since a command and a query carry it.
+
+**The review of S3's fixes** (S3F-M1, S3F-L1). Before the first turn a second slot's client has no selection and cannot make one: its inventory shows the slot's first
+unit with an inventory, and Tab walks from the unit shown (`BattleViewModel.NextInventoryUnit`). The summary and [ADR
+0039](decisions/0039-battle-save-intentional-differences.md) say which unit `FollowSelection` leaves.
+
+Tests: `BattleInventoryLayoutTests`; the audiences in `BattleEventFilterTests`.
+
+**The audit** (S4-H1, M1, M2, L1): the automatic equipment does not place a clip that its try has loaded, so none is loaded and carried at once; an entry whose place (in a
+client's layout) or ammunition slot the rules no longer allow is left out and told, not refused; a section with no move cost to a hand counts as 0 there. All are in ADR 0056.
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -234,22 +263,29 @@ From this branch:
 - **S3:** `BattleOptions.FuseTypeOf` is the only way to ask whether a fuse is set by the player (S4's copied template, S7's prime
   menu). The hit log goes by `UnitHit.Size` and `ReactionFireBegan`; the battlescape's client shows neither yet (S14).
 
+- **S4:** `BattleInventory.ApplyLayout` applies a layout and `LayoutOf` makes one, for any source (S5); `CheckLayout` is for a layout that a client sent. A
+  layout from the campaign or a soldier can name what the mod no longer has, or a place that is gone: `ApplyLayout` takes the item and the section for granted, so S5 leaves such entries out. It does not ask whether the item may be at the place
+  (`MayBeAt`, for a client's layout only): S5 applies a stored layout without asking, as the reference, with a test.
+  S8 sends the four commands and keeps the copied template from `QueryInventoryLayout`; the sound of all but the rename is `ITEM_DROP`, the screen's own.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S4**, the inventory's flows, headless ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR
-0056](decisions/0056-battle-screens-and-inventory.md)):
+**S5**, the global and personal layouts with their save keys, headless ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR
+0056](decisions/0056-battle-screens-and-inventory.md), "One operation for every layout" and "Global layouts are campaign state"):
 
-- `onClearInventory`, `onAutoequip`, `_createInventoryTemplate` with `_applyInventoryTemplate`, and the rename, as commands of the
-  unit's slot. All but the rename are refused in a running battle. Their refusals of today go.
-- `XcomCargo.AutoEquip` is private and works on the craft's items for all soldiers; the screen's is the same function for one unit.
-  `UnitEquipment` has its own `Overlaps`, `FitsInSlot` and `ItemAt`: bring them together with `BattleInventory` where this needs it.
-- A copied layout travels in the command and is checked by the ADR's list; its fuse is refused below -1 only, whatever its type.
+- The campaign's global layouts: save, load, name and armor (`saveGlobalLayout`, `loadGlobalLayout`), named by their index. In a running battle only the save is
+  allowed.
+- The save keys `globalEquipmentLayout{n}`, `...Name{n}` and `...Armor{n}`, all fifty whatever `oxceMaxEquipmentLayoutTemplates` says, with the saves matrix' row;
+  `SavedGame::loadTemplates` from the starting base's `globalTemplates` (`RuntimeRuleLinker.DeferStartingBaseKey`; the craft loadouts in it keep their warning).
+- The personal layout: `btnCreatePersonalTemplateClick`, `btnApplyPersonalTemplateClick`, `includePrimeStateInSavedLayout`,
+  `oxcePersonalLayoutIncludingArmor` for the saved armor. The armor is saved and shown, and changes nothing on loading.
+- The refused values of `InventoryFeature` go (`SaveLayout`, `LoadLayout`, `Template`) with `battle.inventory-layout-screens-unsupported` and
+  `battle.inventory-template-unsupported`, and the keys of the 640x400 screen that send them.
 
-Uses "S1" and "S2" of "Left to build on": new rules go into `BattleInventory`, a command that keeps the screen open into
-`BattleRuntime.KeepsInventoryOpen`.
+Uses "S1", "S2" and "S4" of "Left to build on", and the soldier's layouts in "Found in the code while planning".
 
-Then **S5**, the global and personal layouts with their save keys (see "Found in the code while planning").
+Then **S6**, the `Inventory` widget drawn, with the ground's arrangement.
 
-Open decisions: none for S4 and S5.
+Open decisions: none for S5. For S6: whether `Inventory` needs a second file for its ground.

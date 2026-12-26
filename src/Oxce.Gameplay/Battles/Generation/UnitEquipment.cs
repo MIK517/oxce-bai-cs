@@ -199,7 +199,7 @@ internal sealed class UnitEquipment
 
     /// <summary>
     /// BattleUnit::addItem. Test mode only keeps the section fitting from moving the item: as in the reference, a fixed
-    /// weapon still takes its default slot and ammunition still loads into a hand weapon.
+    /// weapon still takes its default slot and ammunition still loads into a hand weapon (<see cref="AutomaticEquipment"/> counts on it).
     /// </summary>
     public bool AddItem(BattleItem item, BattleUnit unit, bool allowSecondClip, bool allowAutoLoadout, bool allowUnloadedWeapons,
         bool allowInfinite, bool testMode)
@@ -235,7 +235,7 @@ internal sealed class UnitEquipment
             if (battleRule.DefaultInventorySlot.Length != 0)
             {
                 var slot = Inventory(battleRule.DefaultInventorySlot);
-                if (ItemAt(unit, slot, 0, 0) is null)
+                if (_battle.Inventory.ItemAt(unit, slot, 0, 0) is null)
                 {
                     MoveToOwner(item, unit);
                     item.Slot = slot.Id;
@@ -358,25 +358,18 @@ internal sealed class UnitEquipment
         return best is { Type: RuntimeBattleInventory.Slot } && Fit(best, item, unit, testMode);
     }
 
-    /// <summary>RuleInventory::getCost.</summary>
-    private static int Cost(RuntimeBattleInventory from, RuntimeBattleInventory to)
-    {
-        if (ReferenceEquals(from, to)) return 0;
-        return from.Costs.TryGetValue(to.Id, out var cost)
-            ? cost : throw new MapGenerationException($"Inventory {from.Id} has no move cost to {to.Id}.");
-    }
+    /// <summary>RuleInventory::getCost; a section without the entry counts as 0, as for the AI's pick-up (ADR 0042), where the reference reads past its table.</summary>
+    private static int Cost(RuntimeBattleInventory from, RuntimeBattleInventory to) =>
+        ReferenceEquals(from, to) ? 0 : from.Costs.GetValueOrDefault(to.Id);
 
     /// <summary>BattleUnit::fitItemToInventory.</summary>
     private bool Fit(RuntimeBattleInventory slot, BattleItem item, BattleUnit unit, bool test = false)
     {
         var battleRule = item.BattleRule;
-        // RuleItem::canBePlacedIntoInventorySection.
-        if (battleRule.SupportedInventorySections.Count != 0 && slot.Type != RuntimeBattleInventory.Ground &&
-            !battleRule.SupportedInventorySections.Contains(slot.Id))
-            return false;
+        if (!BattleInventory.CanBePlaced(battleRule, slot)) return false;
         if (slot.Type == RuntimeBattleInventory.Hand)
         {
-            if (Overlaps(unit, item, slot, 0, 0)) return false;
+            if (_battle.Inventory.Overlaps(unit, item, slot, 0, 0)) return false;
             if (!test)
             {
                 MoveToOwner(item, unit);
@@ -387,7 +380,7 @@ internal sealed class UnitEquipment
         if (slot.Type != RuntimeBattleInventory.Slot) return false;
         foreach (var position in slot.Slots)
         {
-            if (Overlaps(unit, item, slot, position.X, position.Y) || !FitsInSlot(slot, battleRule, position.X, position.Y)) continue;
+            if (_battle.Inventory.Overlaps(unit, item, slot, position.X, position.Y) || !BattleInventory.FitsInSlot(slot, battleRule, position.X, position.Y)) continue;
             if (!test)
             {
                 MoveToOwner(item, unit);
@@ -412,56 +405,14 @@ internal sealed class UnitEquipment
         return true;
     }
 
-    /// <summary>RuleInventory::fitItemInSlot for a slot section: every cell the item covers is one of the section's.</summary>
-    private static bool FitsInSlot(RuntimeBattleInventory slot, RuntimeBattleItem rule, int x, int y)
-    {
-        var total = rule.InventoryWidth * rule.InventoryHeight;
-        var found = 0;
-        foreach (var cell in slot.Slots)
-        {
-            if (found >= total) break;
-            if (cell.X >= x && cell.X < x + rule.InventoryWidth && cell.Y >= y && cell.Y < y + rule.InventoryHeight) found++;
-        }
-        return found == total;
-    }
-
-    /// <summary>Inventory::overlapItems for a section that is not the ground.</summary>
-    private bool Overlaps(BattleUnit unit, BattleItem item, RuntimeBattleInventory slot, int x, int y)
-    {
-        var rule = item.BattleRule;
-        foreach (var carried in _battle.InventoryOf(unit))
-        {
-            if (carried.Id == item.Id || carried.Slot != slot.Id) continue;
-            if (slot.Type == RuntimeBattleInventory.Hand) return true;
-            var carriedRule = carried.BattleRule;
-            if (!(x >= carried.SlotX + carriedRule.InventoryWidth || x + rule.InventoryWidth <= carried.SlotX ||
-                y >= carried.SlotY + carriedRule.InventoryHeight || y + rule.InventoryHeight <= carried.SlotY))
-                return true;
-        }
-        return false;
-    }
-
     /// <summary>BattleItem::moveToOwner: the item leaves its tile and goes to the unit (or to no owner).</summary>
     public static void MoveToOwner(BattleItem item, BattleUnit? unit) => BattleState.MoveToOwner(item, unit?.Id);
 
     /// <summary>BattleUnit::hasInventory.</summary>
     public bool HasInventory(BattleUnit unit) => Armor(unit.ArmorId).HasInventory;
 
-    public BattleItem? ItemAt(BattleUnit unit, string slot, int x, int y) => ItemAt(unit, Inventory(slot), x, y);
-
     /// <summary>BattleUnit::getItem(slot, x, y): the carried item covering a cell of a section.</summary>
-    private BattleItem? ItemAt(BattleUnit unit, RuntimeBattleInventory slot, int x, int y)
-    {
-        foreach (var carried in _battle.InventoryOf(unit))
-        {
-            if (carried.Slot != slot.Id) continue;
-            if (slot.Type == RuntimeBattleInventory.Hand) return carried;
-            var rule = carried.BattleRule;
-            if (x >= carried.SlotX && x < carried.SlotX + rule.InventoryWidth && y >= carried.SlotY && y < carried.SlotY + rule.InventoryHeight)
-                return carried;
-        }
-        return null;
-    }
+    public BattleItem? ItemAt(BattleUnit unit, string slot, int x, int y) => _battle.Inventory.ItemAt(unit, Inventory(slot), x, y);
 
     /// <summary>BattleUnit::getRightHandWeapon and getLeftHandWeapon.</summary>
     private BattleItem? HandWeapon(BattleUnit unit, string hand) => _battle.InventoryOf(unit).FirstOrDefault(item => item.Slot == hand);

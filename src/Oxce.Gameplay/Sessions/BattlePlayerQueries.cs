@@ -86,6 +86,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleInventoryView? QueryInventory(int unitId) => Live is { } viewer ? _host.QueryInventory(viewer, unitId) : null;
 
+    public IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(int unitId) => Live is { } viewer ? _host.QueryInventoryLayout(viewer, unitId) : null;
+
     public string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY) =>
         Live is { } viewer ? _host.CheckInventoryMove(viewer, unitId, itemId, slot, slotX, slotY) : BattleInventoryReasons.UnitUnavailable.Code;
 }
