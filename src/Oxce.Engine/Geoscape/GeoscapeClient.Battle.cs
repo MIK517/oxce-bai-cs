@@ -45,8 +45,7 @@ public sealed partial class GeoscapeClient
             _session.BattleFeed?.Take();
             return false;
         }
-        var overview = _session.Battle!.QueryBattle();
-        if (overview is null)
+        if (_session.Battle!.QueryBattleRevision() is null)
         {
             var over = _battle is not null || _battleRefused;
             _battleShown = false;

@@ -294,6 +294,9 @@ public interface IBattleQuery
 {
     BattleOverview? QueryBattle(BattleViewer viewer);
 
+    /// <summary>The <see cref="BattleOverview.Revision"/> alone, null when there is no battle: what a client asks on every frame, as the overview builds a view of every unit shown.</summary>
+    long? QueryBattleRevision();
+
     /// <summary>
     /// The abort window's numbers (<see cref="BattleAbortView"/>) for X-COM's viewer on its own turn in a battle under way; null otherwise (no battle, before the first
     /// turn, another side's turn or viewer, or an outcome already pending).

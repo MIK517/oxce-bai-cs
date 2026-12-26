@@ -169,7 +169,7 @@ internal sealed class GameSession : IDisposable
     }
 
     // Only the AI's turn of a battle keeps the session busy, and nothing may read the campaign then (ADR 0043).
-    private bool HasBattle => Host.Busy || Campaign.GetQuery<IBattleQuery>()?.QueryBattle(BattleViewer.LocalPlayer) is not null;
+    private bool HasBattle => Host.Busy || Campaign.GetQuery<IBattleQuery>()?.QueryBattleRevision() is not null;
 
     /// <summary>
     /// <c>OptionsBaseState::restart</c>: the menus over the geoscape or the battle are gone. The reference makes <c>GeoscapeState</c> and

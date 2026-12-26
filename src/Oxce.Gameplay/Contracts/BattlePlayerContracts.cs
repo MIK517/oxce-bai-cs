@@ -17,6 +17,9 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
 
     BattleOverview? QueryBattle();
 
+    /// <summary>The revision of <see cref="QueryBattle"/>'s answer, null when that is null: for a client that only asks whether there is a battle or whether it changed.</summary>
+    long? QueryBattleRevision();
+
     /// <summary>The abort window's numbers for this player's viewer, or null (see <see cref="IBattleQuery.QueryAbort"/>).</summary>
     BattleAbortView? QueryAbort();
     BattleBriefing? QueryBriefing();

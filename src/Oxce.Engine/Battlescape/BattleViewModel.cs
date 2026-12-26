@@ -115,8 +115,7 @@ public sealed class BattleViewModel
     {
         // A background command runs (ADR 0043): nothing reads the battle, and the last view, selection and aim stay.
         if (_queries.Busy) return false;
-        var overview = _queries.QueryBattle();
-        if (overview is null)
+        if (_queries.QueryBattleRevision() is not { } revision)
         {
             var had = Overview is not null;
             Overview = null;
@@ -125,8 +124,8 @@ public sealed class BattleViewModel
             _gate.Reset();
             return had;
         }
-        if (!_gate.TryAccept(overview.Revision)) return false;
-        Overview = overview;
+        if (!_gate.TryAccept(revision)) return false;
+        Overview = _queries.QueryBattle();
         Selection = _queries.QuerySelection();
         // The client keeps its own selection while the unit is still the viewer's; otherwise it follows the saved one.
         if (_selected is not { } own || _queries.QueryUnitInfo(own) is null) _selected = Selection?.SelectedUnitId;

@@ -308,6 +308,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public BattleOverview? QueryBattle(BattleViewer viewer) => campaign.Read(() => _battle?.Overview(viewer));
 
+    public long? QueryBattleRevision() => campaign.Read(() => _battle?.Revision);
+
     public BattleAbortView? QueryAbort(BattleViewer viewer) => campaign.Read(() => _battle?.AbortView(viewer));
 
     private CampaignCommandResult Start(StartBattle command)
