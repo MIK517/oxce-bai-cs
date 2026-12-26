@@ -146,34 +146,35 @@ public sealed class UserOptionFirstLoadTests
     }
 
     [Fact]
-    public void ABattleOptionTheRulesModelOnlyOffIsFoundOnTheAppliedOptions()
+    public void ABattleReadsItsOptionsFromTheAppliedOnes()
     {
         var applied = ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(("instantPrime", "true"), ("oxceEnableOffCentreShooting", "true"), ("autoCombat", "true"), ("battleAutoEnd", "true")), Map());
         var options = BattleOptions.FromUserOptions(applied);
-        Assert.Equal("instantPrime", options.UnportedOption);
+        Assert.True(options.InstantPrime);
         Assert.True(options.AutoEnd); // (ported, S19j)
         Assert.True(options.AutoCombat);
         Assert.True(options.OffCentreShooting); // (ported, S19b5: it is read and no longer refused)
-        Assert.Null(BattleOptions.FromUserOptions(UserOptions.Defaults).UnportedOption);
         Assert.False(BattleOptions.FromUserOptions(UserOptions.Defaults).AutoCombat);
     }
 
     [Fact]
-    public void ACampaignThatPlaysUnderTheAppliedOptionsOfAModPackRefusesItsBattleAsAFixedOptionWould()
+    public void ACampaignPlaysItsBattleUnderTheAppliedOptionsOfAModPack()
     {
-        // A mod pack that recommends oxceEnableOffCentreShooting and instantPrime: its first load turns them on, and the battle that does not model instantPrime is refused.
+        // A mod pack that recommends oxceEnableOffCentreShooting and instantPrime: its first load turns them on.
         var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         campaign.UserOptions = ModUserOptions.Apply(new InMemoryUserOptionsStore(), Map(("oxceEnableOffCentreShooting", "true"), ("instantPrime", "true")), Map());
         BattleScenario.Started(campaign);
         Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
-        var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-        Assert.Equal(BattleFlowReasons.FixedOptionUnsupported.Text, blocked.Reason);
-        // the same battle under the defaults plays
+        Assert.IsNotType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
+        var played = BattleScenario.Battle(campaign).Options;
+        Assert.Equal((true, true), (played.InstantPrime, played.OffCentreShooting));
+        // the same battle under the defaults
         var (plain, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         plain.UserOptions = UserOptions.Defaults;
         BattleScenario.Started(plain);
         Assert.IsType<BriefingOpened>(Assert.Single(plain.Execute(new BeginBriefing("T", "C")).Events));
         Assert.IsNotType<CampaignActionBlocked>(Assert.Single(plain.Execute(new ConfirmBriefing()).Events));
+        Assert.False(BattleScenario.Battle(plain).Options.InstantPrime);
     }
 
     [Fact]
@@ -227,16 +228,6 @@ public sealed class UserOptionFirstLoadTests
         var (open, other) = InPlay(plain);
         Assert.NotEqual(BattleFlowReasons.AutoCombatUnsupported.Text, Blocked(plain, new UnprimeItem(other.Id, 1)).Reason);
         Assert.Null(open.EndTurnRefusal(other.Id, plain.Content, BattleRestoreCampaign.From(plain)));
-    }
-
-    [Fact]
-    public void AnAppliedFixedOptionRefusesTheTurnEnd()
-    {
-        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
-        campaign.UserOptions = Applied(("instantPrime", "true"));
-        var (battle, soldier) = InPlay(campaign);
-        Assert.Equal(BattleFlowReasons.FixedOptionUnsupported, battle.EndTurnRefusal(soldier.Id, campaign.Content, BattleRestoreCampaign.From(campaign)));
-        Assert.Equal(BattleFlowReasons.FixedOptionUnsupported.Text, Blocked(campaign, new EndTurn(soldier.Id)).Reason);
     }
 
     [Fact]

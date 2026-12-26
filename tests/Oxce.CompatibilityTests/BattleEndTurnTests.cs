@@ -923,25 +923,21 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void AModThatFixesABattleOptionOnThatTheRulesModelOnlyOffRefusesTheBriefingAndTheTurnEnd()
+    public void AModThatFixesBattleOptionsPlaysWithThem()
     {
-        foreach (var option in new[] { "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
+        var on = Make(global: "fixedUserOptions:\n  battleInstantGrenade: true\n  weaponSelfDestruction: true\n  instantPrime: true");
+        Assert.Equal((true, true, true), (on.Battle.Options.InstantGrenade, on.Battle.Options.WeaponSelfDestruction, on.Battle.Options.InstantPrime));
+        AssertPlayed(End(on, on.Soldier), on);
+        // Each key sets its own option, and a value is read as OptionInfo::load reads it: "1" and "True" read false for a bool.
+        static (bool, bool, bool) Read(string key, string text)
         {
-            var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
-            BattleScenario.Started(campaign);
-            Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
-            var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-            Assert.Equal(BattleFlowReasons.FixedOptionUnsupported.Text, blocked.Reason);
-            AssertTurnEndRefused(campaign, BattleFlowReasons.FixedOptionUnsupported);
+            var options = BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { [key] = text });
+            return (options.InstantGrenade, options.WeaponSelfDestruction, options.InstantPrime);
         }
-        // A value is compared with the one the rules model as OptionInfo::load reads it: "1" and "True" read false for a bool.
-        foreach (var (text, refused) in new[] { ("true", "instantPrime"), ("false", null), ("1", null), ("True", null) })
-            Assert.Equal(refused, BattleOptions.UnportedFixed(new Dictionary<string, string> { ["instantPrime"] = text }));
-        // battleAutoEnd is read (S19j), not refused.
-        Assert.Null(BattleOptions.UnportedFixed(new Dictionary<string, string> { ["battleAutoEnd"] = "true" }));
+        Assert.Equal([(true, false, false), (false, true, false), (false, false, true)], new[] { Read("battleInstantGrenade", "true"), Read("weaponSelfDestruction", "true"), Read("instantPrime", "true") });
+        foreach (var text in new[] { "false", "1", "True" }) Assert.Equal((false, false, false), Read("instantPrime", text));
         Assert.True(BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleAutoEnd"] = "true" }).AutoEnd);
         Assert.False(BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleAutoEnd"] = "True" }).AutoEnd);
-        // Fixed off (what the rules model) the battle plays.
         var off = Make(global: "fixedUserOptions:\n  battleRealisticAccuracy: false\n  battleInstantGrenade: false");
         AssertPlayed(End(off, off.Soldier), off);
     }
@@ -978,13 +974,11 @@ public sealed class BattleEndTurnTests
         Assert.Equal(frozen, (battle.Revision, battle.Side, battle.Turn));
     }
 
-    [Theory]
-    [InlineData("autoCombat", "battle.auto-combat-unsupported")]
-    [InlineData("instantPrime", "battle.fixed-option-unsupported")]
-    public void ALoadedBattleUnderAModThatFixesAnUnplayedOptionTakesNoCommand(string option, string code)
+    [Fact]
+    public void ALoadedBattleUnderAModThatFixesAnUnplayedOptionTakesNoCommand()
     {
         // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the visibility script's test makes it)
-        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
         BattleScenario.Started(campaign);
         var held = BattleScenario.Battle(campaign);
         held.Phase = BattlePhase.InProgress;
@@ -994,7 +988,7 @@ public sealed class BattleEndTurnTests
             foreach (var command in new IBattleCommand[] { new SelectNextUnit(held.Units[0].Id, false, false), new EndTurn(held.Units[0].Id) })
             {
                 var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(each.Execute(command).Events));
-                Assert.Equal(code, blocked.Code);
+                Assert.Equal("battle.auto-combat-unsupported", blocked.Code);
             }
     }
 

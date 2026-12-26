@@ -1352,15 +1352,15 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal((640, false, 9), (Saved.Load().GetInt("displayWidth"), game.App.Options.GetBool("keepAspectRatio"), Saved.Load().GetInt("battleScrollSpeed")));
         AssertPlaysOn();
 
-        // A value the battle's rules model at one setting only is refused by the battle's reason, and nothing changes.
+        // An option the battle does not play is refused by the battle's reason, and nothing changes.
         page = OpenOptions();
         if (inBattle)
         {
             (played, battleOptions) = (campaign.UserOptions, battle!.Options);
-            game.Options.Set("battleInstantGrenade", "true");
+            game.Options.Set("autoCombat", "true");
             game.Options.Set("language", "de");
             Click(page.Ok);
-            Assert.EndsWith("battle.fixed-option-unsupported", Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
+            Assert.EndsWith("battle.auto-combat-unsupported", Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
             Assert.Equal(("en-US", "English", "en-US"), (game.App.Options.GetString("language"), game.App.Context.Language!.GetString("STR_SAMPLE").Text,
                 Saved.Load().GetString("language")));
             Assert.Same(played, campaign.UserOptions);
@@ -1368,7 +1368,7 @@ public sealed class GameApplicationTests : IDisposable
             Settle();
             Cycle(Key(13));
             Assert.Same(page, game.App.Compositor.Top);
-            game.Options.Set("battleInstantGrenade", "false");
+            game.Options.Set("autoCombat", "false");
         }
 
         // OK with the language, a key and an option of the campaign's: the host takes them, and the campaign's clients follow.

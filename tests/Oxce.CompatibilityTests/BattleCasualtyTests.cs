@@ -268,6 +268,35 @@ public sealed class BattleCasualtyTests
         Assert.Equal(Noticed(arena, BattleCasualtyNotice.FatalWound), Assert.Single(arena.Battle.Events.Of<UnitCasualtyNoticed>()));
     }
 
+    [Theory]
+    // A dead unit that was an alien from the start keeps its things, whoever controls it; a stunned one and any other unit drop them.
+    [InlineData(BattleFaction.Hostile, BattleFaction.Hostile, false, true)]
+    [InlineData(BattleFaction.Hostile, BattleFaction.Player, false, true)]
+    [InlineData(BattleFaction.Hostile, BattleFaction.Hostile, true, false)]
+    [InlineData(BattleFaction.Player, BattleFaction.Hostile, false, false)]
+    [InlineData(BattleFaction.Neutral, BattleFaction.Neutral, false, false)]
+    public void UnderWeaponSelfDestructionADeadAlienDropsNothing(BattleFaction original, BattleFaction now, bool stunned, bool keeps)
+    {
+        foreach (var option in new[] { false, true })
+        {
+            var arena = Duel();
+            arena.Battle.Options = arena.Battle.Options with { WeaponSelfDestruction = option };
+            var alien = arena.Alien;
+            // (Whether it can be captured is not asked here.)
+            alien.ArmorId = arena.Soldier.ArmorId;
+            alien.BindRules(arena.Rules);
+            (alien.OriginalFaction, alien.Faction) = (original, now);
+            var gun = GunFor(arena.Battle, alien);
+            if (stunned) alien.StunLevel = 200;
+            else alien.Health = 0;
+            Check(arena);
+            Assert.Equal(stunned ? BattleUnitStatus.Unconscious : BattleUnitStatus.Dead, alien.Status);
+            Assert.Equal(option && keeps ? ((BattlePosition?)null, (int?)alien.Id) : (At(15, 10), null), (gun.Tile, gun.OwnerUnitId));
+            // The corpse lies there either way.
+            Assert.Single(arena.Battle.Items, item => item.CorpseUnitId == alien.Id && item.Tile == At(15, 10));
+        }
+    }
+
     private static UnitCasualtyNoticed Noticed(Arena arena, BattleCasualtyNotice notice) =>
         new(arena.Soldier.Id, notice) { UnitType = arena.Soldier.SoldierId is null ? arena.Soldier.UnitType : "", Name = "Alex Example", Gender = arena.Soldier.Gender };
 

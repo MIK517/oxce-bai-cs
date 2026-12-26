@@ -71,6 +71,43 @@ public sealed class BattleSessionQueryTests
         Assert.Null(stranger.Battle!.QueryBattleRevision());
     }
 
+    /// <summary>The saved selection and undo unit are the first slot's: the client of the second slot never takes up a unit that it cannot command.</summary>
+    [Fact]
+    public void TheClientOfASecondSlotSelectsOnlyItsOwnUnits()
+    {
+        var (_, battle, session) = Playing();
+        const int secondVehicle = FirstVehicle + 1;
+        var own = battle.UnitById(secondVehicle)!;
+        own.Controller = BattleController.Human(1);
+        using var first = session.Attach(PlayerId.Local);
+        using var second = session.Attach(new PlayerId(1));
+        var (host, guest) = (new BattleViewModel(first, first.Battle!), new BattleViewModel(second, second.Battle!));
+        Assert.True(host.Select(FirstVehicle));
+        guest.Refresh();
+        Assert.Equal((FirstVehicle, (int?)null), (battle.SelectedUnitId, guest.SelectedUnitId));
+        Assert.True(guest.Next());
+        Assert.Equal(secondVehicle, guest.SelectedUnitId);
+        // The rules' own choice at the first turn is another slot's unit: the client keeps its own.
+        guest.FollowSelection(FirstVehicle);
+        Assert.Equal(secondVehicle, guest.SelectedUnitId);
+        // Its only unit skipped, it has none, and the button that follows is not sent for the other player's.
+        Assert.True(guest.Skip());
+        Assert.Null(guest.SelectedUnitId);
+        own.DontReselect = false;
+        battle.MarkChanged();
+        Assert.True(guest.Next());
+        Assert.Equal(secondVehicle, guest.SelectedUnitId);
+        // What the first player skipped is that player's to take back.
+        Assert.True(host.Skip());
+        Assert.Equal(FirstVehicle, battle.UndoUnitId);
+        Assert.Equal((true, false), (host.CanReselect, guest.CanReselect));
+        Assert.Contains(BattleActionKind.ReselectSkippedUnit, host.Actions!.Actions);
+        Assert.DoesNotContain(BattleActionKind.ReselectSkippedUnit, guest.Actions!.Actions);
+        // A saved unit of the second slot (the first turn can choose one) is told to that slot alone.
+        battle.SelectedUnitId = secondVehicle;
+        Assert.Equal(((int?)null, (int?)secondVehicle), (first.Battle!.QuerySelection()!.SelectedUnitId, second.Battle!.QuerySelection()!.SelectedUnitId));
+    }
+
     [Fact]
     public void APlayerWithNoSlotGetsNothingAndTheSessionsRefusal()
     {

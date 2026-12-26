@@ -183,7 +183,12 @@ and `BattleUnit::_dontReselect` is a unit flag. The port keeps one selection per
 saved fields only for the side-owning slot: the lowest human slot among the units that fight for the side on turn. A
 `SelectUnit`, `SelectNextUnit` or `SkipUnit` from a unit another slot controls changes no saved selection or undo unit (the event
 says `Saved: false`); the skipped unit's `dontReselect` flag, a unit field, is set whoever sends it, and
-`ReselectSkippedUnit` works on the saved undo unit only. One consequence of the reference's loop stays: walking back to the only
+`ReselectSkippedUnit` works on the saved undo unit only. The next, the previous, the skip's and the spotting unit are looked for among
+the units of the slot of the unit that the command names, and the selection query and the legal actions list only the units of the viewer's slot
+(Phase 8 branch 4 S3). The saved selection and undo unit are told only to the slot that commands their unit, so a client never takes up
+a unit of another's; a client without a selection then has none until it chooses one or its turn opens. A player that holds several slots
+commands the units of all of them, but its view is its lowest slot's (ADR 0038): the queries list that slot's units, a walk stays in
+the slot of the unit it starts from, and it reaches a unit of its other slots by a click. One consequence of the reference's loop stays: walking back to the only
 selectable unit keeps it, or leaves no selection when it is flagged. `selectNextPlayerUnitByDistance` sorts with `std::sort`,
 which leaves the order of equal distances open; the port takes the earlier unit in the list. A client with no selection starts
 from the first unit the selection query lists (the last one going back), since the commands address a unit; skipping from no

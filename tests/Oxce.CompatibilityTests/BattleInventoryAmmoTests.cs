@@ -393,6 +393,15 @@ public sealed class BattleInventoryAmmoTests
     }
 
     [Fact]
+    public void UnderInstantPrimeTheRightClickPrimesASettableFuseForThisTurn()
+    {
+        var (campaign, battle, soldier) = Open(WithGrenade("fuseType: -1"));
+        battle.Options = battle.Options with { InstantPrime = true };
+        Assert.Equal(new ItemPrimed(soldier.Id, Grenade, 0), Assert.Single(Run(campaign, new UseInventoryFeature(soldier.Id, Grenade, InventoryFeature.Prime, Turns: 24))));
+        Assert.Equal(0, Item(battle, Grenade).FuseTimer);
+    }
+
+    [Fact]
     public void AGrenadeWithNoPrimeCostIsNotPrimedAndTheBattlesInventoryDoesNotPrime()
     {
         var noCost = WithGrenade("fuseType: 2").Replace("costPrime: {time: 10}", "costPrime: {time: 0}", StringComparison.Ordinal);

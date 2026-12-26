@@ -144,7 +144,8 @@ internal sealed partial class BattleState
         values = Hooks.ReactionUnitReaction(context, values);
 
         if (!RandomChance.Percent(Random, values.Chance)) return false;
-        // (HITLOG_REACTION_FIRE is the client's hit log, not the battle's.)
+        // HITLOG_REACTION_FIRE: also for a reaction that is cancelled when its turn comes.
+        Events.Add(new ReactionFireBegan(unit.Id, target.Id));
         if (type == BattleActionType.Hit) PushBack(new MeleeAttackState(this, unit, weapon, action.Target, 0, cost));
         else PushBack(new ProjectileFlyState(this, action, cost));
         return true;

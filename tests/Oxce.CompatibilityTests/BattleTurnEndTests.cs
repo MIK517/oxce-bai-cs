@@ -188,9 +188,11 @@ public sealed class BattleTurnEndTests
     [Fact]
     public void AFuseThatFailsItsSpecialChanceIsSetBackToOneOrSwitchedOffByItsType()
     {
-        foreach (var (type, expected) in new[] { (-1, 0), (3, -1) })
+        // (With instantPrime a settable fuse is a fixed one here too.)
+        foreach (var (type, instantPrime, expected) in new[] { (-1, false, 0), (3, false, -1), (-1, true, -1) })
         {
             var (arena, _) = Load($"specialChance: 0\nfuseType: {type}");
+            arena.Battle.Options = arena.Battle.Options with { InstantPrime = instantPrime };
             var grenade = OnTheGround(arena, 15, 10, 0);
             End(arena);
             Assert.Empty(arena.Battle.Events.Of<BattleExploded>());
@@ -469,7 +471,7 @@ public sealed class BattleTurnEndTests
         Assert.Equal(7, arena.Map.Smoke(arena.Tile(15, 10)));
         Assert.Equal((100, 2), (arena.Alien.Health, arena.Alien.StunLevel));
         var hit = Assert.Single(arena.Battle.Events.Of<UnitHit>(), hit => hit.UnitId == arena.Alien.Id);
-        Assert.Equal((-1, 0), (hit.AttackerId, hit.HealthLost));
+        Assert.Equal((-1, 0, null), (hit.AttackerId, hit.HealthLost, hit.Size));
         Assert.False(arena.Alien.HitByFire);
         Assert.Equal((0, 0), (arena.Alien.FireMaxHit, arena.Alien.SmokeMaxHit));
     }

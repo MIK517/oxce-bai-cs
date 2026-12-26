@@ -146,13 +146,22 @@ internal sealed record BattleOptions
     public int ToggleNightVisionType { get; init; } = 1;
     public int ToggleBrightnessType { get; init; }
 
-    /// <summary>
-    /// The battle option the rules model at one value only that the options this set was read from give another (<see cref="UnportedFixed"/>), or null: a battle played under it
-    /// is refused (<c>battle.fixed-option-unsupported</c>). Set by <see cref="WithFixedUserOptions"/> and <see cref="FromUserOptions"/>.
-    /// </summary>
-    public string? UnportedOption { get; init; }
+    /// <summary><c>Options::battleInstantGrenade</c> (off): any grenade whose fuse stands at 0 when it is thrown explodes where it lands (<c>BattleItem::fuseThrowEvent</c>).</summary>
+    public bool InstantGrenade { get; init; }
 
-    /// <summary>Whether the options this set was read from turn <c>autoCombat</c> on, which the battle does not run (<see cref="AutoCombatFixed"/>); set the way <see cref="UnportedOption"/> is.</summary>
+    /// <summary><c>Options::weaponSelfDestruction</c> (off): a dead unit that was an alien from the start drops nothing (<c>UnitDieBState::convertUnitToCorpse</c>).</summary>
+    public bool WeaponSelfDestruction { get; init; }
+
+    /// <summary><c>Options::instantPrime</c> (off): a fuse that the player would set is primed for this turn at once (<see cref="FuseTypeOf"/>).</summary>
+    public bool InstantPrime { get; init; }
+
+    /// <summary>BattleFuseType BFT_FIX_MIN: a fixed fuse of 0 turns.</summary>
+    private const int FirstFixedFuseType = 0;
+
+    /// <summary><c>RuleItem::getFuseTimerType</c>: with <c>instantPrime</c> a settable fuse is a fixed one of 0 turns. Only the rule's own type tells whether it has a fuse or an instant one, which the option leaves.</summary>
+    internal int FuseTypeOf(RuntimeBattleItem rule) => InstantPrime && rule.FuseType == BattleState.SetFuseType ? FirstFixedFuseType : rule.FuseType;
+
+    /// <summary>Whether the options this set was read from turn <c>autoCombat</c> on, which the battle does not run (<see cref="AutoCombatFixed"/>). Set by <see cref="WithFixedUserOptions"/> and <see cref="FromUserOptions"/>.</summary>
     public bool AutoCombat { get; init; }
 
     /// <summary>
@@ -188,13 +197,12 @@ internal sealed record BattleOptions
     /// <summary>
     /// The options with the ones a mod fixes (<c>Mod::loadAll</c> loads <c>fixedUserOptions</c> into every <c>OptionInfo</c>, over the player's choice) laid over them: the keys of the options
     /// the battle rules read, with the value <c>OptionInfo::load</c> reads (the campaign's own readers: a bool is a case-sensitive <c>true</c> prefix, anything else false; an int its leading
-    /// digits, 0 without any); a key the rules do not read is left. <c>autoCombat</c> is not applied (the rules of the player's AI-controlled units are not ported, <see cref="AutoCombatFixed"/>),
-    /// nor are the other battle options that are only modelled at their defaults (<see cref="UnportedFixed"/>).
+    /// digits, 0 without any); a key the rules do not read is left. <c>autoCombat</c> is not applied (the rules of the player's AI-controlled units are not ported, <see cref="AutoCombatFixed"/>).
     /// </summary>
     public BattleOptions WithFixedUserOptions(IReadOnlyDictionary<string, string> fixedOptions)
     {
         ArgumentNullException.ThrowIfNull(fixedOptions);
-        var options = this with { UnportedOption = UnportedFixed(fixedOptions), AutoCombat = AutoCombatFixed(fixedOptions) };
+        var options = this with { AutoCombat = AutoCombatFixed(fixedOptions) };
         foreach (var (key, text) in fixedOptions)
         {
             options = key switch
@@ -220,6 +228,9 @@ internal sealed record BattleOptions
                 "allowPreprime" => options with { AllowPreprime = Flag(text) },
                 "battleUFOExtenderAccuracy" => options with { ExtenderAccuracy = Flag(text) },
                 "battleExplosionHeight" => options with { ExplosionHeight = Number(text) },
+                "battleInstantGrenade" => options with { InstantGrenade = Flag(text) },
+                "weaponSelfDestruction" => options with { WeaponSelfDestruction = Flag(text) },
+                "instantPrime" => options with { InstantPrime = Flag(text) },
                 "alienBleeding" => options with { AlienBleeding = Flag(text) },
                 "diagTerrainMelee" => options with { DiagTerrainMelee = Flag(text) },
                 "shootingSpreadMode" => options with { ShootingSpreadMode = Number(text) },
@@ -252,24 +263,6 @@ internal sealed record BattleOptions
     /// <summary>Whether a mod fixes <c>autoCombat</c> on: the player's units would be AI-controlled, which the battle does not run (Phase 8's, <c>battle.auto-combat-unsupported</c>).</summary>
     public static bool AutoCombatFixed(IReadOnlyDictionary<string, string> fixedOptions) =>
         fixedOptions.TryGetValue("autoCombat", out var text) && Flag(text);
-
-    /// <summary>
-    /// The battle options the rules model only at one value, with that value (a bool as 0 or 1) and whether the option is an int, which a mod can fix to another
-    /// (<c>battle.fixed-option-unsupported</c>; Phase 8's options). The realistic accuracy's own options (<c>battleRealisticImprovedAimed</c> and the others) and
-    /// <c>autoCombat</c>'s are read only under those options, so they need no entry.
-    /// </summary>
-    private static readonly (string Key, bool Integer, int Modelled)[] Unported =
-    [
-        ("battleInstantGrenade", false, 0), ("weaponSelfDestruction", false, 0), ("instantPrime", false, 0),
-    ];
-
-    /// <summary>The first battle option a mod fixes to a value other than the one the rules model (<see cref="Unported"/>, read as <c>OptionInfo::load</c> reads its type), or null.</summary>
-    public static string? UnportedFixed(IReadOnlyDictionary<string, string> fixedOptions)
-    {
-        foreach (var (key, integer, modelled) in Unported)
-            if (fixedOptions.TryGetValue(key, out var text) && (integer ? Number(text) : Flag(text) ? 1 : 0) != modelled) return key;
-        return null;
-    }
 }
 
 /// <summary>

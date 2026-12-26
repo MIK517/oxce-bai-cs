@@ -233,7 +233,7 @@ internal sealed partial class BattleState
         {
             Waypoints = CurrentWaypoints(weapon),
             SprayWaypoints = battleRule.Combat.SprayWaypoints,
-            FuseSettable = battleRule.FuseType == SetFuseType,
+            FuseSettable = Options.FuseTypeOf(battleRule) == SetFuseType,
             FuseDefault = FuseTimerDefault(battleRule),
             IsPsiAmp = rule.BattleType == RuntimeBattleItem.PsiAmpBattleType,
             UseAims = rule.BattleType is RuntimeBattleItem.PsiAmpBattleType or RuntimeBattleItem.MindProbeBattleType,

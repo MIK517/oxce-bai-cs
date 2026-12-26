@@ -14,7 +14,7 @@ for the session rules.
 | S0 planning | Done (2026-12-26): the slices, ADR 0056, this record |
 | S1 the inventory component, the battle forwards from the registry (BA1) | Done (2026-12-26) |
 | S2 the inventory's open and close (BA5), the keys that move or load items | Done (2026-12-26) |
-| S3 `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`; the hit log's event | Not started |
+| S3 `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`; the hit log's event | Done (2026-12-26) |
 | S4 the inventory's flows: clear, automatic equipment, templates, rename | Not started |
 | S5 the global and personal layouts with their save keys | Not started |
 | S6 the `Inventory` widget drawn, the ground's arrangement | Not started |
@@ -148,8 +148,11 @@ for may be out by then. Before the first turn the open changes nothing: `StartFi
 - It stays open over the commands of its screen for the unit it is open for (ADR 0056), and over `KeepMapVision` and `SetNameDisplay`,
   which change only what is shown. The same commands for another unit of the slot close it, as that unit stands on another tile.
 - The previous and next unit of the screen (`SelectNextUnit` with `InventoryOnly`) are units of the sending slot only, before the first turn too.
-  Another slot's would be left open by a save and by the player's leaving, which close by the unit's owner. The walk always has a result
-  (the unit itself when it is alone), so no unit left to go to, which `InventoryState::init` closes for, does not occur.
+  Another slot's would be left open by a save and by the player's leaving, which close by the unit's owner. A walk that runs always has a
+  result (the unit itself when it is alone), so no unit left to go to, which `InventoryState::init` closes for, does not occur. When
+  another player's action took out the unit that it is open for, the walk is refused (`battle.selection-unit-unknown`) where the
+  reference goes on to the next live unit; the inventory stays open until a close or another command of the slot.
+- S3 added the same limit to the battlescape's own walks ([S3](#s3--three-options-rules-the-hit-logs-events-2026-12-26)).
 - Any other command of the slot closes it first, as a step of its own: what the close did stands and is told, also when the
   command is then refused. When the close ended the mission or the turn, the command does not run. `EndTurn` is the exception: it
   is no command of one slot, and a refused one leaves every inventory open.
@@ -168,6 +171,40 @@ moves are the AI's pick-up's (`BattleState.Equip`), the reload the AI's (`Reload
 - The keys are the statistics' button's, the ready keys after the reload, so that a shared key readies.
 
 Tests: `BattleInventoryOpenTests`, `BattleHandKeyTests`, four in `BattlescapePlayTests.Input.cs`.
+
+## S3 — Three options' rules, the hit log's events (2026-12-26)
+
+Reference: `BattleItem::fuseThrowEvent`, `UnitDieBState::convertUnitToCorpse`, `RuleItem::getFuseTimerType` and its readers,
+`TileEngine::hitUnit`, `TileEngine::tryReaction`.
+
+**The options.** A mod may fix them and the player may set them, also in a running battle; `battle.fixed-option-unsupported` is gone, and
+`autoCombat` is the only option that a battle refuses (S18).
+
+- `battleInstantGrenade`: any primed grenade whose fuse is at 0 explodes where it lands, not only one with an instant fuse. The
+  trigger's own settings and the `specialChance` count as before; a proximity grenade is none.
+- `weaponSelfDestruction`: a dead unit that was hostile from the start keeps its things, so nobody finds them on the ground; a
+  stunned one, and any other unit, drops them. The things stay with the dead unit, as in the reference.
+- `instantPrime`: a fuse that the player sets is one for this turn (`BattleOptions.FuseTypeOf`). Priming takes 0 whatever turns the
+  command names, before the battle too; the menu primes without its window (`BattleActionMenuView.FuseSettable`); a grenade that
+  fails its `specialChance` at the end of the turn is switched off, not put back to 1. The readers of the other fuse types and the
+  default fuse read the rule's own value, which the option does not change. One reader is left, the Ufopaedia's Stats for Nerds
+  (`StatsForNerdsState.cpp:2396`), which shows the type after the option: it is branch 10's, and the plan names it there.
+
+**The events** ([ADR 0056](decisions/0056-battle-screens-and-inventory.md), "The hit log is the client's").
+
+- `UnitHit.Size` (`BattleHitSize`): from the health and the stun together, null without an attacker. The attacker's side, which got
+  nothing of a hit on a unit it does not see, now gets the size with its attacker.
+- `ReactionFireBegan`, before the shot, where the reference logs it: also for a reaction that its target's death cancels later.
+
+**Selection.** The battlescape's next and previous unit, both skips and the right click on a spotted enemy stay with the units of the
+sending unit's slot, and the selectable units of both queries are the viewer's slot's ([ADR
+0039](decisions/0039-battle-save-intentional-differences.md)): another slot's unit cannot be commanded. The saved selection and undo unit
+are told only to the slot that commands their unit, and `BattleViewModel.FollowSelection` leaves the client's own for another slot's unit,
+so the client of a second slot never lands on a unit that is not its own. Nothing changes for one player with one slot.
+
+Tests: in the classes of each rule (`BattleThrowingTests`, `BattleTurnEndTests`, `BattleInventoryAmmoTests`, `BattleCasualtyTests`,
+`BattleDamageTests`, `BattleReactionFireTests`, `BattlescapePlayTests`), the audiences in `BattleEventFilterTests`, the slots in
+`BattleViewTests` and `BattleInventoryOpenTests`, the second slot's client in `BattleSessionQueryTests`.
 
 ## Left to build on
 
@@ -192,27 +229,27 @@ From this branch:
 - **S2:** a command of the inventory's screen that keeps it open is named in `BattleRuntime.KeepsInventoryOpen` (S4, S5), and applies its
   change through `Applied`, which leaves the settling to the close. A screen sends `OpenInventory` and `CloseInventory` (S7). A client
   that shows an answer may find events before the refusal. A test sees the close by a unit that falls:
-  `BattleInventoryOpenTests.InTheAir`.
+  `BattleInventoryOpenTests.InTheAir`. The screen has to expect that its next or previous unit is refused because its unit is out by
+  another player's action: it then closes, or opens the inventory of another of its units (S7).
+- **S3:** `BattleOptions.FuseTypeOf` is the only way to ask whether a fuse is set by the player (S4's copied template, S7's prime
+  menu). The hit log goes by `UnitHit.Size` and `ReactionFireBegan`; the battlescape's client shows neither yet (S14).
 
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S3**, three options' rules and the hit log's event ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR
-0056](decisions/0056-battle-screens-and-inventory.md), "The hit log is the client's"):
+**S4**, the inventory's flows, headless ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR
+0056](decisions/0056-battle-screens-and-inventory.md)):
 
-- `battleInstantGrenade` (`BattleItem::fuseThrowEvent`), `weaponSelfDestruction` (`UnitDieBState::convertUnitToCorpse`; the port's
-  place is in `BattleCasualties.cs`, which says the option is off), `instantPrime` (`RuleItem::getFuseTimerType` with every
-  reader, the client's prime menu too). `primeItem` of the ready keys (`BattleHandKeys.cs`) reads the rule's own fuse type for
-  "none", which the option does not change. `BattleOptions.UnportedFixed` and `battle.fixed-option-unsupported` go.
-- Each hit's size (`TileEngine::hitUnit`; null without an attacker). `UnitHit` is raised before what the hit did, with the health
-  lost and not the stun, so it cannot tell the size yet.
-- The reaction fire's begin (`TileEngine.cpp:3330`), an event of its own before the shot.
-- Their audiences by the ADR, with `BattleEventFilterTests`: an unseen attacker, no attacker, an unseen reactor, a unit hit that
-  its attacker's side does not see (its ID, health and burn blanked, the size told), a side that is not part of the fight.
+- `onClearInventory`, `onAutoequip`, `_createInventoryTemplate` with `_applyInventoryTemplate`, and the rename, as commands of the
+  unit's slot. All but the rename are refused in a running battle. Their refusals of today go.
+- `XcomCargo.AutoEquip` is private and works on the craft's items for all soldiers; the screen's is the same function for one unit.
+  `UnitEquipment` has its own `Overlaps`, `FitsInSlot` and `ItemAt`: bring them together with `BattleInventory` where this needs it.
+- A copied layout travels in the command and is checked by the ADR's list; its fuse is refused below -1 only, whatever its type.
 
-Uses "Events and sounds" of "Left to build on". The client's log itself is S14's.
+Uses "S1" and "S2" of "Left to build on": new rules go into `BattleInventory`, a command that keeps the screen open into
+`BattleRuntime.KeepsInventoryOpen`.
 
-Then **S4**, the inventory's flows, headless: clear, automatic equipment, the copied template, the rename. Uses "S1" and "S2".
+Then **S5**, the global and personal layouts with their save keys (see "Found in the code while planning").
 
-Open decisions: none for S3 and S4.
+Open decisions: none for S4 and S5.

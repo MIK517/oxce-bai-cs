@@ -81,23 +81,23 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// SavedBattleGame::selectNextPlayerUnitByDistance: the selectable unit nearest to <paramref name="from"/> (squared distance in
-    /// three dimensions; ties go to the list order, which <c>std::sort</c> leaves open). With <paramref name="setReselect"/> the
+    /// three dimensions; ties go to the list order, which <c>std::sort</c> leaves open), of the same controller. With <paramref name="setReselect"/> the
     /// selection is first dropped, so none is left when no unit is a candidate.
     /// </summary>
-    private BattleUnit? SelectPlayerUnitByDistance(BattleUnit? from, bool checkReselect, bool setReselect, bool checkInventory)
+    private BattleUnit? SelectPlayerUnitByDistance(BattleUnit from, bool checkReselect, bool setReselect, bool checkInventory)
     {
-        var selected = from;
-        if (selected is not null && setReselect)
+        BattleUnit? selected = from;
+        if (setReselect)
         {
-            selected.DontReselect = true;
+            from.DontReselect = true;
             selected = null;
         }
         BattleUnit? best = null;
         var bestDistance = 0;
         foreach (var unit in _units)
         {
-            if (ReferenceEquals(unit, selected) || !IsSelectable(unit, Side, checkReselect, checkInventory)) continue;
-            var distance = from is null ? 0 : DistanceSquared(from, unit);
+            if (ReferenceEquals(unit, selected) || !IsSelectable(unit, Side, checkReselect, checkInventory) || unit.Controller != from.Controller) continue;
+            var distance = DistanceSquared(from, unit);
             if (best is null || distance < bestDistance)
             {
                 best = unit;
@@ -139,8 +139,8 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// Next or previous soldier, the saved selection written when this unit's slot is the writing one. The inventory's walk (<paramref name="inventoryOnly"/>) stays with the units of the unit's
-    /// own slot, whose inventory it hands on (ADR 0056), and always has a result: the unit itself when there is no other.
+    /// Next or previous soldier among the units of the unit's own slot, also for a player that holds more than one (ADR 0039), the saved selection written when that slot is the writing one. The inventory's
+    /// walk (<paramref name="inventoryOnly"/>) hands the open inventory on (ADR 0056), and from a unit that may be selected it always has a result: the unit itself when there is no other.
     /// </summary>
     internal CampaignReason? SelectAdjacent(int unitId, bool backwards, bool inventoryOnly, out BattleUnit? result, out bool saved)
     {
@@ -149,7 +149,7 @@ internal sealed partial class BattleState
         if (SelectionUnit(unitId, out var from, inventoryOnly) is { } refusal) return refusal;
         saved = WritesSavedSelection(from!);
         result = SelectPlayerUnit(from, backwards ? -1 : 1, checkReselect: !inventoryOnly, setReselect: false, checkInventory: inventoryOnly,
-            heldBy: inventoryOnly ? from!.Controller : null);
+            heldBy: from!.Controller);
         if (saved) SelectedUnitId = result?.Id;
         MarkChanged();
         return null;
@@ -164,25 +164,25 @@ internal sealed partial class BattleState
         saved = WritesSavedSelection(from!);
         if (saved) UndoUnitId = from!.Id;
         result = byDistance
-            ? SelectPlayerUnitByDistance(from, checkReselect: true, setReselect: true, checkInventory: false)
-            : SelectPlayerUnit(from, 1, checkReselect: true, setReselect: true, checkInventory: false);
+            ? SelectPlayerUnitByDistance(from!, checkReselect: true, setReselect: true, checkInventory: false)
+            : SelectPlayerUnit(from, 1, checkReselect: true, setReselect: true, checkInventory: false, heldBy: from!.Controller);
         if (saved) SelectedUnitId = result?.Id;
         MarkChanged();
         return null;
     }
 
     /// <summary>
-    /// <c>btnVisibleUnitClick</c>'s right click: the selectable unit of the side on turn that sees the target with the most time units left (a percent
+    /// <c>btnVisibleUnitClick</c>'s right click: the selectable unit of the unit's own slot that sees the target with the most time units left (a percent
     /// of its base time units) is selected; none that sees it is a refusal (the reference does nothing).
     /// </summary>
     internal CampaignReason? SelectSpotter(int unitId, int targetId, out BattleUnit? result, out bool saved)
     {
         result = null;
         saved = false;
-        if (SelectionUnit(unitId, out _) is { } refusal) return refusal;
+        if (SelectionUnit(unitId, out var from) is { } refusal) return refusal;
         if (UnitById(targetId) is not { } target || !IsShownTo(Side, target)) return BattleSelectionReasons.UnitUnknown;
         var spotter = _units
-            .Where(unit => IsSelectable(unit, Side, false, false) && unit.HasVisibleUnit(target))
+            .Where(unit => IsSelectable(unit, Side, false, false) && unit.Controller == from!.Controller && unit.HasVisibleUnit(target))
             .OrderByDescending(static unit => unit.Stats.TimeUnits > 0 ? unit.TimeUnits * 100 / unit.Stats.TimeUnits : 0)
             .FirstOrDefault();
         if (spotter is null) return BattleSelectionReasons.NoSpotter;
@@ -210,13 +210,16 @@ internal sealed partial class BattleState
 
     private bool IsViewersSide(BattleViewer viewer) => Enum.IsDefined(viewer.Faction) ? viewer.Faction == Side : throw new ArgumentOutOfRangeException(nameof(viewer));
 
+    /// <summary>The unit is on the viewer's side and the viewer's slot commands it.</summary>
+    private static bool IsOfSlot(BattleUnit unit, BattleViewer viewer) => unit.Faction == viewer.Faction && unit.Controller == BattleController.Human(viewer.PlayerSlot);
+
     internal BattleSelectionView SelectionView(BattleViewer viewer)
     {
         var own = IsViewersSide(viewer) && Phase != BattlePhase.Briefing;
-        int? selected = own && SelectedUnitId is { } id && UnitById(id) is { Faction: var faction } && faction == viewer.Faction ? id : null;
-        int? undo = own ? UndoCandidate()?.Id : null;
+        int? selected = own && SelectedUnitId is { } id && UnitById(id) is { } chosen && IsOfSlot(chosen, viewer) ? id : null;
+        int? undo = own && UndoCandidate() is { } skipped && IsOfSlot(skipped, viewer) ? skipped.Id : null;
         var selectable = own
-            ? _units.Where(unit => IsSelectable(unit, Side, true, false)).Select(static unit => unit.Id).ToArray()
+            ? _units.Where(unit => IsSelectable(unit, Side, true, false) && IsOfSlot(unit, viewer)).Select(static unit => unit.Id).ToArray()
             : [];
         return new BattleSelectionView(selected, undo, selectable, own ? WritingSlot() : -1, Revision, own ? ReserveKind : BattleReserveKind.None, own && KneelReserved);
     }
@@ -242,7 +245,7 @@ internal sealed partial class BattleState
             actions.Add(BattleActionKind.SelectPreviousUnit);
             actions.Add(BattleActionKind.SkipUnit);
             actions.Add(BattleActionKind.SkipUnitByDistance);
-            if (UndoCandidate() is not null) actions.Add(BattleActionKind.ReselectSkippedUnit);
+            if (UndoCandidate() is { } skipped && IsOfSlot(skipped, viewer)) actions.Add(BattleActionKind.ReselectSkippedUnit);
             // btnInventoryClick: a selected unit whose armor has an inventory.
             if (Inventory.Available(unitId, out _) is null) actions.Add(BattleActionKind.OpenInventory);
             // The movement buttons and clicks (S10): what each lists is what the command can start; the time units it needs are the command's refusal.
@@ -255,7 +258,7 @@ internal sealed partial class BattleState
                 if (UpDownLegal(unit, up: false)) actions.Add(BattleActionKind.MoveDown);
             }
             foreach (var other in _units)
-                if (other.Id != unitId && other.Faction == Side && !other.IsOut && other.Position is not null) others.Add(other.Id);
+                if (other.Id != unitId && IsOfSlot(other, viewer) && !other.IsOut && other.Position is not null) others.Add(other.Id);
         }
         return new BattleLegalActions(unitId, actions, others);
     }

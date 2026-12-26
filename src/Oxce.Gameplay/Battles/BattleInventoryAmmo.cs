@@ -257,7 +257,7 @@ internal sealed partial class BattleInventory
         {
             if (rule.ActionCosts.Of(RuntimeItemActionCosts.Prime).Cost.Time <= 0) return BattleInventoryReasons.ItemNeedsNoFuse;
             var fuse = turns;
-            if (rule.FuseType == BattleState.SetFuseType)
+            if (unit.Options.FuseTypeOf(rule) == BattleState.SetFuseType)
             {
                 if (fuse is < 0 or >= BattleState.MaximumFuseTurns) return BattlePrimeReasons.TurnsInvalid;
             }

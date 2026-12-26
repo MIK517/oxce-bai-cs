@@ -55,8 +55,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// <summary>
     /// The host's set-options action (ADR 0054, "One options factory and the set-options action"; the reference's options screens write <c>Options</c>, which the campaign and
     /// the battle read at once): between commands, the campaign takes the new user options, its options read from them again (<see cref="CampaignOptions.WithUserOptions"/>),
-    /// and a running battle the options the one factory builds from them. Refused before any change when the running battle cannot be played with them (a value its rules model
-    /// at one setting only, <c>autoCombat</c> on), with the reason the same battle gives at its start; the campaign then keeps its options. It is no player's command; the battle's
+    /// and a running battle the options the one factory builds from them. Refused before any change when the running battle cannot be played with them (<c>autoCombat</c>
+    /// on, which it does not play yet), with the reason the same battle gives at its start; the campaign then keeps its options. It is no player's command; the battle's
     /// revision moves once when it changes, and the host moves the session's (<c>CampaignSession.NoteHostChange</c>).
     /// </summary>
     /// <param name="options">The user options, with the mods' recommended and fixed options applied (<see cref="Oxce.Core.Options.ModUserOptions.Apply"/>).</param>

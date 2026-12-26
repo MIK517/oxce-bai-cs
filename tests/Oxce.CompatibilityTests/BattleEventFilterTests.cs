@@ -148,8 +148,54 @@ public sealed class BattleEventFilterTests
         battle.Events.Add(down);
         var (player, hostile) = Shown(campaign, hit, died, down);
         Assert.Equal<ICampaignEvent>([new UnitHit(FirstVehicle, -1, 12, 30), new UnitDied(FirstVehicle, -1), new UnitKnockedOut(FirstVehicle, -1)], player);
-        // The hostile side has not spotted the vehicle: it sees neither the hit nor the death of the vehicle.
-        Assert.Empty(hostile);
+        // The hostile side has not spotted the vehicle: it sees neither the hit nor the death of the vehicle, but that its alien hit something.
+        Assert.Equal<ICampaignEvent>([new UnitHit(-1, alien.Id, -1, -1)], hostile);
+    }
+
+    /// <summary>The views of the three sides.</summary>
+    private static ICampaignEvent?[] ToldTo(CampaignState campaign, BattleState battle, ICampaignEvent raised)
+    {
+        battle.Events.Add(raised);
+        var host = ((ICampaignQueryProvider)campaign).GetQuery<IBattleHostQueries>()!;
+        return [.. new[] { BattleFaction.Player, BattleFaction.Hostile, BattleFaction.Neutral }.Select(side => host.FilterEvents([raised], () => new BattleViewer(side)).SingleOrDefault())];
+    }
+
+    [Fact]
+    public void AHitsSizeReachesTheAttackersSideAndWhoSeesTheUnitHit()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        // Neither side sees the other. X-COM is hit by an attacker it does not see: the size is there, which a hit without an attacker has not.
+        var hit = new UnitHit(FirstVehicle, alien.Id, 12, 30) { Burn = 3, Size = BattleHitSize.Big };
+        Assert.Equal([hit with { AttackerId = -1 }, new UnitHit(-1, alien.Id, -1, -1) { Size = BattleHitSize.Big }, null], ToldTo(campaign, battle, hit));
+        var fire = new UnitHit(FirstVehicle, -1, 12, 30);
+        Assert.Equal([fire, null, null], ToldTo(campaign, battle, fire));
+        // A side that is no part of it is told when it sees the unit, and not when it sees the attacker alone.
+        battle.SetSpotted(alien, BattleFaction.Neutral, true);
+        Assert.Null(ToldTo(campaign, battle, hit with { })[2]);
+        battle.SetSpotted(Vehicle(battle), BattleFaction.Neutral, true);
+        Assert.Equal(hit with { HealthLost = -1, Health = -1 }, ToldTo(campaign, battle, hit with { })[2]);
+        // The attacker's side sees the unit: all but its health.
+        battle.SetSpotted(Vehicle(battle), BattleFaction.Hostile, true);
+        Assert.Equal(hit with { HealthLost = -1, Health = -1 }, ToldTo(campaign, battle, hit with { })[1]);
+    }
+
+    [Fact]
+    public void AReactionsBeginReachesBothSidesOfItAndWhoSeesTheReactor()
+    {
+        var (campaign, battle, _, alien) = Playing();
+        var began = new ReactionFireBegan(alien.Id, FirstVehicle);
+        // The side that is fired at does not see the reactor; the reactor's does not see the target here; the third sees neither.
+        Assert.Equal([new ReactionFireBegan(-1, FirstVehicle), new ReactionFireBegan(alien.Id, -1), null], ToldTo(campaign, battle, began));
+        // Seeing the target alone tells a side that is no part of it nothing; seeing the reactor does.
+        battle.SetSpotted(Vehicle(battle), BattleFaction.Neutral, true);
+        Assert.Null(ToldTo(campaign, battle, began with { })[2]);
+        battle.SetSpotted(Vehicle(battle), BattleFaction.Neutral, false);
+        battle.SetSpotted(alien, BattleFaction.Neutral, true);
+        Assert.Equal(new ReactionFireBegan(alien.Id, -1), ToldTo(campaign, battle, began with { })[2]);
+        // Everyone in sight.
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        battle.SetSpotted(Vehicle(battle), BattleFaction.Hostile, true);
+        Assert.Equal([began, began], ToldTo(campaign, battle, began with { })[..2]);
     }
 
     [Fact]

@@ -120,7 +120,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 
 | Item | Owner |
 |---|---|
-| Refusals: `battle.fixed-option-unsupported` (three options), `battle.auto-combat-unsupported` | 4 |
+| Refusals: `battle.fixed-option-unsupported` (three options; retired by S3), `battle.auto-combat-unsupported` | 4 |
 | Refusals: the inventory's five flows (layouts, clear, auto-equip, templates, rename) | 4 |
 | Refusals: the craft deployment preview | 8 |
 | Refusals: the memorial soldier's transformation | 6 (rule), 8 (screen) |
@@ -454,7 +454,8 @@ Reference: `PurchaseState`, `SellState` (with the automatic sale from the debrie
 
 Reference: `src/Ufopaedia/` (articles of every type, `StatsForNerdsState` with its scripts), `StatisticsState`,
 `GraphsState`, `FundingState`, `NotesState`, `TechTreeSelectState`, `TechTreeViewerState`; an event's Ufopaedia
-follow-up and the battle's middle click.
+follow-up and the battle's middle click. Stats for Nerds shows an item's fuse type after the option `instantPrime`
+(`StatsForNerdsState.cpp:2396`, `RuleItem::getFuseTimerType`): `BattleOptions.FuseTypeOf`, internal to gameplay, has to reach it.
 
 ### Branch 11 — Cutscenes and debug facilities
 

@@ -350,20 +350,12 @@ internal sealed partial class BattleState
         UnplayedOptionRefusal(content, Options) ?? (Field.VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null);
 
     /// <summary>
-    /// The options gate of the briefing, the first turn and a running battle's every command: <c>autoCombat</c> on (<see cref="AutoCombatRefusal"/>) or an option the
-    /// battle fixes at a value the rules do not model (<see cref="FixedOptionRefusal"/>), from the content's fixed user options or the battle's own, so a loaded save under
-    /// such a mod or options takes no command, as the briefing and the end turn refuse it.
+    /// The options gate of the briefing, the first turn, the end of the turn and a running battle's every command: <c>autoCombat</c> on hands the player's units to the AI, which the battle
+    /// does not run (Phase 8's, <see cref="BattleOptions.AutoCombatFixed"/>). It is read from the content's fixed user options or the battle's own, so a loaded save under such a mod or
+    /// options takes no command either.
     /// </summary>
     internal static CampaignReason? UnplayedOptionRefusal(RuntimeContent content, BattleOptions? options = null) =>
-        AutoCombatRefusal(content, options) ?? FixedOptionRefusal(content, options);
-
-    /// <summary>A mod that fixes <c>autoCombat</c> on hands the player's units to the AI, which the battle does not run (Phase 8's, <see cref="BattleOptions.AutoCombatFixed"/>).</summary>
-    internal static CampaignReason? AutoCombatRefusal(RuntimeContent content, BattleOptions? options = null) =>
         BattleOptions.AutoCombatFixed(content.RuntimeRules.Campaign.FixedUserOptions) || options?.AutoCombat == true ? BattleFlowReasons.AutoCombatUnsupported : null;
-
-    /// <summary>A mod that fixes a battle option to a value other than the one the rules model (<see cref="BattleOptions.UnportedFixed"/>): the battle would play the wrong rule.</summary>
-    internal static CampaignReason? FixedOptionRefusal(RuntimeContent content, BattleOptions? options = null) =>
-        BattleOptions.UnportedFixed(content.RuntimeRules.Campaign.FixedUserOptions) is not null || options?.UnportedOption is not null ? BattleFlowReasons.FixedOptionUnsupported : null;
 
     /// <summary>
     /// <c>SavedBattleGame::newTurnUpdateScripts</c> (<c>SavedBattleGame.cpp:1256</c>), at the first turn and at every side change: the armor's <c>newTurnUnit</c> script for each unit still in play,

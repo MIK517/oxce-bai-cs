@@ -127,7 +127,7 @@ public sealed class BattleViewModel
         if (!_gate.TryAccept(revision)) return false;
         Overview = _queries.QueryBattle();
         Selection = _queries.QuerySelection();
-        // The client keeps its own selection while the unit is still the viewer's; otherwise it follows the saved one.
+        // The client keeps its own selection while the unit is still the viewer's; otherwise it follows the saved one, which the query tells only when this slot commands it.
         if (_selected is not { } own || _queries.QueryUnitInfo(own) is null) _selected = Selection?.SelectedUnitId;
         SelectedUnit = _selected is { } id ? _queries.QueryUnitInfo(id) : null;
         Actions = _selected is { } unit ? _queries.QueryLegalActions(unit) : null;
@@ -556,10 +556,13 @@ public sealed class BattleViewModel
 
     /// <summary>
     /// Takes the rules' selection as this client's own (<c>BattlescapeState</c> shows <c>getSelectedUnit</c>), for when the rules
-    /// moved it themselves: <c>startFirstTurn</c> selects the unit standing on the inventory tile. A negative ID is no selection.
+    /// moved it themselves: <c>startFirstTurn</c> selects the unit standing on the inventory tile. A negative ID is no selection;
+    /// the unit of another slot, which this client cannot command, leaves its own selection (ADR 0039).
     /// </summary>
     public void FollowSelection(int unitId)
     {
+        Refresh();
+        if (unitId >= 0 && Overview?.Units.FirstOrDefault(unit => unit.Id == unitId) is { } other && (other.Faction != Viewer.Faction || other.ControllerSlot != Viewer.PlayerSlot)) return;
         _selected = unitId >= 0 ? unitId : null;
         _gate.Reset();
     }
@@ -677,7 +680,7 @@ public sealed class BattleViewModel
         return true;
     }
 
-    /// <summary>A visible-unit button's right click: the rules select the unit of the side that sees it with the most time units left.</summary>
+    /// <summary>A visible-unit button's right click: the rules select the unit of this client's slot that sees it with the most time units left.</summary>
     public bool SelectSpotter(int targetUnitId)
     {
         Refresh();

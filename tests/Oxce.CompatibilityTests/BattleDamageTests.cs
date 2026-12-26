@@ -656,6 +656,38 @@ public sealed class BattleDamageTests
         Assert.Equal(arena.Soldier.Id, arena.Alien.MurdererId);
     }
 
+    private static RuntimeItemDamageRule Taking(float health, float stun) => Plain with { ArmorEffectiveness = 0f, RandomType = RuntimeItemDamageRule.RandomFlat, Conversions = new(0, 0, 0, health, 0, 0, 0, stun, 0, 0, 0) };
+
+    [Fact]
+    public void AHitTellsItsSizeByTheHealthAndTheStunTogetherAndNoneWithoutAnAttacker()
+    {
+        // Up to a fifth of the full health is small, in whole percents: 20 of 100, and 42 of 200 is 21 percent.
+        foreach (var (full, stunBefore, damage, stun, size) in new[]
+        {
+            (100, 0, 0, false, BattleHitSize.None), (100, 0, 1, false, BattleHitSize.Small), (100, 0, 20, false, BattleHitSize.Small), (100, 0, 21, false, BattleHitSize.Big),
+            (200, 0, 41, false, BattleHitSize.Small), (200, 0, 42, false, BattleHitSize.Big), (100, 50, 20, true, BattleHitSize.Small), (100, 50, 21, true, BattleHitSize.Big),
+        })
+        {
+            var arena = Duel();
+            var (attack, _, _) = Shot(arena);
+            arena.Alien.Stats = arena.Alien.Stats with { Health = (short)full };
+            (arena.Alien.Health, arena.Alien.StunLevel) = (100, stunBefore);
+            arena.Battle.Events.Clear();
+            arena.Battle.HitUnit(attack, arena.Alien, Front, damage, stun ? Taking(0, 1) : Taking(1, 0), true);
+            var hit = Assert.Single(arena.Battle.Events.Of<UnitHit>());
+            Assert.Equal((stun ? 0 : damage, size), (hit.HealthLost, hit.Size));
+            Assert.Equal(stunBefore + (stun ? damage : 0), arena.Alien.StunLevel);
+        }
+        // Both together: 12 health and 12 stun.
+        var both = Duel();
+        both.Battle.HitUnit(Shot(both).Attack, both.Alien, Front, 12, Taking(1, 1), true);
+        Assert.Equal((88, 12, BattleHitSize.Big), (both.Alien.Health, both.Alien.StunLevel, Assert.Single(both.Battle.Events.Of<UnitHit>()).Size));
+        var alone = Duel();
+        alone.Battle.HitUnit(new BattleAttack(BattleActionType.None), alone.Alien, Front, 30, Taking(1, 0), false);
+        var nobodys = Assert.Single(alone.Battle.Events.Of<UnitHit>());
+        Assert.Equal((-1, 30, null), (nobodys.AttackerId, nobodys.HealthLost, nobodys.Size));
+    }
+
     [Fact]
     public void AHarmlessHitDoesNotStealTheCreditFromAVictimThatIsAlreadyDying()
     {

@@ -79,7 +79,7 @@ public sealed class BattleMeleeTests
         Assert.Equal(BattleUnitStatus.Standing, arena.Soldier.Status);
         var events = arena.Battle.Events.Drain();
         Assert.Equal(new UnitMeleeAttacked(arena.Soldier.Id, gun.Id, arena.Alien.Id, new BattlePosition(11 * 16 + 8 - 1, 10 * 16 + 8, 11), 0, true), Outcome(events[0]));
-        Assert.Equal(new UnitHit(arena.Alien.Id, arena.Soldier.Id, 100 - arena.Alien.Health, arena.Alien.Health), events[1]);
+        Assert.Equal(new UnitHit(arena.Alien.Id, arena.Soldier.Id, 100 - arena.Alien.Health, arena.Alien.Health) { Size = 100 - arena.Alien.Health > 20 ? BattleHitSize.Big : BattleHitSize.Small }, events[1]);
         Assert.True(arena.Alien.Health < 100);
         // The unit that was struck remembers who did it.
         Assert.Equal(arena.Soldier.Id, arena.Alien.MurdererId);

@@ -11,15 +11,15 @@ public sealed record SelectUnit(int UnitId) : IBattleCommand, IUnitCommand;
 
 /// <summary>
 /// The next or previous soldier button (<c>BattlescapeState::btnNextSoldierClick</c>, <c>btnPrevSoldierClick</c>), walking the unit
-/// list from <see cref="UnitId"/>, the unit the client has selected. <see cref="InventoryOnly"/> is the inventory screen's walk
-/// (<c>InventoryState::btnNextClick</c>: reselect not checked, a unit with an inventory required), among the units of the
-/// sending slot.
+/// list from <see cref="UnitId"/>, the unit the client has selected, among the units of that unit's slot (ADR 0039).
+/// <see cref="InventoryOnly"/> is the inventory screen's walk (<c>InventoryState::btnNextClick</c>: reselect not checked, a unit
+/// with an inventory required).
 /// </summary>
 public sealed record SelectNextUnit(int UnitId, bool Backwards = false, bool InventoryOnly = false) : IBattleCommand, IUnitCommand;
 
 /// <summary>
 /// "Next and stop" (<c>btnNextStopLClick</c> by list order, <c>btnNextStopMClick</c> by distance): the unit is remembered as the
-/// undo unit, may not be reselected this turn, and the next unit is selected.
+/// undo unit, may not be reselected this turn, and the next unit of its slot is selected.
 /// </summary>
 public sealed record SkipUnit(int UnitId, bool ByDistance = false) : IBattleCommand, IUnitCommand;
 
@@ -27,7 +27,7 @@ public sealed record SkipUnit(int UnitId, bool ByDistance = false) : IBattleComm
 public sealed record ReselectSkippedUnit(int UnitId) : IBattleCommand, IUnitCommand;
 
 /// <summary>
-/// The right click of a visible-unit button (<c>BattlescapeState::btnVisibleUnitClick</c>): of the units of the side that see
+/// The right click of a visible-unit button (<c>BattlescapeState::btnVisibleUnitClick</c>): of the units of <see cref="UnitId"/>'s slot that see
 /// <see cref="TargetUnitId"/> and can be selected, the one with the most time units left (as a percent of its own, list order for a tie) becomes
 /// the selection. <see cref="UnitId"/> is the unit the client has selected.
 /// </summary>
@@ -75,13 +75,13 @@ public enum BattleActionKind
 
 /// <summary>
 /// The legal actions for a viewer's unit now (only those the rules would accept, none faked for later branches), and the other units
-/// of its side the viewer may select.
+/// of the viewer's slot, which it may select.
 /// </summary>
 public sealed record BattleLegalActions(int UnitId, IReadOnlyList<BattleActionKind> Actions, IReadOnlyList<int> SelectableUnitIds);
 
 /// <summary>
-/// What the selection looks like to a viewer: the saved selection and undo unit (only when they are the viewer's side's, and the undo unit only while it can be selected again), the units
-/// of the side that <c>SavedBattleGame::selectPlayerUnit</c> would pick (live, not flagged <c>dontReselect</c>), in list order, and the
+/// What the selection looks like to a viewer: the saved selection and undo unit (only when the viewer's slot commands them, and the undo unit only while it can be selected again), the units
+/// of the viewer's slot that <c>SavedBattleGame::selectPlayerUnit</c> would pick (live, not flagged <c>dontReselect</c>), in list order, and the
 /// slot whose selection is the saved one, and the side's saved time unit reserve and kneel reserve (<c>TUReserved</c>, <c>kneelReserved</c>).
 /// </summary>
 public sealed record BattleSelectionView(int? SelectedUnitId, int? UndoUnitId, IReadOnlyList<int> SelectableUnitIds, int WritingSlot, long Revision,

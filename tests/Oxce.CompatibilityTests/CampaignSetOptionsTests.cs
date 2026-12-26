@@ -52,18 +52,15 @@ public sealed class CampaignSetOptionsTests
     [Fact]
     public void OptionsTheBattleCannotPlayAreRefusedBeforeAnyChangeWithTheReasonOfItsStart()
     {
-        foreach (var (key, reason) in new[] { ("autoCombat", BattleFlowReasons.AutoCombatUnsupported), ("battleInstantGrenade", BattleFlowReasons.FixedOptionUnsupported) })
-        {
-            var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
-            BattleScenario.Started(campaign);
-            var battle = BattleScenario.Battle(campaign);
-            var (revision, before, campaignOptions) = (battle.Revision, battle.Options, campaign.Options);
-            Assert.Equal(reason, campaign.SetOptions(UserOptions.Defaults.With(key, "true").With("canSellLiveAliens", "true")));
-            Assert.Null(campaign.UserOptions);
-            Assert.Same(campaignOptions, campaign.Options);
-            Assert.Same(before, battle.Options);
-            Assert.Equal(revision, battle.Revision);
-        }
+        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
+        BattleScenario.Started(campaign);
+        var battle = BattleScenario.Battle(campaign);
+        var (revision, before, campaignOptions) = (battle.Revision, battle.Options, campaign.Options);
+        Assert.Equal(BattleFlowReasons.AutoCombatUnsupported, campaign.SetOptions(UserOptions.Defaults.With("autoCombat", "true").With("canSellLiveAliens", "true")));
+        Assert.Null(campaign.UserOptions);
+        Assert.Same(campaignOptions, campaign.Options);
+        Assert.Same(before, battle.Options);
+        Assert.Equal(revision, battle.Revision);
         // Under a mod that fixes an option the battle cannot play, its battle takes no options at all, as it takes no command.
         var (fixedOn, _) = BattleScenario.Requested(BattleScenario.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
         BattleScenario.Started(fixedOn);

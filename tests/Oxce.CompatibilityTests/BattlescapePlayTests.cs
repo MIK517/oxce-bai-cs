@@ -491,6 +491,19 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
     }
 
     [Fact]
+    public void UnderInstantPrimeTheMenuPrimesAtOnceWithoutTheWindow()
+    {
+        var (arena, grenade) = BattleThrowingTests.Load();
+        arena.Battle.Options = arena.Battle.Options with { InstantPrime = true };
+        using var play = new Playing(mods, arena);
+        play.Click(play.Screen.RightHand.Picture);
+        play.Key("keyBattleActionItem1");
+        Assert.Same(play.Screen, play.Top);
+        play.Finish();
+        Assert.Equal((0, "STR_GRENADE_IS_ACTIVATED"), (grenade.FuseTimer, play.Warning));
+    }
+
+    [Fact]
     public void AGrenadeIsPrimedInItsWindowAndSaysSo()
     {
         var (arena, grenade) = BattleThrowingTests.Load();

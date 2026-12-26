@@ -663,8 +663,8 @@ internal sealed partial class BattleState
         var unit = death.Unit;
         var last = RestingPosition(unit);
         var size = unit.ArmorSize;
-        // Options::weaponSelfDestruction is off, so a unit with an inventory always drops it.
-        var dropItems = HasInventory(unit);
+        // Under weaponSelfDestruction a dead alien, or one that was, keeps what it has: nobody finds it on the ground. A stunned one drops it.
+        var dropItems = HasInventory(unit) && (!Options.WeaponSelfDestruction || unit.OriginalFaction != BattleFaction.Hostile || unit.Status == BattleUnitStatus.Unconscious);
         var tile = unit.Position;
         // Remove the unconscious body item of this unit; a carried unit keeps its body item until it is replaced below.
         if (last is not null) RemoveUnconsciousBodyItem(unit);

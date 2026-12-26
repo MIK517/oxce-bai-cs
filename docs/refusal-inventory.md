@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 10, hold 18, invariant 137, bound 191, action 191, mark 78, input 498; 1123 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 9, hold 18, invariant 137, bound 191, action 191, mark 78, input 498; 1122 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -20,7 +20,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 ## Phase 8 boundaries (options, screens and inventory flows the implementation plan gives to Phase 8)
 
 - "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
-- "A loaded mod fixes, or the user's own options set, a battle option to a value other than the one the battle rules model (battleInstantGrenade, weaponSelfDestruction or instantPrime on); their rules arrive with Phase 8's options." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "A memorial soldier cannot be transformed yet." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8)." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "Applying and creating inventory templates, which write the soldier's personal layout, is not ported yet (Phase 8, the soldiers' layouts and the remaining inventory flows)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`

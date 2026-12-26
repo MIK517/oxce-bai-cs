@@ -78,8 +78,7 @@ internal sealed partial class BattleState
     /// </summary>
     internal CampaignReason? TurnEndRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
     {
-        if (AutoCombatRefusal(content, Options) is { } autoCombat) return autoCombat;
-        if (FixedOptionRefusal(content, Options) is { } fixedOption) return fixedOption;
+        if (UnplayedOptionRefusal(content, Options) is { } unplayed) return unplayed;
         if (Field.VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         return EnvironmentalConditionRefusal();
     }
@@ -222,7 +221,7 @@ internal sealed partial class BattleState
         if (!item.FuseEnabled || item.FuseTimer != 0 || !rule.FuseTrigger.DefaultBehavior || rule.FuseType == InstantFuseType) return false;
         if (RandomPercent(rule.Combat.SpecialChance)) return true;
         // The grenade fails to explode, or the item fails to get removed.
-        item.SetFuseTimer(rule.FuseType == SetFuseType ? 1 : -1, rule);
+        item.SetFuseTimer(Options.FuseTypeOf(rule) == SetFuseType ? 1 : -1, rule);
         return false;
     }
 
