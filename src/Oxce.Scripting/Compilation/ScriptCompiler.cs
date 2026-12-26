@@ -156,21 +156,20 @@ public sealed class ScriptCompiler
 
     private void DeclareConstants()
     {
-        foreach (var constant in _definition.ApiCatalog.GetConstants(_definition.ParserGroups))
+        // Thousands of constants, of which a script names a few: they are resolved by name instead of declared for each script.
+        foreach (var parameter in _definition.Outputs.Concat(_definition.Inputs))
         {
-            if (!_symbols.TryDeclare(new ScriptSymbol(
-                constant.Name,
-                ScriptSymbolKind.Constant,
-                constant.Type,
-                ConstantValue: constant.Value)))
-            {
-                Error(ScriptDiagnosticCodes.DuplicateSymbol,
-                    $"Global script symbol '{constant.Name}' conflicts with another declaration.",
-                    null);
-                return;
-            }
+            if (Constant(parameter.Name) is null) continue;
+            Error(ScriptDiagnosticCodes.DuplicateSymbol, $"Global script symbol '{parameter.Name}' conflicts with another declaration.", null);
+            return;
         }
+        _symbols.Constants = Constant;
     }
+
+    private ScriptSymbol? Constant(string name) =>
+        _definition.ApiCatalog.TryGetConstant(name, out var constant) && constant.ParserGroups.Any(_definition.ParserGroups.Contains)
+            ? new ScriptSymbol(constant.Name, ScriptSymbolKind.Constant, constant.Type, ConstantValue: constant.Value)
+            : null;
 
     private void CompileStatement(ScriptStatementSyntax statement)
     {
