@@ -758,6 +758,19 @@ public sealed class BattlescapeStateTests
         Assert.Empty(context.ChangedPalettes);
     }
 
+    // InventoryState::init: spriteInv alone, as a file, then with the look M0.
+    [Fact]
+    public void ThePaperdollOfAUnitThatIsNoSoldierIsTheFirstImageThatTheModHas()
+    {
+        Assert.Null(Paperdoll());
+        Assert.Equal((byte)211, Paperdoll("WHOLEM0.SPK"));
+        Assert.Equal((byte)211, Paperdoll("WHOLE.SPK", "WHOLEM0.SPK"));
+        Assert.Equal((byte)211, Paperdoll("WHOLE", "WHOLE.SPK", "WHOLEM0.SPK"));
+
+        static byte? Paperdoll(params string[] names) =>
+            BattlePanelFixture.Load([.. names.Select(static (name, index) => (name, 320, 200, (byte)(211 + index)))]).Sprites.UnitImage("STR_WHOLE")?.GetPixel(0, 0);
+    }
+
     [Fact]
     public void ASoldiersFaceIsOfTheNearestImageThatTheModHas()
     {

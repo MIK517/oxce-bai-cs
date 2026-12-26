@@ -19,7 +19,10 @@ internal static class BattlePanelFixture
     internal const byte SquadSight = 54, Wounded = 134, PassingOut = 166;
 
     /// <summary>The inventory's colours.</summary>
-    internal const byte Grid = 44, SlotText = 7, StackNumber = 70, WoundNumber = 90;
+    internal const byte Grid = 44, SlotText = 7, StackNumber = 70, WoundNumber = 90, WeightNumber = 71, OverweightNumber = 91;
+
+    /// <summary>The colours of the inventory's background, of the paperdoll of any armor and of the buttons that are pictures of their own.</summary>
+    internal const byte Backdrop = 10, Paperdoll = 11, CopyButton = 12, PasteButton = 13, LinksButton = 14;
 
     private static readonly (string Name, int Width, int Height, int Count, byte First)[] Sets =
     [
@@ -98,6 +101,11 @@ internal static class BattlePanelFixture
                   - {id: grid, color: {{Grid}} }
                   - {id: textSlots, color: {{SlotText}} }
                   - {id: numStack, color: {{StackNumber}}, color2: {{WoundNumber}} }
+                  - {id: weight, color: {{WeightNumber}}, color2: {{OverweightNumber}} }
+                  - {id: textWeight, color: {{SlotText}} }
+                  - {id: textTUs, color: {{SlotText}} }
+                  - {id: textName, color: {{SlotText}} }
+                  - {id: buttonLinks, TFTDMode: true}
             invs:
               - {id: STR_GROUND, type: 2, x: 0, y: 152, costs: {STR_RIGHT_HAND: 8, STR_LEFT_HAND: 8, STR_BELT: 6}, listOrder: 40}
               - {id: STR_RIGHT_HAND, type: 1, x: 16, y: 40, costs: {STR_LEFT_HAND: 4, STR_BELT: 3, STR_GROUND: 2}, listOrder: 10}
@@ -159,5 +167,9 @@ internal static class BattlePanelFixture
         void Save(string name, IndexedSurface picture) => File.WriteAllBytes(Path.Combine(root, name + ".png"), ScreenHarness.EncodePng(picture, new ScreenHarness().Compositor.Palette));
     }
 
-    private static (string Name, int Width, int Height, byte Color)[] Singles((string Name, int Width, int Height, byte Color)[] images) => [("ICONS.PCK", 320, 200, IconPixel), .. images];
+    private static (string Name, int Width, int Height, byte Color)[] Singles((string Name, int Width, int Height, byte Color)[] images) =>
+    [
+        ("ICONS.PCK", 320, 200, IconPixel), ("TAC01.SCR", 320, 200, Backdrop), ("InvCopy", 32, 22, CopyButton), ("InvPasteEmpty", 32, 22, PasteButton), ("oxceLinksInv", 23, 22, LinksButton),
+        .. images.Any(static image => image.Name == "MAN_") ? images : [("MAN_", 40, 70, Paperdoll), .. images],
+    ];
 }

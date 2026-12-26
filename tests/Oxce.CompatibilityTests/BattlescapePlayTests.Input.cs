@@ -108,7 +108,7 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal((CursorType.Normal, (object?)null, BattlescapeState.UnitStatsCode), (play.Screen.Map.CursorType, play.Commands.Aiming, play.Warning));
         play.Pick("STR_SNAP_SHOT");
         play.Click(play.Screen.InventoryButton);
-        Assert.IsType<BattleInventoryScreen>(play.Top);
+        Assert.IsType<InventoryState>(play.Top);
         Assert.Null(play.Commands.Aiming);
     }
 
@@ -458,7 +458,7 @@ public sealed partial class BattlescapePlayTests
         using var play = new Playing(mods, Armed(), UserOptions.Defaults.With("keyBattleReserveSnap", "105").With("keyBattleKneel", "97"));
         // The surface that was added last is the first: the reserve before the inventory, whose window opens too.
         play.Key("keyBattleInventory");
-        Assert.IsType<BattleInventoryScreen>(play.Top);
+        Assert.IsType<InventoryState>(play.Top);
         Assert.Equal((int)BattleActionType.SnapShot, play.Arena.Battle.TimeUnitsReserved);
         play.Key(27);
         Assert.Same(play.Screen, play.Top);

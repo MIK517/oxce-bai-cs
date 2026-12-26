@@ -92,6 +92,9 @@ public sealed class UiOptions
     /// <summary>Options::oxceLinks: the panel's button for the levels shown opens the extended links.</summary>
     public bool ExtendedLinks { get; set; }
 
+    /// <summary>Options::oxceLinksDisableTextEdit: the inventory's name is no edit field.</summary>
+    public bool LinksDisableTextEdit { get; private set; }
+
     /// <summary>Options::oxceNightVisionColor: the colour of the battle's night vision, a group of the palette counted from 1.</summary>
     public int NightVisionColor { get; private set; } = 5;
 
@@ -130,6 +133,9 @@ public sealed class UiOptions
 
     /// <summary>Options::oxceInventoryUnloadFixedWeapons: the inventory's unload button with nothing held unloads a built-in weapon in a hand.</summary>
     public bool UnloadsBuiltInWeapons { get; private set; }
+
+    /// <summary>Options::showMoreStatsInInventoryView: the inventory shows what the unit carries against its strength.</summary>
+    public bool MoreInventoryStats { get; private set; }
 
     internal const int QuickSpeed = 1;
 
@@ -185,6 +191,7 @@ public sealed class UiOptions
         ThumbButtons = options.GetBool("oxceThumbButtons");
         BattleTooltips = options.GetBool("battleTooltips");
         ExtendedLinks = options.GetBool("oxceLinks");
+        LinksDisableTextEdit = options.GetBool("oxceLinksDisableTextEdit");
         NightVisionColor = options.GetInt("oxceNightVisionColor");
         AutoNightVisionThreshold = options.GetInt("oxceAutoNightVisionThreshold");
         ShowBurningAsWounded = options.GetBool("oxceShowBurningAsWounded");
@@ -193,6 +200,7 @@ public sealed class UiOptions
         HidesAiProgress = options.GetBool("oxceDisableThinkingProgressBar");
         HidesInventoryCosts = options.GetBool("oxceDisableInventoryTuCost");
         SmartCtrlEquip = options.GetBool("oxceSmartCtrlEquip");
+        MoreInventoryStats = options.GetBool("showMoreStatsInInventoryView");
         UnloadsBuiltInWeapons = options.GetBool("oxceInventoryUnloadFixedWeapons");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");

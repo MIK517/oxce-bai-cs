@@ -215,10 +215,13 @@ public sealed class BattleInventoryViewTests
         var tile = arena.Map.TileIndex(arena.Soldier.Position!.Value);
         arena.Map.SetDiscovered(tile, BattleTilePart.Floor, false, BattleFaction.Player);
         Assert.DoesNotContain(arena.Battle.ScriptValuesView(BattleViewer.LocalPlayer)!.Items, static values => values.ItemId == 7001);
-        var told = View(arena).GroundScripts!;
+        var told = View(arena).ItemScripts!;
         Assert.Contains(3, told.Items.Single(static values => values.ItemId == 7001).Values);
         Assert.Empty(told.Battle);
+        // Those carried too, which the client's own values do not follow while the inventory is open.
+        Assert.All(arena.Battle.InventoryOf(arena.Soldier), carried => Assert.Contains(told.Items, values => values.ItemId == carried.Id));
+        Assert.NotEmpty(arena.Battle.InventoryOf(arena.Soldier));
         // Without scripts there are none.
-        Assert.Null(View(Duel()).GroundScripts);
+        Assert.Null(View(Duel()).ItemScripts);
     }
 }

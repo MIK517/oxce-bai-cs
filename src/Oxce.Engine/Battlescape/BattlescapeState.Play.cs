@@ -468,6 +468,13 @@ public sealed partial class BattlescapeState
         Map.RefreshSelectorPosition();
     }
 
+    /// <summary>The open inventory went to another unit, by selectNextPlayerUnit and selectPreviousPlayerUnit as the panel's buttons do.</summary>
+    internal void FollowInventory()
+    {
+        ShowSelection();
+        if (!Held(InputKeyModifiers.Shift)) Center();
+    }
+
     private void OpenInventory()
     {
         // hasInventory, which the host answers with the other things the unit may do.
@@ -475,7 +482,8 @@ public sealed partial class BattlescapeState
         RemovePreview();
         Commands.CancelAim();
         SetupCursor();
-        Battle.Screens.Push(new BattleInventoryScreen(Battle, preBattle: false));
+        Battle.Screens.OpenInfoScreen();
+        Battle.Screens.Push(new InventoryState(Battle, this));
     }
 
     /// <summary>A button that is shown pressed by its key too (<c>mousePress</c> of the sender).</summary>

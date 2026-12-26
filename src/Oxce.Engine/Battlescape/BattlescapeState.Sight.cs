@@ -127,7 +127,7 @@ public sealed partial class BattlescapeState
         if (_unkept is not null || _queries.Busy || _queries.QueryBattle() is not { } battle) return;
         Map.Camera.ResetLayers();
         LayerNumber.SetValue(1);
-        ChangePalettes(Model.EnviroEffectsId);
+        _sprites.ChangePalettes(Context, Model.EnviroEffectsId);
         ShowPalette();
         StartVision(battle.Vision);
     }

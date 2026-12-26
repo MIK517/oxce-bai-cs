@@ -166,7 +166,7 @@ public sealed class GeoscapeBattleHostTests
         client.Pass(Step);
         Key(client, 13);
         client.Pass(Step);
-        Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
+        Assert.IsType<InventoryState>(client.Battle.Top);
         Assert.Empty(saves);
         Key(client, 27);
         // The first turn's screen, which the briefing left under the inventory, shows over the battlescape.
@@ -213,7 +213,7 @@ public sealed class GeoscapeBattleHostTests
         // Closed, they show the battle's window again.
         for (var guard = 0; guard < 5 && client.Battle.Top is CampaignLogisticsClient; guard++) Key(client, 27);
         Assert.Equal(depth, client.Battle.Count);
-        Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
+        Assert.IsType<InventoryState>(client.Battle.Top);
     }
 
     [Fact]
@@ -642,7 +642,7 @@ public sealed class GeoscapeBattleHostTests
         ScreenHarness.LayerTop<BriefingState>(client.Battle);
         Assert.Equal(320, layer.BaseWidth);
         Key(client, 13);
-        Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
+        Assert.IsType<InventoryState>(client.Battle.Top);
         Assert.Equal(640, layer.BaseWidth);
     }
 
@@ -661,10 +661,12 @@ public sealed class GeoscapeBattleHostTests
         using var session = local;
         client.Pass(Step);
         Assert.Equal(firstTurn, client.Battle.Top is BattlescapeState);
-        Assert.Equal(!firstTurn, client.Battle.Top is BattleInventoryScreen);
+        Assert.Equal(!firstTurn, client.Battle.Top is InventoryState);
         Assert.Equal((320, 200), (layer.BaseWidth, layer.BaseHeight));
         layer.Display!.Resize(1000, 600, layer.Screens!.States);
         Assert.Equal((500, 300), (layer.BaseWidth, layer.BaseHeight));
+        // The inventory stays in the middle.
+        if (client.Battle.Top is InventoryState inventory) Assert.Equal((90, 50, 90, 50), (inventory.Items.X, inventory.Items.Y, inventory.Background.X, inventory.Background.Y));
     }
 
     // InventoryState's constructor and destructor with maximizeInfoScreens.
@@ -679,7 +681,7 @@ public sealed class GeoscapeBattleHostTests
         using var session = local;
         client.Pass(Step);
         Key(client, 13);
-        Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
+        Assert.IsType<InventoryState>(client.Battle.Top);
         Assert.Equal(width, layer.BaseWidth);
         Key(client, 27);
         // The turn's screen is made at the battlescape's.
@@ -688,7 +690,7 @@ public sealed class GeoscapeBattleHostTests
         // A battle in progress, too, for a unit that has an inventory.
         Assert.True(client.BattleContext!.Model.Select(Battle(campaign).Units.First(static unit => unit.SoldierId is not null).Id));
         Key(client, 'i');
-        Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
+        Assert.IsType<InventoryState>(client.Battle.Top);
         Assert.Equal(width, layer.BaseWidth);
         Key(client, 27);
         Assert.IsType<BattlescapeState>(client.Battle.Top);

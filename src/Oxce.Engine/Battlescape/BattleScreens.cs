@@ -48,12 +48,10 @@ public sealed class BattleScreens(ScreenContext layer)
             (screen as BattleScreenBase)?.LeftStack();
             closed?.Invoke();
         },
-        // BattlescapeState::resize, whose state is on the stack from the inventory before the first turn on.
-        ResizedBase = screen is BattleInventoryScreen ? static display => display.ResizedBattlescapeBase : null,
     };
 
     private static bool IsInfoScreen(IIndexedLoopClient screen) =>
-        screen is BattleInventoryScreen or BattleMedikitScreen or BattleScannerScreen or BattleMindProbeScreen;
+        screen is BattleMedikitScreen or BattleScannerScreen or BattleMindProbeScreen;
 
     /// <summary>
     /// <c>maximizeInfoScreens</c> in the constructors of <c>InventoryState</c>, <c>MedikitState</c>, <c>ScannerState</c> and <c>UnitInfoState</c>:

@@ -697,15 +697,17 @@ public sealed partial class BattleInventoryLayoutTests
         var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
         session.UseCampaign(arena.Campaign);
         using var client = session.Attach(new PlayerId(1));
-        var context = new BattleUiContext(client, client.Battle!, ScreenHarness.BattleLayer());
-        var screen = new BattleInventoryScreen(context, preBattle: true);
-        Assert.Null(context.Model.SelectedUnitId);
-        Assert.Equal(units[1].Id, screen.Inventory!.UnitId);
+        var content = BattleScreenMods.Shared.Of(arena);
+        var context = new BattleUiContext(client, client.Battle!, ScreenHarness.BattleLayer(content: content.Presentation)) { Content = content.Screen };
+        var screen = new InventoryState(context);
         context.Screens.Push(screen);
+        context.Screens.Cycle();
+        Assert.Null(context.Model.SelectedUnitId);
+        Assert.Equal(units[1].Id, screen.Items.View!.UnitId);
         foreach (var expected in new[] { units[2].Id, units[1].Id })
         {
-            Press(context, 9);
-            Assert.Equal(("", (int?)expected, expected), (screen.Message, context.Model.SelectedUnitId, screen.Inventory!.UnitId));
+            Press(context, unchecked((uint)context.Layer.Keys["keyBattleNextUnit"]));
+            Assert.Equal(("", (int?)expected, expected), (screen.Items.Warning, context.Model.SelectedUnitId, screen.Items.View!.UnitId));
         }
         Assert.Equal(arena.Soldier.Id, battle.SelectedUnitId);
         // Without a screen's unit the walk starts from the first of the slot.

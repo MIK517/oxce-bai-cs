@@ -16,7 +16,7 @@ public sealed partial class BattlescapeState
 
     /// <summary>An event to show. <paramref name="Ends"/>: it may ask whether to end the mission, as one of this player's commands or of the run that opens this player's turn does.
     /// <paramref name="Ordered"/>: it is of an order of this player to a unit, and not of the turns that follow when the player ends one.
-    /// <paramref name="Used"/>: it is of a use in the medikit's screen, which has played its sound.</summary>
+    /// <paramref name="Used"/>: it is of a use in the medikit's or the inventory's screen, which has played its sound and shown its message.</summary>
     private readonly record struct Heard(ICampaignEvent Event, bool Own, bool Ordered, bool Ends, bool Used);
 
     private readonly Queue<Heard> _events = new();
@@ -197,7 +197,7 @@ public sealed partial class BattlescapeState
             var ends = own || batch.Events.OfType<NextTurnScreenPushed>().Any(pushed => pushed.Side == Model.Viewer.Faction);
             // Only the player who ended the turn asks the host to save.
             _autosaveAsked |= own && batch.Events.OfType<CampaignSaveRequested>().Any();
-            foreach (var raised in batch.Events) _events.Enqueue(new(raised, own, own && batch.Command is not Gameplay.Contracts.EndTurn, ends, own && batch.Command is UseMedikit));
+            foreach (var raised in batch.Events) _events.Enqueue(new(raised, own, own && batch.Command is not Gameplay.Contracts.EndTurn, ends, own && batch.Command is UseMedikit or UseInventoryFeature));
         }
         return true;
     }
@@ -335,6 +335,8 @@ public sealed partial class BattlescapeState
             case HandKeyStopped stopped:
                 Warned(heard, stopped.UnitId, stopped.Reason);
                 break;
+            case ItemUnprimed when heard.Used:
+                return false;
             case ItemPrimed primed:
                 if (primed.Sound is { } priming) Play(priming);
                 if (primed.ByReadyKey) return false;

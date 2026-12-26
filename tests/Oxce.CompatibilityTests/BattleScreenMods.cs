@@ -19,8 +19,10 @@ namespace Oxce.CompatibilityTests;
 /// <summary>The panel's mod with the items, the soldiers and the terrain of a battle's rules; its files stay until the class is done, as the screens read more of them.</summary>
 public sealed class BattleScreenMods : IDisposable
 {
-    private readonly Dictionary<string, (RuntimePresentationContent Presentation, BattleScreenContent Screen)> _loaded = [];
+    private readonly Dictionary<string, (RuntimePresentationContent Presentation, RuntimeBattleLook Look)> _loaded = [];
     private readonly List<TemporaryModFixture> _files = [];
+    /// <summary>The armor that has no paperdoll here.</summary>
+    internal const string Unpictured = "UNPICTURED";
     private static readonly string[] ScenarioSets = ["BLANKS", "TESTSET"];
 
     /// <summary>What the tests share that open a campaign's battle through the host; <see cref="Lifetime"/> deletes its files after the run.</summary>
@@ -33,7 +35,10 @@ public sealed class BattleScreenMods : IDisposable
     {
         var battle = (campaign.GetQuery<IBattleQuery>() as CampaignBattles)?.Battle;
         var sets = (battle?.Map.DataSets.Select(static set => set.Name) ?? ScenarioSets.Where(set => Terrain(campaign, set) is not null)).Concat(others).Distinct().ToArray();
-        lock (_loaded) return Load(campaign, sets);
+        (RuntimePresentationContent Presentation, RuntimeBattleLook Look) loaded;
+        lock (_loaded) loaded = Load(campaign, sets);
+        // The sprites are of one application's thread, and the tests run side by side.
+        return (loaded.Presentation, new BattleScreenContent(new BattleSprites(loaded.Presentation, loaded.Look, hairBleach: true), new PlainBattleScripts(), loaded.Look, Tftd: false));
     }
 
     private static ReadOnlyMemory<byte>? Terrain(CampaignState campaign, string set) => (campaign.BattleTerrainFiles ?? TerrainFiles()).Read($"TERRAIN/{set}.MCD");
@@ -57,11 +62,11 @@ public sealed class BattleScreenMods : IDisposable
         };
     }
 
-    private (RuntimePresentationContent Presentation, BattleScreenContent Screen) Load(CampaignState campaign, string[] sets)
+    private (RuntimePresentationContent Presentation, RuntimeBattleLook Look) Load(CampaignState campaign, string[] sets)
     {
         var mod = campaign.Content.RuntimeRules;
         var rules = "items:\n" + string.Join('\n', mod.Items.Rules.Select(static item => $"  - {{type: {item.Id}, battleType: {(int)item.Value.BattleType}, bigSprite: 1, handSprite: 0, floorSprite: 0, specialIconSprite: 5, invWidth: 1, invHeight: 1}}"));
-        rules += "\narmors:\n" + string.Join('\n', mod.Armors.Rules.Select(static armor => $"  - {{type: {armor.Id}, spriteSheet: XCOM_0.PCK, spriteInv: MAN_, size: {armor.Value.Size}}}"));
+        rules += "\narmors:\n" + string.Join('\n', mod.Armors.Rules.Select(static armor => $"  - {{type: {armor.Id}, spriteSheet: XCOM_0.PCK, spriteInv: {(armor.Id == Unpictured ? "NO_PICTURE" : "MAN_")}, size: {armor.Value.Size}}}"));
         rules += "\nsoldiers:\n" + string.Join('\n', mod.Soldiers.Rules.Where(static soldier => soldier.Id != "STR_SOLDIER")
             .Select(static soldier => $"  - {{type: {soldier.Id}, armor: STR_PLAIN, minStats: {{tu: 50}}, maxStats: {{tu: 60}}, statCaps: {{tu: 80}}}}"));
         var key = rules + string.Join('|', sets.Select(set => set + Terrain(campaign, set)!.Value.Length));
@@ -88,8 +93,7 @@ public sealed class BattleScreenMods : IDisposable
         }
         File.WriteAllBytes(Path.Combine(terrain, "BLANKS.MCD"), Terrain(campaign, "BLANKS")!.Value.ToArray());
         var content = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(files.Root)).Content;
-        return _loaded[key] = (content.Presentation,
-            new BattleScreenContent(new BattleSprites(content.Presentation, content.BattleLook, hairBleach: true), new PlainBattleScripts(), content.BattleLook, Tftd: false));
+        return _loaded[key] = (content.Presentation, content.BattleLook);
     }
 
     public void Dispose() => _files.ForEach(static files => files.Dispose());

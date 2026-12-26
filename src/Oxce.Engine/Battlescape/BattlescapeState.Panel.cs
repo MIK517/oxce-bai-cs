@@ -13,9 +13,6 @@ public sealed partial class BattlescapeState
     private const string LeftHandSection = "STR_LEFT_HAND";
     private const string RightHandSection = "STR_RIGHT_HAND";
 
-    /// <summary>RuleSoldier::LookVariantBits.</summary>
-    private const int LookVariantBits = 6;
-
     private const int AvatarWidth = 26;
     private const int AvatarHeight = 23;
 
@@ -110,22 +107,8 @@ public sealed partial class BattlescapeState
         if (_sprites.Set("TinyRanks").Frame(type.TinyRankSprite + soldier.Rank) is { } tiny) RankTiny.Buffer?.BlitShaded(tiny, 0, 0, 0);
         Rank.Buffer?.BlitShaded(background, 0, 0, 0);
         var armor = type.AvatarArmor.Length != 0 ? type.AvatarArmor : soldier.Armor;
-        foreach (var image in AvatarImages(_sprites.Avatar(armor), armor, soldier))
+        foreach (var image in _sprites.SoldierImages(armor, soldier))
             Rank.Buffer?.BlitShaded(image, -type.AvatarX, -type.AvatarY, 0, new SurfaceRegion(0, 0, AvatarWidth, AvatarHeight));
-    }
-
-    /// <summary>Soldier::getArmorLayers, or the image by the gender and the look, then by the armor alone.</summary>
-    private IEnumerable<IndexedSurface> AvatarImages(RuntimeAvatarLook look, string armor, BattleSoldierLook soldier)
-    {
-        var gender = soldier.Female ? "F" : "M";
-        // The variant's highest bits count first: what a mod has no image for falls back to fewer of them.
-        var faces = Enumerable.Range(0, LookVariantBits + 1).Select(bits => string.Create(CultureInfo.InvariantCulture, $"{gender}{soldier.Look + (soldier.LookVariant & ((1 << LookVariantBits) - 1 >> bits)) * 4}"));
-        if (look.Layers is { } layers)
-        {
-            var found = faces.Append(gender + "0").FirstOrDefault(layers.ContainsKey) ?? throw new InvalidOperationException($"Layered armor sprite definition ({armor}) not found!");
-            return layers[found].Select(_sprites.Panel);
-        }
-        return [faces.Select(face => _sprites.FindPanel($"{look.Image}{face}.SPK")).FirstOrDefault(static image => image is not null) ?? _sprites.FindPanel(look.Image + ".SPK") ?? _sprites.Panel(look.Image)];
     }
 
     /// <summary>BattlescapeState::toggleKneelButton.</summary>

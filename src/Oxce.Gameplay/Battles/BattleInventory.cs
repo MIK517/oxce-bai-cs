@@ -494,6 +494,7 @@ internal sealed partial class BattleInventory
         {
             Strength = unit.Stats.Strength,
             ArmorWeight = unit.Armor!.Battle.Weight,
+            Summoned = unit.SummonedPlayerUnit,
         };
 
         BattleInventoryItemView View(BattleItem item)

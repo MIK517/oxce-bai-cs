@@ -144,8 +144,11 @@ public sealed partial class Inventory : InteractiveSurface
     {
         View = view;
         if (view is not null) _inBattle = view.ChargesTimeUnits;
-        _scene.Take(view?.GroundScripts);
-        HeldItem = Find(view, HeldItem?.ItemId);
+        _scene.Take(view?.ItemScripts);
+        var held = HeldItem;
+        HeldItem = Find(view, held?.ItemId);
+        // Another player took it: it is in no pile's number any more.
+        if (held is not null && HeldItem is null) _countedAgain = null;
         HoveredItem = Find(view, HoveredItem?.ItemId);
         if (arrange || view is null || !Ground.Knows(view.Ground))
         {
@@ -307,6 +310,9 @@ public sealed partial class Inventory : InteractiveSurface
 
         void Frame(int x, int y, int width, int height)
         {
+            // SDL_FillRect cuts the rectangle at the surface's edge before the inner one is taken from it: the ground's last cells keep their border there.
+            (width, height) = (Math.Min(width, _grid.Width - x), Math.Min(height, _grid.Height - y));
+            if (width <= 0 || height <= 0) return;
             _grid.DrawRect(x, y, width, height, _gridColor);
             _grid.DrawRect(x + 1, y + 1, width - 2, height - 2, 0);
         }
@@ -442,7 +448,7 @@ public sealed partial class Inventory : InteractiveSurface
         return null;
     }
 
-    /// <summary>The battle for the items' scripts, with what the host told of the items on the ground, whose floor the side may not know.</summary>
+    /// <summary>The battle for the items' scripts, with what the host told of the items shown: of those on the ground, whose floor the side may not know, and of those carried as they are now.</summary>
     private sealed class Scene(BattlePresentationModel model) : IBattleScriptScene
     {
         private readonly IBattleScriptScene _battle = model;
@@ -450,10 +456,10 @@ public sealed partial class Inventory : InteractiveSurface
         private Dictionary<int, BattleScriptUnitValues> _units = [];
         private long _taken;
 
-        public void Take(BattleScriptValuesView? ground)
+        public void Take(BattleScriptValuesView? items)
         {
-            _items = ground?.Items.ToDictionary(static item => item.ItemId) ?? [];
-            _units = ground?.Units.ToDictionary(static unit => unit.UnitId) ?? [];
+            _items = items?.Items.ToDictionary(static item => item.ItemId) ?? [];
+            _units = items?.Units.ToDictionary(static unit => unit.UnitId) ?? [];
             _taken++;
         }
 

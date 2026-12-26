@@ -125,6 +125,8 @@ public sealed class InventoryTests
         // A belt's cells share their borders, and there is none where the mod has no cell.
         Assert.Equal([Grid, 0, 0, Grid, 0, Grid, 0], Row(shown, 73, 192, 193, 207, 208, 209, 224, 225));
         Assert.Equal((Grid, 0), (shown.At(240, 90), shown.At(224, 90)));
+        // At the screen's edges the ground's cells are cut and keep their border there.
+        Assert.Equal((Grid, 0, Grid, 0), (shown.At(319, 160), shown.At(318, 160), shown.At(8, 199), shown.At(8, 198)));
         // A hand is one frame of 32x48.
         Assert.Equal([Grid, 0, 0, Grid, 0], Row(shown, 41, 16, 17, 46, 47, 48));
         Assert.Equal((Grid, 0), (shown.At(20, 87), shown.At(20, 88)));
@@ -231,6 +233,19 @@ public sealed class InventoryTests
         Pile(2);
 
         void Pile(int number) => AssertDrawn(shown, Number(number, 12, 162, BattlePanelFixture.StackNumber));
+    }
+
+    /// <summary>The page was turned while an item of a pile was held, and then another player took it: it is in no number any more.</summary>
+    [Fact]
+    public void AHeldItemThatIsGoneIsNotInItsPilesNumber()
+    {
+        var shown = Show(View([Item(1, "STR_GRENADE"), Item(2, "STR_GRENADE", pile: 1), Item(3, "STR_GRENADE", pile: 1)]));
+        shown.Inventory.Hold(shown.Inventory.View!.Ground[0]);
+        shown.Inventory.ArrangeGround(1);
+        AssertDrawn(shown, Number(3, 12, 162, BattlePanelFixture.StackNumber));
+        shown.Inventory.Show(View([Item(2, "STR_GRENADE"), Item(3, "STR_GRENADE", pile: 2)]));
+        Assert.Null(shown.Inventory.HeldItem);
+        AssertDrawn(shown, Number(2, 12, 162, BattlePanelFixture.StackNumber));
     }
 
     /// <summary>A weapon that is loaded on the ground is no unknown item: whoever loads it has the ground arranged, as <c>mouseClick</c> does.</summary>
@@ -493,7 +508,7 @@ public sealed class InventoryTests
         var scripts = new Listening();
         var values = new BattleScriptItemValues(1, "STR_KIT", [7]);
         var body = new BattleScriptUnitValues(5, [8], null);
-        var shown = Show(View([Item(1, "STR_KIT")]) with { GroundScripts = new([], [body], [values]) }, scripts: scripts);
+        var shown = Show(View([Item(1, "STR_KIT")]) with { ItemScripts = new([], [body], [values]) }, scripts: scripts);
         Assert.Same(values, scripts.Scene!.ScriptItem(1));
         Assert.Same(body, scripts.Scene.ScriptUnit(5));
         Assert.Null(scripts.Scene.ScriptItem(2));

@@ -50,9 +50,9 @@ internal sealed partial class BattleState : IBattleInventoryInput, IBattleInvent
     bool IBattleInventoryInput.HasNegativeHealthRegen(BattleUnit unit) => HasNegativeHealthRegen(unit);
     bool IBattleInventoryInput.HaveAnyAmmo(BattleItem item) => HaveAnyAmmo(item);
 
-    /// <summary>The unit's inventory as the viewer sees it, with what the content's scripts read of the items on the ground.</summary>
+    /// <summary>The unit's inventory as the viewer sees it, with what the content's scripts read of its items.</summary>
     internal BattleInventoryView? InventoryView(BattleResearchGate research, BattleViewer viewer, int unitId) =>
-        Inventory.ViewOf(research, viewer, unitId) is { } view ? view with { GroundScripts = ScriptValuesOf(viewer.Faction, view.Ground.Select(static item => item.ItemId)) } : null;
+        Inventory.ViewOf(research, viewer, unitId) is { } view ? view with { ItemScripts = ScriptValuesOf(viewer.Faction, view.Carried.Concat(view.Ground).Select(static item => item.ItemId)) } : null;
 
     long IBattleInventoryOutput.NextArrival() => NextArrival();
     void IBattleInventoryOutput.AddToTile(BattleItem item, BattlePosition tile) => AddToTile(item, tile);

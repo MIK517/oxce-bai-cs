@@ -399,7 +399,7 @@ public sealed class BattleEndScreenTests
         Assert.NotSame(arena.Battle, ((CampaignBattles)arena.Campaign.GetQuery<IBattleQuery>()!).Battle);
         // The stage plays on from its briefing as any battle does: the briefing, the inventory, the first turn.
         Press(context, 13);
-        Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
+        Assert.IsType<InventoryState>(context.Screens.Top);
         Press(context, 27);
         // The first turn's screen, which the briefing left under the inventory, shows over the new battlescape.
         ScreenHarness.LayerTop<NextTurnState>(context.Screens);

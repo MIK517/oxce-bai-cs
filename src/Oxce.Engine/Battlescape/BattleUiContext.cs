@@ -138,13 +138,21 @@ public sealed class BattleUiContext
         return overview.Phase switch
         {
             BattlePhase.Briefing => CreateBriefing(targetName, craftOrBaseName),
-            BattlePhase.Inventory => Screens.State(new BattleInventoryScreen(this, preBattle: true)),
+            BattlePhase.Inventory => CreateInventory(),
             _ => CreateBattlescape(),
         };
     }
 
-    /// <summary>What the battle's screen draws with; the briefing and the inventory need none.</summary>
+    /// <summary>What the battle's screen draws with; the briefing needs none.</summary>
     public BattleScreenContent? Content { get; init; }
+
+    /// <summary>The inventory before the first turn, at the base resolution it is laid out in.</summary>
+    private InventoryState CreateInventory()
+    {
+        Screens.UseBattlescapeBase();
+        Screens.OpenInfoScreen();
+        return new InventoryState(this);
+    }
 
     /// <summary>The battlescape of a battle whose first turn has started, at the base resolution it is laid out in.</summary>
     internal ScreenState CreateBattlescape()
@@ -263,10 +271,7 @@ public sealed class BattleUiContext
             return;
         }
         FirstTurnNotice = BattleTurnNotice.From(Queries.QueryBattle()?.Turn ?? 0, BattleFaction.Player, result.Events);
-        var inventory = new BattleInventoryScreen(this, preBattle: true);
-        Screens.Push(inventory);
-        // InventoryState::init: when no unit has an inventory (a mission with just vehicles) the inventory closes at once.
-        if (inventory.Inventory is null) inventory.CloseWhenNoUnitHasInventory();
+        Screens.Push(CreateInventory());
     }
 
     /// <summary>
@@ -276,8 +281,6 @@ public sealed class BattleUiContext
     public bool Open(string targetName = "", string craftOrBaseName = "")
     {
         if (CreateScreen(targetName, craftOrBaseName) is not { } screen) return false;
-        if (screen is not BriefingState) Screens.UseBattlescapeBase();
-        if (screen is LegacyLoopState { Client: BattleInventoryScreen }) Screens.OpenInfoScreen();
         Screens.Push(screen);
         return true;
     }

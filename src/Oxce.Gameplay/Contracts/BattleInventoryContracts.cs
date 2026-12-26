@@ -244,10 +244,15 @@ public sealed record BattleInventoryView(
     public int ArmorWeight { get; init; }
 
     /// <summary>
-    /// What the content's scripts read of the items on the ground (<see cref="IBattlePlayerQueries.QueryScriptValues"/>), which the battle's own views leave out while the side does not know the floor they
-    /// lie on, as before the first turn. Its battle values are empty; null for content whose scripts read nothing.
+    /// What the content's scripts read of the items shown (<see cref="IBattlePlayerQueries.QueryScriptValues"/>). Of those on the ground the battle's own views tell nothing while the side does not know the
+    /// floor they lie on, as before the first turn; of those carried the client's model tells what they were when the inventory opened. Its battle values are empty; null for content whose scripts read nothing.
     /// </summary>
-    public BattleScriptValuesView? GroundScripts { get; init; }
+    public BattleScriptValuesView? ItemScripts { get; init; }
+
+    /// <summary>
+    /// <c>isSummonedPlayerUnit</c>: before the battle the unit likely does not stand on the tile that the others share, so that the ground is another whenever it is shown.
+    /// </summary>
+    public bool Summoned { get; init; }
 
     /// <summary><c>BattleUnit::getCarriedWeight</c>, without the item that the pointer holds.</summary>
     public int CarriedWeight(int? heldItemId = null) => Math.Max(0, ArmorWeight + Carried.Where(item => item.ItemId != heldItemId).Sum(static item => item.Weight));

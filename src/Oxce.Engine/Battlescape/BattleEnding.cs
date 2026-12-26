@@ -44,7 +44,7 @@ internal static class BattleEnding
     public static ScreenState? Next(BattleUiContext context, IReadOnlyList<ICampaignEvent> events)
     {
         // ~BattlescapeState, whose place the screen that follows takes.
-        if (events.Any(static raised => raised is MissionDebriefed or BattleStarted or CampaignEnded)) context.Layer.ResetPalettes();
+        if (IsOver(events)) context.Layer.ResetPalettes();
         if (events.OfType<MissionDebriefed>().FirstOrDefault() is { } debriefed) return Over(context, new BattleDebriefingScreen(context, debriefed.Report));
         if (events.OfType<BattleStarted>().Any())
         {
@@ -54,6 +54,9 @@ internal static class BattleEnding
         }
         return events.OfType<CampaignEnded>().FirstOrDefault() is { } ended ? Over(context, new BattleEndingScreen(context, ended)) : null;
     }
+
+    /// <summary>Whether <see cref="Next"/> has a screen for the events of a finished battle.</summary>
+    public static bool IsOver(IReadOnlyList<ICampaignEvent> events) => events.Any(static raised => raised is MissionDebriefed or BattleStarted or CampaignEnded);
 
     // DebriefingState's constructor: the geoscape's base resolution, and the battle is gone.
     private static LegacyLoopState Over(BattleUiContext context, IIndexedLoopClient screen)

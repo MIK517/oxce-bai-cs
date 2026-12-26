@@ -409,7 +409,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         play.Key("keyBattleInventory", InputKeyModifiers.Control);
         Assert.Same(screen, play.Top);
         play.Key("keyBattleInventory");
-        Assert.IsType<BattleInventoryScreen>(play.Top);
+        Assert.IsType<InventoryState>(play.Top);
     }
 
     // ---- the action menu ----

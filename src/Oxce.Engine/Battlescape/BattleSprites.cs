@@ -1,3 +1,7 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Oxce.Core.Graphics;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
@@ -15,6 +19,9 @@ namespace Oxce.Engine.Battlescape;
 /// <param name="hairBleach">The option <c>battleHairBleach</c>.</param>
 public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBattleLook look, bool hairBleach)
 {
+    /// <summary>RuleSoldier::LookVariantBits.</summary>
+    private const int LookVariantBits = 6;
+
     private readonly RuntimePresentationContent _content = content ?? throw new ArgumentNullException(nameof(content));
     private readonly RuntimeBattleLook _look = look ?? throw new ArgumentNullException(nameof(look));
     private readonly Dictionary<string, BattleSpriteSet?> _sets = new(StringComparer.Ordinal);
@@ -101,6 +108,44 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
 
     /// <summary>The palettes that take another's colours in a battle with those enviro effects.</summary>
     internal IReadOnlyList<KeyValuePair<string, string>> EnviroPalettes(string enviroEffectsId) => _look.EnviroPalettes(enviroEffectsId);
+
+    /// <summary>A soldier in an armor, for the panel's face and the inventory's paperdoll: Soldier::getArmorLayers, or the image by the gender and the look, then by the armor alone.</summary>
+    internal IEnumerable<IndexedSurface> SoldierImages(string armor, BattleSoldierLook soldier)
+    {
+        var look = Avatar(armor);
+        var gender = soldier.Female ? "F" : "M";
+        // The variant's highest bits count first: what a mod has no image for falls back to fewer of them.
+        var faces = Enumerable.Range(0, LookVariantBits + 1).Select(bits => string.Create(CultureInfo.InvariantCulture, $"{gender}{soldier.Look + (soldier.LookVariant & ((1 << LookVariantBits) - 1 >> bits)) * 4}"));
+        if (look.Layers is { } layers)
+        {
+            var found = faces.Append(gender + "0").FirstOrDefault(layers.ContainsKey) ?? throw new InvalidOperationException($"Layered armor sprite definition ({armor}) not found!");
+            return layers[found].Select(Panel);
+        }
+        return [faces.Select(face => FindPanel($"{look.Image}{face}.SPK")).FirstOrDefault(static image => image is not null) ?? FindPanel(look.Image + ".SPK") ?? Panel(look.Image)];
+    }
+
+    /// <summary>
+    /// The paperdoll of a unit that is no soldier (<c>InventoryState::init</c>): <c>spriteInv</c>, alone, as a file or with the look <c>M0</c>; null for an armor without one.
+    /// </summary>
+    public IndexedSurface? UnitImage(string armor) => Avatar(armor).Image is var image ? FindPanel(image) ?? FindPanel(image + ".SPK") ?? FindPanel(image + "M0.SPK") : null;
+
+    /// <summary>
+    /// The palette transformations of the battle's enviro effects (<c>BattlescapeState</c>'s constructor), one after the other: a palette that took another's colours passes them on. One that does not
+    /// exist changes nothing.
+    /// </summary>
+    internal void ChangePalettes(ScreenContext context, string enviroEffectsId)
+    {
+        var changed = new Dictionary<string, ImmutableArray<Rgba32>>(StringComparer.Ordinal);
+        foreach (var (name, source) in EnviroPalettes(enviroEffectsId))
+        {
+            if (Colors(name) is not { } old || Colors(source) is not { } taken) continue;
+            // Palette::copyFrom: a longer palette keeps the rest of its colours.
+            changed[name] = taken.Length >= old.Length ? taken : [.. taken, .. old.AsSpan()[taken.Length..]];
+        }
+        context.ChangedPalettes = changed;
+
+        ImmutableArray<Rgba32>? Colors(string name) => changed.TryGetValue(name, out var now) ? now : context.Content.Palettes.TryGetValue(name, out var palette) ? palette.Colors : null;
+    }
 
     /// <summary>An armor with its sheet.</summary>
     public ArmorSprites Armor(string armorType)
