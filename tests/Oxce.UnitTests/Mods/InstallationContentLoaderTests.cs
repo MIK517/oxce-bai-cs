@@ -1,4 +1,6 @@
 using Oxce.Core.Compatibility;
+using Oxce.Core.Diagnostics;
+using Oxce.Mods;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Loading;
 using Oxce.Mods.Rulesets;
@@ -837,6 +839,93 @@ public sealed class InstallationContentLoaderTests
         var mapping = Assert.IsType<YamlMappingNode>(deferred.Node);
         Assert.True(mapping.TryGet("nested", out var nested));
         Assert.Equal("addon", YamlValueReader.ReadString(nested!));
+    }
+
+    [Fact]
+    public void DeferredNodesOfEveryKindSurviveCompiledCache()
+    {
+        using var installation = new TemporaryInstallation("strategic-logistics");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(installation.FirstRuleset)!, "deferred.rul"), """
+            items:
+              - type: DEFERRED
+                customPayload: &anchored
+                  empty: ~
+                  tagged: !custom "5"
+                  items: [1, 'two', [3, {four: 4}], {}]
+                  text: |
+                    lines
+                      kept
+            """);
+        var options = new InstallationContentLoadOptions { RetainCompatibilityData = true };
+        var loads = new[] { CompiledContentCacheStatus.Miss, CompiledContentCacheStatus.Hit }.Select(status =>
+        {
+            var loaded = InstallationContentLoader.Load(installation.Request("logistics", "-"), options, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+            Assert.Equal(status, loaded.CacheStatus);
+            Assert.True(loaded.CompatibilityData!.Catalog.Items.Items.TryGet("DEFERRED", out var rule));
+            return Describe(Assert.Single(rule!.DeferredProperties).Node).ToArray();
+        }).ToArray();
+        Assert.Equal(17, loads[0].Length);
+        Assert.Contains(loads[0], static line => line.Contains("!custom", StringComparison.Ordinal));
+        Assert.Contains(loads[0], static line => line.Contains("anchored", StringComparison.Ordinal));
+        Assert.Equal(loads[0], loads[1]);
+
+        static IEnumerable<string> Describe(YamlNode node)
+        {
+            var own = $"{node.Kind} {node.Span.SourceName} {node.Span.Start} {node.Span.End} {node.Tag ?? "-"} {node.Anchor ?? "-"} ";
+            return node switch
+            {
+                YamlNullNode empty => [own + empty.Spelling],
+                YamlScalarNode scalar => [own + scalar.Style + scalar.Value],
+                YamlSequenceNode sequence => sequence.Items.SelectMany(Describe).Prepend(own),
+                YamlMappingNode mapping => mapping.Entries.SelectMany(static entry => Describe(entry.Key).Concat(Describe(entry.Value))).Prepend(own),
+                _ => throw new InvalidOperationException(),
+            };
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACacheThatDoesNotFitItsLimitIsReportedAndTheContentUsed(bool compressed)
+    {
+        using var installation = new TemporaryInstallation();
+        var options = new InstallationContentLoadOptions
+        {
+            Cache = compressed ? new CompiledContentCacheOptions { MaximumCompressedBytes = 1000 } : new CompiledContentCacheOptions { MaximumExpandedBytes = 1000 },
+        };
+        var loaded = InstallationContentLoader.Load(installation.Request(), options, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+        var warning = Assert.Single(loaded.Diagnostics, static diagnostic => diagnostic.Code == ModDiagnosticCodes.CompiledCacheNotWritten);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("1000-byte limit", warning.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFiles(installation.CacheDirectory));
+    }
+
+    [Fact]
+    public void ACacheCutShortOrDamagedAnywhereIsRejectedAndBuiltAgain()
+    {
+        using var installation = new TemporaryInstallation();
+        CompiledContentCacheStatus Load()
+        {
+            var loaded = InstallationContentLoader.Load(installation.Request(), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+            return loaded.CacheStatus;
+        }
+
+        Assert.Equal(CompiledContentCacheStatus.Miss, Load());
+        var whole = File.ReadAllBytes(installation.CacheFile);
+        foreach (var part in new[] { 0.1, 0.5, 0.9 })
+        {
+            var at = (int)(whole.Length * part);
+            File.WriteAllBytes(installation.CacheFile, whole[..at]);
+            Assert.Equal(CompiledContentCacheStatus.Rejected, Load());
+            var damaged = (byte[])whole.Clone();
+            damaged.AsSpan(at, 8).Fill(0xFF);
+            File.WriteAllBytes(installation.CacheFile, damaged);
+            Assert.Equal(CompiledContentCacheStatus.Rejected, Load());
+        }
+        Assert.Equal(CompiledContentCacheStatus.Hit, Load());
     }
 
     [Fact]

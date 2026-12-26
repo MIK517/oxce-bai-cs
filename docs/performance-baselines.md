@@ -1060,3 +1060,27 @@ What remains above September (30.2 MiB) is the strategic world's and the battle 
 every cell and the resolver still builds them before the catalog compacts them, and resource restoration and rule
 linking still walk 437,610 entries. Storing the runs in the cache and resolving cells as runs would cut those; that
 is part of the warm-start work, not of this fix.
+
+### Sectioned compiled content cache (2026-12-26)
+
+The image of the compiled content cache is written and read as ten sections at the same time, and holds runs of sprite cells
+and flat script programs ([ADR 0022, amendment](decisions/0022-versioned-compiled-content-cache.md#amendment-sections-2026-12-26)).
+
+Measured in a Linux container (4 virtual cores, .NET SDK 10.0.405) on a **synthetic** installation made to Rosigma's size:
+3,341 scripts, 321,950 resource descriptors and 10,957 runtime rules. The private corpus was not at hand, so its own times
+are still to be taken. Each run is a process of its own, eight warm hits a side in alternating groups of four:
+
+| Warm start (cache hit), median | Before | After |
+|---|---:|---:|
+| Whole start | 6.6 s | 3.3 s |
+| of which cache read and deserialization | 5.7 s | 2.4 s |
+| of which resource restoration | 193–276 ms | 36–39 ms |
+| of which runtime rule linking | 605–640 ms | 766–797 ms |
+| Processor time of all threads | 8.1 s | 6.3 s |
+| Peak working set | 972 MB | 652 MB |
+| Size of the image | 17.4 MB | 8.4 MB |
+
+Rule linking is unchanged code. Its higher time is probably the garbage of the sections, which is now collected while it runs.
+Writing the image after a fresh build takes 1.8–1.9 s instead of 2.4–2.5 s. The 5 s target for a warm start is met on this
+installation. The items section is the longest, so splitting the others further would gain nothing; splitting the items in
+eight was tried and gained nothing either.

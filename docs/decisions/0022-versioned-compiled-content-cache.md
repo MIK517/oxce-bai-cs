@@ -66,7 +66,8 @@ indexes, and runs the runtime rule linker again before publication.
 
 Reads and writes have configurable compressed and expanded size bounds. Restored
 script/resource counts and capabilities are checked against the current options.
-Malformed, stale, oversized, or error-bearing images are rejected. Publication writes
+Malformed, stale, oversized, or error-bearing images are rejected. (Superseded in part by the
+[amendment below](#amendment-sections-2026-12-26): the image is now several sections.) Publication writes
 a unique temporary file and atomically replaces the single current image; cache I/O
 failure cannot turn a successful fresh content build into a startup failure.
 
@@ -105,3 +106,26 @@ resource dependency inventory. This preserves `VirtualFileCatalog` last-layer-wi
 semantics without constructing its complete resource/directory indexes solely for
 metadata fingerprints. It changes neither cache input identity nor persistence format;
 the loose/ZIP precedence and cached/fresh regression scenarios remain the acceptance gate.
+
+## Amendment: sections (2026-12-26)
+
+Format version 7 changes how the image is stored, not what it means. Its key, its bounds and the restoration that follows
+are as decided above.
+
+- **Sections.** After the identity header come ten sections, each its length and a gzip of source-generated JSON: the
+  envelope (key, resources, tags, event plans, initial values, diagnostics), the catalog's validation and capabilities,
+  the scripts, and one for each rule family. They are independent, so they are written and read at the same time on as many
+  cores as there are. The expanded limit is one count over all of them. The first section that fails rejects the image.
+- **Runs of cells.** Sprite cells are stored as the runs in which `ResolvedResourceCatalog` keeps them, and the catalog is
+  built from the runs. They were stored one by one, expanded to a descriptor each and compacted again.
+- **Scripts.** A binding's declaration is stored once and named by its number. A program's instructions are one list of
+  numbers with a table of its texts, in place of an object for each instruction, operand and source position.
+- **Deferred nodes** are arrays instead of objects with named members, and a rule's deferred properties are stored once
+  (they were written under two names, of which only one is read).
+- **A write that fails** (over a limit, disk full, no access) is the warning `OXCE-MOD-0041`. It was silent, so an
+  installation that outgrew the limit started slowly each time without a sign why. The content loaded is valid as before.
+
+Consequences: a warm start is mostly the largest section (the items), so more cores than about four gain nothing further.
+The calling thread's allocation of the cache stages no longer holds what the sections allocate on theirs; compare the peak
+working set or the process's total instead. Measurements are in the
+[performance baselines](../performance-baselines.md#sectioned-compiled-content-cache-2026-12-26).

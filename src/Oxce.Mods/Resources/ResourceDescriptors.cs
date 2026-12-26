@@ -107,6 +107,12 @@ public sealed class ResolvedResourceCatalog
     /// <summary>Cells <see cref="Start"/>.. of one image: cell k is the template's cell moved k places, row by row.</summary>
     private sealed record CellBlock(int Start, int Count, ResolvedResourceDescriptor Template, int FirstColumn, int FirstRow, int Columns)
     {
+        /// <exception cref="InvalidDataException">The cells do not follow from the first one.</exception>
+        public static CellBlock Of(ResolvedResourceDescriptor first, int count, int columns) =>
+            count > 1 && columns >= 0 && first is { RuntimeIndex: { } runtime, SubFrame: { Width: > 0, Height: > 0 } cell } && runtime <= int.MaxValue - count
+                ? new CellBlock(first.Handle.Index, count, first, cell.X / cell.Width, cell.Y / cell.Height, columns)
+                : throw new InvalidDataException("A run of sprite cells is not valid.");
+
         public int RuntimeIndexAt(int offset) => Template.RuntimeIndex!.Value + offset;
 
         public ResourceSubFrame SubFrameAt(int offset)
@@ -117,11 +123,19 @@ public sealed class ResolvedResourceCatalog
             return cell with { X = (int)(linear % Columns) * cell.Width, Y = (int)(linear / Columns) * cell.Height };
         }
 
+        public ResolvedResourceDescriptor DescriptorAt(int offset) => Template with
+        {
+            Handle = new ResourceHandle(Template.Handle.Generation, Start + offset, Template.Kind),
+            Id = IdOf(Template.OwnerId, RuntimeIndexAt(offset)),
+            RuntimeIndex = RuntimeIndexAt(offset),
+            SubFrame = SubFrameAt(offset),
+        };
+
         public static string IdOf(string ownerId, int runtimeIndex) => "sprite/" + ownerId + "/" + runtimeIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>Index entries whose declared index, runtime index and handle all step by one.</summary>
-    private sealed record IndexRun(ResourceKind Kind, string SetId, string ModId, int FirstDeclared, int FirstRuntime, int FirstHandle,
+    internal sealed record IndexRun(ResourceKind Kind, string SetId, string ModId, int FirstDeclared, int FirstRuntime, int FirstHandle,
         ResourceKind HandleKind, int Count);
 
     internal ResolvedResourceCatalog(
@@ -131,6 +145,18 @@ public sealed class ResolvedResourceCatalog
         IReadOnlyDictionary<string, int>? modOffsets = null,
         IReadOnlyDictionary<string, int>? sharedSoundCounts = null,
         IReadOnlyDictionary<string, int>? sharedSpriteCounts = null)
+        : this(generation, Runs(generation, descriptors.ToArray()), Runs(generation, indexes ?? []), modOffsets, sharedSoundCounts, sharedSpriteCounts)
+    {
+    }
+
+    /// <summary>The catalog of the runs of <see cref="DescriptorRuns"/> and <see cref="IndexRuns"/>, whose handles are of the generation and dense.</summary>
+    internal ResolvedResourceCatalog(
+        ContentGenerationId generation,
+        IReadOnlyList<(ResolvedResourceDescriptor First, int Count, int Columns)> descriptors,
+        IReadOnlyList<IndexRun> indexes,
+        IReadOnlyDictionary<string, int>? modOffsets,
+        IReadOnlyDictionary<string, int>? sharedSoundCounts,
+        IReadOnlyDictionary<string, int>? sharedSpriteCounts)
     {
         Generation = generation;
         SharedSpriteCounts = new ReadOnlyDictionary<string, int>(
@@ -139,65 +165,29 @@ public sealed class ResolvedResourceCatalog
             new Dictionary<string, int>(modOffsets ?? new Dictionary<string, int>(), StringComparer.Ordinal));
         SharedSoundCounts = new ReadOnlyDictionary<string, int>(
             new Dictionary<string, int>(sharedSoundCounts ?? new Dictionary<string, int>(), StringComparer.Ordinal));
-        var all = descriptors.ToArray();
-        if (all.Select(static descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Count() != all.Length)
+        foreach (var run in descriptors)
         {
-            throw new ArgumentException("Resolved resource descriptor IDs must be unique.", nameof(descriptors));
+            if (run.First.Handle != new ResourceHandle(generation, Count, run.First.Kind))
+                throw new ArgumentException("Resolved resource handles must be dense and generation-scoped.", nameof(descriptors));
+            Count = checked(Count + run.Count);
         }
-
-        for (var index = 0; index < all.Length; index++)
-        {
-            var descriptor = all[index];
-            if (descriptor.Handle.Generation != generation || descriptor.Handle.Index != index ||
-                descriptor.Handle.Kind != descriptor.Kind)
-            {
-                throw new ArgumentException("Resolved resource handles must be dense and generation-scoped.",
-                    nameof(descriptors));
-            }
-        }
-
-        _explicit = new ResolvedResourceDescriptor?[all.Length];
-        List<CellBlock> blocks = [];
-        Dictionary<string, ResourceHandle> handlesById = new(StringComparer.Ordinal);
-        for (var index = 0; index < all.Length;)
-        {
-            var block = CellBlockAt(all, index);
-            if (block is not null)
-            {
-                blocks.Add(block);
-                index += block.Count;
-                continue;
-            }
-            _explicit[index] = all[index];
-            handlesById.Add(all[index].Id, all[index].Handle);
-            index++;
-        }
-        _blocks = [.. blocks];
+        _explicit = new ResolvedResourceDescriptor?[Count];
+        _blocks = descriptors.Where(static run => run.Count > 1).Select(static run => CellBlock.Of(run.First, run.Count, run.Columns)).ToArray();
         _blocksByOwner = _blocks.GroupBy(static block => block.Template.OwnerId, StringComparer.Ordinal)
-            .ToDictionary(static group => group.Key, static group => group.ToArray(), StringComparer.Ordinal);
+            .ToDictionary(static group => group.Key, static group => group.OrderBy(static block => block.Template.RuntimeIndex).ToArray(), StringComparer.Ordinal);
+        var handlesById = new Dictionary<string, ResourceHandle>(StringComparer.Ordinal);
         _handlesById = new ReadOnlyDictionary<string, ResourceHandle>(handlesById);
-        Count = all.Length;
+        var unique = _blocksByOwner.Values.All(static blocks => blocks.Zip(blocks.Skip(1)).All(static pair => pair.First.RuntimeIndexAt(pair.First.Count - 1) < pair.Second.Template.RuntimeIndex));
+        foreach (var (descriptor, _, _) in descriptors.Where(static run => run.Count == 1))
+        {
+            unique &= !TryGet(descriptor.Id, out _);
+            handlesById.TryAdd(descriptor.Id, descriptor.Handle);
+            _explicit[descriptor.Handle.Index] = descriptor;
+        }
+        if (!unique) throw new ArgumentException("Resolved resource descriptor IDs must be unique.", nameof(descriptors));
         Descriptors = new DescriptorList(this);
 
-        List<IndexRun> runs = [];
-        foreach (var entry in indexes ?? [])
-        {
-            if (runs.Count != 0 && runs[^1] is var last && last.Kind == entry.Kind && last.SetId == entry.SetId &&
-                last.ModId == entry.ModId && entry.Handle.Generation == generation && entry.Handle.Kind == last.HandleKind &&
-                entry.DeclaredIndex == last.FirstDeclared + last.Count && entry.RuntimeIndex == last.FirstRuntime + last.Count &&
-                entry.Handle.Index == last.FirstHandle + last.Count)
-            {
-                runs[^1] = last with { Count = last.Count + 1 };
-                continue;
-            }
-            if (entry.Handle.Generation != generation)
-            {
-                throw new ArgumentException("Resolved resource indexes must name handles of the catalog's generation.", nameof(indexes));
-            }
-            runs.Add(new IndexRun(entry.Kind, entry.SetId, entry.ModId, entry.DeclaredIndex, entry.RuntimeIndex,
-                entry.Handle.Index, entry.Handle.Kind, 1));
-        }
-        _indexRuns = [.. runs];
+        _indexRuns = [.. indexes];
         _indexRunPositions = new int[_indexRuns.Length + 1];
         for (var run = 0; run < _indexRuns.Length; run++) _indexRunPositions[run + 1] = _indexRunPositions[run] + _indexRuns[run].Count;
         var byKey = _indexRuns.GroupBy(static run => (run.Kind, run.SetId, run.ModId))
@@ -208,6 +198,47 @@ public sealed class ResolvedResourceCatalog
                     throw new ArgumentException("Resolved resource indexes must be unique.", nameof(indexes));
         _indexes = byKey.ToFrozenDictionary();
         Indexes = new IndexList(this);
+    }
+
+    /// <summary>The descriptors in handle order, each run of cells as its first cell, the number of cells and the row length (0 when the run stays in one row).</summary>
+    internal IEnumerable<(ResolvedResourceDescriptor First, int Count, int Columns)> DescriptorRuns =>
+        _explicit.OfType<ResolvedResourceDescriptor>().Select(static descriptor => (First: descriptor, Count: 1, Columns: 0))
+            .Concat(_blocks.Select(static block => (First: block.Template, block.Count, block.Columns)))
+            .OrderBy(static run => run.First.Handle.Index);
+
+    internal IReadOnlyList<IndexRun> IndexRuns => _indexRuns;
+
+    private static List<(ResolvedResourceDescriptor, int, int)> Runs(ContentGenerationId generation, ResolvedResourceDescriptor[] all)
+    {
+        for (var index = 0; index < all.Length; index++)
+            if (all[index].Handle != new ResourceHandle(generation, index, all[index].Kind))
+                throw new ArgumentException("Resolved resource handles must be dense and generation-scoped.", nameof(all));
+        List<(ResolvedResourceDescriptor, int, int)> runs = [];
+        for (var index = 0; index < all.Length;)
+        {
+            var block = CellBlockAt(all, index);
+            runs.Add((all[index], block?.Count ?? 1, block?.Columns ?? 0));
+            index += block?.Count ?? 1;
+        }
+        return runs;
+    }
+
+    private static List<IndexRun> Runs(ContentGenerationId generation, IEnumerable<ResolvedResourceIndex> indexes)
+    {
+        List<IndexRun> runs = [];
+        foreach (var entry in indexes)
+        {
+            if (entry.Handle.Generation != generation)
+                throw new ArgumentException("Resolved resource indexes must name handles of the catalog's generation.", nameof(indexes));
+            if (runs.Count != 0 && runs[^1] is var last && last.Kind == entry.Kind && last.SetId == entry.SetId &&
+                last.ModId == entry.ModId && entry.Handle.Kind == last.HandleKind &&
+                entry.DeclaredIndex == last.FirstDeclared + last.Count && entry.RuntimeIndex == last.FirstRuntime + last.Count &&
+                entry.Handle.Index == last.FirstHandle + last.Count)
+                runs[^1] = last with { Count = last.Count + 1 };
+            else
+                runs.Add(new IndexRun(entry.Kind, entry.SetId, entry.ModId, entry.DeclaredIndex, entry.RuntimeIndex, entry.Handle.Index, entry.Handle.Kind, 1));
+        }
+        return runs;
     }
 
     /// <summary>The run of cells that starts at <paramref name="start"/>, when at least two cells form one.</summary>
@@ -247,15 +278,7 @@ public sealed class ResolvedResourceCatalog
     {
         if (_explicit[index] is { } descriptor) return descriptor;
         var block = BlockAt(index);
-        var offset = index - block.Start;
-        var runtime = block.RuntimeIndexAt(offset);
-        return block.Template with
-        {
-            Handle = new ResourceHandle(Generation, index, block.Template.Kind),
-            Id = CellBlock.IdOf(block.Template.OwnerId, runtime),
-            RuntimeIndex = runtime,
-            SubFrame = block.SubFrameAt(offset),
-        };
+        return block.DescriptorAt(index - block.Start);
     }
 
     private CellBlock BlockAt(int index)

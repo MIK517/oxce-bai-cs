@@ -54,18 +54,31 @@ internal sealed class ReadOnlyCollectionJsonConverterFactory : JsonConverterFact
     private sealed class DictionaryConverter<TKey, TValue> : JsonConverter<IReadOnlyDictionary<TKey, TValue>>
         where TKey : notnull
     {
+        // Thousands of rules hold a dictionary of the same names in the same order, so the names read last are tried first.
+        // The race of two loads at worst reads a name again.
+        private readonly string?[] _names = new string?[256];
+        private int _count;
+
         public override IReadOnlyDictionary<TKey, TValue> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("Expected a cached dictionary.");
             var converter = Element<TValue>.Info(options);
-            var items = new Dictionary<TKey, TValue>();
+            var items = new Dictionary<TKey, TValue>(_count);
             while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                var key = ParseKey(reader.GetString()!);
+                var key = ParseKey(ReadName(ref reader, items.Count));
                 reader.Read();
                 items.Add(key, Element<TValue>.Read(ref reader, converter, options));
             }
+            _count = Math.Min(items.Count, _names.Length);
             return new ReadOnlyDictionary<TKey, TValue>(items);
+        }
+
+        private string ReadName(ref Utf8JsonReader reader, int position)
+        {
+            if (position >= _names.Length) return reader.GetString()!;
+            if (_names[position] is { } known && reader.ValueTextEquals(known)) return known;
+            return _names[position] = reader.GetString()!;
         }
 
         public override void Write(Utf8JsonWriter writer, IReadOnlyDictionary<TKey, TValue> value, JsonSerializerOptions options)
@@ -79,8 +92,8 @@ internal sealed class ReadOnlyCollectionJsonConverterFactory : JsonConverterFact
             writer.WriteEndObject();
         }
 
-        private static TKey ParseKey(string text) => typeof(TKey).IsEnum
-            ? (TKey)Enum.Parse(typeof(TKey), text)
+        private static TKey ParseKey(string text) => typeof(TKey) == typeof(string) ? (TKey)(object)text
+            : typeof(TKey).IsEnum ? (TKey)Enum.Parse(typeof(TKey), text)
             : (TKey)Convert.ChangeType(text, typeof(TKey), CultureInfo.InvariantCulture);
     }
 

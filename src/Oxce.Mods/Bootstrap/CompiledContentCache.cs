@@ -11,9 +11,16 @@ using Oxce.Mods.Files;
 using Oxce.Mods.Loading;
 using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets;
+using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Content;
+using Oxce.Mods.Rulesets.EquipmentProduction;
+using Oxce.Mods.Rulesets.Items;
+using Oxce.Mods.Rulesets.MissionEvents;
+using Oxce.Mods.Rulesets.PersonnelTactical;
 using Oxce.Mods.Rulesets.Phase3;
+using Oxce.Mods.Rulesets.Presentation;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Mods.Rulesets.TerrainDeployment;
 using Oxce.Scripting.Api;
 using Oxce.Scripting.Events;
 using Oxce.Scripting.Globals;
@@ -74,7 +81,7 @@ internal sealed record CompiledContentCacheReadResult(
 
 internal static class CompiledContentCache
 {
-    internal const int FormatVersion = 6;
+    internal const int FormatVersion = 7;
     internal const int CompilerRevision = 85;
     private const string FileName = "content-v1.json.gz";
     private const int CacheKeyLength = 64;
@@ -279,11 +286,10 @@ internal static class CompiledContentCache
             {
                 return CompiledContentCacheReadResult.Rejected("Cache format or input identity does not match.");
             }
-            using var gzip = new GZipStream(input, CompressionMode.Decompress, leaveOpen: false);
-            using var bounded = new MaximumReadStream(gzip, options.MaximumExpandedBytes);
-            var envelope = JsonSerializer.Deserialize<CompiledContentCacheEnvelope>(bounded, SerializerOptions);
+            var sections = new CompiledContentCacheSections(SerializerOptions, options.MaximumExpandedBytes);
+            var (envelope, catalog, scripts) = sections.Read(input);
             cancellationToken.ThrowIfCancellationRequested();
-            if (envelope is null || envelope.FormatVersion != FormatVersion ||
+            if (envelope.FormatVersion != FormatVersion ||
                 !string.Equals(envelope.Key, key, StringComparison.Ordinal))
             {
                 return CompiledContentCacheReadResult.Rejected("Cache format or input identity does not match.");
@@ -305,7 +311,7 @@ internal static class CompiledContentCache
                         return CompiledContentCacheReadResult.Rejected("Soldier name pool content changed.");
                 }
             }
-            var restored = envelope.Content.Restore(contentOptions, measurements, plan.VirtualFiles, cancellationToken);
+            var restored = envelope.Content.Restore(catalog, scripts, contentOptions, measurements, plan.VirtualFiles, cancellationToken);
             return new CompiledContentCacheReadResult(
                 restored.Content,
                 restored.CompatibilityData,
@@ -323,7 +329,8 @@ internal static class CompiledContentCache
         }
     }
 
-    public static void TryWrite(
+    /// <summary>Publishes the snapshot; the reason when it could not be, which leaves every start a slow one but the content valid.</summary>
+    public static string? TryWrite(
         string key,
         ContentSnapshot snapshot,
         CompiledContentCacheOptions options,
@@ -332,10 +339,7 @@ internal static class CompiledContentCache
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(options);
-        if (options.DirectoryPath is null)
-        {
-            return;
-        }
+        if (options.DirectoryPath is null) return null;
         var directory = Path.GetFullPath(options.DirectoryPath);
         var path = Path.Combine(directory, FileName);
         var temporaryPath = Path.Combine(directory, $".{FileName}.{Guid.NewGuid():N}.tmp");
@@ -343,6 +347,7 @@ internal static class CompiledContentCache
         {
             cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(directory);
+            var scripts = CachedScripts.Capture(snapshot.Content.Scripts);
             var envelope = new CompiledContentCacheEnvelope(
                 FormatVersion,
                 key,
@@ -354,15 +359,10 @@ internal static class CompiledContentCache
                        FileOptions.SequentialScan))
             {
                 WriteHeader(output, key);
-                using var gzip = new GZipStream(output, CompressionLevel.Fastest, leaveOpen: true);
-                using var bounded = new MaximumWriteStream(gzip, options.MaximumExpandedBytes);
-                JsonSerializer.Serialize(bounded, envelope, SerializerOptions);
+                new CompiledContentCacheSections(SerializerOptions, options.MaximumExpandedBytes).Write(output, envelope, snapshot.CompatibilityData.Catalog, scripts);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            if (new FileInfo(temporaryPath).Length > options.MaximumCompressedBytes)
-            {
-                return;
-            }
+            if (new FileInfo(temporaryPath).Length > options.MaximumCompressedBytes) return $"Compiled content cache exceeds the {options.MaximumCompressedBytes}-byte limit.";
             if (File.Exists(path))
             {
                 File.Replace(temporaryPath, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
@@ -371,6 +371,7 @@ internal static class CompiledContentCache
             {
                 File.Move(temporaryPath, path);
             }
+            return null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -381,6 +382,7 @@ internal static class CompiledContentCache
             NotSupportedException or InvalidOperationException or ArgumentException or OverflowException)
         {
             // The cache is optional. A failed publication never invalidates fresh runtime content.
+            return exception.Message;
         }
         finally
         {
@@ -407,14 +409,10 @@ internal static class CompiledContentCache
         options.Converters.Add(new ReadOnlyCollectionJsonConverterFactory());
         options.Converters.Add(new YamlMappingNodeJsonConverter());
         options.Converters.Add(new YamlNodeJsonConverter());
-        options.Converters.Add(new ScriptOperandJsonConverter());
         options.Converters.Add(new ScriptTypeRefJsonConverter());
         options.Converters.Add(new ScriptBindingIdJsonConverter());
-        options.Converters.Add(new ScriptOperationIdJsonConverter());
         options.Converters.Add(new ScriptTagTypeIdJsonConverter());
-        options.Converters.Add(new ScriptInstructionJsonConverter());
         options.Converters.Add(new ScriptBindingDeclarationJsonConverter());
-        options.Converters.Add(new ScriptProgramJsonConverter());
         return options;
     }
 
@@ -511,64 +509,6 @@ internal static class CompiledContentCache
             hash.AppendData(contentHash.GetHashAndReset());
         }
     }
-
-    private sealed class MaximumReadStream(Stream inner, long maximumBytes) : Stream
-    {
-        private long _read;
-
-        public override bool CanRead => inner.CanRead;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => _read; set => throw new NotSupportedException(); }
-        public override void Flush() => inner.Flush();
-        public override int Read(byte[] buffer, int offset, int count) => Count(inner.Read(buffer, offset, count));
-        public override int Read(Span<byte> buffer) => Count(inner.Read(buffer));
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) inner.Dispose();
-            base.Dispose(disposing);
-        }
-
-        private int Count(int count)
-        {
-            _read = checked(_read + count);
-            if (_read > maximumBytes)
-            {
-                throw new InvalidDataException($"Compiled content cache exceeds the {maximumBytes}-byte limit.");
-            }
-            return count;
-        }
-    }
-
-    private sealed class MaximumWriteStream(Stream inner, long maximumBytes) : Stream
-    {
-        private long _written;
-
-        public override bool CanRead => false;
-        public override bool CanSeek => false;
-        public override bool CanWrite => inner.CanWrite;
-        public override long Length => _written;
-        public override long Position { get => _written; set => throw new NotSupportedException(); }
-        public override void Flush() => inner.Flush();
-        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
-        public override void Write(ReadOnlySpan<byte> buffer)
-        {
-            _written = checked(_written + buffer.Length);
-            if (_written > maximumBytes)
-            {
-                throw new InvalidDataException($"Compiled content cache exceeds the {maximumBytes}-byte limit.");
-            }
-            inner.Write(buffer);
-        }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
 }
 
 internal sealed record CompiledContentCacheEnvelope(
@@ -579,38 +519,36 @@ internal sealed record CompiledContentCacheEnvelope(
     int CompiledScriptCount);
 
 internal sealed record CachedRuntimeContent(
-    Phase3ContentCatalog Catalog,
     ContentLoadCapabilities Capabilities,
     int ParsedFileCount,
     CachedScriptTagCatalog Tags,
-    IReadOnlyList<ContentScriptArtifact> Scripts,
     IReadOnlyList<CachedScriptEventPlan> EventPlans,
     IReadOnlyList<ContentInitialScriptValue> InitialValues,
     IReadOnlyList<CachedResourceSource> ResourceSources,
-    IReadOnlyList<CachedResourceDescriptor> Resources,
-    IReadOnlyList<CachedResourceIndex> ResourceIndexes,
+    IReadOnlyList<CachedResourceRun> Resources,
+    IReadOnlyList<ResolvedResourceCatalog.IndexRun> ResourceIndexes,
     IReadOnlyDictionary<string, IReadOnlyList<RuntimeSoldierNamePool>> SoldierNamePools,
     IReadOnlyDictionary<string, int>? ModOffsets = null,
     IReadOnlyDictionary<string, int>? SharedSoundCounts = null,
     IReadOnlyDictionary<string, int>? SharedSpriteCounts = null)
 {
     public static CachedRuntimeContent Capture(ContentSnapshot snapshot) => new(
-        snapshot.CompatibilityData.Catalog,
         snapshot.Content.Capabilities,
         snapshot.Content.ParsedFileCount,
         CachedScriptTagCatalog.Capture(snapshot.Content.Tags),
-        snapshot.Content.Scripts,
         snapshot.Content.EventPlans.Select(CachedScriptEventPlan.Capture).ToArray(),
         snapshot.Content.InitialValues,
-        CachedResourceSource.Table(snapshot.Content.Resources.Descriptors, out var resourceDescriptors),
+        CachedResourceSource.Table(snapshot.Content.Resources, out var resourceDescriptors),
         resourceDescriptors,
-        CachedResourceIndex.Runs(snapshot.Content.Resources.Indexes),
+        snapshot.Content.Resources.IndexRuns,
         snapshot.Content.RuntimeRules.Soldiers.Rules.ToDictionary(r => r.Id, r => r.Value.NamePools, StringComparer.Ordinal),
         snapshot.Content.Resources.ModOffsets,
         snapshot.Content.Resources.SharedSoundCounts,
         snapshot.Content.Resources.SharedSpriteCounts);
 
     public CachedRuntimeContentRestore Restore(
+        Phase3ContentCatalog catalog,
+        IReadOnlyList<ContentScriptArtifact> scripts,
         ContentSnapshotOptions options,
         StartupMeasurementCollector measurements,
         Oxce.Mods.Files.VirtualFileCatalog files,
@@ -619,65 +557,60 @@ internal sealed record CachedRuntimeContent(
         using var resourceMeasurement = measurements.Measure(InstallationStartupStage.ResourceRestoration);
         ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
-        if (Scripts.Count > options.MaximumScripts)
+        if (scripts.Count > options.MaximumScripts)
         {
             throw new InvalidDataException("Compiled content cache exceeds the configured script limit.");
         }
-        if (Resources.Count > options.ResourceResolution.MaximumDescriptors)
+        if (Resources.Any(static run => run.Count < 1) || Resources.Sum(static run => (long)run.Count) > options.ResourceResolution.MaximumDescriptors)
         {
             throw new InvalidDataException("Compiled content cache exceeds the configured resource limit.");
         }
         if (!Capabilities.Has(ContentLoadStage.RuntimeLinked) ||
-            !Catalog.Capabilities.Has(ContentLoadStage.Linked))
+            !catalog.Capabilities.Has(ContentLoadStage.Linked))
         {
             throw new InvalidDataException("Compiled content cache does not contain linked runtime content.");
         }
         var generation = ContentGenerationId.Next();
-        var descriptors = Resources.Select((descriptor, index) =>
+        var descriptors = new List<(ResolvedResourceDescriptor First, int Count, int Columns)>(Resources.Count);
+        var count = 0;
+        foreach (var run in Resources)
         {
-            if ((uint)descriptor.Source >= (uint)ResourceSources.Count)
+            if ((uint)run.Source >= (uint)ResourceSources.Count)
                 throw new InvalidDataException("Compiled resource descriptor refers outside its source table.");
-            var source = ResourceSources[descriptor.Source];
-            return new ResolvedResourceDescriptor(
-                new ResourceHandle(generation, index, source.Kind),
-                descriptor.Id,
+            var source = ResourceSources[run.Source];
+            descriptors.Add((new ResolvedResourceDescriptor(
+                new ResourceHandle(generation, count, source.Kind),
+                run.Id,
                 source.Kind,
                 source.CanonicalPath,
                 source.SourcePath,
                 source.Provenance,
                 source.LoadPolicy,
-                descriptor.RuntimeIndex,
+                run.RuntimeIndex,
                 source.Width,
                 source.Height,
                 source.OwnerSection,
                 source.OwnerId)
-            { SubFrame = descriptor.SubFrame };
-        }).ToArray();
-        var indexes = new List<ResolvedResourceIndex>();
+            { SubFrame = run.SubFrame }, run.Count, run.Columns));
+            count += run.Count;
+        }
         foreach (var run in ResourceIndexes)
         {
-            if (run.Count < 1 || (long)run.DescriptorIndex + run.Count > descriptors.Length || run.DescriptorIndex < 0 ||
-                (long)run.DeclaredIndex + run.Count - 1 > int.MaxValue || (long)run.RuntimeIndex + run.Count - 1 > int.MaxValue ||
-                (long)indexes.Count + run.Count > options.ResourceResolution.MaximumDescriptors)
+            if (run.Count < 1 || (long)run.FirstHandle + run.Count > count || run.FirstHandle < 0 ||
+                (long)run.FirstDeclared + run.Count - 1 > int.MaxValue || (long)run.FirstRuntime + run.Count - 1 > int.MaxValue)
             {
                 throw new InvalidDataException("Compiled resource index refers outside its descriptor table.");
             }
-            for (var offset = 0; offset < run.Count; offset++)
-            {
-                var descriptor = descriptors[run.DescriptorIndex + offset];
-                if (descriptor.Kind != run.Kind)
-                    throw new InvalidDataException("Compiled resource index refers outside its descriptor table.");
-                indexes.Add(new ResolvedResourceIndex(run.Kind, run.SetId, run.ModId,
-                    run.DeclaredIndex + offset, run.RuntimeIndex + offset, descriptor.Handle));
-            }
         }
-        var resources = new ResolvedResourceCatalog(generation, descriptors, indexes, ModOffsets, SharedSoundCounts, SharedSpriteCounts);
+        if (ResourceIndexes.Sum(static run => (long)run.Count) > options.ResourceResolution.MaximumDescriptors)
+            throw new InvalidDataException("Compiled content cache exceeds the configured resource limit.");
+        var resources = new ResolvedResourceCatalog(generation, descriptors, ResourceIndexes, ModOffsets, SharedSoundCounts, SharedSpriteCounts);
         resourceMeasurement.Dispose();
         using var linkingMeasurement = measurements.Measure(InstallationStartupStage.RuntimeRuleLinking);
         var runtimeRules = RuntimeRuleLinker.Link(
-            Catalog,
+            catalog,
             resources,
-            Scripts,
+            scripts,
             options: new RuntimeRuleLinkOptions { CancellationToken = cancellationToken, SoldierNamePools = SoldierNamePools, Files = files });
         if (!runtimeRules.IsValid)
         {
@@ -690,14 +623,14 @@ internal sealed record CachedRuntimeContent(
                 Capabilities,
                 ParsedFileCount,
                 Tags.Restore(),
-                Scripts,
+                scripts,
                 EventPlans.Select(static plan => plan.Restore()).ToArray(),
                 InitialValues,
                 resources,
                 runtimeRules.Catalog,
-                new RuntimePresentationContent(Catalog.Presentation, files, null, resources,
-                    Catalog.CampaignStart.Settings.Combat.ManaEnabled)),
-            new ContentCompatibilityData(Catalog, runtimeRules.Compatibility));
+                new RuntimePresentationContent(catalog.Presentation, files, null, resources,
+                    catalog.CampaignStart.Settings.Combat.ManaEnabled)),
+            new ContentCompatibilityData(catalog, runtimeRules.Compatibility));
     }
 }
 
@@ -737,11 +670,18 @@ internal sealed record CachedScriptTagCatalog(
 
 internal sealed record CachedScriptEventPlan(
     string ParserName,
-    IReadOnlyList<ScriptGlobalEvent> Before,
-    IReadOnlyList<ScriptGlobalEvent> After)
+    IReadOnlyList<CachedScriptEvent> Before,
+    IReadOnlyList<CachedScriptEvent> After,
+    IReadOnlyList<ScriptBindingDeclaration> Bindings)
 {
-    public static CachedScriptEventPlan Capture(ContentScriptEventPlan plan) =>
-        new(plan.ParserName, plan.Plan.Before, plan.Plan.After);
+    public static CachedScriptEventPlan Capture(ContentScriptEventPlan plan)
+    {
+        var bindings = new CachedScriptBindings();
+        return new(plan.ParserName, Events(plan.Plan.Before), Events(plan.Plan.After), bindings.Declarations);
+
+        CachedScriptEvent[] Events(IReadOnlyList<ScriptGlobalEvent> events) =>
+            events.Select(item => new CachedScriptEvent(item.Name, item.Offset, CachedScriptProgram.Capture(item.Program, bindings))).ToArray();
+    }
 
     public ContentScriptEventPlan Restore()
     {
@@ -749,7 +689,7 @@ internal sealed record CachedScriptEventPlan(
             ScriptEventMutationKind.Append,
             item.Name,
             item.Offset,
-            item.Program,
+            item.Program.Restore(Bindings),
             item.Program.ParserName,
             1));
         var result = ScriptEventComposer.Compose(mutations);
@@ -764,7 +704,7 @@ internal sealed record CachedScriptEventPlan(
 /// <summary>
 /// What descriptors of one file share. Every cell of a subdivided sprite sheet is its own
 /// descriptor, so large mods hold hundreds of thousands of them; the cache stores the shared part
-/// once and each descriptor as its id, runtime index and cell.
+/// once and the cells as runs.
 /// </summary>
 internal sealed record CachedResourceSource(
     ResourceKind Kind,
@@ -777,150 +717,151 @@ internal sealed record CachedResourceSource(
     string OwnerSection,
     string OwnerId)
 {
-    public static IReadOnlyList<CachedResourceSource> Table(IReadOnlyList<ResolvedResourceDescriptor> descriptors,
-        out IReadOnlyList<CachedResourceDescriptor> compact)
+    public static IReadOnlyList<CachedResourceSource> Table(ResolvedResourceCatalog resources, out IReadOnlyList<CachedResourceRun> runs)
     {
         var sources = new List<CachedResourceSource>();
         var indexes = new Dictionary<CachedResourceSource, int>();
-        var entries = new CachedResourceDescriptor[descriptors.Count];
-        for (var index = 0; index < descriptors.Count; index++)
+        var entries = new List<CachedResourceRun>();
+        foreach (var (first, count, columns) in resources.DescriptorRuns)
         {
-            var descriptor = descriptors[index];
-            var source = new CachedResourceSource(descriptor.Kind, descriptor.CanonicalPath, descriptor.SourcePath,
-                descriptor.Provenance, descriptor.LoadPolicy, descriptor.Width, descriptor.Height,
-                descriptor.OwnerSection, descriptor.OwnerId);
+            var source = new CachedResourceSource(first.Kind, first.CanonicalPath, first.SourcePath,
+                first.Provenance, first.LoadPolicy, first.Width, first.Height,
+                first.OwnerSection, first.OwnerId);
             if (!indexes.TryGetValue(source, out var sourceIndex))
             {
                 sourceIndex = sources.Count;
                 sources.Add(source);
                 indexes.Add(source, sourceIndex);
             }
-            entries[index] = new CachedResourceDescriptor(descriptor.Id, sourceIndex, descriptor.RuntimeIndex, descriptor.SubFrame);
+            entries.Add(new CachedResourceRun(first.Id, sourceIndex, first.RuntimeIndex, first.SubFrame, count, columns));
         }
-        compact = entries;
+        runs = entries;
         return sources;
     }
 }
 
-internal sealed record CachedResourceDescriptor(
+/// <summary>One descriptor, or the first of a run of cells (<see cref="ResolvedResourceCatalog.DescriptorRuns"/>) and what the others follow from.</summary>
+internal sealed record CachedResourceRun(
     string Id,
     int Source,
     int? RuntimeIndex,
-    ResourceSubFrame? SubFrame = null);
+    ResourceSubFrame? SubFrame,
+    int Count,
+    int Columns);
 
 /// <summary>
-/// A run of resource indexes whose declared index, runtime index and descriptor all advance by one,
-/// as the cells of a subdivided sprite sheet do; single indexes are runs of one.
+/// A node as one array: kind, source name (null for the parent's), the span's six numbers, tag, anchor, then the spelling, the value and style,
+/// or the children. Large mods keep hundreds of thousands of nodes, so nothing is named and nothing is read twice.
 /// </summary>
-internal sealed record CachedResourceIndex(
-    ResourceKind Kind,
-    string SetId,
-    string ModId,
-    int DeclaredIndex,
-    int RuntimeIndex,
-    int DescriptorIndex,
-    int Count = 1)
-{
-    public static IReadOnlyList<CachedResourceIndex> Runs(IReadOnlyList<ResolvedResourceIndex> indexes)
-    {
-        var runs = new List<CachedResourceIndex>();
-        foreach (var index in indexes)
-        {
-            if (runs.Count != 0 && runs[^1] is var last && last.Kind == index.Kind &&
-                string.Equals(last.SetId, index.SetId, StringComparison.Ordinal) &&
-                string.Equals(last.ModId, index.ModId, StringComparison.Ordinal) &&
-                (long)last.DeclaredIndex + last.Count == index.DeclaredIndex &&
-                (long)last.RuntimeIndex + last.Count == index.RuntimeIndex &&
-                (long)last.DescriptorIndex + last.Count == index.Handle.Index)
-            {
-                runs[^1] = last with { Count = last.Count + 1 };
-                continue;
-            }
-            runs.Add(new CachedResourceIndex(index.Kind, index.SetId, index.ModId, index.DeclaredIndex,
-                index.RuntimeIndex, index.Handle.Index));
-        }
-        return runs;
-    }
-}
-
 internal sealed class YamlNodeJsonConverter : JsonConverter<YamlNode>
 {
-    public override YamlNode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        using var document = JsonDocument.ParseValue(ref reader);
-        return ReadNode(document.RootElement);
-    }
+    public override YamlNode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => Read(ref reader, null);
 
-    public override void Write(Utf8JsonWriter writer, YamlNode value, JsonSerializerOptions options)
+    public override void Write(Utf8JsonWriter writer, YamlNode value, JsonSerializerOptions options) => Write(writer, value, null);
+
+    private static void Write(Utf8JsonWriter writer, YamlNode value, string? parentSource)
     {
-        writer.WriteStartObject();
-        writer.WriteNumber("kind", (int)value.Kind);
-        writer.WritePropertyName("span");
-        JsonSerializer.Serialize(writer, value.Span, options);
-        if (value.Tag is null) writer.WriteNull("tag"); else writer.WriteString("tag", value.Tag);
-        if (value.Anchor is null) writer.WriteNull("anchor"); else writer.WriteString("anchor", value.Anchor);
+        writer.WriteStartArray();
+        writer.WriteNumberValue((int)value.Kind);
+        var (source, start, end) = value.Span;
+        writer.WriteStringValue(source == parentSource ? null : source);
+        writer.WriteNumberValue(start.Line);
+        writer.WriteNumberValue(start.Column);
+        writer.WriteNumberValue(start.Offset);
+        writer.WriteNumberValue(end.Line);
+        writer.WriteNumberValue(end.Column);
+        writer.WriteNumberValue(end.Offset);
+        writer.WriteStringValue(value.Tag);
+        writer.WriteStringValue(value.Anchor);
         switch (value)
         {
             case YamlNullNode nullNode:
-                writer.WriteString("spelling", nullNode.Spelling);
+                writer.WriteStringValue(nullNode.Spelling);
                 break;
             case YamlScalarNode scalar:
-                writer.WriteString("value", scalar.Value);
-                writer.WriteNumber("style", (int)scalar.Style);
+                writer.WriteStringValue(scalar.Value);
+                writer.WriteNumberValue((int)scalar.Style);
                 break;
             case YamlSequenceNode sequence:
-                writer.WriteStartArray("items");
-                foreach (var item in sequence.Items) Write(writer, item, options);
-                writer.WriteEndArray();
+                foreach (var item in sequence.Items) Write(writer, item, source);
                 break;
             case YamlMappingNode mapping:
-                writer.WriteStartArray("entries");
                 foreach (var entry in mapping.Entries)
                 {
-                    writer.WriteStartObject();
-                    writer.WritePropertyName("key");
-                    Write(writer, entry.Key, options);
-                    writer.WritePropertyName("value");
-                    Write(writer, entry.Value, options);
-                    writer.WriteEndObject();
+                    Write(writer, entry.Key, source);
+                    Write(writer, entry.Value, source);
                 }
-                writer.WriteEndArray();
                 break;
             default:
                 throw new JsonException($"Unsupported YAML node type '{value.GetType().Name}'.");
         }
-        writer.WriteEndObject();
+        writer.WriteEndArray();
     }
 
-    private static YamlNode ReadNode(JsonElement element)
+    private static YamlNode Read(ref Utf8JsonReader reader, string? parentSource)
     {
-        var kind = (YamlNodeKind)element.GetProperty("kind").GetInt32();
-        var span = element.GetProperty("span").Deserialize(CompiledContentCacheJsonContext.Default.SourceSpan);
-        var tag = element.GetProperty("tag").GetString();
-        var anchor = element.GetProperty("anchor").GetString();
-        return kind switch
+        if (reader.TokenType != JsonTokenType.StartArray) throw new JsonException("Expected a cached YAML node.");
+        var kind = (YamlNodeKind)Int(ref reader);
+        var source = Text(ref reader) ?? parentSource ?? throw new JsonException("A cached YAML node has no source.");
+        var span = new SourceSpan(source, Position(ref reader), Position(ref reader));
+        var tag = Text(ref reader);
+        var anchor = Text(ref reader);
+        switch (kind)
         {
-            YamlNodeKind.Null => new YamlNullNode(span, element.GetProperty("spelling").GetString()!, tag, anchor),
-            YamlNodeKind.Scalar => new YamlScalarNode(
-                span,
-                element.GetProperty("value").GetString()!,
-                (YamlScalarStyle)element.GetProperty("style").GetInt32(),
-                tag,
-                anchor),
-            YamlNodeKind.Sequence => new YamlSequenceNode(
-                span,
-                element.GetProperty("items").EnumerateArray().Select(ReadNode),
-                tag,
-                anchor),
-            YamlNodeKind.Mapping => new YamlMappingNode(
-                span,
-                element.GetProperty("entries").EnumerateArray().Select(entry => new YamlMappingEntry(
-                    ReadNode(entry.GetProperty("key")),
-                    ReadNode(entry.GetProperty("value")))),
-                tag,
-                anchor),
-            _ => throw new JsonException($"Unknown YAML node kind '{kind}'."),
-        };
+            case YamlNodeKind.Null:
+                var spelling = Required(ref reader);
+                End(ref reader);
+                return new YamlNullNode(span, spelling, tag, anchor);
+            case YamlNodeKind.Scalar:
+                var value = Required(ref reader);
+                var style = (YamlScalarStyle)Int(ref reader);
+                End(ref reader);
+                return new YamlScalarNode(span, value, style, tag, anchor);
+            case YamlNodeKind.Sequence:
+                var items = new List<YamlNode>();
+                while (Next(ref reader) != JsonTokenType.EndArray) items.Add(Read(ref reader, source));
+                return new YamlSequenceNode(span, items, tag, anchor);
+            case YamlNodeKind.Mapping:
+                var entries = new List<YamlMappingEntry>();
+                while (Next(ref reader) != JsonTokenType.EndArray)
+                {
+                    var key = Read(ref reader, source);
+                    Next(ref reader);
+                    entries.Add(new YamlMappingEntry(key, Read(ref reader, source)));
+                }
+                return new YamlMappingNode(span, entries, tag, anchor);
+            default:
+                throw new JsonException($"Unknown YAML node kind '{kind}'.");
+        }
+    }
+
+    private static JsonTokenType Next(ref Utf8JsonReader reader) =>
+        reader.Read() ? reader.TokenType : throw new JsonException("A cached YAML node ends early.");
+
+    private static int Int(ref Utf8JsonReader reader)
+    {
+        Next(ref reader);
+        return reader.GetInt32();
+    }
+
+    private static SourcePosition Position(ref Utf8JsonReader reader)
+    {
+        var (line, column) = (Int(ref reader), Int(ref reader));
+        Next(ref reader);
+        return new SourcePosition(line, column, reader.GetInt64());
+    }
+
+    private static string? Text(ref Utf8JsonReader reader)
+    {
+        Next(ref reader);
+        return reader.GetString();
+    }
+
+    private static string Required(ref Utf8JsonReader reader) => Text(ref reader) ?? throw new JsonException("A cached YAML node has no value.");
+
+    private static void End(ref Utf8JsonReader reader)
+    {
+        if (Next(ref reader) != JsonTokenType.EndArray) throw new JsonException("A cached YAML node has more values than its kind.");
     }
 }
 
@@ -937,46 +878,6 @@ internal sealed class YamlMappingNodeJsonConverter : JsonConverter<YamlMappingNo
 
     public override void Write(Utf8JsonWriter writer, YamlMappingNode value, JsonSerializerOptions options) =>
         Converter.Write(writer, value, options);
-}
-
-internal sealed class ScriptOperandJsonConverter : JsonConverter<Oxce.Scripting.Compilation.ScriptOperand>
-{
-    public override Oxce.Scripting.Compilation.ScriptOperand Read(
-        ref Utf8JsonReader reader,
-        Type typeToConvert,
-        JsonSerializerOptions options)
-    {
-        using var document = JsonDocument.ParseValue(ref reader);
-        var root = document.RootElement;
-        var kind = (Oxce.Scripting.Compilation.ScriptOperandKind)root.GetProperty("kind").GetInt32();
-        var scalar = root.GetProperty("scalar").GetInt32();
-        return kind switch
-        {
-            Oxce.Scripting.Compilation.ScriptOperandKind.Register =>
-                Oxce.Scripting.Compilation.ScriptOperand.Register(scalar),
-            Oxce.Scripting.Compilation.ScriptOperandKind.Scalar =>
-                Oxce.Scripting.Compilation.ScriptOperand.IntegerValue(scalar),
-            Oxce.Scripting.Compilation.ScriptOperandKind.Text =>
-                Oxce.Scripting.Compilation.ScriptOperand.TextValue(root.GetProperty("text").GetString()!),
-            Oxce.Scripting.Compilation.ScriptOperandKind.Label =>
-                Oxce.Scripting.Compilation.ScriptOperand.Label(scalar),
-            Oxce.Scripting.Compilation.ScriptOperandKind.Binding =>
-                Oxce.Scripting.Compilation.ScriptOperand.Binding(scalar),
-            _ => throw new JsonException($"Unknown script operand kind '{kind}'."),
-        };
-    }
-
-    public override void Write(
-        Utf8JsonWriter writer,
-        Oxce.Scripting.Compilation.ScriptOperand value,
-        JsonSerializerOptions options)
-    {
-        writer.WriteStartObject();
-        writer.WriteNumber("kind", (int)value.Kind);
-        writer.WriteNumber("scalar", value.Scalar);
-        if (value.Text is null) writer.WriteNull("text"); else writer.WriteString("text", value.Text);
-        writer.WriteEndObject();
-    }
 }
 
 internal sealed class ScriptTypeRefJsonConverter : JsonConverter<Oxce.Scripting.Types.ScriptTypeRef>
@@ -1016,17 +917,6 @@ internal sealed class ScriptBindingIdJsonConverter : JsonConverter<Oxce.Scriptin
         writer.WriteNumberValue(value.Value);
 }
 
-internal sealed class ScriptOperationIdJsonConverter : JsonConverter<Oxce.Scripting.Binding.ScriptOperationId>
-{
-    public override Oxce.Scripting.Binding.ScriptOperationId Read(
-        ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        new(reader.GetInt32());
-
-    public override void Write(
-        Utf8JsonWriter writer, Oxce.Scripting.Binding.ScriptOperationId value, JsonSerializerOptions options) =>
-        writer.WriteNumberValue(value.Value);
-}
-
 internal sealed class ScriptTagTypeIdJsonConverter : JsonConverter<ScriptTagTypeId>
 {
     public override ScriptTagTypeId Read(
@@ -1035,81 +925,6 @@ internal sealed class ScriptTagTypeIdJsonConverter : JsonConverter<ScriptTagType
 
     public override void Write(Utf8JsonWriter writer, ScriptTagTypeId value, JsonSerializerOptions options) =>
         writer.WriteNumberValue(value.Value);
-}
-
-internal sealed class ScriptProgramJsonConverter : JsonConverter<Oxce.Scripting.Compilation.ScriptProgram>
-{
-    public override Oxce.Scripting.Compilation.ScriptProgram Read(
-        ref Utf8JsonReader reader,
-        Type typeToConvert,
-        JsonSerializerOptions options)
-    {
-        using var document = JsonDocument.ParseValue(ref reader);
-        var root = document.RootElement;
-        return new Oxce.Scripting.Compilation.ScriptProgram(
-            root.GetProperty("parserName").GetString()!,
-            root.GetProperty("instructions").Deserialize<
-                IReadOnlyList<Oxce.Scripting.Compilation.ScriptInstruction>>(options)!,
-            root.GetProperty("outputs").Deserialize<
-                IReadOnlyList<Oxce.Scripting.Types.ScriptTypeRef>>(options)!,
-            root.GetProperty("registerBytes").GetInt32(),
-            root.GetProperty("registers").Deserialize<
-                IReadOnlyList<Oxce.Scripting.Compilation.ScriptRegisterDefinition>>(options)!,
-            root.GetProperty("bindings").Deserialize<
-                IReadOnlyList<Oxce.Scripting.Api.ScriptBindingDeclaration>>(options)!);
-    }
-
-    public override void Write(
-        Utf8JsonWriter writer,
-        Oxce.Scripting.Compilation.ScriptProgram value,
-        JsonSerializerOptions options)
-    {
-        writer.WriteStartObject();
-        writer.WriteString("parserName", value.ParserName);
-        writer.WritePropertyName("instructions");
-        JsonSerializer.Serialize(writer, value.Instructions, options);
-        writer.WritePropertyName("outputs");
-        JsonSerializer.Serialize(writer, value.Outputs, options);
-        writer.WriteNumber("registerBytes", value.RegisterBytes);
-        writer.WritePropertyName("registers");
-        JsonSerializer.Serialize(writer, value.Registers, options);
-        writer.WritePropertyName("bindings");
-        JsonSerializer.Serialize(writer, value.Bindings, options);
-        writer.WriteEndObject();
-    }
-}
-
-internal sealed class ScriptInstructionJsonConverter :
-    JsonConverter<Oxce.Scripting.Compilation.ScriptInstruction>
-{
-    public override Oxce.Scripting.Compilation.ScriptInstruction Read(
-        ref Utf8JsonReader reader,
-        Type typeToConvert,
-        JsonSerializerOptions options)
-    {
-        using var document = JsonDocument.ParseValue(ref reader);
-        var root = document.RootElement;
-        return new Oxce.Scripting.Compilation.ScriptInstruction(
-            root.GetProperty("operation").Deserialize<Oxce.Scripting.Binding.ScriptOperationId>(options),
-            root.GetProperty("operands").Deserialize<
-                IReadOnlyList<Oxce.Scripting.Compilation.ScriptOperand>>(options)!,
-            root.GetProperty("source").Deserialize<SourceSpan>(options));
-    }
-
-    public override void Write(
-        Utf8JsonWriter writer,
-        Oxce.Scripting.Compilation.ScriptInstruction value,
-        JsonSerializerOptions options)
-    {
-        writer.WriteStartObject();
-        writer.WritePropertyName("operation");
-        JsonSerializer.Serialize(writer, value.Operation, options);
-        writer.WritePropertyName("operands");
-        JsonSerializer.Serialize(writer, value.Operands, options);
-        writer.WritePropertyName("source");
-        JsonSerializer.Serialize(writer, value.Source, options);
-        writer.WriteEndObject();
-    }
 }
 
 internal sealed class ScriptBindingDeclarationJsonConverter :
@@ -1152,5 +967,13 @@ internal sealed class ScriptBindingDeclarationJsonConverter :
 
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(CompiledContentCacheEnvelope))]
-[JsonSerializable(typeof(SourceSpan))]
+[JsonSerializable(typeof(CachedCatalogHead))]
+[JsonSerializable(typeof(CachedScripts))]
+[JsonSerializable(typeof(PresentationRuleCatalog))]
+[JsonSerializable(typeof(CampaignStartRuleCatalog))]
+[JsonSerializable(typeof(ItemRuleCatalog))]
+[JsonSerializable(typeof(EquipmentProductionRuleCatalog))]
+[JsonSerializable(typeof(PersonnelTacticalRuleCatalog))]
+[JsonSerializable(typeof(TerrainDeploymentRuleCatalog))]
+[JsonSerializable(typeof(MissionEventRuleCatalog))]
 internal sealed partial class CompiledContentCacheJsonContext : JsonSerializerContext;
