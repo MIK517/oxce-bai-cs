@@ -3,7 +3,7 @@
 Usage:
     python tools/verify-local.py                  # everything, the private corpus and the reference battle oracle included
     python tools/verify-local.py --routine        # without Category=PrivateCorpus and Category=BattleOracle (minutes)
-    python tools/verify-local.py --quick          # format, code map and refusal inventory only (no build, no tests)
+    python tools/verify-local.py --quick          # format, code map and inventories only (no build, no tests)
     python tools/verify-local.py --staging        # every tick also staged on a shadow copy (OXCE_VERIFY_STAGING=1, ADR 0035)
     python tools/verify-local.py --fail-on-skip   # a skipped test fails the run (proves the private corpus was present)
 
@@ -12,8 +12,8 @@ from their Release output with the server GC (the workstation GC starves the par
 does not slow, keep it, as the game runs with it), as up to three
 processes started together: the unit tests, the compatibility tests without the private corpus classes, and the
 private corpus classes (each one battle or a few, all started at once: their longest battles are the critical
-path). Every reuse of a shared test ruleset checks that no test changed it (OXCE_VERIFY_SHARED_CONTENT=1). Format, the
-code map and the refusal inventory run beside them. The run stops at the first failed check or
+path). Every reuse of a shared test ruleset checks that no test changed it (OXCE_VERIFY_SHARED_CONTENT=1). Format and the
+inventory checks run beside them, and the code map (not committed) is written anew. The run stops at the first failed check or
 test and prints it.
 
 Output goes to artifacts/verify/: verify.log (every command's full output), one xUnit XML report per suite and a
@@ -42,7 +42,7 @@ LOCK_STALE_SECONDS = 120 * 60
 BUILD = ["dotnet", "build", "Oxce.slnx", "-c", "Release", "-v", "q", "-nologo"]
 FORMAT = ["dotnet", "format", "Oxce.slnx", "--verify-no-changes"]
 CHECKS = [
-    ("code-map", [sys.executable, "tools/generate-code-map.py", "--check"]),
+    ("code-map", [sys.executable, "tools/generate-code-map.py"]),
     ("refusal-inventory", [sys.executable, "tools/generate-refusal-inventory.py", "--check"]),
     ("screen-inventory", [sys.executable, "tools/generate-screen-inventory.py", "--check"]),
 ]
@@ -216,7 +216,7 @@ def git(*arguments):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--routine", action="store_true", help="leave out the private corpus classes and the battle oracle")
-    parser.add_argument("--quick", action="store_true", help="format, code map and refusal inventory only")
+    parser.add_argument("--quick", action="store_true", help="format, code map and inventories only")
     parser.add_argument("--staging", action="store_true", help="stage every tick on a shadow copy (OXCE_VERIFY_STAGING=1)")
     parser.add_argument("--fail-on-skip", action="store_true", help="a skipped test fails the run")
     options = parser.parse_args()

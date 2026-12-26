@@ -133,7 +133,7 @@ directories, archive names, save directories, and save filenames.
 ## Running the suites
 
 `python tools/verify-local.py` is the local verify (AGENTS.md, test conventions). CI runs the build and
-both suites on three systems, and format and the code map, refusal inventory and screen inventory checks on Linux, without the private corpus, so the
+both suites on three systems, and format and the refusal inventory and screen inventory checks on Linux, without the private corpus, so the
 `Category=PrivateCorpus` classes and the `Category=BattleOracle` theories skip there: their evidence is the local
 run's summary in `artifacts/verify/`. Recorded times (Release with the server GC unless noted):
 

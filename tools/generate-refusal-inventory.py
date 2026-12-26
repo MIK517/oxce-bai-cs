@@ -525,6 +525,11 @@ CODE_MARKS = code_marks()
 MARKS |= budget_marks()
 
 
+def source_file(place):
+    """The file of a place, without its line: the sentence itself finds the line, and an edit above it changes nothing here."""
+    return place.rpartition(':')[0].removeprefix('src/')
+
+
 def render():
     places = {}
     for text, where in literals():
@@ -560,7 +565,8 @@ def render():
              '[plan D5](phase-6-campaign-cycle-plan.md#decisions)) and kept for the Phase 7 closure (branch 8 S20): every reason',
              'sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`, in one class each. A sentence is in a',
              'class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its',
-             '`--check` (CI runs the check). The classes and their owners are in',
+             '`--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.',
+             'The classes and their owners are in',
              '[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: ' +
              ', '.join(f'{key} {len(groups[key])}' for key, _, _ in CLASSES) + f'; {total} in all.', '',
              '`src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load',
@@ -574,13 +580,13 @@ def render():
     for key, title, _ in CLASSES:
         lines += [f'## {title}', '']
         for text in groups[key]:
-            first = places[text][0].replace('src/', '')
+            first = source_file(places[text][0])
             more = f' (+{len(places[text]) - 1})' if len(places[text]) > 1 else ''
             lines.append(f'- "{text}" — `{first}`{more}')
         lines.append('')
     lines += ['## Sentences that are not refusals (diagnostics that report and go on, restore notes; outside the counts)', '']
     for text in sorted(NOT_REASONS):
-        lines.append(f'- "{text}" — `{places[text][0].replace("src/", "")}`')
+        lines.append(f'- "{text}" — `{source_file(places[text][0])}`')
     lines.append('')
     return '\n'.join(lines)
 
