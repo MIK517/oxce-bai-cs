@@ -105,7 +105,7 @@ public sealed partial class BattleScriptBindingTests
         Assert.Equal(BattleSight.MaxViewDistance(soldier.Vision.MaxViewDistanceAtDay, other.CamouflageAtDay, own.AntiCamouflageAtDay),
             Answer(arena, "observer_unit.getMaxViewDistanceAtDay current_visibility target_unit;"));
         // A hand weapon: the left hand answers what the left hand holds (null when empty).
-        var left = arena.Battle.HandItem(soldier, right: false);
+        var left = arena.Battle.Inventory.HandItem(soldier, right: false);
         Assert.Equal(left?.Id ?? 0, Answer(arena, "var ptr BattleItem i; observer_unit.getLeftHandWeapon i; i.getId current_visibility;"));
     }
 
@@ -215,7 +215,7 @@ public sealed partial class BattleScriptBindingTests
     {
         var arena = Make();
         var empty = "var ptr BattleItem w; var ptr RuleItem r; target_unit.getLeftHandWeapon w; w.getRuleItem r; ";
-        var alienHasLeft = arena.Battle.HandItem(arena.Alien, right: false) is not null;
+        var alienHasLeft = arena.Battle.Inventory.HandItem(arena.Alien, right: false) is not null;
         Assert.False(alienHasLeft);
         foreach (var getter in new[] { "getWeight", "getBattleType", "getPower", "getMeleePower", "getAccuracyAimed", "getAccuracyThrow", "isTwoHanded", "isBlockingBothHands", "isSingleTarget", "getArmorValue", "getWaypoints" })
             Assert.True(0 == Answer(arena, empty + $"set current_visibility 9; r.{getter} current_visibility;"), getter);
@@ -289,9 +289,9 @@ public sealed partial class BattleScriptBindingTests
         Assert.Equal(1, Answer(arena, viaIndex + "var ptr RuleInventory n; rules.getRuleInventoryGround n; var ptr RuleItem none; observer_unit.getInventoryItem j n none; if eq j null; set current_visibility 1; end;"));
         // The exact cost of moving the item to the ground.
         var ground = "STR_GROUND";
-        var from = arena.Battle.Section(wanted.Slot)!;
-        var to = arena.Battle.Section(ground)!;
-        var expected = BattleState.MoveToCost(wanted, from, to) ?? 0;
+        var from = arena.Battle.Inventory.Section(wanted.Slot)!;
+        var to = arena.Battle.Inventory.Section(ground)!;
+        var expected = BattleInventory.MoveToCost(wanted, from, to) ?? 0;
         Assert.Equal(expected, Answer(arena, viaIndex + "var ptr RuleInventory g; rules.getRuleInventoryGround g; w.getMoveToCost current_visibility g;"));
         Assert.Equal(0, Answer(arena, viaIndex + "var ptr RuleInventory g; set current_visibility 9; w.getMoveToCost current_visibility null;"));
     }

@@ -14,8 +14,8 @@ internal sealed partial class BattleState
     /// <summary>BattleFuseType BFT_INSTANT; BFT_NONE is <c>NoFuseType</c> and BFT_SET -1.</summary>
     private const int InstantFuseType = -2;
 
-    private const int SetFuseType = -1;
-    private const int MaximumFuseTurns = 24;
+    internal const int SetFuseType = -1;
+    internal const int MaximumFuseTurns = 24;
 
     /// <summary>The largest fixed fuse (<c>RuleItem::getFuseTimerDefault</c> of a fuse type below 64): a priming skill primes with any value the action can hold.</summary>
     private const int MaximumFixedFuseTurns = 63;

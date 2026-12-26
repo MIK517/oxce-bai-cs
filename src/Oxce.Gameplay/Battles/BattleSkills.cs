@@ -92,8 +92,8 @@ internal sealed partial class BattleState
     private BattleItem? SkillWeapon(BattleUnit unit, RuntimeSkillRule skill, BattleActionType type)
     {
         if (type == BattleActionType.None) return null;
-        var right = HandItem(unit, right: true);
-        var left = HandItem(unit, right: false);
+        var right = Inventory.HandItem(unit, right: true);
+        var left = Inventory.HandItem(unit, right: false);
         foreach (var name in skill.CompatibleWeapons)
         {
             if (right is not null && right.ItemType == name) return right;

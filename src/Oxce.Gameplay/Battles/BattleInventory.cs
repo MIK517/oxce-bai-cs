@@ -8,51 +8,90 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>A checked inventory move: nothing has changed yet.</summary>
 internal sealed record InventoryMove(BattleUnit Unit, BattleItem Item, RuntimeBattleInventory From, RuntimeBattleInventory To, int X, int Y, int Cost);
 
-/// <summary>
-/// The inventory (Phase 7 branch 3 S4): <c>Inventory::mouseClick</c>'s pick up and drop, <c>fitItem</c>, <c>overlapItems</c>,
-/// <c>RuleInventory::fitItemInSlot</c>, <c>BattleItem::getMoveToCost</c>, <c>BattleItem::occupiesSlot</c>,
-/// <c>TileEngine::itemMoveInventory</c> and <c>InventoryState::saveEquipmentLayout</c>.
-/// </summary>
-internal sealed partial class BattleState
+/// <summary>What <see cref="BattleInventory"/> reads of the battle: its phase and side, the units and the items with who carries them and where they lie. It writes the units and items it moves itself.</summary>
+internal interface IBattleInventoryInput
 {
-    private long _arrivalSequence;
+    RuntimeRuleCatalog? Rules { get; }
+    BattlePhase Phase { get; }
+    BattleFaction Side { get; }
 
-    /// <summary>The next arrival number: Tile::addItem and BattleUnit::getInventory().push_back append.</summary>
-    internal long NextArrival() => ++_arrivalSequence;
+    /// <summary>The unit whose tile takes gravity when the inventory closes.</summary>
+    int? SelectedUnitId { get; }
 
-    /// <summary>
-    /// Tile::addItem: the item lies on the tile after the others; one that carries a unit swaps places with the first when the tile
-    /// holds others (the floor drawing optimisation). The tile's items are renumbered in their new order.
-    /// </summary>
-    internal void AddToTile(BattleItem item, BattlePosition tile)
+    IReadOnlyList<BattleUnit> Units { get; }
+
+    BattleUnit? UnitById(int id);
+
+    /// <summary>An item of the battle, or null.</summary>
+    BattleItem? ItemById(int id);
+
+    /// <summary>An item of the battle or of its recovery lists, or null.</summary>
+    BattleItem? FindItem(int id);
+
+    /// <summary>What the unit carries in its sections, by arrival (<see cref="BattleState.OrderedInventoryOf"/>).</summary>
+    ImmutableArray<BattleItem> OrderedInventoryOf(BattleUnit unit);
+
+    /// <summary>What lies on the tile, by arrival (<see cref="BattleState.ItemsOnTile"/>).</summary>
+    IEnumerable<BattleItem> ItemsOnTile(BattlePosition tile);
+}
+
+/// <summary>What <see cref="BattleInventory"/> has the battle do: the order of the items, the danger of a dropped grenade, the gravity at the close.</summary>
+internal interface IBattleInventoryOutput
+{
+    /// <summary>The next arrival number, for an item that joins a unit.</summary>
+    long NextArrival();
+
+    /// <summary>The item lies on the tile after the others (<c>Tile::addItem</c>).</summary>
+    void AddToTile(BattleItem item, BattlePosition tile);
+
+    /// <summary>The tiles in the blast of a live grenade dropped at a unit's feet are dangerous for the AI (<c>TileEngine::setDangerZone</c>).</summary>
+    void SetDangerZone(BattlePosition tile, BattleItem grenade, BattleUnit dropper);
+
+    /// <summary>The unit and the items on the tile fall when nothing holds them (<c>TileEngine::applyGravity</c>); a unit's fall is queued.</summary>
+    void ApplyGravity(BattlePosition? tile);
+
+    void MarkChanged();
+}
+
+/// <summary>
+/// The battle's inventory (audit BA1, ADR 0056): <c>Inventory::mouseClick</c>'s pick up and drop, <c>fitItem</c>, <c>overlapItems</c>,
+/// <c>RuleInventory::fitItemInSlot</c>, <c>BattleItem::getMoveToCost</c>, <c>BattleItem::occupiesSlot</c>, <c>TileEngine::itemMoveInventory</c>,
+/// the ammunition and the fuses (<c>BattleInventoryAmmo.cs</c>), <c>InventoryState::saveEquipmentLayout</c> and what the screen's destructor
+/// settles (<see cref="Close"/>). It reads the battle through <see cref="IBattleInventoryInput"/>, changes the units' time units and the items' places,
+/// ammunition and fuses, and answers through <see cref="IBattleInventoryOutput"/> and the map (<see cref="BattleField"/>: who stands on a tile, the light and
+/// the sight at the close). The battle keeps the lists of the units and items and what each unit carries.
+/// </summary>
+internal sealed partial class BattleInventory
+{
+    private readonly IBattleInventoryInput _input;
+    private readonly IBattleInventoryOutput _output;
+    private readonly BattleField _field;
+
+    public BattleInventory(IBattleInventoryInput input, IBattleInventoryOutput output, BattleField field)
     {
-        var list = ItemsOnTile(tile).Where(other => other.Id != item.Id).ToList();
-        item.Tile = tile;
-        list.Add(item);
-        if (item.CorpseUnitId is not null && list.Count > 1) (list[0], list[^1]) = (list[^1], list[0]);
-        foreach (var member in list) member.ArrivalOrder = NextArrival();
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(field);
+        _input = input;
+        _output = output;
+        _field = field;
     }
 
-    /// <summary>BattleUnit::getInventory in the reference's order: the items in sections, by arrival (creation order until moved).</summary>
-    internal ImmutableArray<BattleItem> OrderedInventoryOf(BattleUnit unit) => Inventories(unit).Arrived;
-
-    /// <summary>Tile::getInventory in the reference's order: the items lying on the tile.</summary>
-    internal IEnumerable<BattleItem> ItemsOnTile(BattlePosition tile) =>
-        _items.Where(item => item.Tile == tile && item.Slot == GroundSlot).OrderBy(static item => item.ArrivalOrder);
+    private RuntimeRuleCatalog Rules => _input.Rules ?? throw new InvalidOperationException("The battle has no rules.");
 
     internal RuntimeBattleInventory? Section(string id) =>
-        RequiredRules.Battle.Equipment.Inventories.FirstOrDefault(inventory => inventory.Id == id);
+        Rules.Battle.Equipment.Inventories.FirstOrDefault(inventory => inventory.Id == id);
 
     private RuntimeBattleInventory? Ground() =>
-        Section(GroundSlot);
+        Section(BattleState.GroundSlot);
 
     /// <summary>The inventory screen is open to a unit: after the briefing, in the battle on X-COM's turn, for a live X-COM unit on the map with an inventory.</summary>
-    internal CampaignReason? InventoryAvailable(int unitId, out BattleUnit? unit)
+    internal CampaignReason? Available(int unitId, out BattleUnit? unit)
     {
         unit = null;
-        if (Phase == BattlePhase.Briefing || Phase == BattlePhase.InProgress && Side != BattleFaction.Player)
+        if (_input.Phase == BattlePhase.Briefing || _input.Phase == BattlePhase.InProgress && _input.Side != BattleFaction.Player)
             return BattleInventoryReasons.Unavailable;
-        unit = UnitById(unitId);
+        unit = _input.UnitById(unitId);
         if (unit is null || unit.Faction != BattleFaction.Player || unit.IsOut || unit.Position is null ||
             unit.Armor?.Battle is not { } armor || !armor.HasInventory)
         {
@@ -63,7 +102,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>Whether the moves cost time units: the battle's inventory does (<c>_tu</c>), the pre-battle one does not.</summary>
-    internal bool InventoryChargesTimeUnits => Phase == BattlePhase.InProgress;
+    internal bool ChargesTimeUnits => _input.Phase == BattlePhase.InProgress;
 
     /// <summary>BattleItem::occupiesSlot(x, y) and occupiesSlot(x, y, item): a held item fills its hand; a grid item its rectangle.</summary>
     private bool Occupies(BattleItem holder, int x, int y, BattleItem? other)
@@ -80,11 +119,11 @@ internal sealed partial class BattleState
 
     /// <summary>BattleUnit::getItem(slot, x, y) for a section that is not the ground.</summary>
     private BattleItem? ItemAt(BattleUnit unit, RuntimeBattleInventory slot, int x, int y) =>
-        OrderedInventoryOf(unit).FirstOrDefault(candidate => candidate.Slot == slot.Id && Occupies(candidate, x, y, null));
+        _input.OrderedInventoryOf(unit).FirstOrDefault(candidate => candidate.Slot == slot.Id && Occupies(candidate, x, y, null));
 
     /// <summary>Inventory::overlapItems for a section that is not the ground.</summary>
     private bool Overlaps(BattleUnit unit, BattleItem item, RuntimeBattleInventory slot, int x, int y) =>
-        OrderedInventoryOf(unit).Any(candidate => candidate.Slot == slot.Id && Occupies(candidate, x, y, item));
+        _input.OrderedInventoryOf(unit).Any(candidate => candidate.Slot == slot.Id && Occupies(candidate, x, y, item));
 
     /// <summary>RuleInventory::fitItemInSlot for a hand or a grid section: every cell of the item's rectangle is a slot.</summary>
     private static bool FitsInSlot(RuntimeBattleInventory slot, RuntimeBattleItem item, int x, int y)
@@ -121,11 +160,8 @@ internal sealed partial class BattleState
     private static bool IsHeld(BattleUnit unit, BattleItem item) =>
         item.OwnerUnitId == unit.Id && item.Slot.Length != 0 && !item.IsSpecialWeapon;
 
-    /// <summary>BattleUnit::getTile: the craft inventory tile before the first turn (<see cref="BattleUnit.InventoryTile"/>), else the unit's own.</summary>
-    internal static BattlePosition? TileOf(BattleUnit unit) => unit.InventoryTile ?? unit.Position;
-
     private static bool IsOnTileOf(BattleUnit unit, BattleItem item) =>
-        item.OwnerUnitId is null && item.Tile is { } tile && tile == TileOf(unit) && item.Slot == GroundSlot;
+        item.OwnerUnitId is null && item.Tile is { } tile && tile == BattleState.TileOf(unit) && item.Slot == BattleState.GroundSlot;
 
     /// <summary>
     /// The pick-up and drop of <c>Inventory::mouseClick</c>, checked: the item must be the unit's or lie on its tile and not be
@@ -145,8 +181,8 @@ internal sealed partial class BattleState
     {
         move = null;
         load = null;
-        if (InventoryAvailable(unitId, out var unit) is { } closed) return closed;
-        var item = ItemById(itemId);
+        if (Available(unitId, out var unit) is { } closed) return closed;
+        var item = _input.ItemById(itemId);
         if (item is null || !IsHeld(unit!, item) && !IsOnTileOf(unit!, item)) return BattleInventoryReasons.ItemUnknown;
         var itemRule = item.BattleRule;
         if (itemRule.Fixed) return BattleInventoryReasons.ItemFixed;
@@ -160,7 +196,7 @@ internal sealed partial class BattleState
             // weapon with ammunition takes it as a load ("Put item in weapon"); a stackable item or none is a plain drop.
             if (ontoItemId is { } ontoId)
             {
-                var onto = ItemById(ontoId);
+                var onto = _input.ItemById(ontoId);
                 if (onto is null || !IsOnTileOf(unit!, onto)) return BattleInventoryReasons.ItemUnknown;
                 if (onto.Id != item.Id && !CanBeStacked(onto, item))
                     return onto.IsWeaponWithAmmo ? PlanLoad(unit!, item, onto, shift, out load) : BattleInventoryReasons.NoRoom;
@@ -175,7 +211,7 @@ internal sealed partial class BattleState
         }
         // The cost is read only where it is charged (the reference's `!_tu || spendTimeUnits(...)`).
         var cost = 0;
-        if (InventoryChargesTimeUnits)
+        if (ChargesTimeUnits)
         {
             if (MoveToCost(item, from, to) is not { } charged) return BattleInventoryReasons.CostUnknown;
             if (charged > unit!.TimeUnits) return BattleInventoryReasons.NotEnoughTimeUnits;
@@ -191,8 +227,8 @@ internal sealed partial class BattleState
         if (a.ItemType != b.ItemType) return false;
         for (var slot = 0; slot < BattleItem.AmmoSlotCount; slot++)
         {
-            var ammoA = a.AmmoSlots[slot] is { } idA ? FindItem(idA) : null;
-            var ammoB = b.AmmoSlots[slot] is { } idB ? FindItem(idB) : null;
+            var ammoA = a.AmmoSlots[slot] is { } idA ? _input.FindItem(idA) : null;
+            var ammoB = b.AmmoSlots[slot] is { } idB ? _input.FindItem(idB) : null;
             if (ammoA is not null && ammoB is not null)
             {
                 if (ammoA.ItemType != ammoB.ItemType || ammoA.AmmoQuantity != ammoB.AmmoQuantity) return false;
@@ -220,7 +256,7 @@ internal sealed partial class BattleState
         var (unit, item, _, to, x, y, cost) = move;
         unit.TimeUnits -= cost;
         Relocate(unit, item, to, x, y);
-        MarkChanged();
+        _output.MarkChanged();
     }
 
     /// <summary><c>Inventory::moveItem</c> (<c>TileEngine::itemMoveInventory</c>): the item takes the section and position, leaving or joining the unit and its tile as the sections say. Nothing is charged.</summary>
@@ -230,25 +266,25 @@ internal sealed partial class BattleState
         {
             if (to.Type == RuntimeBattleInventory.Ground)
             {
-                var tile = TileOf(unit)!.Value;
+                var tile = BattleState.TileOf(unit)!.Value;
                 // TileEngine::itemMoveInventory: a live grenade with a blast dropped where a unit stands sets the danger zone, and that dropper (the unit
                 // on the tile) learns the tile as a clue (updateEnemyKnowledge).
-                var dropper = Map.UnitAt(Map.TileIndex(tile)) is { } standing ? UnitById(standing) : null;
+                var dropper = _field.UnitOnTile(_field.Map.TileIndex(tile));
                 if (dropper is not null && item.Rule is { BattleType: RuntimeBattleItem.GrenadeBattleType } grenadeRule && item.FuseEnabled &&
                     grenadeRule.Damage.ResistType != RuntimeItemDamageRule.DamageNone)
-                    SetDangerZone(tile, ExplosionRadius(item, new BattleAttack(BattleActionType.Throw, dropper, item, item)), dropper);
-                dropper?.UpdateEnemyKnowledge(Map.TileIndex(tile));
-                MoveToOwner(item, null);
-                AddToTile(item, tile);
-                if (item.CorpseUnitId is { } corpse && UnitById(corpse) is { Status: BattleUnitStatus.Unconscious } lying)
+                    _output.SetDangerZone(tile, item, dropper);
+                dropper?.UpdateEnemyKnowledge(_field.Map.TileIndex(tile));
+                BattleState.MoveToOwner(item, null);
+                _output.AddToTile(item, tile);
+                if (item.CorpseUnitId is { } corpse && _input.UnitById(corpse) is { Status: BattleUnitStatus.Unconscious } lying)
                     lying.Position = tile;
             }
-            else if (item.Slot.Length == 0 || item.Slot == GroundSlot)
+            else if (item.Slot.Length == 0 || item.Slot == BattleState.GroundSlot)
             {
-                MoveToOwner(item, unit.Id);
-                item.ArrivalOrder = NextArrival();
+                BattleState.MoveToOwner(item, unit.Id);
+                item.ArrivalOrder = _output.NextArrival();
                 item.DroppedOnAlienTurn = false;
-                if (item.CorpseUnitId is { } corpse && UnitById(corpse) is { Status: BattleUnitStatus.Unconscious } carried)
+                if (item.CorpseUnitId is { } corpse && _input.UnitById(corpse) is { Status: BattleUnitStatus.Unconscious } carried)
                     carried.Position = null;
             }
         }
@@ -259,7 +295,7 @@ internal sealed partial class BattleState
 
     internal BattleItem? HandItem(BattleUnit unit, bool right)
     {
-        foreach (var item in OrderedInventoryOf(unit))
+        foreach (var item in _input.OrderedInventoryOf(unit))
             if (Section(item.Slot) is { } section && (right ? section.IsRightHand : section.IsLeftHand)) return item;
         return null;
     }
@@ -275,19 +311,19 @@ internal sealed partial class BattleState
     internal CampaignReason? PlanAutoPlace(int unitId, int itemId, bool smart, out InventoryMove? result)
     {
         result = null;
-        if (InventoryAvailable(unitId, out var unit) is { } closed) return closed;
-        var item = ItemById(itemId);
+        if (Available(unitId, out var unit) is { } closed) return closed;
+        var item = _input.ItemById(itemId);
         if (item is null || !IsHeld(unit!, item) && !IsOnTileOf(unit!, item)) return BattleInventoryReasons.ItemUnknown;
         var itemRule = item.BattleRule;
         if (itemRule.Fixed) return BattleInventoryReasons.ItemFixed;
         var ground = Ground();
         if (ground is null) return BattleInventoryReasons.SlotUnknown;
-        if (item.Slot != GroundSlot) return PlanMove(unitId, itemId, ground.Id, 0, 0, out result);
+        if (item.Slot != BattleState.GroundSlot) return PlanMove(unitId, itemId, ground.Id, 0, 0, out result);
 
         // The plan is made on a copy of the choice only: the reference moves the item as soon as a section takes it, so the move itself
         // is applied by the caller through the returned plan.
         var warning = BattleInventoryReasons.NoRoom;
-        var sections = RequiredRules.Battle.Equipment.Inventories.Where(static section => section.Type != RuntimeBattleInventory.Ground)
+        var sections = Rules.Battle.Equipment.Inventories.Where(static section => section.Type != RuntimeBattleInventory.Ground)
             .OrderBy(static section => section.Id, StringComparer.Ordinal).ToArray();
         var from = Section(item.Slot) ?? ground;
         RuntimeBattleInventory? chosen = null;
@@ -305,7 +341,7 @@ internal sealed partial class BattleState
                 {
                     if (Overlaps(unit!, item, slot, x, y) || !FitsInSlot(slot, itemRule, x, y)) continue;
                     var cost = 0;
-                    if (InventoryChargesTimeUnits)
+                    if (ChargesTimeUnits)
                     {
                         if (MoveToCost(item, from, slot) is not { } charged)
                         {
@@ -382,8 +418,8 @@ internal sealed partial class BattleState
                 if (Section(vanilla) is { } section && section.Type != RuntimeBattleInventory.Ground) placed = Try(section);
             }
             if (placed is null)
-                foreach (var section in RequiredRules.Campaign.ExtendedInventorySlotSorting
-                    ? RequiredRules.Battle.Equipment.Inventories.Where(static section => section.Type != RuntimeBattleInventory.Ground) : sections)
+                foreach (var section in Rules.Campaign.ExtendedInventorySlotSorting
+                    ? Rules.Battle.Equipment.Inventories.Where(static section => section.Type != RuntimeBattleInventory.Ground) : sections)
                     if ((placed = Try(section)) is not null) break;
             if (placed is not null)
             {
@@ -404,7 +440,7 @@ internal sealed partial class BattleState
     private IEnumerable<string> CategoryInvOrder(RuntimeBattleItem item)
     {
         foreach (var category in item.Categories)
-            if (RequiredRules.Battle.Equipment.CategoryInventoryOrders.TryGetValue(category, out var order)) return order;
+            if (Rules.Battle.Equipment.CategoryInventoryOrders.TryGetValue(category, out var order)) return order;
         return [];
     }
 
@@ -415,11 +451,11 @@ internal sealed partial class BattleState
     internal IReadOnlyDictionary<int, IReadOnlyList<Campaigns.SoldierLayoutItem>> SaveEquipmentLayout()
     {
         var layouts = new Dictionary<int, IReadOnlyList<Campaigns.SoldierLayoutItem>>();
-        foreach (var unit in _units)
+        foreach (var unit in _input.Units)
         {
             if (unit.SoldierId is not { } soldier) continue;
             var entries = new List<Campaigns.SoldierLayoutItem>();
-            foreach (var item in OrderedInventoryOf(unit))
+            foreach (var item in _input.OrderedInventoryOf(unit))
             {
                 var rule = item.BattleRule;
                 if (rule.Fixed)
@@ -432,7 +468,7 @@ internal sealed partial class BattleState
                 }
                 var ammo = new string[BattleItem.AmmoSlotCount];
                 for (var slot = 0; slot < ammo.Length; slot++)
-                    ammo[slot] = item.IsWeaponWithAmmo && item.AmmoSlots[slot] is { } id && id != item.Id && FindItem(id) is { } loaded ? loaded.ItemType : "";
+                    ammo[slot] = item.IsWeaponWithAmmo && item.AmmoSlots[slot] is { } id && id != item.Id && _input.FindItem(id) is { } loaded ? loaded.ItemType : "";
                 entries.Add(new Campaigns.SoldierLayoutItem(item.ItemType, item.Slot, item.SlotX, item.SlotY, ammo, item.FuseTimer, rule.Fixed));
             }
             layouts[soldier] = entries;
@@ -440,22 +476,33 @@ internal sealed partial class BattleState
         return layouts;
     }
 
-    /// <summary>The unit's inventory screen as the owning faction sees it.</summary>
-    internal BattleInventoryView? InventoryView(BattleViewer viewer, int unitId)
+    /// <summary>
+    /// InventoryState's destructor, as the inventory closes: gravity on the selected unit's tile, the items' light (a flare dropped or picked
+    /// up), then everyone's field of view. The falls that gravity queues are the caller's to resolve.
+    /// </summary>
+    internal void Close()
     {
-        if (viewer.Faction != BattleFaction.Player || InventoryAvailable(unitId, out var unit) is not null) return null;
+        _output.ApplyGravity(_input.SelectedUnitId is { } chosen ? _input.UnitById(chosen)?.Position : null);
+        _field.CalculateLighting(BattleLightLayer.Items);
+        _field.RecalculateFov();
+    }
+
+    /// <summary>The unit's inventory screen as the owning faction sees it.</summary>
+    internal BattleInventoryView? ViewOf(BattleViewer viewer, int unitId)
+    {
+        if (viewer.Faction != BattleFaction.Player || Available(unitId, out var unit) is not null) return null;
         BattleInventoryItemView View(BattleItem item)
         {
             var rule = item.BattleRule;
             var loaded = new List<string>();
             for (var slot = 0; slot < item.AmmoSlots.Length; slot++)
-                loaded.Add(item.IsWeaponWithAmmo && item.AmmoSlots[slot] is { } id && id != item.Id && FindItem(id) is { } ammo ? ammo.ItemType : "");
+                loaded.Add(item.IsWeaponWithAmmo && item.AmmoSlots[slot] is { } id && id != item.Id && _input.FindItem(id) is { } ammo ? ammo.ItemType : "");
             return new BattleInventoryItemView(item.Id, item.ItemType, item.Slot, item.SlotX, item.SlotY, rule.InventoryWidth, rule.InventoryHeight,
                 item.FuseTimer, item.AmmoQuantity, loaded.AsReadOnly(), rule.Fixed);
         }
-        var slots = RequiredRules.Battle.Equipment.Inventories.Select(static section => new BattleInventorySlotView(section.Id, section.Type,
+        var slots = Rules.Battle.Equipment.Inventories.Select(static section => new BattleInventorySlotView(section.Id, section.Type,
             section.Slots.Select(static cell => new BattleInventoryCell(cell.X, cell.Y)).ToArray())).ToArray();
-        return new BattleInventoryView(unitId, unit!.TimeUnits, InventoryChargesTimeUnits, slots,
-            OrderedInventoryOf(unit).Select(View).ToArray(), ItemsOnTile(TileOf(unit)!.Value).Select(View).ToArray());
+        return new BattleInventoryView(unitId, unit!.TimeUnits, ChargesTimeUnits, slots,
+            _input.OrderedInventoryOf(unit).Select(View).ToArray(), _input.ItemsOnTile(BattleState.TileOf(unit)!.Value).Select(View).ToArray());
     }
 }

@@ -11,23 +11,23 @@ namespace Oxce.Gameplay.Battles;
 /// inventory). Each is planned (every check, nothing changed) and the plan applies itself and returns its events. User options at their defaults:
 /// <c>oxceInventoryUnloadFixedWeapons</c> is off (an unload names its item). The sounds and the stacking of the ground are presentation.
 /// </summary>
-internal sealed partial class BattleState
+internal sealed partial class BattleInventory
 {
-    private static bool NeedsAmmoForSlot(BattleItem weapon, int slot) => weapon.IsWeaponWithAmmo && weapon.AmmoSlots[slot] != weapon.Id;
+    internal static bool NeedsAmmoForSlot(BattleItem weapon, int slot) => weapon.IsWeaponWithAmmo && weapon.AmmoSlots[slot] != weapon.Id;
 
     /// <summary>
     /// BattleItem::setAmmoForSlot: only a slot the weapon needs ammo for takes it; the old ammo stops being ammo and is returned, the new one leaves its tile and owner
     /// and its section. A null ammo empties the slot.
     /// </summary>
-    private BattleItem? SetAmmoForSlot(BattleItem weapon, int slot, BattleItem? ammo)
+    internal BattleItem? SetAmmoForSlot(BattleItem weapon, int slot, BattleItem? ammo)
     {
         if (!NeedsAmmoForSlot(weapon, slot)) return null;
-        var old = weapon.AmmoSlots[slot] is { } id ? FindItem(id) : null;
+        var old = weapon.AmmoSlots[slot] is { } id ? _input.FindItem(id) : null;
         if (old is not null) old.IsAmmo = false;
         weapon.SetAmmoSlot(slot, ammo?.Id);
         if (ammo is not null)
         {
-            MoveToOwner(ammo, null);
+            BattleState.MoveToOwner(ammo, null);
             ammo.Slot = "";
             ammo.IsSpecialWeapon = false;
             ammo.IsAmmo = true;
@@ -44,7 +44,7 @@ internal sealed partial class BattleState
 
     /// <summary>The unit's item for an inventory command: carried or lying on its tile (<c>Inventory::_selItem</c> was picked from there).</summary>
     private BattleItem? InventoryItem(BattleUnit unit, int itemId) =>
-        ItemById(itemId) is { } item && (IsHeld(unit, item) || IsOnTileOf(unit, item)) ? item : null;
+        _input.ItemById(itemId) is { } item && (IsHeld(unit, item) || IsOnTileOf(unit, item)) ? item : null;
 
     /// <summary>
     /// <c>Inventory::mouseClick</c>'s "put item in weapon": the ammunition <paramref name="selected"/> dropped on <paramref name="weapon"/>. The slot is the first whose compatible ammunition
@@ -55,16 +55,16 @@ internal sealed partial class BattleState
     private CampaignReason? PlanLoad(BattleUnit unit, BattleItem selected, BattleItem weapon, bool shift, out Func<IReadOnlyList<ICampaignEvent>>? load)
     {
         load = null;
-        var slotAmmo = UnitEquipment.SlotForAmmo(RequiredRules, weapon.Rule, selected.ItemType);
+        var slotAmmo = UnitEquipment.SlotForAmmo(Rules, weapon.Rule, selected.ItemType);
         if (slotAmmo == -1) return BattleInventoryReasons.WrongAmmunition;
         var weaponRule = weapon.BattleRule;
-        var charges = InventoryChargesTimeUnits;
-        var right = RequiredSection(RightHand);
-        var left = RequiredSection(LeftHand);
-        var ground = RequiredSection(GroundSlot);
+        var charges = ChargesTimeUnits;
+        var right = RequiredSection(BattleState.RightHand);
+        var left = RequiredSection(BattleState.LeftHand);
+        var ground = RequiredSection(BattleState.GroundSlot);
         var cost = weaponRule.Combat.TimeUnitsToLoad[slotAmmo];
         var selectedSection = Section(selected.Slot) ?? ground;
-        if (charges && RequiredRules.Campaign.ExtendedItemReloadCost && selectedSection is { Type: not RuntimeBattleInventory.Hand })
+        if (charges && Rules.Campaign.ExtendedItemReloadCost && selectedSection is { Type: not RuntimeBattleInventory.Hand })
         {
             if (MoveToCost(selected, selectedSection, right) is not { } toHand) return BattleInventoryReasons.CostUnknown;
             cost += toHand;
@@ -76,7 +76,7 @@ internal sealed partial class BattleState
         if (rightWeapon is null || rightWeapon.Id == selected.Id) goesTo = right;
         else if (leftWeapon is null || leftWeapon.Id == selected.Id) goesTo = left;
 
-        var old = weapon.AmmoSlots[slotAmmo] is { } oldId ? FindItem(oldId) : null;
+        var old = weapon.AmmoSlots[slotAmmo] is { } oldId ? _input.FindItem(oldId) : null;
         if (old is not null)
         {
             var unloadCost = weaponRule.Combat.TimeUnitsToUnload[slotAmmo];
@@ -98,7 +98,7 @@ internal sealed partial class BattleState
             unit.TimeUnits -= spent;
             var replaced = SetAmmoForSlot(weapon, slotAmmo, selected);
             if (replaced is not null) Relocate(unit, replaced, goesTo!, 0, 0);
-            MarkChanged();
+            _output.MarkChanged();
             return [new InventoryAmmoLoaded(unit.Id, weapon.Id, selected.Id, slotAmmo, replaced?.Id ?? -1, replaced is null ? "" : goesTo!.Id, spent)];
         };
         return null;
@@ -114,11 +114,11 @@ internal sealed partial class BattleState
     internal CampaignReason? PlanUnload(int unitId, int itemId, bool shift, out Func<IReadOnlyList<ICampaignEvent>>? unload)
     {
         unload = null;
-        if (InventoryAvailable(unitId, out var found) is { } closed) return closed;
+        if (Available(unitId, out var found) is { } closed) return closed;
         var unit = found!;
         if (InventoryItem(unit, itemId) is not { } item) return BattleInventoryReasons.ItemUnknown;
-        var charges = InventoryChargesTimeUnits;
-        var ground = RequiredSection(GroundSlot);
+        var charges = ChargesTimeUnits;
+        var ground = RequiredSection(BattleState.GroundSlot);
         var itemSection = Section(item.Slot) ?? ground;
         var quick = false;
         if (shift)
@@ -136,7 +136,7 @@ internal sealed partial class BattleState
         var unloadCost = 0;
         if (grenade)
         {
-            if (item.FuseTimer == -1 || rule.FuseType == NoFuseType || rule.ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time == 0)
+            if (item.FuseTimer == -1 || rule.FuseType == BattleState.NoFuseType || rule.ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time == 0)
                 return BattleInventoryReasons.NothingToUnload;
         }
         else if (battleType is RuntimeBattleItem.FirearmBattleType or RuntimeBattleItem.MeleeBattleType)
@@ -168,22 +168,22 @@ internal sealed partial class BattleState
                 if (grenade)
                 {
                     item.SetFuseTimer(-1, rule);
-                    MarkChanged();
+                    _output.MarkChanged();
                     return [new InventoryItemUnloaded(unit.Id, item.Id, -1, item.Slot, "", 0), new ItemUnprimed(unit.Id, item.Id)];
                 }
                 var ammo = SetAmmoForSlot(item, slotForUnload, null)!;
                 Relocate(unit, ammo, ground!, 0, 0);
-                MarkChanged();
+                _output.MarkChanged();
                 return [new InventoryItemUnloaded(unit.Id, item.Id, ammo.Id, item.Slot, ground!.Id, 0)];
             };
             return null;
         }
 
-        var right = RequiredSection(RightHand);
-        var left = RequiredSection(LeftHand);
+        var right = RequiredSection(BattleState.RightHand);
+        var left = RequiredSection(BattleState.LeftHand);
         RuntimeBattleInventory? first = right;
         RuntimeBattleInventory? second = left;
-        foreach (var other in OrderedInventoryOf(unit))
+        foreach (var other in _input.OrderedInventoryOf(unit))
         {
             if (other.Id == item.Id || Section(other.Slot) is not { Type: RuntimeBattleInventory.Hand } hand) continue;
             if (hand.Id == second?.Id) second = null;
@@ -196,7 +196,7 @@ internal sealed partial class BattleState
         }
         if (first is null) return BattleInventoryReasons.HandsFull;
 
-        var cost = grenade ? BattleActionCost.For(RequiredRules, BattleActionType.Unprime, unit, item) : new BattleActionCost(unit) { Weapon = item };
+        var cost = grenade ? BattleActionCost.For(Rules, BattleActionType.Unprime, unit, item) : new BattleActionCost(unit) { Weapon = item };
         if (charges)
         {
             if (!grenade)
@@ -216,7 +216,7 @@ internal sealed partial class BattleState
             var shortfall = cost.Shortfall();
             // BattleActionCost::haveTU: an action with no time cost fails without a message.
             if (shortfall == BattleActionShortfall.NoAction) return BattleInventoryReasons.NothingToUnload;
-            if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
+            if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(BattleState.ShortfallMessage(shortfall));
         }
         var weaponTo = first;
         unload = () =>
@@ -227,13 +227,13 @@ internal sealed partial class BattleState
             if (grenade)
             {
                 item.SetFuseTimer(-1, rule);
-                MarkChanged();
+                _output.MarkChanged();
                 return [new InventoryItemUnloaded(unit.Id, item.Id, -1, weaponTo.Id, "", spent), new ItemUnprimed(unit.Id, item.Id)];
             }
             var ammo = SetAmmoForSlot(item, slotForUnload, null)!;
             var ammoTo = second ?? ground!;
             Relocate(unit, ammo, ammoTo, 0, 0);
-            MarkChanged();
+            _output.MarkChanged();
             return [new InventoryItemUnloaded(unit.Id, item.Id, ammo.Id, weaponTo.Id, ammoTo.Id, spent)];
         };
         return null;
@@ -244,32 +244,32 @@ internal sealed partial class BattleState
     /// <paramref name="turns"/> of <c>PrimeGrenadeState</c>, 0 to 23; any other for its default), a primed one with an unprime cost is unprimed. No time units are spent and the
     /// unit's light is not changed. In the battle the right click closes the screen, and the action menu primes.
     /// </summary>
-    internal CampaignReason? PlanInventoryPrime(int unitId, int itemId, int turns, out Func<IReadOnlyList<ICampaignEvent>>? prime)
+    internal CampaignReason? PlanPrime(int unitId, int itemId, int turns, out Func<IReadOnlyList<ICampaignEvent>>? prime)
     {
         prime = null;
-        if (InventoryAvailable(unitId, out var found) is { } closed) return closed;
+        if (Available(unitId, out var found) is { } closed) return closed;
         var unit = found!;
-        if (InventoryChargesTimeUnits) return BattleInventoryReasons.PrimeInBattle;
+        if (ChargesTimeUnits) return BattleInventoryReasons.PrimeInBattle;
         if (InventoryItem(unit, itemId) is not { } item) return BattleInventoryReasons.ItemUnknown;
         var rule = item.BattleRule;
-        if (rule.FuseType == NoFuseType) return BattleInventoryReasons.ItemNeedsNoFuse;
+        if (rule.FuseType == BattleState.NoFuseType) return BattleInventoryReasons.ItemNeedsNoFuse;
         if (item.FuseTimer == -1)
         {
             if (rule.ActionCosts.Of(RuntimeItemActionCosts.Prime).Cost.Time <= 0) return BattleInventoryReasons.ItemNeedsNoFuse;
             var fuse = turns;
-            if (rule.FuseType == SetFuseType)
+            if (rule.FuseType == BattleState.SetFuseType)
             {
-                if (fuse is < 0 or >= MaximumFuseTurns) return BattlePrimeReasons.TurnsInvalid;
+                if (fuse is < 0 or >= BattleState.MaximumFuseTurns) return BattlePrimeReasons.TurnsInvalid;
             }
             else
             {
-                fuse = FuseTimerDefault(rule);
+                fuse = BattleState.FuseTimerDefault(rule);
                 if (fuse < 0) return BattlePrimeReasons.FuseTypeUnknown;
             }
             prime = () =>
             {
                 item.SetFuseTimer(fuse, rule);
-                MarkChanged();
+                _output.MarkChanged();
                 return [new ItemPrimed(unit.Id, item.Id, fuse)];
             };
             return null;
@@ -278,7 +278,7 @@ internal sealed partial class BattleState
         prime = () =>
         {
             item.SetFuseTimer(-1, rule);
-            MarkChanged();
+            _output.MarkChanged();
             return [new ItemUnprimed(unit.Id, item.Id)];
         };
         return null;

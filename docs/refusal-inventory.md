@@ -78,7 +78,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "An operation must have a unique interface registration." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "Arrival provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Base detection changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
-- "Battle command '{typeof(TCommand).Name}' has more than one handler." — `Oxce.Gameplay/Battles/BattleRuntime.cs`
+- "Battle command '{typeof(TCommand).Name}' has more than one handler." — `Oxce.Gameplay/Battles/BattleCommandTable.cs` (+1)
 - "Battle unit {Id} has no AI module." — `Oxce.Gameplay/Battles/BattleUnitState.cs`
 - "Battle unit {Id} is not on the map." — `Oxce.Gameplay/Battles/BattleMovement.cs`
 - "Battle unit {unit.Id} already exists." — `Oxce.Gameplay/Battles/BattleState.cs`
@@ -146,7 +146,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The battle does not know this command." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The battle has no campaign link to read the difficulty from." — `Oxce.Gameplay/Battles/BattleFirstTurn.cs`
 - "The battle has no rules to see by." — `Oxce.Gameplay/Battles/BattleSight.cs`
-- "The battle has no rules." — `Oxce.Gameplay/Battles/BattleField.cs` (+1)
+- "The battle has no rules." — `Oxce.Gameplay/Battles/BattleField.cs` (+2)
 - "The battle's rules are not the campaign's." — `Oxce.Gameplay/Battles/BattleRuntime.cs`
 - "The clock cannot be pumped from a session event callback." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "The command was refused with '{refusal.Code}' after it had changed the battle." — `Oxce.Gameplay/Battles/BattleRuntime.cs`

@@ -114,7 +114,7 @@ public sealed class BattleAiPickUpTests
         // The idle decision became a walk to the gun (two steps), and the unit standing on it took it into its right hand, paying the ground's cost.
         Assert.Equal(At(27, 29), arena.Alien.RequiredPosition);
         Assert.Equal((arena.Alien.Id, "STR_RIGHT_HAND", (BattlePosition?)null), (gun.OwnerUnitId!.Value, gun.Slot, gun.Tile));
-        Assert.Same(gun, arena.Battle.HandItem(arena.Alien, true));
+        Assert.Same(gun, arena.Battle.Inventory.HandItem(arena.Alien, true));
         // Two steps of four time units on the floor and three for the take.
         Assert.Equal(60 - 2 * 4 - 3, arena.Alien.TimeUnits);
         Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
@@ -753,7 +753,7 @@ public sealed class BattleAiPickUpTests
         arena.Battle.AiDecider = new Idle();
         arena.Campaign.Execute(new EndTurn(arena.Soldier.Id));
         // Two time units for the drop and three for the take; the water-only gun lies where the unit stands.
-        Assert.Same(gun, arena.Battle.HandItem(arena.Alien, true));
+        Assert.Same(gun, arena.Battle.Inventory.HandItem(arena.Alien, true));
         Assert.Equal((BattleState.GroundSlot, At(29, 29), 60 - 2 - 3), (water.Slot, water.Tile!.Value, arena.Alien.TimeUnits));
     }
 

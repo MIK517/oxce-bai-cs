@@ -112,36 +112,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Command<BeginBriefing>(command => Guarded(() => BeginBriefing(command)));
         registry.Command<ConfirmBriefing>(_ => Guarded(ConfirmBriefing));
         registry.Command<StartFirstTurn>(_ => Guarded(StartFirstTurn));
-        // The battle's own commands run in its runtime (one forward each).
-        registry.Command<MoveInventoryItem>(command => Forward(command, BattleInventoryReasons.Unavailable));
-        registry.Command<AutoPlaceInventoryItem>(command => Forward(command, BattleInventoryReasons.Unavailable));
-        registry.Command<SelectUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SelectNextUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SkipUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<ReselectSkippedUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SelectSpotter>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<TurnUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<KneelUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SetTimeUnitReserve>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<ToggleKneelReserve>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SetNameDisplay>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SetPersonalLight>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<KeepMapVision>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<MarkUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<ClearAllTimeUnits>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<ClearTimeUnits>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SetActiveHand>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<ToggleHandForReactions>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<WalkUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<MoveUnitUpDown>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<Attack>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<PrimeItem>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<UnprimeItem>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<UseInventoryFeature>(command => Forward(command, BattleInventoryReasons.Unavailable));
-        registry.Command<UseMedikit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<UseSkill>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<CancelAction>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<AbortMission>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        // The battle's own commands run in its runtime: its table says which they are and what each answers without a battle.
+        foreach (var command in BattleRuntime.Commands) command.Forward(registry, Forward);
         // The debriefing changes the campaign (the stores, the soldiers, the world), so it runs here, with the runtime's fault path, and deletes the battle.
         registry.Command<FinishBattle>(_ => FinishBattleCommand());
         // The end of the turn needs the campaign's content and soldiers (the recovery bonuses, the scripts' gates), so it runs here, with the runtime's fault path.
@@ -541,7 +513,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     /// </summary>
     private int SaveEquipmentLayout(BattleState battle)
     {
-        var layouts = battle.SaveEquipmentLayout();
+        var layouts = battle.Inventory.SaveEquipmentLayout();
         var written = 0;
         foreach (var owner in campaign.BaseStates)
             for (var index = 0; index < owner.Soldiers.Count; index++)
@@ -628,19 +600,19 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public IReadOnlyList<BattleContactMark>? QueryContacts(BattleViewer viewer) => ReadBattle(battle => battle.ContactMarks(viewer));
 
     /// <summary>
-    /// A view of the battle, or null with none. The views run the rules (the aim's sight runs the visibility scripts):
+    /// A view of the battle, or <paramref name="without"/> with none. The views run the rules (the aim's sight runs the visibility scripts):
     /// an exception there is a defect like one in a command, so it faults the battle instead of reaching the client
-    /// (audit BA10, ADR 0038), and the view is null. As for the campaign's commands, an <see cref="ArgumentException"/> does not fault.
+    /// (audit BA10, ADR 0038), and the answer is <paramref name="failed"/>. As for the campaign's commands, an <see cref="ArgumentException"/> does not fault.
     /// </summary>
-    private T? ReadBattle<T>(Func<BattleState, T?> read) where T : class => campaign.Read(() =>
+    private T? ReadBattle<T>(Func<BattleState, T?> read, T? without = null, T? failed = null) where T : class => campaign.Read(() =>
     {
-        if (_battle is not { } battle) return null;
+        if (_battle is not { } battle) return without;
         try { return read(battle); }
         // An ArgumentException is the caller's argument (an unknown viewer), refused before the rules run: it reaches the caller.
         catch (Exception failure) when (failure is not (OutOfMemoryException or ArgumentException) && _runtime is { } runtime)
         {
             runtime.FaultWith(failure);
-            return null;
+            return failed;
         }
     });
 
@@ -648,14 +620,15 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private BattleResearchGate ResearchGate() => new BattleLink(campaign).Research;
 
     public BattleInventoryView? QueryInventory(BattleViewer viewer, int unitId) =>
-        ReadBattle(battle => battle.InventoryView(viewer, unitId));
+        ReadBattle(battle => battle.Inventory.ViewOf(viewer, unitId));
 
-    public string? CheckInventoryMove(BattleViewer viewer, int unitId, int itemId, string slot, int slotX, int slotY) => campaign.Read(() =>
+    public string? CheckInventoryMove(BattleViewer viewer, int unitId, int itemId, string slot, int slotX, int slotY) => ReadBattle(battle =>
     {
-        if (_battle is not { } battle) return BattleInventoryReasons.Unavailable.Code;
+        // The code the move itself would get: a faulted battle refuses every command.
+        if (_runtime?.Fault is not null) return BattleHostReasons.Faulted.Code;
         if (viewer.Faction != BattleFaction.Player) return BattleInventoryReasons.UnitUnavailable.Code;
-        return battle.PlanMove(unitId, itemId, slot ?? "", slotX, slotY, out _)?.Code;
-    });
+        return battle.Inventory.PlanMove(unitId, itemId, slot ?? "", slotX, slotY, out _)?.Code;
+    }, without: BattleInventoryReasons.Unavailable.Code, failed: BattleHostReasons.Faulted.Code);
 
     private static CampaignCommandResult Blocked(CampaignReason reason) =>
         new([CampaignActionBlocked.From(reason)]);

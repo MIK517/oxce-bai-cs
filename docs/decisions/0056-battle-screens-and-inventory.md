@@ -53,8 +53,13 @@ fixed weapon (`EquipmentLayoutItem`), in the shape `SoldierLayoutItem` has alrea
   untrusted, since `_applyInventoryTemplate` (`InventoryState.cpp:1421`) takes position, ammunition and fuse unchecked from a
   layout its own code made. Before any change it refuses a layout with too many entries, an unknown section or type, the
   ground as a section, an item that may not be in the section (`canBePlacedIntoInventorySection`) or does not fit its cell
-  (`fitItemInSlot`), ammunition that the weapon does not take in that slot, or a fuse the item cannot have
-  (-1, or a value its fuse type gives). An overlap is no refusal: that item stays on the ground, as in the reference. It
+  (`fitItemInSlot`), ammunition that the weapon does not take in that slot, or a fuse below -1 (not primed). The fuse
+  is not checked against the item's fuse type, as the game itself sets others: the automatic equipment sets 0 on a grenade of
+  any type (`preprimeGrenades`, `BattlescapeGenerator.cpp:1458-1476`), and a script -1 to 100 on any item
+  (`setFuseTimerScript`, `BattleItem.cpp:1470`). It has no upper bound: a map block's `fuseTimers`, `fuseTimerMin` and
+  `fuseTimerMax` set any number of turns the mod writes (`BattlescapeGenerator.cpp:2283`, `:2323`, `:2348`), and a long fuse does
+  no harm. A `fuseTimers` range below -1 means nothing; a layout with such an item is refused, an accepted limit.
+  An overlap is no refusal: that item stays on the ground, as in the reference. It
   takes nothing but what lies on the unit's tile or is carried, as the reference does;
 - a global layout is named by its index, a personal one by the soldier. The host reads or writes the unit's inventory
   itself.
@@ -97,10 +102,15 @@ nobody and helps little. As in the reference it is not saved and starts empty af
   attacker's side and to every side that sees the unit hit. A hit without an attacker (fire, a terrain blast) has no size
   (null) and no line, as `TileEngine::hitUnit` logs only `if (attack.attacker)` (`TileEngine.cpp:3607`). A hit by an attacker
   the viewer does not see has its size and its line: `AttackerId` is -1 in both cases, so the client goes by the size alone.
+  When the attacker's side does not see the unit hit, it is told the size and its attacker only: `UnitId`, the health lost and
+  left are -1 and the burn 0, where that side got no event at all before.
 - **"New shot"** is written for each `UnitFired` whose shooter or any part of whose flight the viewer is shown. `UnitFired`
   reaches every viewer; one with `UnitId` -1 and an empty `Trajectory` is skipped. A melee strike writes it for each
   `UnitMeleeAttacked` the viewer gets, but for one on terrain or in close quarters combat (`TileEngine.cpp:5354-5362`); a
   strike that is only heard (`BattleSoundHeard`) writes nothing. A hit told without its shot writes its result alone.
+  When X-COM shoots on after a line of another faction (its reaction fire, or a hit by it), the log is first cleared into
+  the turn diary and starts again with the weapon last chosen, then "new shot" (`HitLog.cpp:76-84`). The client knows its own
+  units, so it knows whether the shooter is one, and takes a line whose attacker or shooter is none of them for another faction's.
 - **Reaction fire** has an event of its own, raised where the reference logs it (`TileEngine.cpp:3330`), before the shot.
   It is told to the reactor's side, to the side of the unit it is aimed at, also when that side does not see the reactor (its
   ID is -1 then), and to every side that sees the reactor. The line clears the log into the turn diary, unless the last
@@ -119,6 +129,11 @@ which knows no undiscovered tile.
   of every change of its switch, by the key or by the rules, and its client writes its own option then: a switch that a new
   turn turned off is off after a load and in the next battle too. In single player this is the reference's behaviour. With
   several players, one does not hand over another's units.
+- The options screen is a fourth place that changes the option, and the reference reads the option at every think
+  (`BattlescapeGame.cpp:230`, `BattleUnit::isAIControlled`), so a change there acts at once. A client whose `autoCombat` changes in
+  the options during a battle sends the switch's command with the new value. The host's change of its options
+  (`GameSession.SetOptions`) sets no slot's switch, so it does not reach another player's units. The command therefore names the
+  value, on or off; the key sends the other one.
 - Which units the AI plays then is `BattleUnit::isAIControlled` over the slot's units. The per-unit flag and "Leeroy
   Jenkins" are the unit's, changed by a command (`SoldiersAIState`), and do not change the soldier (the reference's neither).
 - **The AI plays the selected unit, not a list of units** (`BattlescapeGame::think`, `:230`). The selection is the client's,

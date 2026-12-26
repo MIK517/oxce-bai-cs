@@ -232,7 +232,7 @@ public sealed class BattleVisibilityScriptTests
     public void ATagGetterReadsTheOwnersValueOrItsRulesInitialValue(string statement, int expected)
     {
         var arena = Tagged(statement + " " + Done);
-        var hand = arena.Battle.HandItem(arena.Soldier, right: true);
+        var hand = arena.Battle.Inventory.HandItem(arena.Soldier, right: true);
         Assert.True(hand is { ItemType: "GUN" }, "the soldier holds the gun in the right hand");
         Assert.Equal(expected, Hook(arena));
     }

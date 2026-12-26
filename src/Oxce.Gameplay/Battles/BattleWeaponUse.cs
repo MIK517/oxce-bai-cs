@@ -136,7 +136,7 @@ internal sealed partial class BattleState
         if (item is not null)
         {
             if (item.Rule.TwoHanded) wounds += unit.FatalWounds[RightArmPart] + unit.FatalWounds[LeftArmPart];
-            else if (Section(item.Slot) is { } slot)
+            else if (Inventory.Section(item.Slot) is { } slot)
             {
                 // Why should broken hands affect the aim when the weapon is not shot with them: only the hand holding it counts.
                 if (slot.IsRightHand) wounds += unit.FatalWounds[RightArmPart];

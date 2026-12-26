@@ -57,7 +57,7 @@ internal sealed partial class BattleState
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
         if (UnitById(unitId) is not { IsOut: false, Position: not null } user || user.Faction != viewer.Faction || ItemById(itemId) is not { HasRule: true } weapon ||
             weapon.Rule.BattleType != RuntimeBattleItem.MedikitBattleType ||
-            weapon != HandItem(user, right: true) && weapon != HandItem(user, right: false) && weapon != SpecialIconWeapon(user) || MedikitTarget(user, weapon) is not { } target) return null;
+            weapon != Inventory.HandItem(user, right: true) && weapon != Inventory.HandItem(user, right: false) && weapon != SpecialIconWeapon(user) || MedikitTarget(user, weapon) is not { } target) return null;
         return new BattleMedikitAimView(target.OriginalFaction, target.IsOut, target == user);
     }
 

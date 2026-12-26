@@ -239,7 +239,7 @@ internal sealed partial class BattleState
             actions.Add(BattleActionKind.SkipUnitByDistance);
             if (UndoCandidate() is not null) actions.Add(BattleActionKind.ReselectSkippedUnit);
             // btnInventoryClick: a selected unit whose armor has an inventory.
-            if (InventoryAvailable(unitId, out _) is null) actions.Add(BattleActionKind.OpenInventory);
+            if (Inventory.Available(unitId, out _) is null) actions.Add(BattleActionKind.OpenInventory);
             // The movement buttons and clicks (S10): what each lists is what the command can start; the time units it needs are the command's refusal.
             if (unit.Position is not null)
             {
@@ -263,7 +263,7 @@ internal sealed partial class BattleState
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
         var unit = UnitById(unitId);
         if (unit is null || unit.Faction != viewer.Faction || unit.IsOut) return null;
-        BattleTileItemView? Hand(bool right) => HandItem(unit, right) is { } held ? new BattleTileItemView(held.Id, held.ItemType) : null;
+        BattleTileItemView? Hand(bool right) => Inventory.HandItem(unit, right) is { } held ? new BattleTileItemView(held.Id, held.ItemType) : null;
         // updateSoldierInfo: the units this unit sees (its visible-unit list, in order), then the hostile units any unit of its side sees.
         var direct = unit.VisibleUnits;
         var visible = direct.Concat(_units.Where(other => other.OriginalFaction == BattleFaction.Hostile && !other.IsOut &&

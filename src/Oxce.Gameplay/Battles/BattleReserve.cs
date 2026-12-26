@@ -50,8 +50,8 @@ internal readonly record struct ReservedTimeUnitsResult(bool Allowed, ReservedTi
 /// </summary>
 internal sealed partial class BattleState
 {
-    private const string RightHand = "STR_RIGHT_HAND";
-    private const string LeftHand = "STR_LEFT_HAND";
+    internal const string RightHand = "STR_RIGHT_HAND";
+    internal const string LeftHand = "STR_LEFT_HAND";
 
     /// <summary>The unit's armor in the given rules; a unit reads it without a battle (the battle's own form is <see cref="ArmorOf(BattleUnit)"/>).</summary>
     internal static RuntimeBattleArmor ArmorOf(RuntimeRuleCatalog catalog, BattleUnit unit)

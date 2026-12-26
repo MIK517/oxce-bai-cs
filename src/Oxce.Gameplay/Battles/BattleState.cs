@@ -34,6 +34,7 @@ internal sealed partial class BattleState
         MissionType = missionType;
         DeploymentId = deploymentId;
         Field = new BattleField(map, this, this, _changes);
+        Inventory = new BattleInventory(this, this, Field);
         TurnLimit = turnLimit;
         ChronoTrigger = chronoTrigger;
         CheatTurn = cheatTurn;

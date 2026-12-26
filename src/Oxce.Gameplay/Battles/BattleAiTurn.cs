@@ -329,8 +329,8 @@ internal sealed partial class BattleState
                 if (slot == -1 || weapon.AmmoSlots[slot] is not null) continue;
                 var temp = 0;
                 // A move with no cost entry is 0 (ADR 0042: the reference reads past the end of its cost map).
-                if (RequiredRules.Campaign.ExtendedItemReloadCost && Section(item.Slot) is { Type: not RuntimeBattleInventory.Hand } from &&
-                    Section(weapon.Slot) is { } to && MoveToCost(item, from, to) is { } move)
+                if (RequiredRules.Campaign.ExtendedItemReloadCost && Inventory.Section(item.Slot) is { Type: not RuntimeBattleInventory.Hand } from &&
+                    Inventory.Section(weapon.Slot) is { } to && BattleInventory.MoveToCost(item, from, to) is { } move)
                     temp = move;
                 temp += weapon.BattleRule.Combat.TimeUnitsToLoad[slot];
                 if (temp < tuCost)
@@ -343,7 +343,7 @@ internal sealed partial class BattleState
             }
             if (ammo is not null && unit.SpendTimeUnits(tuCost))
             {
-                SetAmmoForSlot(weapon, slotAmmo, ammo);
+                Inventory.SetAmmoForSlot(weapon, slotAmmo, ammo);
                 return true;
             }
             if (ammo is not null && justCheckIfICould) return true;

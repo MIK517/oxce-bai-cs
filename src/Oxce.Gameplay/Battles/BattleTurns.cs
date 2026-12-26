@@ -181,7 +181,7 @@ internal sealed partial class BattleState
             if (tile is null && unit is not null && item.FuseTimer != -1 && !AllEnemiesNeutralized)
             {
                 var explodeAnyway = item.BattleRule.Combat.ExplodeInventory;
-                if (explodeAnyway >= 2 || explodeAnyway == 1 && Section(item.Slot) is not { Type: RuntimeBattleInventory.Hand }) tile = unit.Position;
+                if (explodeAnyway >= 2 || explodeAnyway == 1 && Inventory.Section(item.Slot) is not { Type: RuntimeBattleInventory.Hand }) tile = unit.Position;
             }
             if (tile is not { } at || !FuseTimeEvent(item)) continue;
             due ??= [];

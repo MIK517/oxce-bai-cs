@@ -50,7 +50,7 @@ internal sealed partial class BattleState
         var psi = weapon.Rule.BattleType == RuntimeBattleItem.PsiAmpBattleType;
         var damageItem = psi || weapon.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType ? weapon : AmmoForActionType(weapon, type);
         // The item whose rule tells the damage: the ammunition, or a weapon that needs none for the action.
-        var source = !psi && ActionIndex(type) is { } action && weapon.BattleRule.ActionAmmoSlots[action] is >= 0 and < BattleItem.AmmoSlotCount and var slot && NeedsAmmoForSlot(weapon, slot) ? damageItem : weapon;
+        var source = !psi && ActionIndex(type) is { } action && weapon.BattleRule.ActionAmmoSlots[action] is >= 0 and < BattleItem.AmmoSlotCount and var slot && BattleInventory.NeedsAmmoForSlot(weapon, slot) ? damageItem : weapon;
         if (source is null || !ArticlesOpen(research, source, weapon)) return view;
 
         view = view with { NumbersKnown = true };

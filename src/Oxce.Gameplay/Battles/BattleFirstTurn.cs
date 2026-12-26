@@ -407,19 +407,8 @@ internal sealed partial class BattleState
         NewTurnUpdateScripts(campaign);
         // The falls the spawns and the inventory's gravity started run when the battlescape first thinks.
         RequeueFallingUnits();
-        CloseInventory();
+        Inventory.Close();
         ResolveFalls();
-    }
-
-    /// <summary>
-    /// InventoryState's destructor, as the inventory closes: gravity on the selected unit's tile, the items' light (a flare dropped or picked
-    /// up), then everyone's field of view. The falls that gravity queues are the caller's to resolve.
-    /// </summary>
-    internal void CloseInventory()
-    {
-        ApplyGravity(SelectedUnitId is { } chosen ? UnitById(chosen)?.Position : null);
-        Field.CalculateLighting(BattleLightLayer.Items);
-        Field.RecalculateFov();
     }
 
     /// <summary>

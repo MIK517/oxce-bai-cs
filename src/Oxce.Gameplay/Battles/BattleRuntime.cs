@@ -8,13 +8,13 @@ namespace Oxce.Gameplay.Battles;
 
 /// <summary>
 /// The battle's runtime (ADR 0038): the state, the rules, the random source, the campaign link, the hooks and the event sink a battle command needs,
-/// set once when the battle is generated or restored, and the battle's own registry of commands. <see cref="CampaignBattles"/> forwards a battle
+/// set once when the battle is generated or restored, and the battle's own registry of commands (<see cref="Commands"/>). <see cref="CampaignBattles"/> forwards a battle
 /// command to <see cref="Execute"/> once; no entry point assigns the random source or the link again. An exception in a command is a defect: it
 /// faults the battle, which refuses every later command, and the host offers the last save. A command the registry does not know is a refusal.
 /// </summary>
 internal sealed class BattleRuntime
 {
-    private readonly Dictionary<Type, Func<IBattleCommand, CampaignCommandResult>> _commands = [];
+    private readonly Dictionary<Type, Func<IBattleCommand, CampaignCommandResult>> _commands = new(Commands.Count);
 
     public BattleRuntime(BattleState state, RuntimeRuleCatalog rules, IRandomSource random, IBattleCampaignLink? link,
         IBattleHooks? hooks = null, BattleOptions? options = null)
@@ -29,7 +29,7 @@ internal sealed class BattleRuntime
         state.CampaignLink = link;
         state.Hooks = hooks ?? DefaultBattleHooks.Instance;
         state.Options = options ?? BattleOptions.Default;
-        RegisterCommands();
+        foreach (var command in Commands) _commands.Add(command.Command, sent => command.Run(this, sent));
     }
 
     /// <summary>The user options the battle's rules read (<see cref="BattleState.Options"/> holds the same set).</summary>
@@ -108,7 +108,7 @@ internal sealed class BattleRuntime
         }
     }
 
-    /// <summary>Registers the handler of one command type (exact type); a second handler is a defect.</summary>
+    /// <summary>Registers the handler of one more command type (exact type) for this battle alone, which the campaign does not forward (the tests' own); a second handler is a defect.</summary>
     internal void Register<TCommand>(Func<TCommand, CampaignCommandResult> handler)
         where TCommand : class, IBattleCommand
     {
@@ -238,44 +238,52 @@ internal sealed class BattleRuntime
 
     internal static CampaignCommandResult Blocked(CampaignReason reason) => new([CampaignActionBlocked.From(reason)]);
 
-    private void RegisterCommands()
+    /// <summary>
+    /// The battle's own commands, each stated once: its handler, and the reason it is refused with while the campaign has no battle. The campaign forwards every one of them
+    /// (<see cref="CampaignBattles.Register"/>), so a new command needs its line here and no other.
+    /// </summary>
+    internal static IReadOnlyList<BattleCommandRegistration> Commands { get; } = CommandTable();
+
+    private static List<BattleCommandRegistration> CommandTable()
     {
+        var commands = new BattleCommandTable();
         // The inventory (btnInventoryClick's cancelAllActions), a selection change (cancelAllActions), a turn (the right click that cancels no aim), a move and a priming chosen anew end the aim a
         // skill chosen during another aim left the unit (BattleUnit.SkillAim).
-        Register<MoveInventoryItem>(command => EndingSkillAim(command.UnitId, MoveInventory(command)));
-        Register<AutoPlaceInventoryItem>(command => EndingSkillAim(command.UnitId, AutoPlaceInventory(command)));
-        Register<SelectUnit>(command => Selecting(command.UnitId, () => SelectUnit(command)));
-        Register<SelectNextUnit>(command => Selecting(command.UnitId, () => SelectNextUnit(command)));
-        Register<SkipUnit>(command => Selecting(command.UnitId, () => SkipUnit(command)));
-        Register<ReselectSkippedUnit>(command => Selecting(command.UnitId, () => ReselectSkippedUnit(command)));
-        Register<SelectSpotter>(command => Selecting(command.UnitId, () => SelectSpotter(command)));
-        Register<TurnUnit>(command => EndingSkillAim(command.UnitId, TurnUnit(command)));
-        Register<KneelUnit>(KneelUnit);
-        Register<SetTimeUnitReserve>(command => Reserve(command.UnitId, command.Kind));
-        Register<ToggleKneelReserve>(command => Reserve(command.UnitId, null));
-        Register<SetNameDisplay>(command => State.SetNameDisplay(command.UnitId, command.Names) is { } refusal
+        commands.Add<MoveInventoryItem>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.MoveInventory(command)));
+        commands.Add<AutoPlaceInventoryItem>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.AutoPlaceInventory(command)));
+        commands.Add<SelectUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Selecting(command.UnitId, () => runtime.SelectUnit(command)));
+        commands.Add<SelectNextUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Selecting(command.UnitId, () => runtime.SelectNextUnit(command)));
+        commands.Add<SkipUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Selecting(command.UnitId, () => runtime.SkipUnit(command)));
+        commands.Add<ReselectSkippedUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Selecting(command.UnitId, () => runtime.ReselectSkippedUnit(command)));
+        commands.Add<SelectSpotter>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Selecting(command.UnitId, () => runtime.SelectSpotter(command)));
+        commands.Add<TurnUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.TurnUnit(command)));
+        commands.Add<KneelUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.KneelUnit(command));
+        commands.Add<SetTimeUnitReserve>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Reserve(command.UnitId, command.Kind));
+        commands.Add<ToggleKneelReserve>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Reserve(command.UnitId, null));
+        commands.Add<SetNameDisplay>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.State.SetNameDisplay(command.UnitId, command.Names) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new NameDisplayChanged(command.UnitId, command.Names)]));
-        Register<SetPersonalLight>(command => RunOnLiveBattle(battle => battle.SetPersonalLight(command.UnitId, command.On)));
-        Register<KeepMapVision>(command => RunOnLiveBattle(battle => battle.KeepMapVision(command.UnitId, new(command.NightVision, command.Brightness))));
-        Register<MarkUnit>(command => RunOnLiveBattle(battle => battle.MarkUnit(command.UnitId, command.Position)));
-        Register<ClearAllTimeUnits>(command => RunOnLiveBattle(battle => battle.ClearAllTimeUnits(command.UnitId)));
-        Register<ClearTimeUnits>(command => State.ClearTimeUnitsOf(command.UnitId) is { } refusal
+        commands.Add<SetPersonalLight>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.SetPersonalLight(command.UnitId, command.On)));
+        commands.Add<KeepMapVision>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.KeepMapVision(command.UnitId, new(command.NightVision, command.Brightness))));
+        commands.Add<MarkUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.MarkUnit(command.UnitId, command.Position)));
+        commands.Add<ClearAllTimeUnits>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.ClearAllTimeUnits(command.UnitId)));
+        commands.Add<ClearTimeUnits>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.State.ClearTimeUnitsOf(command.UnitId) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new TimeUnitsCleared(command.UnitId)]));
-        Register<SetActiveHand>(command => State.SetActiveHand(command.UnitId, command.RightHand) is { } refusal
+        commands.Add<SetActiveHand>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.State.SetActiveHand(command.UnitId, command.RightHand) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new ActiveHandChanged(command.UnitId, command.RightHand)]));
-        Register<ToggleHandForReactions>(command => State.ToggleHandForReactions(command.UnitId, command.RightHand, command.Ctrl, out var unit) is { } refusal
+        commands.Add<ToggleHandForReactions>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.State.ToggleHandForReactions(command.UnitId, command.RightHand, command.Ctrl, out var unit) is { } refusal
             ? Blocked(refusal) : new CampaignCommandResult([new HandForReactionsChanged(command.UnitId, unit!.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand)]));
-        Register<WalkUnit>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => battle.Walk(command.UnitId, command.Target, command.Move, command.IgnoreSpottedEnemies, command.StepLimit, command.Route, command.KeepsFacing, command.SpottedCount))));
-        Register<MoveUnitUpDown>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => battle.MoveUpDown(command.UnitId, command.Up))));
-        Register<Attack>(Attack);
-        Register<PrimeItem>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, true, command.Turns))));
-        Register<UnprimeItem>(command => EndingSkillAim(command.UnitId, RunOnLiveBattle(battle => PrimeItem(battle, command.UnitId, command.ItemId, false, 0))));
-        Register<UseInventoryFeature>(command => EndingSkillAim(command.UnitId, UseInventoryFeature(command)));
-        Register<UseSkill>(command => RunOnLiveBattle(battle => battle.UseSkillAction(State.ResearchGate, command.UnitId, command.SkillId, command.Fuse, command.Aiming)));
-        Register<CancelAction>(CancelAction);
+        commands.Add<WalkUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.RunOnLiveBattle(battle => battle.Walk(command.UnitId, command.Target, command.Move, command.IgnoreSpottedEnemies, command.StepLimit, command.Route, command.KeepsFacing, command.SpottedCount))));
+        commands.Add<MoveUnitUpDown>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.RunOnLiveBattle(battle => battle.MoveUpDown(command.UnitId, command.Up))));
+        commands.Add<Attack>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Attack(command));
+        commands.Add<PrimeItem>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.RunOnLiveBattle(battle => runtime.PrimeItem(battle, command.UnitId, command.ItemId, true, command.Turns))));
+        commands.Add<UnprimeItem>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.RunOnLiveBattle(battle => runtime.PrimeItem(battle, command.UnitId, command.ItemId, false, 0))));
+        commands.Add<UseInventoryFeature>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.UseInventoryFeature(command)));
+        commands.Add<UseSkill>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.UseSkillAction(runtime.State.ResearchGate, command.UnitId, command.SkillId, command.Fuse, command.Aiming)));
+        commands.Add<CancelAction>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.CancelAction(command));
         // The abort window's OK: the outcome is recorded (and told as an event); FinishBattle consumes it.
-        Register<AbortMission>(command => State.AbortRefusal(command.UnitId) is { } refusal ? Blocked(refusal) : Aborting());
-        Register<UseMedikit>(command => RunOnLiveBattle(battle => battle.MedikitAction(State.ResearchGate, command.UnitId, command.ItemId, command.Action, command.BodyPart)));
+        commands.Add<AbortMission>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.State.AbortRefusal(command.UnitId) is { } refusal ? Blocked(refusal) : runtime.Aborting());
+        commands.Add<UseMedikit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.MedikitAction(runtime.State.ResearchGate, command.UnitId, command.ItemId, command.Action, command.BodyPart)));
+        return commands.Registrations;
     }
 
     private CampaignCommandResult Aborting()
@@ -318,10 +326,10 @@ internal sealed class BattleRuntime
         switch (command.Feature)
         {
             case InventoryFeature.UnloadAmmo:
-                if (State.PlanUnload(command.UnitId, command.ItemId, command.Shift, out apply) is { } unloadRefusal) return Blocked(unloadRefusal);
+                if (State.Inventory.PlanUnload(command.UnitId, command.ItemId, command.Shift, out apply) is { } unloadRefusal) return Blocked(unloadRefusal);
                 return Applied(apply!);
             case InventoryFeature.Prime:
-                if (State.PlanInventoryPrime(command.UnitId, command.ItemId, command.Turns, out apply) is { } primeRefusal) return Blocked(primeRefusal);
+                if (State.Inventory.PlanPrime(command.UnitId, command.ItemId, command.Turns, out apply) is { } primeRefusal) return Blocked(primeRefusal);
                 return Applied(apply!);
             default:
                 return Blocked(State.Phase == BattlePhase.Briefing ? BattleInventoryReasons.Unavailable : BattleInventoryReasons.For(command.Feature));
@@ -331,14 +339,14 @@ internal sealed class BattleRuntime
     /// <summary>The pick-up and drop of <c>Inventory::mouseClick</c> (a drop on a weapon loads it); a refusal changes nothing.</summary>
     private CampaignCommandResult MoveInventory(MoveInventoryItem command)
     {
-        if (State.PlanMove(command.UnitId, command.ItemId, command.Slot ?? "", command.SlotX, command.SlotY, command.Shift, out var move, out var load, command.OntoItemId) is { } refusal)
+        if (State.Inventory.PlanMove(command.UnitId, command.ItemId, command.Slot ?? "", command.SlotX, command.SlotY, command.Shift, out var move, out var load, command.OntoItemId) is { } refusal)
             return Blocked(refusal);
         return load is not null ? Applied(load) : Moved(move!);
     }
 
     private CampaignCommandResult AutoPlaceInventory(AutoPlaceInventoryItem command)
     {
-        if (State.PlanAutoPlace(command.UnitId, command.ItemId, command.Smart, out var move) is { } refusal)
+        if (State.Inventory.PlanAutoPlace(command.UnitId, command.ItemId, command.Smart, out var move) is { } refusal)
             return Blocked(refusal);
         // Smart choice with no section that takes a ground item: the reference "moves" it to the ground it lies on, at no cost.
         if (move is null)
@@ -348,7 +356,7 @@ internal sealed class BattleRuntime
 
     private CampaignCommandResult Moved(InventoryMove move) => Applied(() =>
     {
-        State.ApplyMove(move);
+        State.Inventory.ApplyMove(move);
         return [new InventoryItemMoved(move.Unit.Id, move.Item.Id, move.From.Id, move.To.Id, move.X, move.Y, move.Cost)];
     });
 
@@ -360,7 +368,7 @@ internal sealed class BattleRuntime
         // selected unit's tile (a unit without a floor falls).
         if (State.Phase == BattlePhase.InProgress)
         {
-            State.CloseInventory();
+            State.Inventory.Close();
             State.ResolveFalls(raise: true);
         }
         return new CampaignCommandResult(events);

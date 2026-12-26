@@ -27,8 +27,8 @@ internal static partial class BattleScriptBindings
         Ref<BattleItem>("BattleItem.getAmmoForAction", (h, i, a) => h.Battle.AmmoForActionType(i, (BattleActionType)a[2].Scalar));
         // getRuleInventoryMoveToCostScript: 0 without a slot or a target; the reference reads past a costs table with no entry, which answers 0 here.
         Int<BattleItem>("BattleItem.getMoveToCost", (h, i, a) =>
-            i.Slot.Length != 0 && a[2].Reference is RuntimeInventoryRule target && h.Battle.Section(i.Slot) is { } from && h.Battle.Section(target.Id) is { } to
-                ? BattleState.MoveToCost(i, from, to) ?? 0 : 0);
+            i.Slot.Length != 0 && a[2].Reference is RuntimeInventoryRule target && h.Battle.Inventory.Section(i.Slot) is { } from && h.Battle.Inventory.Section(target.Id) is { } to
+                ? BattleInventory.MoveToCost(i, from, to) ?? 0 : 0);
         // getActionTUsScript: -1 without the unit.
         Raw("BattleItem.getActionCost.getTimeUnits", (_, _, a) =>
             Set(a, a[0].Reference is BattleItem item && a[2].Reference is BattleUnit unit ? unit.ActionCost(item.BattleRule.ActionCosts, (BattleActionType)a[3].Scalar).Time : -1));

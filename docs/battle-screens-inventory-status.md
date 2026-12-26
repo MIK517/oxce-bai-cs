@@ -12,7 +12,7 @@ for the session rules.
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-26): the slices, ADR 0056, this record |
-| S1 the inventory component, the battle forwards from the registry (BA1) | Not started |
+| S1 the inventory component, the battle forwards from the registry (BA1) | Done (2026-12-26) |
 | S2 the inventory's open and close (BA5), the keys that move or load items | Not started |
 | S3 `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`; the hit log's event | Not started |
 | S4 the inventory's flows: clear, automatic equipment, templates, rename | Not started |
@@ -62,10 +62,8 @@ change places. S17 needs S16. S18 and S19 come late because the AI for X-COM's s
 
 **Found in the code while planning**, for the slices named:
 
-- Every change of the inventory in a running battle closes it (`BattleRuntime.Applied`: `CloseInventory`, `ResolveFalls`), as
-  no command opens or closes it (S2). `CampaignBattles` registers 35 commands, of which 29 and the
-  queries are forwards written by hand; the other six (`StartBattle`, `BeginBriefing`, `ConfirmBriefing`, `StartFirstTurn`,
-  `FinishBattle`, `EndTurn`) have handlers of the campaign and keep them (S1).
+- Every change of the inventory in a running battle closes it (`BattleRuntime.Applied`: `BattleInventory.Close`, `ResolveFalls`), as
+  no command opens or closes it (S2).
 - `BattleState` looks up what a unit carries once and keeps it until an item changes (`Inventories(unit)`, PR #98), and the
   stat bonuses for one think of the AI. A component that moves items must go through the same change notes (S1, S4).
 - `XcomCargo.AutoEquip` is private and works on the craft's items for all soldiers; `UnitEquipment.AddItem` has the port of
@@ -97,6 +95,45 @@ it needs a base, and no battle gives the inventory one (ADR 0056).
 (S6); how the client draws the pointer's item over other states (S6, S7); whether a whole auto-combat turn on Rosigma's
 maps needs the AI's pace of the enemy's turn or X-COM's (S19: the reference's unit speeds are by side, so X-COM's).
 
+## S1 — The inventory component and the battle forwards (2026-12-26)
+
+No rule changed. Reference: what `BattleInventory` names in its summaries, moved as it was.
+
+**`BattleInventory`** (`BattleState.Inventory`; `BattleInventory.cs`, `BattleInventoryAmmo.cs`) has the moves, the automatic place, the
+ammunition, the unloading, the priming before the battle, the layout's save, the inventory's view and `Close`
+(`InventoryState`'s destructor; formerly `BattleState.CloseInventory`). The battle makes and owns it, as it does `BattleField`, so a trial
+copy has its own.
+
+- It reads `IBattleInventoryInput`: the phase, the side, the selected unit, the units, the items, what a unit carries and what
+  lies on a tile. It changes the units' time units and the items' places, ammunition and fuses itself.
+- It answers through `IBattleInventoryOutput` (the arrival order, an item put on a tile, a live grenade's danger zone, gravity,
+  the change mark) and through the map (`BattleField`: who stands on the tile, the light and the sight at the close). The
+  falls that `Close` queues are still its caller's to resolve.
+- `BattleStateInventory.cs` holds the battle's side: both interfaces, and what stayed because all rules use it
+  (`OrderedInventoryOf`, `ItemsOnTile`, `AddToTile`, `NextArrival`, `TileOf`). `Inventories`, the lookup kept until an item
+  moves, stayed too. The AI, the scripts, the first turn and the debriefing ask the component for `Section`, `HandItem`,
+  `MoveToCost`, `SetAmmoForSlot`, `NeedsAmmoForSlot` and `Close`.
+- Not joined: `UnitEquipment` has its own `Overlaps`, `FitsInSlot` and `ItemAt` for the generator (S4 brings the two together
+  where the automatic equipment needs it).
+
+**The forwards.** `BattleRuntime.Commands` states each of the runtime's 29 commands once: the type, the reason without a battle, the
+handler. `CampaignBattles.Register` forwards every entry. The six commands with handlers of the campaign keep them.
+
+**Changed in the plan.** The queries stay methods of `CampaignBattles`: each has its own parameters and answer, so a
+registry would not save the method. Those that run rules go through one forward (`ReadBattle`: null, or the query's own code, without
+a battle; a failure faults the battle). `CheckInventoryMove` did not and does now: it answers `battle.faulted` for a failure and
+in a faulted battle, as the move itself would. The queries that only report state (`QueryBattle`, `QueryAbort`,
+`QueryControllers`, `FilterEvents`, `QueryBriefing`, `QueryBattleRevision`, `OutcomePending`) read without it.
+
+Tests: `BattleInventoryComponentTests` (the component over a written-down input and output), four in `BattleRuntimeTests`
+(a failing `CheckInventoryMove`; every battle command is in the runtime's table or the campaign's six; the code of all 35 without
+a battle; a command stated twice).
+
+The review of S0's fixes is closed in ADR 0056 and the plan: a copied layout's fuse is refused below -1 only, whatever its
+type (S4); `autoCombat` changed in the options sends the switch's command, which names the value (S18, S19); the armor list
+of `BriefingLightState` opens the Ufopaedia (10); the weapon's line comes again when X-COM shoots on (S14); a hit on a
+unit that its attacker's side does not see tells the size and no more (S3).
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -109,30 +146,34 @@ From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the det
   (`RuntimeHeldItemLook`), `RuntimeArmorPresentation.SpriteInventory`; "S8" and "S10" (`BattlePresentationModel`, `Camera`) for the minimap.
 - **Events and sounds (S2, S3, S14):** "Events and queries", "S4" (`ShownItems`), "S6" (`BattleSoundHeard`), `BattleEventFilterTests`.
 - **The AI played (S18, S19):** "S18b, S19" (`BattleAnimator`, a walk asked for step by step), "S22" (what the hidden turn does).
-- **S1's model:** "S2" (`BattleField`: how the map left `BattleState`).
 
-From this branch: nothing yet.
+From this branch:
+
+- **S1:** a new rule of the inventory goes into `BattleInventory` (what it newly needs of the battle into its two interfaces); a new
+  battle command is one line of `BattleRuntime.Commands`, with its reason without a battle. A command that can take
+  no unit out and move no objective is also named in `BattleRuntime.CannotEndTheMission`, else `battleAutoEnd` may refuse it. A component without a battle in a test:
+  `BattleInventoryComponentTests.World`.
 
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S1**, the ground work ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory)), no behaviour change:
+**S2**, the inventory's open and close, and the keys that move or load items ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory);
+[ADR 0056](decisions/0056-battle-screens-and-inventory.md), "The inventory is open on the host while its screen is"):
 
-- The inventory's rules leave `BattleState` for a class of the runtime: `BattleInventory.cs`, `BattleInventoryAmmo.cs` and
-  `CloseInventory` (`BattleFirstTurn.cs`). State what it reads and what it changes, as `BattleField` does. The lookup of
-  what a unit carries (`Inventories`, `OrderedInventoryOf`) is used all over the rules and the AI; leave it with the units
-  if moving it only spreads changes. What the AI, the first turn and the debriefing call goes through the class.
-- `CampaignBattles`' forwards made from the runtime's registry: the reason given without a battle is stated once, with the
-  command's registration, and a new battle command needs no second line. The six commands with handlers of the campaign (see
-  "Found in the code") keep them. A test compares the two registries, and one the codes given without a battle with
-  today's.
+- Two commands for a unit of the sending slot. The open ends the slot's actions in a running battle (`btnInventoryClick`'s
+  `cancelAllActions`), the close settles once: gravity on the tile of the unit selected then, the items' light, the sight, the
+  falls. The state is the slot's and is not saved. The ADR lists the commands that keep it open; any other
+  command of the slot that acts in the battle, the end of its turn, a save and its leaving close it first. `BattleInventory.Close`
+  asks for the battle's selected unit today and has to take the one the inventory is open for.
+- A change without an open inventory settles by itself (`BattleRuntime.Applied`), so the tests that look for a fall or a light right
+  after a move keep passing. The 640x400 `BattleInventoryScreen` sends both commands until S7.
+- The battle's keys, with their bindings: the reload (`btnReloadClick`, `BattleUnit::reloadAmmo`, the sound `ItemReloadSound`),
+  `keyReady*` (`readyItem`, `takeItem`, `putItem`, `primeItem`) and `keyClearLeftHand`. The ready keys and the clearing make no sound and
+  never drop. Refusal code to remove: `battle.reload-key-unsupported`.
 
-Uses "S1's model" of "Left to build on". Touches no refusal; the refusal inventory's owners by file may move.
+Uses "S1", "The battlescape's keys and windows" and "Events and sounds" of "Left to build on".
 
-Then **S2**, the open and close commands and the keys that move or load items (ADR 0056, "The inventory is open on the host
-while its screen is", with the list of commands that keep it open). The ready keys are silent and never drop. Refusal codes to remove
-there: `battle.reload-key-unsupported`. Tests that look for a fall or a light right after a move keep passing, as a change
-without an open inventory settles by itself.
+Then **S3**: `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`, and the hit log's event with its audiences.
 
-Open decisions: none for S1 and S2.
+Open decisions: none for S2 and S3.

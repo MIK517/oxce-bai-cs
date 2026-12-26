@@ -515,6 +515,24 @@ public sealed class BattleRuntimeTests
     }
 
     [Fact]
+    public void AnExceptionInTheCheckOfAnInventoryMoveFaultsTheBattleAndAnswersWithItsCode()
+    {
+        var arena = Duel();
+        var queries = arena.Campaign.GetQuery<IBattleInventoryQuery>()!;
+        string? Check(int item) => queries.CheckInventoryMove(BattleViewer.LocalPlayer, arena.Soldier.Id, item, "STR_GROUND", 0, 0);
+        // A defect: a carried item whose type the rules do not have, which the plan of the move reads the rule of.
+        arena.Battle.AddItem(new BattleItem(9901, "NO_SUCH_ITEM") { OwnerUnitId = arena.Soldier.Id, Slot = "STR_RIGHT_HAND" });
+        Assert.Equal(BattleInventoryReasons.ItemUnknown.Code, Check(9902));
+        Assert.Null(RuntimeOf(arena.Campaign).Fault);
+        Assert.Equal(BattleHostReasons.Faulted.Code, Check(9901));
+        Assert.Contains("NO_SUCH_ITEM has no bound rule", RuntimeOf(arena.Campaign).Fault, StringComparison.Ordinal);
+        // From then on the check answers what the move would: the battle refuses every command.
+        Assert.Equal(BattleHostReasons.Faulted.Code, Check(9902));
+        Assert.Equal(BattleHostReasons.Faulted.Code, Assert.Single(arena.Campaign.Execute(new MoveInventoryItem(arena.Soldier.Id, 9902, "STR_GROUND", 0, 0))
+            .Events.OfType<CampaignActionBlocked>()).Code);
+    }
+
+    [Fact]
     public void AnExceptionInTheFirstTurnFaultsTheBattleInsteadOfThrowing()
     {
         var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SCOUT");
@@ -541,6 +559,55 @@ public sealed class BattleRuntimeTests
         var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SCOUT");
         Assert.Equal(BattleHostReasons.UnknownCommand.Code, Assert.Single(campaign.Execute(new Stray()).Events.OfType<CampaignActionBlocked>()).Code);
     }
+
+    /// <summary>The battle commands whose handlers are the campaign's own, as they change it or need its content; the runtime does not know them.</summary>
+    private static readonly Type[] CampaignHandled =
+        [typeof(StartBattle), typeof(BeginBriefing), typeof(ConfirmBriefing), typeof(StartFirstTurn), typeof(FinishBattle), typeof(EndTurn)];
+
+    [Fact]
+    public void EveryBattleCommandIsHandledByTheRuntimesTableOrByTheCampaignItself()
+    {
+        var all = typeof(IBattleCommand).Assembly.GetTypes().Where(static type => typeof(IBattleCommand).IsAssignableFrom(type) && !type.IsInterface).ToArray();
+        // (StartBattle is the one of them that is no battle command: it runs while there is none.)
+        Assert.Equal(all.Concat(CampaignHandled).Select(static type => type.Name).Distinct().Order(StringComparer.Ordinal),
+            BattleRuntime.Commands.Select(static entry => entry.Command.Name).Concat(CampaignHandled.Select(static type => type.Name)).Order(StringComparer.Ordinal));
+        // The campaign has a forward for each: a type it had no handler for would be refused as unknown.
+        var (_, empty) = StrategicLandingTests.Create();
+        foreach (var entry in BattleRuntime.Commands)
+            Assert.Equal((entry.Command.Name, entry.WithoutBattle.Code),
+                (entry.Command.Name, Assert.Single(empty.Execute(Blank(entry.Command)).Events.OfType<CampaignActionBlocked>()).Code));
+    }
+
+    [Theory]
+    [InlineData("battle.inventory-unavailable", "MoveInventoryItem AutoPlaceInventoryItem UseInventoryFeature")]
+    [InlineData("battle.selection-unavailable", "SelectUnit SelectNextUnit SkipUnit ReselectSkippedUnit SelectSpotter TurnUnit KneelUnit SetTimeUnitReserve ToggleKneelReserve " +
+        "SetNameDisplay SetPersonalLight KeepMapVision MarkUnit ClearAllTimeUnits ClearTimeUnits SetActiveHand ToggleHandForReactions WalkUnit MoveUnitUpDown Attack PrimeItem " +
+        "UnprimeItem UseMedikit UseSkill CancelAction AbortMission EndTurn")]
+    [InlineData("battle.not-in-briefing", "BeginBriefing ConfirmBriefing")]
+    [InlineData("battle.not-before-first-turn", "StartFirstTurn")]
+    [InlineData("battle.no-outcome", "FinishBattle")]
+    [InlineData("deployment.none", "StartBattle")]
+    public void WithoutABattleACommandIsRefusedWithItsOwnReason(string code, string commands)
+    {
+        var (_, campaign) = StrategicLandingTests.Create();
+        foreach (var name in commands.Split(' '))
+        {
+            var type = typeof(SelectUnit).Assembly.GetType($"{typeof(SelectUnit).Namespace}.{name}", throwOnError: true)!;
+            Assert.Equal((name, code), (name, Assert.Single(campaign.Execute(Blank(type)).Events.OfType<CampaignActionBlocked>()).Code));
+        }
+    }
+
+    [Fact]
+    public void ACommandStatedTwiceIsADefect()
+    {
+        var table = new BattleCommandTable();
+        table.Add<Stray>(BattleSelectionReasons.Unavailable, static (_, _) => new CampaignCommandResult([]));
+        Assert.Throws<InvalidOperationException>(() => table.Add<Stray>(BattleInventoryReasons.Unavailable, static (_, _) => new CampaignCommandResult([])));
+        Assert.Same(BattleSelectionReasons.Unavailable, Assert.Single(table.Registrations).WithoutBattle);
+    }
+
+    /// <summary>A command of the type with nothing in it: without a battle none is read.</summary>
+    private static ICampaignCommand Blank(Type type) => (ICampaignCommand)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
 
     [Fact]
     public void ARestoredBattleDrawsFromTheCampaignsStreamFromTheRestoreOn()

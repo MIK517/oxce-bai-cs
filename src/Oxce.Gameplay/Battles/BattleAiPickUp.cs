@@ -297,11 +297,11 @@ internal sealed partial class BattleState
         if (slot == -1) return false;
         var cost = new BattleActionCost(unit);
         // A move with no cost entry is 0 (ADR 0042: the reference reads past the end of its cost map).
-        if (RequiredRules.Campaign.ExtendedItemReloadCost && Section(ammo.Slot) is { } from && Section(weapon.Slot) is { } to && MoveToCost(ammo, from, to) is { } move)
+        if (RequiredRules.Campaign.ExtendedItemReloadCost && Inventory.Section(ammo.Slot) is { } from && Inventory.Section(weapon.Slot) is { } to && BattleInventory.MoveToCost(ammo, from, to) is { } move)
             cost.Time += move;
         cost.Time += weapon.BattleRule.Combat.TimeUnitsToLoad[slot];
         if (!cost.HaveTimeUnits() || weapon.AmmoSlots[slot] is not null) return false;
-        SetAmmoForSlot(weapon, slot, ammo);
+        Inventory.SetAmmoForSlot(weapon, slot, ammo);
         SpendActionCost(cost);
         return true;
     }
@@ -311,7 +311,7 @@ internal sealed partial class BattleState
     {
         var cost = new BattleActionCost(unit);
         // A move with no cost entry is 0 (ADR 0042), which haveTU refuses as no action: the item is not taken.
-        if (Section(item.Slot) is { } from && Section(slotId) is { } to && MoveToCost(item, from, to) is { } move) cost.Time += move;
+        if (Inventory.Section(item.Slot) is { } from && Inventory.Section(slotId) is { } to && BattleInventory.MoveToCost(item, from, to) is { } move) cost.Time += move;
         if (!cost.HaveTimeUnits() || !equipment.FitItemToInventory(unit, slotId, item)) return false;
         SpendActionCost(cost);
         return true;
