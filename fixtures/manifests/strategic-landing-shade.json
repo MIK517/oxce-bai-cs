@@ -20,9 +20,14 @@
       "sha256": "83be7b318c053f5d6202073ef1a770b84d36a82a20b90fbfa4c43a8af6e339ea"
     },
     {
-      "size": 4158,
+      "size": 1592,
       "path": "tools/capture-strategic-landing-shade-reference.ps1",
-      "sha256": "17d920109fb48d456bf5223c451ced6ec2fb0e80e9dac4c41a503f6aba332873"
+      "sha256": "3379f097ed574f1a2d739c03450d5f3a228d2c17f2f840bf9d691f4a8c8e7933"
+    },
+    {
+      "size": 8745,
+      "path": "tools/ReferenceCapture.psm1",
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

@@ -20,9 +20,14 @@
       "sha256": "62c853d9d0fce6ddfd8feef9dab883850716db2c9006831975800adbc701921f"
     },
     {
-      "size": 4072,
+      "size": 1473,
       "path": "tools/capture-strategic-base-defense-reference.ps1",
-      "sha256": "234fe4fb64a6d71299e864a6625d66947b1b49dba98e1e151d9acef219b95488"
+      "sha256": "f74a1f6c24af100d5d87418af2b0e5456635cefdca8d5cfe7fd9d688bf5518bd"
+    },
+    {
+      "size": 8745,
+      "path": "tools/ReferenceCapture.psm1",
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

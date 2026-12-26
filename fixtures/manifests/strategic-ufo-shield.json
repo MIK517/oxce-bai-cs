@@ -20,9 +20,14 @@
       "sha256": "48697fdd697eb372a93aac88f1ce59b4de8f1747e15733e95a8e8f18f37bb756"
     },
     {
-      "size": 3021,
+      "size": 918,
       "path": "tools/capture-strategic-ufo-shield-reference.ps1",
-      "sha256": "93e45439ac09040834bfa1aa6eb4d6261756636eaa7e8239adb58f2ba832c346"
+      "sha256": "00b8736f172306aea048797afd2fff9e8309a39dfafbfda53d226a45be3f7c6f"
+    },
+    {
+      "size": 8745,
+      "path": "tools/ReferenceCapture.psm1",
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "size": 14290,
