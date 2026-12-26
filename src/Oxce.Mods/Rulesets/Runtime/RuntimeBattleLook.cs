@@ -33,8 +33,21 @@ public sealed class RuntimeBattleLook
         var rule = _rules.Items.GetRequiredValue(itemType);
         var battle = rule.Battle;
         return new(battle.Presentation.BigSprite, battle.InventoryWidth, battle.InventoryHeight, rule.TwoHanded, rule.BlockingBothHands, rule.BattleType == RuntimeBattleItem.MedikitBattleType,
-            Array.AsReadOnly(AmmoShown(rule)));
+            Array.AsReadOnly(AmmoShown(rule)))
+        {
+            ListOrder = rule.ListOrder,
+            IsBuiltInAndUseless = battle.Fixed && rule.BattleType == RuntimeBattleItem.NoneBattleType,
+        };
     }
+
+    /// <summary>The sections of an inventory where they are drawn, by the mod's list order (<c>Mod::getInvsList</c>).</summary>
+    public IReadOnlyList<RuntimeInventorySectionLook> InventorySections => _sections ??= Array.AsReadOnly([.. _rules.Battle.Equipment.Inventories.Select(static section =>
+        new RuntimeInventorySectionLook(section.Id, section.Type, section.X, section.Y, section.Slots))]);
+
+    private IReadOnlyList<RuntimeInventorySectionLook>? _sections;
+
+    /// <summary>The image of the mark in the inventory on the body of a unit that loses health (<c>Inventory::Inventory</c>): the environment's own, if it names one, which no mod may have.</summary>
+    public string InventoryShockMarkImage(string enviroEffectsId) => _rules.Battle.EnviroInventoryShockMarks.GetValueOrDefault(enviroEffectsId) ?? "BigShockIndicator";
 
     /// <summary>BattleItem::BattleItem's <c>_ammoVisibility</c>: the slots of ammunition an action uses; of those that take none, the first alone, for an item with rounds of its own.</summary>
     private static bool[] AmmoShown(RuntimeItemRule rule)
@@ -90,7 +103,17 @@ public sealed record RuntimeHeldItemLook(int HandSprite, bool TwoHanded, bool Fi
 /// An item in a hand of the panel: its frame of <c>BIGOBS.PCK</c> (-1 for none), its size in an inventory, whether it takes both hands and blocks both, whether it is a medikit, whose three
 /// quantities are shown, and which slots' rounds are shown.
 /// </summary>
-public sealed record RuntimeHandItemLook(int BigSprite, int Width, int Height, bool TwoHanded, bool BlocksBothHands, bool IsMedikit, IReadOnlyList<bool> AmmoShown);
+public sealed record RuntimeHandItemLook(int BigSprite, int Width, int Height, bool TwoHanded, bool BlocksBothHands, bool IsMedikit, IReadOnlyList<bool> AmmoShown)
+{
+    /// <summary>Where the item comes among those on the ground (<c>listOrder</c>).</summary>
+    public int ListOrder { get; init; }
+
+    /// <summary>A built-in item that nothing can be done with, which the inventory says nothing of (<c>Inventory::setMouseOverItem</c>).</summary>
+    public bool IsBuiltInAndUseless { get; init; }
+}
+
+/// <summary>A section of an inventory where it is drawn on the screen of 320x200: its type (<see cref="RuntimeBattleInventory.Slot"/>, <see cref="RuntimeBattleInventory.Hand"/> or <see cref="RuntimeBattleInventory.Ground"/>) and the cells of a grid.</summary>
+public sealed record RuntimeInventorySectionLook(string Id, int Type, int X, int Y, IReadOnlyList<RuntimeInventorySlot> Cells);
 
 /// <summary>An armor's images of a soldier (<see cref="RuntimeArmorPresentation"/>).</summary>
 public sealed record RuntimeAvatarLook(string Image, IReadOnlyDictionary<string, IReadOnlyList<string>>? Layers);

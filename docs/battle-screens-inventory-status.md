@@ -17,7 +17,7 @@ for the session rules.
 | S3 `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`; the hit log's event | Done (2026-12-26) |
 | S4 the inventory's flows: clear, automatic equipment, templates, rename | Done (2026-12-26) |
 | S5 the global and personal layouts with their save keys | Done (2026-12-26) |
-| S6 the `Inventory` widget drawn, the ground's arrangement | Not started |
+| S6 the `Inventory` widget drawn, the ground's arrangement | Done (2026-12-26) |
 | S7 the widget played, `InventoryState`, first part | Not started |
 | S8 `InventoryState`, second part | Not started |
 | S9 the layout windows, the inventory's extended links | Not started |
@@ -258,6 +258,29 @@ The review of S4's fixes (S4F2-L1): ADR 0056 names what else follows from not ca
 
 Tests: `BattleInventoryLayoutTests.Stored.cs`; the audiences in `BattleEventFilterTests`, the warning in `RuntimeRuleLinkerTests`.
 
+## S6 — The inventory's widget drawn (2026-12-26)
+
+Reference: `Inventory` without its clicks and rules (`drawGrid`, `drawGridLabels`, `drawItems`, `drawSelectedItem`, `arrangeGround`, `isInSearchString`, `getSlotInPosition`, `mouseOver`, `animate`,
+`blit`), `BattleItem::getTotalWeight` and `getMoveToCost`, `BattleUnit::getCarriedWeight`. No screen opens the widget yet: the 640x400 inventory stays until S7.
+
+**The host's view** (`BattleInventoryView`, made by `BattleInventory.ViewOf`): of each item its name (`STR_ALIEN_ARTIFACT` until researched), the categories that the search finds, weight, charges, whether the
+fuse runs, the cost to each section, on the ground the first item of its pile and the state of the unconscious unit that it is; of the unit its strength and its armor's weight. `BattleState.InventoryView`
+adds the script values of what lies on the ground.
+
+**The client:**
+
+- `Inventory` (`Oxce.Engine/Battlescape`) is made of five pictures over each other, composed only when one changed. The marks' images and the sections' places come from the client's own content.
+- `InventoryGround` is the ground's layout: **decided**, a class and file of its own, since it is tested without a picture and S7 asks it for places.
+- `BigItemSprite` draws an item of `BIGOBS.PCK` and the primed mark for the panel's hands and the inventory alike.
+- The animation's step is the battle's own (`BattlePresentationModel.NextAnimationFrame`), which the map now also uses, so that several maps over one model
+  would each take it on (`PrivateBattleMapTests` counts for itself); before the battle the inventory has its own count.
+
+**Differences** (ADR 0056): items larger than the ground, a ground at the screen's edge, and the costs before the battle. As in the reference, a pile's number is one too high after the ground was arranged with an item
+of the pile held, until it is arranged again. The plan's "the unit's look" is not in the view: the widget does not draw it, and S7's paperdoll has it already: a soldier's from `BattleUnitInfo.Soldier` (as the panel's
+avatar, `AvatarImages`), the armor of any other unit from the client's model (`BattleUnitView.Look`).
+
+Tests: `InventoryTests`, `InventoryGroundTests` (unit), `BattleInventoryViewTests`. No picture was compared with the reference's.
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -290,20 +313,34 @@ From this branch:
 - **S5:** S9 sends the four layout commands: the save window's buttons and the number keys name the index and whether the armor is kept, and the client shows as many of the fifty as its
   `oxceMaxEquipmentLayoutTemplates` says. `PersonalInventoryLayoutSaved` is `STR_PERSONAL_EQUIPMENT_SAVED`; a refusal's text key is the other message. `ITEM_DROP` sounds after the number keys' save and load and after
   the personal save and load, also when there is no personal layout; the save and the load window are silent (`InventorySaveState::saveTemplate`, `InventoryLoadState::lstLayoutClick`). The reference's load window only names the index, and `InventoryState::init` loads it once on return. With a base (branch 8) the armor is changed before the layout is applied.
+- **S6:** S7 gives `Inventory` its clicks: `CellAt` and `ItemAt` tell what is under the pointer, `Hold` takes an item, `ShowWarning` says why not, `ArrangeGround(step)` turns the page, `Show(view)` takes the host's
+  answer after a command (and only then: it draws all) and keeps the ground's layout until an unknown item lies there: the other occasions are the screen's to name ("Next"). An item that the player drops needs a place in `InventoryGround` first, which has no
+  setter yet; the columns count from the first page. `BattleInventoryView.CarriedWeight(held)` and `Strength` are for `updateStats` (S7); `SetSearch`, `HoveredItem`, the charges and names for S8. The mod for tests is
+  `BattlePanelFixture`, which has four sections.
 
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S6**, the `Inventory` widget drawn, with the ground's arrangement ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR
-0056](decisions/0056-battle-screens-and-inventory.md), "The screen holds what the reference's screen holds"). The first part of this branch that draws: the 640x400 inventory
-stays in use until S7.
+**S7**, the widget played and the first part of `InventoryState` ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR 0056](decisions/0056-battle-screens-and-inventory.md),
+"The inventory is open on the host while its screen is" and "The screen holds what the reference's screen holds").
 
-- `BattleInventoryView` has no costs, weight, look, names, medikit quantities or sprites: S6 adds what the widget draws ("Found in the code while planning").
-- The ground has no positions in the rules; `Inventory::arrangeGround`, its pages and the search are the client's.
+- The widget: `Inventory::mouseClick` with all its modifiers, the right click's priming (`PrimeGrenadeState` in its inventory form), `quickDrop`, `unload`, the warnings and sounds.
+- The state: the paperdoll, the previous and next unit, `updateStats`, OK, unload, the ground and rank buttons (the rank button names `UnitStatsCode` until S10), before the mission and in the battle.
+- It replaces `BattleInventoryScreen`, which goes with its tests, and takes over its `OpenInventory` and `CloseInventory`.
+- Every rule is the host's already (`MoveInventoryItem`, `AutoPlaceInventoryItem`, `UseInventoryFeature`). In the reference an item dropped on the ground stays where it was dropped until the ground is arranged anew
+  (`ArrangeGround()`; places and page otherwise stay):
+  - with the first page (`Show(view, firstPage: true)`): at the opening, and each time `InventoryState::init` runs in a running battle or for a summoned unit, thus for another unit and on the return from a window. Before
+    the battle the previous and next unit keep the page and the places;
+  - on the same page: a flow of S4 or S5; a Ctrl click's drop and `quickDrop` over the paperdoll (S8); a load whose old clip falls to the ground or whose weapon lies on the ground; an unload that drops the clip, by Shift
+    before the battle or without a second free hand; the right click that primes at once or unprimes. Not: a fuse set in `PrimeGrenadeState`, a Shift click that unprimes;
+  - with a turn of the page: the ground button and each search (`SetSearch`).
 
-Uses from branch 3's list "Every screen" and "Item and unit pictures", from this branch's "S1".
+Refusals touched: those of `BattleInventoryScreen` that name the screen; new ones for the buttons of S8 and S9.
 
-Then **S7**, the widget played and the first part of `InventoryState`.
+Uses from branch 3's list "Every screen", "The battlescape's keys and windows" and "Item and unit pictures", from this branch's "S2", "S3" and "S6".
 
-Open decision for S6: whether `Inventory` needs a second file for its ground.
+Open decisions for S7: whether the slice is cut in two (the widget's clicks, then the state), as it is the largest of the inventory's; how the client keeps the place of a dropped item until the host's
+answer names it.
+
+Then **S8**, the second part of `InventoryState`.

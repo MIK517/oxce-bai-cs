@@ -10,9 +10,6 @@ public sealed partial class Map
     /// <summary>Map's <c>_obstacleTimer</c>: how long what stopped a shot pulses, in milliseconds.</summary>
     public const int ObstacleInterval = 2500;
 
-    /// <summary>SavedBattleGame::nextAnimFrame starts again here, a number that every length of an animation divides.</summary>
-    private const int AnimationFrameLimit = 64 * 3 * 3 * 5 * 5 * 7 * 7;
-
     /// <summary>The shade of what the side has not discovered: black.</summary>
     private const int DarkShade = 16;
 
@@ -39,13 +36,12 @@ public sealed partial class Map
     private readonly Action _disableObstacles;
     private BattleSpriteSet? _cursorSprites;
     private BattleSpriteSet? _smokeSprites;
-    private int _animationFrame;
     private bool _tileVisible;
 
     private static ReadOnlySpan<byte> ArrowBob => [0, 1, 2, 1, 0, 1, 2, 1];
 
-    /// <summary>Map's <c>_animFrame</c>.</summary>
-    public int AnimationFrame => _animationFrame;
+    /// <summary>Map's <c>_animFrame</c>, which the inventory's animation goes on with (<see cref="BattlePresentationModel.NextAnimationFrame"/>).</summary>
+    public int AnimationFrame => Model.Screen.AnimationFrame;
 
     /// <summary>Map's <c>_showObstacles</c>: whether what stopped a shot pulses.</summary>
     public bool ShowsObstacles { get; private set; }
@@ -62,8 +58,7 @@ public sealed partial class Map
     /// <summary>Map::animate: the next step of the animation, eight for a part of the terrain.</summary>
     public void Animate(bool redraw)
     {
-        _animationFrame = (_animationFrame + 1) % AnimationFrameLimit;
-        Model.Screen = Model.Screen with { AnimationFrame = _animationFrame };
+        Model.NextAnimationFrame();
         _terrain.Sync();
         _terrain.Animate();
         _vapor.Animate(Seedless);
@@ -248,7 +243,7 @@ public sealed partial class Map
         for (var index = 0; index < items.Count; index++)
         {
             if (!items[index].Top) continue;
-            _itemSprite.Draw(surface, items[index].ItemId, items[index].ItemType, x, y + view.TerrainLevel, shade, _animationFrame);
+            _itemSprite.Draw(surface, items[index].ItemId, items[index].ItemType, x, y + view.TerrainLevel, shade, AnimationFrame);
             if (Model.Items.TryGetValue(items[index].ItemId, out var item)) DrawMark(surface, item.Mark, x, y + view.TerrainLevel, shade);
             return;
         }
@@ -264,7 +259,7 @@ public sealed partial class Map
     {
         // A fire has the first four frames and is never dark.
         var (frame, shade) = view.Fire != 0 ? (0, 0) : (_sprites.SmokeFrame(view.Smoke, Model.Depth), tileShade);
-        frame += (_animationFrame / 2 % 4 + view.AnimationOffset) % 4;
+        frame += (AnimationFrame / 2 % 4 + view.AnimationOffset) % 4;
         if ((_smokeSprites ??= _sprites.Set("SMOKE.PCK")).Frame(frame) is { } sprite) surface.BlitShaded(sprite, x, y, shade, replacementColorGroup: ColorGroup(NightVisionColor));
     }
 
@@ -274,8 +269,8 @@ public sealed partial class Map
         if (level > Camera.ViewLevel) return;
         int frame;
         if (level < Camera.ViewLevel) frame = front ? 5 : 2;
-        else if (CursorType == CursorType.Aim) frame = unit ? 7 + _animationFrame / 2 % 4 : 6;
-        else frame = (front ? 3 : 0) + (unit ? _animationFrame % 2 : 0);
+        else if (CursorType == CursorType.Aim) frame = unit ? 7 + AnimationFrame / 2 % 4 : 6;
+        else frame = (front ? 3 : 0) + (unit ? AnimationFrame % 2 : 0);
         if ((_cursorSprites ??= _sprites.Set("CURSOR.PCK")).Frame(frame) is { } sprite) surface.BlitShaded(sprite, x, y, 0);
     }
 
@@ -288,7 +283,7 @@ public sealed partial class Map
     }
 
     /// <summary>getShadePulseForFrame: what stopped a shot goes brighter and darker.</summary>
-    private int ShadePulse(int shade) => Math.Clamp(shade, 2, 7) + ArrowBob[_animationFrame % 8] * 2 - 2;
+    private int ShadePulse(int shade) => Math.Clamp(shade, 2, 7) + ArrowBob[AnimationFrame % 8] * 2 - 2;
 
     /// <summary>Map::reShade: the tile's shade, or what the night vision or the debug vision (<see cref="BattleScreenState.DebugVision"/>) makes of it.</summary>
     private int ReShade(BattleTileView? view) => view is null ? DarkShade : ReShade(view.Shade, view.Position); // The tile of a wall, or one whose floor the side does not know. What is in the air is shaded by SightAt.

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Oxce.Gameplay.Campaigns;
 
 namespace Oxce.Gameplay.Contracts;
@@ -177,7 +178,39 @@ public sealed record BattleInventoryItemView(
     int FuseTimer,
     int AmmoQuantity,
     IReadOnlyList<string> LoadedAmmo,
-    bool Fixed);
+    bool Fixed)
+{
+    /// <summary>The string of its name, or <c>STR_ALIEN_ARTIFACT</c> while its research is not done.</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>The strings beside the name that the quick search finds it by (<c>Inventory::isInSearchString</c>): the categories of the item and of its ammunition, once its article of the Ufopaedia is open.</summary>
+    public IReadOnlyList<string> SearchNames { get; init; } = [];
+
+    /// <summary><c>BattleItem::getTotalWeight</c>: with its ammunition.</summary>
+    public int Weight { get; init; }
+
+    /// <summary>The fuse runs (<c>isFuseEnabled</c>).</summary>
+    public bool FuseEnabled { get; init; }
+
+    /// <summary>What a medikit has left.</summary>
+    public int HealQuantity { get; init; }
+    public int PainKillerQuantity { get; init; }
+    public int StimulantQuantity { get; init; }
+
+    /// <summary><c>BattleItem::getMoveToCost</c>: the time units to each section, by its ID. One that the mod gives no cost to is not here.</summary>
+    public IReadOnlyDictionary<string, int> MoveCosts { get; init; } = ReadOnlyDictionary<string, int>.Empty;
+
+    /// <summary>
+    /// <c>Inventory::canBeStacked</c>, for an item on the ground: the first item of the ground that it lies on one pile with, itself for the first of a pile. 0 for a carried one.
+    /// </summary>
+    public int StackItemId { get; init; }
+
+    /// <summary>The unconscious unit that the item on the ground is, whose state is marked on it; null for any other item, and for a unit whose marks a script turned off.</summary>
+    public BattleInventoryBodyView? Body { get; init; }
+}
+
+/// <summary>What the inventory marks on the body of an unconscious unit: whether it burns, its fatal wounds, and whether it loses health by itself (<c>hasNegativeHealthRegen</c>).</summary>
+public sealed record BattleInventoryBodyView(bool Burning, int FatalWounds, bool LosesHealth);
 
 /// <summary>A grid cell of a section.</summary>
 public readonly record struct BattleInventoryCell(int X, int Y);
@@ -192,7 +225,21 @@ public sealed record BattleInventoryView(
     bool ChargesTimeUnits,
     IReadOnlyList<BattleInventorySlotView> Slots,
     IReadOnlyList<BattleInventoryItemView> Carried,
-    IReadOnlyList<BattleInventoryItemView> Ground);
+    IReadOnlyList<BattleInventoryItemView> Ground)
+{
+    /// <summary>The unit's strength, which the weight it carries is compared with, and the weight of its armor.</summary>
+    public int Strength { get; init; }
+    public int ArmorWeight { get; init; }
+
+    /// <summary>
+    /// What the content's scripts read of the items on the ground (<see cref="IBattlePlayerQueries.QueryScriptValues"/>), which the battle's own views leave out while the side does not know the floor they
+    /// lie on, as before the first turn. Its battle values are empty; null for content whose scripts read nothing.
+    /// </summary>
+    public BattleScriptValuesView? GroundScripts { get; init; }
+
+    /// <summary><c>BattleUnit::getCarriedWeight</c>, without the item that the pointer holds.</summary>
+    public int CarriedWeight(int? heldItemId = null) => Math.Max(0, ArmorWeight + Carried.Where(item => item.ItemId != heldItemId).Sum(static item => item.Weight));
+}
 
 /// <summary>What the inventory screen reads (ADR 0038: a viewer sees only its own faction's inventory).</summary>
 public interface IBattleInventoryQuery

@@ -122,6 +122,9 @@ public sealed class UiOptions
     /// <summary>Options::oxceDisableThinkingProgressBar: the hidden movement's message has no bar that tells how far the AI is.</summary>
     public bool HidesAiProgress { get; private set; }
 
+    /// <summary>Options::oxceDisableInventoryTuCost: the inventory's labels do not tell what a move of the held item costs.</summary>
+    public bool HidesInventoryCosts { get; private set; }
+
     internal const int QuickSpeed = 1;
 
     /// <summary>The port's option of what a press does while others play in a battle.</summary>
@@ -182,6 +185,7 @@ public sealed class UiOptions
         (_playerSpeed, _alienSpeed) = (options.GetInt("battleXcomSpeed"), options.GetInt("battleAlienSpeed"));
         (FireSpeed, ThrownSpeed, SmoothCamera) = (options.GetInt("battleFireSpeed"), options.GetInt("battleThrownSpeed"), options.GetBool("battleSmoothCamera"));
         HidesAiProgress = options.GetBool("oxceDisableThinkingProgressBar");
+        HidesInventoryCosts = options.GetBool("oxceDisableInventoryTuCost");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");
     }

@@ -18,6 +18,9 @@ internal static class BattlePanelFixture
     /// <summary>The colours of the buttons of the units in sight.</summary>
     internal const byte SquadSight = 54, Wounded = 134, PassingOut = 166;
 
+    /// <summary>The inventory's colours.</summary>
+    internal const byte Grid = 44, SlotText = 7, StackNumber = 70, WoundNumber = 90;
+
     private static readonly (string Name, int Width, int Height, int Count, byte First)[] Sets =
     [
         ("SPICONS.DAT", 32, 24, 8, 1), ("KneelButton", 32, 16, 2, 40), ("Touch", 32, 24, 10, 60), ("SCANG.DAT", 4, 4, 8, 80), ("BIGOBS.PCK", 32, 48, 6, 100), ("SMOKE.PCK", 32, 40, 30, 120),
@@ -90,6 +93,16 @@ internal static class BattlePanelFixture
                   - {id: actionMenu, color: {{MenuText}}, color2: {{MenuFill}}, border: {{MenuBorder}} }
                   - {id: grenadeMenu, color: 3, color2: 48, border: 40}
                   - {id: grenadeBackground, color: 60, color2: 61, border: 62}
+              - type: inventory
+                elements:
+                  - {id: grid, color: {{Grid}} }
+                  - {id: textSlots, color: {{SlotText}} }
+                  - {id: numStack, color: {{StackNumber}}, color2: {{WoundNumber}} }
+            invs:
+              - {id: STR_GROUND, type: 2, x: 0, y: 152, costs: {STR_RIGHT_HAND: 8, STR_LEFT_HAND: 8, STR_BELT: 6}, listOrder: 40}
+              - {id: STR_RIGHT_HAND, type: 1, x: 16, y: 40, costs: {STR_LEFT_HAND: 4, STR_BELT: 3, STR_GROUND: 2}, listOrder: 10}
+              - {id: STR_LEFT_HAND, type: 1, x: 112, y: 40, costs: {STR_RIGHT_HAND: 4, STR_GROUND: 2}, listOrder: 20}
+              - {id: STR_BELT, type: 0, x: 192, y: 72, slots: [[0, 0], [1, 0], [3, 1]], costs: {STR_RIGHT_HAND: 4, STR_LEFT_HAND: 4, STR_GROUND: 2}, listOrder: 30}
             extraSprites:
             {{pictures}}
             items:
@@ -101,6 +114,7 @@ internal static class BattlePanelFixture
               - {type: STR_LANCE, battleType: 3, clipSize: -1, bigSprite: -1, invWidth: 1, invHeight: 3, specialIconSprite: 6}
               - {type: STR_MANY, battleType: 1, bigSprite: 4, invWidth: 2, invHeight: 3, clipSize: 5, ammo: {0: {compatibleAmmo: [STR_CLIP]}, 2: {compatibleAmmo: [STR_CLIP]} }, confAuto: {ammoSlot: 1}, confSnap: {ammoSlot: 2}, confAimed: {ammoSlot: 3} }
               - {type: STR_BROKEN, battleType: 0, bigSprite: 77}
+              - {type: STR_PLATE, battleType: 0, bigSprite: 2, invWidth: 1, invHeight: 1, fixedWeapon: true}
             armors:
               - {type: STR_PLAIN, corpseBattle: [STR_BROKEN], loftempsSet: [0], spriteInv: MAN_}
               - {type: STR_WHOLE, corpseBattle: [STR_BROKEN], loftempsSet: [0], spriteInv: WHOLE}
@@ -111,6 +125,7 @@ internal static class BattlePanelFixture
             enviroEffects:
               - type: STR_FOG
                 paletteTransformations: {PAL_UFOPAEDIA: PAL_BATTLESCAPE, PAL_GEOSCAPE: PAL_BASESCAPE, PAL_BATTLESCAPE: PAL_GEOSCAPE, PAL_BASESCAPE: PAL_MISSING, PAL_A_MISSING: PAL_BATTLESCAPE}
+              - {type: STR_CHILL, inventoryShockIndicator: BigChill}
               - type: STR_SHORT
                 paletteTransformations: {PAL_GEOSCAPE: BACKPALS.DAT}
             """;

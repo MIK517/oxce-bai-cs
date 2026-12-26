@@ -103,7 +103,7 @@ public sealed partial class Map
         // On top of what ReShade makes of it, so that a unit on an undiscovered floor is no black shape then.
         if (Model.Screen.DebugVision == 1) shade = Math.Min(NightVisionShade, shade);
         var (unitX, unitY) = Camera.ConvertMapToScreen(unitAt with { Z = unitAt.Z + (fromAbove ? 1 : fromBelow ? -1 : 0) });
-        _unitSprite.Draw(surface, unit, motion, offsetX + offsetY * 2, unitX + Camera.MapOffset.X + walk.X, unitY + Camera.MapOffset.Y + walk.Y, shade, mask, Model.Screen is { Alt: true, Ctrl: false }, _animationFrame);
+        _unitSprite.Draw(surface, unit, motion, offsetX + offsetY * 2, unitX + Camera.MapOffset.X + walk.X, unitY + Camera.MapOffset.Y + walk.Y, shade, mask, Model.Screen is { Alt: true, Ctrl: false }, AnimationFrame);
 
         BattlePosition Beside(BattlePosition of) => new(of.X + offsetX, of.Y + offsetY, of.Z);
     }

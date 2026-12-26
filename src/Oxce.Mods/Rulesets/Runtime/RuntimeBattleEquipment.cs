@@ -64,7 +64,11 @@ public sealed class RuntimeBattleEquipment
             .OrderBy(static rule => rule.Value.ListOrder).ThenBy(static rule => rule.Id, StringComparer.Ordinal)
             .Select(static rule => new RuntimeBattleInventory(rule.Id, rule.Value.Type,
                 List(rule.Value.Slots.Select(static slot => new RuntimeInventorySlot(slot.X, slot.Y))),
-                Map(rule.Value.Costs.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal))));
+                Map(rule.Value.Costs.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal)))
+            {
+                X = rule.Value.X,
+                Y = rule.Value.Y,
+            });
         var soldierWeapons = personnel.Soldiers.Rules.Where(static rule => rule.Value.Strings["specialWeapon"].Length != 0)
             .ToDictionary(static rule => rule.Id, static rule => rule.Value.Strings["specialWeapon"], StringComparer.Ordinal);
         var categories = equipmentProduction.ItemCategories.Rules.Where(static rule => rule.Value.InventoryOrder.Count != 0)
@@ -398,6 +402,10 @@ public sealed record RuntimeBattleInventory(string Id, int Type, IReadOnlyList<R
     public const int Slot = 0;
     public const int Hand = 1;
     public const int Ground = 2;
+
+    /// <summary>RuleInventory::getX and getY: where the section is drawn in the inventory. No rule reads them.</summary>
+    public int X { get; init; }
+    public int Y { get; init; }
 
     public bool IsRightHand => Id == "STR_RIGHT_HAND";
     public bool IsLeftHand => Id == "STR_LEFT_HAND";

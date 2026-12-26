@@ -31,7 +31,7 @@ public sealed partial class BattlescapeState : ScreenState
     private const byte HoleColor = 8;
 
     private readonly BattleSprites _sprites;
-    private readonly IBattleSceneScripts _scene;
+    private readonly BigItemSprite _bigItems;
     private readonly IBattlePlayerQueries _queries;
     private readonly WidgetGroup<BattlescapeButton> _reserve = new();
     private readonly WidgetTimer _animationTimer;
@@ -61,7 +61,7 @@ public sealed partial class BattlescapeState : ScreenState
         ArgumentNullException.ThrowIfNull(model);
         var (screenWidth, screenHeight) = (context.BaseWidth, context.BaseHeight);
         Map = new Map(context, sprites, scripts, model, tftd, screenWidth, screenHeight) { Queries = queries };
-        _scene = Map.Scripts;
+        _bigItems = new BigItemSprite(sprites, Map.Scripts);
         var (x, y) = (screenWidth / 2 - Map.IconWidth / 2, screenHeight - Map.IconHeight);
 
         (_twoHandedRed, _twoHandedGreen, _tooltipColor) = (Color("twoHandedRed"), Color("twoHandedGreen"), Color("textTooltip"));

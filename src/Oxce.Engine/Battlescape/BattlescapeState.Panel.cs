@@ -19,9 +19,6 @@ public sealed partial class BattlescapeState
     private const int AvatarWidth = 26;
     private const int AvatarHeight = 23;
 
-    /// <summary>BattlescapeState::drawItem's <c>Pulsate</c>: the shades of the mark on a primed grenade.</summary>
-    private static ReadOnlySpan<byte> PrimedPulse => [0, 1, 2, 3, 4, 3, 2, 1];
-
     /// <summary>What the panel was last drawn from: the unit, the battle's events and the options.</summary>
     private (int Unit, long Events, int Options)? _shown;
 
@@ -272,24 +269,17 @@ public sealed partial class BattlescapeState
     /// <summary>A hand of the panel: the item's picture, which is a button, with its numbers.</summary>
     public sealed class HandPanel
     {
-        private const int CellSize = 16;
-        private const int CellsAcross = 2;
-        private const int CellsDown = 3;
         private const int MarkX = 28;
 
-        /// <summary>The frame of <c>SCANG.DAT</c> of a red dot, and of the mark of the hand that reacts.</summary>
-        private const int Dot = 6;
+        /// <summary>The frame of <c>SCANG.DAT</c> of the mark of the hand that reacts.</summary>
         private const int Reacting = 0;
-
-        // blitNShade's newBaseColor 32: a group beyond the palette's 16, which a byte cuts to the last.
-        private const int DisabledFuseGroup = 15;
 
         private readonly BattlescapeState _state;
 
         internal HandPanel(BattlescapeState state, int x, int y, bool right)
         {
             _state = state;
-            Picture = new InteractiveSurface(CellsAcross * CellSize, CellsDown * CellSize, x, y + 4);
+            Picture = new InteractiveSurface(BigItemSprite.HandCellsAcross * BigItemSprite.CellSize, BigItemSprite.HandCellsDown * BigItemSprite.CellSize, x, y + 4);
             Ammo = [.. Enumerable.Range(0, AmmoSlots).Select(slot => Number(30, x, y + 4 + 6 * slot, 999))];
             Medikit = [.. Enumerable.Range(0, MedikitSlots).Select(slot => Number(30, x + 1, y + 32 + 7 * slot, 999))];
             TwoHanded = Number(10, x + 28, y + 46, 2);
@@ -326,12 +316,12 @@ public sealed partial class BattlescapeState
             TwoHanded.SetVisible(false);
             if (item is { } held) DrawItem(picture, held.Id, held.Type);
             if (reacts) Mark("reactionIndicator", Reacting);
-            if (never) Mark("noReactionIndicator", Dot);
+            if (never) Mark("noReactionIndicator", BigItemSprite.Dot);
 
             void Mark(string image, int frame)
             {
                 if (sprites.FindPanel(image) is { } own) picture.BlitShaded(own, 0, 0, 0);
-                else picture.BlitShaded(ScannerFrame(frame), MarkX, 0, 0);
+                else picture.BlitShaded(_state._bigItems.ScannerFrame(frame), MarkX, 0, 0);
             }
         }
 
@@ -340,9 +330,8 @@ public sealed partial class BattlescapeState
             var look = _state._sprites.HandItem(type);
             var view = _state.Model.Items.GetValueOrDefault(id);
             var frame = _state.Map.AnimationFrame;
-            var (x, y) = ((CellsAcross - look.Width) * CellSize / 2, (CellsDown - look.Height) * CellSize / 2);
-            if (Sprite(look, id, type, frame) is { } sprite)
-                ItemSprite.Blit(picture, sprite, x, y, new SurfaceRegion(0, 0, picture.Width, picture.Height), _state._scene.ItemColors(id, type, (int)DrawnPart.ItemInventory, frame, 0));
+            var (x, y) = BigItemSprite.HandOffset(look);
+            _state._bigItems.Draw(picture, id, type, x, y, frame);
             TwoHanded.SetVisible(look.TwoHanded);
             TwoHanded.SetColor(look.BlocksBothHands ? _state._twoHandedRed : _state._twoHandedGreen);
             if (view?.Values is { } values)
@@ -359,7 +348,7 @@ public sealed partial class BattlescapeState
                     Show(Medikit[2], values.HealQuantity);
                 }
             }
-            if (view is { Primed: true }) picture.BlitShaded(ScannerFrame(Dot), x, y, PrimedPulse[frame % PrimedPulse.Length], replacementColorGroup: view.FuseEnabled ? -1 : DisabledFuseGroup);
+            if (view is { Primed: true }) _state._bigItems.DrawPrimed(picture, x, y, frame, view.FuseEnabled);
 
             static void Show(NumberText number, int value)
             {
@@ -374,16 +363,5 @@ public sealed partial class BattlescapeState
             var ammo = slot < values.AmmoItemIds.Count ? values.AmmoItemIds[slot] : NoUnit;
             return ammo < 0 ? 0 : ammo == id ? values.AmmoQuantity : _state.Model.Items.GetValueOrDefault(ammo)?.Values?.AmmoQuantity;
         }
-
-        /// <summary>BattleItem::getBigSprite: the rule's own frame where the script's does not exist.</summary>
-        private IndexedSurface? Sprite(RuntimeHandItemLook look, int id, string type, int frame)
-        {
-            if (look.BigSprite == -1) return null;
-            var set = _state._sprites.Set("BIGOBS.PCK");
-            var usual = set.Frame(look.BigSprite) ?? throw new InvalidOperationException($"Image missing in 'BIGOBS.PCK' for item '{type}'");
-            return set.Frame(_state._scene.ItemSprite(id, type, look.BigSprite, 0, (int)DrawnPart.ItemInventory, frame, 0)) ?? usual;
-        }
-
-        private IndexedSurface ScannerFrame(int frame) => _state._sprites.Set("SCANG.DAT").Frame(frame) ?? throw new InvalidOperationException($"Image {frame} missing in 'SCANG.DAT'");
     }
 }

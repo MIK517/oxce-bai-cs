@@ -39,17 +39,25 @@ internal sealed partial class BattleState
         return new BattleScriptValuesView(Array.AsReadOnly(values.Battle), Array.AsReadOnly([.. values.Units.Values]), Array.AsReadOnly([.. values.Items.Values]));
     }
 
-    private ShownScriptValues ScriptValuesOf(BattleScriptFields fields, BattleFaction side, Dictionary<int, HeldPair> hands, IEnumerable<int> shownItems, ShownScriptValues told)
+    /// <summary>The values of some items, of their ammunition and of the units that they are, for a viewer that is shown them another way than on the map; null for content whose scripts read none.</summary>
+    private BattleScriptValuesView? ScriptValuesOf(BattleFaction side, IEnumerable<int> items)
+    {
+        if (ScriptFields is not { } fields) return null;
+        var values = ScriptValuesOf(fields, side, HeldItems(), items, ShownScriptValues.None, itemsAlone: true);
+        return new BattleScriptValuesView([], Array.AsReadOnly([.. values.Units.Values]), Array.AsReadOnly([.. values.Items.Values]));
+    }
+
+    private ShownScriptValues ScriptValuesOf(BattleScriptFields fields, BattleFaction side, Dictionary<int, HeldPair> hands, IEnumerable<int> shownItems, ShownScriptValues told, bool itemsAlone = false)
     {
         var host = ScriptHost ??= new BattleScriptHost(this, CampaignLink!.Campaign!.ScriptTags);
-        var battle = Read(fields.Battle, this, told.Battle);
+        var battle = itemsAlone ? [] : Read(fields.Battle, this, told.Battle);
         var units = new Dictionary<int, BattleScriptUnitValues>();
         var items = new Dictionary<int, BattleScriptItemValues>();
         // The items a script can start from or come to: those shown, those in the hands of the units seen, and the ammunition in them.
         var wanted = new HashSet<int>(shownItems);
         foreach (var unit in _units)
         {
-            if (!IsShownTo(side, unit)) continue;
+            if (itemsAlone || !IsShownTo(side, unit)) continue;
             if (hands.TryGetValue(unit.Id, out var held))
             {
                 if (held.Right is { } right) wanted.Add(right.ItemId);

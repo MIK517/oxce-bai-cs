@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.ObjectModel;
 using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.MissionEvents;
@@ -63,6 +64,9 @@ public sealed class RuntimeBattleRules
     /// <summary>The enviro effects with a <c>mapShockIndicator</c>, which takes the place of <c>FloorShockIndicator</c> in their battles, and the image it names, null where no mod has it.</summary>
     public IReadOnlyDictionary<string, string?> EnviroShockMarks { get; private init; } = new ReadOnlyDictionary<string, string?>(new Dictionary<string, string?>(StringComparer.Ordinal));
 
+    /// <summary>RuleEnviroEffects::getInventoryShockIndicator (<c>inventoryShockIndicator</c>), by enviro effects ID, of those that name an image; it takes the place of <c>BigShockIndicator</c>, also where no mod has it.</summary>
+    public IReadOnlyDictionary<string, string> EnviroInventoryShockMarks { get; private init; } = new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.Ordinal));
+
     /// <summary>RuleEnviroEffects::getPaletteTransformations (<c>paletteTransformations</c>), by enviro effects ID: the palettes that take another's colours in the battle, in the order they do.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, string>>> EnviroPalettes { get; private init; } =
         new ReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, string>>>(new Dictionary<string, IReadOnlyList<KeyValuePair<string, string>>>(StringComparer.Ordinal));
@@ -70,6 +74,9 @@ public sealed class RuntimeBattleRules
     /// <summary>The Ufopaedia's articles that a research opens or closes (<c>ArticleDefinition::_requires</c>, <c>disabledBy</c>), by their ID. One that is not here is open from the start, or does not exist.</summary>
     public IReadOnlyDictionary<string, RuntimeArticleResearch> ArticleResearch { get; private init; } =
         new ReadOnlyDictionary<string, RuntimeArticleResearch>(new Dictionary<string, RuntimeArticleResearch>(StringComparer.Ordinal));
+
+    /// <summary>The IDs of the Ufopaedia's articles (<c>Mod::getUfopaediaArticle</c>).</summary>
+    public IReadOnlySet<string> Articles { get; private init; } = FrozenSet<string>.Empty;
 
     /// <summary>The rules the battle reads when it equips units.</summary>
     public RuntimeBattleEquipment Equipment { get; private init; } = RuntimeBattleEquipment.Empty;
@@ -107,11 +114,14 @@ public sealed class RuntimeBattleRules
             EnviroWithoutAutoNightVision = List(content.EnviroEffects.Rules.Where(static rule => rule.Value.IgnoreAutoNightVisionUserSetting).Select(static rule => rule.Id)),
             EnviroShockMarks = new ReadOnlyDictionary<string, string?>(content.EnviroEffects.Rules.Where(static rule => rule.Value.MapShockIndicator.Length != 0).ToDictionary(
                 static rule => rule.Id, rule => RuntimeBattlePresentation.HasImage(special, rule.Value.MapShockIndicator) ? rule.Value.MapShockIndicator : null, StringComparer.Ordinal)),
+            EnviroInventoryShockMarks = Map(content.EnviroEffects.Rules.Where(static rule => rule.Value.InventoryShockIndicator.Length != 0).ToDictionary(
+                static rule => rule.Id, static rule => rule.Value.InventoryShockIndicator, StringComparer.Ordinal)),
             EnviroPalettes = new ReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, string>>>(content.EnviroEffects.Rules.Where(static rule => rule.Value.PaletteTransformations.Count != 0).ToDictionary(
                 static rule => rule.Id, static rule => (IReadOnlyList<KeyValuePair<string, string>>)List(rule.Value.PaletteTransformations.OrderBy(static change => change.Key, StringComparer.Ordinal)), StringComparer.Ordinal)),
             ArticleResearch = new ReadOnlyDictionary<string, RuntimeArticleResearch>((articles ?? new Dictionary<string, UfopaediaArticleRule>())
                 .Where(static article => article.Value.Requires.Count + article.Value.DisabledBy.Count != 0).ToDictionary(
                     static article => article.Key, static article => new RuntimeArticleResearch(List(article.Value.Requires), List(article.Value.DisabledBy)), StringComparer.Ordinal)),
+            Articles = (articles?.Keys ?? []).ToFrozenSet(StringComparer.Ordinal),
             Equipment = equipment ?? RuntimeBattleEquipment.Empty,
             Presentation = RuntimeBattlePresentation.Of(special, resources),
         };

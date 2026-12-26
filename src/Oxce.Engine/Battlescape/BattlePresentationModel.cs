@@ -150,6 +150,12 @@ public sealed class BattlePresentationModel : IBattleScriptScene
         }
     }
 
+    // Every length that a mod's animation may have divides it.
+    private const int AnimationFrameLimit = 64 * 3 * 3 * 5 * 5 * 7 * 7;
+
+    /// <summary>SavedBattleGame::nextAnimFrame: the next step of the battle's animation, which the map and the inventory share.</summary>
+    public void NextAnimationFrame() => Screen = _screen with { AnimationFrame = (_screen.AnimationFrame + 1) % AnimationFrameLimit };
+
     /// <inheritdoc/>
     public IReadOnlyList<int> ScriptBattleValues { get; private set; }
 

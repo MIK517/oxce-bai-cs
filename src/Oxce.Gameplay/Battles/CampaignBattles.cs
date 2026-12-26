@@ -623,7 +623,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private BattleResearchGate ResearchGate() => new BattleLink(campaign).Research;
 
     public BattleInventoryView? QueryInventory(BattleViewer viewer, int unitId) =>
-        ReadBattle(battle => battle.Inventory.ViewOf(viewer, unitId));
+        ReadBattle(battle => battle.InventoryView(ResearchGate(), viewer, unitId));
 
     public IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(BattleViewer viewer, int unitId) =>
         ReadBattle(battle => battle.Inventory.CopyLayout(viewer, unitId));

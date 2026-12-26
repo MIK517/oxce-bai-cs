@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
@@ -30,6 +31,12 @@ internal interface IBattleInventoryInput
 
     /// <summary>What lies on the tile, by arrival (<see cref="BattleState.ItemsOnTile"/>).</summary>
     IEnumerable<BattleItem> ItemsOnTile(BattlePosition tile);
+
+    /// <summary>The item's weight with its ammunition's (<c>BattleItem::getTotalWeight</c>).</summary>
+    int TotalWeight(BattleItem item);
+
+    /// <summary>The unit's health goes down by itself (<c>BattleUnit::hasNegativeHealthRegen</c>).</summary>
+    bool HasNegativeHealthRegen(BattleUnit unit);
 }
 
 /// <summary>What <see cref="BattleInventory"/> has the battle do: the order of the items, the danger of a dropped grenade, the gravity at the close.</summary>
@@ -467,10 +474,23 @@ internal sealed partial class BattleInventory
         _field.RecalculateFov();
     }
 
-    /// <summary>The unit's inventory screen as the owning faction sees it.</summary>
-    internal BattleInventoryView? ViewOf(BattleViewer viewer, int unitId)
+    /// <summary>The unit's inventory screen as the owning faction sees it. <paramref name="research"/> decides which names it tells.</summary>
+    internal BattleInventoryView? ViewOf(BattleResearchGate research, BattleViewer viewer, int unitId)
     {
+        ArgumentNullException.ThrowIfNull(research);
         if (viewer.Faction != BattleFaction.Player || Available(unitId, out var unit) is not null) return null;
+        // A battle just loaded may not have asked for the armor yet.
+        unit!.EnsureBound(Rules);
+        // The costs go by the section and the item's percentage, so that hundreds of items share a few lists.
+        var costs = new Dictionary<(string Slot, int Percent), ReadOnlyDictionary<string, int>>();
+        var slots = Rules.Battle.Equipment.Inventories.Select(static section => new BattleInventorySlotView(section.Id, section.Type,
+            section.Slots.Select(static cell => new BattleInventoryCell(cell.X, cell.Y)).ToArray())).ToArray();
+        return new BattleInventoryView(unitId, unit.TimeUnits, ChargesTimeUnits, slots, _input.OrderedInventoryOf(unit).Select(View).ToArray(), GroundViews())
+        {
+            Strength = unit.Stats.Strength,
+            ArmorWeight = unit.Armor!.Battle.Weight,
+        };
+
         BattleInventoryItemView View(BattleItem item)
         {
             var rule = item.BattleRule;
@@ -478,11 +498,60 @@ internal sealed partial class BattleInventory
             for (var slot = 0; slot < item.AmmoSlots.Length; slot++)
                 loaded.Add(item.IsWeaponWithAmmo && item.AmmoSlots[slot] is { } id && id != item.Id && _input.FindItem(id) is { } ammo ? ammo.ItemType : "");
             return new BattleInventoryItemView(item.Id, item.ItemType, item.Slot, item.SlotX, item.SlotY, rule.InventoryWidth, rule.InventoryHeight,
-                item.FuseTimer, item.AmmoQuantity, loaded.AsReadOnly(), rule.Fixed);
+                item.FuseTimer, item.AmmoQuantity, loaded.AsReadOnly(), rule.Fixed)
+            {
+                Name = NameOf(item, research),
+                SearchNames = SearchNamesOf(item, research),
+                Weight = _input.TotalWeight(item),
+                FuseEnabled = item.FuseEnabled,
+                HealQuantity = item.HealQuantity,
+                PainKillerQuantity = item.PainKillerQuantity,
+                StimulantQuantity = item.StimulantQuantity,
+                MoveCosts = CostsOf(item),
+            };
         }
-        var slots = Rules.Battle.Equipment.Inventories.Select(static section => new BattleInventorySlotView(section.Id, section.Type,
-            section.Slots.Select(static cell => new BattleInventoryCell(cell.X, cell.Y)).ToArray())).ToArray();
-        return new BattleInventoryView(unitId, unit!.TimeUnits, ChargesTimeUnits, slots,
-            _input.OrderedInventoryOf(unit).Select(View).ToArray(), _input.ItemsOnTile(BattleState.TileOf(unit)!.Value).Select(View).ToArray());
+
+        BattleInventoryItemView[] GroundViews()
+        {
+            var piles = new Dictionary<string, List<BattleItem>>(StringComparer.Ordinal);
+            return [.. _input.ItemsOnTile(BattleState.TileOf(unit)!.Value).Select(item =>
+            {
+                if (!piles.TryGetValue(item.ItemType, out var firsts)) piles.Add(item.ItemType, firsts = []);
+                var first = firsts.Find(other => CanBeStacked(item, other));
+                if (first is null) firsts.Add(first = item);
+                return View(item) with { StackItemId = first.Id, Body = BodyOf(item) };
+            })];
+        }
+
+        ReadOnlyDictionary<string, int> CostsOf(BattleItem item)
+        {
+            if (Section(item.Slot) is not { } from) return ReadOnlyDictionary<string, int>.Empty;
+            var key = (from.Id, item.InventoryMoveCostPercent);
+            if (costs.TryGetValue(key, out var known)) return known;
+            var to = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var section in Rules.Battle.Equipment.Inventories)
+                if (MoveToCost(item, from, section) is { } cost) to.Add(section.Id, cost);
+            return costs[key] = to.AsReadOnly();
+        }
     }
+
+    /// <summary>The name that the inventory gives an item: an alien artifact's until all of its research is done.</summary>
+    private string NameOf(BattleItem item, BattleResearchGate research) =>
+        research.DebugMode || item.Rule.Requirements.All(requirement => research.IsResearched(Rules.Research.GetExternalId(requirement))) ? item.Rule.Name : "STR_ALIEN_ARTIFACT";
+
+    /// <summary>The second half of <c>Inventory::isInSearchString</c>: the categories count only for an item whose own article exists and is open.</summary>
+    private ReadOnlyCollection<string> SearchNamesOf(BattleItem item, BattleResearchGate research)
+    {
+        var battle = Rules.Battle;
+        if (!battle.Articles.Contains(item.ItemType) || battle.ArticleResearch.TryGetValue(item.ItemType, out var article) && !article.IsOpen(research.IsResearched, research.DebugMode)) return ReadOnlyCollection<string>.Empty;
+        var names = new List<string>(item.BattleRule.Categories);
+        foreach (var slot in item.AmmoSlots)
+            if (slot is { } id && id != item.Id && _input.FindItem(id) is { } ammo) names.AddRange(ammo.BattleRule.Categories);
+        return names.AsReadOnly();
+    }
+
+    /// <summary>The body's state as <c>Inventory::drawItems</c> asks for it: of an unconscious unit whose marks no script turned off.</summary>
+    private BattleInventoryBodyView? BodyOf(BattleItem item) =>
+        item.CorpseUnitId is { } id && _input.UnitById(id) is { Status: BattleUnitStatus.Unconscious, DisableIndicators: false } unit
+            ? new BattleInventoryBodyView(unit.Fire > 0, unit.FatalWoundCount, _input.HasNegativeHealthRegen(unit)) : null;
 }

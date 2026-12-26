@@ -36,6 +36,9 @@ public sealed class BattleInventoryComponentTests
         public ImmutableArray<BattleItem> OrderedInventoryOf(BattleUnit unit) => [.. Held.Where(item => item.OwnerUnitId == unit.Id && item.Slot.Length != 0)];
         public IEnumerable<BattleItem> ItemsOnTile(BattlePosition tile) => Held.Where(item => item.Tile == tile && item.Slot == Ground);
 
+        public int TotalWeight(BattleItem item) => item.Rule.Weight;
+        public bool HasNegativeHealthRegen(BattleUnit unit) => false;
+
         public long NextArrival() => ++_arrival;
 
         public void AddToTile(BattleItem item, BattlePosition tile)

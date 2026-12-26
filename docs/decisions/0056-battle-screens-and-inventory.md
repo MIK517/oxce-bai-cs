@@ -47,7 +47,15 @@ the turn is the exception: it closes every slot's inventory once it is not refus
 
 **The screen holds what the reference's screen holds.** The item on the cursor, the arrangement and page of the ground, the
 search text, the copied template and the last global layout's index are client state. The host hears of an item when it is
-put down. The ground has no positions in the rules (as before); `Inventory::arrangeGround` is the client's.
+put down. The ground has no positions in the rules (as before); `Inventory::arrangeGround` is the client's. The host
+says which items make one pile, since that is a rule about their ammunition and charges (S6). Three results differ from
+the reference, whose own code cannot be meant:
+
+- An item wider or taller than the ground takes a whole page; the reference looks for its place for ever, or reads past
+  its table.
+- A ground that begins at the screen's edge has one column, where the reference divides by 0.
+- What a move costs is on the labels in a running battle only. The reference also shows it before the battle once the
+  ground is arranged while an item is held, though nothing is charged there.
 
 **One operation for every layout.** A layout is data: item type, section, position, loaded ammunition, fuse, whether it is a
 fixed weapon (`EquipmentLayoutItem`), in the shape `SoldierLayoutItem` has already. `_createInventoryTemplate` and
@@ -145,7 +153,9 @@ nobody and helps little. As in the reference it is not saved and starts empty af
 **What a screen shows comes from a query, checked for its viewer:** the inventory's own side; the enemy's hands, look and
 wounds only of a unit the side sees now; a mind probe's values from its event; the experience of the side's own soldiers;
 the melee damage preview, which runs the weapon's bonus rules, from the host. The minimap draws from the client's model,
-which knows no undiscovered tile.
+which knows no undiscovered tile. The inventory's answer brings what the content's scripts read of the items on the
+ground: before the first turn the side knows no floor, so that the battle's own values leave them out (S6). It names an
+item that is not researched an artifact, but still tells its type, which the client needs for the picture.
 
 **Auto combat is a switch of each player's slot in the battle.**
 

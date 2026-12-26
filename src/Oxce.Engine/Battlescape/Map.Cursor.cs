@@ -140,7 +140,7 @@ public sealed partial class Map
             return;
         }
         var frame = CursorType switch { CursorType.Psi => 11, CursorType.Waypoint => 13, _ => 15 };
-        if (_cursorSprites!.Frame(frame + _animationFrame / 4 % 2) is { } sprite) surface.BlitShaded(sprite, x, y, 0);
+        if (_cursorSprites!.Frame(frame + AnimationFrame / 4 % 2) is { } sprite) surface.BlitShaded(sprite, x, y, 0);
 
         void DrawText(Text text)
         {
@@ -305,7 +305,7 @@ public sealed partial class Map
     {
         var (x, y) = Camera.ConvertMapToScreen(at);
         x += Camera.MapOffset.X + offsetX + _spriteWidth / 2 - ArrowSize / 2;
-        y += Camera.MapOffset.Y + offsetY + (large ? 4 : 0) + LevelHeight - height - (kneeled ? 2 : 0) - ArrowSize + ArrowBob[_animationFrame % 8];
+        y += Camera.MapOffset.Y + offsetY + (large ? 4 : 0) + LevelHeight - height - (kneeled ? 2 : 0) - ArrowSize + ArrowBob[AnimationFrame % 8];
         surface.BlitShaded(Arrow!, x, y, 0, replacementColorGroup: ColorGroup(color));
     }
 }

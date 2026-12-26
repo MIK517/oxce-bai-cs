@@ -46,6 +46,12 @@ internal sealed partial class BattleState : IBattleInventoryInput, IBattleInvent
     BattleItem? IBattleInventoryInput.FindItem(int id) => FindItem(id);
     ImmutableArray<BattleItem> IBattleInventoryInput.OrderedInventoryOf(BattleUnit unit) => OrderedInventoryOf(unit);
     IEnumerable<BattleItem> IBattleInventoryInput.ItemsOnTile(BattlePosition tile) => ItemsOnTile(tile);
+    int IBattleInventoryInput.TotalWeight(BattleItem item) => TotalWeight(item);
+    bool IBattleInventoryInput.HasNegativeHealthRegen(BattleUnit unit) => HasNegativeHealthRegen(unit);
+
+    /// <summary>The unit's inventory as the viewer sees it, with what the content's scripts read of the items on the ground.</summary>
+    internal BattleInventoryView? InventoryView(BattleResearchGate research, BattleViewer viewer, int unitId) =>
+        Inventory.ViewOf(research, viewer, unitId) is { } view ? view with { GroundScripts = ScriptValuesOf(viewer.Faction, view.Ground.Select(static item => item.ItemId)) } : null;
 
     long IBattleInventoryOutput.NextArrival() => NextArrival();
     void IBattleInventoryOutput.AddToTile(BattleItem item, BattlePosition tile) => AddToTile(item, tile);

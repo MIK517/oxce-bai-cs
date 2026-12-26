@@ -87,6 +87,12 @@ public sealed class BattleSprites(RuntimePresentationContent content, RuntimeBat
     /// <summary>An armor's images of a soldier.</summary>
     internal RuntimeAvatarLook Avatar(string armorType) => _look.Avatar(armorType);
 
+    /// <summary>The sections of an inventory in the mod's order.</summary>
+    internal IReadOnlyList<RuntimeInventorySectionLook> InventorySections => _look.InventorySections;
+
+    /// <summary>The image of the inventory's mark on a body that loses health in a battle with those enviro effects.</summary>
+    internal string InventoryShockMark(string enviroEffectsId) => _look.InventoryShockMarkImage(enviroEffectsId);
+
     /// <summary>The palettes that take another's colours in a battle with those enviro effects.</summary>
     internal IReadOnlyList<KeyValuePair<string, string>> EnviroPalettes(string enviroEffectsId) => _look.EnviroPalettes(enviroEffectsId);
 

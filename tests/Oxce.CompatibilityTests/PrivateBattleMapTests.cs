@@ -23,6 +23,8 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class PrivateBattleMapTests(ITestOutputHelper output)
 {
+    private const int AnimationFrameLimit = 64 * 3 * 3 * 5 * 5 * 7 * 7;
+
     public static TheoryData<string, string> Saves() => new()
     {
         { "vanilla-ufo", "battlescape 2.sav" }, { "vanilla-ufo", "battlescape.sav" },
@@ -90,7 +92,8 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
                 return new BattleObstacleView(new BattlePosition(tile % model.Width, tile / model.Width % model.Length, tile / model.Width / model.Length), part < 4 ? (BattleTilePart)part : null);
             }));
             if (Flag("obstaclesShown")) map.EnableObstacles();
-            model.Screen = new BattleScreenState(map.AnimationFrame, Flag("alt"), Flag("ctrl"), SelectedUnitId: Value("selected"));
+            // Each of the maps took the model's one step on with every step of its own.
+            model.Screen = new BattleScreenState((model.AnimationFrame + steps) % AnimationFrameLimit, Flag("alt"), Flag("ctrl"), SelectedUnitId: Value("selected"));
             foreach (var breath in draw.GetProperty("breaths").EnumerateArray())
             {
                 var (id, frame) = (breath[0].GetInt32(), breath[1].GetInt32());
@@ -257,6 +260,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         var campaign = battle.CampaignLink!.Campaign!;
         var research = new BattleResearchGate(campaign.ArcResearch.IsResearched, campaign.DebugModeEnabled);
         var maps = new Dictionary<int, Map>();
+        var animated = new Dictionary<Map, int>();
         var before = root.GetProperty("draws").EnumerateArray().Sum(static draw => draw.GetProperty("steps").GetInt32());
         var different = new List<string>();
         var (index, asked, texts, damages, unknown, exposures, paths, marks) = (0, 0, 0, 0, 0, 0, 0, 0);
@@ -271,8 +275,9 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
                 map = new Map(harness.Context, sprites, scripts, model, root.GetProperty("tftd").GetBoolean(), Value("width"), Value("height"));
                 map.Init();
                 maps.Add(Value("width"), map);
+                animated.Add(map, 0);
             }
-            while (map.AnimationFrame != (root.GetProperty("animationFrame").GetInt32() + before) % (64 * 3 * 3 * 5 * 5 * 7 * 7)) map.Animate(false);
+            for (; animated[map] < before; animated[map]++) map.Animate(false);
             foreach (var unit in model.Units.Keys) model.SetMotion(unit, model.MotionOf(unit) with { BreathExhaleFrame = -1, BreathInhaleFrame = -1 });
             map.Camera.MapOffset = new BattlePosition(Value("x"), Value("y"), Value("z"));
             (ui.BattleCursorInfo, ui.BattleThrowCursorPlain, ui.BattlePathPreview) = (Flag("info"), Flag("throwPlain"), (BattlePathPreview)Value("preview"));
@@ -299,7 +304,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
                 Wear(battle, model, actor, (armor, size), actor.Position!.Value);
                 model.Apply(new BattleUnitsChanged(BattleFaction.Player, [seen with { Look = seen.Look! with { ArmorId = armor, Size = size } }]));
             }
-            model.Screen = new BattleScreenState(map.AnimationFrame, Flag("alt"), Flag("ctrl"), SelectedUnitId: actor.Id);
+            model.Screen = new BattleScreenState((model.AnimationFrame + before) % AnimationFrameLimit, Flag("alt"), Flag("ctrl"), SelectedUnitId: actor.Id);
             map.SetCursorType((CursorType)Value("cursor"));
             map.SetSelectorPosition(Value("mouseX"), Value("mouseY"));
             map.Aim = new BattleCursorAim(actor.Id, Value("item"), Enum.GetValues<BattleAimKind>().First(kind => (int)BattleState.AimType(kind) == Value("type")), Flag("spray"));
