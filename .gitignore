@@ -1,3 +1,6 @@
+# Written by tools/generate-code-map.py.
+docs/code-map.md
+
 **/bin/
 **/obj/
 **/TestResults/
