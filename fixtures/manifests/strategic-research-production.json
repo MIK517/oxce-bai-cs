@@ -19,7 +19,8 @@
     { "path": "fixtures/public/mods/strategic-logistics/logistics/metadata.yml", "size": 93, "sha256": "96541ca5d20767174f5c1dea04d5e42a6cb9f5d8a3ba9b4344def2e37026f478" },
     { "path": "fixtures/public/savegames/strategic-research-production.rul", "size": 3392, "sha256": "0bfea7c355d34efc0275dd9cb1bfc764cb32a367e6b5771f2c73be69982872c4" },
     { "path": "fixtures/reference-probes/savegames/strategic_research_production_probe.cpp", "size": 2263, "sha256": "aadad76923018071f1741226832985e0669c402d37ddfe0957c1e746e45c0580" },
-    { "path": "tools/capture-strategic-research-production-reference.ps1", "size": 3636, "sha256": "629ba97a41e303acac357a714c03f01596926db739d2c40c96c6d3ff78e65cc0" }
+    { "path": "tools/capture-strategic-research-production-reference.ps1", "size": 1236, "sha256": "7776946ee029c4dff52838cc784d9f84d147c43a295060da2b718acd3c60175d" },
+    { "path": "tools/ReferenceCapture.psm1", "size": 8745, "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c" }
   ],
   "normalization": ["compact-json"],
   "expected": "fixtures/expected/savegames/strategic-research-production.expected.json"

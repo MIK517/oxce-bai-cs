@@ -15,7 +15,8 @@
   },
   "inputs": [
     { "path": "fixtures/reference-probes/savegames/strategic_time_probe.cpp", "size": 1933, "sha256": "3980fde431ab8cdf1430afbd69e7b8d1674bc6db36ae32112c3ac161c68a4196" },
-    { "path": "tools/capture-strategic-time-reference.ps1", "size": 2435, "sha256": "c810bed64ccc697bdf5a5a37245f8ae0eb24ea42dc41b16e8b9c193794c50cfa" }
+    { "path": "tools/capture-strategic-time-reference.ps1", "size": 772, "sha256": "744c0b359395d2237b669985239e953e4858aad121a3773e71ff762e5a6f81d8" },
+    { "path": "tools/ReferenceCapture.psm1", "size": 8745, "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c" }
   ],
   "normalization": ["compact-json"],
   "expected": "fixtures/expected/savegames/strategic-time.expected.json"

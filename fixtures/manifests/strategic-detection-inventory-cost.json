@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-detection-inventory-cost-reference.ps1",
-      "size": 2941,
-      "sha256": "5672531f9a691c24ccbb5dd23999fd8fdd117e678b934180c5472d8cf64c78ba"
+      "size": 832,
+      "sha256": "5c09108f3fe1728e989b27aa5a52477c41b1717731b151ff6e1c18a8fe9d6f64"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

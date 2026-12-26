@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-world-monthly-context-reference.ps1",
-      "size": 3921,
-      "sha256": "324b6be44c7d4fddfb36e4a9bfa51b60ee834ba4ca4e52f0612da1329a09a837"
+      "size": 1773,
+      "sha256": "b6aa5f0a30cf54a2f90b2eed227901d8dc9fcdf0d98fd343e8daab330f315b46"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-world-monthly-context.rul",

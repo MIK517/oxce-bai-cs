@@ -19,8 +19,13 @@
     },
     {
       "path": "tools/capture-strategic-crashed-ufo-reference.ps1",
-      "size": 3254,
-      "sha256": "58731ca180bdd15a839784711e427a96eb19e3cdaab6ccf1949e1b4c9a60152e"
+      "size": 1229,
+      "sha256": "4fbcc8248b8a3ad2dac1a25b1916a4c89cb76d59e9216d44aabd5cb1b03b2782"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-world.rul",

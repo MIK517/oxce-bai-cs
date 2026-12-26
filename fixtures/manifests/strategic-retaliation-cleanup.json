@@ -19,8 +19,13 @@
     },
     {
       "path": "tools/capture-strategic-retaliation-cleanup-reference.ps1",
-      "size": 2781,
-      "sha256": "bd4571d8ef98340eafc7b0774dfce37e5f59c1f9239d1bbc264df2b56db8e3be"
+      "size": 770,
+      "sha256": "e46695c6de71a1398f0938e94517f1abf01351d116b5b6cd055311ca2e5d83f0"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-retaliation-cleanup.rul",

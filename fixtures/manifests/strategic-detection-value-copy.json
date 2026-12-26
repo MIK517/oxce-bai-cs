@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-detection-value-copy-reference.ps1",
-      "size": 2889,
-      "sha256": "fa41dd63689f99069c80d00c9b0f86689a67a92a34c3c4f848862a4a3014a323"
+      "size": 800,
+      "sha256": "3c6acd6708213124318a0eaa4ccc8dc6f20b90faf8e2b394dcb9638f020805d3"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

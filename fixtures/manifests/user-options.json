@@ -21,8 +21,13 @@
     },
     {
       "path": "tools/capture-user-options-reference.ps1",
-      "size": 4405,
-      "sha256": "77a34cff11b54ea2460572514f2064ae97516e13ab1c97257d78396491648cee"
+      "size": 2192,
+      "sha256": "226f80856ab1c382fb1544f735dc752cd6ed67da415f7be0cf92cb2482b42332"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": ["canonical-json-v1"],

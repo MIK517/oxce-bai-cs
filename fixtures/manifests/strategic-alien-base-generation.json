@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-alien-base-generation-reference.ps1",
-      "size": 3803,
-      "sha256": "b38a817c24c30cdd06bb4972255bfe41ae869551ca6f4655c20a53f9a8d7a5bd"
+      "size": 1887,
+      "sha256": "d435315c87c391efd366853cd8e7c20ccdc66b173d30c076da27126f0dacab79"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-alien-base-generation.rul",

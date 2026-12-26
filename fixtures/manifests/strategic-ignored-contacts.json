@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-ignored-contacts-reference.ps1",
-      "size": 3356,
-      "sha256": "5383143a3e52b2b9ba2736107591fed75eadfdc4a5a2e88d3628cd2ae683120b"
+      "size": 1251,
+      "sha256": "0536a1ca082ab4846999778bdcd4068f4a89029f0af8a3bd8cfd2e62625caae0"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

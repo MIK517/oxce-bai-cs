@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-event-scripts-reference.ps1",
-      "size": 3206,
-      "sha256": "505733dc85776652ec7cdd99ac39a17746ebdecfcba163577987afc54b24bad9"
+      "size": 1162,
+      "sha256": "105e596c3a64486b7b6037504736aa99b8bcf96a12fb36691f70cb6212d74d6a"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-event-scripts.rul",

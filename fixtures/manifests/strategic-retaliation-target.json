@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-retaliation-target-reference.ps1",
-      "size": 2641,
-      "sha256": "336ce97c9baed02b765e4a050af7bb9aa03c7449cfbd64df0cddd18f3c504af4"
+      "size": 706,
+      "sha256": "84a3a7f425710856dfd66cdb712c547f152d8e41f7d0bda56db2c34b1e174a40"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

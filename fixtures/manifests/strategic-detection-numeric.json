@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-detection-numeric-reference.ps1",
-      "size": 3618,
-      "sha256": "cb3357a4c5f1a37e2fcc55097af7ffbcb7671fea2da332e96fcc57c092999db0"
+      "size": 805,
+      "sha256": "e0c41ea82916875862df5282401713148247f1998890193438da2be758e1a636"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

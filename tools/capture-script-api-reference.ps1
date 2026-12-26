@@ -1,8 +1,7 @@
 [CmdletBinding()]
 param(
     [string] $ReferenceRoot,
-    [string] $OutputPath = (Join-Path $PSScriptRoot "..\artifacts\reference-script-api\script-api.actual.json"),
-    [string] $ExpectedCommit = "4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15"
+    [string] $OutputPath = (Join-Path $PSScriptRoot "..\artifacts\reference-script-api\script-api.actual.json")
 )
 
 $referenceSources = @(
@@ -38,7 +37,6 @@ $metadataPath = Join-Path $outputDirectory "script-api.metadata.json"
 $arguments = @{
     OutputPath = $metadataPath
     ProbeStem = "script_api_catalog_probe"
-    ExpectedCommit = $ExpectedCommit
     AllowUnresolvedProviderSymbols = $true
     ExtraReferenceSources = $referenceSources
 }

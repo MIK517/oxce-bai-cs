@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-alien-base-hunt-generation-reference.ps1",
-      "size": 4841,
-      "sha256": "060c0c8d84e85643f44db66eebdc82133b124e80b86ddbf5671e3c0cfff1316f"
+      "size": 2847,
+      "sha256": "9d6d7cc37b06a5fa1978f76b9728a51bb5759033e846aa0dfd22ae839c895442"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-alien-base-hunt-generation.rul",

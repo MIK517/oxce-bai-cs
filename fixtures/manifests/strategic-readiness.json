@@ -20,7 +20,8 @@
     { "path": "fixtures/public/savegames/strategic-bases.rul", "size": 4555, "sha256": "b87775be3de93afa0500894c281c7cfdf33dbb48bf5a44889dcc581149266640" },
     { "path": "fixtures/public/savegames/strategic-servicing.rul", "size": 741, "sha256": "9ba28cb492f5e9a1e0a8e764f852685e2243c6518f2358e96c75992c55517bd7" },
     { "path": "fixtures/reference-probes/savegames/strategic_readiness_probe.cpp", "size": 4196, "sha256": "2f536ea7b09cc15e30029d100d5e19fe3e97ccac8ca307eb37b91ee2c88978ef" },
-    { "path": "tools/capture-strategic-readiness-reference.ps1", "size": 3935, "sha256": "b74b56391bf8404171e66e436fa1fdca26d8e76bf1ab8aa7ab5d2c73b38431fa" }
+    { "path": "tools/capture-strategic-readiness-reference.ps1", "size": 1597, "sha256": "64943156bc77d43b020a8ebd6459c23b537af08531d48a455d941f4795fc28e3" },
+    { "path": "tools/ReferenceCapture.psm1", "size": 8745, "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c" }
   ],
   "normalization": ["compact-json"],
   "expected": "fixtures/expected/savegames/strategic-readiness.expected.json"

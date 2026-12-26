@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-research-diary-execution-reference.ps1",
-      "size": 4211,
-      "sha256": "a7224a44baf1512a765419434167287b7861f60a350ebfefc6253613e72ab833"
+      "size": 1916,
+      "sha256": "89028e796c3c2cb223499d4855fc9d8508593ed6da44f04bf142558b27799b05"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     }
   ],
   "normalization": [

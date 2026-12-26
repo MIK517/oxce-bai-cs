@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-alien-base-hunt-timer-reference.ps1",
-      "size": 3589,
-      "sha256": "8b208b9ce3ef105cc41a06b9e24d2114b69b8837c06b4cb46948fceb286e2ba4"
+      "size": 1603,
+      "sha256": "efff3d17df22461fb2ae12b821a666c737c1421b3bbefd88431d4704344afc97"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-alien-base-hunt-timer.rul",

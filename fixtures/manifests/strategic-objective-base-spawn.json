@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-objective-base-spawn-reference.ps1",
-      "size": 3370,
-      "sha256": "f7d527f6f3c0d92def3a6f99240218e8cb7e750f6b139f93c2076fd8fccdcc38"
+      "size": 1429,
+      "sha256": "b46cfe96dc6bf3ff0ba83a669057e776dd31311029ca3d8e76c0dfba08f184d8"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-objective-base.rul",

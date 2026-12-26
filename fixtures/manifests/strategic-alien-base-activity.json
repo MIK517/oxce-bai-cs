@@ -20,8 +20,13 @@
     },
     {
       "path": "tools/capture-strategic-alien-base-activity-reference.ps1",
-      "size": 3780,
-      "sha256": "a8dddcd45e3f582864e0f318f1febad295f3bd183ee741624e80e0fc4ef30cd9"
+      "size": 1863,
+      "sha256": "c6f759d88dcc3aa7a2c8ac6a39acca6b2859cc53cf6f973bc3c67f6d51ff0c84"
+    },
+    {
+      "path": "tools/ReferenceCapture.psm1",
+      "size": 8745,
+      "sha256": "e86dc0a73415ba1dda5c155deab591aaf0a46a811c5d8f11f1f066a161cd8e5c"
     },
     {
       "path": "fixtures/public/savegames/strategic-alien-base-activity.rul",
