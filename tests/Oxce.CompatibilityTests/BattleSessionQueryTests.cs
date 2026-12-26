@@ -1,3 +1,4 @@
+using Oxce.Engine.Battlescape;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
@@ -48,6 +49,26 @@ public sealed class BattleSessionQueryTests
         Assert.DoesNotContain(FirstVehicle, second.Battle.QueryBattle()!.Units.Where(static unit => unit.Faction == BattleFaction.Player).Select(static unit => unit.Id));
         Assert.NotNull(first.Battle.QuerySelection());
         Assert.Null(first.Battle.QueryUnitInfo(alien.Id));
+    }
+
+    [Fact]
+    public void TheRevisionAloneIsTheOverviewsAndTheClientReadsTheBattleAgainOnlyWhenItMoved()
+    {
+        var (campaign, battle, session) = Playing();
+        using var player = session.Attach(PlayerId.Local);
+        var queries = player.Battle!;
+        Assert.Equal(queries.QueryBattle()!.Revision, queries.QueryBattleRevision());
+        Assert.Equal(battle.Revision, campaign.GetQuery<IBattleQuery>()!.QueryBattleRevision());
+        var model = new BattleViewModel(player, queries);
+        Assert.True(model.Refresh());
+        var shown = model.Overview;
+        Assert.False(model.Refresh());
+        Assert.Same(shown, model.Overview);
+        battle.MarkChanged();
+        Assert.True(model.Refresh());
+        Assert.Equal(battle.Revision, model.Overview!.Revision);
+        using var stranger = session.Attach(new PlayerId(5));
+        Assert.Null(stranger.Battle!.QueryBattleRevision());
     }
 
     [Fact]

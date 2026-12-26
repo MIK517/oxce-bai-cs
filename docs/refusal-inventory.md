@@ -68,7 +68,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A soldier template with tags needs the script tag catalog." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs:283`
 - "A stage point needs a later level to check." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs:188`
 - "A staged tick's campaign differs from {what} near: {Excerpt(actualJson, start)} (expected {Excerpt(expected, start)})." — `Oxce.Gameplay/Campaigns/StagingVerification.cs:32`
-- "A trial copy needs the battle's runtime." — `Oxce.Gameplay/Battles/CampaignBattles.cs:577`
+- "A trial copy needs the battle's runtime." — `Oxce.Gameplay/Battles/CampaignBattles.cs:579`
 - "A {what} has an unsupported kind." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs:600`
 - "Accounting bounds are reversed." — `Oxce.Gameplay/Campaigns/ProductionAccountingCapacity.cs:16`
 - "An intercepted UFO has no mission." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs:94`

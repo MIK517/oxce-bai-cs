@@ -76,6 +76,7 @@ public sealed class BattlescapeStateTests
         public BattleCursorView? QueryCursor(BattleCursorAim aim, BattlePosition target, bool ctrl) => null;
         public IReadOnlyList<BattleContactMark>? QueryContacts() => [];
         public BattleOverview? QueryBattle() => throw new NotSupportedException();
+        public long? QueryBattleRevision() => throw new NotSupportedException();
         public BattleAbortView? QueryAbort() => throw new NotSupportedException();
         public BattleBriefing? QueryBriefing() => throw new NotSupportedException();
         public BattleLevelView? QueryLevel(int level) => throw new NotSupportedException();
