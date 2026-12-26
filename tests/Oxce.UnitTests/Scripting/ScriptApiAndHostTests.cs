@@ -156,6 +156,21 @@ public sealed class ScriptApiAndHostTests
         Assert.Equal(11, ScriptVm.Execute(compiled.Program!).Outputs["result"]);
     }
 
+    [Theory]
+    [InlineData("var int GLOBAL_VALUE; return result;", "Probe", "result", false)]
+    [InlineData("begin; const int GLOBAL_VALUE 1; end; return result;", "Probe", "result", false)]
+    [InlineData("return GLOBAL_VALUE;", "Probe", "GLOBAL_VALUE", false)]
+    [InlineData("var int GLOBAL_VALUE; return result;", "Other", "result", true)]
+    [InlineData("set result GLOBAL_VALUE; return result;", "Other", "result", false)]
+    [InlineData("return GLOBAL_VALUE;", "Other", "GLOBAL_VALUE", true)]
+    public void AConstantTakesItsNameInItsParserGroupsOnly(string source, string group, string output, bool compiles)
+    {
+        var compiled = ScriptCompiler.Compile(source, new ScriptParserDefinition("Probe", [output], Catalog, [group]));
+
+        Assert.Equal(compiles, compiled.Succeeded);
+        if (group == "Probe") Assert.Equal(ScriptDiagnosticCodes.DuplicateSymbol, Assert.Single(compiled.Diagnostics).Code);
+    }
+
     [Fact]
     public void WritableBindingArgumentsRequireRegisters()
     {

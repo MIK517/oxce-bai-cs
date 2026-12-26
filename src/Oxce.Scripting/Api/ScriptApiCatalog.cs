@@ -308,9 +308,6 @@ public sealed class ScriptApiCatalog
     public bool TryGetConstant(string name, [NotNullWhen(true)] out ScriptConstantDeclaration? declaration) =>
         (_constantsByName ??= Constants.ToDictionary(static constant => constant.Name, StringComparer.Ordinal)).TryGetValue(name, out declaration);
 
-    public IEnumerable<ScriptConstantDeclaration> GetConstants(IReadOnlySet<string> parserGroups) =>
-        Constants.Where(constant => constant.ParserGroups.Any(parserGroups.Contains));
-
     private static ReadOnlyDictionary<(string Name, string ParserGroup),
         IReadOnlyList<ScriptBindingDeclaration>> IndexBindingsByParserGroup(
             IEnumerable<ScriptBindingDeclaration> bindings) => new(

@@ -41,6 +41,9 @@ public sealed class ScriptSymbolTable
     private readonly List<Dictionary<string, ScriptSymbol>> _scopes =
         [new Dictionary<string, ScriptSymbol>(StringComparer.Ordinal)];
 
+    /// <summary>Resolves the names that no scope declares, which cannot be declared again.</summary>
+    internal Func<string, ScriptSymbol?>? Constants { get; set; }
+
     public int ScopeDepth => _scopes.Count;
 
     public void PushScope() => _scopes.Add(new Dictionary<string, ScriptSymbol>(StringComparer.Ordinal));
@@ -76,7 +79,7 @@ public sealed class ScriptSymbolTable
                 return true;
             }
         }
-        symbol = null;
-        return false;
+        symbol = Constants?.Invoke(name);
+        return symbol is not null;
     }
 }
