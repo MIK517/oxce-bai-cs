@@ -82,7 +82,7 @@ public sealed partial class BattleMapTerrainTests
     {
         var map = HiddenMap(new ScreenHarness());
         for (var frame = 0; frame < 100; frame++) Frame();
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         for (var frame = 0; frame < 16; frame++) Frame();
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 0);
 

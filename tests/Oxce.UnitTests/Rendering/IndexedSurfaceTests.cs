@@ -195,7 +195,7 @@ public sealed class IndexedSurfaceTests
         var scratch = new double[points.Length];
         surface.FillPolygon(points, 7, scratch);
 
-        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var allocatedBefore = AllocationMeasurement.Start();
         for (var index = 0; index < 1_000; index++) surface.FillPolygon(points, 7, scratch);
         var allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
 

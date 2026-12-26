@@ -419,7 +419,7 @@ public sealed partial class BattleUnitSpriteTests
         var map = Walking(1, 3, new(2, 0, 0));
         map.Model.Apply(new BattleUnitsChanged(BattleFaction.Player, [map.Model.Units[1] with { BreathChance = 60 }]));
         for (var step = 0; step < 64; step++) Frame();
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         for (var step = 0; step < 64; step++) Frame();
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
 

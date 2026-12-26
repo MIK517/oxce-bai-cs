@@ -2761,7 +2761,7 @@ Prefer these over local copies (see AGENTS.md, *Test conventions*).
 ### [tests/Shared/AllocationMeasurement.cs](../tests/Shared/AllocationMeasurement.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 
 - `AllocationMeasurement` (class)
-- members: `Name`
+- members: `Name`, `Start`
 
 ### [tests/Shared/BattlePanelFixture.cs](../tests/Shared/BattlePanelFixture.cs) - linked into Oxce.CompatibilityTests, Oxce.UnitTests
 

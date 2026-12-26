@@ -315,7 +315,7 @@ public sealed partial class BattleMapTerrainTests
         map.Aim = Shot with { Kind = BattleAimKind.Launch };
         for (var index = 0; index < 12; index++) map.Waypoints.Add(Aimed);
         for (var step = 0; step < 16; step++) Frame(map);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         for (var step = 0; step < 16; step++) Frame(map);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }

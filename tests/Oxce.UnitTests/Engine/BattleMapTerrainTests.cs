@@ -622,7 +622,7 @@ public sealed partial class BattleMapTerrainTests
         map.SetCursorType(CursorType.Normal);
         PointAt(map, new(1, 1, 0));
         for (var step = 0; step < 16; step++) Frame();
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         for (var step = 0; step < 16; step++) Frame();
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
 

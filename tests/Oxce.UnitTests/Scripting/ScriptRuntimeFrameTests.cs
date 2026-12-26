@@ -38,7 +38,7 @@ public sealed class ScriptRuntimeFrameTests
         Assert.Equal(5, current.InputCount);
         Assert.True(ScriptEventRunner.Execute(composed.Plan!, current, initial, outputs, frame, inputs: inputs).Succeeded);
         Assert.Equal(622, outputs[0].Scalar);
-        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var allocatedBefore = AllocationMeasurement.Start();
         var succeeded = true;
         for (var i = 0; i < 100; i++)
             succeeded &= ScriptEventRunner.Execute(composed.Plan!, current, initial, outputs, frame, inputs: inputs).Succeeded;
@@ -71,7 +71,7 @@ public sealed class ScriptRuntimeFrameTests
         Span<int> output = stackalloc int[1];
         Assert.True(ScriptVm.ExecuteScalar(program, initial, output, frame).Succeeded);
 
-        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var allocatedBefore = AllocationMeasurement.Start();
         var allSucceeded = true;
         for (var index = 0; index < 100; index++)
         {
@@ -377,7 +377,7 @@ public sealed class ScriptRuntimeFrameTests
         var outputs = new ScriptRuntimeValue[1];
         Assert.True(ScriptEventRunner.Execute(composed.Plan!, current, initial, outputs, frame).Succeeded);
 
-        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var allocatedBefore = AllocationMeasurement.Start();
         var allSucceeded = true;
         for (var index = 0; index < 10_000; index++)
             allSucceeded &= ScriptEventRunner.Execute(composed.Plan!, current, initial, outputs, frame).Succeeded;

@@ -632,7 +632,7 @@ public sealed class BattlescapeStateTests
     {
         var shown = Show(answers: static host => host.Units[First] = InSight([11, 12], 1, [13], [13, 14], [15, 13]), model: Model([Unit(First, Numbers with { FatalWounds = [0, 0, 2, 0, 0, 0] }, left: (Gun, "STR_GUN"), right: (Kit, "STR_KIT")), Unit(Second)]));
         for (var step = 0; step < 50; step++) shown.State.Animate();
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         for (var step = 0; step < 50; step++) shown.State.Animate();
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }

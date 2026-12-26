@@ -161,7 +161,7 @@ public sealed class GlobeRendererTests
         Assert.DoesNotContain(surface.Pixels.ToArray(), color => color is 0x41 or 0x51 or 0x61 or 0x10 or 0x11);
 
         var options = new GlobeRenderOptions();
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         for (var frame = 0; frame < 3; frame++) renderer.Render(scene, Noon, options, blinkOn: frame % 2 == 0);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
@@ -214,7 +214,7 @@ public sealed class GlobeRendererTests
 
         var options = new GlobeRenderOptions();
         var craftRange = new GlobeCircle(0, 0, 0.4, 64);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = AllocationMeasurement.Start();
         for (var frame = 0; frame < 3; frame++) renderer.Render(scene, Noon, options, frame % 2 == 0, craftRange);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
