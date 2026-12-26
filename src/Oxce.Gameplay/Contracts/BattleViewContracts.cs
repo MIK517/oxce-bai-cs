@@ -12,7 +12,8 @@ public sealed record SelectUnit(int UnitId) : IBattleCommand, IUnitCommand;
 /// <summary>
 /// The next or previous soldier button (<c>BattlescapeState::btnNextSoldierClick</c>, <c>btnPrevSoldierClick</c>), walking the unit
 /// list from <see cref="UnitId"/>, the unit the client has selected. <see cref="InventoryOnly"/> is the inventory screen's walk
-/// (<c>InventoryState::btnNextClick</c>: reselect not checked, a unit with an inventory required).
+/// (<c>InventoryState::btnNextClick</c>: reselect not checked, a unit with an inventory required), among the units of the
+/// sending slot.
 /// </summary>
 public sealed record SelectNextUnit(int UnitId, bool Backwards = false, bool InventoryOnly = false) : IBattleCommand, IUnitCommand;
 

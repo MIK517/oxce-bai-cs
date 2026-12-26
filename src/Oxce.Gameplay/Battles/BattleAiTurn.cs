@@ -313,8 +313,12 @@ internal sealed partial class BattleState
     /// it does here: the flag only makes the last compatible item the choice (at the cheapest one's cost) and returns true when some ammunition was found though the time units
     /// could not be paid. <see cref="HandleAi"/>'s gate asks it that way, so the gate reloads.
     /// </summary>
-    internal bool ReloadAmmo(BattleUnit unit, bool justCheckIfICould)
+    internal bool ReloadAmmo(BattleUnit unit, bool justCheckIfICould) => ReloadAmmo(unit, justCheckIfICould, out _);
+
+    /// <summary><see cref="ReloadAmmo(BattleUnit, bool)"/>, with what was loaded and what it cost; null when nothing was.</summary>
+    private bool ReloadAmmo(BattleUnit unit, bool justCheckIfICould, out (BattleItem Weapon, BattleItem Ammo, int Slot, int Cost)? loaded)
     {
+        loaded = null;
         for (var hand = 0; hand < 2; hand++)
         {
             var weapon = HandWeapon(unit, hand == 0 ? RightHand : LeftHand);
@@ -344,6 +348,7 @@ internal sealed partial class BattleState
             if (ammo is not null && unit.SpendTimeUnits(tuCost))
             {
                 Inventory.SetAmmoForSlot(weapon, slotAmmo, ammo);
+                loaded = (weapon, ammo, slotAmmo, tuCost);
                 return true;
             }
             if (ammo is not null && justCheckIfICould) return true;

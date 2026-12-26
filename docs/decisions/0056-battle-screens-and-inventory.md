@@ -33,13 +33,17 @@ does it: gravity on the tile of the unit that is selected then, the items' light
 seen after it. The open state is the slot's, is not saved, and never waits for a client. It stays open over the commands
 the screen itself sends:
 
-- the previous and next unit (`SelectNextUnit` with `InventoryOnly`), which becomes the unit the inventory is open for;
+- the previous and next unit (`SelectNextUnit` with `InventoryOnly`), among the units of the sending slot; it
+  becomes the unit the inventory is open for;
 - the moves, automatic placing, loading, unloading, priming and unpriming (also as `PrimeItem` and `UnprimeItem`);
 - the layouts, clearing, the automatic equipment and the rename.
 
 Any other command of that slot that acts in the battle (another selection, a ready key and a reload too), the end of its
 turn, a save and the slot's leaving close it first, for the unit it is open for. A change without an open inventory settles
-by itself, as now. Another player's units and views are not held up meanwhile.
+by itself, as now. Another player's units and views are not held up meanwhile. The commands of the list keep it open for the
+unit it is open for only: a change for another unit of the slot is on another tile, which the close would not settle, so it
+closes it first. A close that comes before another command is told even when that command is then refused. The end of
+the turn is the exception: it closes every slot's inventory once it is not refused, and a refused one leaves them open.
 
 **The screen holds what the reference's screen holds.** The item on the cursor, the arrangement and page of the ground, the
 search text, the copied template and the last global layout's index are client state. The host hears of an item when it is

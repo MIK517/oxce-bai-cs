@@ -155,6 +155,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             var battle = runtime.State;
             var link = BattleRestoreCampaign.From(campaign);
             if (battle.EndTurnRefusal(command.UnitId, campaign.Content, link) is { } refusal) return Blocked(refusal);
+            // The turn is the whole side's, so every slot's open inventory closes with it, once the turn does end: a refused end leaves them open.
+            runtime.SettleInventories();
             battle.RunEndTurn(link);
             // The end of the turn X-COM's new turn asked for itself (battleAutoEnd), as a command's own does (BattleRuntime.Execute).
             runtime.RunRequestedEndTurns(campaign.Content, link);
@@ -265,11 +267,12 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public bool OutcomePending() => campaign.Read(() => _battle?.PendingOutcome is not null);
 
     public IReadOnlyList<BattleUnitController> QueryControllers() => campaign.Read(() => _battle is { } battle
-        ? battle.Units.Select(static unit => new BattleUnitController(unit.Id, unit.Faction, SlotOf(unit.Controller))
+        ? battle.Units.Select(unit => new BattleUnitController(unit.Id, unit.Faction, SlotOf(unit.Controller))
         {
             // As PrepareNewTurn gives it back.
             Home = unit.Faction == unit.OriginalFaction ? null
                 : (unit.OriginalFaction, SlotOf(unit.HomeController ?? BattleUnitSnapshot.DefaultController(unit.OriginalFaction))),
+            InventoryOpen = _runtime?.HasInventoryOpen(unit.Id) == true,
         }).ToArray()
         : []);
 

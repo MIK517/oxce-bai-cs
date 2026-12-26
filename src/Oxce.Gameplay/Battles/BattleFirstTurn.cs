@@ -407,7 +407,7 @@ internal sealed partial class BattleState
         NewTurnUpdateScripts(campaign);
         // The falls the spawns and the inventory's gravity started run when the battlescape first thinks.
         RequeueFallingUnits();
-        Inventory.Close();
+        Inventory.Close(SelectedUnitId);
         ResolveFalls();
     }
 

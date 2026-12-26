@@ -39,12 +39,21 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
     private int _slot;
     private bool _finishPending;
 
+    /// <summary>The unit the host opened the battle's inventory for (<see cref="OpenInventory"/>); the close names it, whichever of the slot's units is shown by then.</summary>
+    private readonly int? _opened;
+
     /// <summary>The turns the prime button sets a settable fuse to (0 to 23, <c>PrimeGrenadeState</c>'s chooser).</summary>
     public int PrimeTurns { get; private set; }
 
     public BattleInventoryScreen(BattleUiContext context, bool preBattle) : base(context)
     {
         _preBattle = preBattle;
+        // Before the first turn there is nothing to open: StartFirstTurn is the close that settles.
+        if (!preBattle && UnitId() is { } unit)
+        {
+            _opened = unit;
+            Message = Code(Context.Commands.Execute(new OpenInventory(unit)));
+        }
         Reload();
         Changed();
     }
@@ -163,6 +172,8 @@ public sealed class BattleInventoryScreen : BattleScreenBase, IRevealedScreen
     {
         if (!_preBattle)
         {
+            // The host may have closed it already, which it answers with a refusal that says nothing to the player.
+            if (_opened is { } unit) Context.Commands.Execute(new CloseInventory(unit));
             ExitRequested = true;
             return;
         }

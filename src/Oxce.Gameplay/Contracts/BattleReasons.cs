@@ -103,6 +103,32 @@ internal static class BattlePrimeReasons
         "The item's fuse type is not a settable, instant or fixed (0 to 63 turns) fuse, so the item has no default fuse to prime it with.");
 }
 
+/// <summary>The reasons the reload key, the ready keys and the key that clears the left hand refuse; without a text key the reference does nothing and says nothing.</summary>
+internal static class BattleHandKeyReasons
+{
+    internal const string NotEnoughTimeUnitsKey = "STR_NOT_ENOUGH_TIME_UNITS";
+
+    internal static readonly CampaignReason NothingToReload = new("battle.reload-nothing-to-do",
+        "No weapon in the unit's hands lacks ammunition that the unit carries and has the time units to load.");
+
+    internal static readonly CampaignReason ItemKindUnknown = new("battle.ready-item-kind-unknown",
+        "The kind of item to ready is not one of the eight.");
+
+    internal static readonly CampaignReason NoItem = new("battle.ready-item-none",
+        "The unit neither carries nor stands on such an item (STR_NO_ITEM).")
+    { TextKey = "STR_NO_ITEM" };
+
+    internal static readonly CampaignReason ItemReady = new("battle.ready-item-in-hand",
+        "The item is in the left hand, and it is primed or needs no priming.");
+
+    internal static readonly CampaignReason HandEmpty = new("battle.left-hand-empty",
+        "The left hand is empty.");
+
+    internal static readonly CampaignReason NotEnoughTimeUnits = new("battle.hand-key-not-enough-time-units",
+        "The unit lacks the time units or the room (STR_NOT_ENOUGH_TIME_UNITS).")
+    { TextKey = NotEnoughTimeUnitsKey };
+}
+
 /// <summary>The refusals the battle's host layer gives: a faulted battle, an unknown command, the campaign's battle gates and the interim hostile reserve.</summary>
 internal static class BattleHostReasons
 {

@@ -29,7 +29,6 @@ public sealed class BattleInventoryComponentTests
         public RuntimeRuleCatalog? Rules => arena.Rules;
         public BattlePhase Phase { get; set; } = BattlePhase.InProgress;
         public BattleFaction Side { get; set; } = BattleFaction.Player;
-        public int? SelectedUnitId { get; set; }
         public IReadOnlyList<BattleUnit> Units => [arena.Soldier, arena.Alien];
         public BattleUnit? UnitById(int id) => Units.FirstOrDefault(unit => unit.Id == id);
         public BattleItem? ItemById(int id) => Held.Find(item => item.Id == id);
@@ -119,10 +118,9 @@ public sealed class BattleInventoryComponentTests
     }
 
     [Fact]
-    public void TheCloseSettlesTheSelectedUnitsTileThenTheItemsLightThenTheSight()
+    public void TheCloseSettlesTheTileOfItsUnitThenTheItemsLightThenTheSight()
     {
         var (inventory, world, arena) = Create();
-        world.SelectedUnitId = arena.Alien.Id;
         // At night: a light left of an item that is gone, and a sight that was never taken.
         arena.Battle.GlobalShade = 15;
         arena.Relight();
@@ -131,13 +129,12 @@ public sealed class BattleInventoryComponentTests
         arena.Forget();
         Assert.Equal(9, arena.Map.LightMulti(lit, BattleLightLayer.Items));
         Assert.False(Arena.Sees(arena.Soldier, arena.Alien));
-        inventory.Close();
+        inventory.Close(arena.Alien.Id);
         Assert.Equal(["gravity 15,10"], world.Told);
         Assert.Equal(0, arena.Map.LightMulti(lit, BattleLightLayer.Items));
         Assert.True(Arena.Sees(arena.Soldier, arena.Alien));
-        // Nobody selected: no tile takes gravity.
-        world.SelectedUnitId = null;
-        inventory.Close();
+        // For nobody: no tile takes gravity.
+        inventory.Close(null);
         Assert.Equal(["gravity 15,10", "gravity nowhere"], world.Told);
     }
 }

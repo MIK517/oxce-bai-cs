@@ -579,10 +579,10 @@ public sealed class BattleRuntimeTests
     }
 
     [Theory]
-    [InlineData("battle.inventory-unavailable", "MoveInventoryItem AutoPlaceInventoryItem UseInventoryFeature")]
+    [InlineData("battle.inventory-unavailable", "MoveInventoryItem AutoPlaceInventoryItem UseInventoryFeature OpenInventory CloseInventory")]
     [InlineData("battle.selection-unavailable", "SelectUnit SelectNextUnit SkipUnit ReselectSkippedUnit SelectSpotter TurnUnit KneelUnit SetTimeUnitReserve ToggleKneelReserve " +
         "SetNameDisplay SetPersonalLight KeepMapVision MarkUnit ClearAllTimeUnits ClearTimeUnits SetActiveHand ToggleHandForReactions WalkUnit MoveUnitUpDown Attack PrimeItem " +
-        "UnprimeItem UseMedikit UseSkill CancelAction AbortMission EndTurn")]
+        "UnprimeItem UseMedikit UseSkill CancelAction AbortMission EndTurn ReloadWeapon ReadyItem ClearLeftHand")]
     [InlineData("battle.not-in-briefing", "BeginBriefing ConfirmBriefing")]
     [InlineData("battle.not-before-first-turn", "StartFirstTurn")]
     [InlineData("battle.no-outcome", "FinishBattle")]

@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 10, hold 18, invariant 137, bound 191, action 184, mark 78, input 498; 1116 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 10, hold 18, invariant 137, bound 191, action 191, mark 78, input 498; 1123 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -442,6 +442,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "No unit of another faction that the player has spotted stands on the tile." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "No unit the attacker may target with this psi action stands on the tile: nobody the attacker's side knows of, a unit the weapon's target matrix leaves out, an ally for a mind control, or a unit whose rules forbid a panic or a mind control." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "No unit {unitId} is available to command." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
+- "No weapon in the unit's hands lacks ammunition that the unit carries and has the time units to load." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "Not enough fuel to reach the destination base." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "Order contains a duplicate or invalid row." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Place the starting base before using logistics." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -516,16 +517,20 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The item does not fit there, or another item is in the way (STR_NOT_ENOUGH_SPACE)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The item does not offer this action to this unit: it has no fuse, no time cost or no action name for it, it is already primed (or not primed for the unprime), or the unit lacks the psi skill or the mana feature the item needs." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The item has no fuse, or no time cost to prime or unprime it." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
+- "The item is in the left hand, and it is primed or needs no priming." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The item is neither carried by the unit nor lying on its tile." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The item is no ammunition for this weapon (STR_WRONG_AMMUNITION_FOR_THIS_WEAPON)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The item is no medikit of the normal type: a medikit of a heal, stimulant or painkiller type is used at once by its use line." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The item is no weapon with a loaded slot nor a primed grenade that can be unprimed; the reference does nothing." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The item's fuse type is not a settable, instant or fixed (0 to 63 turns) fuse, so the item has no default fuse to prime it with." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
+- "The kind of item to ready is not one of the eight." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The landing target no longer offers a mission." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
+- "The left hand is empty." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The medikit action is none of the three (heal, stimulant, painkiller)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The mod does not let live aliens be sold (canSellLiveAliens)." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The mod has no such inventory section." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The player controls no unit of the battle, so it has no view of it." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
+- "The player has no inventory open." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The prison type would still not hold the aliens that remain: the screen hides OK and Sell until it does." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The reference saves no battle side (SavedBattleGame::save has no side) and loads every battle on X-COM's turn, and its pause menu saves only on X-COM's turn; a battle on a hostile or neutral side's turn, which a human plays, is not saved." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The screen shows the cleanup button only for an overcrowded prison type with prisoners under interrogation or on their way that exceed its space." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
@@ -546,6 +551,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The unit is no unit of the side on turn that can do this." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs`
 - "The unit is not a live X-COM unit on the map whose armor has an inventory." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The unit is not the last one skipped, or it cannot be selected again." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs`
+- "The unit lacks the time units or the room (STR_NOT_ENOUGH_TIME_UNITS)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
+- "The unit neither carries nor stands on such an item (STR_NO_ITEM)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The unit that ends the turn is not a unit of the side on turn." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The unit's armor does not allow kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "The unit's armor does not allow moving." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`

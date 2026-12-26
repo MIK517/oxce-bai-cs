@@ -329,8 +329,15 @@ public sealed partial class BattlescapeState
             case MedikitUsed { Sound: { } use } when !heard.Used:
                 Play(use);
                 return false;
+            case InventoryAmmoLoaded { Sound: { } reload }:
+                Play(reload);
+                return false;
+            case HandKeyStopped stopped:
+                Warned(heard, stopped.UnitId, stopped.Reason);
+                break;
             case ItemPrimed primed:
                 if (primed.Sound is { } priming) Play(priming);
+                if (primed.ByReadyKey) return false;
                 Warned(heard, primed.UnitId, MessageOf(primed.ItemId, primed: true));
                 break;
             case ItemUnprimed unprimed:

@@ -193,6 +193,9 @@ public sealed record ItemPrimed(int UnitId, int ItemId, int Turns) : Campaigns.I
 {
     /// <summary>The item's <c>primeSound</c>, played without a place; null for none, and in the inventory, whose sounds are Phase 8 branch 4's.</summary>
     public BattleSound? Sound { get; init; }
+
+    /// <summary>Primed by a ready key (<see cref="ReadyItem"/>), which shows no message of the item.</summary>
+    public bool ByReadyKey { get; init; }
 }
 
 /// <summary>An item was unprimed.</summary>

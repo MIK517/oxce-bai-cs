@@ -20,8 +20,7 @@ public sealed partial class BattlescapeState
     public const string OptionsCode = "battle.options-unsupported (a developer command, which has no menus)";
     public const string AbortUnavailableCode = "battle.abort-unavailable (the abort window opens on X-COM's turn with no outcome recorded)";
 
-    /// <summary>What a key asks for that another branch of Phase 8 brings, with the reload, the logs and the preview in 4 and the music in 5.</summary>
-    public const string ReloadCode = "battle.reload-key-unsupported (Phase 8 branch 4)";
+    /// <summary>What a key asks for that another branch of Phase 8 brings, with the logs and the preview in 4 and the music in 5.</summary>
     public const string HitLogCode = "battle.hit-log-unsupported (Phase 8 branch 4, TurnDiaryState)";
     public const string ExperienceCode = "battle.experience-list-unsupported (Phase 8 branch 4, ExperienceOverviewState)";
     public const string MeleePreviewCode = "battle.melee-preview-unsupported (Phase 8 branch 4)";
@@ -86,6 +85,14 @@ public sealed partial class BattlescapeState
         Map.OnMouseIn(_ => drag.In());
     }
 
+    /// <summary>The keys that ready an item, given to the statistics' button after its others, so that they win a key they share with one of them.</summary>
+    private static readonly (string Option, BattleReadyItem Item)[] ReadyKeys =
+    [
+        ("keyReadyLightGrenade", BattleReadyItem.LightGrenade), ("keyReadyHeavyGrenade", BattleReadyItem.HeavyGrenade), ("keyReadyProximityGrenade", BattleReadyItem.ProximityGrenade),
+        ("keyReadySmokeGrenade", BattleReadyItem.SmokeGrenade), ("keyReadyStunGrenade", BattleReadyItem.StunGrenade), ("keyReadyFlare", BattleReadyItem.Flare),
+        ("keyReadyScanner", BattleReadyItem.Scanner), ("keyReadyMedikit", BattleReadyItem.Medikit),
+    ];
+
     private void HookButtons()
     {
         On(UnitUpButton, () => MoveUpDown(up: true), "keyBattleUnitUp");
@@ -133,7 +140,7 @@ public sealed partial class BattlescapeState
         OnKey("keyBattleStats", StatsButton, ShowStats);
         OnKey("keyBattleReload", StatsButton, () =>
         {
-            if (UnitPlayable) WarnRaw(ReloadCode);
+            if (UnitPlayable) Act(static commands => commands.Reload());
         });
         OnKey("keySelectMusicTrack", StatsButton, () =>
         {
@@ -151,6 +158,15 @@ public sealed partial class BattlescapeState
         {
             if (UnitPlayable) Act(static commands => commands.ToggleNames());
         }, InteractiveSurface.RightButton);
+        foreach (var (key, item) in ReadyKeys)
+            OnKey(key, StatsButton, () =>
+            {
+                if (UnitPlayable) Act(commands => commands.Ready(item));
+            });
+        OnKey("keyClearLeftHand", StatsButton, () =>
+        {
+            if (UnitPlayable) Act(static commands => commands.ClearLeftHand());
+        });
         Reserve(ReserveNoneButton, BattleReserveKind.None, "keyBattleReserveNone");
         Reserve(ReserveSnapButton, BattleReserveKind.SnapShot, "keyBattleReserveSnap");
         Reserve(ReserveAimedButton, BattleReserveKind.AimedShot, "keyBattleReserveAimed");

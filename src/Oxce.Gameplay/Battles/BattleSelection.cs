@@ -47,8 +47,9 @@ internal sealed partial class BattleState
     /// SavedBattleGame::selectPlayerUnit: from <paramref name="from"/> (the selected unit) the next unit in the list direction that
     /// <c>isSelectable</c>, wrapping around. Coming back to the start returns the unit itself, or nothing when it may not be reselected.
     /// Nothing is changed but the <c>dontReselect</c> flag of <paramref name="from"/> when <paramref name="setReselect"/>.
+    /// With <paramref name="heldBy"/> only the units of that controller are taken.
     /// </summary>
-    private BattleUnit? SelectPlayerUnit(BattleUnit? from, int direction, bool checkReselect, bool setReselect, bool checkInventory)
+    private BattleUnit? SelectPlayerUnit(BattleUnit? from, int direction, bool checkReselect, bool setReselect, bool checkInventory, BattleController? heldBy = null)
     {
         var selected = from;
         if (selected is not null && setReselect) selected.DontReselect = true;
@@ -74,7 +75,7 @@ internal sealed partial class BattleState
             }
             if (selected is null && index == begin) return null;
         }
-        while (!IsSelectable(_units[index], Side, checkReselect, checkInventory) || !AiThinksFor(_units[index]));
+        while (!IsSelectable(_units[index], Side, checkReselect, checkInventory) || !AiThinksFor(_units[index]) || heldBy is { } holder && _units[index].Controller != holder);
         return _units[index];
     }
 
@@ -137,14 +138,18 @@ internal sealed partial class BattleState
         return null;
     }
 
-    /// <summary>Next or previous soldier, the saved selection written when this unit's slot is the writing one.</summary>
+    /// <summary>
+    /// Next or previous soldier, the saved selection written when this unit's slot is the writing one. The inventory's walk (<paramref name="inventoryOnly"/>) stays with the units of the unit's
+    /// own slot, whose inventory it hands on (ADR 0056), and always has a result: the unit itself when there is no other.
+    /// </summary>
     internal CampaignReason? SelectAdjacent(int unitId, bool backwards, bool inventoryOnly, out BattleUnit? result, out bool saved)
     {
         result = null;
         saved = false;
         if (SelectionUnit(unitId, out var from, inventoryOnly) is { } refusal) return refusal;
         saved = WritesSavedSelection(from!);
-        result = SelectPlayerUnit(from, backwards ? -1 : 1, checkReselect: !inventoryOnly, setReselect: false, checkInventory: inventoryOnly);
+        result = SelectPlayerUnit(from, backwards ? -1 : 1, checkReselect: !inventoryOnly, setReselect: false, checkInventory: inventoryOnly,
+            heldBy: inventoryOnly ? from!.Controller : null);
         if (saved) SelectedUnitId = result?.Id;
         MarkChanged();
         return null;

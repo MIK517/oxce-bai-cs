@@ -11,11 +11,13 @@ namespace Oxce.Gameplay.Sessions;
 /// </summary>
 public static class HostSaveGuard
 {
-    /// <summary>Runs <paramref name="save"/> unless <paramref name="session"/> is busy, which throws <see cref="InvalidOperationException"/>.</summary>
+    /// <summary>Closes the inventories that players have open in the battle and runs <paramref name="save"/>, unless <paramref name="session"/> is busy, which throws <see cref="InvalidOperationException"/>.</summary>
     public static void Save(CampaignSession? session, Action save)
     {
         ArgumentNullException.ThrowIfNull(save);
         ThrowIfRunning(session, "save");
+        // The reference has no way to save under its inventory: an open one settles before the battle is written (ADR 0056).
+        session?.CloseInventories();
         save();
     }
 

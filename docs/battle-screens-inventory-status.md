@@ -13,7 +13,7 @@ for the session rules.
 |---|---|
 | S0 planning | Done (2026-12-26): the slices, ADR 0056, this record |
 | S1 the inventory component, the battle forwards from the registry (BA1) | Done (2026-12-26) |
-| S2 the inventory's open and close (BA5), the keys that move or load items | Not started |
+| S2 the inventory's open and close (BA5), the keys that move or load items | Done (2026-12-26) |
 | S3 `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`; the hit log's event | Not started |
 | S4 the inventory's flows: clear, automatic equipment, templates, rename | Not started |
 | S5 the global and personal layouts with their save keys | Not started |
@@ -134,46 +134,85 @@ type (S4); `autoCombat` changed in the options sends the switch's command, which
 of `BriefingLightState` opens the Ufopaedia (10); the weapon's line comes again when X-COM shoots on (S14); a hit on a
 unit that its attacker's side does not see tells the size and no more (S3).
 
+## S2 — The inventory's open and close, the keys that move or load items (2026-12-26)
+
+Reference: `btnInventoryClick`, `btnReloadClick`, `readyItem`, `takeItem`, `putItem`, `primeItem` and the filters
+`readyLightGrenade` to `readyMedikit` (`BattlescapeState.cpp`), `~InventoryState`, `BattleUnit::reloadAmmo`, `BattleUnit::fitItemToInventory`.
+
+**`OpenInventory` and `CloseInventory`** (`BattleRuntimeInventory.cs`). The runtime keeps, for each player slot, the unit whose inventory is
+open; a loaded battle has none open. The open ends the slot's aims. The close may name any unit of the slot, as the one it was open
+for may be out by then. Before the first turn the open changes nothing: `StartFirstTurn` is the close there.
+
+- `BattleInventory.Close` takes the unit whose tile gets gravity, and no longer asks for the battle's selected one. `BattleRuntime.Applied` settles
+  only a change of a unit whose inventory is not open.
+- It stays open over the commands of its screen for the unit it is open for (ADR 0056), and over `KeepMapVision` and `SetNameDisplay`,
+  which change only what is shown. The same commands for another unit of the slot close it, as that unit stands on another tile.
+- The previous and next unit of the screen (`SelectNextUnit` with `InventoryOnly`) are units of the sending slot only, before the first turn too.
+  Another slot's would be left open by a save and by the player's leaving, which close by the unit's owner. The walk always has a result
+  (the unit itself when it is alone), so no unit left to go to, which `InventoryState::init` closes for, does not occur.
+- Any other command of the slot closes it first, as a step of its own: what the close did stands and is told, also when the
+  command is then refused. When the close ended the mission or the turn, the command does not run. `EndTurn` is the exception: it
+  is no command of one slot, and a refused one leaves every inventory open.
+- The end of a turn closes every slot's. A save (`HostSaveGuard.Save`) closes every player's through
+  `CampaignSession.CloseInventories`, and a player that leaves or whose client fails has its own closed, after the event or
+  the command that is running then. The other players hear what fell; `BattleUnitController.InventoryOpen` tells the session.
+- A batch can now have events and a refusal together: the session sends the refusal to the sender alone.
+
+**The keys** (`BattleHandKeys.cs`): `ReloadWeapon`, `ReadyItem` with a `BattleReadyItem`, `ClearLeftHand`. The search, the order of the
+sections and the going on after a failed step are the reference's: a left hand that cannot be emptied has its own item primed. The
+moves are the AI's pick-up's (`BattleState.Equip`), the reload the AI's (`ReloadAmmo`). None of them settles light, sight or gravity.
+
+- The reload's sound is in `InventoryAmmoLoaded.Sound` (the ammunition's `reloadSound`, the weapon's, the mod's `itemReload`).
+- A message with nothing changed is a refusal with its text key. After a partial change the events are followed by `HandKeyStopped` with
+  the key of the message, for the unit's own side. `ItemPrimed.ByReadyKey` keeps the client from showing the priming's message.
+- The keys are the statistics' button's, the ready keys after the reload, so that a shared key readies.
+
+Tests: `BattleInventoryOpenTests`, `BattleHandKeyTests`, four in `BattlescapePlayTests.Input.cs`.
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
 
 - **Every screen:** "Host and stack", "S9" (`BattleScreens.Push`, `Replace`, `OpenInfoScreen` and `CloseInfoScreen` for
   `maximizeInfoScreens`), "Widgets and input", "Tests" and "Tests (S23)" (`ScreenHarness`, `BattleScreenMods`, `BattleTestSupport`).
-- **The battlescape's keys and windows (S2, S10 to S15, S19):** "S16", "S17", "S17b" (`BattlescapeState.Act`, `Warn`, `HandPanel`,
+- **The battlescape's keys and windows (S10 to S15, S19):** "S16", "S17", "S17b" (`BattlescapeState.Act`, `Warn`, `HandPanel`,
   `ShowTouchButtons`), "The battle's client"; `BattlescapePlayTests.Playing` to play them.
 - **Item and unit pictures (S6, S7, S11, S13):** "S7" (`GameContent.BattleSprites`), "S12" (the item scripts), "S13"
   (`RuntimeHeldItemLook`), `RuntimeArmorPresentation.SpriteInventory`; "S8" and "S10" (`BattlePresentationModel`, `Camera`) for the minimap.
-- **Events and sounds (S2, S3, S14):** "Events and queries", "S4" (`ShownItems`), "S6" (`BattleSoundHeard`), `BattleEventFilterTests`.
+- **Events and sounds (S3, S14):** "Events and queries", "S4" (`ShownItems`), "S6" (`BattleSoundHeard`), `BattleEventFilterTests`.
 - **The AI played (S18, S19):** "S18b, S19" (`BattleAnimator`, a walk asked for step by step), "S22" (what the hidden turn does).
 
 From this branch:
 
 - **S1:** a new rule of the inventory goes into `BattleInventory` (what it newly needs of the battle into its two interfaces); a new
   battle command is one line of `BattleRuntime.Commands`, with its reason without a battle. A command that can take
-  no unit out and move no objective is also named in `BattleRuntime.CannotEndTheMission`, else `battleAutoEnd` may refuse it. A component without a battle in a test:
+  no unit out and move no objective is also named in `BattleRuntime.CannotEndTheMission`, else `battleAutoEnd` may refuse it
+  (`CloseInventory` is named there too, though a fall can end the mission: a close is never to be refused). A component without a battle in a test:
   `BattleInventoryComponentTests.World`.
+- **S2:** a command of the inventory's screen that keeps it open is named in `BattleRuntime.KeepsInventoryOpen` (S4, S5), and applies its
+  change through `Applied`, which leaves the settling to the close. A screen sends `OpenInventory` and `CloseInventory` (S7). A client
+  that shows an answer may find events before the refusal. A test sees the close by a unit that falls:
+  `BattleInventoryOpenTests.InTheAir`.
 
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S2**, the inventory's open and close, and the keys that move or load items ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory);
-[ADR 0056](decisions/0056-battle-screens-and-inventory.md), "The inventory is open on the host while its screen is"):
+**S3**, three options' rules and the hit log's event ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR
+0056](decisions/0056-battle-screens-and-inventory.md), "The hit log is the client's"):
 
-- Two commands for a unit of the sending slot. The open ends the slot's actions in a running battle (`btnInventoryClick`'s
-  `cancelAllActions`), the close settles once: gravity on the tile of the unit selected then, the items' light, the sight, the
-  falls. The state is the slot's and is not saved. The ADR lists the commands that keep it open; any other
-  command of the slot that acts in the battle, the end of its turn, a save and its leaving close it first. `BattleInventory.Close`
-  asks for the battle's selected unit today and has to take the one the inventory is open for.
-- A change without an open inventory settles by itself (`BattleRuntime.Applied`), so the tests that look for a fall or a light right
-  after a move keep passing. The 640x400 `BattleInventoryScreen` sends both commands until S7.
-- The battle's keys, with their bindings: the reload (`btnReloadClick`, `BattleUnit::reloadAmmo`, the sound `ItemReloadSound`),
-  `keyReady*` (`readyItem`, `takeItem`, `putItem`, `primeItem`) and `keyClearLeftHand`. The ready keys and the clearing make no sound and
-  never drop. Refusal code to remove: `battle.reload-key-unsupported`.
+- `battleInstantGrenade` (`BattleItem::fuseThrowEvent`), `weaponSelfDestruction` (`UnitDieBState::convertUnitToCorpse`; the port's
+  place is in `BattleCasualties.cs`, which says the option is off), `instantPrime` (`RuleItem::getFuseTimerType` with every
+  reader, the client's prime menu too). `primeItem` of the ready keys (`BattleHandKeys.cs`) reads the rule's own fuse type for
+  "none", which the option does not change. `BattleOptions.UnportedFixed` and `battle.fixed-option-unsupported` go.
+- Each hit's size (`TileEngine::hitUnit`; null without an attacker). `UnitHit` is raised before what the hit did, with the health
+  lost and not the stun, so it cannot tell the size yet.
+- The reaction fire's begin (`TileEngine.cpp:3330`), an event of its own before the shot.
+- Their audiences by the ADR, with `BattleEventFilterTests`: an unseen attacker, no attacker, an unseen reactor, a unit hit that
+  its attacker's side does not see (its ID, health and burn blanked, the size told), a side that is not part of the fight.
 
-Uses "S1", "The battlescape's keys and windows" and "Events and sounds" of "Left to build on".
+Uses "Events and sounds" of "Left to build on". The client's log itself is S14's.
 
-Then **S3**: `battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`, and the hit log's event with its audiences.
+Then **S4**, the inventory's flows, headless: clear, automatic equipment, the copied template, the rename. Uses "S1" and "S2".
 
-Open decisions: none for S2 and S3.
+Open decisions: none for S3 and S4.

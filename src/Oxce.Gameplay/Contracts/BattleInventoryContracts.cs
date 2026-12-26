@@ -19,6 +19,54 @@ public sealed record MoveInventoryItem(int UnitId, int ItemId, string Slot, int 
 /// </summary>
 public sealed record AutoPlaceInventoryItem(int UnitId, int ItemId, bool Smart) : IBattleCommand, IUnitCommand;
 
+/// <summary>
+/// The inventory opens for a unit of the sending slot (<c>btnInventoryClick</c>): in a running battle the slot's aims end (<c>cancelAllActions</c>), and until the close the changes of
+/// that unit's inventory are applied and told at once but settle together. The next and previous unit of the screen (<see cref="SelectNextUnit.InventoryOnly"/>) take it over; any other
+/// command of the slot that acts in the battle, the end of the turn, a save and the slot's leaving close it first (ADR 0056). Before the first turn it changes nothing: <see cref="StartFirstTurn"/>
+/// is the close there.
+/// </summary>
+public sealed record OpenInventory(int UnitId) : IBattleCommand, IUnitCommand;
+
+/// <summary>
+/// The slot's open inventory closes (<c>InventoryState</c>'s destructor): gravity on the tile of the unit it is open for, the items' light, the field of view, and what falls. The command names
+/// any unit of the slot, as the one it was open for may be out by now.
+/// </summary>
+public sealed record CloseInventory(int UnitId) : IBattleCommand, IUnitCommand;
+
+/// <summary>
+/// The reload key (<c>btnReloadClick</c>, <c>BattleUnit::reloadAmmo</c>): the first weapon in hand, the right one first, that lacks ammunition takes the cheapest that the unit carries
+/// (<see cref="InventoryAmmoLoaded"/> with its sound).
+/// </summary>
+public sealed record ReloadWeapon(int UnitId) : IBattleCommand, IUnitCommand;
+
+/// <summary>What a ready key looks for (<c>keyReady*</c>).</summary>
+public enum BattleReadyItem
+{
+    /// <summary>An explosive grenade, but none of the heaviest that the mod has.</summary>
+    LightGrenade,
+
+    /// <summary>One of the heaviest explosive grenades that the mod has.</summary>
+    HeavyGrenade,
+    ProximityGrenade,
+    SmokeGrenade,
+    StunGrenade,
+    Flare,
+    Scanner,
+    Medikit,
+}
+
+/// <summary>
+/// A ready key (<c>BattlescapeState::readyItem</c>): the item that the unit carries or stands on goes to its left hand, whose own item is put away first, and what the hand then holds
+/// is primed for this turn. It makes no sound. Where the time units or the room end it on the way, what was done stays and <see cref="HandKeyStopped"/> has the message.
+/// </summary>
+public sealed record ReadyItem(int UnitId, BattleReadyItem Item) : IBattleCommand, IUnitCommand;
+
+/// <summary><c>keyClearLeftHand</c> (<c>putItem</c>): the item in the left hand goes to a shoulder, a leg, the belt or the backpack; never to the ground.</summary>
+public sealed record ClearLeftHand(int UnitId) : IBattleCommand, IUnitCommand;
+
+/// <summary>A ready key could not do all of its work: <paramref name="Reason"/> is the message's key.</summary>
+public sealed record HandKeyStopped(int UnitId, string Reason) : ICampaignEvent;
+
 /// <summary>What an inventory screen can ask for beyond the moves: the unload and the pre-battle priming run, the others are refused by their own names.</summary>
 public enum InventoryFeature
 {
@@ -60,7 +108,11 @@ public sealed record InventoryItemMoved(int UnitId, int ItemId, string FromSlot,
 /// An ammunition item loaded into a weapon's slot. A clip it replaced (quick swap) is <paramref name="ReplacedItemId"/> (-1 for none) and went to
 /// <paramref name="ReplacedTo"/>, a section.
 /// </summary>
-public sealed record InventoryAmmoLoaded(int UnitId, int WeaponId, int AmmoId, int AmmoSlot, int ReplacedItemId, string ReplacedTo, int TimeUnitsSpent) : ICampaignEvent;
+public sealed record InventoryAmmoLoaded(int UnitId, int WeaponId, int AmmoId, int AmmoSlot, int ReplacedItemId, string ReplacedTo, int TimeUnitsSpent) : ICampaignEvent
+{
+    /// <summary>The sound of the reload key at the unit's tile: the ammunition's <c>reloadSound</c>, else the weapon's, else the mod's <c>itemReload</c>. Null for a load in the inventory, whose sounds are its screen's.</summary>
+    public BattleSound? Sound { get; init; }
+}
 
 /// <summary>
 /// A weapon unloaded: its ammunition <paramref name="AmmoId"/> went to the section <paramref name="AmmoTo"/> and the weapon is in <paramref name="WeaponSlot"/>.
@@ -115,6 +167,9 @@ internal static class BattleInventoryReasons
 
     internal static readonly CampaignReason UnitUnavailable = new("battle.inventory-unit-unavailable",
         "The unit is not a live X-COM unit on the map whose armor has an inventory.");
+
+    internal static readonly CampaignReason NotOpen = new("battle.inventory-not-open",
+        "The player has no inventory open.");
 
     internal static readonly CampaignReason ItemUnknown = new("battle.inventory-item-unknown",
         "The item is neither carried by the unit nor lying on its tile.");

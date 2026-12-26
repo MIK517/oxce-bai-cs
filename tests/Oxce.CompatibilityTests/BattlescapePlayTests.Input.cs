@@ -160,16 +160,79 @@ public sealed partial class BattlescapePlayTests
     public void TheKeysOfLaterBranchesNameThem()
     {
         using var play = new Playing(mods, Armed());
-        foreach (var (option, code) in new[] { ("keyBattleReload", BattlescapeState.ReloadCode), ("keySelectMusicTrack", BattlescapeState.MusicTrackCode) })
-        {
-            play.Key(option);
-            Assert.Equal(code, play.Warning);
-        }
+        play.Key("keySelectMusicTrack");
+        Assert.Equal(BattlescapeState.MusicTrackCode, play.Warning);
         foreach (var (key, code) in new[] { ('h', BattlescapeState.HitLogCode), ('e', BattlescapeState.ExperienceCode), ('m', BattlescapeState.MeleePreviewCode) })
         {
             play.Key(key, InputKeyModifiers.Control);
             Assert.Equal(code, play.Warning);
         }
+    }
+
+    [Fact]
+    public void TheReloadTheReadyKeysAndTheClearSendTheirCommands()
+    {
+        string[] keys = ["keyReadyLightGrenade", "keyReadyHeavyGrenade", "keyReadyProximityGrenade", "keyReadySmokeGrenade", "keyReadyStunGrenade", "keyReadyFlare", "keyReadyScanner", "keyReadyMedikit"];
+        // The ready keys are given to the button after the reload, so a shared key readies.
+        var options = UserOptions.Defaults.With("keyReadyMedikit", "114");
+        var arena = Armed();
+        var (play, sent) = Listed(arena, options);
+        using var _ = play;
+        var unit = arena.Soldier.Id;
+        for (var key = 0; key < keys.Length; key++)
+        {
+            sent.Clear();
+            play.Key(keys[key]);
+            Assert.Equal(new ReadyItem(unit, (BattleReadyItem)key), Assert.Single(sent));
+        }
+        Assert.Equal("STR_NO_ITEM", play.Warning);
+        sent.Clear();
+        play.Key("keyClearLeftHand");
+        Assert.Equal(new ClearLeftHand(unit), Assert.Single(sent));
+    }
+
+    [Fact]
+    public void TheReloadIsHeardAndAStoppedReadyKeyWarns()
+    {
+        var arena = Armed();
+        var (play, sent) = Listed(arena);
+        using var _ = play;
+        var heard = Heard(play);
+        play.Key("keyBattleReload");
+        Assert.Equal(new ReloadWeapon(arena.Soldier.Id), Assert.Single(sent));
+        // The gun is loaded: nothing is said.
+        Assert.Equal("", play.Warning);
+        play.Hear(new InventoryAmmoLoaded(arena.Soldier.Id, 1, 2, 0, -1, "", 4) { Sound = new(23, 0) });
+        Assert.Equal([23], heard);
+        play.Context.Feed!.OnEvents(new SessionEvents(PlayerId.Local, new ReadyItem(arena.Soldier.Id, BattleReadyItem.Flare), [new HandKeyStopped(arena.Soldier.Id, "STR_NOT_ENOUGH_TIME_UNITS")]));
+        play.Tick();
+        Assert.Equal("STR_NOT_ENOUGH_TIME_UNITS", play.Warning);
+    }
+
+    [Fact]
+    public void AGrenadePrimedByAReadyKeySaysNothing()
+    {
+        var (arena, grenade) = BattleThrowingTests.Load();
+        grenade.Slot = "STR_LEFT_HAND";
+        using var play = new Playing(mods, arena);
+        play.Key("keyReadyLightGrenade");
+        play.Finish();
+        // The same priming from the menu shows STR_GRENADE_IS_ACTIVATED (AGrenadeIsPrimedInItsWindowAndSaysSo).
+        Assert.Equal((0, ""), (grenade.FuseTimer, play.Warning));
+    }
+
+    [Fact]
+    public void TheInventorysScreenOpensAndClosesTheHostsInventory()
+    {
+        var arena = Armed();
+        var (play, sent) = Listed(arena);
+        using var _ = play;
+        play.Key("keyBattleInventory");
+        Assert.Equal(new OpenInventory(arena.Soldier.Id), Assert.Single(sent));
+        sent.Clear();
+        play.Key(27);
+        Assert.Equal(new CloseInventory(arena.Soldier.Id), Assert.Single(sent));
+        Assert.Same(play.Screen, play.Top);
     }
 
     private const string AimSkill = "\nsoldiers:\n  - type: RECRUIT\n    skills: [SKILL_AIM]\nskills:\n" + BattleSkillTests.Aim;

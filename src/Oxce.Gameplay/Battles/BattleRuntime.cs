@@ -12,7 +12,7 @@ namespace Oxce.Gameplay.Battles;
 /// command to <see cref="Execute"/> once; no entry point assigns the random source or the link again. An exception in a command is a defect: it
 /// faults the battle, which refuses every later command, and the host offers the last save. A command the registry does not know is a refusal.
 /// </summary>
-internal sealed class BattleRuntime
+internal sealed partial class BattleRuntime
 {
     private readonly Dictionary<Type, Func<IBattleCommand, CampaignCommandResult>> _commands = new(Commands.Count);
 
@@ -119,15 +119,18 @@ internal sealed class BattleRuntime
 
     /// <summary>
     /// Runs a battle command: a faulted battle and an unknown command are refused before anything changes; an exception faults the battle.
-    /// The sink starts empty, and what the command raised is what it returns (a refusal returns its reason alone).
+    /// The sink starts empty, and what the command raised is what it returns (a refusal returns its reason alone). A command that the open inventory of the sending slot does not
+    /// stay open over closes it first (<see cref="ClosingInventory"/>).
     /// </summary>
     public CampaignCommandResult Execute(IBattleCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (Fault is not null) return Blocked(BattleHostReasons.Faulted);
-        if (!_commands.TryGetValue(command.GetType(), out var handler)) return Blocked(BattleHostReasons.UnknownCommand);
-        return Guard(() => AutoEnding(handler, command));
+        if (!_commands.ContainsKey(command.GetType())) return Blocked(BattleHostReasons.UnknownCommand);
+        return InventoryClosedBy(command) is { } opened ? ClosingInventory(opened, command) : Run(command);
     }
+
+    private CampaignCommandResult Run(IBattleCommand command) => Guard(() => AutoEnding(_commands[command.GetType()], command));
 
     /// <summary>
     /// A command of a battle with <c>battleAutoEnd</c> on: refused before anything changes when the end of the turn it may lead to would be refused (<see cref="BattleState.AutoEndRefusal"/>),
@@ -147,11 +150,15 @@ internal sealed class BattleRuntime
         return result;
     }
 
-    /// <summary>The commands that change no unit's health, status or side and no objective, so they never reach <see cref="BattleState.AutoEndBattle"/>.</summary>
+    /// <summary>
+    /// The commands that change no unit's health, status or side and no objective, so they never reach <see cref="BattleState.AutoEndBattle"/>. The exception is the inventory's close: a fall it
+    /// starts can set off a proximity grenade. It is named all the same, as a close is never to be refused; an end of the turn that would be refused then stays requested.
+    /// </summary>
     private static bool CannotEndTheMission(IBattleCommand command) =>
         command is Contracts.AbortMission or Contracts.SelectUnit or Contracts.SelectNextUnit or Contracts.SkipUnit or Contracts.ReselectSkippedUnit or Contracts.SelectSpotter
             or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.SetNameDisplay or Contracts.SetPersonalLight or Contracts.KeepMapVision or Contracts.MarkUnit or Contracts.ClearTimeUnits or Contracts.ClearAllTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
-            or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem;
+            or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem
+            or Contracts.OpenInventory or Contracts.CloseInventory or Contracts.ReloadWeapon or Contracts.ReadyItem or Contracts.ClearLeftHand;
 
     /// <summary>
     /// The end of the turn <c>requestEndTurn</c> left once the list of states ran dry, for as long as X-COM's turn asks for it (the new turn's panics can end the mission again).
@@ -160,7 +167,10 @@ internal sealed class BattleRuntime
     {
         // (a later turn whose end would be refused keeps the request: every command is refused up front then, as the first end's would be)
         while (State is { EndTurnRequested: true, Phase: BattlePhase.InProgress, PendingOutcome: null, Side: BattleFaction.Player } && State.AutoEndRefusal(content, link) is null)
+        {
+            SettleInventories();
             State.RunEndTurn(link);
+        }
     }
 
     /// <summary>
@@ -251,6 +261,11 @@ internal sealed class BattleRuntime
         // skill chosen during another aim left the unit (BattleUnit.SkillAim).
         commands.Add<MoveInventoryItem>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.MoveInventory(command)));
         commands.Add<AutoPlaceInventoryItem>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.EndingSkillAim(command.UnitId, runtime.AutoPlaceInventory(command)));
+        commands.Add<OpenInventory>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.OpenInventory(command));
+        commands.Add<CloseInventory>(BattleInventoryReasons.Unavailable, static (runtime, command) => runtime.CloseInventory(command));
+        commands.Add<ReloadWeapon>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.ReloadWeapon(command.UnitId)));
+        commands.Add<ReadyItem>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.ReadyItem(command.UnitId, command.Item)));
+        commands.Add<ClearLeftHand>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.ClearLeftHand(command.UnitId)));
         commands.Add<SelectUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Selecting(command.UnitId, () => runtime.SelectUnit(command)));
         commands.Add<SelectNextUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Selecting(command.UnitId, () => runtime.SelectNextUnit(command)));
         commands.Add<SkipUnit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.Selecting(command.UnitId, () => runtime.SkipUnit(command)));
@@ -327,10 +342,10 @@ internal sealed class BattleRuntime
         {
             case InventoryFeature.UnloadAmmo:
                 if (State.Inventory.PlanUnload(command.UnitId, command.ItemId, command.Shift, out apply) is { } unloadRefusal) return Blocked(unloadRefusal);
-                return Applied(apply!);
+                return Applied(command.UnitId, apply!);
             case InventoryFeature.Prime:
                 if (State.Inventory.PlanPrime(command.UnitId, command.ItemId, command.Turns, out apply) is { } primeRefusal) return Blocked(primeRefusal);
-                return Applied(apply!);
+                return Applied(command.UnitId, apply!);
             default:
                 return Blocked(State.Phase == BattlePhase.Briefing ? BattleInventoryReasons.Unavailable : BattleInventoryReasons.For(command.Feature));
         }
@@ -341,7 +356,7 @@ internal sealed class BattleRuntime
     {
         if (State.Inventory.PlanMove(command.UnitId, command.ItemId, command.Slot ?? "", command.SlotX, command.SlotY, command.Shift, out var move, out var load, command.OntoItemId) is { } refusal)
             return Blocked(refusal);
-        return load is not null ? Applied(load) : Moved(move!);
+        return load is not null ? Applied(command.UnitId, load) : Moved(move!);
     }
 
     private CampaignCommandResult AutoPlaceInventory(AutoPlaceInventoryItem command)
@@ -354,23 +369,17 @@ internal sealed class BattleRuntime
         return Moved(move);
     }
 
-    private CampaignCommandResult Moved(InventoryMove move) => Applied(() =>
+    private CampaignCommandResult Moved(InventoryMove move) => Applied(move.Unit.Id, () =>
     {
         State.Inventory.ApplyMove(move);
         return [new InventoryItemMoved(move.Unit.Id, move.Item.Id, move.From.Id, move.To.Id, move.X, move.Y, move.Cost)];
     });
 
-    /// <summary>An inventory change that is planned and checked: it runs, and in a running battle the inventory then closes.</summary>
-    private CampaignCommandResult Applied(Func<IReadOnlyList<ICampaignEvent>> apply)
+    /// <summary>An inventory change that is planned and checked: it runs, and in a running battle it settles by itself unless the unit's inventory is open, whose close settles all of its changes at once.</summary>
+    private CampaignCommandResult Applied(int unitId, Func<IReadOnlyList<ICampaignEvent>> apply)
     {
         var events = apply();
-        // The port has no close command, so each change closes the inventory: InventoryState's destructor in a running battle starts with gravity on the
-        // selected unit's tile (a unit without a floor falls).
-        if (State.Phase == BattlePhase.InProgress)
-        {
-            State.Inventory.Close();
-            State.ResolveFalls(raise: true);
-        }
+        if (State.Phase == BattlePhase.InProgress && !HasInventoryOpen(unitId)) Settle(unitId);
         return new CampaignCommandResult(events);
     }
 
@@ -384,6 +393,7 @@ internal sealed class BattleRuntime
     {
         if (State.SelectAdjacent(command.UnitId, command.Backwards, command.InventoryOnly, out var result, out var saved) is { } refusal)
             return Blocked(refusal);
+        if (command.InventoryOnly) InventoryGoesTo(result!);
         // Nothing to select leaves the selection empty, as in the reference; the event names the unit, or -1.
         return new CampaignCommandResult([new UnitSelected(result?.Id ?? -1, saved)]);
     }

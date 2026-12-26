@@ -71,6 +71,7 @@ public sealed record RuntimeItemPresentation
     public RuntimeItemAnimation Psi { get; init; } = RuntimeItemAnimation.None;
     public RuntimeItemAnimation PsiMiss { get; init; } = RuntimeItemAnimation.None;
 
+    public IReadOnlyList<int> ReloadSounds { get; init; } = [];
     public IReadOnlyList<int> FireSounds { get; init; } = [];
     public IReadOnlyList<int> HitSounds { get; init; } = [];
     public IReadOnlyList<int> HitMissSounds { get; init; } = [];
@@ -121,6 +122,7 @@ public sealed record RuntimeItemPresentation
             MeleeMiss = Animation("HIT.PCK", "meleeMissAnimation", "meleeMissAnimFrames"),
             Psi = Animation("HIT.PCK", "psiAnimation", "psiAnimFrames"),
             PsiMiss = Animation("HIT.PCK", "psiMissAnimation", "psiMissAnimFrames"),
+            ReloadSounds = Sounds("reloadSound"),
             FireSounds = Sounds("fireSound"),
             HitSounds = Sounds("hitSound"),
             HitMissSounds = Sounds("hitMissSound"),

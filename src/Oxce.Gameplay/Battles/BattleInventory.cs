@@ -15,9 +15,6 @@ internal interface IBattleInventoryInput
     BattlePhase Phase { get; }
     BattleFaction Side { get; }
 
-    /// <summary>The unit whose tile takes gravity when the inventory closes.</summary>
-    int? SelectedUnitId { get; }
-
     IReadOnlyList<BattleUnit> Units { get; }
 
     BattleUnit? UnitById(int id);
@@ -477,12 +474,12 @@ internal sealed partial class BattleInventory
     }
 
     /// <summary>
-    /// InventoryState's destructor, as the inventory closes: gravity on the selected unit's tile, the items' light (a flare dropped or picked
-    /// up), then everyone's field of view. The falls that gravity queues are the caller's to resolve.
+    /// InventoryState's destructor, as the inventory closes: gravity on the tile of the unit it was open for (the reference's selected unit; none when there is no unit or it is off the
+    /// map), the items' light (a flare dropped or picked up), then everyone's field of view. The falls that gravity queues are the caller's to resolve.
     /// </summary>
-    internal void Close()
+    internal void Close(int? unitId)
     {
-        _output.ApplyGravity(_input.SelectedUnitId is { } chosen ? _input.UnitById(chosen)?.Position : null);
+        _output.ApplyGravity(unitId is { } chosen ? _input.UnitById(chosen)?.Position : null);
         _field.CalculateLighting(BattleLightLayer.Items);
         _field.RecalculateFov();
     }

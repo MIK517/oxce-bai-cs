@@ -30,6 +30,7 @@ public sealed record RuntimeItemDamageRule(int FixedRadius, int RandomType, int 
     public const int DamageNone = 0;
     public const int DamageIncendiary = 2;
     public const int DamageHighExplosive = 3;
+    public const int DamageStun = 6;
     public const int DamageSmoke = 9;
 
     public bool FireBlastCalc { get; init; }

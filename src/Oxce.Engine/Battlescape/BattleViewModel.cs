@@ -636,6 +636,15 @@ public sealed class BattleViewModel
     /// <summary>The kneel button (<c>btnKneelClick</c>).</summary>
     public bool Kneel() => SendMovement(static unit => new KneelUnit(unit));
 
+    /// <summary>The reload key (<c>btnReloadClick</c>).</summary>
+    public bool Reload() => SendMovement(static unit => new ReloadWeapon(unit));
+
+    /// <summary>A ready key (<c>readyItem</c>).</summary>
+    public bool Ready(BattleReadyItem item) => SendMovement(unit => new ReadyItem(unit, item));
+
+    /// <summary><c>keyClearLeftHand</c>.</summary>
+    public bool ClearLeftHand() => SendMovement(static unit => new ClearLeftHand(unit));
+
     /// <summary>
     /// The unit up and down buttons (<c>btnUnitUpClick</c>, <c>btnUnitDownClick</c>). A way that is there
     /// ends an aim (<c>cancelAllActions</c> once <c>validateUpDown</c> passed), also when the walk then cannot be paid.

@@ -271,19 +271,18 @@ internal sealed partial class BattleState
     {
         var right = HandWeapon(unit, RightHand);
         var left = HandWeapon(unit, LeftHand);
-        var equipment = _pickUpEquipment ??= new UnitEquipment(this, RequiredRules, Seedless);
         switch (item.Rule.BattleType)
         {
             case RuntimeBattleItem.AmmoBattleType:
-                return ReloadFromGround(unit, right, item) || ReloadFromGround(unit, left, item) || Equip(unit, equipment, BeltSlot, item);
+                return ReloadFromGround(unit, right, item) || ReloadFromGround(unit, left, item) || Equip(unit, BeltSlot, item);
             case RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType:
-                return Equip(unit, equipment, BeltSlot, item);
+                return Equip(unit, BeltSlot, item);
             case RuntimeBattleItem.FirearmBattleType or RuntimeBattleItem.MeleeBattleType:
-                return right is null && Equip(unit, equipment, RightHand, item);
+                return right is null && Equip(unit, RightHand, item);
             case RuntimeBattleItem.MedikitBattleType or RuntimeBattleItem.ScannerBattleType:
-                return Equip(unit, equipment, BackPackSlot, item);
+                return Equip(unit, BackPackSlot, item);
             case RuntimeBattleItem.MindProbeBattleType:
-                return left is null && Equip(unit, equipment, LeftHand, item);
+                return left is null && Equip(unit, LeftHand, item);
             default:
                 return false;
         }
@@ -307,12 +306,12 @@ internal sealed partial class BattleState
     }
 
     /// <summary>takeItem's <c>equipItem</c>: the item goes into the section when the unit can pay its move cost there and it fits.</summary>
-    private bool Equip(BattleUnit unit, UnitEquipment equipment, string slotId, BattleItem item)
+    private bool Equip(BattleUnit unit, string slotId, BattleItem item)
     {
         var cost = new BattleActionCost(unit);
         // A move with no cost entry is 0 (ADR 0042), which haveTU refuses as no action: the item is not taken.
         if (Inventory.Section(item.Slot) is { } from && Inventory.Section(slotId) is { } to && BattleInventory.MoveToCost(item, from, to) is { } move) cost.Time += move;
-        if (!cost.HaveTimeUnits() || !equipment.FitItemToInventory(unit, slotId, item)) return false;
+        if (!cost.HaveTimeUnits() || !(_pickUpEquipment ??= new UnitEquipment(this, RequiredRules, Seedless)).FitItemToInventory(unit, slotId, item)) return false;
         SpendActionCost(cost);
         return true;
     }
