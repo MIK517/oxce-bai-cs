@@ -153,6 +153,10 @@ nobody and helps little. As in the reference it is not saved and starts empty af
   ID is -1 then), and to every side that sees the reactor. The line clears the log into the turn diary, unless the last
   line was one too (`HitLog.cpp:68-75`); a side that is not told keeps its log.
 
+**The experience overview leaves the camera for a body that is carried** (S14). A click on a soldier centres the map on the
+unit's position (`ExperienceOverviewState::lstSoldiersClick`), which is -1, -1, -1 for a body in somebody's hands or pack: a
+place outside the map, a fault of the reference. The port closes the window and does not move the camera.
+
 **What a screen shows comes from a query, checked for its viewer:** the inventory's own side; the enemy's hands, look and
 wounds only of a unit the side sees now; a mind probe's values from its event; the experience of the side's own soldiers;
 the melee damage preview, which runs the weapon's bonus rules, from the host. The minimap draws from the client's model,

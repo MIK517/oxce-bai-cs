@@ -467,6 +467,15 @@ public interface IBattleViewQuery
 
     /// <summary>The living units that X-COM does not see, which the minimap shows in a bug hunt (<see cref="BattleHuntedUnit"/>), or null for another side's viewer, without a bug hunt or without a battle.</summary>
     IReadOnlyList<BattleHuntedUnit>? QueryBugHunt(BattleViewer viewer);
+
+    /// <summary>What X-COM's soldiers have learned in this battle (<see cref="BattleExperienceView"/>), or null for another side's viewer or without a battle.</summary>
+    BattleExperienceView? QueryExperience(BattleViewer viewer);
+
+    /// <summary>
+    /// The damage that a strike with each weapon of the unit does (<see cref="BattleMeleePreview"/>): the left hand's, the right hand's, the special one of an empty hand and the special button's, those that
+    /// there are. Null when the unit is not the viewer's side's live unit on turn. It runs the weapons' bonus rules.
+    /// </summary>
+    IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(BattleViewer viewer, int unitId);
 }
 
 /// <summary>A unit on the minimap of a bug hunt (<c>SavedBattleGame::getBughuntMode</c> in <c>MiniMapView::draw</c>): its first tile, its side and how many tiles it is across. It has no unit's ID.</summary>

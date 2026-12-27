@@ -10,8 +10,8 @@ namespace Oxce.Gameplay.Battles;
 /// Melee (Phase 7 branch 5 S6): <c>MeleeAttackBState</c> (the player's hit in the unit's facing direction, no targeting turn), the melee part of
 /// <c>ExplosionBState</c> (in <c>BattleExplosions.cs</c>), <c>TileEngine::meleeAttack</c> and <c>meleeAttackCalculate</c> with the melee dodge and its
 /// penalty from behind, <c>validMeleeRange</c> and <c>validTerrainMeleeRange</c>, and the command behind the action menu's hit; an AI unit's hit on its own side's
-/// turn takes the AI's chosen target (branch 6). The hit log (<c>appendToHitLog</c>) is runtime
-/// text and draws nothing. Terrain melee faces a diagonal only under <c>diagTerrainMelee</c> (off by default).
+/// turn takes the AI's chosen target (branch 6). The hit log (<c>appendToHitLog</c>) is the
+/// client's, made from the events (ADR 0056). Terrain melee faces a diagonal only under <c>diagTerrainMelee</c> (off by default).
 /// </summary>
 internal sealed partial class BattleState
 {
@@ -538,6 +538,9 @@ internal sealed partial class BattleState
         var terrainPart = 0;
         if (ValidMeleeRange(position, unit.Direction, unit, null, out var dest)) target = dest!.Value;
         else if (!ValidTerrainMeleeRange(unit, weapon, altPressed, out target, out terrainPart)) return BattleAttackReasons.ForMessage(BattleAttackReasons.NoOneThere);
+
+        // MeleeAttackBState stops on the ammunition; the menu has written the weapon's line of the hit log by then, but only for a unit.
+        if (terrainPart == 0 && AmmoForHit(weapon, out var message, out _) is null) return BattleAttackReasons.StrikeWithoutAmmunition(message);
 
         return StrikeMelee(unit, weapon, target, terrainPart, cost);
     }

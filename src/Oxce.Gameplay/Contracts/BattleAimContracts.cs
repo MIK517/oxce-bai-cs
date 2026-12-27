@@ -189,7 +189,11 @@ public sealed record BattleAimView(int UnitId, int ItemId, BattleAimKind Kind, B
 /// </summary>
 public sealed record Attack(int UnitId, int ItemId, BattleAimKind Kind, bool AltPressed = false, BattlePosition Target = default, bool ForceFire = false,
     IReadOnlyList<BattlePosition>? SprayWaypoints = null, IReadOnlyList<BattlePosition>? Waypoints = null, string Skill = "", bool TurnOnly = false)
-    : IBattleCommand, IUnitCommand;
+    : IBattleCommand, IUnitCommand
+{
+    /// <summary>The code of the refusal of a hit at a unit in front that the weapon's ammunition stops (<c>MeleeAttackBState::init</c>), which the hit log goes by.</summary>
+    public const string StrikeWithoutAmmunitionCode = "battle.strike-without-ammunition";
+}
 
 /// <summary>
 /// Primes the item in the unit's hand (<c>BA_PRIME</c> of the action menu, Phase 7 branch 5 S8): the time units are paid and the fuse is set. An item with a settable fuse

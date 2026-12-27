@@ -69,6 +69,9 @@ internal static class BattleAttackReasons
     /// <summary>A refusal the reference words as a message key (<c>STR_THERE_IS_NO_ONE_THERE</c>, <c>STR_NOT_ENOUGH_TIME_UNITS</c>, ...): the key is the reason's text key.</summary>
     internal static CampaignReason ForMessage(string key) => new("battle.attack-refused", $"The attack is refused: {key}.") { TextKey = key };
 
+    /// <summary>A strike at a unit in front that the weapon's ammunition stops, with the message's key.</summary>
+    internal static CampaignReason StrikeWithoutAmmunition(string key) => new(Attack.StrikeWithoutAmmunitionCode, $"The weapon has no ammunition for the strike: {key}.") { TextKey = key };
+
     internal const string NoOneThere = "STR_THERE_IS_NO_ONE_THERE";
 }
 

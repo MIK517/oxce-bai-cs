@@ -92,6 +92,7 @@ PORTED = {
     'ConfirmLoadState': ('ConfirmLoadState', 'ConfirmLoadStateTests'),
     'DeleteGameState': ('DeleteGameState', 'DeleteGameStateTests'),
     'ErrorMessageState': ('ErrorMessageState', 'ErrorMessageStateTests'),
+    'ExperienceOverviewState': ('ExperienceOverviewState', 'BattleListStateTests'),
     'ExtendedInventoryLinksState': ('ExtendedInventoryLinksState', 'InventoryStateTests'),
     'InfoboxOKState': ('InfoboxOKState', 'BattleMessageStateTests'),
     'InfoboxState': ('InfoboxState', 'BattleMessageStateTests'),
@@ -110,6 +111,7 @@ PORTED = {
     'ModListState': ('ModListState', 'ModListStateTests'),
     'NewGameState': ('NewGameState', 'NewGameStateTests'),
     'NextTurnState': ('NextTurnState', 'BattleTurnStateTests'),
+    'NoExperienceState': ('NoExperienceState', 'BattleListStateTests'),
     'OptionsAdvancedState': ('OptionsAdvancedState', 'OptionsListStateTests'),
     'OptionsAudioState': ('OptionsAudioState', 'OptionsPageTests'),
     'OptionsBaseState': ('OptionsBaseState', 'OptionsStateTests'),
@@ -128,6 +130,7 @@ PORTED = {
     'SetWindowedRootState': ('SetWindowedRootState', 'OptionsVideoStateTests'),
     'SkillMenuState': ('ActionMenuState', 'BattlescapePlayTests'),
     'StartState': ('StartState', 'StartStateTests'),
+    'TurnDiaryState': ('TurnDiaryState', 'BattleListStateTests'),
     'UnitInfoState': ('UnitInfoState', 'UnitInfoStateTests'),
 }
 

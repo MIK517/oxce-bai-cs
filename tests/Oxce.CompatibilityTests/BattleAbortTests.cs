@@ -60,7 +60,7 @@ public sealed class BattleAbortTests
         return arena;
     }
 
-    internal static BattleUnit Xcom(Arena arena, int id, int x, int y, bool summoned = false, bool vip = false, string? unitType = null)
+    internal static BattleUnit Xcom(Arena arena, int id, int x, int y, bool summoned = false, bool vip = false, string? unitType = null, int? soldierId = null)
     {
         var unit = new BattleUnit(id, BattleFaction.Player, BattleController.Human(0))
         {
@@ -71,6 +71,7 @@ public sealed class BattleAbortTests
             Health = 100,
             SummonedPlayerUnit = summoned,
             IsVip = vip,
+            SoldierId = soldierId,
         };
         arena.Battle.AddUnit(unit);
         arena.Battle.SetTile(unit, At(x, y));

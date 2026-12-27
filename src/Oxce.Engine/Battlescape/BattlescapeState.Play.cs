@@ -17,10 +17,7 @@ public sealed partial class BattlescapeState
     public const string OptionsCode = "battle.options-unsupported (a developer command, which has no menus)";
     public const string AbortUnavailableCode = "battle.abort-unavailable (the abort window opens on X-COM's turn with no outcome recorded)";
 
-    /// <summary>What a key asks for that another branch of Phase 8 brings, with the logs and the preview in 4 and the music in 5.</summary>
-    public const string HitLogCode = "battle.hit-log-unsupported (Phase 8 branch 4, TurnDiaryState)";
-    public const string ExperienceCode = "battle.experience-list-unsupported (Phase 8 branch 4, ExperienceOverviewState)";
-    public const string MeleePreviewCode = "battle.melee-preview-unsupported (Phase 8 branch 4)";
+    /// <summary>What a key asks for that another branch of Phase 8 brings.</summary>
     public const string MusicTrackCode = "battle.music-track-unsupported (Phase 8 branch 5, SelectMusicTrackState)";
 
     private const byte MiddleMouseButton = 2;
@@ -44,6 +41,7 @@ public sealed partial class BattlescapeState
         if (Map.Vision != Model.Vision) _unkept = Map.Vision;
         Map.VisionChosen = ChooseVision;
         Map.MessageBackground = () => battle.HiddenMovementBackground;
+        Commands.WeaponChosen = item => battle.HitLog.ChooseWeapon(Model.Items.GetValueOrDefault(item) is { } weapon ? Tr(weapon.ItemType).Text : "");
     }
 
     private static BattleScreenContent ContentOf(BattleUiContext battle) => battle.Content ?? throw new InvalidOperationException("The battlescape needs the content it is drawn with.");
@@ -345,9 +343,9 @@ public sealed partial class BattlescapeState
         }
         else if (action.Key == 'b') WarnRaw(BriefingAgainCode);
         else if (action.Key == 'f') ShowFatalWounds();
-        else if (action.Key == 'h' && Model.Side == BattleFaction.Player) WarnRaw(HitLogCode);
-        else if (action.Key == 'e') WarnRaw(ExperienceCode);
-        else if (action.Key == 'm' && PlayableUnit is not null) WarnRaw(MeleePreviewCode);
+        else if (action.Key == 'h') ShowHitLog(diary: (action.Modifiers & InputKeyModifiers.Alt) != 0);
+        else if (action.Key == 'e') ShowExperience(list: (action.Modifiers & InputKeyModifiers.Alt) != 0, overview: (action.Modifiers & InputKeyModifiers.Shift) != 0);
+        else if (action.Key == 'm') ShowMeleePreview();
     }
 
     /// <summary>BattlescapeState::mapClick, once the click is no end of a drag.</summary>

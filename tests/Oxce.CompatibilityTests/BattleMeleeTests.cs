@@ -222,7 +222,8 @@ public sealed class BattleMeleeTests
         Assert.False(clip.IsAmmo);
         // Nothing is left to hit with: refused before the unit pays.
         var tu = arena.Soldier.TimeUnits;
-        Assert.Equal("STR_NO_AMMUNITION_LOADED", Hit(arena, gun)!.TextKey);
+        var refused = Hit(arena, gun)!;
+        Assert.Equal((Attack.StrikeWithoutAmmunitionCode, "STR_NO_AMMUNITION_LOADED"), (refused.Code, refused.TextKey));
         Assert.Equal(tu, arena.Soldier.TimeUnits);
     }
 
@@ -233,7 +234,7 @@ public sealed class BattleMeleeTests
         var (_, gun, clip) = Shot(arena);
         clip.AmmoQuantity = 2;
         var reason = Hit(arena, gun);
-        Assert.Equal("STR_NO_ROUNDS_LEFT", reason!.TextKey);
+        Assert.Equal((Attack.StrikeWithoutAmmunitionCode, "STR_NO_ROUNDS_LEFT"), (reason!.Code, reason.TextKey));
         Assert.Equal((2, 100, 100), (clip.AmmoQuantity, arena.Soldier.TimeUnits, arena.Alien.Health));
         clip.AmmoQuantity = 3;
         Assert.Null(Hit(arena, gun));
@@ -491,6 +492,20 @@ public sealed class BattleMeleeTests
         Assert.Equal(80, arena.Soldier.TimeUnits);
         // The object is gone (HE-type damage over the wall's zero armor).
         Assert.Null(arena.Map.MapData(arena.Tile(11, 10), BattleTilePart.ObjectPart));
+    }
+
+    [Fact]
+    public void AStrikeAtTheTerrainThatHasNoAmmunitionIsNotRefusedAsOneAtAUnit()
+    {
+        // The hit log goes by the code: the menu writes the weapon's line only for a unit.
+        var arena = Wall1(gun: Butt + "\nmeleeType: 3\nconfMelee: {ammoSlot: 0}");
+        var gun = Gun(arena);
+        gun.SetAmmoSlot(0, null);
+        var refused = Hit(arena, gun)!;
+        Assert.Equal(("battle.attack-refused", "STR_NO_AMMUNITION_LOADED"), (refused.Code, refused.TextKey));
+        arena.Stand(arena.Alien, 10, 11, 0);
+        arena.Soldier.SetDirection(4);
+        Assert.Equal(Attack.StrikeWithoutAmmunitionCode, Hit(arena, gun)!.Code);
     }
 
     [Fact]

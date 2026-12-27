@@ -969,6 +969,23 @@ public sealed class BattleSkillTests
     }
 
     [Fact]
+    public void AHitChosenDuringAnAimTellsWhetherOnlyTheTerrainIsInFront()
+    {
+        // ActionMenuState::handleAction writes the weapon's line of the hit log only for a unit.
+        var (arena, _) = Open(HitSkill, gun: Rifle + "\nmeleePower: 30\nmeleeType: 3\ncostMelee: {time: 20}", extra: "\nconstants:\n  - extendedTerrainMelee: 1\n");
+        arena.Put(11, 10, 0, BattleTilePart.ObjectPart, Wall);
+        arena.See();
+        Assert.Null(ChooseAiming(arena, "SKILL_HIT"));
+        var used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.Hit, "", true, false, true), (used.Kind, used.Message, used.TurnOnly, used.NoAction, used.AtTerrain));
+        arena.Stand(arena.Alien, 10, 11, 0);
+        arena.Soldier.SetDirection(4);
+        Assert.Null(ChooseAiming(arena, "SKILL_HIT"));
+        used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(("", true, false), (used.Message, used.TurnOnly, used.AtTerrain));
+    }
+
+    [Fact]
     public void ATurnOnlyClickIsTakenOnlyForTheAimTheRulesLeftAndAnyOtherAttackEndsIt()
     {
         var (arena, gun) = Open(Aim + HitSkill + Prime, distance: 5);

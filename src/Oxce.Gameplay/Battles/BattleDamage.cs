@@ -24,7 +24,7 @@ internal readonly record struct BattleDamageResult(int Damage);
 /// morale, time, energy, mana, wounds and armor, pain immunity, overkill, fire and the extinguisher, infection, the attacker's spotting and the AI's
 /// <c>wasHitBy</c>, the self-destruct), <c>TileEngine::hitUnit</c> and <c>awardExperience</c>. The hit family's scripts (<c>hitUnit</c>,
 /// <c>damageUnit</c> and <c>damageSpecialUnit</c>, <c>BattleHitHooks.cs</c>) and the experience hook run where the reference calls them. The hit log
-/// (<c>appendToHitLog</c>) is runtime text for the next turn's screen and the statistics counters are <c>ProjectileFlyBState</c>'s (S7).
+/// (<c>appendToHitLog</c>) is the client's, by <see cref="UnitHit.Size"/>, and the statistics counters are <c>ProjectileFlyBState</c>'s (S7).
 /// </summary>
 internal sealed partial class BattleState
 {

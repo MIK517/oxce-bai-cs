@@ -167,11 +167,6 @@ public sealed partial class BattlescapePlayTests
         using var play = new Playing(mods, Armed());
         play.Key("keySelectMusicTrack");
         Assert.Equal(BattlescapeState.MusicTrackCode, play.Warning);
-        foreach (var (key, code) in new[] { ('h', BattlescapeState.HitLogCode), ('e', BattlescapeState.ExperienceCode), ('m', BattlescapeState.MeleePreviewCode) })
-        {
-            play.Key(key, InputKeyModifiers.Control);
-            Assert.Equal(code, play.Warning);
-        }
     }
 
     [Fact]

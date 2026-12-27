@@ -43,6 +43,12 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
 
     /// <inheritdoc cref="IBattleViewQuery.QueryBugHunt"/>
     IReadOnlyList<BattleHuntedUnit>? QueryBugHunt();
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryExperience"/>
+    BattleExperienceView? QueryExperience();
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryMeleePreview"/>
+    IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(int unitId);
     BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal);
     BattleReachableView? QueryReachable(int unitId);
     BattleAimMenuView? QueryAimMenu(int unitId, int itemId);

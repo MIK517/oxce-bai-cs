@@ -126,13 +126,7 @@ internal sealed partial class BattleDebriefing
     /// <summary><c>Soldier::getWoundRecovery(0, 0)</c>: the days left, rounded up.</summary>
     private static int DaysWounded(SoldierPersonalState personal) => (int)Math.Ceiling(personal.Recovery);
 
-    /// <summary><c>BattleUnit::hasGainedAnyExperience</c>: throwing counts only with the extended award system.</summary>
-    private bool HasGainedAnyExperience(BattleUnit unit)
-    {
-        var experience = unit.Experience;
-        return experience.Bravery != 0 || experience.Reactions != 0 || experience.Firing != 0 || experience.PsiSkill != 0 || experience.PsiStrength != 0 || experience.Melee != 0 ||
-            _rules.Campaign.Combat.ExtendedExperienceAwardSystem && experience.Throwing != 0 || experience.Mana != 0;
-    }
+    private bool HasGainedAnyExperience(BattleUnit unit) => BattleState.HasGainedAnyExperience(unit, _rules);
 
     /// <summary>The post-mortem kills of the dead soldiers, and the best of each rank and overall among the dead (<c>DebriefingState.cpp:611-701</c>).</summary>
     private void AwardBestOf(int total)

@@ -283,6 +283,7 @@ public sealed partial class BattlescapeState
     private bool Show(Heard heard)
     {
         var raised = heard.Event;
+        Battle.HitLog.Hear(raised, Model);
         if (_animator.Begin(raised))
         {
             _played = heard;
@@ -397,6 +398,7 @@ public sealed partial class BattlescapeState
         while (_events.TryPeek(out var next) && (BattleAnimator.IsEffect(next.Event) || next.Event is PsiAttackNoticed or BattleOutcomePending || BecomesAnother(next.Event)))
         {
             _events.Dequeue();
+            Battle.HitLog.Hear(next.Event, Model);
             Apply(next.Event);
             // (A mind control that decides the battle says so before its infobox.)
             if (next.Event is BattleOutcomePending outcome) _outcome = outcome;

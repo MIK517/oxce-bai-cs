@@ -26,7 +26,7 @@ for the session rules.
 | S11 `AlienInventoryState` | Done (2026-12-27) |
 | S12 `MedikitState`, `ScannerState` | Done (2026-12-27) |
 | S13 `MiniMapState` | Done (2026-12-27) |
-| S14 the hit log, the turn diary, the experience lists, the melee preview | Not started |
+| S14 the hit log, the turn diary, the experience lists, the melee preview | Done (2026-12-27) |
 | S15 the battlescape's extended links, the briefings, `AliensCrashState` | Not started |
 | S16 `DebriefingState` | Not started |
 | S17 the promotions, commendations and missing items after it | Not started |
@@ -457,6 +457,29 @@ Tests: `MiniMapStateTests` (also the host's answer to `QueryBugHunt`); the openi
 
 The smoke run stays on the geoscape and does not open the minimap.
 
+## S14 — The hit log, the experience lists, the melee preview (2026-12-27)
+
+Reference: `HitLog`, `TurnDiaryState`, `NoExperienceState`, `ExperienceOverviewState`, `BattlescapeState::handle` and `getMeleeDamagePreview`. The three windows are in `BattleListStates.cs`, the keys in `BattlescapeState.Lists.cs`.
+
+- **`HitLog` is the client's** (`BattleUiContext.HitLog`), written as each event is shown, by ADR 0056's rules. It is empty after a load. X-COM's turn screen begins it, with what the environment did to X-COM when there is such a line.
+- **The weapon's line** is written when an attack is chosen (`BattleViewModel.WeaponChosen`): not for a priming, a medikit, a scanner, the psi button, a strike at the terrain or what the checks refuse.
+  A strike at a unit that the ammunition stops has it all the same, by the refusal's code (`Attack.StrikeWithoutAmmunitionCode`); a hit chosen during an aim tells by `SkillUsed.AtTerrain` that no unit is in front.
+- **Ctrl+H** shows the log, with Alt the turn diary; `oxceDisableHitLog` turns both off. Only in X-COM's turn.
+- **Ctrl+E** names who has gained nothing yet, with Alt in a list; with Shift it shows what each soldier has gained, by the new query `QueryExperience` (X-COM's side only). A click there selects the soldier, when it can be, and shows it, by a new answer of the query: another player may have moved it.
+- **Ctrl+M** shows the damage of a strike with the selected unit's weapons, by the new query `QueryMeleePreview`. A weapon without an article of its own is not known (`?-?`), as in the reference.
+
+Differences from the reference:
+
+- The log says nothing of a fight that X-COM neither fights nor sees (ADR 0056).
+- A click on a soldier whose body is carried leaves the camera, where the reference centres on the place -1, -1, -1 (ADR 0056).
+
+Compared with the reference's own windows on the seven private battle saves, at 320x200 and 640x400, with made-up logs and experience: 252 pictures with their palettes, all equal; and 2,385 previews of a strike by its
+`getMeleeDamagePreview`, all equal. The infoboxes, the clicks and the log of a played battle were not compared.
+
+Tests: `BattleListStateTests` (the windows and the two queries), `BattlescapePlayTests` (`BattlescapePlayTests.Lists.cs`: the log, its place in the battle, the keys).
+
+The smoke run stays on the geoscape and shows none of this.
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -482,7 +505,7 @@ From this branch:
   that shows an answer may find events before the refusal. A test sees the close by a unit that falls:
   `BattleInventoryOpenTests.InTheAir`.
 - **S3:** `BattleOptions.FuseTypeOf` is the only way to ask whether a fuse is set by the player (S4's copied template, S7's prime
-  menu). The hit log goes by `UnitHit.Size` and `ReactionFireBegan`; the battlescape's client shows neither yet (S14).
+  menu). The hit log goes by `UnitHit.Size` and `ReactionFireBegan`; S14 shows both.
 
 - **S5:** with a base (branch 8) a layout's armor is changed before the layout is applied (`loadGlobalLayoutArmor`, `btnApplyPersonalTemplateClick`).
 - **S6:** `ArrangeGround(step)` turns the page; `Show(view)` takes the host's view (only when it changed: it draws all) and keeps the ground's layout until an unknown item lies there. Whoever has the host take the held
@@ -513,18 +536,22 @@ From this branch:
   `BattlePanelFixture` has 60 frames of `SCANG.DAT`; the objects of a test's terrain get their minimap frame by byte 20 of their record (`MiniMapStateTests.Scanned`).
   `BattleScreenMods` keeps a mod by its terrain's bytes, no longer by their number, which gave a test another's terrain of the same size.
 
+- **S14:** `BattlescapeState.ShowHitLog(diary)` and `ShowExperience(list, overview)` are what the extended links open too (S15). Whatever shows an event outside `BattlescapeState.Show` and `ShowEffects` must also call `HitLog.Hear`.
+  A new way to choose an attack calls `BattleViewModel.WeaponChosen`.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S14**, the hit log, the turn diary, the experience lists and the melee preview ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S14; [ADR 0056](decisions/0056-battle-screens-and-inventory.md)):
+**S15**, the battlescape's extended links, the briefings and `AliensCrashState` ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S15; [ADR 0056](decisions/0056-battle-screens-and-inventory.md)):
 
-- **The hit log** (`HitLog`), written by the client from the events, by ADR 0056's rules for each; the infobox by Ctrl+H, `TurnDiaryState` by Ctrl+Alt+H, `oxceDisableHitLog`.
-- **The experience:** the infobox by Ctrl+E, `NoExperienceState` by Ctrl+Alt+E, `ExperienceOverviewState` by Ctrl+Shift+E, whose click selects a soldier and centres the map; by a query for the side's own soldiers.
-- **The melee damage preview** by Ctrl+M (`getMeleeDamagePreview`), by a query, as it runs the weapon's bonus rules.
-- Each new screen gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`. The slice removes `HitLogCode`, `ExperienceCode` and `MeleePreviewCode` at the top of `BattlescapeState.Play.cs`.
-- A screen that selects another unit: `UnitInfoState` (S10). The pictures can be compared with the reference's own as in S10 to S13.
+- **`ExtendedBattlescapeLinksState`**, small or large (`oxceFatFingerLinks`): its buttons do what the battlescape's own keys do. The turn diary goes through `ShowHitLog` (with the message of `oxceDisableHitLog`), the notes' button opens
+  `NoExperienceState` with `oxceReplaceNotesLink`, else it names branch 10's code; the music and the debug mode name their owners' codes; without `debug` the last button is the multi-level view. Its code `ExtendedLinksCode` goes.
+- **The briefing again** by Ctrl+B and by the links: `BriefingState` with `infoOnly`, there since branch 1. `BriefingAgainCode` goes.
+- **`AliensCrashState`** in place of the present 640x400 screen (`BattleEnding.cs`); its OK keeps running the debriefing.
+- **`BriefingLightState`**, in the harness only: its opener is branch 7's, its Ufopaedia button branch 10's.
+- Each new screen gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`. The pictures can be compared with the reference's own as in S9 to S14.
 
-Uses from this branch's list "S3", "S10" and "S11", from branch 3's "Every screen", "The battlescape's keys and windows" and "Events and sounds".
+Uses from this branch's list "S9" (the inventory's links) and "S14", from branch 3's "Every screen" and "The battlescape's keys and windows".
 
-Then **S15**, by the plan's table.
+Then **S16** (`DebriefingState`), by the plan's table.

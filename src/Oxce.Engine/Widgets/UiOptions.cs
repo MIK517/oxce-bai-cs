@@ -161,6 +161,9 @@ public sealed class UiOptions
     /// <summary>Options::oxceDisableAlienInventory: the window with what a unit holds says that a mod has turned it off.</summary>
     public bool DisablesAlienInventory { get; private set; }
 
+    /// <summary>Options::oxceDisableHitLog: the hit log's and the turn diary's keys say that a mod has turned them off.</summary>
+    public bool DisablesHitLog { get; private set; }
+
     /// <summary>Options::isPasswordCorrect: the option <c>password</c> has the word of the reference's developers, with which the minimap shows the space outside the map without Alt, and hides it with Alt.</summary>
     public bool HasDebugPassword { get; private set; }
 
@@ -236,6 +239,7 @@ public sealed class UiOptions
         DropsOverPaperdoll = options.GetBool("oxceInventoryDropItemOverPaperdoll");
         QuickSearchButton = options.GetBool("oxceQuickSearchButton");
         DisablesAlienInventory = options.GetBool("oxceDisableAlienInventory");
+        DisablesHitLog = options.GetBool("oxceDisableHitLog");
         HasDebugPassword = IsDebugPassword(options.GetString("password"));
         UnloadsBuiltInWeapons = options.GetBool("oxceInventoryUnloadFixedWeapons");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);

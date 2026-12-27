@@ -171,9 +171,11 @@ internal sealed partial class BattleState
     /// </summary>
     internal BattleItem? SpecialIconWeapon(BattleUnit unit)
     {
-        var icon = SpecialWeapons(unit).FirstOrDefault(special => special.BattleRule.Combat.SpecialIconSprite != -1);
+        var icon = FirstIconWeapon(unit);
         return icon is not null && icon.Rule.BattleType is not (RuntimeBattleItem.NoneBattleType or RuntimeBattleItem.AmmoBattleType or RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.FlareBattleType or RuntimeBattleItem.CorpseBattleType) ? icon : null;
     }
+
+    private BattleItem? FirstIconWeapon(BattleUnit unit) => SpecialWeapons(unit).FirstOrDefault(static special => special.BattleRule.Combat.SpecialIconSprite != -1);
 
     /// <summary>
     /// <c>BattleUnit::skillMenuCheck</c> (Phase 7 branch 6 S15): the soldier has a skill whose bonuses it has, that costs time units or mana, and whose psi skill it has; worked out when the unit was made.

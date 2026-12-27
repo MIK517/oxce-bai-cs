@@ -361,9 +361,10 @@ internal sealed partial class BattleState
         // becomes none). With an aim in progress (targeting still set) nothing strikes and the aim goes on as a hit one whose click only turns the unit.
         if (type == BattleActionType.Hit && aiming)
         {
-            if (!ValidMeleeRange(unit.RequiredPosition, unit.Direction, unit, null, out _) && !ValidTerrainMeleeRange(unit, weapon, false, out _, out _))
+            var atTerrain = !ValidMeleeRange(unit.RequiredPosition, unit.Direction, unit, null, out _);
+            if (atTerrain && !ValidTerrainMeleeRange(unit, weapon, false, out _, out _))
                 return AimGoesOn(unit, skill, kind, weapon, values.SpendCost, BattleAttackReasons.NoOneThere, useResult: false, chosenAt);
-            BeginSkillAim(unit, new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true), chosenAt);
+            BeginSkillAim(unit, new SkillUsed(unit.Id, skill.Id, kind, weapon.Id, values.SpendCost, TurnOnly: true, AtTerrain: atTerrain), chosenAt);
             return null;
         }
         // An instant grenade (<c>BA_THROW</c> of a grenade) is armed by the choice itself (<c>setFuseTimer(0)</c>, <c>setFuseEnabled(true)</c>).

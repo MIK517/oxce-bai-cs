@@ -388,6 +388,7 @@ OVERRIDES_TAIL = {
     'The player controls no unit of the battle, so it has no view of it.': 'action',
     'The session has no battle whose units can be commanded.': 'action',
     'The attack kind is not one the battle knows (the hit, the throw, the shots, the launch, the mind control, the panic and the use are attacks; priming has its own commands).': 'action',
+    'The weapon has no ammunition for the strike: {key}.': 'action',
     'There is no deployment request to start a battle from.': 'action',
     # The reference saves only on X-COM's turn and from the first turn on (ADR 0039, ADR 0042): permanent, the reference's behaviour.
     "The reference saves no battle side (SavedBattleGame::save has no side) and loads every battle on X-COM's turn, and its pause menu saves only on X-COM's turn; a battle on a hostile or neutral side's turn, which a human plays, is not saved.": 'action',

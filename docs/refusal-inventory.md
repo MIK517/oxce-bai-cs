@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 4, hold 18, invariant 136, bound 193, action 200, mark 78, input 497; 1126 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 4, hold 18, invariant 136, bound 193, action 201, mark 78, input 497; 1127 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -563,6 +563,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The way of moving is none of those that a player can ask for." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "The weapon does not offer this action to this unit (a hit costs no time units, or the weapon needs a psi skill or the mana feature the unit lacks)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The weapon does not offer this shot to this unit (it is no firearm, it has no cost for the shot, a launcher offers no aimed shot, or the unit lacks the psi skill or the mana feature the weapon needs)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
+- "The weapon has no ammunition for the strike: {key}." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The weapon holds no ammunition (STR_NO_AMMUNITION_LOADED)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The weapon is loaded; a Shift drop swaps the clips (STR_WEAPON_IS_ALREADY_LOADED)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The weapon is not in the hand of the unit, or in its special weapons." — `Oxce.Gameplay/Contracts/BattleReasons.cs`

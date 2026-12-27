@@ -610,6 +610,10 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public IReadOnlyList<BattleHuntedUnit>? QueryBugHunt(BattleViewer viewer) => ReadBattle(battle => battle.HuntedUnits(viewer));
 
+    public BattleExperienceView? QueryExperience(BattleViewer viewer) => ReadBattle(battle => battle.Experience(viewer));
+
+    public IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(BattleViewer viewer, int unitId) => ReadBattle(battle => battle.MeleePreview(ResearchGate(), viewer, unitId));
+
     /// <summary>
     /// A view of the battle, or <paramref name="without"/> with none. The views run the rules (the aim's sight runs the visibility scripts):
     /// an exception there is a defect like one in a command, so it faults the battle instead of reaching the client

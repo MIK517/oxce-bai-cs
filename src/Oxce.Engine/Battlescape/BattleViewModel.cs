@@ -51,6 +51,9 @@ public sealed class BattleViewModel
     /// <summary>The turns a primed item's fuse is set to (the prime grenade menu's buttons, 0 to 23), used by the menu's priming line and by a priming skill; -1 once that menu was closed without a choice (<c>BattleAction::value</c>).</summary>
     public int PrimeTurns { get; set; }
 
+    /// <summary>Told the weapon of which the player has just chosen an attack, whose line the hit log begins (<c>newHitLog</c> of <c>ActionMenuState::handleAction</c>); before the attack's events are shown.</summary>
+    public Action<int>? WeaponChosen { get; set; }
+
     private readonly List<BattlePosition> _waypoints = [];
     private int _maxWaypoints, _sprayMax, _skillUnit;
 
@@ -241,10 +244,25 @@ public sealed class BattleViewModel
             MessageKey = used.Message;
         }
         if (used is not { Kind: { } kind, ItemId: >= 0 and var itemId }) return true;
-        if (kind == BattleAimKind.Hit && !aiming) return SendAction(new Attack(menu.UnitId, itemId, kind, Skill: skillId));
+        if (kind == BattleAimKind.Hit && !aiming) return Strike(new Attack(menu.UnitId, itemId, kind, Skill: skillId));
         AimSkill(menu.UnitId, kind, skillId, used);
         // The rules say when targeting stays set with a click that only turns the unit (a hit, medikit or scanner chosen during an aim, or a result that left the aim on).
         _turnOnly = used.TurnOnly;
+        // handleAction does not get to a priming, uses a medikit or a scanner at once, stops on the research and the use checks, and only for a hit and a launch on the cost. A hit at the terrain has no line.
+        if (kind is not (BattleAimKind.Prime or BattleAimKind.Unprime) && !(kind == BattleAimKind.Use && used.TurnOnly) && !used.AtTerrain &&
+            (used.Message.Length == 0 || kind is not (BattleAimKind.Hit or BattleAimKind.Launch) && used.Message.StartsWith("STR_NOT_ENOUGH_", StringComparison.Ordinal))) WeaponChosen?.Invoke(itemId);
+        return true;
+    }
+
+    /// <summary>A strike from the menu, which begins a line of the hit log when it is at a unit and not at the terrain, also when the ammunition then stops it.</summary>
+    private bool Strike(Attack attack)
+    {
+        if (!SendAction(attack))
+        {
+            if (Message == Attack.StrikeWithoutAmmunitionCode) WeaponChosen?.Invoke(attack.ItemId);
+            return false;
+        }
+        if (LastEvents.OfType<UnitMeleeAttacked>().Any(struck => struck.UnitId == attack.UnitId && struck.TerrainPart == 0)) WeaponChosen?.Invoke(attack.ItemId);
         return true;
     }
 
@@ -310,7 +328,7 @@ public sealed class BattleViewModel
                 if (!menu.FuseSettable && (primed || MessageKey.StartsWith("STR_NOT_ENOUGH_", StringComparison.Ordinal))) PrimeTurns = menu.FuseDefault;
                 return primed;
             case BattleAimKind.Unprime: return SendAction(new UnprimeItem(menu.UnitId, menu.ItemId));
-            case BattleAimKind.Hit: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Hit, alt));
+            case BattleAimKind.Hit: return Strike(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Hit, alt));
             // A medikit's and a scanner's use line takes no target (ActionMenuState::handleAction uses it at once); the psi lines and a mind probe's aim at a unit.
             case BattleAimKind.Use when !menu.UseAims: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Use));
             case BattleAimKind.Launch when menu.LaunchRefusal.Length != 0:
@@ -322,6 +340,7 @@ public sealed class BattleViewModel
         Message = "";
         _waypoints.Clear();
         (_maxWaypoints, _sprayMax, _spraying) = (menu.Waypoints, menu.SprayWaypoints, false);
+        WeaponChosen?.Invoke(menu.ItemId);
         return true;
     }
 

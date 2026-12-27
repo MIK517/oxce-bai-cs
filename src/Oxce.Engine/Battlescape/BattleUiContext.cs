@@ -39,6 +39,7 @@ public sealed class BattleUiContext
         Font = font ?? IndexedInterfaceFont.Create();
         Localize = localize ?? (static key => key);
         Model = new BattleViewModel(commands, queries);
+        HitLog = new HitLog(key => (LayerText ?? Localize)(key));
     }
 
     public ICampaignCommandTarget Commands { get; }
@@ -132,6 +133,9 @@ public sealed class BattleUiContext
     /// <summary>The client's own commands, selection and aim; every screen of this client shares it.</summary>
     public BattleViewModel Model { get; }
 
+    /// <summary>What this client was shown of the attacks in X-COM's turn.</summary>
+    public HitLog HitLog { get; }
+
     /// <summary>The screen for the battle's phase: the briefing, the pre-battle inventory or the battlescape (a loaded battle opens it directly).</summary>
     public ScreenState? CreateScreen(string targetName = "", string craftOrBaseName = "")
     {
@@ -171,6 +175,8 @@ public sealed class BattleUiContext
     {
         ArgumentNullException.ThrowIfNull(notice);
         ChangeHiddenMovementBackground(notice);
+        if (notice.Side == BattleFaction.Player)
+            HitLog.BeginTurn(notice.Environment.FirstOrDefault(static line => line.Faction == BattleFaction.Player).Message is { Length: > 0 } message ? (LayerText ?? Localize)(message) : "");
         var battle = Model.Overview;
         Screens.Push(new NextTurnState(Layer, notice, static () => { }, battle?.TurnLimit ?? 0, MessageY(Layer), HiddenMovementBackground,
             battle?.MapBackgroundColor ?? BattleOverview.DefaultMapBackgroundColor, VersionDisplay, SkipNextTurnScreen,
