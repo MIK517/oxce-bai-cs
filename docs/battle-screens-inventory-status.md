@@ -21,7 +21,7 @@ for the session rules.
 | S7 the `Inventory` widget played | Done (2026-12-26) |
 | S7b `InventoryState`, first part | Done (2026-12-26) |
 | S8 `InventoryState`, second part | Done (2026-12-27) |
-| S9 the layout windows, the inventory's extended links | Not started |
+| S9 the layout windows, the inventory's extended links | Done (2026-12-27) |
 | S10 `UnitInfoState` | Not started |
 | S11 `AlienInventoryState` | Not started |
 | S12 `MedikitState`, `ScannerState` | Not started |
@@ -352,6 +352,26 @@ Tests: `InventoryStateTests` (its structural test too), `InventoryStateTests.Poi
 **The audit** (S8-M1 to M4, L1 to L3) found no behaviour that differs, but ported branches without a test, which have one now. The search for an item by its ID makes no enumerators any more, and `InventoryState.Think` does not
 ask whether it is the top screen, as only that one thinks; with that the rest of the S7b review's FX-L1 is closed too.
 
+## S9 — The layout windows and the inventory's extended links (2026-12-27)
+
+Reference: `InventoryLoadState`, `InventorySaveState`, `InventoryPersonalState`, `ExtendedInventoryLinksState`; `InventoryState`'s `btnGlobalEquipmentLayoutClick`, `handle`'s digits, `setGlobalLayoutIndex` with the end of `init`, `btnInventoryLoadClick`,
+`btnInventorySaveClick`, the three handlers of the personal layout, `btnLinksClick`. The screens are `InventoryLayoutStates.cs` and `ExtendedInventoryLinksState.cs`, what they do in the inventory is `InventoryState.Layouts.cs`.
+
+- **A load** by the window or a number key is done by the inventory's next `Init`, as in the reference; the window's is silent, the key's is heard, also when the host refused it.
+- **The number keys** count how often the same key was pressed; any other key and a click in the inventory begin anew. With Ctrl a layout keeps its name and loses its armor, as in the reference.
+- **The save window** keeps the reference's ways: an empty layout's name begins as its row's text ("Empty slot 1"), and any press on a row chooses it, so that the buttons save there under an empty name also after a right press that opened no edit.
+  With the edit open, a press of the wheel or the middle button over another row chooses that row too, and Enter then saves there.
+- **The personal layout** is ordered by the items' `listOrder` and then by their ids, where the reference leaves items of one order in no defined one. A unit that is no soldier does nothing with its three keys.
+- **`oxceMaxEquipmentLayoutTemplates`** has its fallback in one function (`ModUserOptions.EquipmentLayoutTemplates`), for the options of a campaign and for the client's.
+- **The links** show the armor and the avatar in a base only (branch 8) and what changes the equipment before the battle only; the notes answer with `InventoryState.NotesCode` (branch 10), the Ufopaedia with its code. The category's own background is not set, as the battlescape's theme replaces it.
+
+**Compared with the reference's own four windows**, pixel by pixel with the palettes, of a soldier in each of the seven saves of `PrivateBattleMapTests`: the load and the save window, with a row under the pointer and with a row's edit open, the personal layout,
+and the links before the battle, with large buttons and in the battle. All 56 pictures are equal. The comparison was a probe outside the repository, not a test.
+
+The smoke run stays on the geoscape and opens none of these windows.
+
+Tests: `InventoryStateTests.Layouts.cs`.
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -379,36 +399,37 @@ From this branch:
 - **S3:** `BattleOptions.FuseTypeOf` is the only way to ask whether a fuse is set by the player (S4's copied template, S7's prime
   menu). The hit log goes by `UnitHit.Size` and `ReactionFireBegan`; the battlescape's client shows neither yet (S14).
 
-- **S5:** S9 sends the four layout commands: the save window's buttons and the number keys name the index and whether the armor is kept, and the client shows as many of the fifty as its
-  `oxceMaxEquipmentLayoutTemplates` says. `PersonalInventoryLayoutSaved` is `STR_PERSONAL_EQUIPMENT_SAVED`; a refusal's text key is the other message. `ITEM_DROP` sounds after the number keys' save and load and after
-  the personal save and load, also when there is no personal layout; the save and the load window are silent (`InventorySaveState::saveTemplate`, `InventoryLoadState::lstLayoutClick`). The reference's load window only names the index, and `InventoryState::init` loads it once on return. With a base (branch 8) the armor is changed before the layout is applied.
+- **S5:** with a base (branch 8) a layout's armor is changed before the layout is applied (`loadGlobalLayoutArmor`, `btnApplyPersonalTemplateClick`).
 - **S6:** `ArrangeGround(step)` turns the page; `Show(view)` takes the host's view (only when it changed: it draws all) and keeps the ground's layout until an unknown item lies there. Whoever has the host take the held
   item calls `Hold(null)` before `Show(view)`, or its pile's number is one too high. The mod for tests is
   `BattlePanelFixture`, which has four sections.
 
 - **S7:** `Inventory.Play` (`InventoryPlay`) makes the widget playable; `Unload()` is the unload button's, `QuickDrop()` the paperdoll's (S8), and both say whether the host did it. The widget shows its own answers, warnings
   and sounds; the screen's handler (`OnMouseClick(handler, 0)`) runs after the click.
-- **S7b:** `InventoryState.Hook` has every button and key with the refusal that S9 and S10 replace; `Refuse` says nothing while an item is held. `_parent` is the battlescape below, null before the battle. `Init` runs again when a window over the state closes, so a window changes the host
+- **S7b:** `InventoryState.Hook` has every button and key, the rank's with the refusal that S10 replaces; `Refuse` says nothing while an item is held. `_parent` is the battlescape below, null before the battle. `Init` runs again when a window over the state closes, so a window changes the host
   and the state shows it. `UpdateStats` follows each change. `InventoryStateTests.Playing` plays the screen over a duel, in the battle or before it, with more units and a chosen answer of the host.
 
-- **S8:** a flow that changes all that a unit carries goes through `InventoryState.Change` (S9's two loads: the command, the refusal's text, the missing items' warning, the ground, the sound). `BeginName` hides the links' button until the
+- **S8:** a flow that changes all that a unit carries goes through `InventoryState.Change` (the command, the refusal's text, the missing items' warning, the ground), and through `ChangeAndSound` when only a change is heard. `BeginName` hides the links' button until the
   next `Init`. `RefreshPointer` follows a change under a resting pointer. The digit keys stay the text's while `NameEdit` or `QuickSearch` has the focus. A test's own rules over the pictures' mod: `Playing(changes:)`; `Playing.Move` moves the pointer.
   `BattleUiContext.HearOthers` is what a screen hears before a battlescape is there.
+
+- **S9:** a window over the inventory takes what it shows and what it does as parameters, not the inventory; the inventory opens it and does the work (`InventoryState.Layouts.cs`). `ExtendedInventoryLinksState` has the base's two
+  buttons with `inBase` (branch 8 gives `InventoryLinks` their actions). `InventoryState.NotesCode` is branch 10's. `Playing.Opened<T>()` waits in a test for the window that opens over the inventory to have grown.
 
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S9**, the layout windows and the inventory's extended links ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "One operation for every layout").
+**S10**, `UnitInfoState`, which the rank button of the inventory opens ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "What a screen shows comes from a query,
+checked for its viewer").
 
-- **The windows** `InventoryLoadState`, `InventorySaveState` and `InventoryPersonalState`, opened by `keyInventoryLoad`, `keyInventorySave` and `keyInvShowPersonalEquipment`, over the inventory; `Init` runs again when one closes.
-- **The number keys** in `InventoryState.Handle`, before the battle only, with Ctrl to save, and `keyInvSavePersonalEquipment` and `keyInvLoadPersonalEquipment`: their loads go through `InventoryState.Change`, but sound also when refused (see "S5").
-  `invClick` resets the reference's key repeat of these; see its use before porting it.
-- **`oxceMaxEquipmentLayoutTemplates`** with its fallback (`Mod.cpp:2483`) says how many of the fifty the client shows; the option is not in branch 3's table.
-- **`ExtendedInventoryLinksState`** without a base (`oxceLinks`, `oxceFatFingerLinks`): what needs a base stays hidden (branch 8), the Ufopaedia, the diary and the notes answer with their owner's code.
-- Each window gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`.
+- **Its three ways in:** the battlescape's rank button and `keyBattleStats` (`btnStatsClick`), the inventory's rank button (`InventoryState.Hook`, `RankButton`) with the previous and next unit, and a mind probe with the values of its `MindProbed` event.
+- **What it shows:** the bars and the armor values; `BattleUnitInfo` has only what the panel needs so far, so the host's view gets the rest.
+- The 640x400 `BattleMindProbeScreen` goes.
+- `maximizeInfoScreens` is set before the state is made and given back when it closes ("Every screen", `OpenInfoScreen`); over the inventory its resolution is the inventory's already.
+- It gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`.
 
-Refusals touched: `InventoryState.LayoutsCode` and `LinksCode` go; `DiaryCode` (branch 8) stays.
-Uses from this branch's list "S5", "S7b" and "S8", from branch 3's "Every screen".
+Refusals touched: `BattlescapeState.UnitStatsCode` goes.
+Uses from this branch's list "S7b" and "S9", from branch 3's "Every screen" and "The battlescape's keys and windows".
 
-Then **S10**, `UnitInfoState`, which the rank button opens.
+Then **S11**, `AlienInventoryState`.

@@ -38,7 +38,10 @@ public sealed partial class InventoryStateTests
         ["STR_FIRING_SHORT"] = "FIR {0}",
         ["STR_THROWING_SHORT"] = "THR {0}",
         ["STR_MELEE_SHORT"] = "MEL {0}",
-        ["STR_PSI_SHORT"] = "PSI {0}/{1}"
+        ["STR_PSI_SHORT"] = "PSI {0}/{1}",
+        ["STR_EMPTY_SLOT_N"] = "EMPTY {0}",
+        ["STR_UNNAMED_SLOT_N"] = "UNNAMED {0}",
+        ["STR_TEST_ARMOR"] = "VEST",
     };
 
     private sealed class Playing
@@ -59,13 +62,15 @@ public sealed partial class InventoryStateTests
             if (!inBattle) Arena.Battle.Phase = BattlePhase.Inventory;
             change?.Invoke(Arena);
             Arena.Battle.MarkChanged();
-            Context = BattleScreenMods.Context(Arena.Campaign, inner => new Target(inner, answer, Sent), Strings, options: options, changes: changes);
+            Context = BattleScreenMods.Context(Arena.Campaign, inner => new Target(inner, answer, Sent), Strings, () => _now, options, changes);
             Assert.True(Context.Open());
             Cycle();
             if (inBattle) Key("keyBattleInventory");
             Cycle();
             Screen = Assert.IsType<InventoryState>(Top);
         }
+
+        private long _now;
 
         public Arena Arena { get; }
         public BattleUnit[] Mates { get; }
@@ -113,6 +118,21 @@ public sealed partial class InventoryStateTests
             Context.Screens.HandleInput(press);
             Context.Screens.HandleInput(press with { Kind = GameInputEventKind.PointerReleased, PointerButtons = 0 });
             Context.Layer.Modifiers = InputKeyModifiers.None;
+        }
+
+        /// <summary>The window that has opened over the inventory, grown to its size.</summary>
+        public T Opened<T>()
+            where T : ScreenState
+        {
+            Cycle();
+            var window = Assert.IsAssignableFrom<T>(Top);
+            for (var step = 0; step < 30; step++)
+            {
+                _now += 20;
+                Cycle();
+            }
+            Assert.DoesNotContain(window.Surfaces, static surface => surface.Hidden);
+            return window;
         }
 
         /// <summary>Takes the gun from the right hand to the pointer.</summary>
@@ -525,9 +545,7 @@ public sealed partial class InventoryStateTests
         const int F1 = 282;
         (string Option, string Code, bool Before, bool During)[] keys =
         [
-            ("keyGeoUfopedia", BattleViewModel.UfopaediaCode, true, true), ("keyInventoryLoad", InventoryState.LayoutsCode, true, false), ("keyInventorySave", InventoryState.LayoutsCode, true, true),
-            ("keyInvSavePersonalEquipment", InventoryState.LayoutsCode, true, false), ("keyInvLoadPersonalEquipment", InventoryState.LayoutsCode, true, false),
-            ("keyInvShowPersonalEquipment", InventoryState.LayoutsCode, true, true), ("keyInventoryDiaryLight", InventoryState.DiaryCode, true, true),
+            ("keyGeoUfopedia", BattleViewModel.UfopaediaCode, true, true), ("keyInventoryDiaryLight", InventoryState.DiaryCode, true, true),
         ];
         for (var index = 0; index < keys.Length; index++) options = options.With(keys[index].Option, $"{F1 + index}");
         foreach (var inBattle in new[] { false, true })
@@ -535,13 +553,14 @@ public sealed partial class InventoryStateTests
             var play = new Playing(inBattle, options);
             var screen = play.Screen;
             foreach (var (option, code, before, during) in keys) Check(() => play.Key(option), code, inBattle ? during : before, option);
-            Check(() => play.Key('0'), InventoryState.LayoutsCode, !inBattle, "0");
-            Check(() => play.Key('9'), InventoryState.LayoutsCode, !inBattle, "9");
             Check(() => play.Click(screen.RankButton), BattlescapeState.UnitStatsCode, true, "rank");
-            Check(() => play.Click(screen.LinksButton), InventoryState.LinksCode, true, "links", held: BattleViewModel.UfopaediaCode);
+            play.Hold();
+            play.Click(screen.LinksButton);
+            Assert.Equal((BattleViewModel.UfopaediaCode, play.Screen), (play.Warning, play.Top));
+            play.Click(30, 60, Right);
             Check(() => play.Click(screen.ArmorButton, Middle), BattleViewModel.UfopaediaCode, true, "paperdoll");
 
-            void Check(Action act, string code, bool refused, string what, string held = "none")
+            void Check(Action act, string code, bool refused, string what)
             {
                 screen.Items.ShowWarning("none");
                 act();
@@ -549,7 +568,7 @@ public sealed partial class InventoryStateTests
                 play.Hold();
                 screen.Items.ShowWarning("none");
                 act();
-                Assert.Equal((what, held, play.Screen), (what, play.Warning, play.Top));
+                Assert.Equal((what, "none", play.Screen), (what, play.Warning, play.Top));
                 Assert.NotNull(screen.Items.HeldItem);
                 play.Click(30, 60, Right);
                 Assert.Null(screen.Items.HeldItem);

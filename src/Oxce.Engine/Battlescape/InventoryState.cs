@@ -14,10 +14,9 @@ namespace Oxce.Engine.Battlescape;
 /// <remarks>It is laid out in the base resolution of when it is made: whoever makes it calls <see cref="BattleScreens.OpenInfoScreen"/> first. The screen gives the resolution back when it closes.</remarks>
 public sealed partial class InventoryState : ScreenState
 {
-    /// <summary>What S9 brings, and the soldier's diary of branch 8.</summary>
-    public const string LayoutsCode = "battle.inventory-layouts-unsupported (Phase 8 branch 4 S9)";
-    public const string LinksCode = "battle.inventory-links-unsupported (Phase 8 branch 4 S9, ExtendedInventoryLinksState)";
+    /// <summary>The soldier's diary of branch 8, and the notes of branch 10.</summary>
     public const string DiaryCode = "battle.soldier-diary-unsupported (Phase 8 branch 8, SoldierDiaryLightState)";
+    public const string NotesCode = "battle.notes-unsupported (Phase 8 branch 10, NotesState)";
 
     private const string Category = "inventory";
     private const byte MiddleButton = 2, FirstThumbButton = 6, SecondThumbButton = 7;
@@ -210,6 +209,12 @@ public sealed partial class InventoryState : ScreenState
         LinksButton.SetVisible(Context.Ui.ExtendedLinks);
         ShowUnit(view);
         UpdateStats();
+        // Coming from the load window, or by its number.
+        if (_layoutToLoad is { } index)
+        {
+            _layoutToLoad = null;
+            Change(unit => new LoadGlobalInventoryLayout(unit, index));
+        }
         RefreshPointer();
     }
 
@@ -234,7 +239,11 @@ public sealed partial class InventoryState : ScreenState
     {
         ArgumentNullException.ThrowIfNull(action);
         base.Handle(action);
-        if (action is { Kind: InterfaceActionKind.KeyDown, Key: >= '0' and <= '9' } && !QuickSearch.IsFocused && !NameEdit.IsFocused && !_inBattle) Refuse(LayoutsCode);
+        if (action.Kind == InterfaceActionKind.KeyDown && !QuickSearch.IsFocused && !NameEdit.IsFocused)
+        {
+            if (action.Key is >= '0' and <= '9') UseNumberKey(action.Key, (action.Modifiers & InputKeyModifiers.Control) != 0);
+            else ForgetNumberKey();
+        }
         // The OK button's keys in the reference; here a press of Alt counts Alt as held, and a button's own keys want none held.
         if (Modal is null && action is { Kind: InterfaceActionKind.KeyDown or InterfaceActionKind.KeyUp, Key: LeftAlt or RightAlt } && (action.Modifiers & (InputKeyModifiers.Control | InputKeyModifiers.Shift)) == 0) ShowHovered();
         if (Context.Ui.ThumbButtons && action.Kind == InterfaceActionKind.MouseButtonDown && action.Button is FirstThumbButton or SecondThumbButton) SelectNext(backwards: action.Button == SecondThumbButton);
@@ -252,12 +261,11 @@ public sealed partial class InventoryState : ScreenState
         On(OkButton, Ok, "keyCancel", "keyBattleInventory");
         Key(OkButton, () => Refuse(BattleViewModel.UfopaediaCode), "keyGeoUfopedia");
         // keyInventoryArmor and keyInventoryAvatar do nothing without a base.
-        Key(OkButton, () =>
-        {
-            // Not during the mission.
-            if (!_inBattle) Refuse(LayoutsCode);
-        }, "keyInventoryLoad", "keyInvSavePersonalEquipment", "keyInvLoadPersonalEquipment");
-        Key(OkButton, () => Refuse(LayoutsCode), "keyInventorySave", "keyInvShowPersonalEquipment");
+        Key(OkButton, OpenLoad, "keyInventoryLoad");
+        Key(OkButton, OpenSave, "keyInventorySave");
+        Key(OkButton, SavePersonal, "keyInvSavePersonalEquipment");
+        Key(OkButton, LoadPersonal, "keyInvLoadPersonalEquipment");
+        Key(OkButton, ShowPersonal, "keyInvShowPersonalEquipment");
         Key(OkButton, () => Refuse(DiaryCode), "keyInventoryDiaryLight");
         OkButton.OnKeyboardRelease(_ => ToggleQuickSearch(), Context.Keys["keyToggleQuickSearch"]);
         QuickSearch.OnEnter(_ => Items.SetSearch(QuickSearch.Content));
@@ -283,13 +291,16 @@ public sealed partial class InventoryState : ScreenState
         NameEdit.OnMousePress(BeginName);
         NameEdit.OnChange(_ => Rename());
         On(CreateTemplateButton, CopyTemplate, "keyInvCreateTemplate");
-        On(ApplyTemplateButton, () => Change(unit => new ApplyInventoryLayout(unit, _template)), "keyInvApplyTemplate");
-        Key(ApplyTemplateButton, () => Change(static unit => new ClearInventory(unit)), "keyInvClear");
-        Key(ApplyTemplateButton, () => Change(static unit => new AutoEquipInventory(unit)), "keyInvAutoEquip");
-        // With an item held it is another way to the item's article.
-        On(LinksButton, () => Items.ShowWarning(Items.HeldItem is null ? LinksCode : BattleViewModel.UfopaediaCode));
+        On(ApplyTemplateButton, () => ChangeAndSound(unit => new ApplyInventoryLayout(unit, _template)), "keyInvApplyTemplate");
+        Key(ApplyTemplateButton, () => ChangeAndSound(static unit => new ClearInventory(unit)), "keyInvClear");
+        Key(ApplyTemplateButton, AutoEquip, "keyInvAutoEquip");
+        On(LinksButton, OpenLinks);
         // invClick, after the widget's own.
-        Items.OnMouseClick(_ => UpdateStats(), 0);
+        Items.OnMouseClick(_ =>
+        {
+            UpdateStats();
+            ForgetNumberKey();
+        }, 0);
 
         void On(BattlescapeButton button, Action press, params string[] keys)
         {
@@ -365,21 +376,30 @@ public sealed partial class InventoryState : ScreenState
         RefreshPointer();
     }
 
-    /// <summary>InventoryState::btnApplyTemplateClick, onClearInventory and onAutoequip: one command changes all that the unit carries.</summary>
-    private void Change(Func<int, ICampaignCommand> command)
+    /// <summary>InventoryState::btnApplyTemplateClick, onClearInventory and onAutoequip.</summary>
+    private void ChangeAndSound(Func<int, ICampaignCommand> command)
     {
-        if (Items.HeldItem is not null || Items.View is not { } view) return;
+        if (Change(command)) Items.SoundDrop();
+    }
+
+    private void AutoEquip() => ChangeAndSound(static unit => new AutoEquipInventory(unit));
+
+    /// <summary>One command changes all that the unit carries.</summary>
+    /// <returns>Whether the host did it.</returns>
+    private bool Change(Func<int, ICampaignCommand> command)
+    {
+        if (Items.HeldItem is not null || Items.View is not { } view) return false;
         var events = _battle.Commands.Execute(command(view.UnitId)).Events;
         if (events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
         {
             ShowRefusal(blocked);
-            return;
+            return false;
         }
         if (events.OfType<InventoryLayoutApplied>().Any(static applied => applied.ItemsMissing)) Items.ShowWarning(Tr("STR_NOT_ENOUGH_ITEMS_FOR_TEMPLATE").Text);
         Items.Show(_battle.Queries.QueryInventory(view.UnitId), arrange: true);
         UpdateStats();
         RefreshPointer();
-        Items.SoundDrop();
+        return true;
     }
 
     /// <summary>InventoryState::btnArmorClick with an item held.</summary>

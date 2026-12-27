@@ -36,6 +36,7 @@ public sealed class RuntimeBattleLook
             Array.AsReadOnly(AmmoShown(rule)))
         {
             ListOrder = rule.ListOrder,
+            IsAmmo = rule.BattleType == RuntimeBattleItem.AmmoBattleType,
             IsBuiltInAndUseless = battle.Fixed && rule.BattleType == RuntimeBattleItem.NoneBattleType,
         };
     }
@@ -118,6 +119,9 @@ public sealed record RuntimeHandItemLook(int BigSprite, int Width, int Height, b
 {
     /// <summary>Where the item comes among those on the ground (<c>listOrder</c>).</summary>
     public int ListOrder { get; init; }
+
+    /// <summary>Whether it is ammunition (<c>BT_AMMO</c>).</summary>
+    public bool IsAmmo { get; init; }
 
     /// <summary>A built-in item that nothing can be done with, which the inventory says nothing of (<c>Inventory::setMouseOverItem</c>).</summary>
     public bool IsBuiltInAndUseless { get; init; }

@@ -95,6 +95,15 @@ public sealed class UiOptions
     /// <summary>Options::oxceLinksDisableTextEdit: the inventory's name is no edit field.</summary>
     public bool LinksDisableTextEdit { get; private set; }
 
+    /// <summary>Options::oxceFatFingerLinks: the extended links' buttons are large, in two columns.</summary>
+    public bool FatFingerLinks { get; private set; }
+
+    /// <summary>Options::oxceMaxEquipmentLayoutTemplates: how many of the campaign's equipment layouts the windows list and the number keys reach.</summary>
+    public int EquipmentLayoutsShown { get; private set; } = ModUserOptions.DefaultEquipmentLayoutTemplates;
+
+    /// <summary>Options::oxcePersonalLayoutIncludingArmor: a soldier's personal layout is saved and shown with its armor.</summary>
+    public bool PersonalLayoutWithArmor { get; private set; } = true;
+
     /// <summary>Options::oxceNightVisionColor: the colour of the battle's night vision, a group of the palette counted from 1.</summary>
     public int NightVisionColor { get; private set; } = 5;
 
@@ -204,6 +213,9 @@ public sealed class UiOptions
         BattleTooltips = options.GetBool("battleTooltips");
         ExtendedLinks = options.GetBool("oxceLinks");
         LinksDisableTextEdit = options.GetBool("oxceLinksDisableTextEdit");
+        FatFingerLinks = options.GetBool("oxceFatFingerLinks");
+        EquipmentLayoutsShown = ModUserOptions.EquipmentLayoutTemplates(options);
+        PersonalLayoutWithArmor = options.GetBool("oxcePersonalLayoutIncludingArmor");
         NightVisionColor = options.GetInt("oxceNightVisionColor");
         AutoNightVisionThreshold = options.GetInt("oxceAutoNightVisionThreshold");
         ShowBurningAsWounded = options.GetBool("oxceShowBurningAsWounded");

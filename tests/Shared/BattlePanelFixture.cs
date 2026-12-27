@@ -113,6 +113,12 @@ internal static class BattlePanelFixture
                   - {id: textStatLine3, color: {{SlotText}}, custom: 3}
                   - {id: textStatLine4, color: {{SlotText}}, custom: 4}
                   - {id: buttonLinks, TFTDMode: true}
+              - type: oxceLinks
+                backgroundImage: TAC00.SCR
+                elements:
+                  - {id: window, color: 100}
+                  - {id: text, color: 101}
+                  - {id: button, color: 102}
             invs:
               - {id: STR_GROUND, type: 2, x: 0, y: 152, costs: {STR_RIGHT_HAND: 8, STR_LEFT_HAND: 8, STR_BELT: 6}, listOrder: 40}
               - {id: STR_RIGHT_HAND, type: 1, x: 16, y: 40, costs: {STR_LEFT_HAND: 4, STR_BELT: 3, STR_GROUND: 2}, listOrder: 10}

@@ -8,14 +8,14 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 38, not ported 10, not started 157.
+States: 205; ported 42, not ported 10, not started 153.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
 | 2 `claude/menus-saves-options` | 27 | 27 | 0 | 0 |
 | 3 `claude/battle-map` | 11 | 1 | 10 | 0 |
-| 4 `claude/battle-screens-inventory` | 24 | 4 | 0 | 20 |
+| 4 `claude/battle-screens-inventory` | 24 | 8 | 0 | 16 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
 | 7 `claude/geoscape-screens` | 39 | 0 | 0 | 39 |
 | 8 `claude/base-personnel-craft-screens` | 40 | 0 | 0 | 40 |
@@ -200,12 +200,12 @@ States: 205; ported 38, not ported 10, not started 157.
 | `ExperienceOverviewState` | 4 | not started |
 | `ExplosionBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `ExtendedBattlescapeLinksState` | 4 | not started |
-| `ExtendedInventoryLinksState` | 4 | not started |
+| `ExtendedInventoryLinksState` | 4 | ported: `ExtendedInventoryLinksState`, tested by `InventoryStateTests` |
 | `InfoboxOKState` | 1 | ported: `InfoboxOKState`, tested by `BattleMessageStateTests` |
 | `InfoboxState` | 1 | ported: `InfoboxState`, tested by `BattleMessageStateTests` |
-| `InventoryLoadState` | 4 | not started |
-| `InventoryPersonalState` | 4 | not started |
-| `InventorySaveState` | 4 | not started |
+| `InventoryLoadState` | 4 | ported: `InventoryLoadState`, tested by `InventoryStateTests` |
+| `InventoryPersonalState` | 4 | ported: `InventoryPersonalState`, tested by `InventoryStateTests` |
+| `InventorySaveState` | 4 | ported: `InventorySaveState`, tested by `InventoryStateTests` |
 | `InventoryState` | 4 | ported: `InventoryState`, tested by `InventoryStateTests` |
 | `MedikitState` | 4 | not started |
 | `MeleeAttackBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
