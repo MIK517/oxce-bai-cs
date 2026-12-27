@@ -160,7 +160,7 @@ as its owner.
 
 | Class | Count | Disposition |
 |---|---|---|
-| Phase 8 boundaries | 9 | Phase 8: the options a mod fixes that the battle does not model (`battle.auto-combat-unsupported`; `battle.fixed-option-unsupported` was the other and is gone since Phase 8 branch 4 S3), the craft deployment preview, the inventory screen's five flows and the alien mission wave whose newborn UFO the reference plays born crashed, with a negative shield capacity or a negative speed (ADR 0045, S15f). |
+| Phase 8 boundaries | 9 | Phase 8: the options a mod fixes that the battle does not model (`battle.fixed-option-unsupported` and `battle.auto-combat-unsupported`, both gone since Phase 8 branch 4 S3 and S18), the craft deployment preview, the inventory screen's five flows and the alien mission wave whose newborn UFO the reference plays born crashed, with a negative shield capacity or a negative speed (ADR 0045, S15f). |
 | Modal holds and the ended campaign | 13 | Reference behaviour: windows, a battle in progress and a confirmed landing stop the campaign; a faulted battle refuses until a save is loaded (ADR 0038). |
 | Internal consistency checks | 84 | Not reachable refusals: invariants the code guarantees (a preflighted provider, a shadow that agrees, a battle state list that ends, a command that refuses before it changes anything, the strategic scripts' three "unsupported binding" guards now that every binding the parsers can call runs, ADR 0045, S13, the world mark functions' guard, and the script catalog's lookups by the port's own parser and input names). |
 | Port work and range bounds | 262 | Deterministic limits on work, identities and values the reference leaves unbounded (map sizes among them, and a mission script's first wave delay the saved timer cannot hold, ADR 0045, S15f). |
@@ -202,7 +202,7 @@ Gathered from the branches' "Next" sections and the plan's branch 8 "Out of scop
 
 - **Options and settings:** the options screen over the user options (ADR 0046) and the rules of the options the battle
   models at one value (`battleInstantGrenade`, `weaponSelfDestruction`, `instantPrime`; played since Phase 8 branch 4 S3),
-  the player's AI turn (`autoCombat`, `battle.auto-combat-unsupported`), the user folder's `mods` folder and log file.
+  the player's AI turn (`autoCombat`; its rules since Phase 8 branch 4 S18), the user folder's `mods` folder and log file.
 - **Screens:** the craft equipment and inventory screens (the inventory's layouts, clear, auto-equip, templates and
   rename), the craft deployment preview, the minimap, unit stats, the pause, save and load menus, the briefing again,
   the alien inventory, the wounded indicators, the Ufopaedia, the extended-battlescape link screens (`oxceLinks`), the

@@ -719,17 +719,17 @@ public sealed class BattleUnitTurnTests
             var content = arena.Campaign.Content;
             var link = BattleRestoreCampaign.From(arena.Campaign);
             arena.Battle.Side = BattleFaction.Player;
-            Assert.Equal("battle.environmental-condition-item-unknown", Code(arena.Battle.TurnEndRefusal(content, link)));
+            Assert.Equal("battle.environmental-condition-item-unknown", Code(arena.Battle.TurnEndRefusal()));
             // A faction the battle did not draw, a condition without a chance and one that names an item need no refusal.
             arena.Battle.EnvironmentalConditions = (true, false, true);
-            Assert.Equal("", Code(arena.Battle.TurnEndRefusal(content, link)));
+            Assert.Equal("", Code(arena.Battle.TurnEndRefusal()));
         }
         var none = Enviro(hostile: "chancePerTurn: 0, weaponOrAmmo: NO_SUCH_ITEM");
         none.Battle.Side = BattleFaction.Player;
-        Assert.Equal("", Code(none.Battle.TurnEndRefusal(none.Campaign.Content, BattleRestoreCampaign.From(none.Campaign))));
+        Assert.Equal("", Code(none.Battle.TurnEndRefusal()));
         var named = Enviro(hostile: "chancePerTurn: 30, weaponOrAmmo: GRENADE");
         named.Battle.Side = BattleFaction.Player;
-        Assert.Equal("", Code(named.Battle.TurnEndRefusal(named.Campaign.Content, BattleRestoreCampaign.From(named.Campaign))));
+        Assert.Equal("", Code(named.Battle.TurnEndRefusal()));
     }
 
     [Fact]

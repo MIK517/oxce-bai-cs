@@ -50,6 +50,9 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
     /// <inheritdoc cref="IBattleViewQuery.QueryExperience"/>
     BattleExperienceView? QueryExperience();
 
+    /// <inheritdoc cref="IBattleViewQuery.QueryAutoCombat"/>
+    BattleAutoCombatView? QueryAutoCombat();
+
     /// <inheritdoc cref="IBattleViewQuery.QueryMeleePreview"/>
     IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(int unitId);
     BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal);

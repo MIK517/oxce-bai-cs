@@ -8,7 +8,7 @@ namespace Oxce.CompatibilityTests;
 
 /// <summary>
 /// ADR 0054, "One options factory and the set-options action": the one <see cref="BattleOptions"/> factory, and the host's action that gives the
-/// campaign and its running battle new options between commands, refused before any change when the battle cannot be played with them.
+/// campaign and its running battle new options between commands.
 /// </summary>
 public sealed class CampaignSetOptionsTests
 {
@@ -38,7 +38,7 @@ public sealed class CampaignSetOptionsTests
         var battle = BattleScenario.Battle(campaign);
         var revision = battle.Revision;
         var options = UserOptions.Defaults.With("strafe", "true").With("canSellLiveAliens", "true").With("allowPsiStrengthImprovement", "true");
-        Assert.Null(campaign.SetOptions(options));
+        campaign.SetOptions(options);
         Assert.Same(options, campaign.UserOptions);
         Assert.True(campaign.Options.CanSellLiveAliens);
         // The port's own settings keep their values.
@@ -50,25 +50,14 @@ public sealed class CampaignSetOptionsTests
     }
 
     [Fact]
-    public void OptionsTheBattleCannotPlayAreRefusedBeforeAnyChangeWithTheReasonOfItsStart()
+    public void TheActionTakesTheOptionsOfAutoCombatButSetsNoPlayersSwitch()
     {
         var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
         BattleScenario.Started(campaign);
-        var battle = BattleScenario.Battle(campaign);
-        var (revision, before, campaignOptions) = (battle.Revision, battle.Options, campaign.Options);
-        Assert.Equal(BattleFlowReasons.AutoCombatUnsupported, campaign.SetOptions(UserOptions.Defaults.With("autoCombat", "true").With("canSellLiveAliens", "true")));
-        Assert.Null(campaign.UserOptions);
-        Assert.Same(campaignOptions, campaign.Options);
-        Assert.Same(before, battle.Options);
-        Assert.Equal(revision, battle.Revision);
-        // Under a mod that fixes an option the battle cannot play, its battle takes no options at all, as it takes no command.
-        var (fixedOn, _) = BattleScenario.Requested(BattleScenario.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
-        BattleScenario.Started(fixedOn);
-        Assert.Equal(BattleFlowReasons.AutoCombatUnsupported, fixedOn.SetOptions(UserOptions.Defaults.With("canSellLiveAliens", "true")));
-        Assert.Null(fixedOn.UserOptions);
-        // Without a battle there is nothing to refuse: the next battle's start refuses them.
-        var (geoscape, _) = BattleScenario.Requested(BattleScenario.Rules, "UFO_SUITED");
-        Assert.Null(geoscape.SetOptions(UserOptions.Defaults.With("autoCombat", "true")));
-        Assert.True(geoscape.UserOptions!.GetBool("autoCombat"));
+        campaign.SetOptions(UserOptions.Defaults.With("autoCombat", "true").With("autoCombatEachTurn", "false").With("autoCombatControlPerUnit", "false"));
+        var options = BattleScenario.Battle(campaign).Options;
+        Assert.Equal((false, false, false), (options.Pathing.AutoCombat, options.AutoCombatEachTurn, options.Pathing.AutoCombatControlPerUnit));
+        // The next battle starts with it.
+        Assert.True(BattleOptions.For(campaign.Content.RuntimeRules, campaign.UserOptions, campaign.Options).Pathing.AutoCombat);
     }
 }

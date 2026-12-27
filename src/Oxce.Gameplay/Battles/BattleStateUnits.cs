@@ -205,8 +205,7 @@ internal sealed partial class BattleState
         unit.SpawnUnit = rule.SpawnUnit;
         unit.EnergyRegeneration = rule.EnergyRecovery;
         unit.IsVip = rule.IsVip;
-        // Options::autoCombatDefaultHWP, autoCombatDefaultMindControl and autoCombatDefaultRemain, all on by default.
-        unit.AllowAutoCombat = true;
+        unit.AllowAutoCombat = AutoCombatDefaultOf(faction);
         unit.PickUpWeaponsMoreActively = rule.PickUpWeaponsMoreActively != -1 ? rule.PickUpWeaponsMoreActively != 0
             : faction == BattleFaction.Hostile ? RequiredRules.Campaign.AiPickUpWeaponsMoreActively : RequiredRules.Campaign.AiPickUpWeaponsMoreActivelyCivilians;
         // deriveHostileRank and deriveNeutralRank, before updateArmorFromNonSoldier's recolor.

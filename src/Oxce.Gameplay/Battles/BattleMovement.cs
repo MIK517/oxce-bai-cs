@@ -62,7 +62,7 @@ internal sealed partial class BattleUnit
         {
             BattleFaction.Hostile => options.BrutalAi,
             BattleFaction.Neutral => options.BrutalCivilians,
-            _ => options.AutoCombat && (!options.AutoCombatControlPerUnit || AllowAutoCombat),
+            _ => options.AutoCombatPlays(this),
         };
         if (SoldierId is null && UnitRule is { } rule)
         {

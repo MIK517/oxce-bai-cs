@@ -124,10 +124,10 @@ public sealed class BattleUiContext
     public BattleSessionFeed? Feed { get; set; }
 
     /// <summary>What the other players' commands caused since the feed was last asked, before a battlescape is there to follow it. A screen asks at every step: nothing heard makes nothing.
-    /// While the session runs a command the feed keeps it, as what follows from it asks the host.</summary>
+    /// While the session runs a command the feed keeps it, as what follows from it asks the host; of a battle that another player finished only that end is told, and what came after it is kept, which <see cref="ShowEndingsHeard"/> shows.</summary>
     internal IReadOnlyList<ICampaignEvent> HearOthers()
     {
-        if (Queries.Busy || Feed is not { } feed || feed.Take() is not { Count: > 0 } batches) return [];
+        if (Queries.Busy || Feed is not { } feed || feed.TakeToEnding() is not { Count: > 0 } batches) return [];
         var events = new List<ICampaignEvent>();
         foreach (var batch in batches)
             if (!feed.IsOwn(batch)) events.AddRange(batch.Events);

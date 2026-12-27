@@ -851,7 +851,7 @@ The private battles (`PrivateBattleGenerationTests`, `PrivateBattleSaveTests`) o
 |---|---|
 | Scrolling, speeds, previews, tooltips, night vision, brightness, fog of war, the accuracy on the cursor, `battleHairBleach`, `battleSmoothCamera`, the thumb and touch buttons, the hidden movement's, the keys but those below | Applied (S7 to S22), and read again when they change (`UiOptions.Revision`); `battleHairBleach` when the game loads, as in the reference |
 | The rules' (`BattleOptions`), but `autoCombat` | Applied since Phase 7; `battleInstantGrenade`, `weaponSelfDestruction` and `instantPrime` since branch 4 S3 |
-| `autoCombat` and the `autoCombat*`, `keyAIList`, `keyToggleAutoPlay`; the inventory's options and keys (`oxceInventory*`, `keyInv*`, `keyInventory*`, `oxceSmartCtrlEquip`, `oxceDisableInventoryTuCost`, `oxcePersonalLayoutIncludingArmor`, `showMoreStatsInInventoryView`, the quick search's); `keyReady*`, `keyClearLeftHand`; `oxceDisableAlienInventory`, `oxceDisableHitLog`, `oxceFatFingerLinks`, `oxceLinksDisableTextEdit`, `oxceReplaceNotesLink` | Branch 4 |
+| `autoCombat` and the `autoCombat*` (their rules since branch 4 S18, the key and the client by S19), `keyAIList`, `keyToggleAutoPlay`; the inventory's options and keys (`oxceInventory*`, `keyInv*`, `keyInventory*`, `oxceSmartCtrlEquip`, `oxceDisableInventoryTuCost`, `oxcePersonalLayoutIncludingArmor`, `showMoreStatsInInventoryView`, the quick search's); `keyReady*`, `keyClearLeftHand`; `oxceDisableAlienInventory`, `oxceDisableHitLog`, `oxceFatFingerLinks`, `oxceLinksDisableTextEdit`, `oxceReplaceNotesLink` | Branch 4 |
 | `oxcePlayBriefingMusicDuringEquipment`, `oxceEnableUnitResponseSounds` | Branch 5 |
 | `soldierDiaries` | Branch 8 |
 | `oxceAutoSell` | Branch 9 |

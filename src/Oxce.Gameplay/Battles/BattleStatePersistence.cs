@@ -323,6 +323,9 @@ internal sealed partial class BattleState
         var tags = campaign?.ScriptTags ?? new ScriptTagTable(content);
         try
         {
+            // A unit that an older save tells no autoCombat flag of takes the option's, and the load's sight reads others (Options::strafe, battleRealisticAccuracy, oxceEnableOffCentreShooting), so the battle takes them first.
+            var loadOptions = BattleOptions.For(rules, campaign?.UserOptions, campaign?.Options);
+            battle.Options = loadOptions;
             // The units (S3), with the selected and undo units resolved against them, the items (S4) with the units'
             // special built-in items, then the restored battle's checks.
             battle.RestoreUnits(snapshot, content, campaign);
@@ -343,9 +346,6 @@ internal sealed partial class BattleState
             // loadMapResources: the lighting of the restored map, then every unit's field of view. The saved spotting and discovery stay:
             // the recomputation only adds to them. The tile engine the load makes first takes the personal light from where the mods' fixed
             // oxceTogglePersonalLightType keeps it.
-            // The load's sight reads the user options (Options::strafe, battleRealisticAccuracy, oxceEnableOffCentreShooting), so the battle takes them before it.
-            var loadOptions = BattleOptions.For(rules, campaign?.UserOptions, campaign?.Options);
-            battle.Options = loadOptions;
             battle.StartPersonalLighting(loadOptions.TogglePersonalLightType, campaign?.TogglePersonalLight);
             // The lighting reads stat bonuses (a flare's glow), which run the content's scripts, so the hooks are installed before it.
             if (BattleScriptHooks.For(tags) is { } scripts) battle.Hooks = scripts;

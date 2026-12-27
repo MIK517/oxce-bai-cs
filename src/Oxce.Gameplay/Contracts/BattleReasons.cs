@@ -41,8 +41,11 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason LineOfFireDataInvalid = new("battle.line-of-fire-data-invalid",
         "A unit's armor or a map object refers to a line of fire template that LOFTEMPS.DAT lacks, where the reference's sight would throw.");
 
-    internal static readonly CampaignReason AutoCombatUnsupported = new("battle.auto-combat-unsupported",
-        "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.");
+    internal static readonly CampaignReason AutoCombatOff = new("battle.auto-combat-off",
+        "The AI plays none of the player's units: his switch (autoCombat) is off.");
+
+    internal static readonly CampaignReason AutoCombatUnitPlayed = new("battle.auto-combat-unit-played",
+        "The player plays the selected unit himself (it does not allow autoCombat): the AI goes on once he selects another.");
 
     internal static readonly CampaignReason EnvironmentalConditionItemUnknown = new("battle.environmental-condition-item-unknown",
         "The battle's environmental condition has a chance per turn but names no item of the mod as its weapon or ammunition; the reference would fail applying it.");

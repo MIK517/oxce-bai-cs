@@ -125,10 +125,10 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>BattleUnit::isLeeroyJenkins</c>: the unit rule's, or for a soldier the geoscape soldier's flag (true by default, as <c>Soldier::_isLeeroyJenkins</c>; true too for a
-    /// soldier the link does not know); any hostile unit when the options' <c>brutalAI</c> or <c>brutalCivilians</c> is 2.
+    /// soldier the link does not know), until a player sets the unit's; any hostile unit when the options' <c>brutalAI</c> or <c>brutalCivilians</c> is 2.
     /// </summary>
     private bool IsLeeroyJenkins(BattleUnit unit) =>
-        (unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId)?.Personal.IsLeeroyJenkins ?? true : unit.UnitRule is { IsLeeroyJenkins: true }) ||
+        (unit.LeeroyJenkins ?? (unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId)?.Personal.IsLeeroyJenkins ?? true : unit.UnitRule is { IsLeeroyJenkins: true })) ||
         unit.Faction == BattleFaction.Hostile && Options.Pathing.HostileLeeroyJenkins;
 
     /// <summary>

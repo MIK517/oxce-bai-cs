@@ -1352,24 +1352,9 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal((640, false, 9), (Saved.Load().GetInt("displayWidth"), game.App.Options.GetBool("keepAspectRatio"), Saved.Load().GetInt("battleScrollSpeed")));
         AssertPlaysOn();
 
-        // An option the battle does not play is refused by the battle's reason, and nothing changes.
         page = OpenOptions();
-        if (inBattle)
-        {
-            (played, battleOptions) = (campaign.UserOptions, battle!.Options);
-            game.Options.Set("autoCombat", "true");
-            game.Options.Set("language", "de");
-            Click(page.Ok);
-            Assert.EndsWith("battle.auto-combat-unsupported", Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
-            Assert.Equal(("en-US", "English", "en-US"), (game.App.Options.GetString("language"), game.App.Context.Language!.GetString("STR_SAMPLE").Text,
-                Saved.Load().GetString("language")));
-            Assert.Same(played, campaign.UserOptions);
-            Assert.Same(battleOptions, battle.Options);
-            Settle();
-            Cycle(Key(13));
-            Assert.Same(page, game.App.Compositor.Top);
-            game.Options.Set("autoCombat", "false");
-        }
+        // autoCombat is taken in a battle too, whose switches stay.
+        game.Options.Set("autoCombat", "true");
 
         // OK with the language, a key and an option of the campaign's: the host takes them, and the campaign's clients follow.
         game.Options.Set("language", "de");
@@ -1390,7 +1375,12 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Same(layer, Setup(session).Layer);
         Assert.Equal(("Deutsch", "Deutsch", 8), (Setup(session).Localize("STR_SAMPLE"), layer!.Language!.GetString("STR_SAMPLE").Text, layer.Keys["keyCancel"]));
         Assert.Same(battle, Battle(campaign));
-        if (inBattle) Assert.NotSame(battleOptions, battle!.Options);
+        Assert.True(campaign.UserOptions.GetBool("autoCombat"));
+        if (inBattle)
+        {
+            Assert.NotSame(battleOptions, battle!.Options);
+            Assert.False(battle.Options.Pathing.AutoCombat);
+        }
         // The geoscape's craft and target windows show the ETA as the advanced page sets it.
         Assert.Equal(2, Setup(session).ShowEtaMode);
         // The layer's widgets read its interface options live.

@@ -344,18 +344,9 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// What stops <see cref="StartFirstTurn"/> before it changes anything: the user options the battle does not play (<see cref="UnplayedOptionRefusal"/>) and unusable line of fire data.
+    /// What stops <see cref="StartFirstTurn"/> before it changes anything: unusable line of fire data.
     /// </summary>
-    internal CampaignReason? FirstTurnRefusal(RuntimeContent content, BattleRestoreCampaign campaign) =>
-        UnplayedOptionRefusal(content, Options) ?? (Field.VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null);
-
-    /// <summary>
-    /// The options gate of the briefing, the first turn, the end of the turn and a running battle's every command: <c>autoCombat</c> on hands the player's units to the AI, which the battle
-    /// does not run (Phase 8's, <see cref="BattleOptions.AutoCombatFixed"/>). It is read from the content's fixed user options or the battle's own, so a loaded save under such a mod or
-    /// options takes no command either.
-    /// </summary>
-    internal static CampaignReason? UnplayedOptionRefusal(RuntimeContent content, BattleOptions? options = null) =>
-        BattleOptions.AutoCombatFixed(content.RuntimeRules.Campaign.FixedUserOptions) || options?.AutoCombat == true ? BattleFlowReasons.AutoCombatUnsupported : null;
+    internal CampaignReason? FirstTurnRefusal() => Field.VoxelDataFault() is not null ? BattleFlowReasons.LineOfFireDataInvalid : null;
 
     /// <summary>
     /// <c>SavedBattleGame::newTurnUpdateScripts</c> (<c>SavedBattleGame.cpp:1256</c>), at the first turn and at every side change: the armor's <c>newTurnUnit</c> script for each unit still in play,

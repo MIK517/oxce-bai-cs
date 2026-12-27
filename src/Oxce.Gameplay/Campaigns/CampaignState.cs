@@ -55,13 +55,11 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// <summary>
     /// The host's set-options action (ADR 0054, "One options factory and the set-options action"; the reference's options screens write <c>Options</c>, which the campaign and
     /// the battle read at once): between commands, the campaign takes the new user options, its options read from them again (<see cref="CampaignOptions.WithUserOptions"/>),
-    /// and a running battle the options the one factory builds from them. Refused before any change when the running battle cannot be played with them (<c>autoCombat</c>
-    /// on, which it does not play yet), with the reason the same battle gives at its start; the campaign then keeps its options. It is no player's command; the battle's
+    /// and a running battle the options the one factory builds from them, which change no player's <c>autoCombat</c> switch (ADR 0056). It is no player's command; the battle's
     /// revision moves once when it changes, and the host moves the session's (<c>CampaignSession.NoteHostChange</c>).
     /// </summary>
     /// <param name="options">The user options, with the mods' recommended and fixed options applied (<see cref="Oxce.Core.Options.ModUserOptions.Apply"/>).</param>
-    /// <returns>The refusal, or null when the options were set.</returns>
-    public CampaignReason? SetOptions(Oxce.Core.Options.UserOptions options)
+    public void SetOptions(Oxce.Core.Options.UserOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         lock (_transactionGate)
@@ -69,10 +67,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             var campaignOptions = Options.WithUserOptions(options);
             var battle = _handlers.Query<Battles.ICampaignBattleOptions>();
             var battleOptions = Battles.BattleOptions.For(_content.RuntimeRules, options, campaignOptions);
-            if (battle?.OptionsRefusal(battleOptions) is { } refusal) return refusal;
             (UserOptions, Options) = (options, campaignOptions);
             battle?.UseOptions(battleOptions);
-            return null;
         }
     }
 

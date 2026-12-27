@@ -200,9 +200,8 @@ public sealed class BattleCreationScriptTests
         Started(campaign);
         var battle = Battle(campaign);
         var link = BattleRestoreCampaign.From(campaign);
-        Assert.Null(battle.FirstTurnRefusal(campaign.Content, link));
-        Assert.Null(battle.TurnEndRefusal(campaign.Content, link));
-        Assert.Null(BattleState.UnplayedOptionRefusal(campaign.Content));
+        Assert.Null(battle.FirstTurnRefusal());
+        Assert.Null(battle.TurnEndRefusal());
         Assert.IsType<BriefingConfirmed>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
     }
 

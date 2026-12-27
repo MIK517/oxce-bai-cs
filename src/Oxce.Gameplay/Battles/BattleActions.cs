@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Battles;
@@ -33,7 +35,7 @@ internal enum BattleActionType
 /// (<see cref="WithFixedUserOptions"/>); the player's own choice becomes a setting with Phase 8's options screen. The battle runtime holds the set and gives it to the state, so a rule reads
 /// <see cref="BattleState.Options"/> and a test chooses another set without a process-wide switch.
 /// </summary>
-internal sealed record BattleOptions
+internal sealed partial record BattleOptions
 {
     /// <summary>The options at their defaults.</summary>
     public static BattleOptions Default { get; } = new();
@@ -161,8 +163,16 @@ internal sealed record BattleOptions
     /// <summary><c>RuleItem::getFuseTimerType</c>: with <c>instantPrime</c> a settable fuse is a fixed one of 0 turns. Only the rule's own type tells whether it has a fuse or an instant one, which the option leaves.</summary>
     internal int FuseTypeOf(RuntimeBattleItem rule) => InstantPrime && rule.FuseType == BattleState.SetFuseType ? FirstFixedFuseType : rule.FuseType;
 
-    /// <summary>Whether the options this set was read from turn <c>autoCombat</c> on, which the battle does not run (<see cref="AutoCombatFixed"/>). Set by <see cref="WithFixedUserOptions"/> and <see cref="FromUserOptions"/>.</summary>
-    public bool AutoCombat { get; init; }
+    /// <summary><c>Options::autoCombatEachCombat</c> and <c>autoCombatEachTurn</c> (on): off, a battle that opens and each new turn of X-COM's turn the players' switches off (<see cref="BattlePathingOptions.AutoCombat"/>).</summary>
+    public bool AutoCombatEachCombat { get; init; } = true;
+    public bool AutoCombatEachTurn { get; init; } = true;
+
+    /// <summary>
+    /// <c>Options::autoCombatDefaultHWP</c> and <c>autoCombatDefaultMindControl</c> (on): <see cref="BattleUnit.AllowAutoCombat"/> of a unit made from a unit rule, for X-COM's and for the others, which X-COM may take
+    /// control of. A soldier brings its own; <c>autoCombatDefaultRemain</c> is for a unit of no side, which there is none of.
+    /// </summary>
+    public bool AutoCombatDefaultHwp { get; init; } = true;
+    public bool AutoCombatDefaultMindControl { get; init; } = true;
 
     /// <summary>
     /// The options a battle plays with, read from the user's options (<see cref="Oxce.Core.Options.UserOptions"/>, which hold the mods' fixed and recommended options after
@@ -197,12 +207,12 @@ internal sealed record BattleOptions
     /// <summary>
     /// The options with the ones a mod fixes (<c>Mod::loadAll</c> loads <c>fixedUserOptions</c> into every <c>OptionInfo</c>, over the player's choice) laid over them: the keys of the options
     /// the battle rules read, with the value <c>OptionInfo::load</c> reads (the campaign's own readers: a bool is a case-sensitive <c>true</c> prefix, anything else false; an int its leading
-    /// digits, 0 without any); a key the rules do not read is left. <c>autoCombat</c> is not applied (the rules of the player's AI-controlled units are not ported, <see cref="AutoCombatFixed"/>).
+    /// digits, 0 without any); a key the rules do not read is left.
     /// </summary>
     public BattleOptions WithFixedUserOptions(IReadOnlyDictionary<string, string> fixedOptions)
     {
         ArgumentNullException.ThrowIfNull(fixedOptions);
-        var options = this with { AutoCombat = AutoCombatFixed(fixedOptions) };
+        var options = this;
         foreach (var (key, text) in fixedOptions)
         {
             options = key switch
@@ -244,6 +254,12 @@ internal sealed record BattleOptions
                 "oxceToggleNightVisionType" => options with { ToggleNightVisionType = Number(text) },
                 "oxceToggleBrightnessType" => options with { ToggleBrightnessType = Number(text) },
                 "strictBlockedChecking" => options with { Pathing = options.Pathing with { StrictBlockedChecking = Flag(text) } },
+                "autoCombat" => options with { Pathing = options.Pathing with { AutoCombat = Flag(text) } },
+                "autoCombatControlPerUnit" => options with { Pathing = options.Pathing with { AutoCombatControlPerUnit = Flag(text) } },
+                "autoCombatEachCombat" => options with { AutoCombatEachCombat = Flag(text) },
+                "autoCombatEachTurn" => options with { AutoCombatEachTurn = Flag(text) },
+                "autoCombatDefaultHWP" => options with { AutoCombatDefaultHwp = Flag(text) },
+                "autoCombatDefaultMindControl" => options with { AutoCombatDefaultMindControl = Flag(text) },
                 "sneakyAI" => options with { Pathing = options.Pathing with { SneakyAi = Flag(text) } },
                 // (brutalAI and brutalCivilians are ints: 2 makes every unit of the side a Leeroy Jenkins, BattleUnit::isLeeroyJenkins)
                 "brutalAI" => options with { Pathing = options.Pathing with { BrutalAi = Number(text) != 0, BrutalAiValue = Number(text) } },
@@ -259,10 +275,6 @@ internal sealed record BattleOptions
     private static bool Flag(string text) => Campaigns.CampaignOptions.ReadFixedBoolean(text);
 
     private static int Number(string text) => Campaigns.CampaignOptions.ReadFixedInteger(text);
-
-    /// <summary>Whether a mod fixes <c>autoCombat</c> on: the player's units would be AI-controlled, which the battle does not run (Phase 8's, <c>battle.auto-combat-unsupported</c>).</summary>
-    public static bool AutoCombatFixed(IReadOnlyDictionary<string, string> fixedOptions) =>
-        fixedOptions.TryGetValue("autoCombat", out var text) && Flag(text);
 }
 
 /// <summary>
@@ -284,8 +296,21 @@ internal sealed record BattlePathingOptions
 
     /// <summary>Whether the hostile faction's units are Leeroy Jenkins by the options (<c>brutalAI</c> or <c>brutalCivilians</c> at 2).</summary>
     public bool HostileLeeroyJenkins => BrutalAiValue == 2 || BrutalCiviliansValue == 2;
+
+    /// <summary><c>Options::autoCombat</c> (off): what each player's switch starts at (ADR 0056). <see cref="AutoCombatSwitches"/> has those that a player set since, by his slot.</summary>
     public bool AutoCombat { get; init; }
+    public IReadOnlyDictionary<int, bool> AutoCombatSwitches { get; init; } = ReadOnlyDictionary<int, bool>.Empty;
+
+    /// <summary><c>Options::autoCombatControlPerUnit</c> (on): the AI plays only the units that allow it.</summary>
     public bool AutoCombatControlPerUnit { get; init; } = true;
+
+    /// <summary>The switch of the player who controls the unit.</summary>
+    public bool AutoCombatOf(BattleController controller) =>
+        controller.Kind == BattleControllerKind.Player && AutoCombatSwitches.TryGetValue(controller.PlayerSlot, out var on) ? on : AutoCombat;
+
+    /// <summary><c>BattleUnit::isAIControlled</c> for a unit on X-COM's side.</summary>
+    internal bool AutoCombatPlays(BattleUnit unit) => AutoCombatOf(unit.Controller) && (!AutoCombatControlPerUnit || unit.AllowAutoCombat);
+
     public bool AiPerformanceOptimization { get; init; }
 }
 

@@ -414,6 +414,8 @@ OVERRIDES_TAIL = {
     'The battle has no rules.': 'invariant',
     'The battle has no rules to see by.': 'invariant',
     'The battle has no campaign link to read the difficulty from.': 'invariant',
+    "The AI plays none of the player's units: his switch (autoCombat) is off.": 'action',
+    'The player plays the selected unit himself (it does not allow autoCombat): the AI goes on once he selects another.': 'action',
     'Battle unit {unit.Id} already exists.': 'invariant',
     'Battle unit {unit.Id} is not in this battle.': 'invariant',
     'Battle unit {unit.Id} has not started its first turn.': 'invariant',

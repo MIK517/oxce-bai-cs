@@ -3,6 +3,7 @@ using Oxce.Gameplay.Sessions;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 
@@ -146,6 +147,33 @@ public sealed class StrategicMonthlyCycleTests
         Assert.Null(campaign.QuerySaveRefusal());
         // The service and the commendation are saved and read back.
         Reload(content, campaign, 5, "service.sav");
+    }
+
+    /// <summary><c>Mod::newSave</c> makes the starting medal old when it gives it, so a new campaign's first window of medals has the earned one only.</summary>
+    [Fact]
+    public void ANewCampaignsFirstMedalIsShownWithoutTheStartingOne()
+    {
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], ServiceMedal + """
+            startingTime:
+              weekday: 1
+              day: 31
+              month: 1
+              year: 1999
+              hour: 23
+              minute: 59
+              second: 55
+            """, extraRulesAfterOverlays: true);
+        // Not a restored one: what the factory left in the campaign itself is what a window could show.
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "New", CampaignDifficulty.Veteran);
+        campaign.Execute(new PlaceStartingBase(0, "Alpha", 0.2, 0.1));
+        Assert.Equal(MonthEnd, campaign.Time);
+        Assert.Contains(campaign.Capture().Bases[0].Soldiers, static soldier => soldier.Personal!.Commendations.Contains(new SoldierCommendation("STR_MEDAL_ORIGINAL8_NAME", "NoNoun", 0)));
+        Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<MonthlyReportReady>());
+
+        var soldiers = Assert.Single(campaign.Execute(new AcknowledgeMonthlyReport()).Events.OfType<SoldiersCommended>()).Soldiers;
+
+        Assert.Equal(campaign.Capture().Bases[0].Soldiers.Count, soldiers.Count);
+        Assert.All(soldiers, static soldier => Assert.Equal("STR_MEDAL_SERVICE", Assert.Single(soldier.Awards).Commendation));
     }
 
     [Theory]

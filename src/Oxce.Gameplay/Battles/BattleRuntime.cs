@@ -143,10 +143,10 @@ internal sealed partial class BattleRuntime
         var watching = State.Options.AutoEnd && State.Phase == BattlePhase.InProgress && State.Side == BattleFaction.Player && !State.IsTrialCopy && campaign is not null;
         var link = watching ? BattleRestoreCampaign.From(campaign!) : null;
         // (a command that cannot take a unit out or move an objective is not stopped: the abort, a selection, a reserve and the hands stay available)
-        if (link is not null && !CannotEndTheMission(command) && State.AutoEndRefusal(campaign!.Content, link) is { } refusal) return Blocked(refusal);
+        if (link is not null && !CannotEndTheMission(command) && State.AutoEndRefusal(link) is { } refusal) return Blocked(refusal);
         var result = handler(command);
         if (link is null || result.Events.Any(static raised => raised is CampaignActionBlocked)) return result;
-        RunRequestedEndTurns(campaign!.Content, link);
+        RunRequestedEndTurns(link);
         return result;
     }
 
@@ -156,7 +156,7 @@ internal sealed partial class BattleRuntime
     /// </summary>
     private static bool CannotEndTheMission(IBattleCommand command) =>
         command is Contracts.AbortMission or Contracts.SelectUnit or Contracts.SelectNextUnit or Contracts.SkipUnit or Contracts.ReselectSkippedUnit or Contracts.SelectSpotter
-            or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.SetNameDisplay or Contracts.SetPersonalLight or Contracts.KeepMapVision or Contracts.MarkUnit or Contracts.ClearTimeUnits or Contracts.ClearAllTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
+            or Contracts.SetAutoCombat or Contracts.SetUnitAutoCombat or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.SetNameDisplay or Contracts.SetPersonalLight or Contracts.KeepMapVision or Contracts.MarkUnit or Contracts.ClearTimeUnits or Contracts.ClearAllTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
             or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem
             or Contracts.ClearInventory or Contracts.AutoEquipInventory or Contracts.ApplyInventoryLayout or Contracts.RenameSoldier
             or Contracts.SaveGlobalInventoryLayout or Contracts.LoadGlobalInventoryLayout or Contracts.SavePersonalInventoryLayout or Contracts.LoadPersonalInventoryLayout
@@ -165,10 +165,10 @@ internal sealed partial class BattleRuntime
     /// <summary>
     /// The end of the turn <c>requestEndTurn</c> left once the list of states ran dry, for as long as X-COM's turn asks for it (the new turn's panics can end the mission again).
     /// </summary>
-    internal void RunRequestedEndTurns(RuntimeContent content, BattleRestoreCampaign link)
+    internal void RunRequestedEndTurns(BattleRestoreCampaign link)
     {
         // (a later turn whose end would be refused keeps the request: every command is refused up front then, as the first end's would be)
-        while (State is { EndTurnRequested: true, Phase: BattlePhase.InProgress, PendingOutcome: null, Side: BattleFaction.Player } && State.AutoEndRefusal(content, link) is null)
+        while (State is { EndTurnRequested: true, Phase: BattlePhase.InProgress, PendingOutcome: null, Side: BattleFaction.Player } && State.AutoEndRefusal(link) is null)
         {
             SettleInventories();
             State.RunEndTurn(link);
@@ -184,10 +184,10 @@ internal sealed partial class BattleRuntime
         if (Fault is not null || Link?.Campaign is not { } campaign) return;
         if (State is not { EndTurnRequested: true, Phase: BattlePhase.InProgress, PendingOutcome: null, Side: BattleFaction.Player, IsTrialCopy: false, PanicsPending: false } || !State.Options.AutoEnd) return;
         var link = BattleRestoreCampaign.From(campaign);
-        if (State.AutoEndRefusal(campaign.Content, link) is not null) return;
+        if (State.AutoEndRefusal(link) is not null) return;
         Guard(() =>
         {
-            RunRequestedEndTurns(campaign.Content, link);
+            RunRequestedEndTurns(link);
             return new CampaignCommandResult([]);
         }, returnRaised: false);
     }
@@ -310,6 +310,9 @@ internal sealed partial class BattleRuntime
         commands.Add<CancelAction>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.CancelAction(command));
         // The abort window's OK: the outcome is recorded (and told as an event); FinishBattle consumes it.
         commands.Add<AbortMission>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.State.AbortRefusal(command.UnitId) is { } refusal ? Blocked(refusal) : runtime.Aborting());
+        commands.Add<SetAutoCombat>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.SwitchAutoCombat(command.UnitId, command.On)));
+        commands.Add<SetUnitAutoCombat>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.SetUnitAutoCombat(command.UnitId, command.Allowed, command.LeeroyJenkins)));
+        commands.Add<PlayAutoCombat>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.PlayAutoCombat(command));
         commands.Add<UseMedikit>(BattleSelectionReasons.Unavailable, static (runtime, command) => runtime.RunOnLiveBattle(battle => battle.MedikitAction(runtime.State.ResearchGate, command.UnitId, command.ItemId, command.Action, command.BodyPart)));
         return commands.Registrations;
     }

@@ -76,9 +76,8 @@ internal sealed partial class BattleState
     /// What stops <see cref="EndTurn"/> before it changes anything: a script family the battle does not run yet, or an environmental condition the battle drew that names no item (the
     /// environment step after the side change would fail there, <see cref="EnvironmentalConditionRefusal"/>).
     /// </summary>
-    internal CampaignReason? TurnEndRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
+    internal CampaignReason? TurnEndRefusal()
     {
-        if (UnplayedOptionRefusal(content, Options) is { } unplayed) return unplayed;
         if (Field.VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         return EnvironmentalConditionRefusal();
     }
@@ -111,6 +110,7 @@ internal sealed partial class BattleState
                 if (!OwnerIgnored(item)) FuseEndTurnUpdate(item);
 
         ChangeSide(campaign);
+        if (Side == BattleFaction.Player) AutoCombatTurnStarts();
         casualties.AddRange(RunAllTerrainExplosions());
 
         casualties.AddRange(CheckForCasualties(null, default));

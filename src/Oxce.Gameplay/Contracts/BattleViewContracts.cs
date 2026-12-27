@@ -37,7 +37,11 @@ public sealed record SelectSpotter(int UnitId, int TargetUnitId) : IBattleComman
 /// A unit was selected. <see cref="Saved"/> says whether the battle's saved selection was written (the side-owning slot's) or the
 /// selection stays the client's.
 /// </summary>
-public sealed record UnitSelected(int UnitId, bool Saved) : ICampaignEvent;
+public sealed record UnitSelected(int UnitId, bool Saved) : ICampaignEvent
+{
+    /// <summary>The AI that plays the player's units went on to the unit, which the camera goes to (<c>handleAI</c>).</summary>
+    public bool Centers { get; init; }
+}
 
 /// <summary>
 /// A unit was skipped. <see cref="SelectedUnitId"/> is the unit selected next, or -1 when none could be (the reference then
@@ -470,6 +474,9 @@ public interface IBattleViewQuery
 
     /// <summary>What X-COM's soldiers have learned in this battle (<see cref="BattleExperienceView"/>), or null for another side's viewer or without a battle.</summary>
     BattleExperienceView? QueryExperience(BattleViewer viewer);
+
+    /// <summary>The viewer's <c>autoCombat</c> switch and which of his units the AI plays (<see cref="BattleAutoCombatView"/>), or null for another side's viewer or without a battle.</summary>
+    BattleAutoCombatView? QueryAutoCombat(BattleViewer viewer);
 
     /// <summary>
     /// The damage that a strike with each weapon of the unit does (<see cref="BattleMeleePreview"/>): the left hand's, the right hand's, the special one of an empty hand and the special button's, those that

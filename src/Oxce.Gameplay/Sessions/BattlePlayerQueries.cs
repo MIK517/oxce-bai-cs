@@ -96,6 +96,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleExperienceView? QueryExperience() => Live is { } viewer ? _host.QueryExperience(viewer) : null;
 
+    public BattleAutoCombatView? QueryAutoCombat() => Live is { } viewer ? _host.QueryAutoCombat(viewer) : null;
+
     public IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(int unitId) => Live is { } viewer ? _host.QueryMeleePreview(viewer, unitId) : null;
 
     public BattleInventoryView? QueryInventory(int unitId) => Live is { } viewer ? _host.QueryInventory(viewer, unitId) : null;

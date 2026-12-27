@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Engine.Battlescape;
@@ -35,13 +36,29 @@ public sealed class BattleSessionFeed
     public bool IsOwn(SessionEvents batch) => batch.Actor == _port.Player;
 
     /// <summary>The batches heard since the last call in the order the host ran their commands, this client's own too: what <see cref="BattlePresentationModel"/> is advanced by.</summary>
-    public IReadOnlyList<SessionEvents> Take()
+    public IReadOnlyList<SessionEvents> Take() => Take(static _ => false);
+
+    /// <summary>
+    /// <see cref="Take()"/>, but when another player finished a battle by one of the batches, the first such batch alone: whatever began before it is over too, a next stage as well, and what came after
+    /// it belongs to the battles that followed and stays, for <see cref="BattleUiContext.ShowEndingsHeard"/>.
+    /// </summary>
+    public IReadOnlyList<SessionEvents> TakeToEnding()
+    {
+        var taken = Take(Ends);
+        return taken.Length > 1 && Ends(taken[^1]) ? [taken[^1]] : taken;
+    }
+
+    /// <summary>Whether another player finished a battle by the batch: its debriefing, or the end of the campaign. A next stage alone goes on.</summary>
+    private bool Ends(SessionEvents batch) => !IsOwn(batch) && batch.Events.Any(static raised => raised is MissionDebriefed or CampaignEnded);
+
+    private SessionEvents[] Take(Predicate<SessionEvents> last)
     {
         foreach (var batch in _port.TakeEvents()) OnEvents(batch);
         lock (_gate)
         {
-            var taken = _heard.ToArray();
-            _heard.Clear();
+            var end = _heard.FindIndex(last);
+            var taken = _heard.GetRange(0, end < 0 ? _heard.Count : end + 1).ToArray();
+            _heard.RemoveRange(0, taken.Length);
             return taken;
         }
     }

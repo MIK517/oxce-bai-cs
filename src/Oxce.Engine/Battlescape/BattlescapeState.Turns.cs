@@ -186,7 +186,7 @@ public sealed partial class BattlescapeState
     private bool Hear()
     {
         if (_queries.Busy) return true;
-        foreach (var batch in Battle.Feed!.Take())
+        foreach (var batch in Battle.Feed!.TakeToEnding())
         {
             var own = Battle.Feed.IsOwn(batch);
             if (!own && BattleEnding.Next(Battle, batch.Events) is { } next)

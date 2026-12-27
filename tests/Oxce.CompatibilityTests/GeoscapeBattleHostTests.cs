@@ -720,12 +720,54 @@ public sealed class GeoscapeBattleHostTests
     }
 
     /// <summary>
-    /// Two battles that other players begin and end while this one reads its debriefing: their debriefings open one after the other once its last window is gone, and before a battle that runs by then.
+    /// What another player did while a menu covers this one's battlescape: he finished the battle, and began and finished more. Each debriefing is shown, the first in the battlescape's place and the others after its windows.
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void TheEndingsHeardWhileTheDebriefingIsOpenAreShownAfterItsLastWindow(bool another)
+    public void TheEndingsHeardWithTheEndOfTheBattleOnTheScreenAreShownAfterIt(bool staged)
+    {
+        var campaign = Briefing();
+        campaign.Execute(new ConfirmBriefing());
+        campaign.Execute(new StartFirstTurn());
+        var layer = Layer(campaign);
+        var client = Client(campaign, [], out _, out var local, layer: layer);
+        using var session = local;
+        client.ShowOn(layer);
+        client.Pass(Step);
+        Assert.IsType<BattlescapeState>(client.Battle.Top);
+        var soldier = Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
+        var aborted = campaign.Execute(new AbortMission(soldier.Id)).Events;
+        var finished = campaign.Execute(new FinishBattle()).Events;
+        var first = Assert.Single(finished.OfType<MissionDebriefed>()).Report;
+        var second = first with { DestroyBase = true, SoldiersCommended = [], DeadSoldiersCommended = [], EventOpened = false, Title = "SECOND" };
+        void Heard(params ICampaignEvent[] events) => client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, events));
+        Heard([.. aborted]);
+        // A next stage that began meanwhile is over with the battle.
+        if (staged) Heard(new BattleStarted("STR_UFO_CRASH_RECOVERY", "UFO_CRAFTED"));
+        Heard([.. finished]);
+        Heard(new BattleStarted("STR_UFO_CRASH_RECOVERY", "UFO_CRAFTED"));
+        Heard(new MissionDebriefed(second));
+        client.Pass(Step);
+        Assert.Same(first, Assert.IsType<DebriefingState>(client.Battle.Top).Report);
+        for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
+        Assert.Equal(0, client.Battle.Count);
+        client.Pass(Step);
+        Assert.Same(second, Assert.IsType<DebriefingState>(client.Battle.Top).Report);
+        Key(client, 13);
+        client.Pass(Step);
+        Assert.Equal((0, false, null), (client.Battle.Count, client.BasesOpen, client.BattleContext));
+    }
+
+    /// <summary>
+    /// Two battles that other players begin and end while this one reads its debriefing: their debriefings open one after the other once its last window is gone, and before a battle that runs by then. One that ends
+    /// the campaign shows its ending in the same way.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [InlineData(false, true)]
+    public void TheEndingsHeardWhileTheDebriefingIsOpenAreShownAfterItsLastWindow(bool another, bool ends = false)
     {
         var client = Debriefed(out var campaign, out var host, out var local);
         using var session = local;
@@ -737,6 +779,8 @@ public sealed class GeoscapeBattleHostTests
             client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleStarted("STR_UFO_CRASH_RECOVERY", "UFO_CRAFTED")]));
             client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new MissionDebriefed(report)]));
         }
+        var ended = new CampaignEnded(2) { Cutscene = "loseVideo" };
+        if (ends) client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [ended]));
         // What this player's own command led to was shown when it ran.
         client.BattleContext!.Feed!.OnEvents(new SessionEvents(PlayerId.Local, null, [new MissionDebriefed(own)]));
         if (another) ((CampaignBattles)campaign.GetQuery<IBattleQuery>()!).SetBattle(Battle(Briefing()));
@@ -754,6 +798,11 @@ public sealed class GeoscapeBattleHostTests
             Assert.Same(report, Assert.IsType<DebriefingState>(client.Battle.Top).Report);
             Assert.True(client.BasesOpen);
             Assert.True(host.Clock.Covered);
+            Key(client, 13);
+        }
+        if (ends)
+        {
+            Assert.Same(ended, Assert.IsType<BattleEndingScreen>(client.Battle.Top).Ended);
             Key(client, 13);
         }
         client.Pass(Step);

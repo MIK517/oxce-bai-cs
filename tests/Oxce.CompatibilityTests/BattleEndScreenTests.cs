@@ -5,6 +5,7 @@ using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
@@ -498,6 +499,9 @@ public sealed class BattleEndScreenTests
         Assert.Contains(heard, static raised => raised is MissionDebriefed);
         var end = Occupy(session, handle);
         context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, heard));
+        // The battle after it is left for the geoscape, which shows its end once this debriefing's windows are gone.
+        SessionEvents[] later = [new(new PlayerId(1), null, [new BattleStarted("STR_TEST", "STR_TEST")]), new(new PlayerId(1), null, [.. heard.OfType<MissionDebriefed>()])];
+        foreach (var batch in later) context.Feed.OnEvents(batch);
         Press(context, 13);
         Assert.Equal(SessionReasons.CommandRunning, ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content);
         end();
@@ -506,6 +510,51 @@ public sealed class BattleEndScreenTests
         else Assert.Same(opened.Briefing, ScreenHarness.LayerTop<BriefingState>(context.Screens).Briefing);
         Press(context, 13);
         Assert.IsType<DebriefingState>(context.Screens.Top);
+        Assert.Equal(later, context.Feed.Take().Where(batch => !context.Feed.IsOwn(batch)));
+    }
+
+    /// <summary>
+    /// Another player finished the battle into its next stage, and that one too, while this one still read a screen before the battlescape: the stage is over, so the campaign's ending is shown and
+    /// not the stage's briefing, which there is none of any more.
+    /// </summary>
+    [Theory]
+    [InlineData("briefing")]
+    [InlineData("inventory")]
+    [InlineData("crash")]
+    public void AnEndingHeardWithTheStageBeforeItIsShownOverEveryScreenBeforeTheBattlescape(string on)
+    {
+        var (campaign, _) = Requested(Rules, "UFO_SUITED");
+        Started(campaign);
+        var (handle, context) = Attach(campaign, "T", "C");
+        using var _ = handle;
+        if (on == "crash")
+        {
+            foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+            Press(context, 13);
+            Assert.IsType<AliensCrashState>(context.Screens.Top);
+        }
+        else
+        {
+            if (on == "inventory")
+            {
+                Press(context, 13);
+                Assert.IsType<InventoryState>(context.Screens.Top);
+            }
+            else campaign.Execute(new ConfirmBriefing());
+            campaign.Execute(new StartFirstTurn());
+            campaign.Execute(new AbortMission(Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut).Id));
+        }
+        Assert.DoesNotContain(campaign.Execute(new FinishBattle()).Events, static raised => raised is CampaignActionBlocked);
+        var ended = new CampaignEnded(2) { Cutscene = "loseVideo" };
+        SessionEvents later = new(new PlayerId(1), null, [new BattleStarted("STR_TEST", "STR_TEST")]);
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleStarted("STR_UFO_CRASH_RECOVERY", "UFO_CRAFTED")]));
+        context.Feed.OnEvents(new SessionEvents(new PlayerId(1), null, [ended]));
+        context.Feed.OnEvents(later);
+        // The inventory asks at every step, the others at their OK.
+        if (on == "inventory") Run(context);
+        else Press(context, 13);
+        Assert.Same(ended, Assert.IsType<BattleEndingScreen>(context.Screens.Top).Ended);
+        Assert.Equal([later], context.Feed.Take().Where(batch => !context.Feed.IsOwn(batch)));
     }
 
     [Fact]

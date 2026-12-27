@@ -163,6 +163,9 @@ public sealed class BattleNextStageAdoptionTests
         var expectedRandom = ExpectedStreamAfterTheStage(arena, "UFO_ALIENS");
         var soldierId = arena.Soldier.Id;
         var base0 = arena.Campaign.Capture().Bases[0];
+        // What the players set in the stage before goes on, over the option that the next battle would start with.
+        arena.Battle.Options = arena.Battle.Options with { Pathing = arena.Battle.Options.Pathing with { AutoCombat = true, AutoCombatSwitches = new Dictionary<int, bool> { [1] = false } } };
+        arena.Soldier.LeeroyJenkins = true;
 
         var result = arena.Campaign.Execute(new FinishBattle());
 
@@ -175,6 +178,7 @@ public sealed class BattleNextStageAdoptionTests
         Assert.Null(next.PendingOutcome);
         Assert.True(next.BriefingOpened);
         Assert.NotNull(next.UnitById(soldierId)!.Position);
+        Assert.Equal((true, false, true), (next.Options.Pathing.AutoCombatOf(BattleController.Human(0)), next.Options.Pathing.AutoCombatOf(BattleController.Human(1)), next.UnitById(soldierId)!.LeeroyJenkins));
         Assert.Equal(soldierId, next.SelectedUnitId);
         Assert.False(next.Aborted);
         // The campaign still has its battle: the debriefing did not run, the soldier is as he was and the save is allowed in the briefing.

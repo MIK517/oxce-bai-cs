@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
@@ -172,11 +173,10 @@ public sealed class BattleAutoEndTests
     public void ABattleWhoseEndOfTheTurnWouldBeRefusedRefusesTheCommandBeforeItChangesAnything()
     {
         var (arena, gun) = Armed();
-        var fixedAutoCombat = arena.Battle.Options with { AutoCombat = true };
-        arena.Battle.Options = fixedAutoCombat;
+        arena.Battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
         var revision = arena.Battle.Revision;
         var result = Shoot(arena, gun, BattleAimKind.SnapShot);
-        Assert.Equal(BattleFlowReasons.AutoCombatUnsupported.Code, Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events)).Code);
+        Assert.Equal(BattleFlowReasons.LineOfFireDataInvalid.Code, Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events)).Code);
         Assert.Equal(revision, arena.Battle.Revision);
         Assert.Equal(BattleUnitStatus.Standing, arena.Alien.Status);
     }

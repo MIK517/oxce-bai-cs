@@ -30,7 +30,7 @@ for the session rules.
 | S15 the battlescape's extended links, the briefings, `AliensCrashState` | Done (2026-12-27) |
 | S16 `DebriefingState` | Done (2026-12-27) |
 | S17 the promotions, commendations and missing items after it | Done (2026-12-27) |
-| S18 `autoCombat`'s rules | Not started |
+| S18 `autoCombat`'s rules | Done (2026-12-27) |
 | S19 `autoCombat` played, `SoldiersAIState` | Not started |
 | S20 the end of the 640x400 battle screens, options, acceptance | Not started |
 | S21 branch audit | Not started |
@@ -79,12 +79,8 @@ change places. S17 needs S16. S18 and S19 come late because the AI for X-COM's s
 - `UnitHit` is raised for every hit, before what the hit did, with the health lost and not the stun, so it cannot tell the hit
   log's size yet. Its `AttackerId` is -1 for no attacker and for an unseen one alike, and `UnitFired` reaches every viewer, also
   with nothing shown; ADR 0056 says what the log makes of each. The reaction fire's begin has no event (S3, S14).
-- The AI already plays single units of a side that a player plays (`AiUnitsOnly`, `RunAiUnitsOfHumanSide`), but in a run that
-  skips the player's units, which `autoCombat` must not (ADR 0056). `AiCheatModeOf` is already 0 for X-COM's side.
-  `BattleSight.IsAiControlled` has the whole of `isAIControlled`. `BattlePathingOptions.AutoCombat` is never set, the per-unit
-  flag is read and saved, its three defaults for non-soldiers are fixed at true, and "Leeroy Jenkins" is read from the
-  soldier, not the unit (S18). The AI's counters are the battle's (`_aiActionCounter`, `_playedAggroSound`,
-  `NextUnitToSelect`).
+- The AI already played single units of a side that a player plays (`AiUnitsOnly`, `RunAiUnitsOfHumanSide`), but in a run that
+  skips the player's units, which `autoCombat` must not (ADR 0056); S18 has its own (`RunAutoCombat`).
 - No key is bound yet for `keyReady*` and `keyClearLeftHand` (S2), `keyAIList` and `keyToggleAutoPlay` (S19).
 - `docs/code-map.md` is not committed any more (PR #101): generate it to search it, and do not add it. New rule fields that
   the compiled content cache holds need its format raised (PR #97).
@@ -179,8 +175,8 @@ Tests: `BattleInventoryOpenTests`, `BattleHandKeyTests`, four in `BattlescapePla
 Reference: `BattleItem::fuseThrowEvent`, `UnitDieBState::convertUnitToCorpse`, `RuleItem::getFuseTimerType` and its readers,
 `TileEngine::hitUnit`, `TileEngine::tryReaction`.
 
-**The options.** A mod may fix them and the player may set them, also in a running battle; `battle.fixed-option-unsupported` is gone, and
-`autoCombat` is the only option that a battle refuses (S18).
+**The options.** A mod may fix them and the player may set them, also in a running battle; `battle.fixed-option-unsupported` is gone; the
+only option that a battle still refused after it, `autoCombat`, is played since S18.
 
 - `battleInstantGrenade`: any primed grenade whose fuse is at 0 explodes where it lands, not only one with an instant fuse. The
   trigger's own settings and the `specialChance` count as before; a proximity grenade is none.
@@ -552,6 +548,44 @@ Tests: `AfterDebriefingStateTests`, `BattleAfterScreenTests` (the chain, the los
 `WhatAsksTheHostInTheGeoscapeIsRefusedWhileTheSessionIsAtWork` and `NewOptionsNameTheGeoscapeAgainOnceTheSessionIsDone`, `GameApplicationTests.TheOptionsOverASessionAtWorkAreTakenWholeOnceItIsDone`,
 `GeoscapeClientTests.ANameWaitsWhileTheSessionIsAtWork`.
 
+## S18 — `autoCombat`'s rules (2026-12-27)
+
+Reference: `BattlescapeGame::think`, `handleAI`, `popState`, `endTurn` and the constructor, `BattleUnit::isAIControlled`, `BattleUnit`'s constructors (`_allowAutoCombat`), `UnitWalkBState::think`. The rules are in `BattleAutoCombat.cs`, the contracts in
+`BattleAutoCombatContracts.cs`. No client sends the commands before S19, so with the option on nothing plays by itself in the app yet.
+
+- **The switch:** `BattlePathingOptions.AutoCombat` is what every slot starts at, `AutoCombatSwitches` what the players set since. `SetAutoCombat(unit, on)` names any unit of the sender, dead or alive. `autoCombatEachCombat` off turns all off when the
+  battlescape opens and when a battle is loaded, `autoCombatEachTurn` off at X-COM's new turn; each slot whose switch was on hears `AutoCombatChanged`, alone. A load raises nothing that a client hears. `UseOptions` and the next stage keep the switches.
+- **The step:** `PlayAutoCombat(unit, selected)`, a background command like `EndTurn`: a panic or one think and its action, or the next selection (`UnitSelected` with `Centers`, or `AutoCombatFinished` when none is left). It is refused with the switch off
+  (`battle.auto-combat-off`), for a unit the player plays himself (`battle.auto-combat-unit-played`), and up front when the end of the turn would be. The counter and the aggro sound's flag are the slot's.
+- **The turn's end** comes without a confirmation, inside the step; not while another player of the side has a unit that can be selected (ADR 0056).
+- **The flags:** `SetUnitAutoCombat` sets `AllowAutoCombat` and `LeeroyJenkins` of the unit, not the soldier's; the second is not saved, as in the reference, and goes to the next stage. The defaults of vehicles and of the other sides' units follow
+  `autoCombatDefaultHWP` and `autoCombatDefaultMindControl`. `autoCombatDefaultRemain` is for a unit of no side, which there is none of, so the port does not read it.
+- **`QueryAutoCombat`** gives the slot's switch and its units with their flags, for `SoldiersAIState`.
+- **`popState`'s warnings** of the player's units come as `AiActionStopped`, and those of a walk that began as `UnitWalkEnded.Result`. It and `UnitAutoCombatChanged` reach the unit's whole side, as
+  `UnitAttackStopped` does; a client warns of its own units (S19). `AutoCombatFinished` reaches its player alone.
+- **Found by the comparison:** the AI walked a unit whose armor may not move (`allowsMoving`), here Rosigma's turrets down a lift, on any side; `RunWalk` refuses it now. A panicking one does not flee either.
+- **`battle.auto-combat-unsupported` is gone**, with the whole gate over the options: a battle refuses none, and `CampaignState.SetOptions` returns nothing. `GameSession.SetOptions` still refuses while the session runs a command.
+- **Left out:** `_debugPlay`, which goes on instead of ending the turn in the debug mode (branch 11).
+
+**What compares it with the reference.** The reference itself played X-COM's turn with `autoCombat` on, headless, on the seven private battle saves that no panic starts (two of them hold the same battle), think by think to the end of
+the turn. After each think the selection equals the port's, and so do the place, facing, time units, energy, health, stun, morale, status, kneeling and `reselectAllowed` of every unit in play and the acting unit's `wantToEndTurn`: 662 thinks (515 different). Both sides' random numbers were held at
+their lowest value, so that each draw gives the same however many there are; the outcomes of real draws were not compared. The acting unit used the brutal AI throughout, as X-COM's units always do (`BattleUnit::isBrutal`) unless their unit rule says
+not. The probe and the test are not in the repository (`.agent-tmp/ac`), so nothing repeats this comparison.
+
+Two things were left out of it, and both are harmless:
+
+- **`wantToEndTurn` of the other units, which does differ:** an alien that spends its last time units on a reaction shot has it set in the reference and not in the port. A reaction's action has `tuBefore` 0 (`BattlescapeGame.h:92`), so `popState` takes 0 units left for an action that did
+  nothing. Only `handleAI` reads the flag, for the selected unit on its own turn; `prepareNewTurn` and a mind control clear it before that, and no save has it.
+- **The place, facing, `reselectAllowed` and `wantToEndTurn` of a dead or unconscious unit:** the port gives a unit off the map no place, where the reference keeps the last one. Such a unit does not act, and where its body lies is its item's place, which was not compared.
+
+**What rests on the port's own tests:** the switches, flags, options and defaults, several players, the events and who hears them, the refusals, the panic in a step, Leeroy Jenkins, and what follows the turn's end. The oracles in the repository compare the shared AI on the
+hostile side only.
+
+**S17's findings closed here:** S17F-M1 (the starting medal, by a test through `CampaignFactory.Create`), M2 (a hidden medal that only a lost soldier has), M3 (what other players' battles led to, heard over a screen of the battle: the client takes the feed up to an ending
+and shows one after the other; what began before an ending, a next stage too, is over with it, over the briefing, the inventory and the crash window as well), M4 (`BattleScreenBase` goes with the last of branches 7, 9 and 11), L1 (a refused Cancel of the options), L2 (the campaign's end heard over the debriefing).
+
+Tests: `BattleAutoCombatTests`; `BattleNextStageAdoptionTests` (the next stage), `UserOptionFirstLoadTests` (a load), `CampaignSetOptionsTests`, `BattlePanicTests` (a flight without moving), `BattleEndTurnTests` (a loaded panic that waits), `BattleEndScreenTests` (an ending after a stage).
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -623,23 +657,23 @@ From this branch:
   window in the place of `BattleAfterScreen.Event`; branch 9 replaces `StoresAndContainment`, both in `BattleUiContext.ShowAfterDebriefing`; branch 8 opens `CannotReequipState` from the craft's equipment. Whatever a client of the geoscape newly
   asks the host on an input goes behind `RefusedWhileBusy`. Branch 10 opens a medal's article where `CommendationAward.HasArticle` is true, and adds to `CampaignState.OpensArticle` that a hidden medal's article stays listed once it was opened.
 
+- **S18:** `PlayAutoCombat` needs the client's selection each time; after `AutoCombatFinished` the client asks again only when `SelectionView.SelectableUnitIds` is not empty (a step of its own or another player's may wake units).
+  `BattleAutoCombatTests.On` has an arena with a decider that a test writes.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S18**, `autoCombat`'s rules, headless ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S18; [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "Auto combat is a switch of each player's slot in the battle", which has the
-rules and the reference's lines). S19 plays it in the client.
+**S19**, `autoCombat` played, and `SoldiersAIState` ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S19; [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "Auto combat is a switch of each player's slot in the battle"). The rules are
+[S18's](#s18--autocombats-rules-2026-12-27).
 
-- **The switch** is the slot's: its start from the option (a battle's start, a load, `autoCombatEachCombat`), a new turn (`autoCombatEachTurn`), the command that names the value, and the event that tells the slot of every change. The host's
-  `SetOptions` leaves the switches alone.
-- **The step:** a command names the client's selected unit or none. The host plays one think and its action (`BattlescapeGame::think`, `handleAI`), or answers with the next unit to select. A unit that the AI does not play is refused, not skipped.
-  The turn ends only when no unit at all can be selected.
-- **The units' flags:** `autoCombatControlPerUnit` with the per-unit flag, whose defaults for vehicles, the mind-controlled and the others are fixed at true today, and "Leeroy Jenkins", which is read from the soldier and not the unit.
-- **The AI for X-COM's side** runs in games for the first time: `AIModule.cpp:3225` and the other readers of `isAIControlled`, `aiCheatMode` 0. Its counters are the slot's then.
-- `battle.auto-combat-unsupported` goes. Tests over the arenas: a mixed squad (flags on and off), the switch at a new turn, a battle's start and a load.
+- **The loop:** while the slot's switch is on and nothing animates, no window is open and no command runs, the client sends `PlayAutoCombat` with its selected unit, or with `Selected: false` and any unit of its own. It waits at a unit that the AI does not play
+  (`QueryAutoCombat`, `BattleAutoCombatUnit.AiPlays`) and after `AutoCombatFinished`. It selects what `UnitSelected` names, and the camera goes there when `Centers` is set. `AiActionStopped` is a warning.
+- **The option:** the client writes its own `autoCombat` at each `AutoCombatChanged`, and when it opens a loaded battle whose switch (`QueryAutoCombat`) differs from it. The option changed in the options screen during a battle sends `SetAutoCombat`.
+- **The keys:** `Ctrl` + `keyToggleAutoPlay`, and `keyAIList` for `SoldiersAIState` over `QueryAutoCombat` and `SetUnitAutoCombat`. Neither is bound yet.
+- **Meanwhile:** the cursor and the buttons as in the reference; a base's or craft's list of soldiers is branch 8's. The screen inventory's owner table has `SoldiersAIState` under branch 8: move it to 4, with a note that branch 8 adds callers.
+- **Tests:** a new turn and a load with the option written, a mixed squad that waits and goes on, whole turns on the private battles.
 
-What is there already is in S0's findings above: `RunAiUnitsOfHumanSide` skips the player's units and is not this run, `BattleSight.IsAiControlled` has the whole condition, `BattlePathingOptions.AutoCombat` is never set.
+Uses from branch 3's list "S18b, S19" (`BattleAnimator`) and "S22" (what the hidden turn does), from this branch's "S10" (a screen that selects another unit) and "S18".
 
-Uses from this branch's list "S1" (a new command is a line of `BattleRuntime.Commands`) and "S3", from branch 3's "S18b, S19" and "S22".
-
-Then **S19** (`autoCombat` played, `SoldiersAIState`), by the plan's table.
+Then **S20** (the end of the 640x400 battle screens, the options, the acceptance), by the plan's table.

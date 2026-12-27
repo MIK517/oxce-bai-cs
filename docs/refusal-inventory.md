@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 4, hold 18, invariant 136, bound 193, action 201, mark 78, input 497; 1127 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 136, bound 193, action 203, mark 78, input 497; 1128 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -19,7 +19,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 
 ## Phase 8 boundaries (options, screens and inventory flows the implementation plan gives to Phase 8)
 
-- "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "A memorial soldier cannot be transformed yet." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8)." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "The craft deployment preview needs its own battle mode, which arrives with the craft screens (Phase 8)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
@@ -484,6 +483,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Soldier type is not allowed." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "That base is not under attack." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "That landing confirmation is not the one shown." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
+- "The AI plays none of the player's units: his switch (autoCombat) is off." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The UFO contact no longer exists or is not visible." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The attack could not start: the unit cannot act, or the target tile is not on the map." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The attack is not the action the skill targets." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
@@ -533,6 +533,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The name is too long or has characters that cannot be typed into the name's field." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The player controls no unit of the battle, so it has no view of it." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
 - "The player has no inventory open." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
+- "The player plays the selected unit himself (it does not allow autoCombat): the AI goes on once he selects another." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The prison type would still not hold the aliens that remain: the screen hides OK and Sell until it does." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The reference saves no battle side (SavedBattleGame::save has no side) and loads every battle on X-COM's turn, and its pause menu saves only on X-COM's turn; a battle on a hostile or neutral side's turn, which a human plays, is not saved." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The screen shows the cleanup button only for an overcrowded prison type with prisoners under interrogation or on their way that exceed its space." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`

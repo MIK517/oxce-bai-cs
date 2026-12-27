@@ -179,7 +179,8 @@ item in the inventory is a query of its own, asked for the one item under the po
   command turns the sending slot's over. The reference changes the option itself in all three places, so the slot is told
   of every change of its switch, by the key or by the rules, and its client writes its own option then: a switch that a new
   turn turned off is off after a load and in the next battle too. In single player this is the reference's behaviour. With
-  several players, one does not hand over another's units.
+  several players, one does not hand over another's units. A load raises no event that a client hears, so the client compares
+  its option with the switch (`QueryAutoCombat`) when it opens a battle.
 - The options screen is a fourth place that changes the option, and the reference reads the option at every think
   (`BattlescapeGame.cpp:230`, `BattleUnit::isAIControlled`), so a change there acts at once. A client whose `autoCombat` changes in
   the options during a battle sends the switch's command with the new value. The host's change of its options
@@ -199,7 +200,9 @@ item in the inventory is a query of its own, asked for the one item under the po
   the switch, a window or the end of the turn takes effect between two actions. The AI's counters are the slot's, so that
   two players' runs do not disturb each other or the enemy's turn.
 - The turn ends, without the confirmation, only when that selection finds no unit at all, the ones the player plays
-  included.
+  included. With several players on the side it does not end while another one has a unit that can be selected: the player is
+  told that the AI has finished (`AutoCombatFinished`), and the last player to finish, or an `EndTurn`, ends it.
+- An action that did nothing gives its player the reference's warning (`popState`) by an event of its own (`AiActionStopped`).
 - `aiCheatMode` is the hostile side's alone: it is 0 for X-COM's units whatever the option says, and such a unit cheats on
   movement only by its own unit rule (`BattleUnit::aiCheatMode`, `isCheatOnMovement`, `BattleUnit.cpp:6307-6326`). So the AI
   finds enemies by X-COM's sight and memory. Its events go through the same audience tests. The player's side has no hidden
@@ -208,7 +211,8 @@ item in the inventory is a query of its own, asked for the one item under the po
 **The debriefing** is rebuilt over `MissionDebriefReport`, which has its data. The chain after OK keeps the reference's order.
 This branch ports the promotions, the commendations, the dead's commendations and the missing items; the stores, containment
 and event windows stay in the 640x400 `BattleAfterScreen`, which holds nothing else then, until branches 9 (stores,
-containment) and 7 (event); the later of the two deletes it with its base class `BattleScreenBase`. Buttons into
+containment) and 7 (event); the later of the two deletes it. Its base class `BattleScreenBase` is also that of
+`BattleEndingScreen`, which stays until branch 11's videos, so the last of the three branches deletes it. Buttons into
 other branches' screens (Sell, Transfer, manufacture, purchase, notes, Ufopaedia, diary, music) are drawn and answer with
 their owner's code.
 

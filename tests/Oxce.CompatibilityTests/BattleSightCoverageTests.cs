@@ -172,12 +172,12 @@ public sealed class BattleSightCoverageTests
         var events = SightRules(0) + "\nextended:\n  scripts:\n    visibilityUnit:\n      - new: global-sight\n        offset: 1\n        code: |\n          rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;\n";
         var (scripted, _) = Requested(events);
         Started(scripted);
-        Assert.Null(Battle(scripted).FirstTurnRefusal(scripted.Content, BattleRestoreCampaign.From(scripted)));
+        Assert.Null(Battle(scripted).FirstTurnRefusal());
         Assert.IsType<BattleScriptHooks>(Battle(scripted).Hooks);
 
         var (campaign, battle, _, _) = Open(SightRules(0), Terrain);
         battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
-        Assert.Equal("battle.line-of-fire-data-invalid", battle.FirstTurnRefusal(campaign.Content, BattleRestoreCampaign.From(campaign))!.Code);
+        Assert.Equal("battle.line-of-fire-data-invalid", battle.FirstTurnRefusal()!.Code);
 
         // A save naming a template the file lacks is corrupted; so is a discovery tile outside the map.
         var snapshot = campaign.Capture().Battle!;

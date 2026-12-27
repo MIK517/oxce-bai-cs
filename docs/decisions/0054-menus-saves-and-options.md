@@ -338,10 +338,12 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
 
 **One options factory and the set-options action.** `BattleOptions` is built in one place from the user options, the
 mods' fixed options and the campaign's psi strength option (BA4). When the options change, the host gives the campaign
-its new `UserOptions` and a running battle its new `BattleOptions`, between commands. It refuses before any change
-when the battle cannot be played with them (a value the rules model at one setting only), with the reason the same
-battle gives at its start, and the player keeps the old options. It is an action of the host, not a command of a
-player: a remote client will not set the host's rules options. This replaces the set-options battle command that the
+its new `UserOptions` and a running battle its new `BattleOptions`, between commands. While the session runs a command
+it is refused at once, before any change (`session.command-running`, Phase 8 branch 4 S17): the campaign would make the
+frame wait for the rest of the command. After a refused OK the page keeps its draft; a refused Cancel drops it and leaves
+the options in force. A battle refuses no options: until branch 4 S18 it refused `autoCombat`, which its rules did not
+play, and now the action leaves each player's `autoCombat` switch as it is ([ADR 0056](0056-battle-screens-and-inventory.md)).
+It is an action of the host, not a command of a player: a remote client will not set the host's rules options. This replaces the set-options battle command that the
 audit (BA4) and the phase plan named. The change is observable (ADR 0037, rule 3): the action moves the session's
 revision once, and the battle's once when one is running, so every attached client refreshes from its queries.
 

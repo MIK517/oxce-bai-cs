@@ -386,7 +386,7 @@ public sealed class BattleTurnEndTests
         foreach (var side in new[] { BattleFaction.Player, BattleFaction.Hostile, BattleFaction.Neutral })
         {
             arena.Battle.Side = side;
-            Assert.Null(arena.Battle.TurnEndRefusal(arena.Campaign.Content, BattleRestoreCampaign.From(arena.Campaign)));
+            Assert.Null(arena.Battle.TurnEndRefusal());
         }
 
         // A battle with a new-turn script is confirmed and its turns end (Phase 7 branch 8 S8).
@@ -394,7 +394,7 @@ public sealed class BattleTurnEndTests
             StringComparison.Ordinal);
         var (campaign, _) = Requested(scripted, "UFO_SUITED");
         Started(campaign);
-        Assert.Null(BattleScenario.Battle(campaign).TurnEndRefusal(campaign.Content, BattleRestoreCampaign.From(campaign)));
+        Assert.Null(BattleScenario.Battle(campaign).TurnEndRefusal());
     }
 
     [Fact]
@@ -438,23 +438,23 @@ public sealed class BattleTurnEndTests
     }
 
     [Fact]
-    public void TheVisibilityLineOfFireAndFixedOptionGatesAreTheTurnEndsToo()
+    public void TheLineOfFireGateIsTheTurnEndsTooAndScriptsAreNoGate()
     {
         const string Event = "\nextended:\n  scripts:\n    PARSER:\n      - new: global-PARSER\n        offset: 1\n        code: |\n          CODE\n";
         var visibility = Event.Replace("PARSER", "visibilityUnit", StringComparison.Ordinal)
             .Replace("CODE", "rules.getSoundOffsetBattle current_visibility 1; return current_visibility visibility_mode;", StringComparison.Ordinal);
         var creation = Event.Replace("PARSER", "createUnit", StringComparison.Ordinal).Replace("CODE", "return;", StringComparison.Ordinal);
-        foreach (var (extra, code) in new (string, string?)[] { (visibility, null), (creation, null), ("\nfixedUserOptions:\n  autoCombat: true\n", "battle.auto-combat-unsupported") })
+        foreach (var extra in new[] { visibility, creation })
         {
             var (scripted, _) = Requested(SightRules(0) + extra, "UFO_SUITED");
             Started(scripted);
-            Assert.Equal(code, BattleScenario.Battle(scripted).TurnEndRefusal(scripted.Content, BattleRestoreCampaign.From(scripted))?.Code);
+            Assert.Null(BattleScenario.Battle(scripted).TurnEndRefusal());
         }
 
         var (arena, _) = Load();
         arena.Battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
         Assert.Equal("battle.line-of-fire-data-invalid",
-            arena.Battle.TurnEndRefusal(arena.Campaign.Content, BattleRestoreCampaign.From(arena.Campaign))!.Code);
+            arena.Battle.TurnEndRefusal()!.Code);
     }
 
     // ---- SavedBattleGame::prepareNewTurn ----

@@ -120,7 +120,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 
 | Item | Owner |
 |---|---|
-| Refusals: `battle.fixed-option-unsupported` (three options; retired by S3), `battle.auto-combat-unsupported` | 4 |
+| Refusals: `battle.fixed-option-unsupported` (three options; retired by S3), `battle.auto-combat-unsupported` (retired by S18) | 4 |
 | Refusals: the inventory's five flows (layouts, clear, auto-equip, templates, rename) | 4 |
 | Refusals: the craft deployment preview | 8 |
 | Refusals: the memorial soldier's transformation | 6 (rule), 8 (screen) |
@@ -160,14 +160,14 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The extended links screen of the geoscape | 7 |
 | The openers of screens ported in branch 4 (ADR 0056): `BriefingLightState` (`TargetInfoState`), `CommendationState` from the monthly report (`MonthlyReportState.cpp:365`) | 7 |
 | What is left of the 640x400 `BattleAfterScreen` after branch 4 (ADR 0056): the event window | 7 |
-| What is left of the 640x400 `BattleAfterScreen`: the stores and containment windows. The later of 7 and 9 deletes the screen and `BattleScreenBase`; the chain that opens it is `BattleUiContext.ShowAfterDebriefing` | 9 |
+| What is left of the 640x400 `BattleAfterScreen`: the stores and containment windows. The later of 7 and 9 deletes the screen; `BattleScreenBase` goes with the last of 7, 9 and 11, as `BattleEndingScreen` derives from it too (branch 11 replaces that one); the chain that opens it is `BattleUiContext.ShowAfterDebriefing` | 9 |
 | The openers of screens ported in branch 4: `CannotReequipState` from the craft's equipment, `SoldiersAIState` for soldiers and crafts; the links of the inventory that need a base (armor, avatar) | 8 |
 | `SoldierDiaryLightState` from the inventory, with or without a base (`keyInventoryDiaryLight`, `InventoryState.cpp:871`) | 8 |
 | The Manufacture and Purchase buttons of `CannotReequipState` (`CannotReequipState.cpp:140-151`) | 9 |
 | `NotesState` from both extended links screens of the battle (`ExtendedInventoryLinksState.cpp:178`, `ExtendedBattlescapeLinksState.cpp:198`) | 10 |
 | The Ufopaedia from branch 4's screens: the inventory (`keyGeoUfopedia`, the middle click on an item and on the armor, the links button with an item held), `AlienInventoryState` and `AlienInventory` (`AlienInventoryState.cpp:476`, `AlienInventory.cpp:261`), the armor list of `BriefingLightState` (`BriefingLightState.cpp:203`), the lists of `CommendationState` and `CommendationLateState` | 10 |
 | The hand weapons' numbers of `AlienInventoryState` under `debug`, the debug button of `ExtendedBattlescapeLinksState` | 11 |
-| In the battle's debug mode: the mind probe by Ctrl and the middle click (`BattlescapeState.cpp:1127-1131`), the time units given back by Shift at the inventory's opening (`InventoryState.cpp:330`), all units on the minimap (`MiniMapView.cpp:120`) | 11 |
+| In the battle's debug mode: the mind probe by Ctrl and the middle click (`BattlescapeState.cpp:1127-1131`), the time units given back by Shift at the inventory's opening (`InventoryState.cpp:330`), all units on the minimap (`MiniMapView.cpp:120`), and `_debugPlay` (`BattlescapeGame.cpp:234-281`: when `autoCombat` finds no unit left, the turn goes on instead of ending) | 11 |
 | The minimap | 4 |
 | The alien bases' and finals' acceptance play | 14 |
 | BA1 `BattleState` split: map and sight | 3 |
@@ -395,7 +395,7 @@ The decisions are in [ADR 0056](decisions/0056-battle-screens-and-inventory.md).
 | S17 | What follows the debriefing's OK (`btnOkClick`): `PromotionsState`, `CommendationState` (the monthly report opens it in branch 7), `CommendationLateState` with what its report needs beside the soldiers' IDs, `CannotReequipState`, in the reference's order; `BattleAfterScreen` keeps the stores, containment and event windows (9, 7) |
 | S18 | `autoCombat`'s rules (ADR 0056): the slot's switch, its command with the value, the event that tells the slot of its changes, the host's option change that leaves the switches alone, and its options (`autoCombatEachCombat`, `autoCombatEachTurn`, `autoCombatControlPerUnit`, `autoCombatDefaultHWP`, `autoCombatDefaultMindControl`, `autoCombatDefaultRemain`), the units' flags, one think and action a command for the client's selected unit or none (`BattlescapeGame::think`, `handleAI`), the next selection in its answer, a refusal for a unit the AI does not play, the turn's end only when no unit at all can be selected, `aiCheatMode` 0 for X-COM's side, the AI for units of X-COM's side (`AIModule.cpp:3225` and the other readers of `isAIControlled`); `battle.auto-combat-unsupported` removed; headless, over the arenas, with tests of a mixed squad (flags on and off) and of the switch at a new turn, a battle's start and a load |
 | S19 | `autoCombat` played: the client's loop between the animations, which waits at a unit the AI does not play and goes on when one it plays is selected; its option written at every change of the switch, by the key or by the rules, with a test over a new turn and a load; the option changed in the options screen during a battle, which sends the switch's command; the toggle key (`Ctrl` + `keyToggleAutoPlay`), `SoldiersAIState` for the battle's units (`keyAIList`; branch 8 adds the soldiers' and craft's lists), the cursor and buttons meanwhile, whole turns on the private battles |
-| S20 | The end of the 640x400 battle screens but `BattleAfterScreen` (`BattleUiContext`'s use of them, `BattleScreens`' info screens); `BattleScreenBase` stays for `BattleAfterScreen` until branches 7 and 9; every option of [branch 3's table](battle-map-status.md#s23--the-end-of-the-old-client-2026-12-25) for branch 4 applied, and `oxceMaxEquipmentLayoutTemplates`, which it lacks; the acceptance below; the matrices, the screen inventory, the smoke run |
+| S20 | The end of the 640x400 battle screens but `BattleAfterScreen` (`BattleUiContext`'s use of them, `BattleScreens`' info screens); `BattleScreenBase` stays for `BattleAfterScreen` until branches 7 and 9, and for `BattleEndingScreen` until branch 11; every option of [branch 3's table](battle-map-status.md#s23--the-end-of-the-old-client-2026-12-25) for branch 4 applied, and `oxceMaxEquipmentLayoutTemplates`, which it lacks; the acceptance below; the matrices, the screen inventory, the smoke run |
 | S21 | Branch audit: every slice and the branch as a whole, and the reviews of its fixes |
 
 Each slice is about 1,200 changed lines of source and tests together (the estimates are in the [status

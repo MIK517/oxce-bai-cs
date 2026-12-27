@@ -258,6 +258,11 @@ internal static class BattleEventAudience
         Add<UnitMarked>(e => [e.UnitId], own: true);
         Add<TimeUnitsCleared>(e => [e.UnitId], own: true);
         Add<UnitSelected>(e => [e.UnitId], own: true);
+        Add<AiActionStopped>(e => [e.UnitId], own: true);
+        Add<UnitAutoCombatChanged>(e => [e.UnitId], own: true);
+        // A switch and the end of the units it plays are its player's alone.
+        Add<AutoCombatFinished>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player && v.PlayerSlot == e.PlayerSlot ? e : null);
+        Add<AutoCombatChanged>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player && v.PlayerSlot == e.PlayerSlot ? e : null);
         Add<UnitSkipped>(e => [e.UnitId, e.SelectedUnitId], own: true);
         // The first turn starts for everyone; which unit the player has selected and how many soldiers' layouts the closing inventory saved are its own side's (-1 stays "no unit").
         Add<BattleFirstTurnStarted>(e => [e.SelectedUnitId], show: (e, v) =>

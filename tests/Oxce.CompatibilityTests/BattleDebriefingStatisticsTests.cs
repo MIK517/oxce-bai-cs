@@ -320,6 +320,20 @@ public sealed class BattleDebriefingStatisticsTests
         Assert.Equal(opens, Assert.Single(Assert.Single(Done(arena).SoldiersCommended).Awards).HasArticle);
     }
 
+    /// <summary><c>Ufopaedia::isAwardedCommendation</c> looks at the dead too: a hidden medal that only a lost soldier has opens its article in the window of the lost.</summary>
+    [Theory]
+    [InlineData("", true)]
+    [InlineData(", title: STR_MEDAL_NOBODYS", false)]
+    public void AHiddenMedalThatOnlyALostSoldierHasOpensItsArticle(string title, bool opens)
+    {
+        var arena = Open(Medal + "ufopaedia:\n  - {type_id: 9, id: STR_MEDAL_FIRST, section: STR_COMMENDATIONS_UC, hiddenCommendation: true" + title + "}\n");
+        arena.Soldier.Status = BattleUnitStatus.Dead;
+        Assert.True(arena.Campaign.KillSoldierInBattle(arena.Soldier.SoldierId!.Value, new BattleUnitKillSnapshot()));
+        var debriefing = Done(arena);
+        Assert.Empty(debriefing.SoldiersCommended);
+        Assert.Equal(opens, Assert.Single(Assert.Single(debriefing.DeadSoldiersCommended).Awards).HasArticle);
+    }
+
     /// <summary><c>Mod::newSave</c> makes the starting medal old when it gives it: no window of medals has it, neither with the soldier's next ones nor for the dead.</summary>
     [Theory]
     [InlineData(true, false)]

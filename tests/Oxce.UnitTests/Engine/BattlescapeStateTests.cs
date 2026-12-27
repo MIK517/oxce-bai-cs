@@ -75,6 +75,7 @@ public sealed class BattlescapeStateTests
 
         public BattleCursorView? QueryCursor(BattleCursorAim aim, BattlePosition target, bool ctrl) => null;
         public IReadOnlyList<BattleContactMark>? QueryContacts() => [];
+        public BattleAutoCombatView? QueryAutoCombat() => throw new NotSupportedException();
         public IReadOnlyList<BattleHuntedUnit>? QueryBugHunt() => throw new NotSupportedException();
         public BattleExperienceView? QueryExperience() => throw new NotSupportedException();
         public IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(int unitId) => throw new NotSupportedException();

@@ -101,8 +101,8 @@ list (the active mods) is in it since Phase 8 branch 2 ([ADR 0054](0054-menus-sa
   only. Each pass loads options with a category that are not key bindings, from the mods' text as `OptionInfo::load` reads it;
 - the content carries `recommendedUserOptions` (merged across mods as `fixedUserOptions` is; compiled cache format 5);
 - a new campaign's options (`CampaignOptions.FromUserOptions`) and a battle's (`BattleOptions.FromUserOptions`, `CampaignState.UserOptions`)
-  are read from the applied user options; a loaded save keeps its recorded campaign options with the fixed ones over them; a battle
-  option the rules model at one value only, and `autoCombat`, set in the applied options refuse the battle as a fixed one does;
+  are read from the applied user options; a loaded save keeps its recorded campaign options with the fixed ones over them; every
+  battle option among them is played (`autoCombat`, the last that refused the battle, since Phase 8 branch 4 S18);
 - the oracle `user-options-first-load` captures the reference's block for eight scenarios. The app calls `Apply` after the content loads over
   `options.cfg` in the user folder ("The user folder" below), starts a new campaign with the applied options and gives them to a loaded
   save (`OxceSaveLoadOptions.UserOptions`, set before a saved battle is restored); a host that gives none leaves `CampaignState.UserOptions` null and

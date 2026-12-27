@@ -1,5 +1,6 @@
 using Oxce.Formats.Terrain;
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
@@ -384,13 +385,15 @@ public sealed class BattleAbortTests
     [Fact]
     public void ACrashIsDecidedBeforeTheScriptAndWaveRefusalsAndRecordsTheSurrenderTheTallyMade()
     {
-        // A mod that fixes autoCombat on refuses a first turn it could run (FirstTurnRefusal, which the crash path does not ask); with no live alien the battle never gets there.
-        var rules = SightRules(0, unitExtra: "    autoSurrender: true\n") + "\nfixedUserOptions:\n  autoCombat: true\n";
+        // Unusable line of fire data refuses a first turn (FirstTurnRefusal, which the crash path does not ask); with no live alien the battle never gets there.
+        var rules = SightRules(0, unitExtra: "    autoSurrender: true\n");
         var (campaign, _) = Requested(rules + "\nsurrenderMode: 1\n", "UFO_SUITED");
         Started(campaign);
         campaign.Execute(new BeginBriefing("T", "C"));
         var battle = Battle(campaign);
         foreach (var unit in battle.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+        battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
+        Assert.NotNull(battle.FirstTurnRefusal());
         var events = campaign.Execute(new ConfirmBriefing()).Events;
         Assert.Contains(events, static raised => raised is BattleOutcomePending { Crash: true });
         Assert.DoesNotContain(events, static raised => raised is CampaignActionBlocked);

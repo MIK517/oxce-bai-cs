@@ -444,7 +444,7 @@ public sealed class OptionsListStateTests
         var page = Open(Advanced, origin: OptionsOrigin.Geoscape);
         ClickRow(page, Row(page, "FPS"));
         ClickRow(page, Row(page, "strafe"));
-        _refusal = "battle.auto-combat-unsupported";
+        _refusal = "session.command-running";
         _harness.Click(page.Ok);
         Assert.Equal(_refusal, Options.Refusal);
         Assert.True(Assert.Single(_asked).GetBool("strafe"));
