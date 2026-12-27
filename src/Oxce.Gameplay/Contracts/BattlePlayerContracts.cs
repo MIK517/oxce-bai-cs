@@ -40,6 +40,9 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
     /// <inheritdoc cref="IBattleViewQuery.QueryMedikit"/>
     BattleMedikitView? QueryMedikit(int unitId, int itemId);
     BattleLegalActions? QueryLegalActions(int unitId);
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryBugHunt"/>
+    IReadOnlyList<BattleHuntedUnit>? QueryBugHunt();
     BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal);
     BattleReachableView? QueryReachable(int unitId);
     BattleAimMenuView? QueryAimMenu(int unitId, int itemId);

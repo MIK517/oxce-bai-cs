@@ -90,6 +90,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public IReadOnlyList<BattleContactMark>? QueryContacts() => Live is { } viewer ? _host.QueryContacts(viewer) : null;
 
+    public IReadOnlyList<BattleHuntedUnit>? QueryBugHunt() => Live is { } viewer ? _host.QueryBugHunt(viewer) : null;
+
     public BattleInventoryView? QueryInventory(int unitId) => Live is { } viewer ? _host.QueryInventory(viewer, unitId) : null;
 
     public BattleInventoryDamageView? QueryInventoryDamage(int unitId, int itemId) => Live is { } viewer ? _host.QueryInventoryDamage(viewer, unitId, itemId) : null;

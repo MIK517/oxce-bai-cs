@@ -10,7 +10,6 @@ namespace Oxce.Engine.Battlescape;
 public sealed partial class BattlescapeState
 {
     /// <summary>What a button of the panel opens that Phase 8 branch 4 brings; the screen shows the text where the reference opens the window.</summary>
-    public const string MinimapCode = "battle.minimap-unsupported (Phase 8, MiniMapState)";
     public const string ExtendedLinksCode = "battle.extended-links-unsupported (Phase 8, ExtendedBattlescapeLinksState)";
 
     /// <summary>What other keys and clicks of the reference ask for that the port has no window for yet, or that needs what the battle has not.</summary>
@@ -99,7 +98,9 @@ public sealed partial class BattlescapeState
         On(MapDownButton, () => ChangeLevel(up: false), "keyBattleLevelDown");
         On(MinimapButton, () =>
         {
-            if (AllowsButtons) WarnRaw(MinimapCode);
+            if (!AllowsButtons) return;
+            Battle.Screens.OpenInfoScreen();
+            Battle.Screens.Push(new MiniMapState(Battle, Map.Camera, Model, () => Held(InputKeyModifiers.Alt)));
         }, "keyBattleMap");
         On(KneelButton, () =>
         {

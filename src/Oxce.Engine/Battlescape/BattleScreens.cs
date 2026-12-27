@@ -48,7 +48,7 @@ public sealed class BattleScreens(ScreenContext layer)
     };
 
     /// <summary>
-    /// <c>maximizeInfoScreens</c> in the constructors of <c>AlienInventoryState</c>, <c>InventoryState</c>, <c>MedikitState</c>, <c>ScannerState</c> and <c>UnitInfoState</c>:
+    /// <c>maximizeInfoScreens</c> in the constructors of <c>AlienInventoryState</c>, <c>InventoryState</c>, <c>MedikitState</c>, <c>MiniMapState</c>, <c>ScannerState</c> and <c>UnitInfoState</c>:
     /// 320x200 while the screen is open.
     /// </summary>
     internal void OpenInfoScreen()

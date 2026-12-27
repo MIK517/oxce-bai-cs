@@ -97,4 +97,15 @@ internal sealed partial class BattleState
         }
         return marks;
     }
+
+    /// <summary>What <c>MiniMapView::draw</c> shows for <c>getBughuntMode</c> alone.</summary>
+    internal IReadOnlyList<BattleHuntedUnit>? HuntedUnits(BattleViewer viewer)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        if (viewer.Faction != BattleFaction.Player || !BughuntMode) return null;
+        var hunted = new List<BattleHuntedUnit>();
+        foreach (var unit in Units)
+            if (!unit.IsOut && unit.Position is { } at && !IsShownTo(viewer.Faction, unit)) hunted.Add(new(at, unit.Faction, unit.ArmorSize));
+        return hunted;
+    }
 }

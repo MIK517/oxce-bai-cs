@@ -24,7 +24,7 @@ public sealed partial class Map
     private const int NumberSize = 15;
 
     // Pathfinding.h's colours, groups of the palette counted from 1. A mod's interface may give the first, the second and the fourth others (_pathColors), but not those of the realistic accuracy's text (TXT_GREEN and the others).
-    private const int Red = 3;
+    internal const int Red = 3;
     private const int Green = 4;
     private const int White = 6;
     private const int Yellow = 10;

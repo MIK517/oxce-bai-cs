@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Oxce.Core.Options;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
@@ -72,7 +73,7 @@ public sealed class BattleScreenMods : IDisposable
         rules += "\narmors:\n" + string.Join('\n', mod.Armors.Rules.Select(static armor => $"  - {{type: {armor.Id}, spriteSheet: XCOM_0.PCK, spriteInv: {(armor.Id == Unpictured ? "NO_PICTURE" : "MAN_")}, size: {armor.Value.Size}}}"));
         rules += "\nsoldiers:\n" + string.Join('\n', mod.Soldiers.Rules.Where(static soldier => soldier.Id != "STR_SOLDIER")
             .Select(static soldier => $"  - {{type: {soldier.Id}, armor: STR_PLAIN, minStats: {{tu: 50}}, maxStats: {{tu: 60}}, statCaps: {{tu: 80}}}}"));
-        var key = rules + changes + string.Join('|', sets.Select(set => set + Terrain(campaign, set)!.Value.Length));
+        var key = rules + changes + string.Join('|', sets.Select(set => set + Convert.ToHexString(SHA256.HashData(Terrain(campaign, set)!.Value.Span))));
         if (_loaded.TryGetValue(key, out var loaded)) return loaded;
         var files = BattlePanelFixture.Write([]);
         files.WriteResource("Ruleset/more.rul", rules + "\n");

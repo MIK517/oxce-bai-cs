@@ -25,7 +25,7 @@ for the session rules.
 | S10 `UnitInfoState` | Done (2026-12-27) |
 | S11 `AlienInventoryState` | Done (2026-12-27) |
 | S12 `MedikitState`, `ScannerState` | Done (2026-12-27) |
-| S13 `MiniMapState` | Not started |
+| S13 `MiniMapState` | Done (2026-12-27) |
 | S14 the hit log, the turn diary, the experience lists, the melee preview | Not started |
 | S15 the battlescape's extended links, the briefings, `AliensCrashState` | Not started |
 | S16 `DebriefingState` | Not started |
@@ -435,6 +435,28 @@ Tests: `MedikitStateTests` (also the host's answers), `ScannerStateTests`; the o
 
 The smoke run stays on the geoscape and does not open the screens.
 
+## S13 — The minimap (2026-12-27)
+
+Reference: `MiniMapState`, `MiniMapView`, `BattleUnit::getMiniMapSpriteIndex`, `Options::isPasswordCorrect`. The files have these names; the panel's button and `keyBattleMap` open it.
+
+- **It draws from the client's model:** the terrain by its light (at most seven shades), what the side has not discovered black, the units in three pictures by turns, the items' mark, red when one of them is primed. The red is
+  the mod's colour for a path that cannot be paid (the battlescape's `pathfinding`), which TFTD changes; the comparison found this. Items with `hiddenOnMinimap` are left out.
+- **The bug hunt's units** that X-COM does not see come from the new query `QueryBugHunt`: place, side and size, without an ID.
+- **It moves the camera of the battlescape's own map**, which stays there: by a click, by a drag as on the map (`MapDragScroll`'s options and tolerances, the map's edge, the kept cursor, a release that nobody heard of); the
+  buttons and the wheel change the level.
+- **Alt** shows the space outside the map (`emptySpace` of the interface `minimap`); with the reference's debug password in the option `password` it is the other way round.
+- **Another player's action** (the reference has none) redraws it; it closes when the battle is over or its map has another size. While the host runs another command it stays as it is.
+- A frame that `SCANG.DAT` does not have draws nothing. The reference does the same for the terrain, but uses a null pointer for a unit, an item or the empty space.
+- **It opens with the battlescape's model** and takes the host's battle at its first step, as another player's action may have come in between.
+- **Left out:** the units that nobody sees in the debug mode (`getDebugMode`, `MiniMapView.cpp:120`), with the debug mode's other actions (branch 11).
+
+Compared with the reference's own screen on the seven private battle saves, at 320x200 and 640x400: 840 pictures with their palettes (random places, levels and animation steps, with and without a bug hunt and Alt, a third of
+the items on the ground primed), all equal. The clicks and drags were not compared.
+
+Tests: `MiniMapStateTests` (also the host's answer to `QueryBugHunt`); the opening from the battlescape in `BattlescapePlayTests`. No test gives the option `password` its word, which the reference has only as a hash: the comparison is tested with another.
+
+The smoke run stays on the geoscape and does not open the minimap.
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -487,16 +509,22 @@ From this branch:
 
 - **S12:** `BattlePanelFixture` has the pictures of both screens; the frames of `MEDIBITS.DAT` have nine rows each, so that a click finds a part.
 
+- **S13:** a screen over the battlescape that shows the whole battle makes its own model by `BattlePresentationModel.From` when the revision has moved (`MiniMapState.Follow`): the battlescape's own waits until it is on top again.
+  `BattlePanelFixture` has 60 frames of `SCANG.DAT`; the objects of a test's terrain get their minimap frame by byte 20 of their record (`MiniMapStateTests.Scanned`).
+  `BattleScreenMods` keeps a mod by its terrain's bytes, no longer by their number, which gave a test another's terrain of the same size.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S13**, `MiniMapState` with `MiniMapView` ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S13; [ADR 0056](decisions/0056-battle-screens-and-inventory.md)), by `keyBattleMap` and the panel's
-button: the tiles, units and items from the client's model, the levels, the wheel, the click and the drag that move the map's camera, `maximizeInfoScreens`.
+**S14**, the hit log, the turn diary, the experience lists and the melee preview ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S14; [ADR 0056](decisions/0056-battle-screens-and-inventory.md)):
 
-- It gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`, and removes its refusal code at the top of `BattlescapeState.Play.cs`.
-- An animated widget of a screen with a frame of its own over it: `ScannerView` and `ScannerState` (S12).
+- **The hit log** (`HitLog`), written by the client from the events, by ADR 0056's rules for each; the infobox by Ctrl+H, `TurnDiaryState` by Ctrl+Alt+H, `oxceDisableHitLog`.
+- **The experience:** the infobox by Ctrl+E, `NoExperienceState` by Ctrl+Alt+E, `ExperienceOverviewState` by Ctrl+Shift+E, whose click selects a soldier and centres the map; by a query for the side's own soldiers.
+- **The melee damage preview** by Ctrl+M (`getMeleeDamagePreview`), by a query, as it runs the weapon's bonus rules.
+- Each new screen gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`. The slice removes `HitLogCode`, `ExperienceCode` and `MeleePreviewCode` at the top of `BattlescapeState.Play.cs`.
+- A screen that selects another unit: `UnitInfoState` (S10). The pictures can be compared with the reference's own as in S10 to S13.
 
-Uses from this branch's list "S11" and "S12", from branch 3's "Every screen", "The battlescape's keys and windows" and "Item and unit pictures".
+Uses from this branch's list "S3", "S10" and "S11", from branch 3's "Every screen", "The battlescape's keys and windows" and "Events and sounds".
 
-Then **S14**, by the plan's table.
+Then **S15**, by the plan's table.

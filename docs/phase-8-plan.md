@@ -167,7 +167,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | `NotesState` from both extended links screens of the battle (`ExtendedInventoryLinksState.cpp:178`, `ExtendedBattlescapeLinksState.cpp:198`) | 10 |
 | The Ufopaedia from branch 4's screens: the inventory (`keyGeoUfopedia`, the middle click on an item and on the armor, the links button with an item held), `AlienInventoryState` and `AlienInventory` (`AlienInventoryState.cpp:476`, `AlienInventory.cpp:261`), the armor list of `BriefingLightState` (`BriefingLightState.cpp:203`), the lists of `CommendationState` and `CommendationLateState` | 10 |
 | The hand weapons' numbers of `AlienInventoryState` under `debug`, the debug button of `ExtendedBattlescapeLinksState` | 11 |
-| In the battle's debug mode: the mind probe by Ctrl and the middle click (`BattlescapeState.cpp:1127-1131`), the time units given back by Shift at the inventory's opening (`InventoryState.cpp:330`) | 11 |
+| In the battle's debug mode: the mind probe by Ctrl and the middle click (`BattlescapeState.cpp:1127-1131`), the time units given back by Shift at the inventory's opening (`InventoryState.cpp:330`), all units on the minimap (`MiniMapView.cpp:120`) | 11 |
 | The minimap | 4 |
 | The alien bases' and finals' acceptance play | 14 |
 | BA1 `BattleState` split: map and sight | 3 |

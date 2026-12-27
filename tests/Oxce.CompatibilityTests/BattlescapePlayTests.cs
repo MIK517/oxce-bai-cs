@@ -400,7 +400,14 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         Assert.Equal((false, 1u), (screen.Map.Camera.ShowAllLayers, screen.LayerNumber.Value));
 
         play.Click(screen.MinimapButton);
-        Assert.Equal(BattlescapeState.MinimapCode, play.Warning);
+        Assert.IsType<MiniMapState>(play.Top);
+        // The key that opens it closes it.
+        play.Key("keyBattleMap");
+        Assert.Same(screen, play.Top);
+        play.Key("keyBattleMap");
+        Assert.IsType<MiniMapState>(play.Top);
+        play.Key("keyCancel");
+        Assert.Same(screen, play.Top);
         play.Click(screen.StatsButton);
         Assert.IsType<UnitInfoState>(play.Top);
         play.Key("keyCancel");

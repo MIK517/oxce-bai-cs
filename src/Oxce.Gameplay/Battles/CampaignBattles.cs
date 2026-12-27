@@ -608,6 +608,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public IReadOnlyList<BattleContactMark>? QueryContacts(BattleViewer viewer) => ReadBattle(battle => battle.ContactMarks(viewer));
 
+    public IReadOnlyList<BattleHuntedUnit>? QueryBugHunt(BattleViewer viewer) => ReadBattle(battle => battle.HuntedUnits(viewer));
+
     /// <summary>
     /// A view of the battle, or <paramref name="without"/> with none. The views run the rules (the aim's sight runs the visibility scripts):
     /// an exception there is a defect like one in a command, so it faults the battle instead of reaching the client

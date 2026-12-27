@@ -234,7 +234,7 @@ public sealed partial class Map
     }
 
     /// <summary>The colour of <c>Surface::blitRaw</c>, counted from 1 with 0 for the sprite's own, as <see cref="IndexedSurface"/> has it.</summary>
-    private static int ColorGroup(int color) => color == 0 ? -1 : color - 1 & 15;
+    internal static int ColorGroup(int color) => color == 0 ? -1 : color - 1 & 15;
 
     /// <summary>The item that a tile shows (ItemSprite::draw), without the colour of the night vision.</summary>
     private void DrawTopItem(IndexedSurface surface, BattleTileView view, int x, int y, int shade)

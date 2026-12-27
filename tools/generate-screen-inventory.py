@@ -105,6 +105,7 @@ PORTED = {
     'LoadGameState': ('LoadGameState', 'LoadGameStateTests'),
     'MainMenuState': ('MainMenuState', 'MainMenuStateTests'),
     'MedikitState': ('MedikitState', 'MedikitStateTests'),
+    'MiniMapState': ('MiniMapState', 'MiniMapStateTests'),
     'ModConfirmExtendedState': ('ModConfirmExtendedState', 'ModListStateTests'),
     'ModListState': ('ModListState', 'ModListStateTests'),
     'NewGameState': ('NewGameState', 'NewGameStateTests'),

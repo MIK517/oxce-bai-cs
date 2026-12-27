@@ -27,13 +27,16 @@ internal static class BattlePanelFixture
     /// <summary>The images of the medikit's and the scanner's screens.</summary>
     internal const byte MedikitBorder = 15, ScannerBorder = 26, ScannerBackground = 27;
 
+    /// <summary>The border of the minimap, the first frame of <c>SCANG.DAT</c>, and that of the space outside the map.</summary>
+    internal const byte MinimapBorder = 28, Scan = 80, EmptySpace = 58;
+
     /// <summary>The first frame of <c>DETBLOB.DAT</c>, and a pixel of <c>MEDIBITS.DAT</c>, whose frames each have nine rows of their own and all have the last column.</summary>
     internal const byte Blob = 208, BodyPixel = 5;
     internal const int BodyPartRows = 9;
 
     private static readonly (string Name, int Width, int Height, int Count, byte First)[] Sets =
     [
-        ("SPICONS.DAT", 32, 24, 8, 1), ("KneelButton", 32, 16, 2, 40), ("Touch", 32, 24, 10, 60), ("SCANG.DAT", 4, 4, 8, 80), ("BIGOBS.PCK", 32, 48, 6, 100), ("SMOKE.PCK", 32, 40, 30, 120),
+        ("SPICONS.DAT", 32, 24, 8, 1), ("KneelButton", 32, 16, 2, 40), ("Touch", 32, 24, 10, 60), ("SCANG.DAT", 4, 4, 60, Scan), ("BIGOBS.PCK", 32, 48, 6, 100), ("SMOKE.PCK", 32, 40, 30, 120),
         ("TinyRanks", 7, 7, 4, 160), ("BLANKS.PCK", 32, 40, 1, 1), ("CURSOR.PCK", 32, 40, 17, 1),
         ("HIT.PCK", 32, 40, 12, 180), ("X1.PCK", 128, 64, 8, 200), ("DETBLOB.DAT", 16, 16, 15, 208),
     ];
@@ -146,6 +149,10 @@ internal static class BattlePanelFixture
                   - {id: barRightArmor, color: 192}
                   - {id: barRearArmor, color: 197}
                   - {id: barUnderArmor, color: 202}
+              - type: minimap
+                elements:
+                  - {id: emptySpace, color: {{EmptySpace}} }
+                  - {id: textLevel, color: 103}
               - type: oxceLinks
                 backgroundImage: TAC00.SCR
                 elements:
@@ -217,7 +224,7 @@ internal static class BattlePanelFixture
 
     private static (string Name, int Width, int Height, byte Color)[] Singles((string Name, int Width, int Height, byte Color)[] images) =>
     [
-        ("ICONS.PCK", 320, 200, IconPixel), ("TAC01.SCR", 320, 200, Backdrop), ("UNIBORD.PCK", 320, 200, Backdrop), ("MEDIBORD.PCK", 320, 200, MedikitBorder), ("DETBORD.PCK", 320, 200, ScannerBorder), ("DETBORD2.PCK", 320, 200, ScannerBackground), ("InvCopy", 32, 22, CopyButton), ("InvPasteEmpty", 32, 22, PasteButton), ("InvCopyActive", 32, 22, CopiedButton), ("InvPaste", 32, 22, PasteTemplateButton), ("oxceLinksInv", 23, 22, LinksButton),
+        ("ICONS.PCK", 320, 200, IconPixel), ("TAC01.SCR", 320, 200, Backdrop), ("UNIBORD.PCK", 320, 200, Backdrop), ("MEDIBORD.PCK", 320, 200, MedikitBorder), ("SCANBORD.PCK", 320, 200, MinimapBorder), ("DETBORD.PCK", 320, 200, ScannerBorder), ("DETBORD2.PCK", 320, 200, ScannerBackground), ("InvCopy", 32, 22, CopyButton), ("InvPasteEmpty", 32, 22, PasteButton), ("InvCopyActive", 32, 22, CopiedButton), ("InvPaste", 32, 22, PasteTemplateButton), ("oxceLinksInv", 23, 22, LinksButton),
         .. images.Any(static image => image.Name == "MAN_") ? images : [("MAN_", 40, 70, Paperdoll), .. images],
     ];
 }

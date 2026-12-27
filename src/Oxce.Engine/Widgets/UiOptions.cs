@@ -161,6 +161,9 @@ public sealed class UiOptions
     /// <summary>Options::oxceDisableAlienInventory: the window with what a unit holds says that a mod has turned it off.</summary>
     public bool DisablesAlienInventory { get; private set; }
 
+    /// <summary>Options::isPasswordCorrect: the option <c>password</c> has the word of the reference's developers, with which the minimap shows the space outside the map without Alt, and hides it with Alt.</summary>
+    public bool HasDebugPassword { get; private set; }
+
     internal const int QuickSpeed = 1;
 
     /// <summary>The port's option of what a press does while others play in a battle.</summary>
@@ -233,10 +236,16 @@ public sealed class UiOptions
         DropsOverPaperdoll = options.GetBool("oxceInventoryDropItemOverPaperdoll");
         QuickSearchButton = options.GetBool("oxceQuickSearchButton");
         DisablesAlienInventory = options.GetBool("oxceDisableAlienInventory");
+        HasDebugPassword = IsDebugPassword(options.GetString("password"));
         UnloadsBuiltInWeapons = options.GetBool("oxceInventoryUnloadFixedWeapons");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");
     }
+
+    /// <summary>Whether <paramref name="password"/> is the word of <paramref name="hash"/>, by default the only form in which the reference has its own. It guards nothing.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5351", Justification = "The reference's own hash.")]
+    public static bool IsDebugPassword(string password, string hash = "52bd8e15118862c40fc0d6107e197f42") =>
+        Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(password))) == hash;
 }
 
 /// <summary>What a press does while others play in a battle (<see cref="UserOptionCatalog.OthersPlayPressId"/>). Any other number is as none.</summary>

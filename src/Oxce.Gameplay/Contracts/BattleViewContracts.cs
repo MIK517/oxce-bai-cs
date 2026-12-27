@@ -216,7 +216,7 @@ public readonly record struct BattleDarkItem(int Sprite, int TerrainLevel, Battl
 
 /// <summary>
 /// The parts that the viewer's side does not know, of the tiles whose floor it does not know, and the items on them. <c>Map::drawTerrain</c> draws them too, wholly black (shade 16), so that they hide what is behind
-/// and below them; nothing else may use them. They are no part of the level views: a client asks for them with its views, <see cref="BattleDarkTerrainChanged"/> changes them, and one stops counting when the side
+/// and below them, and so does the minimap (<c>MiniMapView::draw</c>); nothing else may use them. They are no part of the level views: a client asks for them with its views, <see cref="BattleDarkTerrainChanged"/> changes them, and one stops counting when the side
 /// is told that it knows the part (<see cref="BattleTileSight.Knows"/>).
 /// </summary>
 /// <param name="DataSets">The terrain data sets' names.</param>
@@ -464,7 +464,13 @@ public interface IBattleViewQuery
 
     /// <summary>Where X-COM last saw or scanned the other sides' units (<see cref="BattleContactMark"/>), or null for another side's viewer, on another side's turn or without a battle.</summary>
     IReadOnlyList<BattleContactMark>? QueryContacts(BattleViewer viewer);
+
+    /// <summary>The living units that X-COM does not see, which the minimap shows in a bug hunt (<see cref="BattleHuntedUnit"/>), or null for another side's viewer, without a bug hunt or without a battle.</summary>
+    IReadOnlyList<BattleHuntedUnit>? QueryBugHunt(BattleViewer viewer);
 }
+
+/// <summary>A unit on the minimap of a bug hunt (<c>SavedBattleGame::getBughuntMode</c> in <c>MiniMapView::draw</c>): its first tile, its side and how many tiles it is across. It has no unit's ID.</summary>
+public readonly record struct BattleHuntedUnit(BattlePosition Position, BattleFaction Faction, int Size);
 
 /// <summary>The reasons selection refuses.</summary>
 internal static class BattleSelectionReasons
