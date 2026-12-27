@@ -211,12 +211,25 @@ item in the inventory is a query of its own, asked for the one item under the po
   two players' runs do not disturb each other or the enemy's turn.
 - While the AI plays the player's units, the pointer stays and each button and key that does not ask `allowButtons` in the
   reference works: the level and layer buttons, the buttons of the units in sight (left button), the options, the map's drag,
-  and Ctrl with B, C, E, F, H, M, S, Home and End. A window that asks the host opens after the step that the host thinks of,
-  and holds the next one. What changes the battle does nothing then, also Ctrl, Shift and Del and Alt and C, which the
-  reference takes at any moment: the rules are ahead of what is shown (ADR 0055). Any other press is one while others play
-  (`portOthersPlayPress`, ADR 0055).
-- A step of the AI ends an aim. In the reference `_currentAction.targeting` stays, so when the AI is switched off the aim is
-  there again, for whatever unit it was made.
+  and Ctrl with B, C, E, F, H, M, S, Home and End. A window that asks the host, by its key or by the extended links, opens
+  after the step that the host thinks of, and holds the next one. Any other press is one while others play
+  (`portOthersPlayPress`, ADR 0055), and one that skips or ends what is shown is no click on the map when it is released.
+- Not as in the reference while the AI plays:
+  - The right button does not stop a walk of the AI (`UnitWalkBState::cancel`, after which the unit thinks again). A walk is
+    one step of the AI here and stays whole (ADR 0055); the button ends only a projectile's flight.
+  - Alt and C does nothing: it names a place, and the rules are ahead of what is shown (ADR 0055). Ctrl, Shift and Del names
+    none, so it takes the time units between two steps, and does nothing if the step before it ended the turn.
+  - Ctrl and X, which mutes the units' answers, is branch 5's.
+  - A window asked for in the step that ends the turn opens when the host has thought the aliens' turn through too, as the two are
+    one run, over the start of the aliens' turn. The melee preview shows nothing then. Of two windows asked for in one
+    step the last one counts; the time units that Ctrl, Shift and Del takes go all the same.
+  - A key that both the list of the AI's units and a window have opens the window alone; the reference lays the list over it.
+- The aim of a weapon stays while its unit stays selected, with its cursor, as `_currentAction.targeting` does. It ends with
+  another selection, without the weapon, after a throw or a launch by the AI, and with the turn. In the reference it also stays when another
+  unit is selected, so that a later click fires with a unit that is not selected; here an aim is the selected unit's. A
+  skill's aim ends at each step, as the host drops it (`EndSkillAims`).
+- A save holds no switch. When one is written the client takes what the rules did to its switch by then, although the
+  turn that did it is still to be shown, or a load would have the AI play a turn that the option had ended.
 - The turn ends, without the confirmation, only when that selection finds no unit at all, the ones the player plays
   included. With several players on the side it does not end while another one has a unit that can be selected: the player is
   told that the AI has finished (`AutoCombatFinished`), and the last player to finish, or an `EndTurn`, ends it.

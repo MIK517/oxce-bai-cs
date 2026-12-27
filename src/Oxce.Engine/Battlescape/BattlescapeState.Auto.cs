@@ -10,6 +10,9 @@ public sealed partial class BattlescapeState
     /// <summary>A window that a key asked for while the host answered nothing.</summary>
     private Action? _asked;
 
+    /// <summary>The turn in which Ctrl, Shift and Del was pressed while the host answered nothing. It is no window, so that one asked for in the same step does not take its place.</summary>
+    private int? _clearsIn;
+
     /// <summary>None of the player's units is left to select in this turn, which waits for another player.</summary>
     private bool _autoFinished;
 
@@ -46,8 +49,25 @@ public sealed partial class BattlescapeState
         ShowAsked();
     }
 
+    /// <summary>Opens a window of a key or of the extended links that the host's answer is shown in. The AI's next step begins as soon as the last one is shown, so that the player would have to press between the two.</summary>
+    private void ShowFromHost(Action window)
+    {
+        if (Commands.AutoCombatOpen) Ask(window);
+        else window();
+    }
+
+    /// <summary>Ctrl, Shift and Del between two steps of the AI's, whose next one finds the units without time units. A step that ended the turn leaves nothing to clear: the host's units have those of the next turn.</summary>
+    private void ClearAllTimeUnits(int turn)
+    {
+        _clearsIn = null;
+        Commands.Refresh();
+        if (Commands.Overview is { Side: var side, Turn: var now } && (now, side) == (turn, Model.Viewer.Faction)) Act(static commands => commands.ClearAllTimeUnits());
+    }
+
     private void ShowAsked()
     {
+        if (!IsTop || _queries.Busy) return;
+        if (_clearsIn is { } turn) ClearAllTimeUnits(turn);
         if (_asked is not { } show || !IsTop || _queries.Busy) return;
         _asked = null;
         show();
@@ -59,7 +79,7 @@ public sealed partial class BattlescapeState
     private bool WorksMeanwhile(InterfaceAction action) =>
         (action.Modifiers & (InputKeyModifiers.Control | InputKeyModifiers.Alt | InputKeyModifiers.Shift)) == 0
             ? KeysMeanwhile.Any(key => Context.Keys.Is(action, key))
-            : (action.Modifiers & InputKeyModifiers.Control) != 0 && action.Key is 'b' or 'e' or 'f' or 'h' or 'm';
+            : (action.Modifiers & InputKeyModifiers.Control) != 0 && (action.Key is 'b' or 'e' or 'f' or 'h' or 'm' || action.Key == TextEdit.KeyDelete && (action.Modifiers & InputKeyModifiers.Shift) != 0);
 
     /// <summary>
     /// A press while the AI plays the player's units, whose side's turn it is: the pointer is there, so every button and key does what it does in the player's own turn while a unit acts. What changes the battle does
@@ -72,6 +92,7 @@ public sealed partial class BattlescapeState
         {
             if (!WorksMeanwhile(action)) return false;
             if (!HandleKey(action) && IsTop) PressAutoCombatKey(action);
+            PressVoxelViewKey(action);
             return true;
         }
         base.Handle(action);

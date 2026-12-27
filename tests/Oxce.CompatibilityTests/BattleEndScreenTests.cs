@@ -574,32 +574,4 @@ public sealed class BattleEndScreenTests
         Assert.True(model.Refresh());
         Assert.NotSame(read, model.Overview);
     }
-
-    // ---- the counts of the abort window ----
-
-    private static IEnumerable<string> Forms(BattleUiContext context, string id, params int[] counts) => counts.Select(count => context.Count(id, count));
-
-    [Fact]
-    public void ACountedStringTakesTheZeroFormThenTheLanguagesFormThenTheOtherFormThenItsId()
-    {
-        var strings = new Dictionary<string, string>
-        {
-            ["STR_N_zero"] = "none",
-            ["STR_N_one"] = "{N} one",
-            ["STR_N_few"] = "{N} few",
-            ["STR_N_other"] = "{N} many",
-            ["STR_ONLY_other"] = "{0} only",
-        };
-        var (handle, context) = Attach(Areas().Campaign, localize: id => strings.GetValueOrDefault(id, id));
-        using var _ = handle;
-        Assert.Equal(["none", "1 one", "2 many", "3 many"], Forms(context, "STR_N", 0, 1, 2, 3));
-        // The layer's language gives the rules (LanguagePlurality): Czech has a few form; the string without a form for it falls to the other form.
-        var arena = Areas();
-        var (other, czech) = Attach(arena.Campaign, localize: id => strings.GetValueOrDefault(id, id),
-            layer: ScreenHarness.BattleLayer(content: BattleScreenMods.Shared.Of(arena).Presentation, language: "cs"));
-        using var second = other;
-        Assert.Equal(["none", "1 one", "2 few", "4 few", "5 many"], Forms(czech, "STR_N", 0, 1, 2, 4, 5));
-        Assert.Equal(["1 only", "0 only"], Forms(czech, "STR_ONLY", 1, 0));
-        Assert.Equal("STR_MISSING", czech.Count("STR_MISSING", 2));
-    }
 }

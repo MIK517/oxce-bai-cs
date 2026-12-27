@@ -811,13 +811,8 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe save could not be loaded: ", StringComparison.Ordinal));
     }
 
-    /// <summary>LoadGameState::think has the battlescape and its terrain's sprites in its try: what a mod lacks there fails the load, not the game.</summary>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("a picture of the panel")]
-    [InlineData("the terrain's PCK")]
-    [InlineData("the terrain's TAB")]
-    public void ABattleThatCannotBeShownFailsTheLoadAndTheGameGoesOnFromTheMainMenu(string? fault)
+    /// <summary>What a battle's screen and its terrain need, but for what is at <paramref name="fault"/>.</summary>
+    private void InstallBattle(string? fault = null)
     {
         InstallCampaign();
         var rules = BattlePanelFixture.Rules([]).Replace("armors:\n", "armors:\n  - {type: STR_HULL, corpseBattle: [STR_BROKEN], loftempsSet: [0], spriteSheet: SMOKE.PCK, drawingRoutine: 4}\n", StringComparison.Ordinal) + """
@@ -833,9 +828,9 @@ public sealed class GameApplicationTests : IDisposable
         File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.MCD"), new byte[62]);
         if (fault != "the terrain's PCK") File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.PCK"), [0, 255]);
         if (fault != "the terrain's TAB") File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.TAB"), [0, 0]);
-        var game = Open();
-        RunToMenu();
-        WriteSave(game, "plain.sav", "Plain");
+    }
+
+    private void WriteBattleSave(GameApplication game) =>
         WriteSave(game, "battle.sav", "Battle", static snapshot => snapshot with
         {
             Battle = new BattleSnapshot(10, 10, 1, "STR_UFO_CRASH_RECOVERY")
@@ -845,6 +840,20 @@ public sealed class GameApplicationTests : IDisposable
                 Units = [new BattleUnitSnapshot(1_000_001, "STR_TANK", "STR_HULL", BattleFaction.Player) { Position = new(3, 3, 0), Controller = BattleController.Human(0) }],
             },
         });
+
+    /// <summary>LoadGameState::think has the battlescape and its terrain's sprites in its try: what a mod lacks there fails the load, not the game.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("a picture of the panel")]
+    [InlineData("the terrain's PCK")]
+    [InlineData("the terrain's TAB")]
+    public void ABattleThatCannotBeShownFailsTheLoadAndTheGameGoesOnFromTheMainMenu(string? fault)
+    {
+        InstallBattle(fault);
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "plain.sav", "Plain");
+        WriteBattleSave(game);
         Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         Cycle();
         var session = game.Session!;
@@ -869,6 +878,46 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Null(game.LoadCampaign("plain.sav"));
         Cycle();
         Assert.Equal("Plain", game.Session!.Campaign.Identity.Name);
+    }
+
+    /// <summary>A quick save while the aliens' turn is shown has X-COM's new turn, in which <c>autoCombatEachTurn</c> has ended the option: a load must not play it by the AI (ADR 0056).</summary>
+    [Fact]
+    public void ASaveOfABattleTakesWhatTheRulesDidToAutoCombatBeforeItIsShown()
+    {
+        InstallBattle();
+        var game = Open();
+        RunToMenu();
+        WriteBattleSave(game);
+        Assert.Null(game.LoadCampaign("battle.sav"));
+        for (var pass = 0; pass < 12; pass++) Cycle();
+        Assert.IsType<BattlescapeState>(game.App.Compositor.Top);
+        game.App.Context.Ui.SetAutoCombat(true);
+        Assert.True(game.App.Options.GetBool("autoCombat"));
+        game.Session!.Client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new AutoCombatChanged(0, false)]));
+        Assert.Null(game.SaveCampaign(new SaveRequest(SaveKind.Quick)));
+        Assert.Equal((false, false), (game.App.Context.Ui.AutoCombat, game.App.Options.GetBool("autoCombat")));
+    }
+
+    /// <summary>The same at the end of <c>--campaign-sdl</c>, whose last save comes before the options are written.</summary>
+    [Fact]
+    public void TheCampaignCommandWritesTheOptionsAfterTheSaveThatChangesThem()
+    {
+        InstallBattle();
+        var game = Open();
+        RunToMenu();
+        WriteBattleSave(game);
+        using var extensions = ManagedExtensionHost.LoadFromDirectory(Path.Combine(_root, "extensions"), new DiagnosticCollector(), cancellationToken: TestContext.Current.CancellationToken);
+        using var session = GameSession.Load(game.Content!, extensions, _log, SaveSlot.At(Path.Combine(User, "xcom1", "battle.sav"), game.Content!, _log));
+        session.Show(game.App);
+        for (var pass = 0; pass < 12; pass++) Cycle();
+        Assert.IsType<BattlescapeState>(game.App.Compositor.Top);
+        var code = CampaignSdlCommand.Play(game.App, session, AppUserFolder.Resolve(User)!, _log, () =>
+        {
+            game.App.Context.Ui.SetAutoCombat(true);
+            session.Client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new AutoCombatChanged(0, false)]));
+            return 0;
+        });
+        Assert.Equal((0, false, false), (code, game.App.Options.GetBool("autoCombat"), Saved.Load().GetBool("autoCombat")));
     }
 
     [Fact]

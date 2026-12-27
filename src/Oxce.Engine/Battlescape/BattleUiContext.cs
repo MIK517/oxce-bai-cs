@@ -60,36 +60,11 @@ public sealed class BattleUiContext
     /// <summary>The strings, which the options screens change over a running battle (<see cref="Geoscape.GeoscapeClient.UseOptions"/>).</summary>
     public Func<string, string> Localize { get; internal set; }
 
-    /// <summary>
-    /// The suffix of the plural form for a count (<c>LanguagePlurality::getSuffix</c>): the rules of the <see cref="Layer"/>'s
-    /// language, the one the host loaded; English's before one is.
-    /// </summary>
-    private string PluralSuffix(int count) => LanguagePlurality.GetSuffix(Layer.Language?.Id ?? RuntimeLanguage.DefaultLanguage, unchecked((uint)count));
-
     /// <summary>The layer's strings with the language's line breaks, which its windows show; null without a language.</summary>
     public Func<string, string>? LayerText => Layer.Language is { } language ? key => language.GetString(key).Text : null;
 
     /// <summary>
-    /// A string with a count (<c>tr(id, n)</c>, <c>Language::getString</c>): <c>id_zero</c> for 0, else the form <see cref="PluralSuffix"/> names, else <c>id_other</c>, else the id; <c>{N}</c> (or <c>{0}</c>) is the count.
-    /// </summary>
-    public string Count(string id, int count)
-    {
-        // Language::getString: the zero form for 0, then the form of the language's plurality rules, then the default form; a string with none of them is its id.
-        var text = id;
-        foreach (var form in new[] { count == 0 ? id + "_zero" : null, id + PluralSuffix(count), id + "_other" })
-        {
-            if (form is null) continue;
-            var found = Localize(form);
-            if (found == form) continue;
-            text = found;
-            break;
-        }
-        var number = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return text.Replace("{N}", number, StringComparison.Ordinal).Replace("{0}", number, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Called by the pre-battle inventory screen when closing it started the first turn (<c>NextTurnState::close</c> sets the
+    /// Called by the inventory before the battle (<see cref="InventoryState"/>) when closing it started the first turn (<c>NextTurnState::close</c> sets the
     /// autosave on turn 1); the host that owns the save hooks it.
     /// </summary>
     public Action? FirstTurnStarted { get; set; }
@@ -166,6 +141,16 @@ public sealed class BattleUiContext
 
     /// <summary>The player's <c>autoCombat</c>, his option and the battle's switch.</summary>
     internal AutoCombatSwitch AutoCombat { get; }
+
+    /// <summary>
+    /// The battle was saved, as the host has it: the player's <c>autoCombat</c> is from now on what the rules made of the switch by then, although the turn that did it may still be shown. A save holds no switch, so
+    /// that a load would else play the player's new turn by the option that this turn has ended.
+    /// </summary>
+    public void Saved()
+    {
+        foreach (var battlescape in Layer.Screens?.States.OfType<BattlescapeState>() ?? []) battlescape.TellAutoCombat();
+        Feed?.TellAutoCombatAhead();
+    }
 
     /// <summary>What this client was shown of the attacks in X-COM's turn.</summary>
     public HitLog HitLog { get; }
@@ -425,9 +410,6 @@ public sealed class BattleUiContext
         colors[0] = new(0, 0, 0);
         colors[Color.Background] = new(10, 18, 32);
         colors[Color.Panel] = new(28, 52, 76);
-        colors[Color.Fire] = new(240, 120, 30);
-        colors[Color.Hostile] = new(220, 60, 60);
-        colors[Color.Selected] = new(255, 255, 255);
         colors[Color.Frame] = new(60, 60, 80);
         for (var shade = 0; shade < 16; shade++)
         {
@@ -442,7 +424,7 @@ public sealed class BattleUiContext
     /// <summary>The colours of the 640x400 screens: palette indices, and the groups of the shades that the font takes.</summary>
     public static class Color
     {
-        public const byte Background = 1, Panel = 2, Fire = 8, Hostile = 11, Selected = 13, Frame = 15;
+        public const byte Background = 1, Panel = 2, Frame = 15;
 
         public const int White = 1, Green = 2, Orange = 3;
     }

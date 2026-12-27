@@ -15,10 +15,10 @@ public sealed partial class BattlescapeState
         PersonalLights: TogglePersonalLighting,
         Brightness: Map.ToggleBrightness,
         TurnDiary: () => ShowHitLog(diary: true),
-        Briefing: () => ShowBriefing(ofCraft: false),
+        Briefing: () => ShowFromHost(() => ShowBriefing(ofCraft: false)),
         Notes: () =>
         {
-            if (Context.Ui.ReplacesNotesLink) ShowExperience(list: true, overview: false);
+            if (Context.Ui.ReplacesNotesLink) ShowFromHost(() => ShowExperience(list: true, overview: false));
             else WarnRaw(InventoryState.NotesCode);
         },
         Music: SelectMusicTrack,

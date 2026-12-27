@@ -175,7 +175,6 @@ internal static class CampaignSdlCommand
             return ReportCrash(log, userFolder, error);
         }
 
-        GameContent.SaveOptions(app.Options, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
         // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first, and no save follows an escaped exception (ADR 0043).
         if (session.Host.Busy) Console.WriteLine("Waiting for the AI's turn to finish before saving...");
         if (session.SaveAndClose() is { } failure)
@@ -184,6 +183,8 @@ internal static class CampaignSdlCommand
             Console.Error.WriteLine(failure);
         }
 
+        // After the save, which may turn autoCombat off (BattleUiContext.Saved).
+        GameContent.SaveOptions(app.Options, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
         return result;
     }
 

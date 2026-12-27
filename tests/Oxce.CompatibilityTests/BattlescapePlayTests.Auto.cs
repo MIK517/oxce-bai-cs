@@ -19,9 +19,9 @@ namespace Oxce.CompatibilityTests;
 public sealed partial class BattlescapePlayTests
 {
     /// <summary>A soldier and his mate at (8, 12), whom the AI plays as the test says when the switch is on.</summary>
-    private static (Arena Arena, Decides Ai, BattleUnit Mate) Auto(bool on = true, Action<BattleState, BattleAiAction>? decide = null)
+    private static (Arena Arena, Decides Ai, BattleUnit Mate) Auto(bool on = true, Action<BattleState, BattleAiAction>? decide = null, Arena? arena = null)
     {
-        var arena = Armed();
+        arena ??= Armed();
         var mate = BattleAutoCombatTests.Mate(arena, 900, 8);
         var ai = new Decides(decide);
         arena.Battle.AiDecider = ai;
@@ -211,6 +211,53 @@ public sealed partial class BattlescapePlayTests
         play.Tick(2);
         var stays = on && !rulesTurnItOff;
         Assert.Equal((stays, stays, stays), (play.Context.Layer.Ui.AutoCombat, HostSwitch(arena), ai.Thinks.Count != 0));
+    }
+
+    /// <summary>One <c>Hear</c> takes the stage's end and, from a player who was quicker, the next one's opening, which turns the switch off after the choice was made.</summary>
+    [Fact]
+    public void WhatTheNextStagesOpeningDidToTheSwitchCountsInABatchOfItsOwn()
+    {
+        var (arena, ai, _) = Auto(on: false);
+        using var play = new Playing(mods, arena);
+        play.Context.Layer.Ui.SetAutoCombat(true);
+        play.ReportsNothing = false;
+        play.Context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleStarted("", "")]));
+        play.Context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new AutoCombatChanged(0, false)]));
+        play.Tick(5);
+        Assert.NotSame(play.Screen, play.Top);
+        Assert.Equal((false, false, 0), (play.Context.Layer.Ui.AutoCombat, HostSwitch(arena), ai.Thinks.Count));
+    }
+
+    /// <summary>The save has the player's new turn, in which the rules have turned the switch off, and says nothing of it: a load would start from the option.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASaveInTheAliensTurnTakesTheEndOfTheOptionWithIt(bool covered)
+    {
+        var (arena, _, _) = Auto(on: false);
+        using var play = new Playing(mods, arena, Slow(), press: OthersPlayPress.None);
+        var ui = play.Context.Layer.Ui;
+        ui.SetAutoCombat(true);
+        ICampaignEvent[] turn = [new BattleSideChanged(1, BattleFaction.Hostile), Go(arena.Alien.Id, At(15, 10), At(14, 10), 6), new AutoCombatChanged(0, false)];
+        if (covered)
+        {
+            // The battlescape under a window has not heard of it yet.
+            play.Key("keyToggleAutoPlay", Ctrl);
+            ui.SetAutoCombat(true);
+            play.ReportsNothing = false;
+            play.Context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, turn));
+        }
+        else play.Hear(turn);
+        Assert.True(ui.AutoCombat);
+        play.Context.Saved();
+        Assert.False(ui.AutoCombat);
+        // The turn is still shown to its end, and a press in it ends with it as ever.
+        if (covered) play.Click(100, 60);
+        play.Tick();
+        Assert.True(play.Screen.IsPlaying);
+        ui.SetAutoCombat(true);
+        play.Finish();
+        Assert.Equal((At(14, 10), false), (Shown(play, arena.Alien.Id).Position, ui.AutoCombat));
     }
 
     /// <summary>What the rules did to the switch in a turn that is not shown any more.</summary>
@@ -405,7 +452,7 @@ public sealed partial class BattlescapePlayTests
     }
 
     [Fact]
-    public void AnAimEndsAndAMenuHoldsTheAi()
+    public void AnOpenActionMenuHoldsTheAi()
     {
         var (arena, ai, _) = Auto(on: false);
         GunFor(arena.Battle, arena.Soldier);
@@ -418,7 +465,120 @@ public sealed partial class BattlescapePlayTests
         play.Click(100, 60, Right);
         play.Tick();
         Assert.Equal((arena.Soldier.Id, 1), ai.Thinks[0]);
-        Assert.Null(play.Commands.Aiming);
+    }
+
+    /// <summary><c>_currentAction</c> after the AI: an attack that was aimed is aimed still while its unit stays selected, but for a throw of the AI's (<c>popState</c>).</summary>
+    [Theory]
+    [InlineData("a turn", true)]
+    [InlineData("another unit", false)]
+    [InlineData("a throw", false)]
+    [InlineData("the turn's end", false)]
+    public void AnAimStaysWithItsUnitWhileTheAiPlaysIt(string step, bool stays)
+    {
+        BattleItem? grenade = null;
+        var (arena, ai, mate) = Auto(on: false, decide: (battle, action) =>
+        {
+            if (action.Actor.Faction != BattleFaction.Player || action.Number != 1 || step is not ("a turn" or "a throw")) return;
+            action.Type = step == "a turn" ? BattleActionType.Turn : BattleActionType.Throw;
+            action.Target = action.Actor.RequiredPosition with { X = action.Actor.RequiredPosition.X - 3 };
+            action.Weapon = grenade;
+        });
+        grenade = new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { OwnerUnitId = arena.Soldier.Id, Slot = "STR_LEFT_HAND" };
+        arena.Battle.AddItem(grenade);
+        // (The soldier alone is left, whom the next turn selects again.)
+        if (step == "the turn's end") mate.DontReselect = true;
+        using var play = new Playing(mods, arena);
+        play.Pick("STR_AIMED_SHOT");
+        var aim = play.Commands.Aiming;
+        Assert.NotNull(aim);
+        play.Context.Layer.Ui.SetAutoCombat(true);
+        play.Tick(2);
+        Assert.NotEmpty(ai.Thinks);
+        if (step == "a turn")
+        {
+            // The cursor says so meanwhile.
+            Assert.Equal((true, CursorType.Aim), (play.Screen.IsPlaying, play.Screen.Map.CursorType));
+            play.Context.Layer.Ui.SetAutoCombat(false);
+        }
+        else if (step == "a throw")
+        {
+            Assert.Equal((BattleAimKind.Throw, arena.Soldier.Id), (Assert.Single(play.Commands.LastEvents.OfType<UnitFired>()).Kind, play.Selected));
+            play.Context.Layer.Ui.SetAutoCombat(false);
+        }
+        else if (step == "another unit") for (var guard = 0; guard < 50 && play.Selected != mate.Id; guard++) play.Tick();
+        else
+        {
+            for (var guard = 0; guard < 50 && arena.Battle.Turn == 1; guard++) play.Tick();
+            play.Context.Layer.Ui.SetAutoCombat(false);
+            PlayToTheNextTurn(play);
+            Assert.Equal(arena.Soldier.Id, play.Selected);
+        }
+        play.Finish();
+        Assert.Equal(stays ? aim : null, play.Commands.Aiming);
+        if (stays) Assert.Equal((CursorType.Aim, arena.Soldier.Id), (play.Screen.Map.CursorType, play.Selected));
+    }
+
+    /// <summary>popState clears the waypoints of a launch before cancelCurrentAction, which would else take the last one back alone.</summary>
+    [Fact]
+    public void ALaunchByTheAiEndsTheAimOfALaunchWithAllItsWaypoints()
+    {
+        var (arena, gun, _) = BattleLaunchTests.Load();
+        Auto(on: false, arena: arena, decide: (battle, action) =>
+        {
+            if (action.Actor.Id != arena.Soldier.Id || action.Number != 1) return;
+            (action.Type, action.Weapon, action.Target) = (BattleActionType.Launch, gun, At(15, 10));
+            action.Waypoints.Add(action.Target);
+        });
+        using var play = new Playing(mods, arena);
+        Aim(play, launch: true);
+        Assert.Equal(2, play.Commands.Waypoints.Count);
+        play.Context.Layer.Ui.SetAutoCombat(true);
+        play.Tick(2);
+        Assert.Equal((BattleAimKind.Launch, arena.Soldier.Id), (Assert.Single(play.Commands.LastEvents.OfType<UnitFired>()).Kind, play.Selected));
+        Assert.Equal((null, 0), (play.Commands.Aiming, play.Commands.Waypoints.Count));
+    }
+
+    /// <summary>cancelCurrentAction after a throw takes the mark of a shot to confirm, and leaves the aim then.</summary>
+    [Fact]
+    public void AThrowByTheAiTakesTheMarkOfAnAimBeforeTheAim()
+    {
+        BattleItem? grenade = null;
+        var (arena, _, _) = Auto(on: false, decide: (battle, action) =>
+        {
+            if (action.Actor.Faction != BattleFaction.Player || action.Number != 1) return;
+            (action.Type, action.Weapon, action.Target) = (BattleActionType.Throw, grenade, action.Actor.RequiredPosition with { X = action.Actor.RequiredPosition.X - 3 });
+        });
+        grenade = new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { OwnerUnitId = arena.Soldier.Id, Slot = "STR_LEFT_HAND" };
+        arena.Battle.AddItem(grenade);
+        using var play = new Playing(mods, arena, With(("battleConfirmFireMode", "true")));
+        play.Pick("STR_AIMED_SHOT");
+        play.ClickTile(14, 10);
+        var aim = play.Commands.Aiming;
+        Assert.Equal((true, 1), (aim is not null, play.Commands.Waypoints.Count));
+        play.Context.Layer.Ui.SetAutoCombat(true);
+        play.Tick(2);
+        Assert.Equal((BattleAimKind.Throw, arena.Soldier.Id), (Assert.Single(play.Commands.LastEvents.OfType<UnitFired>()).Kind, play.Selected));
+        Assert.Equal((aim, 0), (play.Commands.Aiming, play.Commands.Waypoints.Count));
+    }
+
+    /// <summary>The host lets a skill's aim go at each step (<c>EndSkillAims</c>), and the client with it.</summary>
+    [Fact]
+    public void ASkillsAimEndsAtAStepOfTheAi()
+    {
+        var (arena, ai, _) = Auto(on: false, arena: BattleModelItemUseTests.WithSkill(BattleSkillTests.Aim).Arena, decide: static (battle, action) =>
+        {
+            if (action.Actor.Faction != BattleFaction.Player || action.Number != 1) return;
+            (action.Type, action.Target) = (BattleActionType.Turn, action.Actor.RequiredPosition with { X = action.Actor.RequiredPosition.X - 3 });
+        });
+        using var play = new Playing(mods, arena);
+        play.Click(play.Screen.SkillsButton);
+        play.Key("keyBattleActionItem1");
+        Assert.Equal("SKILL_AIM", play.Commands.AimingSkill);
+        play.Context.Layer.Ui.SetAutoCombat(true);
+        play.Tick(2);
+        Assert.Equal((arena.Soldier.Id, 1), Assert.Single(ai.Thinks));
+        Assert.Equal((true, arena.Soldier.Id), (play.Screen.IsPlaying, play.Selected));
+        Assert.Equal((null, "", CursorType.Normal), (play.Commands.Aiming, play.Commands.AimingSkill, play.Screen.Map.CursorType));
     }
 
     [Fact]
@@ -649,6 +809,137 @@ public sealed partial class BattlescapePlayTests
         Assert.IsType(window, play.Top);
         play.Tick(20);
         Assert.Equal((false, 1), (play.Commands.RunOpen, ai.Thinks.Count));
+    }
+
+    /// <summary>The same by the extended links, which the layers' button opens over the step.</summary>
+    [Theory]
+    [InlineData(false, typeof(BriefingState))]
+    [InlineData(true, typeof(NoExperienceState))]
+    public void ALinkThatAsksTheHostOpensAfterTheStepThatItThinksOf(bool notes, Type window)
+    {
+        var (arena, ai, _) = Auto();
+        var scheduler = new ManualSessionScheduler();
+        using var play = new Playing(mods, arena, Linked(("oxceReplaceNotesLink", "true")), new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero) { Scheduler = scheduler }, press: OthersPlayPress.None);
+        play.Tick(2);
+        Assert.True(play.Commands.AutoCombatOpen);
+        var links = OpenLinks(play);
+        play.Click(notes ? links.Notes : links.Briefing);
+        Assert.Same(play.Screen, play.Top);
+        scheduler.RunNext();
+        for (var guard = 0; guard < 20 && ReferenceEquals(play.Top, play.Screen); guard++) play.Tick();
+        Assert.IsType(window, play.Top);
+        play.Tick(20);
+        Assert.Equal((false, 1), (play.Commands.RunOpen, ai.Thinks.Count));
+    }
+
+    /// <summary>Ctrl, Shift and Del, which the reference takes at any moment: the AI's next step finds no time units. Of a step that has ended the turn it must not take those of the next one.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheTimeUnitsAreClearedBetweenTwoStepsOfTheAi(bool ended)
+    {
+        var (arena, ai, mate) = Auto(decide: GoLeft);
+        var scheduler = new ManualSessionScheduler();
+        using var play = new Playing(mods, arena, existing: new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero) { Scheduler = scheduler }, press: OthersPlayPress.None);
+        play.Tick(2);
+        // Every step is asked for once the one before it is shown; the last one ends the turn.
+        for (var guard = 0; ended && guard < 500 && !(ai.Thinks.Count == 3 && play.Commands.AutoCombatOpen); guard++)
+        {
+            if (ai.Thinks.Count < 3 && play.Commands.AutoCombatOpen) scheduler.RunNext();
+            play.Tick();
+        }
+        Assert.Equal((true, 1), (play.Commands.AutoCombatOpen, arena.Battle.Turn));
+        play.Key(TextEdit.KeyDelete, Ctrl | InputKeyModifiers.Shift);
+        Assert.NotEqual(0, arena.Soldier.TimeUnits);
+        scheduler.RunNext();
+        if (ended)
+        {
+            for (var guard = 0; guard < 20 && arena.Battle.Turn == 1; guard++)
+            {
+                play.Tick();
+                scheduler.RunNext();
+            }
+            PlayToTheNextTurn(play);
+            for (var step = 0; step < 5; step++)
+            {
+                scheduler.RunNext();
+                play.Tick();
+            }
+            Assert.Equal((2, true), (arena.Battle.Turn, arena.Soldier.TimeUnits != 0));
+            return;
+        }
+        play.Tick(2);
+        Assert.Equal((0, 0, At(9, 10)), (arena.Soldier.TimeUnits, mate.TimeUnits, arena.Soldier.Position));
+        // The step that was thought of is shown as ever.
+        Assert.True(play.Screen.IsPlaying);
+    }
+
+    /// <summary>The time units are no window, of which the last one that was asked for counts: they go whatever else is pressed in the step.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheTimeUnitsAreClearedAlsoWhenAWindowIsAskedForInTheSameStep(bool first)
+    {
+        var (arena, ai, mate) = Auto(decide: GoLeft);
+        var scheduler = new ManualSessionScheduler();
+        using var play = new Playing(mods, arena, existing: new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero) { Scheduler = scheduler }, press: OthersPlayPress.None);
+        play.Tick(2);
+        Assert.True(play.Commands.AutoCombatOpen);
+        if (!first) play.Key("keyAIList");
+        play.Key(TextEdit.KeyDelete, Ctrl | InputKeyModifiers.Shift);
+        if (first) play.Key("keyAIList");
+        Assert.NotEqual(0, arena.Soldier.TimeUnits);
+        scheduler.RunNext();
+        for (var guard = 0; guard < 20 && ReferenceEquals(play.Top, play.Screen); guard++) play.Tick();
+        Assert.IsType<SoldiersAIState>(play.Top);
+        Assert.Equal((0, 0, 1), (arena.Soldier.TimeUnits, mate.TimeUnits, ai.Thinks.Count));
+    }
+
+    /// <summary>The reference asks nothing of who plays before <c>saveVoxelView</c>, and the key is no press that skips.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)] // shared with a key that works while the AI plays
+    [InlineData(false, false)]
+    public void TheVoxelViewsKeyNamesItsBranchWhileTheAiOrOthersPlay(bool auto, bool shared)
+    {
+        var (arena, _, _) = Auto(on: false);
+        var options = Slow();
+        using var play = new Playing(mods, arena, shared ? options.With("keyBattleVoxelView", $"{options.GetKey("keyBattleLevelUp")}") : options);
+        var level = play.Screen.Map.Camera.ViewLevel;
+        if (auto) HearAuto(play, Go(arena.Soldier.Id, At(10, 10), At(9, 10), 6));
+        else play.Hear(new BattleSideChanged(1, BattleFaction.Hostile), Go(arena.Alien.Id, At(15, 10), At(14, 10), 6));
+        Assert.True(play.Screen.IsPlaying);
+        play.Key("keyBattleVoxelView");
+        Assert.Equal((BattlescapeState.VoxelViewCode, true), (play.Warning, play.Screen.IsPlaying));
+        Assert.Equal(shared ? level + 1 : level, play.Screen.Map.Camera.ViewLevel);
+    }
+
+    /// <summary>The press that shows the rest of a step at once leaves the battle to the player before the button is released: that is no click on the map.</summary>
+    [Theory]
+    [InlineData(OthersPlayPress.Skip, (byte)1)]
+    [InlineData(OthersPlayPress.Skip, Right)]
+    [InlineData(OthersPlayPress.SpeedUp, (byte)1)]
+    [InlineData(OthersPlayPress.None, Right)]
+    public void APressThatSkipsAStepOfTheAiIsNoOrder(OthersPlayPress press, byte button)
+    {
+        var (arena, _, _) = Auto(on: false);
+        using var play = new Playing(mods, arena, Slow(), press: press);
+        var soldier = arena.Soldier;
+        var (across, down) = play.PlaceOf(10, 13);
+        HearAuto(play, Go(900, At(8, 12), At(7, 12), 6));
+        Assert.True(play.Screen.IsPlaying);
+        var before = (soldier.Position, soldier.Direction, soldier.TimeUnits);
+        play.Down(across, down, button);
+        // (The release comes late where the press ends nothing.)
+        if (press == OthersPlayPress.Skip) Assert.False(play.Screen.IsPlaying);
+        play.Finish();
+        play.Up(across, down, button);
+        play.Finish();
+        Assert.Equal(before, (soldier.Position, soldier.Direction, soldier.TimeUnits));
+        // The next click is one.
+        play.Click(across, down, button);
+        play.Finish();
+        Assert.NotEqual(before, (soldier.Position, soldier.Direction, soldier.TimeUnits));
     }
 
     [Fact]

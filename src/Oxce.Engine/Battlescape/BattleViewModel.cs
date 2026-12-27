@@ -536,7 +536,8 @@ public sealed class BattleViewModel
     private void Begin(Func<ICampaignCommand> command, bool autoCombat)
     {
         Refresh();
-        CancelAim();
+        // A step of the AI's leaves the aim of the unit that stays selected (_currentAction). The host lets a skill's go.
+        if (!autoCombat || AimingSkill.Length != 0) CancelAim();
         Message = "";
         LastEvents = [];
         _runsAutoCombat = autoCombat;
@@ -575,17 +576,32 @@ public sealed class BattleViewModel
         // A step of the AI's that did not end the turn: the selection is where it went on to, and any other stays, unless the unit is out.
         if (_runsAutoCombat && !result.Events.Any(static raised => raised is BattleSideChanged))
         {
+            EndAimAfter(result.Events);
             foreach (var raised in result.Events)
                 if (raised is UnitSelected selected) _selected = selected.UnitId;
                 else if (raised is AutoCombatFinished) _selected = null;
             Refresh();
             return true;
         }
+        // endTurn: no aim outlives the turn.
+        CancelAim();
         Refresh();
         _selected = Selection?.SelectedUnitId;
         _gate.Reset();
         Refresh();
         return true;
+    }
+
+    /// <summary><c>popState</c> after a throw or a launch of the AI's, which ends the player's aim as his own would; a throw takes back a waypoint or a mark first, if there is one.</summary>
+    private void EndAimAfter(IReadOnlyList<ICampaignEvent> events)
+    {
+        foreach (var raised in events)
+        {
+            if (raised is not UnitFired { Kind: BattleAimKind.Throw or BattleAimKind.Launch } fired || fired.UnitId != _selected) continue;
+            if (fired.Kind == BattleAimKind.Launch) CancelAim();
+            else CancelLast();
+            return;
+        }
     }
 
     /// <summary>A unit of this client's slot (the selected one is better); the reference needs none for the buttons that act on the side.</summary>

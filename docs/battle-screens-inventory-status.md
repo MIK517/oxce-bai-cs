@@ -32,7 +32,7 @@ for the session rules.
 | S17 the promotions, commendations and missing items after it | Done (2026-12-27) |
 | S18 `autoCombat`'s rules | Done (2026-12-27) |
 | S19 `autoCombat` played, `SoldiersAIState` | Done (2026-12-27) |
-| S20 the end of the 640x400 battle screens, options, acceptance | Not started |
+| S20 the end of the 640x400 battle screens, options, acceptance | Done (2026-12-27) |
 | S21 branch audit | Not started |
 
 ## S0 — Planning (2026-12-26)
@@ -597,7 +597,7 @@ Reference: `BattlescapeGame::think`, `handleAI`, `setupCursor`, `BattlescapeStat
   `GameSession.FollowAutoCombat` gives the campaign what was written, so that the next battle starts from it, and `GameApplication.CampaignOptions` keeps it from a mod's fixed value.
 - **The keys:** Ctrl + `keyToggleAutoPlay`, with the infobox, and `keyAIList` with any modifier, in any side's turn, but not while an action of the player's own hides the pointer. Both default to letters that have other uses: Ctrl+C changes the map's single layer
   and opens the list, as in the reference. While a command runs the list waits for its end.
-- **Meanwhile:** the pointer stays, and the map's cursor goes only for an attack or a panic. The wheel, the map's drag and every button and key that asks no `allowButtons` in the reference work (`PressWhileAiPlays`; ADR 0056 has the list); a window that asks the host waits for
+- **Meanwhile:** the pointer stays, and the map's cursor goes only for an attack or a panic. The wheel, the map's drag and the buttons and keys that ask no `allowButtons` in the reference work, but for what ADR 0056 names (`PressWhileAiPlays`); a window that asks the host waits for
   the step that runs and holds the next one (`Ask`). The panel and the map take no order. The camera follows the selection. A client warns only of its own units.
 - **`SoldiersAIState`:** the left button turns whom the AI plays, the right one who charges, each by a command, and the row shows the host's answer. `BattleAutoCombatUnit` has the name, with the stat string cut to 19 characters, and the rank.
 - **S18's review closed here:** L1 (the feed and the comparison above), L2 (ADR 0056 says who hears `AiActionStopped` and who warns), L3 (`ANewTurnStartsTheCounterOfEverySlotOver` has a unit of a second slot).
@@ -607,6 +607,42 @@ The loop itself has no oracle. On the seven saves it played X-COM's turn without
 that a minute gave in the other two Rosigma battles. It never stood idle, and the model equalled the host's view in the three Rosigma battles where a run was cut. A Rosigma step takes about 0.4 seconds with what it shows, in a debug build, and the aliens' turn after it took over two minutes there.
 
 Tests: `BattlescapePlayTests` (`BattlescapePlayTests.Auto.cs`), `SoldiersAIStateTests`, `BattleAutoCombatTests`, `GameSessionTests.AnAutoCombatWrittenInABattleIsTheNextOnesOnceTheHostIsFree`, `GameApplicationTests` (an `autoCombat` that a mod fixes), `PrivateBattleScreenPlayTests.TheAiPlaysATurnAndTheModelIsTheHostsView`.
+
+## S20 — The old screens, the options, the acceptance (2026-12-27)
+
+- **The review of S19's fixes** (nine findings) is closed first. A press that skips what the AI does is no click on the map when it is released (`BattlescapeState._spentPresses`). A save takes what the rules did to the switch, although the turn is still to be shown (`BattleUiContext.Saved`,
+  called by `GameSession.Write`), and so does another player's next stage in a batch of its own. The links' Briefing and Notes wait for the host as their keys do (`ShowFromHost`). An aim stays with its unit while the AI plays it (`BattleViewModel.Begin`, `EndAimAfter`).
+  Ctrl, Shift and Del takes the time units between two steps of the AI (`ClearAllTimeUnits`), also when a window is asked for in the same step. `--campaign-sdl` writes the options after its last save, which may change them. ADR 0056 names what is not as in the reference while the AI plays.
+- **The old screens:** no 640x400 screen of the battle is left but `BattleAfterScreen` and `BattleEndingScreen`, and `BattleScreenBase`, `BattleUiContext` and its colours have only what these two use. `BattleScreens` keeps
+  `Push` and `Replace` for a 640x400 client (the bases over the debriefing's windows and the two screens); its info screens are `maximizeInfoScreens`', which the ported ones use.
+- **The options:** each one of [branch 3's table](battle-map-status.md#s23--the-end-of-the-old-client-2026-12-25) for this branch is read and has a test that names it, or is in a row with its owner there. `autoCombatDefaultSoldier` had none (`BattleAutoCombatTests.TheSoldiersOfANewCampaignFollowTheirOption`).
+  `includePrimeStateInSavedLayout` and `autoCombatDefaultSoldier` are the campaign's (`CampaignOptions`). `keyBattleVoxelView` did nothing and said nothing; it now names branch 11, also while the AI or others play. `keyInventoryArmor` drops the held item with
+  `oxceInventoryDropItemOverPaperdoll`, as the armor's button does.
+
+**The acceptance**, by its points in the plan:
+
+| Point | Test |
+|---|---|
+| A soldier of a UFO, a TFTD and a Rosigma battle equipped by hand, by a copied template, a global and a personal layout and the automatic equipment; the layouts the same after a save and a load | `PrivateBattleAcceptanceScreensTests` (three classes), by keys and clicks from the briefing on |
+| The inventory costs what its labels say | The same; `InventoryPlayedTests.InTheBattleAMoveIsPaidAndOneThatCannotBeLeavesTheItemHeld` |
+| The items' light and the falls come at its close | `BattleInventoryOpenTests` (`TheItemsLightAndTheSightFollowAtTheClose`, `AFlareThatIsDroppedShinesFromTheClose`, `TheChangesOfAnOpenInventorySettleTogetherWhenItCloses`) |
+| Every key and button of the battlescape | `BattlescapePlayTests.EveryKeyOfTheBattlescapeOpensItsWindowOrDoesItsWorkOrNamesItsBranch`, which goes through the option catalogue, and `EveryButtonOfTheBattlescapeOpensItsWindowOrDoesItsWork`; those with Ctrl in `WhileTheAiPlaysWhatAsksNoAllowButtonsWorks` |
+| A private battle won and debriefed to the geoscape | `PrivateBattleAcceptanceScreensTests`; the test kills the aliens that are left |
+| Two turns by `autoCombat`, stopped and taken over between two actions | The same battles in `PrivateBattleAcceptanceScreensTests`. `PrivateBattleScreenPlayTests.TheAiPlaysATurnAndTheModelIsTheHostsView` plays one on branch 3's saves |
+| No view or event tells what a side does not know | `PrivateBattleAcceptanceScreensTests` (units, their pages and inventories), `BattleEventFilterTests`, `BattleAcceptanceTurns` |
+| A layout that is too long or names what may not be there is refused before any change | `BattleInventoryLayoutTests` (`battle.inventory-layout-*`), `BattleInventoryLayoutTests.Stored` |
+| The screen inventory; no refusal of what the hand-off gives branch 4 | [`screen-inventory.md`](screen-inventory.md) (25 of 25). The client's codes that are left name branches 5 and 8 to 11 |
+
+The Rosigma save's craft holds one launcher, so the test lays four more of what its soldiers have beside it.
+
+Weaker than the plan's words:
+
+- The aliens that are left at the end are killed by the test, not by the units.
+- The items' light and the falls are tested on a made arena alone (`BattleInventoryOpenTests`), on no private terrain.
+- A copied template that lacks items on the ground passes with a part of them and the warning (`PrivateBattleAcceptanceScreensTests.Equip`), so a full copy is not proved on private data; `InventoryStateTests.ACopiedTemplateIsPutOnAnotherUnitAndAnEmptyOneClears`
+  has one of a single clip on an arena.
+
+Tests: those above, `BattlescapePlayTests.Auto.cs`, `GameApplicationTests.ASaveOfABattleTakesWhatTheRulesDidToAutoCombatBeforeItIsShown`.
 
 ## Left to build on
 
@@ -686,18 +722,11 @@ From this branch:
   while a unit acts is named in `KeysMeanwhile` or `WorksMeanwhile`, and opens a window that asks the host through `Ask`. What
   runs a background command of the AI goes through `BattleViewModel.Begin` and `TryFinishRun`. A test with Ctrl or Alt and C gives `keyAIList` no key (`BattlescapePlayTests.NoAiList`), or the list opens over it.
 
+- **S20:** a press on the map that did something else when it went down sets its bit in `BattlescapeState._spentPresses`. A window of the battlescape that asks the host opens by `ShowFromHost`. A new key option of the battlescape needs its line in
+  `BattlescapePlayTests.Keys.cs`. The last of branches 7, 9 and 11 deletes `BattleScreenBase`, with `BattleUiContext.Font`, `Localize`, `CreatePalette` and `Color`, and `BattleScreens.State`.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S20**, the end of the 640x400 battle screens, the options, the acceptance ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S20, and the acceptance below that table).
-
-- **The old screens:** `BattleUiContext`'s use of them and `BattleScreens`' info screens go. `BattleAfterScreen` stays for the stores, the containment (branch 9) and the event (branch 7), `BattleEndingScreen` until branch 11, and
-  `BattleScreenBase` for both.
-- **The options:** every row that [branch 3's table](battle-map-status.md#s23--the-end-of-the-old-client-2026-12-25) gives branch 4 is applied or named with its owner, and `oxceMaxEquipmentLayoutTemplates`. The rows of `autoCombat*`, `keyAIList` and `keyToggleAutoPlay`
-  are done (S18, S19).
-- **The acceptance** of the plan: a soldier equipped in four ways with a save and a load, the inventory's costs, light and falls, each key and button, a battle won and debriefed, two turns by `autoCombat` stopped and taken over between two actions
-  (`PrivateBattleScreenPlayTests.TheAiPlaysATurnAndTheModelIsTheHostsView` plays one turn), what each side may know, the layouts that are refused.
-- **The records:** the matrices, the screen inventory (every state of branch 4 is ported), the smoke run.
-
-Then **S21**, the branch audit, by the plan's table.
+**S21**, the branch audit, by the plan's table ([row S21](phase-8-plan.md#branch-4--battle-screens-and-inventory)): every slice and the branch as a whole, and the reviews of its fixes, S20's of the review of S19's fixes among them.

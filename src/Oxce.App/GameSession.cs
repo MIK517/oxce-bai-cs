@@ -381,6 +381,7 @@ internal sealed class GameSession : IDisposable
         }
 
         saves.Write(file, snapshot, _source, options);
+        Client.BattleContext?.Saved();
     });
 
     private CampaignUiSession LoadNow()

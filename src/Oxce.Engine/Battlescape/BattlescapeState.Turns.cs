@@ -187,15 +187,17 @@ public sealed partial class BattlescapeState
     private bool Hear()
     {
         if (_queries.Busy) return true;
-        foreach (var batch in Battle.Feed!.TakeToEnding())
+        var batches = Battle.Feed!.TakeToEnding();
+        for (var index = 0; index < batches.Count; index++)
         {
+            var batch = batches[index];
             var own = Battle.Feed.IsOwn(batch);
             if (!own && BattleEnding.IsOver(batch.Events))
             {
                 // What the rules did to the switch counts also where it is not shown any more, and before the next stage is compared with it.
-                foreach (var left in _events)
-                    if (left.Event is AutoCombatChanged changed) Battle.AutoCombat.Heard(changed.On);
-                Battle.Feed.TellAutoCombat(batch);
+                TellAutoCombat();
+                // The batches after it are over with this screen, and one of them may be the next stage's opening.
+                foreach (var dropped in batches.Skip(index)) Battle.Feed.TellAutoCombat(dropped);
             }
             if (!own && BattleEnding.Next(Battle, batch.Events) is { } next)
             {
@@ -210,6 +212,13 @@ public sealed partial class BattlescapeState
             foreach (var raised in batch.Events) _events.Enqueue(new(raised, own, own && batch.Command is not (Gameplay.Contracts.EndTurn or PlayAutoCombat), ends, own && batch.Command is UseMedikit or UseInventoryFeature, own && batch.Command is PlayAutoCombat));
         }
         return true;
+    }
+
+    /// <summary>Takes what the rules did to the player's <c>autoCombat</c> switch before it is shown, as it is not shown any more or as a save has it already.</summary>
+    internal void TellAutoCombat()
+    {
+        foreach (var left in _events)
+            if (left.Event is AutoCombatChanged changed) Battle.AutoCombat.Heard(changed.On);
     }
 
     /// <summary>Applies the events up to the next beat, which is played or which the model then shows, or up to one that opens a window. When a step of the player's walk has been shown the next one is sent.</summary>
@@ -251,6 +260,7 @@ public sealed partial class BattlescapeState
     /// <summary>A press while something is shown that another did, or a unit on its own (ADR 0055).</summary>
     private void PressWhileOthersPlay(InterfaceAction action)
     {
+        if (action.Kind == InterfaceActionKind.MouseButtonDown && (Context.Ui.OthersPlayPress != OthersPlayPress.None || action.Button == InteractiveSurface.RightButton)) _spentPresses |= InterfaceAction.ButtonMask(action.Button);
         if (Context.Ui.OthersPlayPress == OthersPlayPress.Skip)
         {
             FinishPlaying();
@@ -535,7 +545,8 @@ public sealed partial class BattlescapeState
         LaunchButton.SetVisible(Commands.Aiming is { Kind: BattleAimKind.Launch } && Commands.Waypoints.Count != 0);
         if (!IsPlaying) _autoAttacks = false;
         var auto = PlaysAuto;
-        var type = IsBusy ? auto && !_autoAttacks ? CursorType.Normal : CursorType.None : aim?.Kind switch
+        // While the AI plays an aim stays on the map, as popState sets the cursor by it.
+        var type = IsBusy && (!auto || _autoAttacks) ? CursorType.None : aim?.Kind switch
         {
             null => CursorType.Normal,
             BattleAimKind.Throw => CursorType.Throw,

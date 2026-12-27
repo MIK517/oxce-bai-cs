@@ -352,6 +352,24 @@ public sealed partial class InventoryStateTests
         Assert.Equal("", play.Screen.AmmoText.Content);
     }
 
+    /// <summary>btnArmorClick by its key, which the OK button has: it drops also where a section over the paperdoll hides the armor's button, and without an item it needs a base.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void TheArmorsKeyDropsTheHeldItemWithTheOption(bool option, bool overlaps)
+    {
+        var play = new Playing(inBattle: true, UserOptions.Defaults.With("oxceInventoryDropItemOverPaperdoll", option ? "true" : "false"),
+            changes: overlaps ? "invs:\n  - {id: STR_OVER, type: 0, x: 80, y: 120, slots: [[0, 0]], listOrder: 50}\n" : "");
+        Assert.Equal(overlaps, play.Context.Content!.Look.InventoryOverlapsPaperdoll);
+        play.Key("keyInventoryArmor");
+        Assert.Equal(("STR_RIGHT_HAND", ""), (Carried(play, "GUN").Slot, play.Warning));
+        play.Hold();
+        play.Key("keyInventoryArmor");
+        Assert.Equal(option, play.Screen.Items.HeldItem is null);
+        Assert.Equal(option, play.Screen.Items.View!.Ground.Any(static item => item.ItemType == "GUN"));
+    }
+
     [Fact]
     public void ACopiedTemplateIsPutOnAnotherUnitAndAnEmptyOneClears()
     {

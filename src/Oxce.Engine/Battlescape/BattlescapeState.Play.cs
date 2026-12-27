@@ -15,6 +15,7 @@ public sealed partial class BattlescapeState
 
     /// <summary>What a key or a link asks for that another branch of Phase 8 brings; the notes are <see cref="InventoryState.NotesCode"/>.</summary>
     public const string MusicTrackCode = "battle.music-track-unsupported (Phase 8 branch 5, SelectMusicTrackState)";
+    public const string VoxelViewCode = "battle.voxel-view-unsupported (Phase 8 branch 11, saveVoxelView)";
     public const string DebugModeCode = "battle.debug-mode-unsupported (Phase 8 branch 11, the debug mode of ExtendedBattlescapeLinksState)";
 
     private const byte MiddleMouseButton = 2;
@@ -64,16 +65,21 @@ public sealed partial class BattlescapeState
     /// <summary>Game::isCtrlPressed and the others with <c>considerTouchButtons</c>.</summary>
     private bool Held(InputKeyModifiers key) => ((Context.Modifiers | TouchModifiers) & key) != 0;
 
+    /// <summary>The buttons whose last press did something to what others or the AI play (<see cref="InterfaceAction.ButtonMask"/>): their release is no click on the map, whose order the battle may take by then.</summary>
+    private uint _spentPresses;
+
     private void HookMap(MapDragScroll drag)
     {
         Map.OnMouseOver(drag.Over);
         Map.OnMousePress(action =>
         {
+            _spentPresses &= ~InterfaceAction.ButtonMask(action.Button);
             if (!Map.MouseOverIcons) drag.Press(action);
         });
         Map.OnMouseClick(action =>
         {
-            if (!drag.Click(action)) MapClick(action.Button);
+            var spent = (_spentPresses & InterfaceAction.ButtonMask(action.Button)) != 0;
+            if (!drag.Click(action) && !spent) MapClick(action.Button);
         }, 0);
         Map.OnMouseIn(_ => drag.In());
     }
@@ -277,7 +283,7 @@ public sealed partial class BattlescapeState
             if (action.Kind == InterfaceActionKind.KeyDown)
             {
                 var viewed = (OthersPlay || PlaysAuto) && PressViewKey(action);
-                if (!PlaysOwn && PressAutoCombatKey(action) || viewed || Context.Keys.Is(action, "keyNightVisionHold")) return;
+                if (!PlaysOwn && (PressAutoCombatKey(action) | PressVoxelViewKey(action)) || viewed || Context.Keys.Is(action, "keyNightVisionHold")) return;
             }
             if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: InteractiveSurface.RightButton } && _walk is not null)
             {
@@ -303,8 +309,17 @@ public sealed partial class BattlescapeState
         if (action.Kind == InterfaceActionKind.KeyDown)
         {
             if (!HandleKey(action) && IsTop) PressAutoCombatKey(action);
+            PressVoxelViewKey(action);
         }
         else if (Context.Ui.ThumbButtons && action.Button is FirstThumbButton or SecondThumbButton) SelectNext(backwards: action.Button == SecondThumbButton);
+    }
+
+    /// <summary><c>keyBattleVoxelView</c>, which the reference takes whenever the mouse's cursor is there, whatever else the key does.</summary>
+    private bool PressVoxelViewKey(InterfaceAction action)
+    {
+        if (!IsTop || !Context.Keys.Is(action, "keyBattleVoxelView")) return false;
+        WarnRaw(VoxelViewCode);
+        return true;
     }
 
     /// <returns>Whether a surface kept the key from the rest.</returns>
@@ -337,24 +352,23 @@ public sealed partial class BattlescapeState
         if (PressViewKey(action)) return false;
         if (action.Key == TextEdit.KeyDelete)
         {
-            if ((action.Modifiers & InputKeyModifiers.Shift) != 0 && AllowsButtons) Act(static commands => commands.ClearAllTimeUnits());
+            if ((action.Modifiers & InputKeyModifiers.Shift) == 0) return false;
+            if (PlaysAuto)
+            {
+                _clearsIn = Model.Turn;
+                ShowAsked();
+            }
+            else if (AllowsButtons) Act(static commands => commands.ClearAllTimeUnits());
         }
-        else if (action.Key == 'b') Show(() => ShowBriefing(ofCraft: true));
+        else if (action.Key == 'b') ShowFromHost(() => ShowBriefing(ofCraft: true));
         else if (action.Key == 'f') ShowFatalWounds();
         else if (action.Key == 'h')
         {
             if (!OthersPlay) ShowHitLog(diary: (action.Modifiers & InputKeyModifiers.Alt) != 0);
         }
-        else if (action.Key == 'e') Show(() => ShowExperience(list: (action.Modifiers & InputKeyModifiers.Alt) != 0, overview: (action.Modifiers & InputKeyModifiers.Shift) != 0));
-        else if (action.Key == 'm') Show(ShowMeleePreview);
+        else if (action.Key == 'e') ShowFromHost(() => ShowExperience(list: (action.Modifiers & InputKeyModifiers.Alt) != 0, overview: (action.Modifiers & InputKeyModifiers.Shift) != 0));
+        else if (action.Key == 'm') ShowFromHost(ShowMeleePreview);
         return false;
-
-        // The AI's next step begins as soon as the last one is shown, so that the player would have to press between the two.
-        void Show(Action window)
-        {
-            if (Commands.AutoCombatOpen) Ask(window);
-            else window();
-        }
     }
 
     /// <summary>BattlescapeState::mapClick, once the click is no end of a drag.</summary>

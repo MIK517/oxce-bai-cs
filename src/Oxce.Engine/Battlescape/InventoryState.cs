@@ -260,7 +260,8 @@ public sealed partial class InventoryState : ScreenState
     {
         On(OkButton, Ok, "keyCancel", "keyBattleInventory");
         Key(OkButton, () => Refuse(BattleViewModel.UfopaediaCode), "keyGeoUfopedia");
-        // keyInventoryArmor and keyInventoryAvatar do nothing without a base.
+        // Without a base the armor's key only drops the held item, as its button does, also where a section hides that; keyInventoryAvatar does nothing.
+        Key(OkButton, DropOverPaperdoll, "keyInventoryArmor");
         Key(OkButton, OpenLoad, "keyInventoryLoad");
         Key(OkButton, OpenSave, "keyInventorySave");
         Key(OkButton, SavePersonal, "keyInvSavePersonalEquipment");

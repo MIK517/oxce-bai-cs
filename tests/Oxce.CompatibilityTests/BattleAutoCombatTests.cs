@@ -1,7 +1,9 @@
 using Oxce.Core.Options;
+using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleScenario;
 using static Oxce.CompatibilityTests.BattleTestSupport;
@@ -285,6 +287,22 @@ public sealed class BattleAutoCombatTests
             battle.DeriveAutoCombatDefaults();
             Assert.Equal(own, vehicle.AllowAutoCombat);
         }
+    }
+
+    /// <summary>The soldiers that a campaign starts with have the option's value, and keep it.</summary>
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void TheSoldiersOfANewCampaignFollowTheirOption(string option, bool allows)
+    {
+        var (requested, _) = Requested(SightRules(0) + "\nstartingBase:\n  randomSoldiers: 2\n", "UFO_SUITED");
+        var campaign = CampaignFactory.Create(requested.Content, new NewCampaignRequest(TestFixtures.DefaultCampaignId, "New", TestFixtures.LogisticsModId, [TestFixtures.LogisticsModId], CampaignDifficulty.Beginner)
+        {
+            Options = CampaignOptions.FromUserOptions(UserOptions.Defaults.With("autoCombatDefaultSoldier", option)),
+        }, new SplitMix64RandomSource(1), TestFixtures.FixedClock.Instance);
+        var soldiers = campaign.Capture().Bases[0].Soldiers;
+        Assert.Equal(2, soldiers.Count);
+        Assert.All(soldiers, soldier => Assert.Equal(allows, soldier.Personal!.AllowAutoCombat));
     }
 
     [Fact]

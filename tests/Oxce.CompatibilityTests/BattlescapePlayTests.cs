@@ -108,8 +108,11 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         public void Click(int x, int y, byte button = 1)
         {
             Down(x, y, button);
-            Context.Screens.HandleInput(ScreenHarness.LayerPress(Context.Layer, x, y) with { Kind = GameInputEventKind.PointerReleased, PointerButton = button, PointerButtons = 0 });
+            Up(x, y, button);
         }
+
+        public void Up(int x, int y, byte button = 1) =>
+            Context.Screens.HandleInput(ScreenHarness.LayerPress(Context.Layer, x, y) with { Kind = GameInputEventKind.PointerReleased, PointerButton = button, PointerButtons = 0 });
 
         public void Click(Surface surface, byte button = 1) => Click(surface.X + surface.Width / 2, surface.Y + surface.Height / 2, button);
 

@@ -72,6 +72,15 @@ public sealed class BattleSessionFeed
         return [taken[^1]];
     }
 
+    /// <summary>Tells <see cref="AutoCombatHeard"/> of the batches that nobody has taken yet, which stay to be shown.</summary>
+    internal void TellAutoCombatAhead()
+    {
+        foreach (var batch in _port.TakeEvents()) OnEvents(batch);
+        SessionEvents[] waiting;
+        lock (_gate) waiting = [.. _heard];
+        foreach (var batch in waiting) TellAutoCombat(batch);
+    }
+
     /// <summary>Whether another player finished a battle by the batch: its debriefing, or the end of the campaign. A next stage alone goes on.</summary>
     private bool Ends(SessionEvents batch) => !IsOwn(batch) && batch.Events.Any(static raised => raised is MissionDebriefed or CampaignEnded);
 
