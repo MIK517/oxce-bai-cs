@@ -48,6 +48,7 @@ public sealed partial class BattlescapeState
         // What the feed heard before this screen existed is in what the host answers now.
         (battle.Feed ?? throw new InvalidOperationException("The battlescape follows the session's events.")).Take();
         battle.Model.Refresh();
+        battle.AutoCombat.Compare();
         return BattlePresentationModel.From(battle.Queries) ?? throw new InvalidOperationException("The battlescape opens on a battle that the host answers for.");
     }
 
@@ -266,13 +267,18 @@ public sealed partial class BattlescapeState
             // A notch of the wheel is no press either: it changes the level where the cursor stays, and is nothing where an action of the player's hides it.
             if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: Text.WheelUp or Text.WheelDown })
             {
-                if (!OthersPlay) return;
+                if (!OthersPlay && !PlaysAuto) return;
                 base.Handle(action);
                 _drag?.Handled();
                 return;
             }
-            // The mouse's cursor, and with it these keys, stays in another side's turn; the night vision's key is only held.
-            if (action.Kind == InterfaceActionKind.KeyDown && (OthersPlay && PressViewKey(action) || Context.Keys.Is(action, "keyNightVisionHold"))) return;
+            if (PlaysAuto && PressWhileAiPlays(action)) return;
+            // The mouse's cursor, and with it these keys, stays in another side's turn and while the AI plays; the night vision's key is only held.
+            if (action.Kind == InterfaceActionKind.KeyDown)
+            {
+                var viewed = (OthersPlay || PlaysAuto) && PressViewKey(action);
+                if (!PlaysOwn && PressAutoCombatKey(action) || viewed || Context.Keys.Is(action, "keyNightVisionHold")) return;
+            }
             if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: InteractiveSurface.RightButton } && _walk is not null)
             {
                 CancelWalk();
@@ -294,11 +300,15 @@ public sealed partial class BattlescapeState
         base.Handle(action);
         _drag?.Handled();
         if (!pressed || !IsTop) return;
-        if (action.Kind == InterfaceActionKind.KeyDown) HandleKey(action);
+        if (action.Kind == InterfaceActionKind.KeyDown)
+        {
+            if (!HandleKey(action) && IsTop) PressAutoCombatKey(action);
+        }
         else if (Context.Ui.ThumbButtons && action.Button is FirstThumbButton or SecondThumbButton) SelectNext(backwards: action.Button == SecondThumbButton);
     }
 
-    private void HandleKey(InterfaceAction action)
+    /// <returns>Whether a surface kept the key from the rest.</returns>
+    private bool HandleKey(InterfaceAction action)
     {
         const InputKeyModifiers blocking = InputKeyModifiers.Control | InputKeyModifiers.Alt | InputKeyModifiers.Shift;
         if ((action.Modifiers & blocking) == 0)
@@ -309,9 +319,9 @@ public sealed partial class BattlescapeState
             {
                 if (Surfaces[index] is not InteractiveSurface { Visible: true } surface) continue;
                 var bound = _keys.FindLastIndex(key => key.Surface == surface && Context.Keys.Is(action, key.Option));
-                if (bound >= 0 && (_keys[bound].Press() || !IsTop)) return;
+                if (bound >= 0 && (_keys[bound].Press() || !IsTop)) return true;
             }
-            return;
+            return false;
         }
         if ((action.Modifiers & InputKeyModifiers.Shift) != 0)
         {
@@ -322,21 +332,29 @@ public sealed partial class BattlescapeState
         if ((action.Modifiers & InputKeyModifiers.Control) == 0)
         {
             if (action.Key == 'c' && (action.Modifiers & InputKeyModifiers.Alt) != 0 && !IsBusy) Act(commands => commands.MarkUnit(Map.SelectorPosition));
-            return;
+            return false;
         }
-        if (PressViewKey(action)) return;
+        if (PressViewKey(action)) return false;
         if (action.Key == TextEdit.KeyDelete)
         {
             if ((action.Modifiers & InputKeyModifiers.Shift) != 0 && AllowsButtons) Act(static commands => commands.ClearAllTimeUnits());
         }
-        else if (action.Key == 'b') ShowBriefing(ofCraft: true);
+        else if (action.Key == 'b') Show(() => ShowBriefing(ofCraft: true));
         else if (action.Key == 'f') ShowFatalWounds();
         else if (action.Key == 'h')
         {
             if (!OthersPlay) ShowHitLog(diary: (action.Modifiers & InputKeyModifiers.Alt) != 0);
         }
-        else if (action.Key == 'e') ShowExperience(list: (action.Modifiers & InputKeyModifiers.Alt) != 0, overview: (action.Modifiers & InputKeyModifiers.Shift) != 0);
-        else if (action.Key == 'm') ShowMeleePreview();
+        else if (action.Key == 'e') Show(() => ShowExperience(list: (action.Modifiers & InputKeyModifiers.Alt) != 0, overview: (action.Modifiers & InputKeyModifiers.Shift) != 0));
+        else if (action.Key == 'm') Show(ShowMeleePreview);
+        return false;
+
+        // The AI's next step begins as soon as the last one is shown, so that the player would have to press between the two.
+        void Show(Action window)
+        {
+            if (Commands.AutoCombatOpen) Ask(window);
+            else window();
+        }
     }
 
     /// <summary>BattlescapeState::mapClick, once the click is no end of a drag.</summary>

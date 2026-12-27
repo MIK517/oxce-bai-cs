@@ -23,6 +23,23 @@ public sealed class BattleSessionFeed
         port.TakeEvents();
     }
 
+    /// <summary>
+    /// Told what the battle did to this player's <c>autoCombat</c> switch, by each batch that nobody shows: those of <see cref="Take()"/>, and those that an ending leaves out (<see cref="TakeToEnding"/>). Whoever shows
+    /// the batches of <see cref="TakeToEnding"/> takes the change when it is shown, and tells of those that it drops (<see cref="TellAutoCombat"/>).
+    /// </summary>
+    internal Action<bool>? AutoCombatHeard { get; set; }
+
+    /// <summary>Whether the batch is this client's own order to the switch: it knows that, and its player may have pressed again since.</summary>
+    internal bool IsOwnSwitch(SessionEvents batch) => IsOwn(batch) && batch.Command is SetAutoCombat;
+
+    /// <summary>Tells <see cref="AutoCombatHeard"/> of a batch that is not shown.</summary>
+    internal void TellAutoCombat(SessionEvents batch)
+    {
+        if (AutoCombatHeard is not { } heard || IsOwnSwitch(batch)) return;
+        foreach (var raised in batch.Events)
+            if (raised is AutoCombatChanged changed) heard(changed.On);
+    }
+
     /// <summary>Hears one batch of the stream.</summary>
     public void OnEvents(SessionEvents batch)
     {
@@ -35,8 +52,13 @@ public sealed class BattleSessionFeed
     /// <summary>Whether a command of this client caused the batch.</summary>
     public bool IsOwn(SessionEvents batch) => batch.Actor == _port.Player;
 
-    /// <summary>The batches heard since the last call in the order the host ran their commands, this client's own too: what <see cref="BattlePresentationModel"/> is advanced by.</summary>
-    public IReadOnlyList<SessionEvents> Take() => Take(static _ => false);
+    /// <summary>The batches heard since the last call in the order the host ran their commands, this client's own too, for who shows none of them.</summary>
+    public IReadOnlyList<SessionEvents> Take()
+    {
+        var taken = Take(static _ => false);
+        foreach (var batch in taken) TellAutoCombat(batch);
+        return taken;
+    }
 
     /// <summary>
     /// <see cref="Take()"/>, but when another player finished a battle by one of the batches, the first such batch alone: whatever began before it is over too, a next stage as well, and what came after
@@ -45,7 +67,9 @@ public sealed class BattleSessionFeed
     public IReadOnlyList<SessionEvents> TakeToEnding()
     {
         var taken = Take(Ends);
-        return taken.Length > 1 && Ends(taken[^1]) ? [taken[^1]] : taken;
+        if (taken.Length <= 1 || !Ends(taken[^1])) return taken;
+        foreach (var batch in taken[..^1]) TellAutoCombat(batch);
+        return [taken[^1]];
     }
 
     /// <summary>Whether another player finished a battle by the batch: its debriefing, or the end of the campaign. A next stage alone goes on.</summary>

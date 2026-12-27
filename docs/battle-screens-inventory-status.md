@@ -31,7 +31,7 @@ for the session rules.
 | S16 `DebriefingState` | Done (2026-12-27) |
 | S17 the promotions, commendations and missing items after it | Done (2026-12-27) |
 | S18 `autoCombat`'s rules | Done (2026-12-27) |
-| S19 `autoCombat` played, `SoldiersAIState` | Not started |
+| S19 `autoCombat` played, `SoldiersAIState` | Done (2026-12-27) |
 | S20 the end of the 640x400 battle screens, options, acceptance | Not started |
 | S21 branch audit | Not started |
 
@@ -554,7 +554,7 @@ Reference: `BattlescapeGame::think`, `handleAI`, `popState`, `endTurn` and the c
 `BattleAutoCombatContracts.cs`. No client sends the commands before S19, so with the option on nothing plays by itself in the app yet.
 
 - **The switch:** `BattlePathingOptions.AutoCombat` is what every slot starts at, `AutoCombatSwitches` what the players set since. `SetAutoCombat(unit, on)` names any unit of the sender, dead or alive. `autoCombatEachCombat` off turns all off when the
-  battlescape opens and when a battle is loaded, `autoCombatEachTurn` off at X-COM's new turn; each slot whose switch was on hears `AutoCombatChanged`, alone. A load raises nothing that a client hears. `UseOptions` and the next stage keep the switches.
+  battlescape opens and when a battle is loaded, `autoCombatEachTurn` off at X-COM's new turn; each slot then hears `AutoCombatChanged`, alone, also if its switch was off (S19). A load raises nothing that a client hears. `UseOptions` and the next stage keep the switches.
 - **The step:** `PlayAutoCombat(unit, selected)`, a background command like `EndTurn`: a panic or one think and its action, or the next selection (`UnitSelected` with `Centers`, or `AutoCombatFinished` when none is left). It is refused with the switch off
   (`battle.auto-combat-off`), for a unit the player plays himself (`battle.auto-combat-unit-played`), and up front when the end of the turn would be. The counter and the aggro sound's flag are the slot's.
 - **The turn's end** comes without a confirmation, inside the step; not while another player of the side has a unit that can be selected (ADR 0056).
@@ -585,6 +585,28 @@ hostile side only.
 and shows one after the other; what began before an ending, a next stage too, is over with it, over the briefing, the inventory and the crash window as well), M4 (`BattleScreenBase` goes with the last of branches 7, 9 and 11), L1 (a refused Cancel of the options), L2 (the campaign's end heard over the debriefing).
 
 Tests: `BattleAutoCombatTests`; `BattleNextStageAdoptionTests` (the next stage), `UserOptionFirstLoadTests` (a load), `CampaignSetOptionsTests`, `BattlePanicTests` (a flight without moving), `BattleEndTurnTests` (a loaded panic that waits), `BattleEndScreenTests` (an ending after a stage).
+
+## S19 — `autoCombat` played, `SoldiersAIState` (2026-12-27)
+
+Reference: `BattlescapeGame::think`, `handleAI`, `setupCursor`, `BattlescapeState::handle` and `btnAIClick`, `SoldiersAIState.cpp`. The client's side is `BattlescapeState.Auto.cs` and `AutoCombatSwitch.cs`.
+
+- **The loop:** once a step is shown whole, with the battlescape on top, no command running and nothing left to show, the client sends the next `PlayAutoCombat`. Before that it asks `QueryAutoCombat` whether the AI plays the selected unit. Where it cannot go on (a unit
+  of the player's own, a refusal, nobody left), it asks again only after an event, another selection or new options, so an idle frame costs what it does with the switch off.
+- **The option:** `UiOptions.AutoCombat`. It takes `AutoCombatChanged` when the battlescape shows it, so that a new turn turns it off only after the aliens' turn was seen, and at once from a batch that nobody shows (`BattleSessionFeed.TellAutoCombat`).
+  Every battle that opens is compared with `QueryAutoCombat`, unless the player has a choice that was not sent, as after a press in the step that ended the last stage. A change by the key or in the options is sent once (`AutoCombatSwitch.Send`).
+  `GameSession.FollowAutoCombat` gives the campaign what was written, so that the next battle starts from it, and `GameApplication.CampaignOptions` keeps it from a mod's fixed value.
+- **The keys:** Ctrl + `keyToggleAutoPlay`, with the infobox, and `keyAIList` with any modifier, in any side's turn, but not while an action of the player's own hides the pointer. Both default to letters that have other uses: Ctrl+C changes the map's single layer
+  and opens the list, as in the reference. While a command runs the list waits for its end.
+- **Meanwhile:** the pointer stays, and the map's cursor goes only for an attack or a panic. The wheel, the map's drag and every button and key that asks no `allowButtons` in the reference work (`PressWhileAiPlays`; ADR 0056 has the list); a window that asks the host waits for
+  the step that runs and holds the next one (`Ask`). The panel and the map take no order. The camera follows the selection. A client warns only of its own units.
+- **`SoldiersAIState`:** the left button turns whom the AI plays, the right one who charges, each by a command, and the row shows the host's answer. `BattleAutoCombatUnit` has the name, with the stat string cut to 19 characters, and the rank.
+- **S18's review closed here:** L1 (the feed and the comparison above), L2 (ADR 0056 says who hears `AiActionStopped` and who warns), L3 (`ANewTurnStartsTheCounterOfEverySlotOver` has a unit of a second slot).
+
+**What compares it with the reference.** `SoldiersAIState` in 98 pictures (48 different) of the seven private battle saves, at 320x200 and 640x400, with up to 15 units and mixed flags: all equal. The probe and the test are not in the repository.
+The loop itself has no oracle. On the seven saves it played X-COM's turn without a press: to the player's next turn in the two UFO battles, one TFTD and one Rosigma battle, to the loss of the other TFTD battle in the aliens' turn, and for the 130 to 146 steps
+that a minute gave in the other two Rosigma battles. It never stood idle, and the model equalled the host's view in the three Rosigma battles where a run was cut. A Rosigma step takes about 0.4 seconds with what it shows, in a debug build, and the aliens' turn after it took over two minutes there.
+
+Tests: `BattlescapePlayTests` (`BattlescapePlayTests.Auto.cs`), `SoldiersAIStateTests`, `BattleAutoCombatTests`, `GameSessionTests.AnAutoCombatWrittenInABattleIsTheNextOnesOnceTheHostIsFree`, `GameApplicationTests` (an `autoCombat` that a mod fixes), `PrivateBattleScreenPlayTests.TheAiPlaysATurnAndTheModelIsTheHostsView`.
 
 ## Left to build on
 
@@ -660,20 +682,22 @@ From this branch:
 - **S18:** `PlayAutoCombat` needs the client's selection each time; after `AutoCombatFinished` the client asks again only when `SelectionView.SelectableUnitIds` is not empty (a step of its own or another player's may wake units).
   `BattleAutoCombatTests.On` has an arena with a decider that a test writes.
 
+- **S19:** `SoldiersAIState` takes its rows and what a click does to one: branch 8 opens it from the list of soldiers and from a craft, over the soldiers' own flags. Whatever else is to hold the AI on the battlescape goes into `BattlescapeState.PlayAuto`. A new key of the battlescape that the reference takes
+  while a unit acts is named in `KeysMeanwhile` or `WorksMeanwhile`, and opens a window that asks the host through `Ask`. What
+  runs a background command of the AI goes through `BattleViewModel.Begin` and `TryFinishRun`. A test with Ctrl or Alt and C gives `keyAIList` no key (`BattlescapePlayTests.NoAiList`), or the list opens over it.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S19**, `autoCombat` played, and `SoldiersAIState` ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S19; [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "Auto combat is a switch of each player's slot in the battle"). The rules are
-[S18's](#s18--autocombats-rules-2026-12-27).
+**S20**, the end of the 640x400 battle screens, the options, the acceptance ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S20, and the acceptance below that table).
 
-- **The loop:** while the slot's switch is on and nothing animates, no window is open and no command runs, the client sends `PlayAutoCombat` with its selected unit, or with `Selected: false` and any unit of its own. It waits at a unit that the AI does not play
-  (`QueryAutoCombat`, `BattleAutoCombatUnit.AiPlays`) and after `AutoCombatFinished`. It selects what `UnitSelected` names, and the camera goes there when `Centers` is set. `AiActionStopped` is a warning.
-- **The option:** the client writes its own `autoCombat` at each `AutoCombatChanged`, and when it opens a loaded battle whose switch (`QueryAutoCombat`) differs from it. The option changed in the options screen during a battle sends `SetAutoCombat`.
-- **The keys:** `Ctrl` + `keyToggleAutoPlay`, and `keyAIList` for `SoldiersAIState` over `QueryAutoCombat` and `SetUnitAutoCombat`. Neither is bound yet.
-- **Meanwhile:** the cursor and the buttons as in the reference; a base's or craft's list of soldiers is branch 8's. The screen inventory's owner table has `SoldiersAIState` under branch 8: move it to 4, with a note that branch 8 adds callers.
-- **Tests:** a new turn and a load with the option written, a mixed squad that waits and goes on, whole turns on the private battles.
+- **The old screens:** `BattleUiContext`'s use of them and `BattleScreens`' info screens go. `BattleAfterScreen` stays for the stores, the containment (branch 9) and the event (branch 7), `BattleEndingScreen` until branch 11, and
+  `BattleScreenBase` for both.
+- **The options:** every row that [branch 3's table](battle-map-status.md#s23--the-end-of-the-old-client-2026-12-25) gives branch 4 is applied or named with its owner, and `oxceMaxEquipmentLayoutTemplates`. The rows of `autoCombat*`, `keyAIList` and `keyToggleAutoPlay`
+  are done (S18, S19).
+- **The acceptance** of the plan: a soldier equipped in four ways with a save and a load, the inventory's costs, light and falls, each key and button, a battle won and debriefed, two turns by `autoCombat` stopped and taken over between two actions
+  (`PrivateBattleScreenPlayTests.TheAiPlaysATurnAndTheModelIsTheHostsView` plays one turn), what each side may know, the layouts that are refused.
+- **The records:** the matrices, the screen inventory (every state of branch 4 is ported), the smoke run.
 
-Uses from branch 3's list "S18b, S19" (`BattleAnimator`) and "S22" (what the hidden turn does), from this branch's "S10" (a screen that selects another unit) and "S18".
-
-Then **S20** (the end of the 640x400 battle screens, the options, the acceptance), by the plan's table.
+Then **S21**, the branch audit, by the plan's table.

@@ -482,7 +482,7 @@ public sealed class BattleTurnScreenTests
         arena.Battle.Side = BattleFaction.Hostile;
         arena.Battle.MarkChanged();
         context.Model.BeginEndTurn();
-        Assert.True(context.Model.TryFinishEndTurn(out var ran));
+        Assert.True(context.Model.TryFinishRun(out var ran));
         Assert.False(ran);
         Assert.NotEqual("", context.Model.Message);
         Press(context, EndTurnKey);

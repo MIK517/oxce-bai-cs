@@ -46,15 +46,15 @@ internal sealed partial class BattleState
         if (!Options.AutoCombatEachTurn) TurnOffAutoCombat();
     }
 
+    /// <summary>Every player hears it, also one whose switch was off: his client may have an "on" that it has not sent yet, and the reference turns that off too.</summary>
     private List<ICampaignEvent> TurnOffAutoCombat()
     {
         var told = new List<ICampaignEvent>();
         var slots = new SortedSet<int>();
         foreach (var unit in _units)
-            if (IsXcoms(unit) && unit.Controller.Kind == BattleControllerKind.Player && Options.Pathing.AutoCombatOf(unit.Controller)) slots.Add(unit.Controller.PlayerSlot);
+            if (IsXcoms(unit) && unit.Controller.Kind == BattleControllerKind.Player) slots.Add(unit.Controller.PlayerSlot);
         foreach (var slot in slots) told.Add(new AutoCombatChanged(slot, false));
-        if (Options.Pathing is { AutoCombat: false, AutoCombatSwitches.Count: 0 }) return told;
-        SetAutoCombatSwitches(false, ReadOnlyDictionary<int, bool>.Empty);
+        if (Options.Pathing is not { AutoCombat: false, AutoCombatSwitches.Count: 0 }) SetAutoCombatSwitches(false, ReadOnlyDictionary<int, bool>.Empty);
         foreach (var raised in told) Events.Add(raised);
         return told;
     }
@@ -93,8 +93,18 @@ internal sealed partial class BattleState
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
         if (viewer.Faction != BattleFaction.Player) return null;
         return new(Options.Pathing.AutoCombatOf(BattleController.Human(viewer.PlayerSlot)), Options.Pathing.AutoCombatControlPerUnit,
-            [.. _units.Where(unit => !unit.IsOut && IsOfSlot(unit, viewer)).Select(unit => new BattleAutoCombatUnit(unit.Id, unit.AllowAutoCombat, IsLeeroyJenkins(unit), BattleSight.IsAiControlled(unit)))]);
+            [.. _units.Where(unit => !unit.IsOut && IsOfSlot(unit, viewer)).Select(unit =>
+                new BattleAutoCombatUnit(unit.Id, unit.AllowAutoCombat, IsLeeroyJenkins(unit), BattleSight.IsAiControlled(unit), AutoCombatNameOf(unit), RankOf(unit)))]);
     }
+
+    /// <summary>The length to which <c>SoldiersAIState</c> cuts a soldier's name with its stat string.</summary>
+    private const int AutoCombatNameLength = 19;
+
+    private BattleUnitNameView AutoCombatNameOf(BattleUnit unit) => unit.SoldierId is { } id && CampaignLink?.SoldierOf(id) is { } soldier
+        ? new(SoldierNames.WithStats(soldier, RequiredRules, StatStringPsi(), AutoCombatNameLength), "") : DisplayNameOf(unit);
+
+    /// <summary><c>BattleUnit::getRankString</c>.</summary>
+    private string RankOf(BattleUnit unit) => unit.SoldierId is { } id ? CampaignLink?.DescribeSoldier(id)?.Rank ?? "" : unit.UnitRule?.Rank ?? "";
 
     /// <summary>What stops <see cref="RunAutoCombat"/>: <c>think</c>'s own condition.</summary>
     internal CampaignReason? AutoCombatRefusal(int unitId, bool selected)

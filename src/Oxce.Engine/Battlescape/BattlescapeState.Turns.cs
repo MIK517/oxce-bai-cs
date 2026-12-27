@@ -16,8 +16,8 @@ public sealed partial class BattlescapeState
 
     /// <summary>An event to show. <paramref name="Ends"/>: it may ask whether to end the mission, as one of this player's commands or of the run that opens this player's turn does.
     /// <paramref name="Ordered"/>: it is of an order of this player to a unit, and not of the turns that follow when the player ends one.
-    /// <paramref name="Used"/>: it is of a use in the medikit's or the inventory's screen, which has played its sound and shown its message.</summary>
-    private readonly record struct Heard(ICampaignEvent Event, bool Own, bool Ordered, bool Ends, bool Used);
+    /// <paramref name="Used"/>: it is of a use in the medikit's or the inventory's screen, which has played its sound and shown its message. <paramref name="Auto"/>: it is of a step of the AI that plays this player's units.</summary>
+    private readonly record struct Heard(ICampaignEvent Event, bool Own, bool Ordered, bool Ends, bool Used, bool Auto);
 
     private readonly Queue<Heard> _events = new();
     private BattleOutcomePending? _outcome;
@@ -41,8 +41,8 @@ public sealed partial class BattlescapeState
     /// <summary>The event that is played.</summary>
     private Heard _played;
 
-    /// <summary>BattlescapeGame::isBusy, with the turn of another side that the host still thinks through and the battle's end.</summary>
-    private bool IsBusy => _battle is not null && (_battle.Model.EndTurnOpen || IsPlaying || _outcome is not null) || _queries.Busy;
+    /// <summary>BattlescapeGame::isBusy, with what the host still thinks through and the battle's end.</summary>
+    private bool IsBusy => _battle is not null && (_battle.Model.RunOpen || IsPlaying || _outcome is not null) || _queries.Busy;
 
     /// <summary>The first turn, a turn that opens, and what closed over the battlescape.</summary>
     private void Revealed()
@@ -87,11 +87,13 @@ public sealed partial class BattlescapeState
             Shift = (modifiers & Input.InputKeyModifiers.Shift) != 0,
         };
         if (screen != Model.Screen) Model.Screen = screen;
-        // (Between the turns of two sides the host tells nothing for a moment.)
-        Map.Thinking = Commands.EndTurnOpen ? Commands.RunProgress ?? Map.Thinking : null;
+        // (Between the turns of two sides the host tells nothing for a moment.) A step of the AI's for the player's units has progress to tell only once it has ended the turn and another side thinks.
+        if (!Commands.RunOpen) Map.Thinking = null;
+        else if (Commands.RunProgress is { } progress) Map.Thinking = progress;
         var plays = _animator.IsPlaying;
         _animator.Think(_tick);
         Follow(showsNext: !plays);
+        PlayAuto();
     }
 
     /// <summary>BattlescapeState::handleState: the next step of what is played, and once it is over what follows it.</summary>
@@ -122,15 +124,14 @@ public sealed partial class BattlescapeState
     private void Follow(bool showsNext = true)
     {
         var playing = IsPlaying;
-        if (Commands.EndTurnOpen)
+        if (Commands.RunOpen)
         {
-            if (!Commands.TryFinishEndTurn(out var ran)) return;
+            var endsTurn = Commands.EndTurnOpen;
+            if (!Commands.TryFinishRun(out var ran)) return;
             Map.Thinking = null;
-            if (!ran)
-            {
-                ShowRefusal();
-                ShowTouchButtons(TouchButtonsChange.Restore);
-            }
+            if (!ran) ShowRefusal();
+            if (!endsTurn) AutoPlayed(ran);
+            else if (!ran) ShowTouchButtons(TouchButtonsChange.Restore);
             playing = true;
         }
         // Before a turn's screen asks for the autosave, which has what the player chose in the other side's turn.
@@ -189,6 +190,13 @@ public sealed partial class BattlescapeState
         foreach (var batch in Battle.Feed!.TakeToEnding())
         {
             var own = Battle.Feed.IsOwn(batch);
+            if (!own && BattleEnding.IsOver(batch.Events))
+            {
+                // What the rules did to the switch counts also where it is not shown any more, and before the next stage is compared with it.
+                foreach (var left in _events)
+                    if (left.Event is AutoCombatChanged changed) Battle.AutoCombat.Heard(changed.On);
+                Battle.Feed.TellAutoCombat(batch);
+            }
             if (!own && BattleEnding.Next(Battle, batch.Events) is { } next)
             {
                 ShowGameCursor(true);
@@ -198,7 +206,8 @@ public sealed partial class BattlescapeState
             var ends = own || batch.Events.OfType<NextTurnScreenPushed>().Any(pushed => pushed.Side == Model.Viewer.Faction);
             // Only the player who ended the turn asks the host to save.
             _autosaveAsked |= own && batch.Events.OfType<CampaignSaveRequested>().Any();
-            foreach (var raised in batch.Events) _events.Enqueue(new(raised, own, own && batch.Command is not Gameplay.Contracts.EndTurn, ends, own && batch.Command is UseMedikit or UseInventoryFeature));
+            if (Battle.Feed.IsOwnSwitch(batch)) continue;
+            foreach (var raised in batch.Events) _events.Enqueue(new(raised, own, own && batch.Command is not (Gameplay.Contracts.EndTurn or PlayAutoCombat), ends, own && batch.Command is UseMedikit or UseInventoryFeature, own && batch.Command is PlayAutoCombat));
         }
         return true;
     }
@@ -285,6 +294,7 @@ public sealed partial class BattlescapeState
     {
         var raised = heard.Event;
         Battle.HitLog.Hear(raised, Model);
+        if (raised is UnitFired or UnitMeleeAttacked or UnitPanicked) _autoAttacks |= heard.Auto;
         if (_animator.Begin(raised))
         {
             _played = heard;
@@ -298,7 +308,21 @@ public sealed partial class BattlescapeState
             case BattleSideChanged:
                 // A walk ends in the turn that it began in.
                 (_walk, _rest) = (null, null);
+                _autoFinished = false;
                 break;
+            // As late as the reference turns the option off: a press of the key in the turn before it still counts for that turn alone.
+            case AutoCombatChanged changed:
+                Battle.AutoCombat.Heard(changed.On);
+                return false;
+            // handleAI and popState: the AI goes on with another of the player's units, which the panel and the map show from here on.
+            case UnitSelected chosen when heard.Auto:
+                if (Model.Screen.SelectedUnitId != chosen.UnitId) Model.Screen = Model.Screen with { SelectedUnitId = chosen.UnitId };
+                if (chosen.Centers && Model.Units.GetValueOrDefault(chosen.UnitId)?.Position is { } place) CenterOn(place);
+                return false;
+            // The whole side hears it; only the player whose unit it is gets the warning.
+            case AiActionStopped idle:
+                Warned(heard, idle.UnitId, idle.Reason);
+                return false;
             case NextTurnScreenPushed pushed:
                 ShowNextTurn(pushed);
                 return true;
@@ -509,7 +533,9 @@ public sealed partial class BattlescapeState
             Map.Invalidate();
         }
         LaunchButton.SetVisible(Commands.Aiming is { Kind: BattleAimKind.Launch } && Commands.Waypoints.Count != 0);
-        var type = IsBusy ? CursorType.None : aim?.Kind switch
+        if (!IsPlaying) _autoAttacks = false;
+        var auto = PlaysAuto;
+        var type = IsBusy ? auto && !_autoAttacks ? CursorType.Normal : CursorType.None : aim?.Kind switch
         {
             null => CursorType.Normal,
             BattleAimKind.Throw => CursorType.Throw,
@@ -523,6 +549,6 @@ public sealed partial class BattlescapeState
             Map.SetCursorType(type, size);
             Map.Invalidate();
         }
-        if (IsTop) ShowGameCursor(type != CursorType.None);
+        if (IsTop) ShowGameCursor(auto || type != CursorType.None);
     }
 }

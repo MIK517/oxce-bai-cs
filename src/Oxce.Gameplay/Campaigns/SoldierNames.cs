@@ -27,13 +27,13 @@ internal static class SoldierNames
         return length <= MaximumTypedLength;
     }
 
-    /// <summary><c>Soldier::getName(true)</c>.</summary>
-    public static string WithStats(BattleSoldier soldier, RuntimeRuleCatalog rules, bool psiStrengthEval)
+    /// <summary><c>Soldier::getName(true, maxLength)</c>.</summary>
+    public static string WithStats(BattleSoldier soldier, RuntimeRuleCatalog rules, bool psiStrengthEval, int maximumLength = MaximumLength)
     {
         var own = rules.Soldiers.TryGet(soldier.SoldierType, out var handle) ? rules.Soldiers[handle].Value.StatStrings : [];
         var stats = StatString(soldier.Personal.CurrentStats, own.Count != 0 ? own : rules.Campaign.Debriefing.StatStrings, psiStrengthEval, soldier.Personal.PsiTraining);
         if (stats.Length == 0) return soldier.Personal.Name;
-        var room = MaximumLength - Length(stats);
+        var room = maximumLength - Length(stats);
         // The reference's subtraction is unsigned: a stat string longer than that leaves the name whole.
         return (room < 0 || Length(soldier.Personal.Name) <= room ? soldier.Personal.Name : Cut(soldier.Personal.Name, room)) + "/" + stats;
     }

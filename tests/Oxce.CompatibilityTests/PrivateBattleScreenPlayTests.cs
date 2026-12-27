@@ -17,7 +17,7 @@ namespace Oxce.CompatibilityTests;
 /// session, and the screen shows what they do.
 /// </summary>
 [Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
-public abstract class PrivateBattleScreenPlayTests(string family, string save, bool wall = false)
+public abstract class PrivateBattleScreenPlayTests(string family, string save, bool wall = false, int autoSteps = int.MaxValue)
 {
     [Fact]
     public void TwoTurnsAreDrawnAndTheirModelIsTheHostsView()
@@ -63,6 +63,45 @@ public abstract class PrivateBattleScreenPlayTests(string family, string save, b
         var reopened = PrivateBattleGenerationTests.Context(again, options.ActiveMods.Contains("xcom2"));
         Assert.True(reopened.Open());
         Shown(reopened);
+    }
+
+    /// <summary>
+    /// <c>autoCombat</c> on this client: X-COM's turn is played with no other press than that of the turns' windows, up to the player's next turn, and the model is the host's view then. With <c>autoSteps</c> the AI is
+    /// switched off after that many steps instead, as a Rosigma turn takes minutes and the aliens win in the TFTD battle's, and the player goes on himself.
+    /// </summary>
+    [Fact]
+    public void TheAiPlaysATurnAndTheModelIsTheHostsView()
+    {
+        var (content, options) = BattleOracleTests.PrivateContent(family);
+        var campaign = OxceSaveAdapter.LoadFile(BattleOracleTests.SavePath(family, save), content, new SplitMix64RandomSource(1), options).Campaign;
+        var battle = BattleScenario.Battle(campaign);
+        var context = PrivateBattleGenerationTests.Context(campaign, options.ActiveMods.Contains("xcom2"));
+        var reported = new DiagnosticCollector();
+        context.Layer.Diagnostics = reported;
+        Assert.True(context.Open());
+        var screen = Shown(context);
+        var (turn, steps) = (battle.Turn, 0);
+        var before = battle.Units.ToDictionary(static unit => unit.Id, static unit => (unit.Position, unit.TimeUnits));
+        context.Layer.Ui.SetAutoCombat(true);
+        for (var guard = 0; guard < 20000 && steps < autoSteps && (battle.Turn == turn || context.Screens.Top != screen); guard++)
+        {
+            BattleTestSupport.Step(context);
+            if (context.Screens.Top != screen) BattleTestSupport.Press(context, 13);
+            // This session answers at once, and the screen takes the answer at the next tick.
+            if (context.Model.AutoCombatOpen) steps++;
+        }
+        TestContext.Current.TestOutputHelper?.WriteLine($"{family} {save}: {steps} steps");
+        context.Layer.Ui.SetAutoCombat(false);
+        Assert.Same(screen, Shown(context));
+        Assert.Equal((BattleFaction.Player, autoSteps == int.MaxValue ? turn + 1 : turn, null), (battle.Side, battle.Turn, battle.PendingOutcome));
+        Assert.Contains(battle.Units, unit => unit.Faction == BattleFaction.Player && before[unit.Id] is var was && unit.Position != was.Position);
+        // The battle is the player's again.
+        BattleTestSupport.Step(context);
+        Assert.False(battle.AutoCombatView(BattleViewer.LocalPlayer)!.On);
+        Assert.NotNull(BattleAcceptanceDriver.Walk(context, battle));
+        Shown(context);
+        Assert.Empty(reported.Snapshot().Select(static report => report.Message));
+        Assert.Null(campaign.QuerySaveRefusal());
     }
 
     /// <summary>What is left to show is played and drawn, the windows over it closed, and the model is then what the host tells.</summary>
@@ -149,7 +188,7 @@ public abstract class PrivateBattleScreenPlayTests(string family, string save, b
 public sealed class PrivateBattleScreenUfoTests() : PrivateBattleScreenPlayTests("vanilla-ufo", "battlescape 2.sav");
 
 [Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
-public sealed class PrivateBattleScreenTftdTests() : PrivateBattleScreenPlayTests("vanilla-tftd", "battlescape 2.sav", wall: true);
+public sealed class PrivateBattleScreenTftdTests() : PrivateBattleScreenPlayTests("vanilla-tftd", "battlescape 2.sav", wall: true, autoSteps: 20);
 
 [Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
-public sealed class PrivateBattleScreenRosigmaTests() : PrivateBattleScreenPlayTests("modded/rosigma", "battlescape 1.sav");
+public sealed class PrivateBattleScreenRosigmaTests() : PrivateBattleScreenPlayTests("modded/rosigma", "battlescape 1.sav", autoSteps: 40);

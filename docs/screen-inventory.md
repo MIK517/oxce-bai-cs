@@ -8,17 +8,17 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 58, not ported 10, not started 137.
+States: 205; ported 59, not ported 10, not started 136.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
 | 2 `claude/menus-saves-options` | 27 | 27 | 0 | 0 |
 | 3 `claude/battle-map` | 11 | 1 | 10 | 0 |
-| 4 `claude/battle-screens-inventory` | 24 | 24 | 0 | 0 |
+| 4 `claude/battle-screens-inventory` | 25 | 25 | 0 | 0 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
 | 7 `claude/geoscape-screens` | 39 | 0 | 0 | 39 |
-| 8 `claude/base-personnel-craft-screens` | 40 | 0 | 0 | 40 |
+| 8 `claude/base-personnel-craft-screens` | 39 | 0 | 0 | 39 |
 | 9 `claude/economy-screens` | 21 | 0 | 0 | 21 |
 | 10 `claude/ufopaedia-records` | 29 | 0 | 0 | 29 |
 | 11 `claude/cutscenes-debug` | 6 | 0 | 0 | 6 |
@@ -170,7 +170,7 @@ States: 205; ported 58, not ported 10, not started 137.
 | `SoldierTransformState` | 8 | not started |
 | `SoldierTransformationListState` | 8 | not started |
 | `SoldierTransformationState` | 8 | not started |
-| `SoldiersAIState` | 8 | not started |
+| `SoldiersAIState` | 4 | ported: `SoldiersAIState`, tested by `SoldiersAIStateTests` |
 | `SoldiersState` | 8 | not started |
 | `StoresState` | 9 | not started |
 | `TechTreeSelectState` | 10 | not started |

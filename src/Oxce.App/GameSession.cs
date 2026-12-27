@@ -143,6 +143,7 @@ internal sealed class GameSession : IDisposable
         ArgumentNullException.ThrowIfNull(app);
         ObjectDisposedException.ThrowIf(_closed, this);
         _app = app;
+        _seenOptions ??= app.Options;
         // LoadGameState takes the geoscape's base and calls resetDisplay(false); a new game keeps the base GoToMainMenuState::init and
         // MainMenuState set by updateScale with the geoscape's scale. The base is the same.
         app.Display.UpdateBattlescapeScale(change: false);
@@ -199,8 +200,30 @@ internal sealed class GameSession : IDisposable
         // GeoscapeState::init: before anything else happens, and again until the campaign has a name.
         if (_menus is not null && !_state!.Covered && Campaign.Identity is { Ironman: true, Name.Length: 0 } && Client.Idle) _menus.NameCampaign();
         if (_state!.Covered) Client.Cover();
+        FollowAutoCombat();
         Host.HostLoopRunning = true;
         Host.Pump(interval);
+    }
+
+    /// <summary>The application's options as the session last saw them.</summary>
+    private Oxce.Core.Options.UserOptions? _seenOptions;
+
+    /// <summary>
+    /// The option <c>autoCombat</c>, one variable in the reference, is written by the battle's key and by the battle itself (ADR 0056): the campaign's next battle starts with it as it is then, and so does a quick
+    /// load. The battle that runs has its players' own switches. While a command runs this waits for it.
+    /// </summary>
+    private void FollowAutoCombat()
+    {
+        if (_app is not { Options: var now } || ReferenceEquals(now, _seenOptions) || Host.Busy) return;
+        const string option = "autoCombat";
+        var changed = _seenOptions is not null && _seenOptions.GetBool(option) != now.GetBool(option);
+        _seenOptions = now;
+        var options = Campaign.UserOptions ?? _content.Options;
+        if (!changed || options.GetBool(option) == now.GetBool(option)) return;
+        options = options.With(option, now.GetBool(option) ? "true" : "false");
+        _content = _content with { Options = options };
+        Campaign.SetOptions(options);
+        Host.NoteHostChange();
     }
 
     /// <summary>

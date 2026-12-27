@@ -493,13 +493,30 @@ public sealed class BattleViewModel
     /// <summary>Ctrl, Shift and Del: this player's units give up their time units.</summary>
     public bool ClearAllTimeUnits() => SendReserve(static unit => new ClearAllTimeUnits(unit));
 
-    private IPendingCommand? _endRun;
+    /// <summary>The player's <c>autoCombat</c> switch in the battle, as his option says. A refusal changes nothing to show.</summary>
+    internal void SetAutoCombat(bool on)
+    {
+        Refresh();
+        _commands.Execute(new SetAutoCombat(_selected ?? SlotUnit(), on));
+        _gate.Reset();
+        Refresh();
+    }
 
-    /// <summary>True from <see cref="BeginEndTurn"/> until <see cref="TryFinishEndTurn"/> takes the result: the client keeps its last view meanwhile.</summary>
-    public bool EndTurnOpen => _endRun is not null;
+    /// <summary>The run of <see cref="BeginEndTurn"/> or <see cref="BeginAutoCombat"/>, and which of the two it is.</summary>
+    private IPendingCommand? _run;
+    private bool _runsAutoCombat;
+
+    /// <summary>True from <see cref="BeginEndTurn"/> or <see cref="BeginAutoCombat"/> until <see cref="TryFinishRun"/> takes the result: the client keeps its last view meanwhile.</summary>
+    public bool RunOpen => _run is not null;
+
+    /// <summary>The run that is open is the end of the turn, as the player asked for it.</summary>
+    public bool EndTurnOpen => _run is not null && !_runsAutoCombat;
+
+    /// <summary>The run that is open is a step of the AI that plays the player's units, which may end the turn too.</summary>
+    public bool AutoCombatOpen => _run is not null && _runsAutoCombat;
 
     /// <summary>The AI's progress through the turn being run, for this viewer (null when nothing is published or running).</summary>
-    public BattleAiProgress? RunProgress => _endRun is null ? null : _queries.QueryRunProgress();
+    public BattleAiProgress? RunProgress => _run is null ? null : _queries.QueryRunProgress();
 
     /// <summary>
     /// The first half of <see cref="EndTurn"/>: the refresh, the end of an aim and the send. Through a session port (ADR 0053) the command is submitted (it may run on a worker, the session busy
@@ -507,23 +524,33 @@ public sealed class BattleViewModel
     /// </summary>
     public void BeginEndTurn()
     {
-        if (_endRun is not null) return;
+        if (_run is null) Begin(() => new EndTurn(_selected ?? SlotUnit()), autoCombat: false);
+    }
+
+    /// <summary>The next step of the AI that plays the player's units (<see cref="PlayAutoCombat"/>), sent and finished as <see cref="BeginEndTurn"/>. With no unit selected it selects one.</summary>
+    internal void BeginAutoCombat()
+    {
+        if (_run is null) Begin(() => new PlayAutoCombat(_selected ?? SlotUnit(), Selected: _selected is not null), autoCombat: true);
+    }
+
+    private void Begin(Func<ICampaignCommand> command, bool autoCombat)
+    {
         Refresh();
         CancelAim();
         Message = "";
         LastEvents = [];
-        var command = new EndTurn(_selected ?? SlotUnit());
-        _endRun = _commands is ISessionPort port ? port.Submit(command) : PendingCommands.Answered(_commands.Execute(command));
+        _runsAutoCombat = autoCombat;
+        _run = _commands is ISessionPort port ? port.Submit(command()) : PendingCommands.Answered(_commands.Execute(command()));
     }
 
     /// <summary>
     /// The second half: takes the run's result when it is complete (false while it is not; the exception that escaped the command is rethrown here, once) and does the rest of
-    /// <see cref="EndTurn"/>. <paramref name="ran"/> is false for a refusal, whose code is <see cref="Message"/>.
+    /// <see cref="EndTurn"/> or of the AI's step. <paramref name="ran"/> is false for a refusal, whose code is <see cref="Message"/>.
     /// </summary>
-    public bool TryFinishEndTurn(out bool ran)
+    public bool TryFinishRun(out bool ran)
     {
         ran = false;
-        if (_endRun is not { } run) return false;
+        if (_run is not { } run) return false;
         CampaignCommandResult result;
         try
         {
@@ -531,20 +558,29 @@ public sealed class BattleViewModel
         }
         catch
         {
-            _endRun = null;
+            _run = null;
             throw;
         }
-        _endRun = null;
-        ran = FinishEndTurn(result);
+        _run = null;
+        ran = Finish(result);
         return true;
     }
 
-    private bool FinishEndTurn(CampaignCommandResult result)
+    private bool Finish(CampaignCommandResult result)
     {
         Refused(result);
         if (Message.Length != 0) return false;
         LastEvents = result.Events;
         _gate.Reset();
+        // A step of the AI's that did not end the turn: the selection is where it went on to, and any other stays, unless the unit is out.
+        if (_runsAutoCombat && !result.Events.Any(static raised => raised is BattleSideChanged))
+        {
+            foreach (var raised in result.Events)
+                if (raised is UnitSelected selected) _selected = selected.UnitId;
+                else if (raised is AutoCombatFinished) _selected = null;
+            Refresh();
+            return true;
+        }
         Refresh();
         _selected = Selection?.SelectedUnitId;
         _gate.Reset();

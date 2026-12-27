@@ -12,7 +12,7 @@ namespace Oxce.CompatibilityTests;
 public sealed class BattleAutoCombatTests
 {
     /// <summary>Decides as the test says and records whom it was asked for.</summary>
-    private sealed class Decides(Action<BattleState, BattleAiAction>? decide = null) : IBattleAiDecider
+    internal sealed class Decides(Action<BattleState, BattleAiAction>? decide = null) : IBattleAiDecider
     {
         public List<(int Unit, int Number)> Thinks { get; } = [];
 
@@ -25,7 +25,7 @@ public sealed class BattleAutoCombatTests
         }
     }
 
-    private static BattleUnit Mate(Arena arena, int id, int x, int slot = 0)
+    internal static BattleUnit Mate(Arena arena, int id, int x, int slot = 0)
     {
         var unit = new BattleUnit(id, BattleFaction.Player, BattleController.Human(slot))
         {
@@ -237,8 +237,8 @@ public sealed class BattleAutoCombatTests
         var events = arena.Campaign.Execute(new EndTurn(arena.Soldier.Id)).Events;
         Assert.Equal(2, arena.Battle.Turn);
         Assert.Equal(eachTurn, arena.Battle.AutoCombatView(BattleViewer.LocalPlayer)!.On);
-        // Only he whose switch was on is told.
-        Assert.Equal(eachTurn ? [] : [new AutoCombatChanged(0, false)], events.OfType<AutoCombatChanged>());
+        // He whose switch was off is told too, as his client may have an "on" that it has not sent.
+        Assert.Equal(eachTurn ? [] : [new AutoCombatChanged(0, false), new AutoCombatChanged(1, false)], events.OfType<AutoCombatChanged>());
     }
 
     [Theory]
@@ -304,13 +304,29 @@ public sealed class BattleAutoCombatTests
 
         var view = arena.Battle.AutoCombatView(BattleViewer.LocalPlayer)!;
         Assert.Equal((true, true), (view.On, view.PerUnit));
-        Assert.Equal([new BattleAutoCombatUnit(id, false, !leeroy, false)], view.Units);
+        Assert.Equal([new BattleAutoCombatUnit(id, false, !leeroy, false, new BattleUnitNameView(soldier.Personal.Name, ""), arena.Battle.CampaignLink.DescribeSoldier(arena.Soldier.SoldierId.Value)!.Rank)], view.Units);
         Assert.Empty(arena.Battle.AutoCombatView(new BattleViewer(BattleFaction.Player, 1))!.Units);
         Assert.Null(arena.Battle.AutoCombatView(new BattleViewer(BattleFaction.Hostile, 0)));
         // The save has the unit's flag, and no Leeroy.
         var restored = CampaignState.Restore(arena.Campaign.Capture(), arena.Campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), arena.Campaign.BattleTerrainFiles, arena.Campaign.UserOptions);
         var loaded = Battle(restored).UnitById(id)!;
         Assert.Equal((false, null), (loaded.AllowAutoCombat, loaded.LeeroyJenkins));
+    }
+
+    /// <summary>SoldiersAIState's getName(true, 19) and getRankString.</summary>
+    [Theory]
+    [InlineData("Anna Bohr of Copenhagen", "Anna Bohr of Copen/k")]
+    [InlineData("Anna", "Anna/k")]
+    public void TheViewHasTheNameWithItsStatStringInNineteenLettersAndTheRank(string name, string shown)
+    {
+        var arena = Duel(global: "statStrings:\n  - {string: k, throwing: [0, ~]}\n", unitExtra: "    rank: STR_LIVE_SOLDIER\n");
+        // A callsign is not shown here.
+        Assert.True(arena.Campaign.ChangeSoldier(arena.Soldier.SoldierId!.Value, soldier => soldier with { Name = name, Callsign = "Comet" }));
+        var mate = Mate(arena, 900, 8);
+        var units = arena.Battle.AutoCombatView(BattleViewer.LocalPlayer)!.Units;
+        Assert.Equal([(arena.Soldier.Id, new BattleUnitNameView(shown, "")), (mate.Id, new BattleUnitNameView("", mate.UnitRule!.Race))], units.Select(static unit => (unit.UnitId, unit.Name)));
+        Assert.Equal([arena.Battle.CampaignLink!.DescribeSoldier(arena.Soldier.SoldierId.Value)!.Rank, "STR_LIVE_SOLDIER"], units.Select(static unit => unit.Rank));
+        Assert.NotEqual("", units[0].Rank);
     }
 
     [Fact]
@@ -374,11 +390,14 @@ public sealed class BattleAutoCombatTests
             action.Type = BattleActionType.Turn;
             action.Target = action.Actor.RequiredPosition with { X = action.Actor.RequiredPosition.X + (action.Actor.Direction == 2 ? -1 : 1) };
         });
+        var other = Mate(arena, 901, 6, slot: 1);
         Step(arena, arena.Soldier);
+        Step(arena, other);
         arena.Campaign.Execute(new EndTurn(arena.Soldier.Id));
         Assert.Equal((BattleFaction.Player, 2), (arena.Battle.Side, arena.Battle.Turn));
         Step(arena, arena.Soldier);
-        Assert.Equal([(arena.Soldier.Id, 1), (arena.Soldier.Id, 1)], ai.Thinks.Where(thought => thought.Unit == arena.Soldier.Id));
+        Step(arena, other);
+        foreach (var unit in new[] { arena.Soldier, other }) Assert.Equal([(unit.Id, 1), (unit.Id, 1)], ai.Thinks.Where(thought => thought.Unit == unit.Id));
     }
 
     [Theory]

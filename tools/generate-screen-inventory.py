@@ -33,7 +33,8 @@ BRANCHES = {
 
 # The owner branch of every state, as the Phase 8 plan's branch sections name them. One owner per state: a screen
 # reached from another branch's screen keeps its owner (InventoryState opens branch 8's SoldierDiaryLightState in
-# battle too, so branch 4 needs it built first).
+# battle too, so branch 4 needs it built first; branch 8's lists of soldiers and of a craft open branch 4's
+# SoldiersAIState).
 OWNERS = {
     1: '''AbortMissionState BriefingState ConfirmEndMissionState InfoboxOKState InfoboxState NextTurnState''',
     2: '''AbandonGameState ConfirmLoadState DeleteGameState ErrorMessageState ListGamesState ListLoadState ListSaveState
@@ -47,7 +48,7 @@ OWNERS = {
         CommendationLateState CommendationState DebriefingState ExperienceOverviewState ExtendedBattlescapeLinksState
         ExtendedInventoryLinksState InventoryLoadState InventoryPersonalState InventorySaveState InventoryState
         MedikitState MiniMapState NoExperienceState PrimeGrenadeState PromotionsState ScannerState SkillMenuState
-        TurnDiaryState UnitInfoState''',
+        SoldiersAIState TurnDiaryState UnitInfoState''',
     5: '''SelectMusicTrackState''',
     7: '''AlienBaseState BaseDefenseState BaseDestroyedState BaseNameState BuildNewBaseState ConfirmCydoniaState
         ConfirmDestinationState ConfirmLandingState ConfirmNewBaseState CraftErrorState CraftNotEnoughPilotsState
@@ -64,7 +65,7 @@ OWNERS = {
         SelectStartFacilityState SoldierArmorState SoldierAvatarState SoldierBonusState SoldierDiaryLightState
         SoldierDiaryMissionState SoldierDiaryOverviewState SoldierDiaryPerformanceState SoldierInfoState
         SoldierMemorialState SoldierRankState SoldierTransformState SoldierTransformationListState
-        SoldierTransformationState SoldiersAIState SoldiersState TrainingFinishedState TrainingState''',
+        SoldierTransformationState SoldiersState TrainingFinishedState TrainingState''',
     9: '''GlobalAlienContainmentState GlobalManufactureState GlobalResearchDiaryState GlobalResearchState
         ItemLocationsState ManageAlienContainmentState ManufactureDependenciesTreeState ManufactureInfoState
         ManufactureStartState ManufactureState NewManufactureListState NewResearchListState PurchaseState
@@ -137,6 +138,7 @@ PORTED = {
     'ScannerState': ('ScannerState', 'ScannerStateTests'),
     'SetWindowedRootState': ('SetWindowedRootState', 'OptionsVideoStateTests'),
     'SkillMenuState': ('ActionMenuState', 'BattlescapePlayTests'),
+    'SoldiersAIState': ('SoldiersAIState', 'SoldiersAIStateTests'),
     'StartState': ('StartState', 'StartStateTests'),
     'TurnDiaryState': ('TurnDiaryState', 'BattleListStateTests'),
     'UnitInfoState': ('UnitInfoState', 'UnitInfoStateTests'),

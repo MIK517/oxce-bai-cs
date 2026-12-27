@@ -62,7 +62,7 @@ internal static class BattleEnding
     }
 
     /// <summary>Whether the events are those of a finished battle. <see cref="Next"/> has a screen for them, but for a next stage that this player has no part in.</summary>
-    private static bool IsOver(IReadOnlyList<ICampaignEvent> events) => events.Any(static raised => raised is MissionDebriefed or BattleStarted or CampaignEnded);
+    internal static bool IsOver(IReadOnlyList<ICampaignEvent> events) => events.Any(static raised => raised is MissionDebriefed or BattleStarted or CampaignEnded);
 
     // DebriefingState's constructor: the geoscape's base resolution, and the battle is gone.
     private static void Over(BattleUiContext context)

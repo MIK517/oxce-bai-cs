@@ -1501,7 +1501,7 @@ public sealed class GameApplicationTests : IDisposable
     [Fact]
     public void TheDefaultsOverARunningCampaignKeepTheModsFixedOptionsInTheHostAndTheSessionsContent()
     {
-        InstallCampaign("fixedUserOptions:\n  strafe: true\n  oxceMaxEquipmentLayoutTemplates: 15\n");
+        InstallCampaign("fixedUserOptions:\n  strafe: true\n  oxceMaxEquipmentLayoutTemplates: 15\n  autoCombat: true\n");
         var game = Open();
         RunToMenu();
         WriteSave(game, "a.sav", "Alpha");
@@ -1509,6 +1509,7 @@ public sealed class GameApplicationTests : IDisposable
         Cycle();
         var session = game.Session!;
         Assert.True(session.Campaign.UserOptions!.GetBool("strafe"));
+        Assert.True(session.Campaign.UserOptions!.GetBool("autoCombat"));
 
         Setup(session).Menu!(CampaignMenu.Pause, null);
         Settle();
@@ -1524,6 +1525,23 @@ public sealed class GameApplicationTests : IDisposable
         var content = (GameContent)typeof(GameSession).GetField("_content", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session)!;
         Assert.Equal((true, true, 20), (played.GetBool("strafe"), content.Options.GetBool("strafe"), played.GetInt("oxceMaxEquipmentLayoutTemplates")));
         Assert.Same(content, game.Content);
+        // But autoCombat, which the battle's key changes after the mods have fixed it, is the application's.
+        Assert.Equal((false, false, false), (game.App.Options.GetBool("autoCombat"), played.GetBool("autoCombat"), content.Options.GetBool("autoCombat")));
+    }
+
+    [Fact]
+    public void AnAutoCombatThatTheModsFixIsNotTurnedOnAgainByALoad()
+    {
+        InstallCampaign("fixedUserOptions:\n  strafe: true\n  autoCombat: true\n");
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Assert.True(game.Session!.Campaign.UserOptions!.GetBool("autoCombat"));
+        // The battle's key.
+        game.App.Context.Ui.SetAutoCombat(false);
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Assert.Equal((false, true), (game.Session!.Campaign.UserOptions!.GetBool("autoCombat"), game.Session.Campaign.UserOptions!.GetBool("strafe")));
     }
 
     [Fact]

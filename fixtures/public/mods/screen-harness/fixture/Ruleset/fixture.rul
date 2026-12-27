@@ -304,6 +304,20 @@ interfaces:
         color2: 149
       - id: button
         color: 150
+  - type: craftSoldiers
+    backgroundImage: BACK_HARNESS
+    elements:
+      - id: palette
+        color: 4
+      - id: window
+        color: 151
+      - id: text
+        color: 152
+      - id: list
+        color: 153
+        color2: 154
+      - id: button
+        color: 155
   - type: debriefing
     backgroundImage: BACK_HARNESS
     upgBackgroundImage:

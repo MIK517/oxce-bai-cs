@@ -187,9 +187,17 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         _campaignOptions = App.Options;
         return Loaded with
         {
-            Options = ModUserOptions.WithFixed(App.Options, Loaded.Content.RuntimeRules.Campaign.FixedUserOptions),
+            Options = CampaignOptions(App.Options),
             Assets = new CampaignUiAssets(Loaded.Assets.Font, App.Context.Language!),
         };
+    }
+
+    // autoCombat stays as the application has it: the mods fix it when they load, and then the battle's key and the battle itself change it (ADR 0056).
+    private UserOptions CampaignOptions(UserOptions options)
+    {
+        const string autoCombat = "autoCombat";
+        var played = ModUserOptions.WithFixed(options, Loaded.Content.RuntimeRules.Campaign.FixedUserOptions);
+        return played.GetBool(autoCombat) == options.GetBool(autoCombat) ? played : played.With(autoCombat, options.GetBool(autoCombat) ? "true" : "false");
     }
 
     public string? StartCampaign(CampaignDifficulty difficulty, bool ironman)
@@ -372,8 +380,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     }
 
     // The host's set-options action (ADR 0054), with the mods' fixed options over the draft, which the defaults may have taken them from.
-    private string? SetCampaignOptions(UserOptions options) => Session?.SetOptions(
-        ModUserOptions.WithFixed(options, Loaded.Content.RuntimeRules.Campaign.FixedUserOptions))?.Code;
+    private string? SetCampaignOptions(UserOptions options) => Session?.SetOptions(CampaignOptions(options))?.Code;
 
     public void CloseCampaign()
     {

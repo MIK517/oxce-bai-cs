@@ -179,8 +179,18 @@ item in the inventory is a query of its own, asked for the one item under the po
   command turns the sending slot's over. The reference changes the option itself in all three places, so the slot is told
   of every change of its switch, by the key or by the rules, and its client writes its own option then: a switch that a new
   turn turned off is off after a load and in the next battle too. In single player this is the reference's behaviour. With
-  several players, one does not hand over another's units. A load raises no event that a client hears, so the client compares
-  its option with the switch (`QueryAutoCombat`) when it opens a battle.
+  several players, one does not hand over another's units. When the rules turn the switches off they tell every slot, also
+  one whose switch was off, as its client may have an "on" that it has not sent. The client writes its option when the event
+  is shown, so a new turn turns it off after the aliens' turn was seen, as in the reference; what no screen shows, because
+  the battle ended meanwhile, counts at once. A load raises no event that a client hears, so the client compares its option
+  with the switch (`QueryAutoCombat`) whenever it opens a battle, a loaded one or not.
+- What a client writes becomes the campaign's option too, once no command runs, so the next battle's switches start from it.
+  With several players that is the host's option alone (`GameSession.FollowAutoCombat`).
+  A mod that fixes `autoCombat` sets it when the mods load, and not again with each campaign that is opened, as its other
+  fixed options: the reference has one variable, which the key changes after that.
+- A press of the key during another player's command or another side's turn changes the option at once; the switch's command
+  follows when the host is free and everything heard is shown. If the stage is over by then, the next stage gets the choice,
+  unless the rules turned the switches off at its opening.
 - The options screen is a fourth place that changes the option, and the reference reads the option at every think
   (`BattlescapeGame.cpp:230`, `BattleUnit::isAIControlled`), so a change there acts at once. A client whose `autoCombat` changes in
   the options during a battle sends the switch's command with the new value. The host's change of its options
@@ -199,10 +209,20 @@ item in the inventory is a query of its own, asked for the one item under the po
 - The client asks for the next think when the last one's animation has ended, as it does for a walk's steps (ADR 0055), so
   the switch, a window or the end of the turn takes effect between two actions. The AI's counters are the slot's, so that
   two players' runs do not disturb each other or the enemy's turn.
+- While the AI plays the player's units, the pointer stays and each button and key that does not ask `allowButtons` in the
+  reference works: the level and layer buttons, the buttons of the units in sight (left button), the options, the map's drag,
+  and Ctrl with B, C, E, F, H, M, S, Home and End. A window that asks the host opens after the step that the host thinks of,
+  and holds the next one. What changes the battle does nothing then, also Ctrl, Shift and Del and Alt and C, which the
+  reference takes at any moment: the rules are ahead of what is shown (ADR 0055). Any other press is one while others play
+  (`portOthersPlayPress`, ADR 0055).
+- A step of the AI ends an aim. In the reference `_currentAction.targeting` stays, so when the AI is switched off the aim is
+  there again, for whatever unit it was made.
 - The turn ends, without the confirmation, only when that selection finds no unit at all, the ones the player plays
   included. With several players on the side it does not end while another one has a unit that can be selected: the player is
   told that the AI has finished (`AutoCombatFinished`), and the last player to finish, or an `EndTurn`, ends it.
 - An action that did nothing gives its player the reference's warning (`popState`) by an event of its own (`AiActionStopped`).
+  The event reaches the unit's whole side, as `UnitAttackStopped` does, and a client warns of its own units only.
+- A step that the host refuses is not asked for again before something changed: an event, the selection or an option.
 - `aiCheatMode` is the hostile side's alone: it is 0 for X-COM's units whatever the option says, and such a unit cheats on
   movement only by its own unit rule (`BattleUnit::aiCheatMode`, `isCheatOnMovement`, `BattleUnit.cpp:6307-6326`). So the AI
   finds enemies by X-COM's sight and memory. Its events go through the same audience tests. The player's side has no hidden

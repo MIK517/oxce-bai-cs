@@ -179,6 +179,17 @@ public sealed class UiOptions
     public OthersPlayPress OthersPlayPress { get; private set; }
     private int _playerSpeed = 30, _alienSpeed = 30;
 
+    /// <summary>Options::autoCombat: the AI plays the player's units in the battle (<see cref="Battlescape.AutoCombatSwitch"/>).</summary>
+    public bool AutoCombat { get; private set; }
+
+    /// <summary>The option as its key or a battle changed it: kept and written back, as the reference sets the global.</summary>
+    public void SetAutoCombat(bool on)
+    {
+        if (AutoCombat == on) return;
+        AutoCombat = on;
+        OptionWritten?.Invoke("autoCombat", on ? "true" : "false");
+    }
+
     /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
     public int SaveOrder { get; private set; } = 3;
 
@@ -250,6 +261,7 @@ public sealed class UiOptions
         DisablesHitLog = options.GetBool("oxceDisableHitLog");
         HasDebugPassword = IsDebugPassword(options.GetString("password"));
         UnloadsBuiltInWeapons = options.GetBool("oxceInventoryUnloadFixedWeapons");
+        AutoCombat = options.GetBool("autoCombat");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");
     }

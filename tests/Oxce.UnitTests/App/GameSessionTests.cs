@@ -294,6 +294,49 @@ public sealed class GameSessionTests : IDisposable
     }
 
     [Fact]
+    public void AnAutoCombatWrittenInABattleIsTheNextOnesOnceTheHostIsFree()
+    {
+        using var release = new ManualResetEventSlim(false);
+        var app = _content.CreateApp(() => _now, new DiagnosticCollector());
+        using var session = GameSession.Open(_content, _extensions, _log, Placed(), Save);
+        session.Show(app);
+        // An option that the campaign has otherwise than the application, as one that a mod fixes.
+        session.SetOptions(UserOptions.Defaults.With("canSellLiveAliens", "true").With("autoCombat", "true"));
+        Pass(app, 100);
+        app.Context.Ui.ToggleDebugUi();
+        Pass(app, 100);
+        Assert.True(session.Campaign.UserOptions!.GetBool("autoCombat"));
+        app.Context.Ui.SetAutoCombat(true);
+        Pass(app, 100);
+        var scheduler = session.Host.Scheduler;
+        session.Host.Scheduler = new HeldScheduler(release);
+        using var other = session.Host.Attach(new PlayerId(2));
+        other.Submit(new Background());
+        app.Context.Ui.SetAutoCombat(false);
+        Pass(app, 100);
+        Assert.True(session.Campaign.UserOptions!.GetBool("autoCombat"));
+        release.Set();
+        session.Host.WaitForRun();
+        var revision = session.Host.Revision;
+        Pass(app, 100);
+        Pass(app, 100);
+        // By which the host's other clients see that something changed.
+        Assert.Equal(revision + 1, session.Host.Revision);
+        Assert.Equal((false, true), (session.Campaign.UserOptions!.GetBool("autoCombat"), session.Campaign.UserOptions!.GetBool("canSellLiveAliens")));
+        session.Host.Scheduler = scheduler;
+        // Nothing that comes later moves the session again.
+        var options = session.Campaign.UserOptions;
+        Pass(app, 100);
+        Assert.Same(options, session.Campaign.UserOptions);
+        // A quick load has it too, with the options that the campaign has otherwise.
+        var campaign = session.Campaign;
+        app.HandleInput(Key(0x4000003E)); // F5
+        app.HandleInput(Key(0x40000042)); // F9
+        Assert.NotSame(campaign, session.Campaign);
+        Assert.Equal((false, true), (session.Campaign.UserOptions!.GetBool("autoCombat"), session.Campaign.UserOptions!.GetBool("canSellLiveAliens")));
+    }
+
+    [Fact]
     public void ASaveThatCannotTakeItsNameAtTheExitIsKeptAndToldAndLogged()
     {
         var user = AppUserFolder.Resolve(Path.Combine(_root, "user"))!;

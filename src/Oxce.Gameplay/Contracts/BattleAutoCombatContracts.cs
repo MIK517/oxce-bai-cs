@@ -9,8 +9,8 @@ namespace Oxce.Gameplay.Contracts;
 public sealed record SetAutoCombat(int UnitId, bool On) : IBattleCommand, IUnitCommand;
 
 /// <summary>
-/// A player's switch changed: by his command, at the opening of a battle (<c>autoCombatEachCombat</c> off) or at a new turn (<c>autoCombatEachTurn</c> off). The reference writes the option itself, so his
-/// client does. A loaded battle tells nothing: <see cref="BattleAutoCombatView.On"/> has what the load left.
+/// A player's switch was set: by his command, when that changed it, or by the rules, at the opening of a battle (<c>autoCombatEachCombat</c> off) and at a new turn (<c>autoCombatEachTurn</c> off), also when it was
+/// off. The reference writes the option itself, so his client does. A loaded battle tells nothing: <see cref="BattleAutoCombatView.On"/> has what the load left.
 /// </summary>
 public sealed record AutoCombatChanged(int PlayerSlot, bool On) : ICampaignEvent;
 
@@ -38,4 +38,10 @@ public sealed record AiActionStopped(int UnitId, string Reason) : ICampaignEvent
 public sealed record BattleAutoCombatView(bool On, bool PerUnit, IReadOnlyList<BattleAutoCombatUnit> Units);
 
 /// <summary>A unit's flags, and whether the AI plays it now (<c>isAIControlled</c>).</summary>
-public sealed record BattleAutoCombatUnit(int UnitId, bool Allowed, bool LeeroyJenkins, bool AiPlays);
+/// <param name="UnitId">The unit.</param>
+/// <param name="Allowed">Whether the AI may play it.</param>
+/// <param name="LeeroyJenkins">Whether it charges then.</param>
+/// <param name="AiPlays">Whether the AI plays it now.</param>
+/// <param name="Name">The soldier's name, not his callsign, with a stat string that is one letter shorter than elsewhere; the string of any other unit's.</param>
+/// <param name="Rank">The key of its rank (<c>getRankString</c>).</param>
+public sealed record BattleAutoCombatUnit(int UnitId, bool Allowed, bool LeeroyJenkins, bool AiPlays, BattleUnitNameView Name, string Rank);

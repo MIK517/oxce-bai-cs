@@ -40,6 +40,7 @@ public sealed class BattleUiContext
         Localize = localize ?? (static key => key);
         Model = new BattleViewModel(commands, queries);
         HitLog = new HitLog(key => (LayerText ?? Localize)(key));
+        AutoCombat = new AutoCombatSwitch(this);
     }
 
     public ICampaignCommandTarget Commands { get; }
@@ -121,7 +122,15 @@ public sealed class BattleUiContext
     public Action<BattleSoundCue>? PlaySound { get; set; }
 
     /// <summary>The events other players' commands caused (the session's client of this one), shown when the battlescape is idle; null for a host that attached none.</summary>
-    public BattleSessionFeed? Feed { get; set; }
+    public BattleSessionFeed? Feed
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value is not null) value.AutoCombatHeard = AutoCombat.Heard;
+        }
+    }
 
     /// <summary>What the other players' commands caused since the feed was last asked, before a battlescape is there to follow it. A screen asks at every step: nothing heard makes nothing.
     /// While the session runs a command the feed keeps it, as what follows from it asks the host; of a battle that another player finished only that end is told, and what came after it is kept, which <see cref="ShowEndingsHeard"/> shows.</summary>
@@ -130,7 +139,10 @@ public sealed class BattleUiContext
         if (Queries.Busy || Feed is not { } feed || feed.TakeToEnding() is not { Count: > 0 } batches) return [];
         var events = new List<ICampaignEvent>();
         foreach (var batch in batches)
+        {
+            feed.TellAutoCombat(batch);
             if (!feed.IsOwn(batch)) events.AddRange(batch.Events);
+        }
         return events;
     }
 
@@ -151,6 +163,9 @@ public sealed class BattleUiContext
 
     /// <summary>The client's own commands, selection and aim; every screen of this client shares it.</summary>
     public BattleViewModel Model { get; }
+
+    /// <summary>The player's <c>autoCombat</c>, his option and the battle's switch.</summary>
+    internal AutoCombatSwitch AutoCombat { get; }
 
     /// <summary>What this client was shown of the attacks in X-COM's turn.</summary>
     public HitLog HitLog { get; }
