@@ -181,10 +181,11 @@ public sealed partial class BattlescapeState
         static string Named<T>(string what, IReadOnlyList<T> all) => all.Count == 0 ? $"no {what}" : $"{all.Count} {what} ({string.Join(", ", all.Take(10))}{(all.Count > 10 ? ", ..." : "")})";
     }
 
-    /// <summary>Queues what the session told.</summary>
+    /// <summary>Queues what the session told. While it runs a command the feed keeps it, as the screen that follows a battle's end asks the host (<see cref="BattleEnding.Next"/>).</summary>
     /// <returns>False when another player finished the battle, and what follows took this screen's place.</returns>
     private bool Hear()
     {
+        if (_queries.Busy) return true;
         foreach (var batch in Battle.Feed!.Take())
         {
             var own = Battle.Feed.IsOwn(batch);

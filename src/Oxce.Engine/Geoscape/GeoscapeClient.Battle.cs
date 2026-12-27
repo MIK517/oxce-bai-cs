@@ -103,6 +103,7 @@ public sealed partial class GeoscapeClient
         _battle.Menu = _setup.Menu is { } open ? (menu, battle) => open(menu, battle) : null;
         _battle.Feed = _session.BattleFeed;
         _battle.Ended = _setup.BattleEnded;
+        _battle.IsResearched = _session.ResearchProduction is { } research ? research.QueryResearched : null;
         if (_session.Containment is { } containment && _session.EventWindows is { } windows)
         {
             _battle.After = new(containment, windows, id => _session.Queries.QueryOverview().Bases.FirstOrDefault(entry => entry.Id == id)?.Name ?? "", OpenBasesOverBattle, _setup.Rules, () => _session.Queries.QueryOverview().Bases is { Count: > 0 } bases ? bases[0].Id : null);

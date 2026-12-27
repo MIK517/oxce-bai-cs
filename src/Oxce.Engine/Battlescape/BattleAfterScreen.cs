@@ -248,6 +248,13 @@ public sealed class BattleAfterScreen : BattleScreenBase
     protected override bool Handle(in GameInputEvent input)
     {
         if (_index < 0 || _index >= _steps.Count) return false;
+        if (Context.Queries.Busy)
+        {
+            // Every answer asks the host for more: it is given again when the command that runs is done.
+            if (input.Kind is not (GameInputEventKind.PointerPressed or GameInputEventKind.KeyPressed) || input.IsRepeat) return false;
+            Message = SessionReasons.CommandRunning;
+            return true;
+        }
         var buttons = Buttons();
         var (x, key) = (input.X, input.KeyCode);
         if (input.Kind == GameInputEventKind.PointerPressed)
@@ -299,6 +306,8 @@ public sealed class BattleAfterScreen : BattleScreenBase
 
     protected override bool Poll()
     {
+        // Nothing is asked of a host that runs a command, which another player may have sent in a battle that followed.
+        if (Context.Queries.Busy) return false;
         // The sell screen of the stores window was closed: the sequence goes on, and its autosave waits for it.
         if (_waitingForBase && Context.Screens.Top == this)
         {

@@ -336,6 +336,14 @@ public sealed class BattleFinishTests
         report = Report(home.Campaign.Execute(new FinishBattle()));
         Assert.True(report.ManaEnabled);
         Assert.True(report.SellShown);
+        Assert.Equal("STR_UFO_RECOVERY", report.RecoveryHeading);
+
+        // The soldier is left behind with the craft: nothing came home to sell or transfer.
+        var lost = Open();
+        lost.Stand(lost.Soldier, 20, 20, 2);
+        lost.Campaign.Execute(new AbortMission(lost.Soldier.Id));
+        report = Report(lost.Campaign.Execute(new FinishBattle()));
+        Assert.Equal((true, "STR_CRAFT_IS_LOST", false), (report.LostCraft, report.Title, report.SellShown));
     }
 
     [Fact]
@@ -620,6 +628,46 @@ public sealed class BattleFinishTests
         var roomy = Open();
         Win(roomy);
         Assert.False(Report(roomy.Campaign.Execute(new FinishBattle())).StoresOverfull);
+    }
+
+    /// <summary>The items' page goes by the items' list order, without the vehicles and the ammunition of one that was listed before it; live aliens are on it only with the option that sells them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheRecoveredItemsAreInListOrderWithoutTheVehiclesTheirAmmunitionAndTheAliensThatCannotBeSold(bool sellsAliens)
+    {
+        var arena = Landed(rules: static rules => Replaced(rules + "\n" + Soldiers, "  - type: AMP\n    battleType: 9\n",
+            "  - type: AMP\n    battleType: 9\n  - {type: ZULU}\n  - {type: CAPTIVE, liveAlien: true}\n  - {type: ALPHA}\n"), adjust: WithOptions(options => options with { CanSellLiveAliens = sellsAliens }));
+        string[] items = ["ALPHA", "CAPTIVE", "VEHICLE", "VEHICLE_AMMO", "ZULU"];
+        var stores = arena.Campaign.BaseStates[0].Items;
+        foreach (var item in items) stores[arena.Rules.Items.GetRequired(item)] = stores.GetValueOrDefault(arena.Rules.Items.GetRequired(item)) + 3;
+        Win(arena);
+        var recovered = Report(arena.Campaign.Execute(new FinishBattle())).RecoveredItems.Where(item => items.Contains(item.Item)).Select(static item => (item.Item, item.Quantity));
+        Assert.Equal(sellsAliens ? [("ZULU", 3), ("CAPTIVE", 3), ("ALPHA", 3)] : [("ZULU", 3), ("ALPHA", 3)], recovered);
+    }
+
+    /// <summary>The page's own colour is for what is shown as ammunition: a clip, or an item without a use in battle that has rounds.</summary>
+    [Fact]
+    public void TheReportTellsWhichOfTheRecoveredItemsAreAmmunition()
+    {
+        var arena = Landed(rules: static rules => Replaced(rules + "\n" + Soldiers, "  - type: AMP\n    battleType: 9\n",
+            "  - type: AMP\n    battleType: 9\n  - {type: ROUNDS, battleType: 2}\n  - {type: POWDER, clipSize: 5}\n  - {type: JUNK}\n  - {type: LOADED, battleType: 1, clipSize: 5}\n"));
+        string[] items = ["ROUNDS", "POWDER", "JUNK", "LOADED"];
+        foreach (var item in items) PutItem(arena, item);
+        Win(arena);
+        var recovered = Report(arena.Campaign.Execute(new FinishBattle())).RecoveredItems.ToDictionary(static item => item.Item, static item => item.IsAmmunition);
+        Assert.Equal([true, true, false, false], items.Select(item => recovered[item]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheReportTellsWhetherThereIsABaseToTransferTo(bool another)
+    {
+        var arena = Open();
+        if (another) arena.Campaign.BaseStates.Add(new CampaignState.BaseState(9, "BASE_B", 0, 0, [], [], [], [], 0, 0));
+        Win(arena);
+        Assert.Equal(another, Report(arena.Campaign.Execute(new FinishBattle())).HasOtherBase);
     }
 
     [Fact]

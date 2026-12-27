@@ -144,8 +144,9 @@ public sealed class BattlePanelQueryTests
     [InlineData("mana: {enabled: true}\n", false)]
     [InlineData("mana: {battleUI: true}\n", false)]
     [InlineData("mana: {enabled: true, battleUI: true, unlockResearch: STR_NOT_DONE}\nresearch:\n  - {name: STR_NOT_DONE, cost: 1, points: 1}\n", false)]
-    public void TheManaHasABarWhenTheModHasItAndItIsKnown(string rules, bool shown) =>
-        Assert.Equal(shown, Duel(global: rules).Campaign.GetQuery<IBattleQuery>()!.QueryBattle(Player)!.ManaBar);
+    [InlineData("mana: {enabled: true, battleUI: true, unlockResearch: STR_NOT_DONE}\nresearch:\n  - {name: STR_NOT_DONE, cost: 1, points: 1}\n", true, true)]
+    public void TheManaHasABarWhenTheModHasItAndItIsKnown(string rules, bool shown, bool debug = false) =>
+        Assert.Equal(shown, Duel(global: rules, adjust: snapshot => snapshot with { DebugMode = debug }).Campaign.GetQuery<IBattleQuery>()!.QueryBattle(Player)!.ManaBar);
 
     private static BattleMedikitAimView? Aim(Arena arena, BattleItem kit) => Asked(arena).QueryMedikitAim(Player, arena.Soldier.Id, kit.Id);
 }

@@ -541,7 +541,7 @@ public sealed class PrivateBattleGenerationTests
             var abort = Assert.IsType<AbortMissionState>(context.Screens.Top);
             Click(abort.Ok.X + 5, abort.Ok.Y + 5);
             Finish();
-            Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+            Assert.IsType<DebriefingState>(context.Screens.Top);
 
             void Tick()
             {

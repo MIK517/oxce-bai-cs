@@ -676,7 +676,7 @@ public sealed partial class BattlescapePlayTests
         Assert.IsType<BattleOutcomePending>(Assert.Single(events));
         play.Hear([.. events]);
         play.Tick(2);
-        Assert.IsType<BattleDebriefingScreen>(play.Top);
+        Assert.IsType<DebriefingState>(play.Top);
     }
 
     [Fact]

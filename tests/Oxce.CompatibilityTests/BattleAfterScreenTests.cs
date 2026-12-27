@@ -24,7 +24,7 @@ public sealed class BattleAfterScreenTests
     private const uint Right = 0x4000004f;
 
     private sealed record Rig(Arena Arena, CampaignState.BaseState Owner, BattleUiContext Context, SessionHandle Handle, CampaignUiSession Ui, MissionDebriefReport Report,
-        List<CampaignSaveKind> Saves, List<string?> SaveRefusals, List<int> Opened) : IDisposable
+        List<CampaignSaveKind> Saves, List<string?> SaveRefusals, List<int> Opened, CampaignSession Session) : IDisposable
     {
         public BattleAfterScreen After => Assert.IsType<BattleAfterScreen>(Context.Screens.Top);
 
@@ -63,8 +63,8 @@ public sealed class BattleAfterScreenTests
         if (hooks) context.After = new(ui.Containment!, ui.EventWindows!, static _ => "BASE_NAME", opened.Add, null, () => owner.Id);
         report = report with { StoresOverfull = false };
         report = change?.Invoke(report) ?? report;
-        context.Screens.Push(new BattleDebriefingScreen(context, report));
-        return new(arena, owner, context, handle, ui, report, saves, refusals, opened);
+        context.Screens.Push(context.CreateDebriefing(report));
+        return new(arena, owner, context, handle, ui, report, saves, refusals, opened, session);
     }
 
     private static MissionDebriefReport Everything(MissionDebriefReport report, bool destroyBase = false) => report with
@@ -411,6 +411,51 @@ public sealed class BattleAfterScreenTests
         rig.Context.Screens.HandleInput(Click(180, 285));
         Assert.Empty(Pending(rig.Arena.Campaign));
         Assert.NotEqual(BattleAfterScreen.Window.Containment, after.Current);
+    }
+
+    // ---- a session at work ----
+
+    /// <summary>In a battle that followed at once another player may end a turn: until that is done the host answers no window, so each OK is refused and pressed again.</summary>
+    [Fact]
+    public void WhileTheSessionIsAtWorkNoOkGoesOnAndNoWindowAsksTheHost()
+    {
+        using var rig = Open(static report => Everything(report) with { StoresOverfull = false, ContainmentStates = new Dictionary<int, int> { [0] = 2 }, MissingItems = [], Promotions = false });
+        Raise(rig.Arena.Campaign, rig.Owner, (0, 2));
+        Assert.True(rig.Arena.Campaign.SpawnInstantEvent("E_OPEN", []));
+        var debriefing = rig.Context.Screens.Top;
+        void Steps()
+        {
+            // More than the window waits before it reads its decision again.
+            for (var step = 0; step < 40; step++) Step(rig.Context);
+        }
+        var end = Occupy(rig.Session, rig.Handle);
+        rig.Ok();
+        Steps();
+        Assert.Equal(SessionReasons.CommandRunning, ScreenHarness.LayerTop<Oxce.Engine.Menus.ErrorMessageState>(rig.Context.Screens).Message.Content);
+        rig.Ok();
+        Assert.Same(debriefing, rig.Context.Screens.Top);
+        end();
+        rig.Ok();
+
+        void Refused(BattleAfterScreen.Window window, uint key)
+        {
+            var after = rig.After;
+            Assert.Equal(window, after.Current);
+            var done = Occupy(rig.Session, rig.Handle);
+            Steps();
+            rig.Context.Screens.HandleInput(Key(key));
+            Steps();
+            Assert.Equal((window, SessionReasons.CommandRunning), (after.Current, after.Message));
+            done();
+        }
+        Refused(BattleAfterScreen.Window.Notice, 13);
+        rig.Ok();
+        rig.Context.Screens.HandleInput(Key(Right));
+        Refused(BattleAfterScreen.Window.Containment, BattleAfterScreen.KillKey);
+        rig.Context.Screens.HandleInput(Key(BattleAfterScreen.KillKey));
+        Refused(BattleAfterScreen.Window.Event, 13);
+        rig.Ok();
+        Assert.Empty(rig.Arena.Campaign.GetQuery<ICampaignEventWindowQuery>()!.QueryEventWindows());
     }
 
     // ---- the event, the report's names ----

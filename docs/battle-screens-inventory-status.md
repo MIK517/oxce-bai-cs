@@ -28,7 +28,7 @@ for the session rules.
 | S13 `MiniMapState` | Done (2026-12-27) |
 | S14 the hit log, the turn diary, the experience lists, the melee preview | Done (2026-12-27) |
 | S15 the battlescape's extended links, the briefings, `AliensCrashState` | Done (2026-12-27) |
-| S16 `DebriefingState` | Not started |
+| S16 `DebriefingState` | Done (2026-12-27) |
 | S17 the promotions, commendations and missing items after it | Not started |
 | S18 `autoCombat`'s rules | Not started |
 | S19 `autoCombat` played, `SoldiersAIState` | Not started |
@@ -491,7 +491,7 @@ Reference: `ExtendedBattlescapeLinksState`, `BattlescapeState::btnShowLayersClic
 - **`BriefingLightState`** is in the harness only; branch 7 opens it. What it shows is the new query `ICampaignMissionInfoQuery`: the host leaves out the armors whose article the player does not have.
 - **From S9:** in the layouts' save window (`InventorySaveState`) only a left press chooses a row (ADR 0056). `ListSaveState` did so already.
 - **S14F-L1 closed:** a click in the experience overview on a soldier that moved and then died centres on where it lies, by `BattleExperienceView.Lost`.
-- **Older fault closed (S15-H1):** in the campaign's debug mode every article with `disabledBy` was closed in a battle, for the cursor's numbers, Ctrl+M and the inventory's search. The host's `BattleResearchGate.IsResearched` now tells
+- **Older fault closed (S15-H1):** in the campaign's debug mode every article with `disabledBy` was closed in a battle, for the cursor's numbers, Ctrl+M, the inventory's search and its damage tooltip (`InventoryDamage`). The host's `BattleResearchGate.IsResearched` now tells
   only what is really researched; who asks as `isResearched` does by default also asks for `DebugMode`.
 
 Compared with the reference's own screens on the seven private battle saves, at 320x200 and 640x400: 3,702 pictures with their palettes, all equal. The links with their three options, the crash, the briefing read again of the save's
@@ -499,6 +499,30 @@ mission and of the mods' deployments, and `BriefingLightState` of the same deplo
 
 Tests: `BattlescapePlayTests` (`BattlescapePlayTests.Links.cs`), `BattleFirstTurnTests` (the query of the briefing), `BattleEndScreenTests` (the crash), `BriefingLightStateTests`, `StrategicMissionInfoTests`, `InventoryStateTests.OnlyALeftPressChoosesARowToSaveIn`,
 `ListSaveStateTests.AMiddleClickChoosesNoRow`, `BattleCursorQueryTests.TheDebugModeOpensAnArticleButDoesNotCloseIt`.
+
+## S16 — The debriefing (2026-12-27)
+
+Reference: `DebriefingState` (the constructor, `init`'s lists, `applyVisibility`, the tooltips, the buttons), `State::setWindowBackground`.
+
+- **`DebriefingState`** replaces `BattleDebriefingScreen`: the three pages that one button turns, the recovery and the total placed below the rows above them, the soldiers' growth with the headings' tooltips, the items with their ammunition
+  indented in the totals' colour. The old screen's keys for the pages, Sell and Transfer are gone, as the reference has none.
+- **Sell and Transfer** answer in a window with branch 9's codes. Transfer needs a second base, which the report now tells (`HasOtherBase`), as it tells which items are ammunition (`IsAmmunition`).
+- **The deployment's cutscene** is named once in a window over the screen, where the reference plays it (branch 11). The music is branch 5's.
+- **The background** can change with a research (`upgBackgroundImage`), by the new query `QueryResearched`.
+- **`BattleEndingScreen` stays:** it never stood before the debriefing, but in its place when the battle ends the campaign. Branch 11's videos replace it.
+- **Still different:** in a game before its first month (a quick battle) the reference's OK goes to the main menu, the port's to the geoscape, as before (branch 11).
+- **While the session runs a command** (another player's end of a turn, in a next stage or a battle that followed at once) the host answers no query. What another player's finish leads to waits for it: `BattlescapeState.Hear` and
+  `BattleUiContext.HearOthers` leave the feed as it is. Before, a next stage heard then was lost, and a debriefing whose background a research may change threw. The OK of `DebriefingState` and of `BattleAfterScreen`'s windows is refused with
+  `session.command-running` and pressed again.
+- **S15F-M1 closed:** a test for the mana that the debug mode unlocks (`ManaUnlocked`). **S15F-L1 closed:** S15's record names the damage tooltip.
+
+Compared with the reference's own screen on the seven private battle saves, at 320x200 and 640x400: 448 pictures with their palettes, all equal. Each battle won and aborted, with up to 18 more rows, 30 more soldiers and the stores' gains
+added, with one base and two, each page and a tooltip. The screen was given the reference's own rows. Of the port's report the debriefing oracle (branch 7 of phase 7) compares the rows with their scores and order, the rating, the items with their quantities but without their order, and which
+soldiers have grown; the rest of what the screen shows has the port's own tests only. The clicks were not compared.
+
+Tests: `DebriefingStateTests`, `GeoscapeBattleHostTests.TheDebriefingsBackgroundFollowsTheCampaignsResearch`, `GeoscapeBattleHostTests.AnotherPlayersFinishHeardWhileTheSessionIsAtWorkOpensTheDebriefingAfterIt`, `BattleFinishTests` (the report's two new fields, its recovery's heading, `SellShown`, the items' order and what is
+left out of them), `BattleEndScreenTests`, `BattleAfterScreenTests`,
+`BattlePanelQueryTests.TheManaHasABarWhenTheModHasItAndItIsKnown`.
 
 ## Left to build on
 
@@ -562,17 +586,25 @@ From this branch:
 - **S15:** branch 7 opens `BriefingLightState` with `ICampaignMissionInfoQuery.QueryMissionInfo` (null for an unknown deployment) and gives it what opens an article (branch 10). `RuntimeArmorRule.Article` is an armor's article.
   Branch 11 replaces `DebugModeCode` in `BattlescapeState.Links`. `AliensCrashState` shows how a screen on the layer runs `BattleEnding.Finish` and shows its refusal; `BattleScreenBase` no longer does it.
 
+- **S16:** `BattleUiContext.CreateDebriefing(report)` makes the screen with what follows its OK. A screen whose background a research may change passes `BattleUiContext.IsResearched` to `SetWindowBackground`
+  (`ICampaignResearchProductionQuery.QueryResearched`). `DebriefingState.Refuse` shows a text in the window that the reference uses over the debriefing, with its `errorMessage` colours. Branch 9 keeps how many of each
+  item are left to sell or transfer, from which its next window starts (`decreaseRecoveredItemCount`), and hides the two buttons when nothing is left (`hideSellTransferButtons`); the page's list never changes.
+  A screen that asks a campaign query (`BattleUiContext.After`, `IsResearched`) must not do so while `Queries.Busy`, or the query throws; `BattleTestSupport.Occupy` has a test's session at work.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S16**, `DebriefingState` ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S16; [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "The debriefing"):
+**S17**, what follows the debriefing's OK ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S17; [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "The debriefing"; `DebriefingState::btnOkClick`):
 
-- **The screen** over `MissionDebriefReport`, which has all that it shows: the pages and `applyVisibility`, the score and the recovery lists, the soldiers' stats, the tooltips, the rating and the end's keys.
-- **Sell and Transfer** are drawn and answer with branch 9's codes.
-- **`BattleDebriefingScreen` goes**, with `BattleEndingScreen` where it only stood before it. What follows OK keeps its order; the promotions, commendations and missing items are S17's, so until then the present screens stay behind it.
-- It gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`. The pictures can be compared with the reference's own as in S9 to S15.
+- **The order shown**, the reverse of the pushes: the stores, the containment, the missing items, the promotions, the commendations, the commendations of the dead, the event, then the save.
+- **`CannotReequipState` and `PromotionsState`** over `MissingItems` and `PromotedSoldiers`, which the report has, in place of `BattleAfterScreen`'s two windows.
+- **`CommendationState` and `CommendationLateState`** are new. The report has the living soldiers' awards (`CommendationAward`: soldier, medal, noun, level) but not their names, and of the dead only the IDs: their names,
+  ranks, kills and new medals must come with it. The level's name skips repeated criteria (`skipCounter`).
+  They are shown for a lost base too, as the event is. A click on a medal opens its article (branch 10). Branch 7's monthly report opens `CommendationState` as well.
+- **`BattleAfterScreen` keeps the stores, the containment and the event** (branches 9 and 7), so the new screens come between two of its steps. `BattleUiContext.CreateDebriefing` is where the chain begins.
+- Each gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`. The pictures can be compared with the reference's own as in S9 to S16.
 
-Uses from this branch's list "S15" (`AliensCrashState`), from branch 3's "Every screen".
+Uses from this branch's list "S16", from branch 3's "Every screen".
 
-Then **S17** (the promotions, commendations and missing items), by the plan's table.
+Then **S18** (`autoCombat`'s rules), by the plan's table.

@@ -45,25 +45,30 @@ internal static class BattleEnding
     {
         // ~BattlescapeState, whose place the screen that follows takes.
         if (IsOver(events)) context.Layer.ResetPalettes();
-        if (events.OfType<MissionDebriefed>().FirstOrDefault() is { } debriefed) return Over(context, new BattleDebriefingScreen(context, debriefed.Report));
+        if (events.OfType<MissionDebriefed>().FirstOrDefault() is { } debriefed)
+        {
+            Over(context);
+            return context.CreateDebriefing(debriefed.Report);
+        }
         if (events.OfType<BattleStarted>().Any())
         {
             // The next stage is another battle: nothing the client held of the last one is its.
             context.Model.Forget();
             return context.CreateBriefing();
         }
-        return events.OfType<CampaignEnded>().FirstOrDefault() is { } ended ? Over(context, new BattleEndingScreen(context, ended)) : null;
+        if (events.OfType<CampaignEnded>().FirstOrDefault() is not { } ended) return null;
+        Over(context);
+        return context.Screens.State(new BattleEndingScreen(context, ended));
     }
 
     /// <summary>Whether the events are those of a finished battle. <see cref="Next"/> has a screen for them, but for a next stage that this player has no part in.</summary>
     private static bool IsOver(IReadOnlyList<ICampaignEvent> events) => events.Any(static raised => raised is MissionDebriefed or BattleStarted or CampaignEnded);
 
     // DebriefingState's constructor: the geoscape's base resolution, and the battle is gone.
-    private static LegacyLoopState Over(BattleUiContext context, IIndexedLoopClient screen)
+    private static void Over(BattleUiContext context)
     {
         context.Screens.UseGeoscapeBase();
         context.Ended?.Invoke();
-        return context.Screens.State(screen);
     }
 }
 

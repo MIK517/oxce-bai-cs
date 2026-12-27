@@ -820,7 +820,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         play.Key("keyBattleKneel");
         Assert.False(play.Arena.Soldier.Kneeled);
         play.Tick();
-        Assert.IsType<BattleDebriefingScreen>(play.Top);
+        Assert.IsType<DebriefingState>(play.Top);
         Assert.Empty(play.Context.Layer.ChangedPalettes);
         Assert.True(play.Cursor.Visible);
     }
@@ -832,7 +832,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         Assert.NotEmpty(play.Arena.Campaign.Execute(new AbortMission(play.Arena.Soldier.Id)).Events);
         var finished = play.Arena.Campaign.Execute(new FinishBattle()).Events;
         play.Hear([.. finished]);
-        Assert.IsType<BattleDebriefingScreen>(play.Top);
+        Assert.IsType<DebriefingState>(play.Top);
     }
 
     // ---- the options ----

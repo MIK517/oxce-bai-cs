@@ -618,7 +618,7 @@ public sealed class GeoscapeBattleHostTests
         Key(client, 13);
         client.Pass(Step);
         // DebriefingState's constructor.
-        Assert.IsType<BattleDebriefingScreen>(client.Battle.Top);
+        Assert.IsType<DebriefingState>(client.Battle.Top);
         Assert.Equal(((320, 200), 1), (Base(), ended));
         Assert.True(host.Clock.Covered);
         for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
@@ -629,6 +629,54 @@ public sealed class GeoscapeBattleHostTests
         Assert.False(client.BasesOpen);
         Assert.Equal("", client.Status + string.Join('|', client.Popups.SelectMany(static popup => popup.Lines)));
         Assert.False(host.Clock.Covered);
+    }
+
+    /// <summary><c>State::setWindowBackground</c>: a research of the campaign, or any in its debug mode, changes the debriefing's background; one that the rules do not have never does.</summary>
+    [Theory]
+    [InlineData(false, false, true, "BACK_HARNESS")]
+    [InlineData(true, false, true, "BACK01.SCR")]
+    [InlineData(false, true, true, "BACK01.SCR")]
+    [InlineData(false, true, false, "BACK_HARNESS")]
+    public void TheDebriefingsBackgroundFollowsTheCampaignsResearch(bool researched, bool debug, bool ruled, string background)
+    {
+        var (campaign, _) = Requested(Rules + (ruled ? "\nresearch:\n  - {name: STR_NEW_BACKGROUND, cost: 1, points: 1}\n" : ""), "UFO_CRAFTED", [new("VEHICLE", 0), new("VEHICLE_B", 0)],
+            adjust: snapshot => snapshot with { DebugMode = debug, CompletedResearch = [.. snapshot.CompletedResearch, .. researched ? ["STR_NEW_BACKGROUND"] : Array.Empty<string>()] });
+        Started(campaign);
+        campaign.Execute(new ConfirmBriefing());
+        campaign.Execute(new StartFirstTurn());
+        var layer = Layer(campaign);
+        var client = Client(campaign, [], out _, out var local, layer: layer);
+        using var session = local;
+        client.ShowOn(layer);
+        Key(client, 'a');
+        Key(client, 13);
+        client.Pass(Step);
+        Assert.Same(layer.Content.GetSurface(background), Assert.IsType<DebriefingState>(client.Battle.Top).Window.Background);
+    }
+
+    /// <summary>A mod's background asks the host for a research, which a session at work does not answer: what another player's finish leads to waits for it.</summary>
+    [Fact]
+    public void AnotherPlayersFinishHeardWhileTheSessionIsAtWorkOpensTheDebriefingAfterIt()
+    {
+        var campaign = Briefing();
+        campaign.Execute(new ConfirmBriefing());
+        campaign.Execute(new StartFirstTurn());
+        var layer = Layer(campaign);
+        var client = Client(campaign, [], out var host, out var local, layer: layer);
+        using var session = local;
+        client.ShowOn(layer);
+        client.Pass(Step);
+        var screen = Assert.IsType<BattlescapeState>(client.Battle.Top);
+        var soldier = Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
+        var heard = campaign.Execute(new AbortMission(soldier.Id)).Events.Concat(campaign.Execute(new FinishBattle()).Events).ToArray();
+        Assert.Contains(heard, static raised => raised is MissionDebriefed);
+        var end = BattleTestSupport.Occupy(host, local);
+        client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, heard));
+        for (var step = 0; step < 3; step++) client.Battle.Tick(Step);
+        Assert.Same(screen, client.Battle.Top);
+        end();
+        client.Battle.Tick(Step);
+        Assert.IsType<DebriefingState>(client.Battle.Top);
     }
 
     [Fact]

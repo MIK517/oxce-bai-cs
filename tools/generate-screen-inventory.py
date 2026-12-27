@@ -92,6 +92,7 @@ PORTED = {
     'BriefingState': ('BriefingState', 'BattleTurnStateTests'),
     'ConfirmEndMissionState': ('ConfirmEndMissionState', 'BattleMessageStateTests'),
     'ConfirmLoadState': ('ConfirmLoadState', 'ConfirmLoadStateTests'),
+    'DebriefingState': ('DebriefingState', 'DebriefingStateTests'),
     'DeleteGameState': ('DeleteGameState', 'DeleteGameStateTests'),
     'ErrorMessageState': ('ErrorMessageState', 'ErrorMessageStateTests'),
     'ExperienceOverviewState': ('ExperienceOverviewState', 'BattleListStateTests'),

@@ -202,8 +202,8 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The log warnings for a missing language key and a plural key read as singular (`Language::getString`), left out by branch 1's S6 and S7 | 2 (the user folder's log) |
 | `ScreenApp.KeyWarnings` written to the log; the window's icon and caption and `Options::save` at exit | 2 (done in S2 and S3) |
 | The options screen's language list (`RuntimeLanguage.GetList`, which has no caller yet and expects the file map's lower-case names) | 2 |
-| `BriefingState`'s music (`playMusic`), the interfaces' sound and music (`State::init`), the panic and berserk sounds | 5 |
-| `BriefingState`'s cutscene (`playCutscene`) | 11 |
+| `BriefingState`'s and `DebriefingState`'s music (`playMusic`), the interfaces' sound and music (`State::init`), the panic and berserk sounds | 5 |
+| `BriefingState`'s cutscene (`playCutscene`), the deployment's over `DebriefingState`, the ending's in place of `BattleEndingScreen`; the main menu after the debriefing of a quick battle | 11 |
 | The main menu's New Battle button and the intro after a change of master (`StartState`, `playIntro`) | 11 |
 | A loaded campaign that has ended (`LoadGameState` opens `StatisticsState`) | 10 |
 | The load list's original saves button (`ListLoadState`) | 13 |

@@ -44,7 +44,8 @@ internal sealed partial class BattleDebriefing
                 continue;
             }
             quantity -= original.GetValueOrDefault(item.Id);
-            if (quantity > 0) recovered.Add(new ReportRecoveredItem(item.Id, quantity));
+            var ammunition = item.Value.BattleType == RuntimeBattleItem.AmmoBattleType || item.Value.BattleType == RuntimeBattleItem.NoneBattleType && item.Value.ClipSize > 0;
+            if (quantity > 0) recovered.Add(new ReportRecoveredItem(item.Id, quantity, ammunition));
         }
         return recovered;
     }

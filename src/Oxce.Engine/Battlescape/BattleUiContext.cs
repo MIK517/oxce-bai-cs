@@ -114,16 +114,20 @@ public sealed class BattleUiContext
     /// <summary>What the windows after the debriefing read and open (<see cref="BattleAfterScreen"/>); null for a host that has none, which then closes the debriefing as before.</summary>
     public BattleAfterHooks? After { get; set; }
 
+    /// <summary>Whether a research is done (<c>SavedGame::isResearched</c>), by which a mod may change a screen's background; null for a host that does not say.</summary>
+    public Func<string, bool>? IsResearched { get; set; }
+
     /// <summary>Called for each sound of what the battlescape shows, when it is heard; the audio branch (Phase 8 branch 5) plays them.</summary>
     public Action<BattleSoundCue>? PlaySound { get; set; }
 
     /// <summary>The events other players' commands caused (the session's client of this one), shown when the battlescape is idle; null for a host that attached none.</summary>
     public BattleSessionFeed? Feed { get; set; }
 
-    /// <summary>What the other players' commands caused since the feed was last asked, before a battlescape is there to follow it. A screen asks at every step: nothing heard makes nothing.</summary>
+    /// <summary>What the other players' commands caused since the feed was last asked, before a battlescape is there to follow it. A screen asks at every step: nothing heard makes nothing.
+    /// While the session runs a command the feed keeps it, as what follows from it asks the host.</summary>
     internal IReadOnlyList<ICampaignEvent> HearOthers()
     {
-        if (Feed is not { } feed || feed.Take() is not { Count: > 0 } batches) return [];
+        if (Queries.Busy || Feed is not { } feed || feed.Take() is not { Count: > 0 } batches) return [];
         var events = new List<ICampaignEvent>();
         foreach (var batch in batches)
             if (!feed.IsOwn(batch)) events.AddRange(batch.Events);
@@ -329,6 +333,13 @@ public sealed class BattleUiContext
         if (notice is not null) ShowNextTurn(notice);
         return true;
     }
+
+    /// <summary>The debriefing, whose OK opens the windows that follow it, or without any the save after the mission, over the geoscape; a host without the windows' hooks has neither.</summary>
+    public DebriefingState CreateDebriefing(MissionDebriefReport report) => new(Layer, report, () =>
+    {
+        if (BattleAfterScreen.Begin(this, report) is { } next) Screens.Push(next);
+        else if (After is not null) BattleAfterScreen.RequestSave(this, report);
+    }, IsResearched, () => Queries.Busy);
 
     /// <summary>The refusal of a battle whose end is recorded: all it still takes is its finish.</summary>
     private const string OutcomePendingCode = "battle.outcome-pending";

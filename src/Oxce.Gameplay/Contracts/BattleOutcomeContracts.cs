@@ -64,12 +64,13 @@ public sealed record ReportMissingItem(string Item, int Quantity, string CraftTy
 /// <summary>A soldier the promotions window lists (<c>PromotionsState</c>): the name, the new rank's string ID and the name of the base he is at.</summary>
 public sealed record ReportPromotion(int SoldierId, string Name, string Rank, string BaseName);
 
-/// <summary>An item the base's stores gained from the mission (the recovered-items page of <c>DebriefingState::init</c>): the item and how many.</summary>
-public sealed record ReportRecoveredItem(string Item, int Quantity);
+/// <summary>An item the base's stores gained from the mission (the recovered-items page of <c>DebriefingState::init</c>): the item, how many and whether the page shows it as ammunition.</summary>
+public sealed record ReportRecoveredItem(string Item, int Quantity, bool IsAmmunition = false);
 
 /// <summary>
 /// What the debriefing window and the windows after it show (<c>DebriefingState</c>): all of it fixed when <see cref="FinishBattle"/> ran, so a client keeps it until its screens close. The windows follow
 /// <c>btnOkClick</c>'s pushes (the reverse of their display order): the autosave, the event, the commendations, then, unless <see cref="DestroyBase"/>, the promotions, the missing items, the containment and the stores.
+/// <see cref="HasOtherBase"/>: X-COM has more than one base, so what was recovered can be transferred.
 /// </summary>
 public sealed record MissionDebriefReport(
     string Title,
@@ -100,7 +101,8 @@ public sealed record MissionDebriefReport(
     bool StoresOverfull,
     bool ManaEnabled = false,
     bool SellShown = true,
-    IReadOnlyList<ReportPromotion>? PromotedSoldiers = null);
+    IReadOnlyList<ReportPromotion>? PromotedSoldiers = null,
+    bool HasOtherBase = false);
 
 /// <summary>The debriefing ran: the battle is deleted, the campaign's changes are made and the report is the screens' to show.</summary>
 public sealed record MissionDebriefed(MissionDebriefReport Report) : ICampaignEvent;

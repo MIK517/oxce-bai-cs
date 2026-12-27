@@ -6,6 +6,7 @@
 # BACK01.SCR and BACK05.SCR, the briefing backgrounds the standard UFO and TFTD rules name (base defenses, T'leth),
 # for the private battles whose briefings open on the layer (S16c).
 # The mainMenu, errorMessages, newGameMenu (S5), geoscape (S5), saveMenus (S7), videoMenu (S10), audioMenu, geoscapeMenu, battlescapeMenu and foldersMenu (S11), controlsMenu and advancedMenu (S12) and modsMenu (S14) categories carry colours of the fixture's own for the menus (Phase 8 branch 2 S4).
+# The debriefing category (Phase 8 branch 4 S16) has a background that a research replaces.
 fontName: Fonts.dat
 interfaces:
   - type: harness
@@ -235,6 +236,31 @@ interfaces:
       - id: tooltip
         color: 110
         color2: 111
+  - type: debriefing
+    backgroundImage: BACK_HARNESS
+    upgBackgroundImage:
+      - [STR_NEW_BACKGROUND, BACK01.SCR]
+    elements:
+      - id: palette
+        color: 1
+      - id: window
+        color: 120
+      - id: heading
+        color: 121
+      - id: text
+        color: 122
+      - id: list
+        color: 123
+        color2: 124
+        custom: 200
+      - id: totals
+        color: 125
+      - id: button
+        color: 126
+      - id: errorPalette
+        color: 2
+      - id: errorMessage
+        color: 127
   - type: errorMessages
     elements:
       - id: geoscapeColor

@@ -344,7 +344,7 @@ public sealed class BattleScreensTests
             refusing = false;
             Press(context.Screens, Enter);
         }
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.Equal((1, finished ? 0 : refused ? 2 : 1), (context.Screens.Count, sent.OfType<FinishBattle>().Count()));
     }
 
@@ -362,7 +362,7 @@ public sealed class BattleScreensTests
         Assert.IsType<AliensCrashState>(context.Screens.Top);
         if (finished) OfAnother(campaign, context, new FinishBattle());
         Press(context.Screens, Enter);
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
     }
 
@@ -460,7 +460,7 @@ public sealed class BattleScreensTests
         Assert.NotNull(battle.PendingOutcome);
         if (finished) OfAnother(campaign, context, new FinishBattle());
         BattleTestSupport.Step(context);
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.Equal((1, 0, finished ? 0 : 1), (context.Screens.Count, sent.OfType<StartFirstTurn>().Count(), sent.OfType<FinishBattle>().Count()));
     }
 
@@ -481,7 +481,7 @@ public sealed class BattleScreensTests
         Assert.Equal((BattleDebriefing.DebriefingRefusalCode, 1), (inventory.Items.Warning, sent.OfType<FinishBattle>().Count()));
         refusing = false;
         Press(context.Screens, Escape);
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
     }
 
     [Fact]
@@ -495,7 +495,7 @@ public sealed class BattleScreensTests
         Press(context.Screens, Escape);
         // NextTurnState::close finishes the battle (the rules record the outcome) and the client runs the debriefing at once.
         Assert.NotNull(battle.PendingOutcome);
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
     }
 
@@ -524,7 +524,7 @@ public sealed class BattleScreensTests
 
         refusing = false;
         Press(context.Screens, Escape);
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.Equal(3, sent.OfType<FinishBattle>().Count());
     }
 

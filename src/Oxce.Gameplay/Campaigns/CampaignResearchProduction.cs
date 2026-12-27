@@ -27,6 +27,9 @@ public sealed record CampaignStrategicEventRequested(string RuleId, string Sourc
 public interface ICampaignResearchProductionQuery
 {
     CampaignResearchProduction QueryResearchProduction(int baseId);
+
+    /// <summary><c>SavedGame::isResearched</c>: the research is done, or the debug mode is on; false for one that the rules do not have.</summary>
+    bool QueryResearched(string id);
 }
 
 /// <summary>Read-only proof for guards that run before the daily research handler.</summary>
@@ -395,6 +398,9 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         return new([new CampaignProductionChanged(owner.Id, command.RuleId, isNew ? owner.Productions.Count - 1 : index,
             command.AssignedEngineers, nextAmount, false)]);
     }
+
+    public bool QueryResearched(string id) =>
+        Read(() => _content.RuntimeRules.Research.TryGet(id, out _) && (_debugMode || HasCompletedResearch(id)));
 
     public CampaignResearchProduction QueryResearchProduction(int baseId)
     {
