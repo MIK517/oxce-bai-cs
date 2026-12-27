@@ -86,8 +86,6 @@ public sealed class BattleScreenMods : IDisposable
             File.WriteAllBytes(Path.Combine(units, sheet + ".PCK"), [.. Enumerable.Range(0, 300).SelectMany(static _ => new byte[] { 0, 1, 255 })]);
             File.WriteAllBytes(Path.Combine(units, sheet + ".TAB"), [.. Enumerable.Repeat((byte)1, 600)]);
         }
-        // The arrow of the facing, which Alt shows.
-        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(files.ModRoot, "UFOGRAPH")).FullName, "DETBLOB.DAT"), new byte[4096]);
         var terrain = Directory.CreateDirectory(Path.Combine(files.ModRoot, "TERRAIN")).FullName;
         foreach (var set in sets.Where(static set => set != "BLANKS"))
         {

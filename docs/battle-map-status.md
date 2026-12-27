@@ -815,7 +815,7 @@ What a blast took is out at once and no longer drawn (`UnitSprite::draw` returns
 
 **No place for what is not seen in the AI's turn.** The reference has its camera on the AI's unit then, so its sounds come from about the middle; the port's camera stays, and the column would tell where the unit is. So in a turn that the AI plays the filter takes the place from every sound of something that the side does not see (`BattleEventStamp.AiPlays`, `Viewing.FromUnseen`), S6's doors, hits, blows, deaths and shots too. On X-COM's turn they keep it, and so do a hit and a landing out of sight when the side sees who fired. What an unseen unit hits far away the reference hears from its side, the port from the middle (ADR 0055).
 
-A medikit is heard when it is used, in its window (`BattleMedikitScreen`), and not again when the battlescape shows what it did.
+A medikit is heard when it is used, in its window (`MedikitState`), and not again when the battlescape shows what it did.
 ## S22 — The other side's turn (2026-12-25)
 
 **What the host tells.** `AiUnitSelected` has the unit that the AI is at, -1 for one that the side does not see, the progress of `BattlescapeGame::think`, and whether the camera goes there. It comes when a side's turn begins that no player plays, at each selection (before an idle unit's last turn, as `handleAI` selects first), when the last unit is done, and when the progress changed.

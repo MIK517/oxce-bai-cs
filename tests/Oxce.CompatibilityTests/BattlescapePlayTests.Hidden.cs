@@ -515,10 +515,10 @@ public sealed partial class BattlescapePlayTests
             ? new CampaignCommandResult([new MedikitUsed(use.UnitId, use.ItemId, use.UnitId, use.Action, use.BodyPart, false, true) { Sound = new(31, null) }]) : null);
         var (id, cues) = (play.Arena.Soldier.Id, new List<BattleSoundCue>());
         play.Context.PlaySound = cues.Add;
-        var view = new BattleMedikitView(id, "SOLDIER", 5, 9, 0, 50, 10, 20, [1, 0, 0, 0, 0, 0], 3, 2, 1);
+        var view = new BattleMedikitView(id, "GRENADE", [1, 0, 0, 0, 0, 0], 3, 2, 1);
         play.Context.Feed!.OnEvents(new SessionEvents(PlayerId.Local, null, [new MedikitOpened(id, 7, id, view)]));
         play.Tick();
-        play.Key('1');
+        play.Key('3');
         Assert.Equal([new BattleSoundCue(31, Map.MiddleAngle)], cues);
         play.Context.Feed.OnEvents(new SessionEvents(PlayerId.Local, new UseMedikit(id, 7, BattleMedikitAction.Heal), [new MedikitUsed(id, 7, id, BattleMedikitAction.Heal, 0, false, true) { Sound = new(31, null) }]));
         play.Key(27);

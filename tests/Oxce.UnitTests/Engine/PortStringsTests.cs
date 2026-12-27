@@ -15,9 +15,9 @@ public sealed partial class PortStringsTests
         string Localize(string key) => language.GetValueOrDefault(key, key);
 
         Assert.Equal("Unite 4", PortStrings.Get(Localize, "PORT_UNNAMED_UNIT", 4));
-        Assert.Equal("facing 4", PortStrings.Get(Localize, "PORT_SCANNER_FACING", 4));
+        Assert.Equal("cutscene 4", PortStrings.Get(Localize, "PORT_FOLLOW_UP_CUTSCENE", 4));
         Assert.Equal("PORT_UNKNOWN", PortStrings.Get(Localize, "PORT_UNKNOWN"));
-        Assert.Equal("HP 3/12  Stun 6  Morale 90  En 4/5", PortStrings.Get(Localize, "PORT_MEDIKIT_STATS", 3, 12, 6, 90, 4, 5));
+        Assert.Equal("Fuel 3/12  Damage 6  Shield 90/4", PortStrings.Get(Localize, "PORT_CRAFT_SERVICE", 3, 12, 6, 90, 4));
     }
 
     [Fact]

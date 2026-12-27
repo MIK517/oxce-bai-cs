@@ -71,6 +71,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleMedikitAimView? QueryMedikitAim(int unitId, int itemId) => Live is { } viewer ? _host.QueryMedikitAim(viewer, unitId, itemId) : null;
 
+    public BattleMedikitView? QueryMedikit(int unitId, int itemId) => Live is { } viewer ? _host.QueryMedikit(viewer, unitId, itemId) : null;
+
     public BattleLegalActions? QueryLegalActions(int unitId) => Live is { } viewer ? _host.QueryLegalActions(viewer, unitId) : null;
 
     public BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal) =>

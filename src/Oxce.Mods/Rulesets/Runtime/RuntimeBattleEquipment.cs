@@ -125,6 +125,7 @@ public sealed class RuntimeBattleEquipment
             Medikit = new RuntimeMedikit(values.GetInteger("medikitType"), values.Boolean("medikitTargetSelf"), values.Boolean("medikitTargetImmune"),
                 values.GetInteger("medikitTargetMatrix"), values.GetInteger("woundRecovery"), values.GetInteger("healthRecovery"), values.GetInteger("stunRecovery"),
                 values.GetInteger("energyRecovery"), values.GetInteger("manaRecovery"), values.GetInteger("moraleRecovery"), (float)values.Real("painKillerRecovery")),
+            MedikitLook = new RuntimeMedikitLook(values.GetString("painKillerActionName"), values.GetString("stimulantActionName"), values.GetString("healActionName"), values.GetString("medikitBackground")),
             SpawnUnit = values.NullableName("spawnUnit") ?? "",
             SpawnItem = values.NullableName("spawnItem") ?? "",
             SpawnUnitFaction = values.GetInteger("spawnUnitFaction"),
@@ -415,6 +416,12 @@ public sealed record RuntimeBattleInventory(string Id, int Type, IReadOnlyList<R
 
 public sealed record RuntimeInventorySlot(int X, int Y);
 
+/// <summary>The strings of a medikit's three actions on its screen (<c>painKillerActionName</c>, <c>stimulantActionName</c>, <c>healActionName</c>), and the image behind them (<c>medikitBackground</c>), empty for the game's.</summary>
+public sealed record RuntimeMedikitLook(string PainKiller, string Stimulant, string Heal, string Background)
+{
+    public static readonly RuntimeMedikitLook Default = new("STR_PAIN_KILLER", "STR_STIMULANT", "STR_HEAL", "");
+}
+
 /// <summary>
 /// A medikit's fields (<c>RuleItem</c>): the type (<c>BattleMediKitType</c>: 0 the screen with its three actions, 1 heal, 2 stimulant, 3 painkiller: one use at once), who it may be used on
 /// (itself, units that cannot bleed, and the matrix of <c>getAllowTarget*</c>: bit 1 a friend on the ground, 2 standing, 4 a neutral on the ground, 8 standing, 16 a hostile on the ground, 32 standing),
@@ -522,6 +529,9 @@ public sealed record RuntimeBattleItem(
 
     /// <summary>RuleItem's medikit fields (<c>medikitType</c>, <c>medikitTargetSelf</c>, <c>medikitTargetImmune</c>, <c>medikitTargetMatrix</c> and the recoveries).</summary>
     public RuntimeMedikit Medikit { get; init; } = RuntimeMedikit.Default;
+
+    /// <summary>What a medikit's screen is drawn with.</summary>
+    public RuntimeMedikitLook MedikitLook { get; init; } = RuntimeMedikitLook.Default;
 
     /// <summary>RuleItem::getSpawnUnit and getSpawnItem ("" for none), getSpawnUnitFaction (-1 for the owner's) and the chances (getSpawnUnitChance, getSpawnItemChance: <c>specialChance</c> unless set).</summary>
     public string SpawnUnit { get; init; } = "";

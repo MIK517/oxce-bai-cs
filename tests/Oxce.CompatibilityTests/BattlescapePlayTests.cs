@@ -570,8 +570,8 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
     }
 
     [Theory]
-    [InlineData(6, "    heal: 3\n    medikitTargetSelf: true\n", typeof(BattleMedikitScreen))]
-    [InlineData(7, "", typeof(BattleScannerScreen))]
+    [InlineData(6, "    heal: 3\n    medikitTargetSelf: true\n", typeof(MedikitState))]
+    [InlineData(7, "", typeof(ScannerState))]
     [InlineData(8, "", typeof(UnitInfoState))]
     public void AnItemsUseOpensItsScreen(int battleType, string more, Type screen)
     {

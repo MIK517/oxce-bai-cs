@@ -168,7 +168,8 @@ internal sealed partial class BattleState
         if (!usable.Usable) return BattleAttackReasons.ForMessage(usable.Message);
         if (!Enum.IsDefined(action)) return BattleItemUseReasons.ActionUnknown;
         if (action == BattleMedikitAction.Heal && (uint)bodyPart >= BodyParts) return BattleItemUseReasons.BodyPartUnknown;
-        if (MedikitCharges(weapon, action) <= 0) return BattleAttackReasons.ForMessage(BattleItemUseReasons.NoUsesLeft);
+        // A quantity below zero never runs out on the screen, unlike with the use line of the other types.
+        if (MedikitCharges(weapon, action) == 0) return BattleAttackReasons.ForMessage(BattleItemUseReasons.NoUsesLeft);
         var open = OpenMedikitTarget(unit, weapon);
         var target = open ?? MedikitTarget(unit, weapon);
         if (target is null) return BattleAttackReasons.ForMessage(BattleAttackReasons.NoOneThere);
@@ -177,7 +178,7 @@ internal sealed partial class BattleState
     }
 
     /// <summary>
-    /// The unit the medikit screen was opened on (<c>MedikitState</c> keeps its target while it is open): still that medikit, the unit not dead or removed and at the user's tile or beside it
+    /// The unit the medikit screen was opened on (<c>MedikitState</c> keeps its target while it is open): still that medikit, the unit not dead or removed and with a tile of it at the user's or beside it
     /// (a unit that woke is put there). Null once the screen closed (its last use said it could not go on) or when it no longer applies, and the use line's rules choose again.
     /// </summary>
     private BattleUnit? OpenMedikitTarget(BattleUnit user, BattleItem weapon)
@@ -187,7 +188,10 @@ internal sealed partial class BattleState
             return null;
         // The screen is modal: a unit that walked, turned or lived through a turn change since it opened has closed it.
         if (user.MedikitScreenStamp is not { } stamp || stamp.At != here || stamp.Direction != user.Direction || stamp.Turn != Turn * 3 + (int)Side) return null;
-        return Math.Abs(at.X - here.X) <= 1 && Math.Abs(at.Y - here.Y) <= 1 && Math.Abs(at.Z - here.Z) <= 1 ? target : null;
+        // A big unit's position is its north-west tile, and a big user reaches from each of its tiles.
+        return Beside(here.X - at.X) && Beside(here.Y - at.Y) && Math.Abs(at.Z - here.Z) <= 1 ? target : null;
+
+        bool Beside(int from) => from >= -user.ArmorSize && from <= target.ArmorSize;
     }
 
     private void SetMedikitScreen(BattleUnit user, BattleItem weapon, BattleUnit target)
@@ -208,10 +212,17 @@ internal sealed partial class BattleState
         user.MedikitScreenSkill = null;
     }
 
-    /// <summary>What <c>MedikitState</c> shows: the target's bars and wounds and the uses left of the medikit.</summary>
+    /// <summary>What <c>MedikitState</c> shows: the target's wounds and the uses left of the medikit.</summary>
     private static BattleMedikitView MedikitScreenView(BattleItem weapon, BattleUnit target) =>
-        new(target.Id, target.UnitType, target.Health, target.Stats.Health, target.StunLevel, target.Morale, target.Energy, target.Stats.Stamina, [.. target.FatalWounds],
-            weapon.HealQuantity, weapon.StimulantQuantity, weapon.PainKillerQuantity);
+        new(target.Id, weapon.ItemType, [.. target.FatalWounds], weapon.HealQuantity, weapon.StimulantQuantity, weapon.PainKillerQuantity);
+
+    /// <summary>The screen that a unit of the viewer's side has open on a medikit, as it is now.</summary>
+    internal BattleMedikitView? OpenMedikit(BattleViewer viewer, int unitId, int itemId)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        return UnitById(unitId) is { IsOut: false } user && user.Faction == viewer.Faction && ItemById(itemId) is { HasRule: true } weapon && weapon.OwnerUnitId == user.Id &&
+            OpenMedikitTarget(user, weapon) is { } target ? MedikitScreenView(weapon, target) : null;
+    }
 
     private static int MedikitCharges(BattleItem weapon, BattleMedikitAction action) => action switch
     {

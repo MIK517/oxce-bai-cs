@@ -23,7 +23,7 @@ public sealed partial class BattlescapeState
     private BattleOutcomePending? _outcome;
     private bool _finishRefused, _autosaveAsked, _opensTurn, _endTurnConfirmed;
     private EndMissionConfirmationAsked? _endConfirmation;
-    private BattleMedikitScreen? _medikit;
+    private MedikitState? _medikit;
     private long _refreshed = -1;
 
     /// <summary>The player's turn has opened, and the model has not been compared with the view since.</summary>
@@ -48,10 +48,10 @@ public sealed partial class BattlescapeState
     private void Revealed()
     {
         // MedikitState: a use that could not be paid closed it, and the battlescape says why.
-        if (_medikit is { ExitRequested: true } closed)
+        if (_medikit is { IsClosed: true } closed)
         {
             _medikit = null;
-            if (closed.ClosedWith.Length != 0) Warn(closed.ClosedWith);
+            if (closed.ClosedWith is { } refused) ShowRefusal(refused.Code, refused.TextKey ?? "");
         }
         // NextTurnState::close (btnCenterClick), and the first opening.
         if (_opensTurn && !_queries.Busy)
@@ -357,11 +357,13 @@ public sealed partial class BattlescapeState
                 break;
             case MedikitOpened { Screen: { } view } opened when heard.Own:
                 ShowGameCursor(true);
-                Battle.Screens.Push(_medikit = new BattleMedikitScreen(Battle, opened.UnitId, opened.ItemId, view));
+                Battle.Screens.OpenInfoScreen();
+                Battle.Screens.Push(_medikit = new MedikitState(Battle, Model.Depth, opened.UnitId, opened.ItemId, view));
                 return true;
             case ItemScanned scan when heard.Own:
                 ShowGameCursor(true);
-                Battle.Screens.Push(new BattleScannerScreen(Battle, scan));
+                Battle.Screens.OpenInfoScreen();
+                Battle.Screens.Push(new ScannerState(Battle, Model, scan));
                 return true;
             case MindProbed probed:
                 if (probed.Sound is { } probing) Play(probing);

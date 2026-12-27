@@ -36,6 +36,9 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
     /// <inheritdoc cref="IBattleViewQuery.QueryAlienInventory"/>
     BattleAlienInventoryView? QueryAlienInventory(int unitId);
     BattleMedikitAimView? QueryMedikitAim(int unitId, int itemId);
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryMedikit"/>
+    BattleMedikitView? QueryMedikit(int unitId, int itemId);
     BattleLegalActions? QueryLegalActions(int unitId);
     BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal);
     BattleReachableView? QueryReachable(int unitId);

@@ -16,6 +16,9 @@ public sealed class RuntimeBattleLook
     /// <summary>An item's sprites and sounds.</summary>
     public RuntimeItemPresentation Item(string itemType) => _rules.BattleItem(itemType).Presentation;
 
+    /// <summary>What a medikit's screen is drawn with.</summary>
+    public RuntimeMedikitLook Medikit(string itemType) => _rules.BattleItem(itemType).MedikitLook;
+
     /// <summary>Whether an item is a grenade, a proximity grenade or a flare, whose priming has a key in the action menu.</summary>
     public bool IsThrownPrimed(string itemType) =>
         _rules.Items.GetRequiredValue(itemType).BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType or RuntimeBattleItem.FlareBattleType;

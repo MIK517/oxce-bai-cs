@@ -24,11 +24,18 @@ internal static class BattlePanelFixture
     /// <summary>The colours of the inventory's background, of the paperdoll of any armor and of the buttons that are pictures of their own.</summary>
     internal const byte Backdrop = 10, Paperdoll = 11, CopyButton = 12, PasteButton = 13, LinksButton = 14, CopiedButton = 72, PasteTemplateButton = 73;
 
+    /// <summary>The images of the medikit's and the scanner's screens.</summary>
+    internal const byte MedikitBorder = 15, ScannerBorder = 26, ScannerBackground = 27;
+
+    /// <summary>The first frame of <c>DETBLOB.DAT</c>, and a pixel of <c>MEDIBITS.DAT</c>, whose frames each have nine rows of their own and all have the last column.</summary>
+    internal const byte Blob = 208, BodyPixel = 5;
+    internal const int BodyPartRows = 9;
+
     private static readonly (string Name, int Width, int Height, int Count, byte First)[] Sets =
     [
         ("SPICONS.DAT", 32, 24, 8, 1), ("KneelButton", 32, 16, 2, 40), ("Touch", 32, 24, 10, 60), ("SCANG.DAT", 4, 4, 8, 80), ("BIGOBS.PCK", 32, 48, 6, 100), ("SMOKE.PCK", 32, 40, 30, 120),
         ("TinyRanks", 7, 7, 4, 160), ("BLANKS.PCK", 32, 40, 1, 1), ("CURSOR.PCK", 32, 40, 17, 1),
-        ("HIT.PCK", 32, 40, 12, 180), ("X1.PCK", 128, 64, 8, 200),
+        ("HIT.PCK", 32, 40, 12, 180), ("X1.PCK", 128, 64, 8, 200), ("DETBLOB.DAT", 16, 16, 15, 208),
     ];
 
     /// <summary>Those that are the game's own files; the others are a mod's images.</summary>
@@ -42,6 +49,7 @@ internal static class BattlePanelFixture
         ["CURSOR.PCK"] = "UFOGRAPH",
         ["HIT.PCK"] = "UFOGRAPH",
         ["X1.PCK"] = "UFOGRAPH",
+        ["DETBLOB.DAT"] = "UFOGRAPH",
     };
 
     /// <summary>The mod, with more images.</summary>
@@ -195,6 +203,8 @@ internal static class BattlePanelFixture
             for (var frame = 0; frame < set.Count; frame++) picture.FillRectangle(0, frame * set.Height, set.Width, set.Height, (byte)(set.First + frame));
             Save(set.Name, picture);
         }
+        var bits = Enumerable.Range(0, 6).SelectMany(static part => Enumerable.Range(0, 52 * 58).Select(at => at / 52 / BodyPartRows == part || at % 52 == 51 ? BodyPixel : (byte)0));
+        File.WriteAllBytes(Path.Combine(root, "UFOGRAPH", "MEDIBITS.DAT"), [.. bits]);
         foreach (var image in Singles(images))
         {
             var picture = new IndexedSurface(image.Width, image.Height);
@@ -207,7 +217,7 @@ internal static class BattlePanelFixture
 
     private static (string Name, int Width, int Height, byte Color)[] Singles((string Name, int Width, int Height, byte Color)[] images) =>
     [
-        ("ICONS.PCK", 320, 200, IconPixel), ("TAC01.SCR", 320, 200, Backdrop), ("UNIBORD.PCK", 320, 200, Backdrop), ("InvCopy", 32, 22, CopyButton), ("InvPasteEmpty", 32, 22, PasteButton), ("InvCopyActive", 32, 22, CopiedButton), ("InvPaste", 32, 22, PasteTemplateButton), ("oxceLinksInv", 23, 22, LinksButton),
+        ("ICONS.PCK", 320, 200, IconPixel), ("TAC01.SCR", 320, 200, Backdrop), ("UNIBORD.PCK", 320, 200, Backdrop), ("MEDIBORD.PCK", 320, 200, MedikitBorder), ("DETBORD.PCK", 320, 200, ScannerBorder), ("DETBORD2.PCK", 320, 200, ScannerBackground), ("InvCopy", 32, 22, CopyButton), ("InvPasteEmpty", 32, 22, PasteButton), ("InvCopyActive", 32, 22, CopiedButton), ("InvPaste", 32, 22, PasteTemplateButton), ("oxceLinksInv", 23, 22, LinksButton),
         .. images.Any(static image => image.Name == "MAN_") ? images : [("MAN_", 40, 70, Paperdoll), .. images],
     ];
 }

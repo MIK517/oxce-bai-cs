@@ -423,6 +423,9 @@ public interface IBattleViewQuery
     /// <summary>Whom a medikit would treat (<see cref="BattleMedikitAimView"/>), or null when it is nobody, the item is no medikit in a hand or of the special button of the unit, or the unit is not the viewer's side's live unit.</summary>
     BattleMedikitAimView? QueryMedikitAim(BattleViewer viewer, int unitId, int itemId);
 
+    /// <summary>What the screen shows that the unit opened with the medikit (<see cref="BattleMedikitView"/>), or null when it can go on no more, the medikit is gone, or the unit is not the viewer's side's live unit.</summary>
+    BattleMedikitView? QueryMedikit(BattleViewer viewer, int unitId, int itemId);
+
     /// <summary>The actions the rules accept for the viewer's unit now, or null when the unit is not the viewer's side's live unit.</summary>
     BattleLegalActions? QueryLegalActions(BattleViewer viewer, int unitId);
 

@@ -24,7 +24,7 @@ for the session rules.
 | S9 the layout windows, the inventory's extended links | Done (2026-12-27) |
 | S10 `UnitInfoState` | Done (2026-12-27) |
 | S11 `AlienInventoryState` | Done (2026-12-27) |
-| S12 `MedikitState`, `ScannerState` | Not started |
+| S12 `MedikitState`, `ScannerState` | Done (2026-12-27) |
 | S13 `MiniMapState` | Not started |
 | S14 the hit log, the turn diary, the experience lists, the melee preview | Not started |
 | S15 the battlescape's extended links, the briefings, `AliensCrashState` | Not started |
@@ -412,6 +412,29 @@ The smoke run stays on the geoscape and does not open the screen.
 
 Tests: `AlienInventoryStateTests`; the click in `BattlescapePlayTests`; the globals in `CampaignStartRuleCatalogTests`.
 
+## S12 — The medikit and the scanner (2026-12-27)
+
+Reference: `MedikitState`, `MedikitView`, `ScannerState`, `ScannerView`; `TileEngine::medikitRemoveIfEmpty`. The screens are the files of these names; `BattleItemScreens.cs` is gone, and `BattleScreens` no longer opens a base
+resolution for a 640x400 screen.
+
+- **The medikit** has the names of its actions and its image by the item (`RuntimeMedikitLook`: `painKillerActionName`, `stimulantActionName`, `healActionName`, `medikitBackground`). After a heal the first wounded part is chosen; the
+  other two leave the choice. A use that cannot be paid closes it, and the battlescape says why; one that
+  costs nothing is no action, which closes it without a message; one after which it cannot go on closes it too. With none left a press does nothing.
+- **An empty medikit** stays open and does nothing. The host removes a consumable one at its last use, the reference when the screen closes: the screen shows zeros until then, so the player sees no difference.
+- **A quantity below zero** never runs out in this screen, as in the reference: the host refused it before.
+- **`BattleMedikitView`** has the item's type, the wounds and what is left, and no longer the target's health, stun, morale and energy, which the reference does not show.
+- **Another player's action** (the reference has none) is followed by the new query `QueryMedikit`, which answers for the screen that the unit has open; it closes when there is no answer, as in S10. The host keeps
+  the screen while a tile of the target is at or beside one of the user's, whichever of them is big. While the host runs another
+  command a press does nothing.
+- **The scanner** shows `ItemScanned` as it was when the scanner was used, in two pictures by turns; the user's place comes from the client's model.
+
+Compared with the reference's own screens on the seven private battle saves, at 320x200 and 640x400: 1,626 pictures with their palettes, 690 of the medikit (every medikit of the rules, three settings of wounds and
+quantities) and 936 of the scanner (every unit as its user, both pictures of the blobs), all equal. The presses were not compared.
+
+Tests: `MedikitStateTests` (also the host's answers), `ScannerStateTests`; the opening from the battlescape in `BattlescapePlayTests`.
+
+The smoke run stays on the geoscape and does not open the screens.
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -462,18 +485,18 @@ From this branch:
 - **S11:** a screen without a line for warnings shows a refusal's code by an `InfoboxState`. A picture that only some mods have comes into a test by the `changes` of `BattleScreenMods.Context`, as another name for a file of the fixture
   (`AlienInventoryStateTests.Picture`).
 
+- **S12:** `BattlePanelFixture` has the pictures of both screens; the frames of `MEDIBITS.DAT` have nine rows each, so that a click finds a part.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S12**, `MedikitState` with `MedikitView` and `ScannerState` with `ScannerView`, in place of the 640x400 ones ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S12; [ADR
-0056](decisions/0056-battle-screens-and-inventory.md)): the body parts, the wound list, the three buttons and their messages, the end of an empty kit; the scanner's animated blobs and arrows.
+**S13**, `MiniMapState` with `MiniMapView` ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S13; [ADR 0056](decisions/0056-battle-screens-and-inventory.md)), by `keyBattleMap` and the panel's
+button: the tiles, units and items from the client's model, the levels, the wheel, the click and the drag that move the map's camera, `maximizeInfoScreens`.
 
-- **What goes:** `BattleMedikitScreen` and `BattleScannerScreen` in `BattleItemScreens.cs`, with their place in `BattleScreens.IsInfoScreen`, which opens and closes the base resolution of `maximizeInfoScreens` for them: the
-  new screens do it as `UnitInfoState` and `AlienInventoryState` do.
-- **What is there:** `UseMedikit`, `MedikitUsed`, `BattleMedikitView` and `ItemScanned` are the host's side.
-- Each gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`.
+- It gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`, and removes its refusal code at the top of `BattlescapeState.Play.cs`.
+- An animated widget of a screen with a frame of its own over it: `ScannerView` and `ScannerState` (S12).
 
-Uses from this branch's list "S10" and "S11", from branch 3's "Every screen" and "The battlescape's keys and windows".
+Uses from this branch's list "S11" and "S12", from branch 3's "Every screen", "The battlescape's keys and windows" and "Item and unit pictures".
 
-Then **S13**, by the plan's table.
+Then **S14**, by the plan's table.

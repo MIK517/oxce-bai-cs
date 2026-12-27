@@ -66,11 +66,10 @@ public enum BattleMedikitAction
 public sealed record UseMedikit(int UnitId, int ItemId, BattleMedikitAction Action, int BodyPart = 1) : IBattleCommand, IUnitCommand;
 
 /// <summary>
-/// What the medikit screen shows of the unit it works on (<c>MedikitState</c>: the unit's bars, the wounds of each body part in the order of <see cref="UseMedikit"/>'s body parts, and the uses the medikit
+/// What the medikit screen shows (<c>MedikitState</c>): the unit it works on, the type of the medikit, the wounds of each body part in the order of <see cref="UseMedikit"/>'s body parts, and the uses the medikit
 /// has left of each action). Only the user's side is told: <see cref="MedikitUsed"/> shows it to the user's own viewers alone (the others see that a medikit was used, not the target's state).
 /// </summary>
-public sealed record BattleMedikitView(int TargetUnitId, string UnitType, int Health, int MaxHealth, int Stun, int Morale, int Energy, int MaxEnergy, IReadOnlyList<int> Wounds,
-    int HealUses, int StimulantUses, int PainKillerUses);
+public sealed record BattleMedikitView(int TargetUnitId, string ItemType, IReadOnlyList<int> Wounds, int HealUses, int StimulantUses, int PainKillerUses);
 
 /// <summary>A medikit's use line found its target (<c>ActionMenuState::handleAction</c>): the medikit screen opens on it, with what it shows (<see cref="Screen"/>).</summary>
 public sealed record MedikitOpened(int UnitId, int ItemId, int TargetUnitId, BattleMedikitView? Screen = null) : Campaigns.ICampaignEvent;

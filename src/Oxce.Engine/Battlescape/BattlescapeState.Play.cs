@@ -414,10 +414,12 @@ public sealed partial class BattlescapeState
     }
 
     /// <summary>The reference's own result, or what the port cannot do yet. Any other refusal is one of which the reference says nothing.</summary>
-    private void ShowRefusal()
+    private void ShowRefusal() => ShowRefusal(Commands.Message, Commands.MessageKey);
+
+    private void ShowRefusal(string code, string textKey)
     {
-        if (Commands.MessageKey.Length != 0) Warn(Commands.MessageKey);
-        else if (Commands.Message.Contains("unsupported", StringComparison.Ordinal) || Commands.Message.Contains("unavailable", StringComparison.Ordinal)) WarnRaw(Commands.Message);
+        if (textKey.Length != 0) Warn(textKey);
+        else if (code.Contains("unsupported", StringComparison.Ordinal) || code.Contains("unavailable", StringComparison.Ordinal)) WarnRaw(code);
     }
 
     private void MoveUpDown(bool up)

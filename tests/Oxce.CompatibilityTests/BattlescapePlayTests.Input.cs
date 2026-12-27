@@ -367,9 +367,9 @@ public sealed partial class BattlescapePlayTests
         using var play = new Playing(mods, arena);
         play.Click(play.Screen.RightHand.Picture);
         play.Key("keyBattleActionItem1");
-        Assert.IsType<BattleMedikitScreen>(play.Top);
+        Assert.IsType<MedikitState>(play.Top);
         arena.Soldier.TimeUnits = 5;
-        play.Key('p');
+        play.Key('1');
         play.Tick();
         Assert.Equal((play.Screen, "STR_NOT_ENOUGH_TIME_UNITS"), (play.Top, play.Warning));
         // Another player's screens are theirs.

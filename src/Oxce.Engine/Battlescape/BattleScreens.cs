@@ -24,9 +24,7 @@ public sealed class BattleScreens(ScreenContext layer)
     /// <param name="closed">Runs once the screen asked to exit and has left the stack.</param>
     public void Push(IIndexedLoopClient screen, Action? closed = null)
     {
-        var state = State(screen, closed);
-        if (IsInfoScreen(screen)) OpenInfoScreen();
-        Push(state);
+        Push(State(screen, closed));
     }
 
     /// <summary>The top state leaves and <paramref name="state"/> takes its place; what is below is not revealed.</summary>
@@ -44,14 +42,10 @@ public sealed class BattleScreens(ScreenContext layer)
     {
         Closed = () =>
         {
-            if (IsInfoScreen(screen)) CloseInfoScreen();
             (screen as BattleScreenBase)?.LeftStack();
             closed?.Invoke();
         },
     };
-
-    private static bool IsInfoScreen(IIndexedLoopClient screen) =>
-        screen is BattleMedikitScreen or BattleScannerScreen;
 
     /// <summary>
     /// <c>maximizeInfoScreens</c> in the constructors of <c>AlienInventoryState</c>, <c>InventoryState</c>, <c>MedikitState</c>, <c>ScannerState</c> and <c>UnitInfoState</c>:
