@@ -1,6 +1,5 @@
 using System.Globalization;
 using Oxce.Core.Text;
-using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Contracts;
 
@@ -10,7 +9,7 @@ namespace Oxce.Engine.Battlescape;
 /// <c>DebriefingState</c>: the report that <see cref="FinishBattle"/> made, on three pages that one button turns: the score with its rating, what the soldiers have learnt, and what the base's stores gained.
 /// The windows that <c>btnOkClick</c> pushes are whoever's that opened it.
 /// </summary>
-public sealed class DebriefingState : ScreenState
+public sealed class DebriefingState : DebriefingWindowState
 {
     public const string SellCode = "battle.debriefing-sell-unsupported (Phase 8 branch 9, SellState)";
     public const string TransferCode = "battle.debriefing-transfer-unsupported (Phase 8 branch 9, TransferBaseState)";
@@ -19,8 +18,6 @@ public sealed class DebriefingState : ScreenState
     private const string Category = "debriefing";
     private const int RowHeight = 8, ListHeight = 80, Gap = 5;
 
-    private readonly Action _closed;
-    private readonly Func<bool>? _isBusy;
     private int _page;
     private string _currentTooltip = "";
     private bool _cutsceneNamed;
@@ -31,11 +28,9 @@ public sealed class DebriefingState : ScreenState
     /// <param name="isResearched">Whether a research is done, which may change the background; null without a campaign.</param>
     /// <param name="isBusy">Whether the host runs a command, so that what follows OK cannot be asked of it: OK says so then and is pressed again. Null for a host that never does.</param>
     public DebriefingState(ScreenContext context, MissionDebriefReport report, Action closed, Func<string, bool>? isResearched = null, Func<bool>? isBusy = null)
-        : base(context)
+        : base(context, closed, isBusy)
     {
         Report = report ?? throw new ArgumentNullException(nameof(report));
-        _closed = closed ?? throw new ArgumentNullException(nameof(closed));
-        _isBusy = isBusy;
         Window = new Window(this, 320, 200);
         Ok = new TextButton(40, 12, 16, 180);
         Stats = new TextButton(60, 12, 244, 180);
@@ -82,10 +77,7 @@ public sealed class DebriefingState : ScreenState
 
         SetWindowBackground(Window, Category, isResearched);
 
-        Ok.SetText(Tr("STR_OK").Text);
-        Ok.OnMouseClick(_ => Close());
-        Ok.OnKeyboardPress(_ => Close(), Context.Keys["keyOk"]);
-        Ok.OnKeyboardPress(_ => Close(), Context.Keys["keyCancel"]);
+        ClosesBy(Ok);
         Stats.OnMouseClick(_ =>
         {
             _page = (_page + 1) % 3;
@@ -241,20 +233,9 @@ public sealed class DebriefingState : ScreenState
 
     private static string Flipped(string text) => UnicodeText.ColorFlip + text + UnicodeText.ColorFlip;
 
-    private void Close()
-    {
-        if (_isBusy?.Invoke() == true)
-        {
-            Refuse(SessionReasons.CommandRunning);
-            return;
-        }
-        PopState();
-        _closed();
-    }
-
-    private void Refuse(string code)
+    private protected override void Refuse(string code)
     {
         var look = Context.Content.GetInterface(Category);
-        Context.Screens!.Push(new ErrorMessageState(Context, code, Palette, look.GetElement("errorMessage").Color ?? int.MaxValue, "BACK01.SCR", look.GetElement("errorPalette").Color ?? int.MaxValue));
+        Refuse(code, look.GetElement("errorMessage").Color ?? int.MaxValue, look.GetElement("errorPalette").Color ?? int.MaxValue);
     }
 }

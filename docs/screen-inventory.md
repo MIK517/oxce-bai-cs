@@ -8,14 +8,14 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 54, not ported 10, not started 141.
+States: 205; ported 58, not ported 10, not started 137.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
 | 2 `claude/menus-saves-options` | 27 | 27 | 0 | 0 |
 | 3 `claude/battle-map` | 11 | 1 | 10 | 0 |
-| 4 `claude/battle-screens-inventory` | 24 | 20 | 0 | 4 |
+| 4 `claude/battle-screens-inventory` | 24 | 24 | 0 | 0 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
 | 7 `claude/geoscape-screens` | 39 | 0 | 0 | 39 |
 | 8 `claude/base-personnel-craft-screens` | 40 | 0 | 0 | 40 |
@@ -192,9 +192,9 @@ States: 205; ported 54, not ported 10, not started 141.
 | `BattlescapeState` | 3 | ported: `BattlescapeState`, tested by `BattlescapeStateTests` |
 | `BriefingLightState` | 4 | ported: `BriefingLightState`, tested by `BriefingLightStateTests` |
 | `BriefingState` | 1 | ported: `BriefingState`, tested by `BattleTurnStateTests` |
-| `CannotReequipState` | 4 | not started |
-| `CommendationLateState` | 4 | not started |
-| `CommendationState` | 4 | not started |
+| `CannotReequipState` | 4 | ported: `CannotReequipState`, tested by `AfterDebriefingStateTests` |
+| `CommendationLateState` | 4 | ported: `CommendationLateState`, tested by `AfterDebriefingStateTests` |
+| `CommendationState` | 4 | ported: `CommendationState`, tested by `AfterDebriefingStateTests` |
 | `ConfirmEndMissionState` | 1 | ported: `ConfirmEndMissionState`, tested by `BattleMessageStateTests` |
 | `DebriefingState` | 4 | ported: `DebriefingState`, tested by `DebriefingStateTests` |
 | `ExperienceOverviewState` | 4 | ported: `ExperienceOverviewState`, tested by `BattleListStateTests` |
@@ -214,7 +214,7 @@ States: 205; ported 54, not ported 10, not started 141.
 | `NoExperienceState` | 4 | ported: `NoExperienceState`, tested by `BattleListStateTests` |
 | `PrimeGrenadeState` | 4 | ported: `PrimeGrenadeState`, tested by `BattleMenuStatesTests` |
 | `ProjectileFlyBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
-| `PromotionsState` | 4 | not started |
+| `PromotionsState` | 4 | ported: `PromotionsState`, tested by `AfterDebriefingStateTests` |
 | `PsiAttackBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `ScannerState` | 4 | ported: `ScannerState`, tested by `ScannerStateTests` |
 | `SkillMenuState` | 4 | ported: `ActionMenuState`, tested by `BattlescapePlayTests` |

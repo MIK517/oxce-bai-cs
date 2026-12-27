@@ -136,9 +136,9 @@ public sealed class GeoscapeNotificationsTests
     [Fact]
     public void MedalsThePsiReminderAndTheEndingVideoHaveTheirWindows()
     {
-        var medals = Describe(new SoldiersCommended([new(4, "STR_MEDAL_SERVICE", "noNoun", 0), new(5, "STR_RACE_MEDAL", "STR_SECTOID", 1)]))!;
+        var medals = Describe(new SoldiersCommended([new(4, "Ann", "", 0, [new("STR_MEDAL_SERVICE", "noNoun", 0, "STR_AWARD_0")]), new(5, "Bob", "", 0, [new("STR_RACE_MEDAL", "STR_SECTOID", 2, "STR_AWARD_1")])]))!;
         Assert.Equal("STR_MEDALS", medals.Title);
-        Assert.Equal(["#4 STR_MEDAL_SERVICE STR_AWARD_0", "#5 Slayer of STR_SECTOID STR_AWARD_1"], medals.Lines);
+        Assert.Equal(["Ann STR_MEDAL_SERVICE STR_AWARD_0", "Bob Slayer of STR_SECTOID STR_AWARD_1"], medals.Lines);
         // PsiTrainingState: a button for each base with psi labs, to its base screens, then OK.
         var psi = Describe(new PsiTrainingReminder([1]))!;
         Assert.Equal("STR_PSIONIC_TRAINING", psi.Title);

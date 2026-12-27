@@ -76,7 +76,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     /// The battle the campaign holds, and the runtime that owns what its commands need (the campaign's stream, its link and the hooks), set once
     /// here when the battle is generated or restored; null for no battle.
     /// </summary>
-    private void SetBattle(BattleState? battle)
+    internal void SetBattle(BattleState? battle)
     {
         _battle = battle;
         _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, ScriptHooksOf(battle),
@@ -682,6 +682,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         }
         return rows;
     }
+
+    /// <summary><c>Soldier::getRankString</c>.</summary>
+    internal static string RankOf(CampaignState campaign, BattleSoldier soldier) => new BattleLink(campaign).Rank(soldier);
 
     /// <summary>What the battle asks of the campaign (<see cref="IBattleCampaignLink"/>): the mission count, the difficulty, the soldiers' names, the memorial and the personal light toggle.</summary>
     private sealed class BattleLink(CampaignState campaign) : IBattleCampaignLink

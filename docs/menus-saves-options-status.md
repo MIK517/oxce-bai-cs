@@ -435,7 +435,7 @@ The decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "One
   value the rules model at one setting only), with the reason of its start. Without a battle nothing is refused; the next start refuses.
 - Under a mod that fixes such a value, its battle refuses every options change with that reason, as it refuses every command.
 - A change moves the battle's revision once and the session's once. `CampaignState.Options` has an internal setter now.
-- S13b calls `GameSession.SetOptions` from the options' OK and Cancel.
+- S13b calls `GameSession.SetOptions` from the options' OK and Cancel. While the session runs a command it is refused with `session.command-running` (Phase 8 branch 4 S17): the page keeps the draft and OK is pressed again.
 
 Tests: `CampaignSetOptionsTests`, and a test in `GameSessionTests`.
 

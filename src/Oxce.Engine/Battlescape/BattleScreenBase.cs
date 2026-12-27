@@ -36,11 +36,6 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
         if (Poll()) Changed();
     }
 
-    /// <summary>The screen asked to exit and its state has left the stack.</summary>
-    internal virtual void LeftStack()
-    {
-    }
-
     /// <summary>Handles one input; true when the screen needs drawing again.</summary>
     protected abstract bool Handle(in GameInputEvent input);
 

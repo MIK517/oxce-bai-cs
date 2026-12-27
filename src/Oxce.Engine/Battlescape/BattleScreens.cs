@@ -40,11 +40,7 @@ public sealed class BattleScreens(ScreenContext layer)
     /// <summary>The state a 640x400 screen of the battle is on the stack as.</summary>
     internal LegacyLoopState State(IIndexedLoopClient screen, Action? closed = null) => new(Layer, screen)
     {
-        Closed = () =>
-        {
-            (screen as BattleScreenBase)?.LeftStack();
-            closed?.Invoke();
-        },
+        Closed = closed,
     };
 
     /// <summary>

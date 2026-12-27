@@ -39,8 +39,20 @@ public interface IBattleOutcomeQuery
     bool OutcomePending();
 }
 
-/// <summary>One commendation a soldier was given or raised this month, at its new level.</summary>
-public sealed record CommendationAward(int SoldierId, string Commendation, string Noun, int DecorationLevel);
+/// <summary>One commendation that a soldier was given, or whose level was raised.</summary>
+/// <param name="Commendation">The commendation, whose string is the medal's name.</param>
+/// <param name="Noun">What the medal is for where its name takes an argument, else <see cref="NoNoun"/>.</param>
+/// <param name="DecorationLevel">The new level.</param>
+/// <param name="LevelName">The new level's string (<c>getDecorationLevelName</c>): the levels that ask for as much as the one before them do not count.</param>
+/// <param name="HasArticle">Whether the medal's name opens an article in the player's Ufopaedia.</param>
+/// <param name="IsLastRule">Whether the mod has no commendation after this one in the order of their names, after which <c>CommendationState</c> leaves no empty row.</param>
+public sealed record CommendationAward(string Commendation, string Noun, int DecorationLevel, string LevelName, bool HasArticle = false, bool IsLastRule = false)
+{
+    public const string NoNoun = "noNoun";
+}
+
+/// <summary>A soldier whom a window of medals names, living or dead: the name, the rank's string, the kills in all missions and what the soldier was given.</summary>
+public sealed record CommendedSoldier(int SoldierId, string Name, string Rank, int Kills, IReadOnlyList<CommendationAward> Awards);
 
 /// <summary>
 /// Autosave and Ironman come from the monthly report; BattleTurnOne (the name is the first request's) is <c>BattlescapeState::autosave</c>'s save at a new X-COM turn:
@@ -70,6 +82,7 @@ public sealed record ReportRecoveredItem(string Item, int Quantity, bool IsAmmun
 /// <summary>
 /// What the debriefing window and the windows after it show (<c>DebriefingState</c>): all of it fixed when <see cref="FinishBattle"/> ran, so a client keeps it until its screens close. The windows follow
 /// <c>btnOkClick</c>'s pushes (the reverse of their display order): the autosave, the event, the commendations, then, unless <see cref="DestroyBase"/>, the promotions, the missing items, the containment and the stores.
+/// <see cref="SoldiersCommended"/> are the living soldiers with a new medal, and <see cref="DeadSoldiersCommended"/> all who were killed or are missing, with or without one.
 /// <see cref="HasOtherBase"/>: X-COM has more than one base, so what was recovered can be transferred.
 /// </summary>
 public sealed record MissionDebriefReport(
@@ -86,8 +99,8 @@ public sealed record MissionDebriefReport(
     bool BaseLost,
     bool DestroyBase,
     int BaseId,
-    IReadOnlyList<CommendationAward> SoldiersCommended,
-    IReadOnlyList<int> DeadSoldiersCommended,
+    IReadOnlyList<CommendedSoldier> SoldiersCommended,
+    IReadOnlyList<CommendedSoldier> DeadSoldiersCommended,
     bool Promotions,
     IReadOnlyList<int> Promoted,
     IReadOnlyList<ReportSoldierGrowth> SoldierStats,

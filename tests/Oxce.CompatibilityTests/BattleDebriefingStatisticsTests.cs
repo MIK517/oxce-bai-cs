@@ -254,10 +254,11 @@ public sealed class BattleDebriefingStatisticsTests
         var dead = Assert.Single(arena.Campaign.Capture().DeadSoldiers).Soldier.Personal!;
         Assert.Equal((1, 0), (dead.Diary.Counter("killedInAction"), dead.Diary.Counter("missingInAction")));
         // The dead soldier's diary is handled for commendations, but a medal he earns is not announced with the living.
-        Assert.Equal([arena.Soldier.SoldierId!.Value], debriefing.DeadSoldiersCommended);
+        var named = Assert.Single(debriefing.DeadSoldiersCommended);
+        Assert.Equal((arena.Soldier.SoldierId!.Value, dead.Name, "STR_ROOKIE"), (named.SoldierId, named.Name, named.Rank));
+        Assert.Equal(("STR_MEDAL_FIRST", "STR_AWARD_0"), (Assert.Single(named.Awards).Commendation, named.Awards[0].LevelName));
         Assert.Empty(debriefing.SoldiersCommended);
         Assert.Contains(new SoldierCommendation("STR_MEDAL_FIRST", "noNoun", 0), dead.Commendations);
-
     }
 
     [Fact]
@@ -269,7 +270,9 @@ public sealed class BattleDebriefingStatisticsTests
         var debriefing = Done(arena, abort: true);
         var dead = Assert.Single(arena.Campaign.Capture().DeadSoldiers).Soldier.Personal!;
         Assert.Equal((0, 1), (dead.Diary.Counter("killedInAction"), dead.Diary.Counter("missingInAction")));
-        Assert.Equal([arena.Soldier.SoldierId!.Value], debriefing.DeadSoldiersCommended);
+        // Without a medal the window of the lost names the soldier all the same.
+        var named = Assert.Single(debriefing.DeadSoldiersCommended);
+        Assert.Equal((arena.Soldier.SoldierId!.Value, 0), (named.SoldierId, named.Awards.Count));
     }
 
     [Fact]
@@ -277,10 +280,81 @@ public sealed class BattleDebriefingStatisticsTests
     {
         var arena = Open(Medal);
         var debriefing = Done(arena);
-        var award = Assert.Single(debriefing.SoldiersCommended);
-        Assert.Equal(new CommendationAward(arena.Soldier.SoldierId!.Value, "STR_MEDAL_FIRST", "noNoun", 0), award);
+        var soldier = Assert.Single(debriefing.SoldiersCommended);
+        Assert.Equal((arena.Soldier.SoldierId!.Value, Personal(arena, arena.Soldier).Name), (soldier.SoldierId, soldier.Name));
+        Assert.Equal(new CommendationAward("STR_MEDAL_FIRST", "noNoun", 0, "STR_AWARD_0", HasArticle: false, IsLastRule: false), Assert.Single(soldier.Awards));
         Assert.Contains(new SoldierCommendation("STR_MEDAL_FIRST", "noNoun", 0), Personal(arena, arena.Soldier).Commendations);
         Assert.Empty(debriefing.DeadSoldiersCommended);
+    }
+
+    /// <summary>What the windows of medals show of an award: the level without those that ask for the same, the article where its research is done, whether the mod has no medal after it, and the kills of the diary.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAwardHasItsLevelsNameItsArticleAndItsPlaceAndTheSoldierItsKills(bool researched)
+    {
+        var arena = Open("\ncommendations:\n  - type: STR_MEDAL_Z\n    criteria: {totalMissions: [1, 1, 5]}\nresearch:\n  - name: STR_OPENS\nufopaedia:\n  - id: STR_MEDAL_Z\n    type_id: 9\n    requires: [STR_OPENS]\n",
+            snapshot => researched ? snapshot with { CompletedResearch = [.. snapshot.CompletedResearch, "STR_OPENS"] } : snapshot);
+        arena.Soldier.Statistics = arena.Soldier.Statistics with { Kills = [Kill(100, 2), Kill(101, 2, BattleUnitStatus.Unconscious), Kill(102, 2, faction: BattleFaction.Neutral)] };
+        var soldier = Assert.Single(Done(arena).SoldiersCommended);
+        Assert.Equal(new CommendationAward("STR_MEDAL_Z", "noNoun", 1, "STR_AWARD_0", researched, IsLastRule: true), Assert.Single(soldier.Awards));
+        Assert.Equal(1, soldier.Kills);
+    }
+
+    /// <summary>What <c>Ufopaedia::openArticle</c> opens by the medal's name: its article, the one with <c>_UC</c> or one that needs it, if the Ufopaedia lists it. The medal was awarded just now, which shows a hidden one's.</summary>
+    [Theory]
+    [InlineData("id: STR_MEDAL_FIRST", true)]
+    [InlineData("id: STR_MEDAL_FIRST_UC", true)]
+    [InlineData("id: STR_OTHER", false)]
+    [InlineData("id: STR_OTHER, requires: [STR_MEDAL_FIRST]", false)]
+    [InlineData("id: STR_OTHER, requires: [STR_MEDAL_FIRST]", true, "STR_MEDAL_FIRST")]
+    [InlineData("id: STR_MEDAL_FIRST, section: STR_NOT_AVAILABLE", false)]
+    [InlineData("id: STR_MEDAL_FIRST, section: STR_COMMENDATIONS_UC, hiddenCommendation: true", true)]
+    [InlineData("id: STR_MEDAL_FIRST, section: STR_COMMENDATIONS_UC, hiddenCommendation: true, title: STR_MEDAL_NOBODYS", false)]
+    [InlineData("id: STR_MEDAL_FIRST, section: STR_COMMENDATIONS_UC, hiddenCommendation: true, title: STR_MEDAL_NOBODYS", true, "", true)]
+    [InlineData("id: STR_MEDAL_FIRST, section: STR_OTHERS, hiddenCommendation: true", false)]
+    public void AMedalsNameOpensTheArticleThatTheUfopaediaFindsByIt(string article, bool opens, string researched = "", bool debug = false)
+    {
+        var arena = Open(Medal + "ufopaedia:\n  - {type_id: 9, " + article + "}\n",
+            snapshot => snapshot with { DebugMode = debug, CompletedResearch = researched.Length == 0 ? snapshot.CompletedResearch : [.. snapshot.CompletedResearch, researched] });
+        Assert.Equal(opens, Assert.Single(Assert.Single(Done(arena).SoldiersCommended).Awards).HasArticle);
+    }
+
+    /// <summary><c>Mod::newSave</c> makes the starting medal old when it gives it: no window of medals has it, neither with the soldier's next ones nor for the dead.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void TheStartingMedalIsNeverShown(bool earns, bool dies)
+    {
+        const string starting = "\n  - type: STR_MEDAL_ORIGINAL8_NAME\n    criteria: {totalMissions: [500]}\n";
+        var arena = Open(earns ? Medal + starting[1..] : "\ncommendations:" + starting, WithSoldier(static personal => personal with { Commendations = [new("STR_MEDAL_ORIGINAL8_NAME", "NoNoun", 0)] }));
+        if (dies)
+        {
+            arena.Soldier.Status = BattleUnitStatus.Dead;
+            Assert.True(arena.Campaign.KillSoldierInBattle(arena.Soldier.SoldierId!.Value, new BattleUnitKillSnapshot()));
+        }
+        var debriefing = Done(arena);
+        var shown = dies ? debriefing.DeadSoldiersCommended : debriefing.SoldiersCommended;
+        // The window of the dead names the soldier without a medal too.
+        Assert.Equal(dies || earns ? 1 : 0, shown.Count);
+        Assert.Equal(earns ? ["STR_MEDAL_FIRST"] : [], shown.SelectMany(static soldier => soldier.Awards).Select(static award => award.Commendation));
+    }
+
+    [Theory]
+    [InlineData(0, "STR_AWARD_0", 1, 2, 3)]
+    [InlineData(2, "STR_AWARD_2", 1, 2, 3)]
+    [InlineData(2, "STR_AWARD_1", 1, 1, 3)]
+    [InlineData(4, "STR_AWARD_2", 1, 1, 3, 3, 4)]
+    [InlineData(1, "STR_AWARD_1", 1, 2, 2)]
+    [InlineData(6, "STR_AWARD_5", 1, 1)]
+    [InlineData(0, "STR_AWARD_-1", -2, 1)]
+    [InlineData(3, "STR_AWARD_3")]
+    public void ALevelsNameLeavesOutTheLevelsThatAskForAsMuchAsTheOneBefore(int level, string name, params int[] needed)
+    {
+        var rule = new Mods.Rulesets.Runtime.RuntimeCommendationRule([]) { Criteria = needed.Length == 0 ? [] : [new("kills", needed), new("other", [1, 1, 1, 1])] };
+        Assert.Equal(name, SoldierCommendations.LevelName(rule, level));
     }
 
     // ---- the best of the dead ----

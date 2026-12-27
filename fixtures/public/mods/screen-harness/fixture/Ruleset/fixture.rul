@@ -236,6 +236,74 @@ interfaces:
       - id: tooltip
         color: 110
         color2: 111
+  - type: cannotReequip
+    backgroundImage: BACK_HARNESS
+    upgBackgroundImage:
+      - [STR_NEW_BACKGROUND, BACK01.SCR]
+    elements:
+      - id: palette
+        color: 4
+      - id: window
+        color: 130
+      - id: heading
+        color: 131
+      - id: text
+        color: 132
+      - id: list
+        color: 133
+      - id: button
+        color: 134
+  - type: promotions
+    backgroundImage: BACK_HARNESS
+    upgBackgroundImage:
+      - [STR_NEW_BACKGROUND, BACK01.SCR]
+    elements:
+      - id: palette
+        color: 4
+      - id: window
+        color: 135
+      - id: heading
+        color: 136
+      - id: text
+        color: 137
+      - id: list
+        color: 138
+      - id: button
+        color: 139
+  - type: commendations
+    backgroundImage: BACK_HARNESS
+    upgBackgroundImage:
+      - [STR_NEW_BACKGROUND, BACK01.SCR]
+    elements:
+      - id: palette
+        color: 4
+      - id: window
+        color: 140
+      - id: heading
+        color: 141
+      - id: text
+        color: 142
+      - id: list
+        color: 143
+        color2: 144
+      - id: button
+        color: 145
+  - type: commendationsLate
+    backgroundImage: BACK_HARNESS
+    upgBackgroundImage:
+      - [STR_NEW_BACKGROUND, BACK01.SCR]
+    elements:
+      - id: palette
+        color: 4
+      - id: window
+        color: 146
+      - id: text
+        color: 147
+      - id: list
+        color: 148
+        color2: 149
+      - id: button
+        color: 150
   - type: debriefing
     backgroundImage: BACK_HARNESS
     upgBackgroundImage:

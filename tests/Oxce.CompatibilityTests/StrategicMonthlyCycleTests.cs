@@ -136,7 +136,7 @@ public sealed class StrategicMonthlyCycleTests
         Assert.NotEmpty(soldiers);
         // The logistics fixture's STR_MEDAL_ORIGINAL8_NAME has no criteria and is never awarded here (ADR 0036).
         Assert.Equal<ICampaignEvent>([new MonthlyReportAcknowledged(null),
-            new SoldiersCommended([.. soldiers.Select(static s => new CommendationAward(s.Id, "STR_MEDAL_SERVICE", "noNoun", 0))]),
+            new SoldiersCommended([.. soldiers.Select(static s => new CommendedSoldier(s.Id, s.Personal!.Name, "STR_ROOKIE", 0, [new("STR_MEDAL_SERVICE", "noNoun", 0, "STR_AWARD_0", IsLastRule: true)]))]),
             new PsiTrainingReminder([snapshot.Bases[0].Id]), new CampaignSaveRequested(CampaignSaveKind.Autosave)], events, new EventComparer());
         Assert.All(soldiers, static soldier =>
         {
@@ -194,13 +194,16 @@ public sealed class StrategicMonthlyCycleTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(5));
         campaign.Execute(new AdvanceCampaignTime(1));
 
-        var awards = Assert.Single(campaign.Execute(new AcknowledgeMonthlyReport()).Events.OfType<SoldiersCommended>()).Awards;
+        var soldiers = Assert.Single(campaign.Execute(new AcknowledgeMonthlyReport()).Events.OfType<SoldiersCommended>()).Soldiers;
 
-        List<CommendationAward> expected = [new(veteran.Id, "STR_LASER_KILLS", "noNoun", 0)];
-        if (unlocked) expected.Add(new(veteran.Id, "STR_LOCKED", "noNoun", 0));
-        expected.Add(new(veteran.Id, "STR_NONE_TRAP", "noNoun", 0));
-        if (unlocked) expected.AddRange(owner.Soldiers.Skip(1).Select(static s => new CommendationAward(s.Id, "STR_LOCKED", "noNoun", 0)));
-        Assert.Equal(expected, awards);
+        List<(int, string)> expected = [(veteran.Id, "STR_LASER_KILLS")];
+        if (unlocked) expected.Add((veteran.Id, "STR_LOCKED"));
+        expected.Add((veteran.Id, "STR_NONE_TRAP"));
+        if (unlocked) expected.AddRange(owner.Soldiers.Skip(1).Select(static s => (s.Id, "STR_LOCKED")));
+        Assert.Equal(expected, soldiers.SelectMany(static soldier => soldier.Awards.Select(award => (soldier.SoldierId, award.Commendation))));
+        Assert.All(soldiers.SelectMany(static soldier => soldier.Awards), static award => Assert.Equal(("noNoun", 0, "STR_AWARD_0"), (award.Noun, award.DecorationLevel, award.LevelName)));
+        // Of the kills only those of X-COM's enemies that died count.
+        Assert.Equal(2, soldiers[0].Kills);
         Reload(content, campaign, 5, "kill-medals.sav");
     }
 
@@ -229,7 +232,8 @@ public sealed class StrategicMonthlyCycleTests
     private sealed class EventComparer : IEqualityComparer<ICampaignEvent>
     {
         public bool Equals(ICampaignEvent? x, ICampaignEvent? y) =>
-            x is SoldiersCommended left && y is SoldiersCommended right ? left.Awards.SequenceEqual(right.Awards)
+            x is SoldiersCommended left && y is SoldiersCommended right ? left.Soldiers.Count == right.Soldiers.Count && left.Soldiers.Zip(right.Soldiers).All(static pair =>
+                (pair.First.SoldierId, pair.First.Name, pair.First.Rank, pair.First.Kills) == (pair.Second.SoldierId, pair.Second.Name, pair.Second.Rank, pair.Second.Kills) && pair.First.Awards.SequenceEqual(pair.Second.Awards))
             : x is PsiTrainingReminder leftPsi && y is PsiTrainingReminder rightPsi ? leftPsi.BaseIds.SequenceEqual(rightPsi.BaseIds)
             : object.Equals(x, y);
 

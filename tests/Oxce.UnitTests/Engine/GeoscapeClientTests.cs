@@ -100,6 +100,33 @@ public sealed class GeoscapeClientTests
         Assert.True(client.TimeCanRun);
     }
 
+    private sealed record Running : IBackgroundCommand;
+
+    /// <summary>A name given while the session is at work stays in its window, with the refusal as the status, until it is given again.</summary>
+    [Fact]
+    public void ANameWaitsWhileTheSessionIsAtWork()
+    {
+        var content = FixedBaseContent("{lon: -1.0, lat: 0.25}");
+        var campaign = TestFixtures.CreateLogisticsCampaign(content, "Fixed");
+        var host = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
+        using var local = host.Attach(PlayerId.Local);
+        host.UseCampaign(campaign);
+        var client = Client(campaign, content, adjust: _ => CampaignUiSession.ForCampaign(local, local, local));
+        client.HandleInput(GameInputEvent.TextEntry(0, 0, "Alpha"));
+        var scheduler = new ManualSessionScheduler();
+        host.Scheduler = scheduler;
+        local.Submit(new Running());
+        Key(client, 13);
+        Assert.Equal(("Alpha", SessionReasons.CommandRunning), (client.BaseName, client.Status));
+        Assert.True(scheduler.RunNext());
+        host.Pump(TimeSpan.Zero);
+        client.Tick(Step);
+        Assert.Equal(("Alpha", ""), (client.BaseName, client.Status));
+        Key(client, 13);
+        Assert.Null(client.BaseName);
+        Assert.Equal("Alpha", campaign.QueryOverview().Bases[0].Name);
+    }
+
     [Fact]
     public void AFirstBaseWithItsSiteAndNameStartsTheWorldAtOnce()
     {

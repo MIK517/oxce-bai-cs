@@ -29,7 +29,7 @@ for the session rules.
 | S14 the hit log, the turn diary, the experience lists, the melee preview | Done (2026-12-27) |
 | S15 the battlescape's extended links, the briefings, `AliensCrashState` | Done (2026-12-27) |
 | S16 `DebriefingState` | Done (2026-12-27) |
-| S17 the promotions, commendations and missing items after it | Not started |
+| S17 the promotions, commendations and missing items after it | Done (2026-12-27) |
 | S18 `autoCombat`'s rules | Not started |
 | S19 `autoCombat` played, `SoldiersAIState` | Not started |
 | S20 the end of the 640x400 battle screens, options, acceptance | Not started |
@@ -75,7 +75,7 @@ change places. S17 needs S16. S18 and S19 come late because the AI for X-COM's s
   saves matrix, and the starting base's `globalTemplates` are deferred with a warning (`RuntimeRuleLinker.DeferStartingBaseKey`) (S5).
 - `BattleInventoryView` has no costs, weight, look, names, medikit quantities or sprites (S6).
 - `BriefingState` has `infoOnly` and the custom briefing since branch 1 (S15). `MissionDebriefReport` has all that
-  `DebriefingState` shows; of the dead it has the commended soldiers' IDs only (S16, S17).
+  `DebriefingState` shows (S16); the names, ranks, kills and medals of the commended came with S17.
 - `UnitHit` is raised for every hit, before what the hit did, with the health lost and not the stun, so it cannot tell the hit
   log's size yet. Its `AttackerId` is -1 for no attacker and for an unseen one alike, and `UnitFired` reaches every viewer, also
   with nothing shown; ADR 0056 says what the log makes of each. The reaction fire's begin has no event (S3, S14).
@@ -513,7 +513,7 @@ Reference: `DebriefingState` (the constructor, `init`'s lists, `applyVisibility`
 - **Still different:** in a game before its first month (a quick battle) the reference's OK goes to the main menu, the port's to the geoscape, as before (branch 11).
 - **While the session runs a command** (another player's end of a turn, in a next stage or a battle that followed at once) the host answers no query. What another player's finish leads to waits for it: `BattlescapeState.Hear` and
   `BattleUiContext.HearOthers` leave the feed as it is. Before, a next stage heard then was lost, and a debriefing whose background a research may change threw. The OK of `DebriefingState` and of `BattleAfterScreen`'s windows is refused with
-  `session.command-running` and pressed again.
+  `session.command-running` and pressed again. S17 closed what that left open.
 - **S15F-M1 closed:** a test for the mana that the debug mode unlocks (`ManaUnlocked`). **S15F-L1 closed:** S15's record names the damage tooltip.
 
 Compared with the reference's own screen on the seven private battle saves, at 320x200 and 640x400: 448 pictures with their palettes, all equal. Each battle won and aborted, with up to 18 more rows, 30 more soldiers and the stores' gains
@@ -523,6 +523,34 @@ soldiers have grown; the rest of what the screen shows has the port's own tests 
 Tests: `DebriefingStateTests`, `GeoscapeBattleHostTests.TheDebriefingsBackgroundFollowsTheCampaignsResearch`, `GeoscapeBattleHostTests.AnotherPlayersFinishHeardWhileTheSessionIsAtWorkOpensTheDebriefingAfterIt`, `BattleFinishTests` (the report's two new fields, its recovery's heading, `SellShown`, the items' order and what is
 left out of them), `BattleEndScreenTests`, `BattleAfterScreenTests`,
 `BattlePanelQueryTests.TheManaHasABarWhenTheModHasItAndItIsKnown`.
+
+## S17 — The windows after the debriefing (2026-12-27)
+
+Reference: `DebriefingState::btnOkClick`, `CannotReequipState`, `PromotionsState`, `CommendationState`, `CommendationLateState`, `SoldierCommendations::getDecorationLevelName`, `State::setWindowBackground`.
+
+- **The chain** (`BattleUiContext.ShowAfterDebriefing`): each window opens when the one before it has left the stack, in the order in which the reference's pushes are shown. A lost base has the medals, the event and the save only.
+  `BattleAfterScreen` keeps the stores with the containment, and the event, as two separate openings.
+- **`CannotReequipState`** and **`PromotionsState`** replace two of `BattleAfterScreen`'s windows. Manufacture and Purchase answer with branch 9's codes. A list of items that are all found again still opens an empty window, as in the reference.
+- **`CommendationState`** and **`CommendationLateState`** are new. The soldiers with one medal share its row; each medal with a noun has its own, also when two soldiers have the same. An empty row stays below the last, unless that is the mod's last
+  medal. A click on a medal answers with branch 10's code when its name opens an article as in `Ufopaedia::openArticle` (`CampaignState.OpensArticle`: the name's, the one with `_UC` or one that needs it, of those listed). The dead's music is branch 5's.
+- **The report** names the soldiers (`CommendedSoldier`: name, rank, kills, `CommendationAward`s with the level's name, the article and whether the medal is the mod's last). The monthly event has the same, and its popup now names the soldiers
+  and counts the levels as the window does.
+- **The starting medal** (`STR_MEDAL_ORIGINAL8_NAME`) is never shown: `Mod::newSave` makes it old when it gives it. For a commendation without criteria the reference reads past the end of a map; the port leaves no level out.
+- **S16F-H1 closed:** `GeoscapeClient` remembers that the battle it shows is over (`_battleOver`) and looks for the next one once its windows are gone. **S16F-H2 closed:** `CampaignLogisticsClient` refuses a key while the session runs a
+  command. The geoscape itself had the same fault (its keys for the bases, the funding and a new base, the site, the name, a popup's choice, an interception's buttons): `GeoscapeClient.RefusedWhileBusy`.
+  **S16F-L1 closed:** `BattleAfterScreen` refuses only its buttons, and the refusal goes with its reason.
+- **The options while the session runs a command** (S17-H2, an older fault): `GameSession.SetOptions` refuses them at once, where the frame waited for the rest of the turn, and the page keeps its draft. Options that the campaign took before
+  (the display's question was open) reach the geoscape during a command without a question to the host, and its labels follow at the first step after it (`GeoscapeClient.UseOptions`), where it threw.
+- **Battles that other players begin and end while this one reads a debriefing:** what they led to opens once its last window is gone, before a battle that runs by then (`BattleUiContext.ShowEndingsHeard`). Nobody saw it before. The host does
+  not say whether this player had a unit in them, so a player without one sees the report too.
+
+Compared with the reference's own screens on the seven private battle saves, at 320x200 and 640x400: 392 pictures with their palettes, all equal (132 different ones). Seven sizes of each window: up to 36 items, five promotions, and 18 soldiers with
+Rosigma's commendations, with and without nouns; the plain games have no commendations, and Rosigma's soldiers there no promotion. The pictures were taken before any input: a scrolled list and a marked row were not compared.
+
+Tests: `AfterDebriefingStateTests`, `BattleAfterScreenTests` (the chain, the lost base, the busy session), `BattleDebriefingStatisticsTests` (names, ranks, kills, levels, the articles a name opens, no starting medal), `StrategicMonthlyCycleTests`,
+`GeoscapeBattleHostTests.ABattleThatFollowsWhileTheDebriefingIsOpenOpensAfterItsLastWindow`, `TheEndingsHeardWhileTheDebriefingIsOpenAreShownAfterItsLastWindow`, `AKeyInTheBaseScreensOverTheLastWindowsIsRefusedWhileTheSessionIsAtWork`,
+`WhatAsksTheHostInTheGeoscapeIsRefusedWhileTheSessionIsAtWork` and `NewOptionsNameTheGeoscapeAgainOnceTheSessionIsDone`, `GameApplicationTests.TheOptionsOverASessionAtWorkAreTakenWholeOnceItIsDone`,
+`GeoscapeClientTests.ANameWaitsWhileTheSessionIsAtWork`.
 
 ## Left to build on
 
@@ -591,20 +619,27 @@ From this branch:
   item are left to sell or transfer, from which its next window starts (`decreaseRecoveredItemCount`), and hides the two buttons when nothing is left (`hideSellTransferButtons`); the page's list never changes.
   A screen that asks a campaign query (`BattleUiContext.After`, `IsResearched`) must not do so while `Queries.Busy`, or the query throws; `BattleTestSupport.Occupy` has a test's session at work.
 
+- **S17:** a window whose OK leads on derives from `DebriefingWindowState` (`ClosesBy`, `Refuse` for an interface without colours for an error). Branch 7 opens `CommendationState` with the soldiers of the event `SoldiersCommended` and puts its event
+  window in the place of `BattleAfterScreen.Event`; branch 9 replaces `StoresAndContainment`, both in `BattleUiContext.ShowAfterDebriefing`; branch 8 opens `CannotReequipState` from the craft's equipment. Whatever a client of the geoscape newly
+  asks the host on an input goes behind `RefusedWhileBusy`. Branch 10 opens a medal's article where `CommendationAward.HasArticle` is true, and adds to `CampaignState.OpensArticle` that a hidden medal's article stays listed once it was opened.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S17**, what follows the debriefing's OK ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S17; [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "The debriefing"; `DebriefingState::btnOkClick`):
+**S18**, `autoCombat`'s rules, headless ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S18; [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "Auto combat is a switch of each player's slot in the battle", which has the
+rules and the reference's lines). S19 plays it in the client.
 
-- **The order shown**, the reverse of the pushes: the stores, the containment, the missing items, the promotions, the commendations, the commendations of the dead, the event, then the save.
-- **`CannotReequipState` and `PromotionsState`** over `MissingItems` and `PromotedSoldiers`, which the report has, in place of `BattleAfterScreen`'s two windows.
-- **`CommendationState` and `CommendationLateState`** are new. The report has the living soldiers' awards (`CommendationAward`: soldier, medal, noun, level) but not their names, and of the dead only the IDs: their names,
-  ranks, kills and new medals must come with it. The level's name skips repeated criteria (`skipCounter`).
-  They are shown for a lost base too, as the event is. A click on a medal opens its article (branch 10). Branch 7's monthly report opens `CommendationState` as well.
-- **`BattleAfterScreen` keeps the stores, the containment and the event** (branches 9 and 7), so the new screens come between two of its steps. `BattleUiContext.CreateDebriefing` is where the chain begins.
-- Each gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`. The pictures can be compared with the reference's own as in S9 to S16.
+- **The switch** is the slot's: its start from the option (a battle's start, a load, `autoCombatEachCombat`), a new turn (`autoCombatEachTurn`), the command that names the value, and the event that tells the slot of every change. The host's
+  `SetOptions` leaves the switches alone.
+- **The step:** a command names the client's selected unit or none. The host plays one think and its action (`BattlescapeGame::think`, `handleAI`), or answers with the next unit to select. A unit that the AI does not play is refused, not skipped.
+  The turn ends only when no unit at all can be selected.
+- **The units' flags:** `autoCombatControlPerUnit` with the per-unit flag, whose defaults for vehicles, the mind-controlled and the others are fixed at true today, and "Leeroy Jenkins", which is read from the soldier and not the unit.
+- **The AI for X-COM's side** runs in games for the first time: `AIModule.cpp:3225` and the other readers of `isAIControlled`, `aiCheatMode` 0. Its counters are the slot's then.
+- `battle.auto-combat-unsupported` goes. Tests over the arenas: a mixed squad (flags on and off), the switch at a new turn, a battle's start and a load.
 
-Uses from this branch's list "S16", from branch 3's "Every screen".
+What is there already is in S0's findings above: `RunAiUnitsOfHumanSide` skips the player's units and is not this run, `BattleSight.IsAiControlled` has the whole condition, `BattlePathingOptions.AutoCombat` is never set.
 
-Then **S18** (`autoCombat`'s rules), by the plan's table.
+Uses from this branch's list "S1" (a new command is a line of `BattleRuntime.Commands`) and "S3", from branch 3's "S18b, S19" and "S22".
+
+Then **S19** (`autoCombat` played, `SoldiersAIState`), by the plan's table.

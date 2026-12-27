@@ -221,7 +221,7 @@ public sealed partial class GeoscapeClient
     {
         // BaseNameState accepts any non-empty name; a blank one would be refused by the command.
         var naming = _naming!;
-        if (string.IsNullOrWhiteSpace(naming.Text)) return;
+        if (string.IsNullOrWhiteSpace(naming.Text) || RefusedWhileBusy()) return;
         _naming = null;
         _suppressText = null;
         naming.Done(naming.Text);

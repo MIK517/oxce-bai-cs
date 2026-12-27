@@ -136,9 +136,20 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
     public bool ExitRequested { get; private set; }
     public CampaignLogisticsScreen? Screen => _screen;
 
+    /// <summary>The refusal or note of the last action.</summary>
+    public string Message => _message;
+
     public void HandleInput(in GameInputEvent input)
     {
         if (input.Kind != GameInputEventKind.KeyPressed || input.IsRepeat) return;
+        if (SessionBusy)
+        {
+            // Every key asks the host: it is given again when the command that runs is done.
+            _message = SessionReasons.CommandRunning;
+            Frame.FillRectangle(0, MessageY, Frame.Width, Frame.Height - MessageY, 1);
+            DrawMessage();
+            return;
+        }
         var key = input.KeyCode;
         var overview = _session.Queries.QueryOverview();
         try
@@ -414,7 +425,16 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
         Redraw();
     }
 
-    public void Tick(TimeSpan fixedInterval) => ArgumentOutOfRangeException.ThrowIfLessThan(fixedInterval, TimeSpan.Zero);
+    public void Tick(TimeSpan fixedInterval)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fixedInterval, TimeSpan.Zero);
+        if (_message != SessionReasons.CommandRunning || SessionBusy) return;
+        _message = "";
+        Redraw();
+    }
+
+    /// <summary>Whether a command runs, which another player may have sent: the host answers no query until it is done.</summary>
+    private bool SessionBusy => _session.Port?.Busy == true || _session.Battle?.Busy == true;
 
     /// <summary>
     /// GeoscapeState::init runs the initial world block once the first base exists; the
@@ -591,7 +611,14 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
             for (var i = start; i < Math.Min(start + 12, lines.Length); i++) Text(lines[i], 12, 128 + (i - start) * 16);
             Text(_screen.Message, 12, 335, 2);
         }
-        Text(_message, 12, 360, 3);
+        DrawMessage();
+    }
+
+    private const int MessageY = 360;
+
+    private void DrawMessage()
+    {
+        Text(_message, 12, MessageY, 3);
         PresentationRevision = checked(PresentationRevision + 1);
     }
 

@@ -1432,6 +1432,82 @@ public sealed class GameApplicationTests : IDisposable
         }
     }
 
+    private sealed record Running : IBackgroundCommand;
+
+    /// <summary>
+    /// Another player's end of a turn runs while this one, in the geoscape, has the options open: OK is refused with the draft kept and nothing applied or saved, and pressed again takes them whole. Options that the
+    /// campaign has taken before such a turn began, as while the display is asked about, reach the geoscape in it, whose labels follow when the session answers again.
+    /// </summary>
+    [Fact]
+    public void TheOptionsOverASessionAtWorkAreTakenWholeOnceItIsDone()
+    {
+        InstallCampaign();
+        Write("common/Language/en-US.yml", "en-US:\n  STR_SAMPLE: \"English\"\n");
+        Write("common/Language/de.yml", "de:\n  STR_SAMPLE: \"Deutsch\"\n");
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Cycle();
+        var session = game.Session!;
+        using var other = session.Host.Attach(new PlayerId(1));
+        var (campaign, content, played, saved) = (session.Campaign, game.Content, session.Campaign.UserOptions, Saved.Load().GetString("language"));
+        Setup(session).Menu!(CampaignMenu.Pause, null);
+        Settle();
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Options);
+        var page = Assert.IsType<OptionsGeoscapeState>(game.App.Compositor.Top);
+        game.Options.Set("language", "de");
+        game.Options.Set("canSellLiveAliens", "true");
+        game.Options.Set("displayWidth", "800");
+
+        During(() =>
+        {
+            Click(page.Ok);
+            Assert.EndsWith(SessionReasons.CommandRunning, Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
+            Assert.Same(played, campaign.UserOptions);
+            Assert.Same(content, game.Content);
+            Assert.Equal(("en-US", saved, "English"), (game.App.Options.GetString("language"), Saved.Load().GetString("language"), Setup(session).Localize("STR_SAMPLE")));
+            Assert.Equal(("de", "true"), (game.Options.Draft.GetString("language"), game.Options.Draft.Get("canSellLiveAliens")));
+        });
+        Settle();
+        Cycle(Key(13));
+        Assert.Same(page, game.App.Compositor.Top);
+
+        Click(page.Ok);
+        Settle();
+        var question = Assert.IsType<OptionsConfirmState>(game.App.Compositor.Top);
+        Assert.True(campaign.Options.CanSellLiveAliens);
+        During(() =>
+        {
+            question.Yes.MouseClick(InterfaceAction.MouseButton(false, 1, 0, 0));
+            Cycle();
+            Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+            Assert.Equal(("de", "de", "Deutsch"), (campaign.UserOptions!.GetString("language"), Saved.Load().GetString("language"), Setup(session).Localize("STR_SAMPLE")));
+            Assert.Same(game.App.Options, game.Content!.Options);
+        });
+        Cycle();
+        Assert.Equal("", session.Client.Status);
+
+        // The end of the game waits for a command that still runs, which would hang a test that failed.
+        void During(Action act)
+        {
+            var scheduler = new ManualSessionScheduler();
+            session.Host.Scheduler = scheduler;
+            other.Submit(new Running());
+            try
+            {
+                Assert.True(session.Host.Busy);
+                act();
+            }
+            finally
+            {
+                scheduler.RunNext();
+                session.Host.Pump(TimeSpan.Zero);
+            }
+            Assert.False(session.Host.Busy);
+        }
+    }
+
     [Fact]
     public void TheDefaultsOverARunningCampaignKeepTheModsFixedOptionsInTheHostAndTheSessionsContent()
     {

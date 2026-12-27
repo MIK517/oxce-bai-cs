@@ -134,6 +134,21 @@ public sealed class BattleUiContext
         return events;
     }
 
+    /// <summary>
+    /// Shows what other players' battles that began and ended meanwhile led to, once the windows of this client's last one are gone: each debriefing or ending, the first one on top.
+    /// </summary>
+    /// <returns>Whether there was any.</returns>
+    internal bool ShowEndingsHeard()
+    {
+        var endings = new Stack<ScreenState>();
+        foreach (var batch in Feed?.Take() ?? [])
+            // A next stage among them is over too, or opens as the battle that runs now.
+            if (!Feed!.IsOwn(batch) && BattleEnding.Next(this, [.. batch.Events.Where(static raised => raised is not BattleStarted)]) is { } ending) endings.Push(ending);
+        var any = endings.Count != 0;
+        while (endings.TryPop(out var ending)) Screens.Push(ending);
+        return any;
+    }
+
     /// <summary>The client's own commands, selection and aim; every screen of this client shares it.</summary>
     public BattleViewModel Model { get; }
 
@@ -334,12 +349,46 @@ public sealed class BattleUiContext
         return true;
     }
 
-    /// <summary>The debriefing, whose OK opens the windows that follow it, or without any the save after the mission, over the geoscape; a host without the windows' hooks has neither.</summary>
+    /// <summary>The debriefing, whose OK opens the windows that follow it one after the other, and then the save after the mission, over the geoscape; a host without the windows' hooks has neither.</summary>
     public DebriefingState CreateDebriefing(MissionDebriefReport report) => new(Layer, report, () =>
     {
-        if (BattleAfterScreen.Begin(this, report) is { } next) Screens.Push(next);
-        else if (After is not null) BattleAfterScreen.RequestSave(this, report);
-    }, IsResearched, () => Queries.Busy);
+        if (After is not null) ShowAfterDebriefing(report);
+    }, IsResearched, IsBusy);
+
+    /// <summary>
+    /// <c>DebriefingState::btnOkClick</c>, whose pushes are shown from the last to the first: the stores and the containment, the missing items, the promotions, the medals of the living, those of the dead, the event and
+    /// the save. The first four need the base to stand. Each window opens when the one before it is gone.
+    /// </summary>
+    private void ShowAfterDebriefing(MissionDebriefReport report)
+    {
+        var windows = new Queue<Func<ScreenState?>>();
+        windows.Enqueue(() => Legacy(BattleAfterScreen.StoresAndContainment(this, report)));
+        if (!report.DestroyBase)
+        {
+            if (report.MissingItems.Count != 0) windows.Enqueue(() => new CannotReequipState(Layer, report.MissingItems, Next, IsResearched, IsBusy));
+            if (report.Promotions) windows.Enqueue(() => new PromotionsState(Layer, report.PromotedSoldiers ?? [], Next, IsResearched, IsBusy));
+        }
+        if (report.SoldiersCommended.Count != 0) windows.Enqueue(() => new CommendationState(Layer, report.SoldiersCommended, Next, IsResearched, IsBusy));
+        if (report.DeadSoldiersCommended.Count != 0) windows.Enqueue(() => new CommendationLateState(Layer, report.DeadSoldiersCommended, Next, IsResearched, IsBusy));
+        if (report.EventOpened) windows.Enqueue(() => Legacy(BattleAfterScreen.Event(this)));
+        Next();
+
+        void Next()
+        {
+            while (windows.TryDequeue(out var open))
+                if (open() is { } window)
+                {
+                    Screens.Push(window);
+                    return;
+                }
+            if (report.Save is { } kind) SaveRequested?.Invoke(kind, false);
+        }
+
+        ScreenState? Legacy(BattleAfterScreen? screen) => screen is null ? null : Screens.State(screen, Next);
+    }
+
+    /// <summary>What follows a window asks the host, which answers nothing while it runs a command.</summary>
+    private bool IsBusy() => Queries.Busy;
 
     /// <summary>The refusal of a battle whose end is recorded: all it still takes is its finish.</summary>
     private const string OutcomePendingCode = "battle.outcome-pending";

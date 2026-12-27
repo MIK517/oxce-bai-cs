@@ -41,9 +41,7 @@ internal sealed partial class CampaignWorld : ICampaignMissionInfoQuery
         {
             var article = rules.Armors.TryGet(id, out var armor) ? rules.Armors[armor].Value.Article : "";
             var name = article.Length != 0 ? article : id;
-            var known = rules.Battle.Articles.Contains(name) &&
-                (!rules.Battle.ArticleResearch.TryGetValue(name, out var research) || research.IsOpen(campaign.HasCompletedResearch, campaign.DebugModeEnabled));
-            return (known, new(id, article));
+            return (campaign.HasArticle(name), new(id, article));
         }
     });
 }

@@ -78,6 +78,9 @@ public sealed class RuntimeBattleRules
     /// <summary>The IDs of the Ufopaedia's articles (<c>Mod::getUfopaediaArticle</c>).</summary>
     public IReadOnlySet<string> Articles { get; private init; } = FrozenSet<string>.Empty;
 
+    /// <summary>The articles that the Ufopaedia lists, which are those of every section but <c>STR_NOT_AVAILABLE</c>.</summary>
+    public IReadOnlyList<RuntimeListedArticle> ListedArticles { get; private init; } = [];
+
     /// <summary>The rules the battle reads when it equips units.</summary>
     public RuntimeBattleEquipment Equipment { get; private init; } = RuntimeBattleEquipment.Empty;
 
@@ -122,6 +125,9 @@ public sealed class RuntimeBattleRules
                 .Where(static article => article.Value.Requires.Count + article.Value.DisabledBy.Count != 0).ToDictionary(
                     static article => article.Key, static article => new RuntimeArticleResearch(List(article.Value.Requires), List(article.Value.DisabledBy)), StringComparer.Ordinal)),
             Articles = (articles?.Keys ?? []).ToFrozenSet(StringComparer.Ordinal),
+            ListedArticles = List((articles ?? new Dictionary<string, UfopaediaArticleRule>()).Where(static article => article.Value.Section != "STR_NOT_AVAILABLE").Select(static article =>
+                new RuntimeListedArticle(article.Key, List(article.Value.Requires),
+                    !article.Value.HiddenCommendation ? null : article.Value.Section == "STR_COMMENDATIONS_UC" ? article.Value.Pages[0].Title : ""))),
             Equipment = equipment ?? RuntimeBattleEquipment.Empty,
             Presentation = RuntimeBattlePresentation.Of(special, resources),
         };
@@ -240,6 +246,10 @@ public sealed record RuntimeMcdPatchEntry(
     IReadOnlyDictionary<string, int> Integers,
     IReadOnlyDictionary<string, bool> Booleans,
     IReadOnlyList<int>? Lofts);
+
+/// <summary>An article that the Ufopaedia lists.</summary>
+/// <param name="HiddenMedal">For a <c>hiddenCommendation</c> the medal that shows the article once a soldier has it, "" outside the medals' section, where none does; null for an article that is not hidden.</param>
+public sealed record RuntimeListedArticle(string Id, IReadOnlyList<string> Requires, string? HiddenMedal);
 
 /// <summary>What research an article of the Ufopaedia needs, and which closes it once all of it is done.</summary>
 public sealed record RuntimeArticleResearch(IReadOnlyList<string> Requires, IReadOnlyList<string> DisabledBy)

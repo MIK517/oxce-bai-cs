@@ -59,6 +59,7 @@ public sealed partial class GeoscapeClient
 
     private void ExecuteInterception(ICampaignCommand command)
     {
+        if (RefusedWhileBusy()) return;
         CampaignCommandResult result;
         try
         {
