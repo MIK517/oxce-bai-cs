@@ -27,6 +27,15 @@ public sealed class CampaignStartRuleCatalogTests
     }
 
     [Fact]
+    public void TheAliensInventoryHasItsDefaultsAndOverrides()
+    {
+        using var fixture = new TemporaryModFixture(("10-first.rul", "showFullNameInAlienInventory: true\nalienInventoryOffsetX: 70\n"), ("20-second.rul", "alienInventoryOffsetBigUnit: 12\n"));
+        Assert.Equal(new AlienInventorySettings(true, 70, 12), CampaignStartRuleCatalog.Load(TestFixtures.CreatePlan(fixture.Root)).Settings.AlienInventory);
+        using var defaults = new TemporaryModFixture(("default.rul", "initialFunding: 5\n"));
+        Assert.Equal(new AlienInventorySettings(false, 80, 32), CampaignStartRuleCatalog.Load(TestFixtures.CreatePlan(defaults.Root)).Settings.AlienInventory);
+    }
+
+    [Fact]
     public void ModDetectionConstantsPreserveYamlIntegerWidth()
     {
         using var fixture = new TemporaryModFixture(("fixture.rul", "maxViewDistance: 2147483648\n"));

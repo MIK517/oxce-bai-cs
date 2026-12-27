@@ -58,6 +58,10 @@ public sealed class RuntimeBattleLook
     /// <summary><c>Mod::getMaxDarknessToSeeUnits</c>: above it the shade of a battle counts as night.</summary>
     public int MaximumDarknessToSeeUnits => _rules.Campaign.MaximumDarknessToSeeUnits;
 
+    /// <summary>How far right the alien's inventory has the paperdoll and the hands, and how much farther apart those of a big unit.</summary>
+    public int AlienInventoryOffsetX => _rules.Campaign.AlienInventory.OffsetX;
+    public int AlienInventoryOffsetBigUnit => _rules.Campaign.AlienInventory.OffsetBigUnit;
+
     /// <summary>The image of the mark in the inventory on the body of a unit that loses health (<c>Inventory::Inventory</c>): the environment's own, if it names one, which no mod may have.</summary>
     public string InventoryShockMarkImage(string enviroEffectsId) => _rules.Battle.EnviroInventoryShockMarks.GetValueOrDefault(enviroEffectsId) ?? "BigShockIndicator";
 

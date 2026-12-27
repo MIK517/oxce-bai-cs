@@ -303,7 +303,7 @@ internal sealed partial class BattleState
             DirectlyVisibleCount = direct.Count,
             WoundedOrBurningUnitIds = [.. indicated.Where(static other => other.FatalWounds.Sum() > 0 || other.Fire > 0).Select(static other => other.Id)],
             PassingOutUnitIds = [.. passingOut.Select(static other => other.Id)],
-            Soldier = soldier is null ? null : new BattleSoldierLook(soldier.SoldierType, soldier.Personal.Rank, soldier.Personal.Armor, soldier.Personal.Gender != 0, soldier.Personal.Look, soldier.Personal.LookVariant),
+            Soldier = SoldierLookOf(unit),
         };
     }
 
@@ -329,6 +329,29 @@ internal sealed partial class BattleState
             ShowsMana = mana && ManaUnlocked(CampaignLink?.Research ?? BattleResearchGate.Everything),
         };
     }
+
+    /// <summary><c>AlienInventoryState</c>'s constructor and <c>AlienInventory::drawItems</c>, for a unit that a click finds (<c>SavedBattleGame::selectUnit</c>) and the side sees (<c>getVisible</c>).</summary>
+    internal BattleAlienInventoryView? AlienInventory(BattleViewer viewer, int unitId)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        if (UnitById(unitId) is not { IsOut: false } unit || !IsShownTo(viewer.Faction, unit)) return null;
+        BattleHandItemView[] hands = [.. OrderedInventoryOf(unit).Where(item => Inventory.Section(item.Slot) is { Type: RuntimeBattleInventory.Hand })
+            .Select(static item => new BattleHandItemView(item.Id, item.ItemType, item.Slot))];
+        // "e.g. Sectoid Leader" or "Sectoid"; a civilian's type, and a soldier's name.
+        var name = unit.OriginalFaction == BattleFaction.Neutral ? new BattleUnitNameView("", unit.UnitType)
+            : unit.SoldierId is null && unit.UnitRule is { } rule && !(rule.ShowsFullNameInAlienInventory ?? RequiredRules.Campaign.AlienInventory.ShowsFullName) ? new BattleUnitNameView("", rule.Race)
+            : DisplayNameOf(unit);
+        return new(unit.Id, name, unit.ArmorId, unit.IsBigUnit, hands)
+        {
+            Soldier = SoldierLookOf(unit),
+            FatalWounds = unit.DisableIndicators ? [] : [.. unit.FatalWounds],
+            Burns = !unit.DisableIndicators && unit.Fire > 0,
+            ItemScripts = ScriptValuesOf(viewer.Faction, hands.Select(static item => item.ItemId)),
+        };
+    }
+
+    private BattleSoldierLook? SoldierLookOf(BattleUnit unit) => unit.SoldierId is { } id && CampaignLink?.SoldierOf(id) is { Personal: var personal } soldier
+        ? new(soldier.SoldierType, personal.Rank, personal.Armor, personal.Gender != 0, personal.Look, personal.LookVariant) : null;
 
     /// <summary><c>BattleUnit::getName</c>: a soldier's name with its stat string, or its callsign while the battle shows callsigns; the string of any other unit's.</summary>
     private BattleUnitNameView DisplayNameOf(BattleUnit unit)

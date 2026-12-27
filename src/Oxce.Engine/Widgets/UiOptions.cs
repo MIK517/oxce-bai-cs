@@ -158,6 +158,9 @@ public sealed class UiOptions
     /// <summary>Options::oxceQuickSearchButton: a list's quick search is there from the start, not only after its key.</summary>
     public bool QuickSearchButton { get; private set; }
 
+    /// <summary>Options::oxceDisableAlienInventory: the window with what a unit holds says that a mod has turned it off.</summary>
+    public bool DisablesAlienInventory { get; private set; }
+
     internal const int QuickSpeed = 1;
 
     /// <summary>The port's option of what a press does while others play in a battle.</summary>
@@ -229,6 +232,7 @@ public sealed class UiOptions
         SplitScrollButton = options.GetBool("oxceInventorySplitScrollButton");
         DropsOverPaperdoll = options.GetBool("oxceInventoryDropItemOverPaperdoll");
         QuickSearchButton = options.GetBool("oxceQuickSearchButton");
+        DisablesAlienInventory = options.GetBool("oxceDisableAlienInventory");
         UnloadsBuiltInWeapons = options.GetBool("oxceInventoryUnloadFixedWeapons");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");

@@ -708,6 +708,7 @@ public sealed record RuntimeCampaignSettings(
     public IReadOnlyList<RuntimeGlobeLabel> GlobeLabels { get; init; } = [];
     public int MaximumViewDistance { get; init; } = 20;
     public int MaximumDarknessToSeeUnits { get; init; } = 9;
+    public AlienInventorySettings AlienInventory { get; init; } = AlienInventorySettings.Default;
     public bool HunterKillerFastRetarget { get; init; } = true;
     public bool AllowAlienBasesOnWrongTextures { get; init; } = true;
     public bool AllowCountriesToCancelAlienPact { get; init; }

@@ -85,6 +85,7 @@ PORTED = {
     'AbandonGameState': ('AbandonGameState', 'AbandonGameStateTests'),
     'AbortMissionState': ('AbortMissionState', 'BattleMessageStateTests'),
     'ActionMenuState': ('ActionMenuState', 'BattlescapePlayTests'),
+    'AlienInventoryState': ('AlienInventoryState', 'AlienInventoryStateTests'),
     'BattlescapeState': ('BattlescapeState', 'BattlescapeStateTests'),
     'BriefingState': ('BriefingState', 'BattleTurnStateTests'),
     'ConfirmEndMissionState': ('ConfirmEndMissionState', 'BattleMessageStateTests'),

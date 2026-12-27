@@ -402,6 +402,7 @@ public static class RuntimeRuleLinker
                 rule.Id, rule.Value.LabelLongitude, rule.Value.LabelLatitude, rule.Value.LabelColor, rule.Value.ZoomLevel)).ToArray()),
             MaximumViewDistance = content.CampaignStart.Settings.MaximumViewDistance,
             MaximumDarknessToSeeUnits = content.CampaignStart.Settings.MaximumDarknessToSeeUnits,
+            AlienInventory = content.CampaignStart.Settings.AlienInventory,
             HunterKillerFastRetarget = content.CampaignStart.Settings.HunterKillerFastRetarget,
             AllowAlienBasesOnWrongTextures = content.CampaignStart.Settings.AllowAlienBasesOnWrongTextures,
             AllowCountriesToCancelAlienPact = content.CampaignStart.Settings.AllowCountriesToCancelAlienPact,

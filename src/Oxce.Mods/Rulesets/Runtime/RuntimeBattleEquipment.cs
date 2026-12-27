@@ -230,6 +230,7 @@ public sealed class RuntimeBattleEquipment
             EnergyRecovery = rule.Value.Integers["energyRecovery"],
             SpecialAbility = rule.Value.Integers["specab"],
             AvoidsFire = rule.Value.AvoidsFire,
+            ShowsFullNameInAlienInventory = rule.Value.Integers["showFullNameInAlienInventory"] is not -1 and var shows ? shows != 0 : null,
             IsBrutal = rule.Value.Booleans["isBrutal"],
             IsNotBrutal = rule.Value.Booleans["isNotBrutal"],
             IsLeeroyJenkins = rule.Value.Booleans["isLeeroyJenkins"],
@@ -776,6 +777,9 @@ public sealed record RuntimeBattleUnitRule(
     /// <summary>Unit::isCosmetic (<c>cosmetic</c>): a unit whose kills and deaths the statistics do not count.</summary>
     public bool Cosmetic { get; init; }
     public int MoraleLossWhenKilled { get; init; } = 100;
+
+    /// <summary>Unit::getShowFullNameInAlienInventory: whether a page of what it holds names its rank; null for as the mod has it (<see cref="AlienInventorySettings"/>).</summary>
+    public bool? ShowsFullNameInAlienInventory { get; init; }
 
     /// <summary>Unit::avoidsFire.</summary>
     public bool AvoidsFireOrDefault => AvoidsFire ?? SpecialAbility < 2;

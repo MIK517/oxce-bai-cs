@@ -244,10 +244,11 @@ public sealed class UnitInfoStateTests
     [InlineData(false)]
     public void WhileTheHostRunsAnotherCommandThePageStays(bool overInventory)
     {
-        var play = new Playing(overInventory, options: UserOptions.Defaults.With("oxceThumbButtons", "true"), scheduler: new ManualSessionScheduler());
+        var scheduler = new ManualSessionScheduler();
+        var play = new Playing(overInventory, options: UserOptions.Defaults.With("oxceThumbButtons", "true"), scheduler: scheduler);
         Tell(play);
         // Another player's end of the turn.
-        Assert.IsAssignableFrom<ISessionPort>(play.Context.Commands).Submit(new EndTurn(play.Arena.Soldier.Id));
+        var run = Assert.IsAssignableFrom<ISessionPort>(play.Context.Commands).Submit(new EndTurn(play.Arena.Soldier.Id));
         Assert.True(play.Context.Queries.Busy);
         play.Cycle();
         Assert.Equal(("21", play.Screen), (play.Energy, play.Top));
@@ -255,6 +256,27 @@ public sealed class UnitInfoStateTests
         play.Click(play.Screen.PreviousButton!);
         play.Click(100, 100, NextThumb);
         Assert.Equal(("21", play.Screen), (play.Energy, play.Top));
+        // Once it has run the page goes on: it shows what has changed.
+        Assert.True(scheduler.RunNext());
+        Assert.True(run.TryTake(out _));
+        Assert.False(play.Context.Queries.Busy);
+        play.Arena.Soldier.Energy = 31;
+        play.Cycle();
+        Assert.Equal(("31", play.Screen), (play.Energy, play.Top));
+    }
+
+    /// <summary>The next unit's button before the page has seen that another player's action took its unit out: the refused choice leaves it to the next cycle, which closes the page.</summary>
+    [Fact]
+    public void AChoiceRefusedForAUnitThatIsOutLeavesThePageToTheNextCycle()
+    {
+        var play = new Playing(overInventory: false);
+        Tell(play);
+        play.Arena.Soldier.Status = BattleUnitStatus.Unconscious;
+        play.Arena.Battle.MarkChanged();
+        play.Click(play.Screen.NextButton!);
+        Assert.Equal(("21", play.Screen), (play.Energy, play.Top));
+        play.Cycle();
+        Assert.Same(play.Below, play.Top);
     }
 
     [Fact]

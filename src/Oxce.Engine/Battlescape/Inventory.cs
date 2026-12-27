@@ -14,13 +14,13 @@ public sealed partial class Inventory : InteractiveSurface
     /// <summary>The milliseconds between two steps of the animation.</summary>
     public const int AnimationInterval = 100;
 
-    private const int CellSize = BigItemSprite.CellSize;
-    private const int HandWidth = BigItemSprite.HandCellsAcross * CellSize, HandHeight = BigItemSprite.HandCellsDown * CellSize;
+    private const int CellSize = InventoryGrid.CellSize;
+    private const int HandWidth = InventoryGrid.HandWidth, HandHeight = InventoryGrid.HandHeight;
 
     private readonly ScreenContext _context;
     private readonly BattleSprites _sprites;
     private readonly BattlePresentationModel _model;
-    private readonly Scene _scene;
+    private readonly InventoryScene _scene;
     private readonly BigItemSprite _items;
     private readonly IReadOnlyList<RuntimeInventorySectionLook> _sections;
 
@@ -62,10 +62,10 @@ public sealed partial class Inventory : InteractiveSurface
         _sprites = sprites ?? throw new ArgumentNullException(nameof(sprites));
         _model = model ?? throw new ArgumentNullException(nameof(model));
         ArgumentNullException.ThrowIfNull(scripts);
-        _scene = new Scene(model);
+        _scene = new InventoryScene(model);
         _items = new BigItemSprite(sprites, scripts.Over(_scene));
         _sections = sprites.InventorySections;
-        _sectionsById = [.. _sections.OrderBy(static section => section.Id, StringComparer.Ordinal)];
+        _sectionsById = InventoryGrid.ById(_sections);
         _groundSection = _sections.FirstOrDefault(static section => section.Id == "STR_GROUND") ?? throw new InvalidOperationException("The mod has no inventory section STR_GROUND.");
         Ground = new InventoryGround((ScreenContext.OriginalWidth - _groundSection.X) / CellSize, (ScreenContext.OriginalHeight - _groundSection.Y) / CellSize);
 
@@ -226,24 +226,8 @@ public sealed partial class Inventory : InteractiveSurface
     /// <summary>Inventory::getSlotInPosition: the section at a place of the surface and the cell of it, whose column on the ground counts from the first page; null for none.</summary>
     public (string Section, int X, int Y)? CellAt(int x, int y)
     {
-        foreach (var section in _sectionsById)
-        {
-            var (left, top) = (x - section.X, y - section.Y);
-            switch (section.Type)
-            {
-                case RuntimeBattleInventory.Hand:
-                    if (left is >= 0 and < HandWidth && top is >= 0 and < HandHeight) return (section.Id, 0, 0);
-                    break;
-                case RuntimeBattleInventory.Ground:
-                    if (left >= 0 && top >= 0 && x < ScreenContext.OriginalWidth && y < ScreenContext.OriginalHeight) return (section.Id, left / CellSize + Ground.Offset, top / CellSize);
-                    break;
-                default:
-                    foreach (var cell in section.Cells)
-                        if (left >= cell.X * CellSize && left < (cell.X + 1) * CellSize && top >= cell.Y * CellSize && top < (cell.Y + 1) * CellSize) return (section.Id, cell.X, cell.Y);
-                    break;
-            }
-        }
-        return null;
+        if (InventoryGrid.CellAt(_sectionsById, x, y) is not { } cell) return null;
+        return (cell.Section.Id, cell.Section.Type == RuntimeBattleInventory.Ground ? cell.X + Ground.Offset : cell.X, cell.Y);
     }
 
     /// <summary>BattleUnit::getItem: the item that covers a cell, on the ground the first of its pile.</summary>
@@ -335,14 +319,7 @@ public sealed partial class Inventory : InteractiveSurface
             }
         }
 
-        void Frame(int x, int y, int width, int height)
-        {
-            // SDL_FillRect cuts the rectangle at the surface's edge before the inner one is taken from it: the ground's last cells keep their border there.
-            (width, height) = (Math.Min(width, _grid.Width - x), Math.Min(height, _grid.Height - y));
-            if (width <= 0 || height <= 0) return;
-            _grid.DrawRect(x, y, width, height, _gridColor);
-            _grid.DrawRect(x + 1, y + 1, width - 2, height - 2, 0);
-        }
+        void Frame(int x, int y, int width, int height) => InventoryGrid.DrawFrame(_grid, x, y, width, height, _gridColor);
     }
 
     /// <summary>
@@ -471,41 +448,5 @@ public sealed partial class Inventory : InteractiveSurface
         foreach (var section in _sectionsById)
             if (section.Id == id) return section;
         return null;
-    }
-
-    /// <summary>The battle for the items' scripts, with what the host told of the items shown: of those on the ground, whose floor the side may not know, and of those carried as they are now.</summary>
-    private sealed class Scene(BattlePresentationModel model) : IBattleScriptScene
-    {
-        private readonly IBattleScriptScene _battle = model;
-        private Dictionary<int, BattleScriptItemValues> _items = [];
-        private Dictionary<int, BattleScriptUnitValues> _units = [];
-        private long _taken;
-
-        public void Take(BattleScriptValuesView? items)
-        {
-            _items = items?.Items.ToDictionary(static item => item.ItemId) ?? [];
-            _units = items?.Units.ToDictionary(static unit => unit.UnitId) ?? [];
-            _taken++;
-        }
-
-        public int Width => _battle.Width;
-        public int Length => _battle.Length;
-        public int Height => _battle.Height;
-        public int Turn => _battle.Turn;
-        public BattleFaction Side => _battle.Side;
-        public int Depth => _battle.Depth;
-        public bool? PersonalLight => _battle.PersonalLight;
-        public BattleScreenState Screen => _battle.Screen;
-        public int SelectedUnitId => _battle.SelectedUnitId;
-        public long Revision => _battle.Revision + _taken;
-        public long MotionRevision => _battle.MotionRevision;
-        public IReadOnlyList<int> ScriptBattleValues => _battle.ScriptBattleValues;
-        public BattleScriptUnitValues? ScriptUnit(int unitId) => _units.GetValueOrDefault(unitId) ?? _battle.ScriptUnit(unitId);
-        public BattleScriptItemValues? ScriptItem(int itemId) => _items.GetValueOrDefault(itemId) ?? _battle.ScriptItem(itemId);
-        public BattleUnitView? Unit(int unitId) => _battle.Unit(unitId);
-        public BattleUnitMotion MotionOf(int unitId) => _battle.MotionOf(unitId);
-        public BattleTileView? Tile(BattlePosition position) => _battle.Tile(position);
-        public BattleTileSight SightAt(BattlePosition position) => _battle.SightAt(position);
-        public int? UnitOn(BattlePosition position) => _battle.UnitOn(position);
     }
 }

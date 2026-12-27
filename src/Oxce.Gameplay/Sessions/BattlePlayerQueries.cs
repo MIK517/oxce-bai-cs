@@ -67,6 +67,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleUnitStatsView? QueryUnitStats(int unitId) => Live is { } viewer ? _host.QueryUnitStats(viewer, unitId) : null;
 
+    public BattleAlienInventoryView? QueryAlienInventory(int unitId) => Live is { } viewer ? _host.QueryAlienInventory(viewer, unitId) : null;
+
     public BattleMedikitAimView? QueryMedikitAim(int unitId, int itemId) => Live is { } viewer ? _host.QueryMedikitAim(viewer, unitId, itemId) : null;
 
     public BattleLegalActions? QueryLegalActions(int unitId) => Live is { } viewer ? _host.QueryLegalActions(viewer, unitId) : null;

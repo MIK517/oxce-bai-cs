@@ -23,7 +23,7 @@ for the session rules.
 | S8 `InventoryState`, second part | Done (2026-12-27) |
 | S9 the layout windows, the inventory's extended links | Done (2026-12-27) |
 | S10 `UnitInfoState` | Done (2026-12-27) |
-| S11 `AlienInventoryState` | Not started |
+| S11 `AlienInventoryState` | Done (2026-12-27) |
 | S12 `MedikitState`, `ScannerState` | Not started |
 | S13 `MiniMapState` | Not started |
 | S14 the hit log, the turn diary, the experience lists, the melee preview | Not started |
@@ -392,6 +392,26 @@ The smoke run stays on the geoscape and does not open the page.
 
 Tests: `UnitInfoStateTests`; `WidgetsTests` for the bar; the ways in also in `BattlescapePlayTests`.
 
+## S11 — What a unit holds (2026-12-27)
+
+Reference: `AlienInventoryState`, `AlienInventory`; `BattlescapeState::mapClick`. The screen is `AlienInventoryState.cs` with its widget `AlienInventory.cs`; `AlienInventoryCode` is gone. S12 did not fit into the part.
+
+- **The way in** is the middle click on a unit that the side sees, of any side, also an own one.
+- **What it shows** is the answer of the new query `QueryAlienInventory`: the name as the mod lets it be known (`showFullNameInAlienInventory`, the mod's and the unit's own), the armor or the soldier's look, what is in the hands, the wounds and the
+  fire, and the script values of those items. It is null for a unit that is out or that the side does not see now.
+- **The hands** lie by `alienInventoryOffsetX` and, for a big unit, `alienInventoryOffsetBigUnit`; the three globals are `AlienInventorySettings`. The items are animated by the widget's own counter.
+- **Another player's action** (the reference has none) is shown, and closes the screen when the host tells no more of the unit, as in S10.
+- **Shared with the inventory's widget:** `InventoryGrid` (a place's section and cell, the border of a cell) and `InventoryScene` (the script values of the items shown).
+  Not a pure move: the border is now cut at the left and top edges too, as the reference's `SDL_FillRect` does, so a section of the inventory that a mod puts over one of them keeps its border there.
+- **Left out:** the numbers of the weapons in the hands with their key, and the mind probe by Ctrl, both of the debug mode (branch 11); the Ufopaedia by the middle click on an item or the armor names its code in a window (branch 10).
+
+**Compared with the reference's own screen**, pixel by pixel with the palettes, for every unit on its feet in the seven saves of `PrivateBattleMapTests`, X-COM's and the others', as it is and with two wounds and fire: all 468 pictures are
+equal. No big unit is among them. The comparison was a probe outside the repository, not a test.
+
+The smoke run stays on the geoscape and does not open the screen.
+
+Tests: `AlienInventoryStateTests`; the click in `BattlescapePlayTests`; the globals in `CampaignStartRuleCatalogTests`.
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -439,18 +459,21 @@ From this branch:
 - **S10:** a screen over the battlescape that selects another unit sends the command itself and calls `BattlescapeState.FollowScreenAbove`: while it is covered the battlescape shows no event, so its own buttons
   would refuse the second press. `IBattleViewQuery.QueryUnitStats` answers for an own unit; `BattleState.StatsOf` makes the same page of any unit (the mind probe's).
 
+- **S11:** a screen without a line for warnings shows a refusal's code by an `InfoboxState`. A picture that only some mods have comes into a test by the `changes` of `BattleScreenMods.Context`, as another name for a file of the fixture
+  (`AlienInventoryStateTests.Picture`).
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S11**, `AlienInventoryState` with its `AlienInventory` widget: what a unit that the side sees holds in its hands ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S11; [ADR
-0056](decisions/0056-battle-screens-and-inventory.md), "What a screen shows comes from a query, checked for its viewer").
+**S12**, `MedikitState` with `MedikitView` and `ScannerState` with `ScannerView`, in place of the 640x400 ones ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S12; [ADR
+0056](decisions/0056-battle-screens-and-inventory.md)): the body parts, the wound list, the three buttons and their messages, the end of an empty kit; the scanner's animated blobs and arrows.
 
-- **The ways in** are in the plan's row; the reference opens it by the middle click on a visible unit (`BattlescapeState::mapClick`), after `cancelCurrentAction`. With Ctrl in the debug mode the same click is a mind probe without a
-  weapon, which waits for branch 11 as the numbers under `debug` do (ADR 0056).
-- **The host's answer** is a new query: the hands, look and wounds of a unit that the side sees now, and null for any other.
-- It gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`.
+- **What goes:** `BattleMedikitScreen` and `BattleScannerScreen` in `BattleItemScreens.cs`, with their place in `BattleScreens.IsInfoScreen`, which opens and closes the base resolution of `maximizeInfoScreens` for them: the
+  new screens do it as `UnitInfoState` and `AlienInventoryState` do.
+- **What is there:** `UseMedikit`, `MedikitUsed`, `BattleMedikitView` and `ItemScanned` are the host's side.
+- Each gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`.
 
-Uses from this branch's list "S6" (the pictures of the items), "S7b" (the paperdoll) and "S10", from branch 3's "Every screen" and "The battlescape's keys and windows".
+Uses from this branch's list "S10" and "S11", from branch 3's "Every screen" and "The battlescape's keys and windows".
 
-Then **S12**, by the plan's table.
+Then **S13**, by the plan's table.

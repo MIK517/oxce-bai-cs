@@ -228,16 +228,21 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
     }
 
     [Fact]
-    public void TheRightButtonTurnsAndTheMiddleOneNamesTheAliensInventory()
+    public void TheRightButtonTurnsAndTheMiddleOneShowsWhatAUnitHolds()
     {
         using var play = new Playing(mods, Armed());
         play.ClickTile(10, 13, Right);
         play.Finish();
         Assert.Equal((4, At(10, 10)), (play.Arena.Soldier.Direction, play.Arena.Soldier.Position));
         play.ClickTile(10, 13, Middle);
-        Assert.Equal("", play.Warning);
-        play.ClickTile(15, 10, Middle);
-        Assert.Equal(BattlescapeState.AlienInventoryCode, play.Warning);
+        Assert.Equal(("", play.Screen), (play.Warning, play.Top));
+        foreach (var (x, unit) in new[] { (15, play.Arena.Alien), (10, play.Arena.Soldier) })
+        {
+            play.ClickTile(x, 10, Middle);
+            Assert.Equal(unit.Id, Assert.IsType<AlienInventoryState>(play.Top).Items.View!.UnitId);
+            play.Key("keyCancel");
+            Assert.Same(play.Screen, play.Top);
+        }
     }
 
     [Fact]

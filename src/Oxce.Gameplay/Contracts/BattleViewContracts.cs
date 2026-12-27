@@ -331,6 +331,26 @@ public sealed record BattleUnitInfo(
 public sealed record BattleSoldierLook(string SoldierType, int Rank, string Armor, bool Female, int Look, int LookVariant);
 
 /// <summary>
+/// What <c>AlienInventoryState</c> shows of a unit that the viewer's side sees now, of any side: its name as the mod lets it be known (an alien's rank only where the rules show it), its armor, whether it
+/// is a big unit, and what is in its hands, in the order in which it carries them.
+/// </summary>
+public sealed record BattleAlienInventoryView(int UnitId, BattleUnitNameView Name, string ArmorId, bool IsBig, IReadOnlyList<BattleHandItemView> Hands)
+{
+    /// <summary>A soldier's look, whose armor is the soldier's own, also where a mod has the unit wear another; null for any other unit.</summary>
+    public BattleSoldierLook? Soldier { get; init; }
+
+    /// <summary>The fatal wounds by body part (<c>UnitBodyPart</c>), and whether it burns; none and not where a script turned the unit's indicators off.</summary>
+    public IReadOnlyList<int> FatalWounds { get; init; } = [];
+    public bool Burns { get; init; }
+
+    /// <summary>What the content's scripts read of the items in the hands, as <see cref="BattleInventoryView.ItemScripts"/>.</summary>
+    public BattleScriptValuesView? ItemScripts { get; init; }
+}
+
+/// <summary>An item in a hand: its section of the inventory.</summary>
+public sealed record BattleHandItemView(int ItemId, string ItemType, string Slot);
+
+/// <summary>
 /// Whom a medikit in the unit's hand, or of its special button, would treat now (<c>BattlescapeState::txtTooltipInExtra</c>): the original side of that unit, whether it lies on the ground, and whether
 /// it is the user.
 /// </summary>
@@ -396,6 +416,9 @@ public interface IBattleViewQuery
 
     /// <summary>The unit's page of statistics, or null for a unit that is not the viewer's side's, is out, or when there is no battle.</summary>
     BattleUnitStatsView? QueryUnitStats(BattleViewer viewer, int unitId);
+
+    /// <summary>What a unit holds and how it is (<see cref="BattleAlienInventoryView"/>), or null for a unit that the viewer's side does not see now, is out, or when there is no battle.</summary>
+    BattleAlienInventoryView? QueryAlienInventory(BattleViewer viewer, int unitId);
 
     /// <summary>Whom a medikit would treat (<see cref="BattleMedikitAimView"/>), or null when it is nobody, the item is no medikit in a hand or of the special button of the unit, or the unit is not the viewer's side's live unit.</summary>
     BattleMedikitAimView? QueryMedikitAim(BattleViewer viewer, int unitId, int itemId);

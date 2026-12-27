@@ -15,7 +15,6 @@ public sealed partial class BattlescapeState
 
     /// <summary>What other keys and clicks of the reference ask for that the port has no window for yet, or that needs what the battle has not.</summary>
     public const string BriefingAgainCode = "battle.briefing-info-unsupported (Phase 8)";
-    public const string AlienInventoryCode = "battle.alien-inventory-unsupported (Phase 8, AlienInventoryState)";
     public const string OptionsCode = "battle.options-unsupported (a developer command, which has no menus)";
     public const string AbortUnavailableCode = "battle.abort-unavailable (the abort window opens on X-COM's turn with no outcome recorded)";
 
@@ -373,7 +372,9 @@ public sealed partial class BattlescapeState
         {
             if (!CancelPreview()) Commands.CancelLast();
             SetupCursor();
-            if (Model.Tile(at)?.UnitId is not null) WarnRaw(AlienInventoryCode);
+            if (Model.Tile(at)?.UnitId is not { } unit || Battle.Queries.QueryAlienInventory(unit) is not { } view) return;
+            Battle.Screens.OpenInfoScreen();
+            Battle.Screens.Push(new AlienInventoryState(Battle, Model, view));
         }
     }
 
