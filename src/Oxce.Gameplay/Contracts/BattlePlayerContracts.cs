@@ -23,6 +23,9 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
     /// <summary>The abort window's numbers for this player's viewer, or null (see <see cref="IBattleQuery.QueryAbort"/>).</summary>
     BattleAbortView? QueryAbort();
     BattleBriefing? QueryBriefing();
+
+    /// <inheritdoc cref="IBattleBriefingQuery.QueryBriefingAgain"/>
+    BattleBriefing? QueryBriefingAgain(bool ofCraft);
     BattleSelectionView? QuerySelection();
     BattleLevelView? QueryLevel(int level);
     BattleDarkTerrain? QueryDarkTerrain();

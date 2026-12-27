@@ -150,6 +150,24 @@ public sealed class ListSaveStateTests
         Assert.Same(state, _harness.Top);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMiddleClickChoosesNoRow(bool chosen)
+    {
+        _harness.Push(context => new MainMenuState(context, _application));
+        _harness.Push(context => new PauseState(context, _application));
+        var state = Open();
+        if (chosen) ClickRow(state, 1);
+        ClickRow(state, 2, 2);
+        Assert.Same(state, _harness.Top);
+        Assert.Equal((chosen ? "NEW SAVE  ALPHA" : "NEW SAVE BETA ALPHA", chosen ? "BETA" : "", chosen), (Names(state), state.Edit.Content, state.Edit.Visible));
+        _harness.Click(state.Save);
+        _harness.Advance(10, 12);
+        // The save goes over the row that the left click chose, or nowhere.
+        Assert.Equal(chosen ? [new SaveRequest(SaveKind.Named) { Name = "BETA", Replaced = "b.sav" }] : [], _application.Saved);
+    }
+
     private static string Names(ListSaveState state) =>
         string.Join(' ', Enumerable.Range(0, state.List.TextRowCount).Select(row => state.List.GetCellText(row, 0)));
 

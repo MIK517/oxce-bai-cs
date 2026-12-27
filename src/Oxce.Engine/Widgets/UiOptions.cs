@@ -98,6 +98,12 @@ public sealed class UiOptions
     /// <summary>Options::oxceFatFingerLinks: the extended links' buttons are large, in two columns.</summary>
     public bool FatFingerLinks { get; private set; }
 
+    /// <summary>Options::oxceReplaceNotesLink: the battle's extended links have the soldiers without experience in the notes' place.</summary>
+    public bool ReplacesNotesLink { get; private set; }
+
+    /// <summary>Options::debug.</summary>
+    public bool Debug { get; private set; }
+
     /// <summary>Options::oxceMaxEquipmentLayoutTemplates: how many of the campaign's equipment layouts the windows list and the number keys reach.</summary>
     public int EquipmentLayoutsShown { get; private set; } = ModUserOptions.DefaultEquipmentLayoutTemplates;
 
@@ -223,6 +229,8 @@ public sealed class UiOptions
         ExtendedLinks = options.GetBool("oxceLinks");
         LinksDisableTextEdit = options.GetBool("oxceLinksDisableTextEdit");
         FatFingerLinks = options.GetBool("oxceFatFingerLinks");
+        ReplacesNotesLink = options.GetBool("oxceReplaceNotesLink");
+        Debug = options.GetBool("debug");
         EquipmentLayoutsShown = ModUserOptions.EquipmentLayoutTemplates(options);
         PersonalLayoutWithArmor = options.GetBool("oxcePersonalLayoutIncludingArmor");
         NightVisionColor = options.GetInt("oxceNightVisionColor");

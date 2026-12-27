@@ -332,6 +332,7 @@ public static class RuntimeRuleLinker
             {
                 MovementType = rule.Value.Integers["movementType"],
                 Type = rule.Id,
+                Article = rule.Value.Strings["ufopediaType"] is { Length: > 0 } article ? article : rule.Id,
                 Group = rule.Value.Integers["group"],
                 CorpseGeoscape = OptionalItem(itemHandles, rule.Value.Strings["corpseGeo"]),
                 Stats = rule.Value.Stats.Values,
@@ -913,6 +914,7 @@ public static class RuntimeRuleLinker
                 StartingCondition = source.Strings["startingCondition"],
                 Race = source.Strings["race"],
                 AlienBaseDiscoveredMessage = source.Strings["alienBaseDiscoveredMessage"],
+                AlertDescription = source.Strings["alertDescription"],
                 Debriefing = BuildDeploymentDebriefing(id, source, origin),
                 Battle = new RuntimeDeploymentBattle(source.Integers["width"], source.Integers["length"],
                     source.Integers["height"], source.Integers["turnLimit"], source.Integers["chronoTrigger"],

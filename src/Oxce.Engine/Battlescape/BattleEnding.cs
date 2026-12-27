@@ -68,36 +68,6 @@ internal static class BattleEnding
 }
 
 /// <summary>
-/// <c>AliensCrashState</c>: the briefing found every alien dead in the crash. OK (Enter, Esc or the button) runs the debriefing (<see cref="FinishBattle"/>, which for this outcome runs the debriefing alone)
-/// and the debriefing screen takes its place.
-/// </summary>
-public sealed class BattleCrashScreen : BattleScreenBase
-{
-    private const int WindowX = 192, WindowY = 120, ButtonX = 100, ButtonY = 154, ButtonWidth = 120, ButtonHeight = 18;
-
-    public BattleCrashScreen(BattleUiContext context) : base(context) => Changed();
-
-    protected override bool Handle(in GameInputEvent input)
-    {
-        var ok = input.Kind == GameInputEventKind.KeyPressed && !input.IsRepeat && input.KeyCode is KeyEnter or KeyEscape
-            || input.Kind == GameInputEventKind.PointerPressed && input.PointerButton == 1 && Inside(input, WindowX + ButtonX, WindowY + ButtonY, ButtonWidth, ButtonHeight);
-        if (!ok) return false;
-        FinishBattleOrShowRefusal();
-        // Another player's OK came first: what its finish leads to is shown here too.
-        if (Message.Length != 0 && BattleEnding.Next(Context, Context.HearOthers()) is { } next) Context.Screens.Replace(next);
-        return true;
-    }
-
-    protected override void Draw()
-    {
-        Frame.FillRectangle(WindowX, WindowY, 256, 160, BattleUiContext.Color.Panel);
-        Text(Context.Localize("STR_ALL_ALIENS_KILLED_IN_CRASH"), WindowX + 37, WindowY + 80, BattleUiContext.Color.White);
-        DrawButton(WindowX + ButtonX, WindowY + ButtonY, ButtonWidth, ButtonHeight, Context.Localize("STR_OK"), 5);
-        if (Message.Length != 0) Text(Message, 16, 388, BattleUiContext.Color.Orange);
-    }
-}
-
-/// <summary>
 /// A battle whose finish ended the campaign (the win or lose cutscene of <c>finishBattle</c>): the reference plays the video and shows the statistics; the port shows which ending it was and the
 /// video's name (the video is the presentation work that follows). OK closes it.
 /// </summary>

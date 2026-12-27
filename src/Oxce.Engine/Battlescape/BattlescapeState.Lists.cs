@@ -5,13 +5,53 @@ using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Engine.Battlescape;
 
-/// <summary>The windows of the keys that tell of the battle so far: the hit log, the soldiers' experience and the damage of a strike.</summary>
+/// <summary>The extended links, and the windows of the keys that tell of the battle: the briefing, the hit log, the soldiers' experience and the damage of a strike.</summary>
 public sealed partial class BattlescapeState
 {
-    /// <summary>Ctrl and H: the hit log, and with Alt the turn's diary.</summary>
+    /// <summary>What ExtendedBattlescapeLinksState's buttons do. Like the button that opens it, most of them work in another side's turn too, the diary also where its key does not.</summary>
+    private BattlescapeLinks Links() => new(
+        TouchButtons: () => ShowTouchButtons(TouchButtonsChange.Toggle),
+        NightVision: ToggleNightVision,
+        PersonalLights: TogglePersonalLighting,
+        Brightness: Map.ToggleBrightness,
+        TurnDiary: () => ShowHitLog(diary: true),
+        Briefing: () => ShowBriefing(ofCraft: false),
+        Notes: () =>
+        {
+            if (Context.Ui.ReplacesNotesLink) ShowExperience(list: true, overview: false);
+            else WarnRaw(InventoryState.NotesCode);
+        },
+        Music: SelectMusicTrack,
+        Last: () =>
+        {
+            if (Context.Ui.Debug) WarnRaw(DebugModeCode);
+            else ToggleLayers();
+        });
+
+    private void ToggleNightVision()
+    {
+        if (AllowsButtons) Map.ToggleNightVision();
+    }
+
+    private void TogglePersonalLighting()
+    {
+        if (AllowsButtons) Act(static commands => commands.TogglePersonalLight());
+    }
+
+    private void SelectMusicTrack()
+    {
+        if (AllowsButtons) WarnRaw(MusicTrackCode);
+    }
+
+    /// <summary>The mission's briefing to read again, by Ctrl and B with the craft in the battle and by the links without it, as in the reference.</summary>
+    private void ShowBriefing(bool ofCraft)
+    {
+        if (Battle.Queries.QueryBriefingAgain(ofCraft) is { } briefing) Push(new BriefingState(Context, briefing, infoOnly: true));
+    }
+
+    /// <summary>The hit log, or the turn's diary.</summary>
     private void ShowHitLog(bool diary)
     {
-        if (OthersPlay) return;
         var log = Battle.HitLog;
         if (Context.Ui.DisablesHitLog) Push(new InfoboxState(Context, Tr("STR_THIS_FEATURE_IS_DISABLED_4").Text, Model.Depth));
         else if (diary) Push(new TurnDiaryState(Context, log, Model.Depth));
@@ -37,8 +77,9 @@ public sealed partial class BattlescapeState
     private bool GoTo(BattleSoldierExperience soldier)
     {
         if (!AllowsButtons || Battle.Queries.QueryExperience() is not { } experience) return false;
-        // As it is at the click: another player may have moved it since the window opened, or it died and lies where it was.
-        soldier = experience.Soldiers.FirstOrDefault(now => now.UnitId == soldier.UnitId) ?? soldier with { Selectable = false };
+        // As it is at the click: another player may have moved it since the window opened, or it died, there or elsewhere.
+        soldier = experience.Soldiers.FirstOrDefault(now => now.UnitId == soldier.UnitId)
+            ?? soldier with { Selectable = false, Position = experience.Lost.FirstOrDefault(lost => lost.UnitId == soldier.UnitId).Position };
         if (soldier.Selectable)
         {
             RemovePreview();

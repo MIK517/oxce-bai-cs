@@ -53,6 +53,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleBriefing? QueryBriefing() => Live is null ? null : _host.QueryBriefing();
 
+    public BattleBriefing? QueryBriefingAgain(bool ofCraft) => Live is null ? null : _host.QueryBriefingAgain(ofCraft);
+
     public BattleSelectionView? QuerySelection() => Live is { } viewer ? _host.QuerySelection(viewer) : null;
 
     public BattleLevelView? QueryLevel(int level) => Live is { } viewer ? _host.QueryLevel(viewer, level) : null;

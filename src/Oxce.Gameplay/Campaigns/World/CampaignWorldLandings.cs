@@ -59,6 +59,7 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
     private void RegisterLandings(CampaignCapabilityRegistry registry)
     {
         registry.Query<ICampaignLandingQuery>(this);
+        registry.Query<ICampaignMissionInfoQuery>(this);
         // Popups pause the geoscape; time runs again once every confirmation is answered.
         registry.Preflight(CampaignPreflightOrder.Landings, "landing confirmations",
             (_, _, _) => _deploymentRequest is not null ? WorldCommandReasons.DeploymentRequestPending

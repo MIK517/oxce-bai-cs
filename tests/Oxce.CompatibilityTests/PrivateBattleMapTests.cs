@@ -258,7 +258,7 @@ public sealed class PrivateBattleMapTests(ITestOutputHelper output)
         var harness = new ScreenHarness(BattleOracleTests.PrivateContent(family).Content.Presentation);
         var ui = harness.Context.Ui;
         var campaign = battle.CampaignLink!.Campaign!;
-        var research = new BattleResearchGate(campaign.ArcResearch.IsResearched, campaign.DebugModeEnabled);
+        var research = battle.CampaignLink.Research;
         var maps = new Dictionary<int, Map>();
         var animated = new Dictionary<Map, int>();
         var before = root.GetProperty("draws").EnumerateArray().Sum(static draw => draw.GetProperty("steps").GetInt32());

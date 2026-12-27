@@ -391,18 +391,27 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal((friend.Id, At(18, 12)), (play.Selected, camera.CenterPosition));
         play.Key("keyBattleNextUnit");
         Assert.Equal(arena.Soldier.Id, play.Selected);
-        // One that is out by now is shown and not selected, and so is one that is dead, where it stood. The aim stays.
+        // One that is out by now is shown and not selected, and so is one that is dead, where it went after the window opened. The aim stays.
         play.Pick("STR_SNAP_SHOT");
-        foreach (var status in new[] { BattleUnitStatus.Unconscious, BattleUnitStatus.Dead })
+        foreach (var (status, x) in new[] { (BattleUnitStatus.Unconscious, 17), (BattleUnitStatus.Dead, 16) })
         {
             friend.Status = BattleUnitStatus.Standing;
             play.Key('e', CtrlShift);
             camera.CenterOnPosition(At(20, 20));
+            arena.Stand(friend, x, 12, 2);
             friend.Status = status;
             Click();
             play.Finish();
-            Assert.Equal((play.Screen, arena.Soldier.Id, At(18, 12), "", true), (play.Top, play.Selected, camera.CenterPosition, play.Warning, play.Commands.Aiming is not null));
+            Assert.Equal((play.Screen, arena.Soldier.Id, At(x, 12), "", true), (play.Top, play.Selected, camera.CenterPosition, play.Warning, play.Commands.Aiming is not null));
         }
+        // The camera stays for a dead one whose body somebody took.
+        friend.Status = BattleUnitStatus.Standing;
+        play.Key('e', CtrlShift);
+        camera.CenterOnPosition(At(20, 20));
+        arena.Battle.Field.Leave(friend);
+        (friend.SavedPosition, friend.Position, friend.Status) = (new(-1, -1, -1), null, BattleUnitStatus.Dead);
+        Click();
+        Assert.Equal((play.Screen, At(20, 20)), (play.Top, camera.CenterPosition));
 
         void Click()
         {

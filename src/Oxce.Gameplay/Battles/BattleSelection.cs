@@ -361,8 +361,9 @@ internal sealed partial class BattleState
             soldier is not null || unit.SoldierId is not null ? "" : unit.UnitType.Contains("STR_", StringComparison.Ordinal) ? unit.UnitType : unit.UnitRule?.Race ?? "");
     }
 
-    /// <summary>The <c>psiStrengthEval</c> of <c>Soldier::calcStatString</c>: the option, once the research of the psi laboratory is done.</summary>
-    private bool StatStringPsi() => CampaignLink is { Campaign.Options.PsiStrengthEval: true } link && RequiredRules.Campaign.Debriefing.PsiRequirements.All(link.Research.IsResearched);
+    /// <summary>The <c>psiStrengthEval</c> of <c>Soldier::calcStatString</c>: the option, once the research of the psi laboratory is done, which it is in the debug mode.</summary>
+    private bool StatStringPsi() => CampaignLink is { Campaign.Options.PsiStrengthEval: true, Research: var research } &&
+        (research.DebugMode || RequiredRules.Campaign.Debriefing.PsiRequirements.All(research.IsResearched));
 
     /// <summary>
     /// <c>updateUiButton</c>'s psi button: the unit's psi amp special weapon unless it is the special button's one, when its rule has a panic or a use cost; <c>psiButtonAction</c> aims the panic

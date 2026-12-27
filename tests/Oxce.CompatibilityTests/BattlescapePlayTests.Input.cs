@@ -134,7 +134,9 @@ public sealed partial class BattlescapePlayTests
     {
         using var play = new Playing(mods, Armed(), UserOptions.Defaults.With("oxceLinks", "true").With("keyBattleShowLayers", "108"));
         play.Click(play.Screen.LayersButton);
-        Assert.Equal((false, BattlescapeState.ExtendedLinksCode), (play.Screen.Map.Camera.ShowAllLayers, play.Warning));
+        Assert.IsType<ExtendedBattlescapeLinksState>(play.Top);
+        play.Key("keyCancel");
+        Assert.Equal((play.Screen, false), (play.Top, play.Screen.Map.Camera.ShowAllLayers));
         play.Key("keyBattleShowLayers");
         Assert.True(play.Screen.Map.Camera.ShowAllLayers);
     }

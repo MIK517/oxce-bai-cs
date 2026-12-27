@@ -414,7 +414,9 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         play.Key("keyCancel");
         Assert.Same(screen, play.Top);
         play.Key('b', InputKeyModifiers.Control);
-        Assert.Equal(BattlescapeState.BriefingAgainCode, play.Warning);
+        Assert.IsType<BriefingState>(play.Top);
+        play.Key("keyCancel");
+        Assert.Same(screen, play.Top);
         play.Key("keyGeoUfopedia");
         Assert.Equal(BattleViewModel.UfopaediaCode, play.Warning);
         play.Click(screen.OptionsButton);

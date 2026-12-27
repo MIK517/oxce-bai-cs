@@ -276,7 +276,7 @@ public sealed class BattleUiContext
         if (result.Events.OfType<BattleOutcomePending>().Any())
         {
             Screens.UseGeoscapeBase();
-            Screens.Push(new BattleCrashScreen(this));
+            Screens.Push(new AliensCrashState(this));
             return;
         }
         FirstTurnNotice = BattleTurnNotice.From(Queries.QueryBattle()?.Turn ?? 0, BattleFaction.Player, result.Events);
@@ -310,7 +310,7 @@ public sealed class BattleUiContext
             if (battle?.Phase == BattlePhase.Briefing)
             {
                 Screens.UseGeoscapeBase();
-                Screens.Push(new BattleCrashScreen(this));
+                Screens.Push(new AliensCrashState(this));
                 return true;
             }
             Screens.Push(NewBriefing(briefing));

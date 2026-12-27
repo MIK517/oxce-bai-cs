@@ -89,8 +89,8 @@ public sealed class InventoryLoadState : InventoryLayoutWindow
 }
 
 /// <summary>
-/// <c>InventorySaveState</c>: the campaign's equipment layouts, one of which takes what the unit carries. A left press on a row opens the edit for its name; Enter or a button saves. As in the reference, any
-/// press on a row chooses it, so the buttons then save there also without an edit, under an empty name; a right press takes the edit and the choice away.
+/// <c>InventorySaveState</c>: the campaign's equipment layouts, one of which takes what the unit carries. A left press on a row chooses it and opens the edit for its name; Enter or a button saves. A right press takes
+/// the edit and the choice away. No other press chooses a row, a deliberate difference (ADR 0056): in the reference any press does, so that its buttons then save over a layout under an empty name.
 /// </summary>
 public sealed class InventorySaveState : InventoryLayoutWindow
 {
@@ -140,21 +140,20 @@ public sealed class InventorySaveState : InventoryLayoutWindow
 
     private void PressRow(InterfaceAction action)
     {
-        var previous = _selectedRow;
-        _selectedRow = List.SelectedRow;
-        if (previous > -1) List.SetCellText(previous, 0, _selected);
-        _selected = List.GetCellText(_selectedRow, 0);
-
-        if (action.Button == InteractiveSurface.RightButton && Edit.IsFocused)
+        if (action.Button is not (InteractiveSurface.LeftButton or InteractiveSurface.RightButton)) return;
+        if (_selectedRow != -1) List.SetCellText(_selectedRow, 0, _selected);
+        if (action.Button == InteractiveSurface.RightButton)
         {
             _selectedRow = -1;
             Edit.SetText("");
             Edit.SetVisible(false);
             Edit.SetFocus(false, modal: false);
             List.SetScrolling(true);
+            return;
         }
-        if (action.Button != InteractiveSurface.LeftButton) return;
 
+        _selectedRow = List.SelectedRow;
+        _selected = List.GetCellText(_selectedRow, 0);
         List.SetCellText(_selectedRow, 0, "");
         // Without the armor.
         var end = _selected.IndexOf(ArmorEnd, StringComparison.Ordinal);

@@ -367,7 +367,7 @@ public sealed class BattleEndScreenTests
         ScreenHarness.LayerTop<BriefingState>(context.Screens);
         foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
         Press(context, 13);
-        Assert.IsType<BattleCrashScreen>(context.Screens.Top);
+        Assert.IsType<AliensCrashState>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
         // BriefingState::btnOkClick: the battlescape's base resolution (640x400), then the geoscape's again for AliensCrashState.
         Assert.Equal((320, 200), (context.Layer.BaseWidth, context.Layer.BaseHeight));
@@ -376,6 +376,34 @@ public sealed class BattleEndScreenTests
         var debriefing = Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
         Assert.False(debriefing.Report.Aborted);
         Assert.Null(campaign.Capture().Battle);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("keyOk")]
+    [InlineData("keyCancel")]
+    public void TheCrashWindowIsLaidOutAsInTheReferenceAndItsButtonAndBothKeysLeadOn(string key)
+    {
+        var (campaign, _) = Requested(Rules, "UFO_SUITED");
+        Started(campaign);
+        var (handle, context) = Attach(campaign, "T", "C");
+        using var _ = handle;
+        foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+        Press(context, 13);
+        var state = Assert.IsType<AliensCrashState>(context.Screens.Top);
+        Assert.Equal(new Surface[] { state.Window, state.Ok, state.Title }, state.Surfaces);
+        Assert.Equal([(32, 20, 256, 160), (100, 154, 120, 18), (37, 50, 246, 80)], state.Surfaces.Select(static surface => (surface.X, surface.Y, surface.Width, surface.Height)));
+        Assert.Equal(("STR_OK", "STR_ALL_ALIENS_KILLED_IN_CRASH", true, WindowPopup.None), (state.Ok.Content, state.Title.Content, state.IsScreen, state.Window.Popup));
+        Assert.Equal((TextHorizontalAlign.Center, TextVerticalAlign.Middle, true, true, true), (state.Title.Align, state.Title.VerticalAlign, state.Title.WordWrap, state.Title.HighContrast, state.Ok.Label.HighContrast));
+        var content = context.Layer.Content;
+        Assert.Same(content.GetFont("FONT_BIG"), state.Title.Font);
+        Assert.Same(content.GetSurface("TAC00.SCR"), state.Window.Background);
+        var colors = content.GetInterface("battlescape");
+        Assert.Equal((colors.GetElement("messageWindowBorder").Color, colors.GetElement("messageWindowButtons").Color, colors.GetElement("messageWindows").Color), (state.Window.Color, state.Ok.Color, state.Title.Color));
+        Assert.Equal(content.GetPalette("PAL_BATTLESCAPE").Colors[20], state.Palette[20]);
+        if (key.Length == 0) ScreenHarness.LayerClick(context.Screens, state.Ok.X + 5, state.Ok.Y + 5);
+        else Press(context, unchecked((uint)context.Layer.Keys[key]));
+        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
     }
 
     // ---- the next stage ----
@@ -478,15 +506,15 @@ public sealed class BattleEndScreenTests
         using var _ = handle;
         foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
         Press(context, 13);
-        var crash = Assert.IsType<BattleCrashScreen>(context.Screens.Top);
-        Press(context, 13);
-        Assert.Same(crash, context.Screens.Top);
-        Assert.Equal(BattleFlowReasons.OutcomePending.Code, crash.Message);
-        mode = 1;
-        Press(context, 13);
-        Assert.Same(crash, context.Screens.Top);
-        Assert.Equal("battle.finish-unexpected", crash.Message);
-        mode = 2;
+        var crash = Assert.IsType<AliensCrashState>(context.Screens.Top);
+        foreach (var code in new[] { BattleFlowReasons.OutcomePending.Code, "battle.finish-unexpected" })
+        {
+            Press(context, 13);
+            Assert.Equal(code, ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content);
+            Press(context, 13);
+            Assert.Same(crash, context.Screens.Top);
+            mode++;
+        }
         Press(context, 13);
         Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
     }

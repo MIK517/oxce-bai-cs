@@ -143,10 +143,17 @@ public sealed record BattleBriefing(
     string CraftOrBaseName,
     BattlePhase Phase);
 
-/// <summary>The briefing of the current battle, or null while there is none or it is in progress.</summary>
+/// <summary>The briefing of the current battle.</summary>
 public interface IBattleBriefingQuery
 {
+    /// <summary>The briefing before the first turn; null without a battle or while it is in progress.</summary>
     BattleBriefing? QueryBriefing();
+
+    /// <summary>
+    /// The briefing read again during the battle (<c>BriefingState</c> with <c>infoOnly</c>); null without a battle. <paramref name="ofCraft"/>: the craft in the battle is named, as the key does and the extended
+    /// links do not, and with it a mission without a deployment of its own has the briefing of the craft's UFO.
+    /// </summary>
+    BattleBriefing? QueryBriefingAgain(bool ofCraft);
 }
 
 /// <summary>An item in a unit's hand (<c>getRightHandWeapon</c>, <c>getLeftHandWeapon</c>), as whoever sees the unit is shown it: which one and its type, not its ammunition or fuse.</summary>

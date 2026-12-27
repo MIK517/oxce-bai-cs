@@ -73,14 +73,6 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
     protected static bool Inside(in GameInputEvent input, int x, int y, int width, int height) =>
         input.X >= x && input.X < x + width && input.Y >= y && input.Y < y + height;
 
-    /// <summary>
-    /// <c>BattleEnding.Finish</c>: the debriefing (or the next stage's briefing, or the ending) takes this screen's place; a refusal stays as the message and the next input tries again.
-    /// </summary>
-    protected void FinishBattleOrShowRefusal()
-    {
-        if (!BattleEnding.Finish(Context, out var refusal)) Message = refusal;
-    }
-
     protected static string Code(CampaignCommandResult result) =>
         result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
 

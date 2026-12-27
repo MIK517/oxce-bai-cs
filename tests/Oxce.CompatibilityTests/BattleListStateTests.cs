@@ -127,10 +127,13 @@ public sealed class BattleListStateTests
         // One that is out can be learned from, but neither selected nor said to have nothing; the dead and those that left are not there.
         second.Status = BattleUnitStatus.Unconscious;
         Assert.Equal((false, false), (Experience(arena).Soldiers[1].Selectable, Experience(arena).Soldiers[1].NothingYet));
-        second.Status = BattleUnitStatus.Dead;
-        Assert.Single(Experience(arena).Soldiers);
-        second.Status = BattleUnitStatus.IgnoreMe;
-        Assert.Single(Experience(arena).Soldiers);
+        Assert.Empty(Experience(arena).Lost);
+        foreach (var status in new[] { BattleUnitStatus.Dead, BattleUnitStatus.IgnoreMe })
+        {
+            second.Status = status;
+            Assert.Single(Experience(arena).Soldiers);
+            Assert.Equal((second.Id, second.Position), Assert.Single(Experience(arena).Lost));
+        }
         // Under another side's control it still has nothing, and cannot be selected.
         second.Status = BattleUnitStatus.Standing;
         second.Faction = BattleFaction.Hostile;

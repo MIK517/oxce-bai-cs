@@ -27,7 +27,7 @@ for the session rules.
 | S12 `MedikitState`, `ScannerState` | Done (2026-12-27) |
 | S13 `MiniMapState` | Done (2026-12-27) |
 | S14 the hit log, the turn diary, the experience lists, the melee preview | Done (2026-12-27) |
-| S15 the battlescape's extended links, the briefings, `AliensCrashState` | Not started |
+| S15 the battlescape's extended links, the briefings, `AliensCrashState` | Done (2026-12-27) |
 | S16 `DebriefingState` | Not started |
 | S17 the promotions, commendations and missing items after it | Not started |
 | S18 `autoCombat`'s rules | Not started |
@@ -359,8 +359,8 @@ Reference: `InventoryLoadState`, `InventorySaveState`, `InventoryPersonalState`,
 
 - **A load** by the window or a number key is done by the inventory's next `Init`, as in the reference; the window's is silent, the key's is heard, also when the host refused it.
 - **The number keys** count how often the same key was pressed; any other key and a click in the inventory begin anew. With Ctrl a layout keeps its name and loses its armor, as in the reference.
-- **The save window** keeps the reference's ways: an empty layout's name begins as its row's text ("Empty slot 1"), and any press on a row chooses it, so that the buttons save there under an empty name also after a right press that opened no edit.
-  With the edit open, a press of the wheel or the middle button over another row chooses that row too, and Enter then saves there.
+- **The save window** keeps the reference's ways: an empty layout's name begins as its row's text ("Empty slot 1"), but only a left press chooses a row, a deliberate difference
+  by the user's decision (made in S15, ADR 0056). In the reference a right, middle or wheel press chooses it too, and the buttons then save there under an empty name.
 - **The personal layout** is ordered by the items' `listOrder` and then by their ids, where the reference leaves items of one order in no defined one. A unit that is no soldier does nothing with its three keys.
 - **`oxceMaxEquipmentLayoutTemplates`** has its fallback in one function (`ModUserOptions.EquipmentLayoutTemplates`), for the options of a campaign and for the client's.
 - **The links** show the armor and the avatar in a base only (branch 8) and what changes the equipment before the battle only; the notes answer with `InventoryState.NotesCode` (branch 10), the Ufopaedia with its code. The category's own background is not set, as the battlescape's theme replaces it.
@@ -464,7 +464,7 @@ Reference: `HitLog`, `TurnDiaryState`, `NoExperienceState`, `ExperienceOverviewS
 - **`HitLog` is the client's** (`BattleUiContext.HitLog`), written as each event is shown, by ADR 0056's rules. It is empty after a load. X-COM's turn screen begins it, with what the environment did to X-COM when there is such a line.
 - **The weapon's line** is written when an attack is chosen (`BattleViewModel.WeaponChosen`): not for a priming, a medikit, a scanner, the psi button, a strike at the terrain or what the checks refuse.
   A strike at a unit that the ammunition stops has it all the same, by the refusal's code (`Attack.StrikeWithoutAmmunitionCode`); a hit chosen during an aim tells by `SkillUsed.AtTerrain` that no unit is in front.
-- **Ctrl+H** shows the log, with Alt the turn diary; `oxceDisableHitLog` turns both off. Only in X-COM's turn.
+- **Ctrl+H** shows the log, with Alt the turn diary; `oxceDisableHitLog` turns both off. Only in X-COM's turn; the extended links open the diary in any side's (S15).
 - **Ctrl+E** names who has gained nothing yet, with Alt in a list; with Shift it shows what each soldier has gained, by the new query `QueryExperience` (X-COM's side only). A click there selects the soldier, when it can be, and shows it, by a new answer of the query: another player may have moved it.
 - **Ctrl+M** shows the damage of a strike with the selected unit's weapons, by the new query `QueryMeleePreview`. A weapon without an article of its own is not known (`?-?`), as in the reference.
 
@@ -479,6 +479,26 @@ Compared with the reference's own windows on the seven private battle saves, at 
 Tests: `BattleListStateTests` (the windows and the two queries), `BattlescapePlayTests` (`BattlescapePlayTests.Lists.cs`: the log, its place in the battle, the keys).
 
 The smoke run stays on the geoscape and shows none of this.
+
+## S15 — The extended links, the briefings, the crash (2026-12-27)
+
+Reference: `ExtendedBattlescapeLinksState`, `BattlescapeState::btnShowLayersClick` and `handle`'s Ctrl+B, `BriefingState` with `infoOnly`, `AliensCrashState`, `BriefingLightState`.
+
+- **The links** (`ExtendedBattlescapeLinksState.cs`, with the inventory's over `ExtendedLinksWindow`) open by the panel's layers button with `oxceLinks`, in any side's turn. Each button closes the window and does what the key does; the night
+  vision, the lights and the music only in the player's turn. The notes answer with branch 10's code, the music with branch 5's, the debug mode with `DebugModeCode` (branch 11), whose other text for the last button comes with it.
+- **The briefing again** is the new query `QueryBriefingAgain(ofCraft)`. As in the reference, Ctrl+B names the craft in the battle and the links do not, so a mission without a deployment of its own has its UFO's briefing by the key only.
+- **`AliensCrashState`** replaces `BattleCrashScreen`. A refusal of the debriefing, which the reference has not, is shown by an `InfoboxState` over it, and OK tries again.
+- **`BriefingLightState`** is in the harness only; branch 7 opens it. What it shows is the new query `ICampaignMissionInfoQuery`: the host leaves out the armors whose article the player does not have.
+- **From S9:** in the layouts' save window (`InventorySaveState`) only a left press chooses a row (ADR 0056). `ListSaveState` did so already.
+- **S14F-L1 closed:** a click in the experience overview on a soldier that moved and then died centres on where it lies, by `BattleExperienceView.Lost`.
+- **Older fault closed (S15-H1):** in the campaign's debug mode every article with `disabledBy` was closed in a battle, for the cursor's numbers, Ctrl+M and the inventory's search. The host's `BattleResearchGate.IsResearched` now tells
+  only what is really researched; who asks as `isResearched` does by default also asks for `DebugMode`.
+
+Compared with the reference's own screens on the seven private battle saves, at 320x200 and 640x400: 3,702 pictures with their palettes, all equal. The links with their three options, the crash, the briefing read again of the save's
+mission and of the mods' deployments, and `BriefingLightState` of the same deployments, also with its armors, once more in the debug mode, where Rosigma names some (at 640x400 every fifth deployment). The clicks were not compared.
+
+Tests: `BattlescapePlayTests` (`BattlescapePlayTests.Links.cs`), `BattleFirstTurnTests` (the query of the briefing), `BattleEndScreenTests` (the crash), `BriefingLightStateTests`, `StrategicMissionInfoTests`, `InventoryStateTests.OnlyALeftPressChoosesARowToSaveIn`,
+`ListSaveStateTests.AMiddleClickChoosesNoRow`, `BattleCursorQueryTests.TheDebugModeOpensAnArticleButDoesNotCloseIt`.
 
 ## Left to build on
 
@@ -539,19 +559,20 @@ From this branch:
 - **S14:** `BattlescapeState.ShowHitLog(diary)` and `ShowExperience(list, overview)` are what the extended links open too (S15). Whatever shows an event outside `BattlescapeState.Show` and `ShowEffects` must also call `HitLog.Hear`.
   A new way to choose an attack calls `BattleViewModel.WeaponChosen`.
 
+- **S15:** branch 7 opens `BriefingLightState` with `ICampaignMissionInfoQuery.QueryMissionInfo` (null for an unknown deployment) and gives it what opens an article (branch 10). `RuntimeArmorRule.Article` is an armor's article.
+  Branch 11 replaces `DebugModeCode` in `BattlescapeState.Links`. `AliensCrashState` shows how a screen on the layer runs `BattleEnding.Finish` and shows its refusal; `BattleScreenBase` no longer does it.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S15**, the battlescape's extended links, the briefings and `AliensCrashState` ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S15; [ADR 0056](decisions/0056-battle-screens-and-inventory.md)):
+**S16**, `DebriefingState` ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S16; [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "The debriefing"):
 
-- **`ExtendedBattlescapeLinksState`**, small or large (`oxceFatFingerLinks`): its buttons do what the battlescape's own keys do. The turn diary goes through `ShowHitLog` (with the message of `oxceDisableHitLog`), the notes' button opens
-  `NoExperienceState` with `oxceReplaceNotesLink`, else it names branch 10's code; the music and the debug mode name their owners' codes; without `debug` the last button is the multi-level view. Its code `ExtendedLinksCode` goes.
-- **The briefing again** by Ctrl+B and by the links: `BriefingState` with `infoOnly`, there since branch 1. `BriefingAgainCode` goes.
-- **`AliensCrashState`** in place of the present 640x400 screen (`BattleEnding.cs`); its OK keeps running the debriefing.
-- **`BriefingLightState`**, in the harness only: its opener is branch 7's, its Ufopaedia button branch 10's.
-- Each new screen gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`. The pictures can be compared with the reference's own as in S9 to S14.
+- **The screen** over `MissionDebriefReport`, which has all that it shows: the pages and `applyVisibility`, the score and the recovery lists, the soldiers' stats, the tooltips, the rating and the end's keys.
+- **Sell and Transfer** are drawn and answer with branch 9's codes.
+- **`BattleDebriefingScreen` goes**, with `BattleEndingScreen` where it only stood before it. What follows OK keeps its order; the promotions, commendations and missing items are S17's, so until then the present screens stay behind it.
+- It gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`. The pictures can be compared with the reference's own as in S9 to S15.
 
-Uses from this branch's list "S9" (the inventory's links) and "S14", from branch 3's "Every screen" and "The battlescape's keys and windows".
+Uses from this branch's list "S15" (`AliensCrashState`), from branch 3's "Every screen".
 
-Then **S16** (`DebriefingState`), by the plan's table.
+Then **S17** (the promotions, commendations and missing items), by the plan's table.

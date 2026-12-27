@@ -20,9 +20,15 @@ internal sealed partial class BattleState
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
         if (viewer.Faction != BattleFaction.Player) return null;
         var soldiers = new List<BattleSoldierExperience>();
+        var lost = new List<(int, BattlePosition?)>();
         foreach (var unit in Units)
         {
-            if (unit.SoldierId is null || unit.Status is BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe) continue;
+            if (unit.SoldierId is null) continue;
+            if (unit.Status is BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe)
+            {
+                lost.Add((unit.Id, RestingPosition(unit)));
+                continue;
+            }
             var gained = unit.Experience;
             soldiers.Add(new(unit.Id, DisplayNameOf(unit).Name, RestingPosition(unit), unit.Faction == Side && !unit.IsOut,
                 unit is { OriginalFaction: BattleFaction.Player, IsOut: false } && !HasGainedAnyExperience(unit, RequiredRules))
@@ -37,7 +43,7 @@ internal sealed partial class BattleState
                 Mana = gained.Mana,
             });
         }
-        return new(RequiredRules.Campaign is { Combat.ManaEnabled: true, Debriefing.ManaTrainingPrimary: true }, soldiers.AsReadOnly());
+        return new(RequiredRules.Campaign is { Combat.ManaEnabled: true, Debriefing.ManaTrainingPrimary: true }, soldiers.AsReadOnly()) { Lost = lost.AsReadOnly() };
     }
 
     /// <summary>The weapons of Ctrl and M in <c>BattlescapeState::handle</c>, each by <c>getMeleeDamagePreview</c>.</summary>

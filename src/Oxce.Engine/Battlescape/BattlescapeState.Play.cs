@@ -9,16 +9,13 @@ namespace Oxce.Engine.Battlescape;
 /// <summary>What the player does: the clicks on the map, the panel's buttons and the keys, each a command of <see cref="BattleViewModel"/> or a change of what the screen shows.</summary>
 public sealed partial class BattlescapeState
 {
-    /// <summary>What a button of the panel opens that Phase 8 branch 4 brings; the screen shows the text where the reference opens the window.</summary>
-    public const string ExtendedLinksCode = "battle.extended-links-unsupported (Phase 8, ExtendedBattlescapeLinksState)";
-
-    /// <summary>What other keys and clicks of the reference ask for that the port has no window for yet, or that needs what the battle has not.</summary>
-    public const string BriefingAgainCode = "battle.briefing-info-unsupported (Phase 8)";
+    /// <summary>What needs something that the battle has not.</summary>
     public const string OptionsCode = "battle.options-unsupported (a developer command, which has no menus)";
     public const string AbortUnavailableCode = "battle.abort-unavailable (the abort window opens on X-COM's turn with no outcome recorded)";
 
-    /// <summary>What a key asks for that another branch of Phase 8 brings.</summary>
+    /// <summary>What a key or a link asks for that another branch of Phase 8 brings; the notes are <see cref="InventoryState.NotesCode"/>.</summary>
     public const string MusicTrackCode = "battle.music-track-unsupported (Phase 8 branch 5, SelectMusicTrackState)";
+    public const string DebugModeCode = "battle.debug-mode-unsupported (Phase 8 branch 11, the debug mode of ExtendedBattlescapeLinksState)";
 
     private const byte MiddleMouseButton = 2;
 
@@ -119,7 +116,7 @@ public sealed partial class BattlescapeState
         // btnShowLayersClick and, for the key, btnShowLayersClickOrig: neither asks allowButtons.
         On(LayersButton, () =>
         {
-            if (Context.Ui.ExtendedLinks) WarnRaw(ExtendedLinksCode);
+            if (Context.Ui.ExtendedLinks) Push(new ExtendedBattlescapeLinksState(Context, Links(), Model.Depth));
             else ToggleLayers();
         }, null);
         OnKey("keyBattleShowLayers", LayersButton, ToggleLayers);
@@ -139,18 +136,9 @@ public sealed partial class BattlescapeState
         {
             if (UnitPlayable) Act(static commands => commands.Reload());
         });
-        OnKey("keySelectMusicTrack", StatsButton, () =>
-        {
-            if (AllowsButtons) WarnRaw(MusicTrackCode);
-        });
-        OnKey("keyBattlePersonalLighting", StatsButton, () =>
-        {
-            if (AllowsButtons) Act(static commands => commands.TogglePersonalLight());
-        });
-        OnKey("keyNightVisionToggle", StatsButton, () =>
-        {
-            if (AllowsButtons) Map.ToggleNightVision();
-        });
+        OnKey("keySelectMusicTrack", StatsButton, SelectMusicTrack);
+        OnKey("keyBattlePersonalLighting", StatsButton, TogglePersonalLighting);
+        OnKey("keyNightVisionToggle", StatsButton, ToggleNightVision);
         StatsButton.OnMouseClick(_ =>
         {
             if (UnitPlayable) Act(static commands => commands.ToggleNames());
@@ -341,9 +329,12 @@ public sealed partial class BattlescapeState
         {
             if ((action.Modifiers & InputKeyModifiers.Shift) != 0 && AllowsButtons) Act(static commands => commands.ClearAllTimeUnits());
         }
-        else if (action.Key == 'b') WarnRaw(BriefingAgainCode);
+        else if (action.Key == 'b') ShowBriefing(ofCraft: true);
         else if (action.Key == 'f') ShowFatalWounds();
-        else if (action.Key == 'h') ShowHitLog(diary: (action.Modifiers & InputKeyModifiers.Alt) != 0);
+        else if (action.Key == 'h')
+        {
+            if (!OthersPlay) ShowHitLog(diary: (action.Modifiers & InputKeyModifiers.Alt) != 0);
+        }
         else if (action.Key == 'e') ShowExperience(list: (action.Modifiers & InputKeyModifiers.Alt) != 0, overview: (action.Modifiers & InputKeyModifiers.Shift) != 0);
         else if (action.Key == 'm') ShowMeleePreview();
     }

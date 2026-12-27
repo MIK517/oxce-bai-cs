@@ -85,6 +85,7 @@ public sealed class BattlescapeStateTests
         public long? QueryBattleRevision() => throw new NotSupportedException();
         public BattleAbortView? QueryAbort() => throw new NotSupportedException();
         public BattleBriefing? QueryBriefing() => throw new NotSupportedException();
+        public BattleBriefing? QueryBriefingAgain(bool ofCraft) => throw new NotSupportedException();
         public BattleLevelView? QueryLevel(int level) => throw new NotSupportedException();
         public BattleDarkTerrain? QueryDarkTerrain() => throw new NotSupportedException();
         public BattleScriptValuesView? QueryScriptValues() => throw new NotSupportedException();

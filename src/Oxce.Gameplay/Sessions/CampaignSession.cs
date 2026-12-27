@@ -804,6 +804,7 @@ public static class SessionClientQueries
         typeof(IContainmentQuery),
         typeof(Campaigns.World.ICampaignWorldQuery),
         typeof(Campaigns.World.ICampaignLandingQuery),
+        typeof(Campaigns.World.ICampaignMissionInfoQuery),
         typeof(Campaigns.World.ICampaignBaseDefenseQuery),
         typeof(Campaigns.World.ICampaignInterceptionQuery),
     ];

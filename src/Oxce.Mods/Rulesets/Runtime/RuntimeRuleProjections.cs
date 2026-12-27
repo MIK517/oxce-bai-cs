@@ -435,6 +435,9 @@ public sealed record RuntimeArmorRule(
     public int MovementType { get; init; }
 
     public string Type { get; init; } = "";
+
+    /// <summary>Armor::getUfopediaType: its article in the Ufopaedia, its own ID unless the rule names another.</summary>
+    public string Article { get; init; } = "";
     public RuntimeArmorVision Vision { get; init; } = RuntimeArmorVision.Default;
     public RuleHandle<ItemRuleFamily>? CorpseGeoscape { get; init; }
     public int Group { get; init; }

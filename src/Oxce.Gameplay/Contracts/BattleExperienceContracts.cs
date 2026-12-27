@@ -1,7 +1,11 @@
 namespace Oxce.Gameplay.Contracts;
 
 /// <summary>What X-COM's soldiers have learned in this battle, in the battle's order, without the dead and those that have left. <paramref name="TellsMana"/>: the mod trains mana by its use, so its column is shown.</summary>
-public sealed record BattleExperienceView(bool TellsMana, IReadOnlyList<BattleSoldierExperience> Soldiers);
+public sealed record BattleExperienceView(bool TellsMana, IReadOnlyList<BattleSoldierExperience> Soldiers)
+{
+    /// <summary>The soldiers that are not in <see cref="Soldiers"/>, dead or gone, for a list that was made while they were: the unit and where it lies, null for a body that is carried.</summary>
+    public IReadOnlyList<(int UnitId, BattlePosition? Position)> Lost { get; init; } = [];
+}
 
 /// <summary>What one soldier has learned (<c>BattleUnit::getExpStats</c>).</summary>
 /// <param name="UnitId">The soldier's unit.</param>

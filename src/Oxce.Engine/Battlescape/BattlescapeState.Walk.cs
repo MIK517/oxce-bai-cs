@@ -161,7 +161,7 @@ public sealed partial class BattlescapeState
     private byte TouchedButton(byte button) =>
         button != InteractiveSurface.LeftButton ? button : _touchRight ? InteractiveSurface.RightButton : _touchMiddle ? MiddleMouseButton : button;
 
-    /// <summary>BattlescapeState::toggleTouchButtons. The player's own choice is made in the extended links (Phase 8 branch 4).</summary>
+    /// <summary>BattlescapeState::toggleTouchButtons. The player's own choice is made in the extended links.</summary>
     public void ShowTouchButtons(TouchButtonsChange change)
     {
         (TouchModifiers, _touchRight, _touchMiddle) = (InputKeyModifiers.None, false, false);

@@ -12,8 +12,8 @@ internal readonly record struct BattleWeaponUse(bool Usable, string Message = ""
 }
 
 /// <summary>
-/// What <c>SavedGame</c> knows that using a weapon asks about: whether a research topic is done (<c>isResearched</c>; always true in debug mode), and
-/// the same for the mana feature (<c>isManaUnlocked</c>). A battle has no campaign of its own, so the host hands it over.
+/// What <c>SavedGame</c> knows that using a weapon asks about: whether a research topic is really done (<c>isResearched</c> without <c>considerDebugMode</c>, which
+/// is what closes an article), and the debug mode, which has all research for every other question. A battle has no campaign of its own, so the host hands it over.
 /// </summary>
 internal sealed record BattleResearchGate(Func<string, bool> IsResearched, bool DebugMode)
 {

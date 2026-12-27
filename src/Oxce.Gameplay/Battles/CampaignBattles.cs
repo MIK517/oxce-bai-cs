@@ -487,10 +487,15 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         return new CampaignCommandResult([started, .. battle.Events.Drain()]);
     }
 
+    public BattleBriefing? QueryBriefing() => campaign.Read(() => _battle is { Phase: not BattlePhase.InProgress } battle ? BriefingOf(battle, battle.BriefingFromCraft) : null);
+
+    // A loaded battle no longer knows whether a craft brought it.
+    public BattleBriefing? QueryBriefingAgain(bool ofCraft) => campaign.Read(() => _battle is { } battle
+        ? BriefingOf(battle, ofCraft && campaign.BaseStates.Any(static owner => owner.Crafts.Any(static craft => craft.Logistics is { InBattlescape: true }))) : null);
+
     /// <summary>BriefingState's page: which deployment's briefing data shows, and the lines the briefing set.</summary>
-    public BattleBriefing? QueryBriefing() => campaign.Read(() =>
+    private BattleBriefing BriefingOf(BattleState battle, bool ofCraft)
     {
-        if (_battle is not { Phase: not BattlePhase.InProgress } battle) return null;
         var rules = campaign.Content.RuntimeRules;
         var deployments = rules.AlienDeployments;
         RuntimeAlienDeploymentRule? Find(string id) => id.Length != 0 && deployments.TryGet(id, out var handle) ? deployments[handle].Value : null;
@@ -500,15 +505,14 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         {
             if (Find(battle.AlienCustomDeploy) is { } custom && custom.Battle.Briefing.Description.Length != 0) deployment = custom;
         }
-        else if (deployment is null && battle.BriefingFromCraft)
+        else if (deployment is null && ofCraft)
         {
             // The craft's destination is the UFO that is in the battlescape; a fake underwater UFO uses the custom mission's deployment.
             var ufo = campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape;
             if (ufo.Length != 0) deployment = Find(battle.AlienCustomMission.Length != 0 ? battle.AlienCustomMission : ufo);
         }
         return battle.BriefingOf(deployment?.Battle.Briefing ?? RuntimeBriefing.Default);
-    });
-
+    }
 
     /// <summary>
     /// InventoryState::saveEquipmentLayout: every soldier of the battle gets the layout of its unit's inventory, in the campaign.
@@ -631,7 +635,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         }
     });
 
-    /// <summary>What the battle asks of the saved game about research (<c>isResearched</c>, true in the debug mode).</summary>
+    /// <summary>What the battle asks of the saved game about research.</summary>
     private BattleResearchGate ResearchGate() => new BattleLink(campaign).Research;
 
     public BattleInventoryView? QueryInventory(BattleViewer viewer, int unitId) =>
@@ -690,7 +694,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
         public int Difficulty => (int)campaign.Difficulty;
 
-        public BattleResearchGate Research => new(campaign.ArcResearch.IsResearched, campaign.DebugModeEnabled);
+        public BattleResearchGate Research => new(campaign.HasCompletedResearch, campaign.DebugModeEnabled);
 
         public BattleSoldierDescription? DescribeSoldier(int soldierId)
         {

@@ -153,6 +153,12 @@ nobody and helps little. As in the reference it is not saved and starts empty af
   ID is -1 then), and to every side that sees the reactor. The line clears the log into the turn diary, unless the last
   line was one too (`HitLog.cpp:68-75`); a side that is not told keeps its log.
 
+**Only a left press chooses a row in the layouts' save window** (the user's decision, S15). In `InventorySaveState` of the
+reference any press on a row chooses it, also one that opens no edit, and the buttons then save over that row's layout
+under an empty name. Here a right or middle press, or the wheel, chooses none; a right press still takes an open edit away,
+and the choice with it. `ListSaveState`, the window for the games, does the same: its reference chooses by a left press only
+but keeps the row chosen after a right press took the edit away, and so renames the save to an empty name.
+
 **The experience overview leaves the camera for a body that is carried** (S14). A click on a soldier centres the map on the
 unit's position (`ExperienceOverviewState::lstSoldiersClick`), which is -1, -1, -1 for a body in somebody's hands or pack: a
 place outside the map, a fault of the reference. The port closes the window and does not move the camera.

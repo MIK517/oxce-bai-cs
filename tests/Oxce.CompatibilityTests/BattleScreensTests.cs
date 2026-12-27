@@ -359,7 +359,7 @@ public sealed class BattleScreensTests
         OfAnother(campaign, context, new ConfirmBriefing());
         Assert.Equal(BattlePhase.Briefing, battle.Phase);
         Press(context.Screens, Enter);
-        Assert.IsType<BattleCrashScreen>(context.Screens.Top);
+        Assert.IsType<AliensCrashState>(context.Screens.Top);
         if (finished) OfAnother(campaign, context, new FinishBattle());
         Press(context.Screens, Enter);
         Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);

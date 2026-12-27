@@ -211,16 +211,29 @@ public sealed partial class InventoryStateTests
         // Nothing is chosen any more.
         play.Click(window.Save);
         Assert.Same(window, play.Top);
-        // As in the reference, a press that opens no edit chooses the row too, for an empty name.
-        ClickRow(play, window.List, 1, Right);
+    }
+
+    /// <summary>A deliberate difference (ADR 0056): in the reference any press chooses the row, and the buttons then save over its layout under an empty name.</summary>
+    [Theory]
+    [InlineData(Right)]
+    [InlineData(Middle)]
+    public void OnlyALeftPressChoosesARowToSaveIn(byte button)
+    {
+        var play = new Playing(inBattle: false, LayoutKeys());
+        Store(play, 1, "ALPHA", "STR_TEST_ARMOR", Entry("GRENADE", "STR_BELT"));
+        var window = Pressed<InventorySaveState>(play, "keyInventorySave");
+        ClickRow(play, window.List, 1, button);
         play.Click(window.Save);
-        Assert.Equal(new SaveGlobalInventoryLayout(play.Arena.Soldier.Id, 1, "", false), Assert.Single(play.Sent.OfType<SaveGlobalInventoryLayout>()));
-        // The middle button over another row takes the name there.
-        window = Pressed<InventorySaveState>(play, "keyInventorySave");
+        play.Click(window.SaveWithArmor);
+        Assert.Equal((window, false, "[VEST] ALPHA"), (play.Top, window.Edit.Visible, window.List.GetCellText(1, 0)));
+        Assert.DoesNotContain(play.Sent, static command => command is SaveGlobalInventoryLayout);
+        // With an edit open, the row under the pointer is not chosen either: the middle button leaves the edit where it is, and the right one ends it.
         ClickRow(play, window.List, 2);
-        ClickRow(play, window.List, 4, Middle);
-        play.Key(Enter);
-        Assert.Equal(new SaveGlobalInventoryLayout(play.Arena.Soldier.Id, 4, "EMPTY 3", false), play.Sent.OfType<SaveGlobalInventoryLayout>().Last());
+        ClickRow(play, window.List, 1, button);
+        Assert.Equal("[VEST] ALPHA", window.List.GetCellText(1, 0));
+        play.Click(window.Save);
+        SaveGlobalInventoryLayout[] saved = button == Middle ? [new(play.Arena.Soldier.Id, 2, "EMPTY 3", false)] : [];
+        Assert.Equal(saved, play.Sent.OfType<SaveGlobalInventoryLayout>());
     }
 
     [Fact]
