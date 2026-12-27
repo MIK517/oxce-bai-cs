@@ -127,6 +127,8 @@ public sealed class BattleViewTests
         Unit(battle, SecondVehicle).Status = BattleUnitStatus.Standing;
         Unit(battle, SecondVehicle).DontReselect = true;
         Assert.Equal(soldier, Event<UnitSelected>(campaign, new SelectNextUnit(FirstVehicle)).UnitId);
+        // The walk of a unit's page does not check it, and keeps a flagged unit when there is no other.
+        Assert.Equal(SecondVehicle, Event<UnitSelected>(campaign, new SelectNextUnit(FirstVehicle, IncludeStopped: true)).UnitId);
         // The inventory walk wants an inventory, which the vehicles' armor has none of, and ignores the reselect flag.
         Unit(battle, soldier).DontReselect = true;
         Assert.Equal(soldier, Event<UnitSelected>(campaign, new SelectNextUnit(FirstVehicle, InventoryOnly: true)).UnitId);
@@ -137,6 +139,7 @@ public sealed class BattleViewTests
         Unit(battle, SecondVehicle).Status = BattleUnitStatus.Dead;
         Assert.Equal(soldier, Event<UnitSelected>(campaign, new SelectNextUnit(soldier)).UnitId);
         Unit(battle, soldier).DontReselect = true;
+        Assert.Equal(soldier, Event<UnitSelected>(campaign, new SelectNextUnit(soldier, IncludeStopped: true)).UnitId);
         Assert.Equal(new UnitSelected(-1, true), Event<UnitSelected>(campaign, new SelectNextUnit(soldier)));
         Assert.Null(battle.SelectedUnitId);
         Assert.Null(View(campaign).QuerySelection(BattleViewer.LocalPlayer)!.SelectedUnitId);

@@ -545,7 +545,7 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal((new BattleSoundCue(37, play.Screen.Map.SoundAngle(5)), false), (cry, play.Screen.IsPlaying));
         Assert.NotEqual(Map.MiddleAngle, cry!.Value.Angle);
         play.Context.PlaySound = cue => heard.Add(cue.Sound);
-        var page = new BattleMindProbeView(alien, null, "ALIEN", BattleFaction.Hostile, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, []);
+        var page = new BattleUnitStatsView(alien, new("", "ALIEN"), "", 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]);
         // Another player's shows its page to that player alone.
         play.Hear(new MindProbed(id, 7, alien, page) { Sound = new(35, 5) });
         play.Finish();

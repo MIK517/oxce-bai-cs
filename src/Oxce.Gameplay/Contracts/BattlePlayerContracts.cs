@@ -31,6 +31,7 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
     BattleScriptValuesView? QueryScriptValues();
     IReadOnlyList<BattleItemView>? QueryItems();
     BattleUnitInfo? QueryUnitInfo(int unitId);
+    BattleUnitStatsView? QueryUnitStats(int unitId);
     BattleMedikitAimView? QueryMedikitAim(int unitId, int itemId);
     BattleLegalActions? QueryLegalActions(int unitId);
     BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal);

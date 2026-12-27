@@ -570,8 +570,9 @@ public sealed class BattleViewModel
     /// <summary>Clicking a unit: <c>BattlescapeGame::primaryAction</c>'s selection.</summary>
     public bool Select(int unitId) => Send(new SelectUnit(unitId));
 
-    /// <summary>The next soldier button (right click: the previous one).</summary>
-    public bool Next(bool backwards = false) => SendFromSelection(unit => new SelectNextUnit(unit, backwards), backwards);
+    /// <summary>The next soldier button (right click: the previous one); <paramref name="includeStopped"/> is a unit's page, which goes also to units that "next and stop" marked.</summary>
+    public bool Next(bool backwards = false, bool includeStopped = false) =>
+        SendFromSelection(unit => new SelectNextUnit(unit, backwards, IncludeStopped: includeStopped), backwards);
 
     /// <summary>
     /// The inventory screen's previous and next soldier: units with an inventory. A client without a selection walks from <paramref name="shown"/>, the unit on the screen: before the first turn it

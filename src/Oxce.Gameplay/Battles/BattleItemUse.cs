@@ -415,13 +415,7 @@ internal sealed partial class BattleState
         if (shortfall != BattleActionShortfall.None) return BattleAttackReasons.ForMessage(ShortfallMessage(shortfall));
         var place = Events.Count;
         user.SpendCost(cost);
-        var stats = victim.Stats;
-        var armor = new int[BattleUnit.SideUnder + 1];
-        Array.Copy(victim.CurrentArmor, armor, armor.Length);
-        Events.Insert(place, new MindProbed(user.Id, weapon.Id, victim.Id, new BattleMindProbeView(victim.Id, victim.SoldierId, victim.UnitType, victim.Faction, victim.TimeUnits, stats.TimeUnits,
-            victim.Energy, stats.Stamina, victim.Health, stats.Health, victim.StunLevel, victim.Morale, victim.Mana, stats.Mana, victim.FatalWounds.Sum(), stats.Firing, stats.Throwing,
-            stats.Strength, stats.Reactions, stats.Melee, stats.PsiStrength, stats.PsiSkill, stats.Bravery, armor))
-        { Sound = UseSound(weapon, target) });
+        Events.Insert(place, new MindProbed(user.Id, weapon.Id, victim.Id, StatsOf(victim)) { Sound = UseSound(weapon, target) });
         MarkChanged();
         return null;
     }

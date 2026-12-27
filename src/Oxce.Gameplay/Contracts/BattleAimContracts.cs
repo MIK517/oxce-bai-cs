@@ -92,15 +92,28 @@ public readonly record struct BattleScanBlip(BattlePosition Position, int Frame)
 public sealed record ItemScanned(int UnitId, int ItemId, int Direction, IReadOnlyList<BattleScanBlip> Blips) : Campaigns.ICampaignEvent;
 
 /// <summary>
-/// What a mind probe shows of a unit (<c>UnitInfoState</c>'s page): the unit, its bars (time units, energy, health, stun, morale, mana), fatal wounds, base statistics and the armor on each
-/// side (front, left, right, rear, under), and whether it is a soldier (its ID).
+/// What <c>UnitInfoState</c> shows of a unit, one of the viewer's side's own or one under a mind probe: its name and, of a soldier, the string of its rank (else empty), its values and their maximum, its
+/// fatal wounds over every body part, its statistics with all bonuses, and the armor on each side (front, left, right, rear, under) with its maximum.
 /// </summary>
-public sealed record BattleMindProbeView(int UnitId, int? SoldierId, string UnitType, BattleFaction Faction, int TimeUnits, int MaxTimeUnits, int Energy, int MaxEnergy, int Health,
+public sealed record BattleUnitStatsView(int UnitId, BattleUnitNameView Name, string Rank, int TimeUnits, int MaxTimeUnits, int Energy, int MaxEnergy, int Health,
     int MaxHealth, int Stun, int Morale, int Mana, int MaxMana, int FatalWounds, int Firing, int Throwing, int Strength, int Reactions, int Melee, int PsiStrength, int PsiSkill, int Bravery,
-    IReadOnlyList<int> Armor);
+    IReadOnlyList<int> Armor, IReadOnlyList<int> MaxArmor)
+{
+    /// <summary>The unit has a psi skill, a soldier one of its own without its armor's.</summary>
+    public bool ShowsPsiSkill { get; init; }
+
+    /// <summary>With the psi skill, or once the strength can be told (<c>psiStrengthEval</c> with the psi laboratory's research).</summary>
+    public bool ShowsPsiStrength { get; init; }
+
+    /// <summary><c>Mod::isManaFeatureEnabled</c>: the page has a row for the mana.</summary>
+    public bool HasMana { get; init; }
+
+    /// <summary><c>SavedGame::isManaUnlocked</c>: the row is not empty.</summary>
+    public bool ShowsMana { get; init; }
+}
 
 /// <summary>A mind probe was used on a unit (<c>BattlescapeGame::primaryAction</c>'s branch): its page, for the user's side only.</summary>
-public sealed record MindProbed(int UnitId, int ItemId, int TargetUnitId, BattleMindProbeView Probe) : Campaigns.ICampaignEvent
+public sealed record MindProbed(int UnitId, int ItemId, int TargetUnitId, BattleUnitStatsView Probe) : Campaigns.ICampaignEvent
 {
     /// <summary>The item's <c>hitSound</c>, from the target's tile; null for none.</summary>
     public BattleSound? Sound { get; init; }

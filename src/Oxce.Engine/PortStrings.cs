@@ -32,7 +32,6 @@ public static class PortStrings
         ["PORT_MEDIKIT_STATS"] = "HP {0}/{1}  Stun {2}  Morale {3}  En {4}/{5}",
         ["PORT_SCANNER_FACING"] = "facing {0}",
         ["PORT_SCANNER_BLIPS"] = "{0} blips",
-        ["PORT_PROBE_SOLDIER"] = "soldier {0}",
         ["PORT_MEDIKIT_WOUNDS"] = "{0} {1}: {2} wounds",
 
         ["PORT_UNNAMED_UNIT"] = "Unit {0}",

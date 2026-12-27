@@ -51,7 +51,7 @@ public sealed class BattleScreens(ScreenContext layer)
     };
 
     private static bool IsInfoScreen(IIndexedLoopClient screen) =>
-        screen is BattleMedikitScreen or BattleScannerScreen or BattleMindProbeScreen;
+        screen is BattleMedikitScreen or BattleScannerScreen;
 
     /// <summary>
     /// <c>maximizeInfoScreens</c> in the constructors of <c>InventoryState</c>, <c>MedikitState</c>, <c>ScannerState</c> and <c>UnitInfoState</c>:

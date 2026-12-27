@@ -553,7 +553,6 @@ public sealed partial class InventoryStateTests
             var play = new Playing(inBattle, options);
             var screen = play.Screen;
             foreach (var (option, code, before, during) in keys) Check(() => play.Key(option), code, inBattle ? during : before, option);
-            Check(() => play.Click(screen.RankButton), BattlescapeState.UnitStatsCode, true, "rank");
             play.Hold();
             play.Click(screen.LinksButton);
             Assert.Equal((BattleViewModel.UfopaediaCode, play.Screen), (play.Warning, play.Top));

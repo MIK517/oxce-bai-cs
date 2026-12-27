@@ -50,9 +50,10 @@ public sealed class BattleScreenMods : IDisposable
     /// session's events through its feed. <paramref name="changes"/> are rules over those of the pictures. The session lives as long as the campaign.
     /// </summary>
     internal static BattleUiContext Context(CampaignState campaign, Func<ICampaignCommandTarget, ICampaignCommandTarget>? wrap = null, IReadOnlyDictionary<string, string>? strings = null,
-        Func<long>? clock = null, UserOptions? options = null, string changes = "", params IEnumerable<string> others)
+        Func<long>? clock = null, UserOptions? options = null, string changes = "", ISessionCommandScheduler? scheduler = null, params IEnumerable<string> others)
     {
         var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
+        if (scheduler is not null) session.Scheduler = scheduler;
         session.UseCampaign(campaign);
         var handle = session.Attach(PlayerId.Local);
         var ui = CampaignUiSession.ForCampaign(handle, handle, handle);

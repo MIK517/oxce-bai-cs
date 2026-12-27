@@ -124,6 +124,7 @@ PORTED = {
     'SetWindowedRootState': ('SetWindowedRootState', 'OptionsVideoStateTests'),
     'SkillMenuState': ('ActionMenuState', 'BattlescapePlayTests'),
     'StartState': ('StartState', 'StartStateTests'),
+    'UnitInfoState': ('UnitInfoState', 'UnitInfoStateTests'),
 }
 
 # States that are not screens of their own: the ADR that decides it and the reason.

@@ -469,6 +469,21 @@ public sealed class WidgetsTests
     }
 
     [Fact]
+    public void ABarLongerThanItsSurfaceKeepsItsRightBorderUntilTheValueCoversIt()
+    {
+        var bar = new Bar(6, 5);
+        bar.SetColor(10);
+        bar.SetScale(1);
+        bar.SetMax(9);
+        bar.SetValue(3);
+        bar.Draw();
+        Assert.Equal("10 10 10 0 0 14", Row(bar, 2, 6));
+        bar.SetValue(8);
+        bar.Draw();
+        Assert.Equal("10 10 10 10 10 10", Row(bar, 2, 6));
+    }
+
+    [Fact]
     public void NumberTextDrawsDigitsFourApartOffsetToTheColour()
     {
         var number = new NumberText(12, 7);

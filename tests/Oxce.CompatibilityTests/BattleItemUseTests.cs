@@ -781,7 +781,7 @@ public sealed class BattleItemUseTests
     [Fact]
     public void TheMindProbePaysAndTellsThePageOfTheSpottedUnitOfAnotherFaction()
     {
-        var (arena, probe, _) = Use(item: Probe);
+        var (arena, probe, _) = Use(item: Probe, unitExtra: "    race: RACE_TEST\n");
         arena.Alien.Morale = 61;
         arena.Alien.Stats = arena.Alien.Stats with { Firing = 33, Reactions = 44, PsiSkill = 5 };
         arena.Alien.FatalWounds[BattleUnit.BodyPartHead] = 2;
@@ -790,9 +790,12 @@ public sealed class BattleItemUseTests
         var probed = Assert.IsType<MindProbed>(Assert.Single(arena.Battle.Events.Drain()));
         Assert.Equal((arena.Soldier.Id, probe.Id, arena.Alien.Id), (probed.UnitId, probed.ItemId, probed.TargetUnitId));
         var page = probed.Probe;
-        Assert.Equal((arena.Alien.Id, BattleFaction.Hostile, 61, 33, 44, 5, 2), (page.UnitId, page.Faction, page.Morale, page.Firing, page.Reactions, page.PsiSkill, page.FatalWounds));
+        Assert.Equal((arena.Alien.Id, 61, 33, 44, 5, 2), (page.UnitId, page.Morale, page.Firing, page.Reactions, page.PsiSkill, page.FatalWounds));
         Assert.Equal((arena.Alien.Health, arena.Alien.Stats.Health, arena.Alien.Energy, arena.Alien.TimeUnits), (page.Health, page.MaxHealth, page.Energy, page.TimeUnits));
         Assert.Equal(arena.Alien.CurrentArmor.Take(BattleUnit.SideUnder + 1), page.Armor);
+        Assert.Equal(arena.Alien.MaxArmor.Take(BattleUnit.SideUnder + 1), page.MaxArmor);
+        // Its name is a string of the mod, with its rank in it.
+        Assert.Equal((new("", "RACE_TEST"), ""), (page.Name, page.Rank));
     }
 
     [Fact]

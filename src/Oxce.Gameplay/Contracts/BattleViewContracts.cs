@@ -13,9 +13,9 @@ public sealed record SelectUnit(int UnitId) : IBattleCommand, IUnitCommand;
 /// The next or previous soldier button (<c>BattlescapeState::btnNextSoldierClick</c>, <c>btnPrevSoldierClick</c>), walking the unit
 /// list from <see cref="UnitId"/>, the unit the client has selected, among the units of that unit's slot (ADR 0039).
 /// <see cref="InventoryOnly"/> is the inventory screen's walk (<c>InventoryState::btnNextClick</c>: reselect not checked, a unit
-/// with an inventory required).
+/// with an inventory required). <see cref="IncludeStopped"/> is the walk of a unit's page over the battlescape (<c>UnitInfoState::btnNextClick</c>): it goes also to units that "next and stop" marked.
 /// </summary>
-public sealed record SelectNextUnit(int UnitId, bool Backwards = false, bool InventoryOnly = false) : IBattleCommand, IUnitCommand;
+public sealed record SelectNextUnit(int UnitId, bool Backwards = false, bool InventoryOnly = false, bool IncludeStopped = false) : IBattleCommand, IUnitCommand;
 
 /// <summary>
 /// "Next and stop" (<c>btnNextStopLClick</c> by list order, <c>btnNextStopMClick</c> by distance): the unit is remembered as the
@@ -393,6 +393,9 @@ public interface IBattleViewQuery
 
     /// <summary>The unit's soldier info, or null for a unit that is not the viewer's side's, is out, or when there is no battle.</summary>
     BattleUnitInfo? QueryUnitInfo(BattleViewer viewer, int unitId);
+
+    /// <summary>The unit's page of statistics, or null for a unit that is not the viewer's side's, is out, or when there is no battle.</summary>
+    BattleUnitStatsView? QueryUnitStats(BattleViewer viewer, int unitId);
 
     /// <summary>Whom a medikit would treat (<see cref="BattleMedikitAimView"/>), or null when it is nobody, the item is no medikit in a hand or of the special button of the unit, or the unit is not the viewer's side's live unit.</summary>
     BattleMedikitAimView? QueryMedikitAim(BattleViewer viewer, int unitId, int itemId);

@@ -11,7 +11,6 @@ public sealed partial class BattlescapeState
 {
     /// <summary>What a button of the panel opens that Phase 8 branch 4 brings; the screen shows the text where the reference opens the window.</summary>
     public const string MinimapCode = "battle.minimap-unsupported (Phase 8, MiniMapState)";
-    public const string UnitStatsCode = "battle.unit-stats-unsupported (Phase 8, UnitInfoState)";
     public const string ExtendedLinksCode = "battle.extended-links-unsupported (Phase 8, ExtendedBattlescapeLinksState)";
 
     /// <summary>What other keys and clicks of the reference ask for that the port has no window for yet, or that needs what the battle has not.</summary>
@@ -203,11 +202,18 @@ public sealed partial class BattlescapeState
 
         void ShowStats()
         {
-            if (!UnitPlayable) return;
+            if (!UnitPlayable || Commands.SelectedUnitId is not { } unit || Battle.Queries.QueryUnitStats(unit) is not { } stats) return;
             RemovePreview();
             Commands.CancelAim();
             SetupCursor();
-            WarnRaw(UnitStatsCode);
+            Battle.Screens.OpenInfoScreen();
+            Battle.Screens.Push(new UnitInfoState(Battle, stats, backwards =>
+            {
+                // What the host tells of it waits until this screen is on top again, as over the inventory.
+                if (!Commands.Next(backwards, includeStopped: true)) return null;
+                FollowScreenAbove();
+                return Commands.SelectedUnitId;
+            }, overInventory: false));
         }
 
         void UseSkills()
@@ -468,8 +474,8 @@ public sealed partial class BattlescapeState
         Map.RefreshSelectorPosition();
     }
 
-    /// <summary>The open inventory went to another unit, by selectNextPlayerUnit and selectPreviousPlayerUnit as the panel's buttons do.</summary>
-    internal void FollowInventory()
+    /// <summary>The open inventory or unit's page went to another unit, by selectNextPlayerUnit and selectPreviousPlayerUnit as the panel's buttons do.</summary>
+    internal void FollowScreenAbove()
     {
         ShowSelection();
         if (!Held(InputKeyModifiers.Shift)) Center();

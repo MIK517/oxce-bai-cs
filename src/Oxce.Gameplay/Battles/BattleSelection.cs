@@ -140,15 +140,16 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// Next or previous soldier among the units of the unit's own slot, also for a player that holds more than one (ADR 0039), the saved selection written when that slot is the writing one. The inventory's
-    /// walk (<paramref name="inventoryOnly"/>) hands the open inventory on (ADR 0056), and from a unit that may be selected it always has a result: the unit itself when there is no other.
+    /// walk (<paramref name="inventoryOnly"/>) hands the open inventory on (ADR 0056), and from a unit that may be selected it always has a result: the unit itself when there is no other. The walk of a unit's page
+    /// (<paramref name="includeStopped"/>) does not check the reselect flag either.
     /// </summary>
-    internal CampaignReason? SelectAdjacent(int unitId, bool backwards, bool inventoryOnly, out BattleUnit? result, out bool saved)
+    internal CampaignReason? SelectAdjacent(int unitId, bool backwards, bool inventoryOnly, bool includeStopped, out BattleUnit? result, out bool saved)
     {
         result = null;
         saved = false;
         if (SelectionUnit(unitId, out var from, inventoryOnly) is { } refusal) return refusal;
         saved = WritesSavedSelection(from!);
-        result = SelectPlayerUnit(from, backwards ? -1 : 1, checkReselect: !inventoryOnly, setReselect: false, checkInventory: inventoryOnly,
+        result = SelectPlayerUnit(from, backwards ? -1 : 1, checkReselect: !inventoryOnly && !includeStopped, setReselect: false, checkInventory: inventoryOnly,
             heldBy: from!.Controller);
         if (saved) SelectedUnitId = result?.Id;
         MarkChanged();
@@ -303,6 +304,29 @@ internal sealed partial class BattleState
             WoundedOrBurningUnitIds = [.. indicated.Where(static other => other.FatalWounds.Sum() > 0 || other.Fire > 0).Select(static other => other.Id)],
             PassingOutUnitIds = [.. passingOut.Select(static other => other.Id)],
             Soldier = soldier is null ? null : new BattleSoldierLook(soldier.SoldierType, soldier.Personal.Rank, soldier.Personal.Armor, soldier.Personal.Gender != 0, soldier.Personal.Look, soldier.Personal.LookVariant),
+        };
+    }
+
+    internal BattleUnitStatsView? UnitStats(BattleViewer viewer, int unitId)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        return UnitById(unitId) is { IsOut: false } unit && unit.Faction == viewer.Faction ? StatsOf(unit) : null;
+    }
+
+    /// <summary>UnitInfoState::init's values.</summary>
+    private BattleUnitStatsView StatsOf(BattleUnit unit)
+    {
+        var stats = unit.Stats;
+        var psi = InventoryStats(unit);
+        var mana = Rules?.Campaign.Combat is { ManaEnabled: true };
+        return new(unit.Id, DisplayNameOf(unit), unit.SoldierId is { } soldier ? CampaignLink?.DescribeSoldier(soldier)?.Rank ?? "" : "", unit.TimeUnits, stats.TimeUnits, unit.Energy, stats.Stamina,
+            unit.Health, stats.Health, unit.StunLevel, unit.Morale, unit.Mana, stats.Mana, unit.FatalWounds.Sum(), stats.Firing, stats.Throwing, stats.Strength, stats.Reactions, stats.Melee,
+            stats.PsiStrength, stats.PsiSkill, stats.Bravery, unit.CurrentArmor[..(BattleUnit.SideUnder + 1)], unit.MaxArmor[..(BattleUnit.SideUnder + 1)])
+        {
+            ShowsPsiSkill = psi.ShowsPsiSkill,
+            ShowsPsiStrength = psi.ShowsPsiStrength,
+            HasMana = mana,
+            ShowsMana = mana && ManaUnlocked(CampaignLink?.Research ?? BattleResearchGate.Everything),
         };
     }
 

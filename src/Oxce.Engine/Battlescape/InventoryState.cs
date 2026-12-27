@@ -281,7 +281,7 @@ public sealed partial class InventoryState : ScreenState
         GroundButton.OnKeyboardPress(TurnGround, Context.Keys["keyBattleRight"]);
         GroundButton.OnMouseClick(_ => Items.ArrangeGround(-1), InteractiveSurface.RightButton);
         Key(GroundButton, () => Items.ArrangeGround(-1), "keyBattleLeft");
-        On(RankButton, () => Refuse(BattlescapeState.UnitStatsCode));
+        On(RankButton, OpenStats);
         if (!_look.InventoryOverlapsPaperdoll)
         {
             ArmorButton.OnMouseClick(_ => Refuse(BattleViewModel.UfopaediaCode), MiddleButton);
@@ -435,7 +435,7 @@ public sealed partial class InventoryState : ScreenState
         if (_battle.Queries.QueryInventory(unit) is { } view) return view;
         // "Skip to the first unit with inventory."
         if (!_battle.Model.NextInventoryUnit(shown: unit) || UnitId() is not { } next) return null;
-        _parent?.FollowInventory();
+        _parent?.FollowScreenAbove();
         return _battle.Queries.QueryInventory(next);
     }
 
@@ -492,6 +492,19 @@ public sealed partial class InventoryState : ScreenState
         _ => "",
     };
 
+    /// <summary>InventoryState::btnRankClick.</summary>
+    private void OpenStats()
+    {
+        if (Items.HeldItem is not null || Items.View is not { } view || _battle.Queries.QueryUnitStats(view.UnitId) is not { } stats) return;
+        _battle.Screens.Push(new UnitInfoState(_battle, stats, backwards =>
+        {
+            // This screen shows the unit when it is on top again.
+            if (!_battle.Model.NextInventoryUnit(backwards, stats.UnitId)) return null;
+            _parent?.FollowScreenAbove();
+            return UnitId();
+        }, overInventory: true));
+    }
+
     /// <summary>InventoryState::btnPrevClick and btnNextClick: the slot's other units with an inventory.</summary>
     private void SelectNext(bool backwards)
     {
@@ -499,7 +512,7 @@ public sealed partial class InventoryState : ScreenState
         // It fails for a unit that another player's action took out, whose inventory closes at the next step.
         if (_battle.Model.NextInventoryUnit(backwards, Items.View?.UnitId))
         {
-            _parent?.FollowInventory();
+            _parent?.FollowScreenAbove();
             Init();
         }
         else if (_battle.Model.Message.Length != 0) Items.ShowWarning(_battle.Model.Message);

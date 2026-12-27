@@ -101,11 +101,16 @@ public sealed partial class BattlescapePlayTests
         play.Click(play.Screen.StatsButton.X + 20, play.Screen.Map.Height - 2);
         Assert.Equal((CursorType.Aim, ""), (play.Screen.Map.CursorType, play.Warning));
         play.Click(play.Screen.StatsButton.X + 20, play.Screen.Map.Height - 12);
-        Assert.Equal((CursorType.Normal, BattlescapeState.UnitStatsCode), (play.Screen.Map.CursorType, play.Warning));
+        Assert.IsType<UnitInfoState>(play.Top);
+        play.Key("keyCancel");
+        Assert.Equal((play.Screen, CursorType.Normal), (play.Top, play.Screen.Map.CursorType));
         // Their key does the same, and so does the inventory's button.
         play.Pick("STR_SNAP_SHOT");
         play.Key("keyBattleStats");
-        Assert.Equal((CursorType.Normal, (object?)null, BattlescapeState.UnitStatsCode), (play.Screen.Map.CursorType, play.Commands.Aiming, play.Warning));
+        Assert.IsType<UnitInfoState>(play.Top);
+        play.Key("keyBattleStats");
+        Assert.Equal((play.Screen, CursorType.Normal), (play.Top, play.Screen.Map.CursorType));
+        Assert.Null(play.Commands.Aiming);
         play.Pick("STR_SNAP_SHOT");
         play.Click(play.Screen.InventoryButton);
         Assert.IsType<InventoryState>(play.Top);

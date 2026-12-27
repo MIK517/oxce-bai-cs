@@ -253,7 +253,7 @@ selection, `Camera` (`up`, `down`, `setViewLevel`, `centerOnPosition`, `toggleSh
 previous and next soldier.
 
 - **Commands** (`IBattleCommand` and `IUnitCommand`, on the unit the client has selected): `SelectUnit` (a click: a live unit of the side on turn
-  that stands on the map), `SelectNextUnit(Backwards, InventoryOnly)` (the soldier buttons; `InventoryOnly` is the inventory screen's walk: reselect
+  that stands on the map), `SelectNextUnit(Backwards, InventoryOnly, IncludeStopped)` (the soldier buttons; `IncludeStopped`, of branch 4's S10 in Phase 8, is the walk of a unit's page: reselect flag ignored; `InventoryOnly` is the inventory screen's walk: reselect
   flag ignored, an armor with an inventory required), `SkipUnit(ByDistance)` and `ReselectSkippedUnit`. Open after the briefing (before the first turn only the inventory walk, as `InventoryState` has it; confirming the briefing runs `InventoryState::init`'s move off a unit without an inventory, and when only vehicles are left the selection stays and the client sends `StartFirstTurn`) and on X-COM's turn (`allowButtons`; nothing is ever busy, the actions resolve fully). Refusals:
   `battle.selection-unavailable`, `battle.selection-unit-unknown`, `battle.selection-nothing-to-undo`. Events `UnitSelected` and `UnitSkipped` carry `Saved`.
   The loop of `selectPlayerUnit` is ported whole, including its wrap-around and "back at the start" cases; by distance ties go to the list order.

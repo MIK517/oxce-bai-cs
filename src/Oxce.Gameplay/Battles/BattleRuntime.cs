@@ -404,7 +404,7 @@ internal sealed partial class BattleRuntime
 
     private CampaignCommandResult SelectNextUnit(SelectNextUnit command)
     {
-        if (State.SelectAdjacent(command.UnitId, command.Backwards, command.InventoryOnly, out var result, out var saved) is { } refusal)
+        if (State.SelectAdjacent(command.UnitId, command.Backwards, command.InventoryOnly, command.IncludeStopped, out var result, out var saved) is { } refusal)
             return Blocked(refusal);
         if (command.InventoryOnly) InventoryGoesTo(result!);
         // Nothing to select leaves the selection empty, as in the reference; the event names the unit, or -1.

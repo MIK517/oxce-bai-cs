@@ -67,14 +67,6 @@ public sealed class BattleUiContext
     /// <summary>The layer's strings with the language's line breaks, which its windows show; null without a language.</summary>
     public Func<string, string>? LayerText => Layer.Language is { } language ? key => language.GetString(key).Text : null;
 
-    /// <summary>A faction's name, by the keys the reference's rules name the factions with.</summary>
-    internal string FactionName(BattleFaction faction) => Localize(faction switch
-    {
-        BattleFaction.Player => "STR_FRIENDLY",
-        BattleFaction.Hostile => "STR_HOSTILE",
-        _ => "STR_NEUTRAL",
-    });
-
     /// <summary>
     /// A string with a count (<c>tr(id, n)</c>, <c>Language::getString</c>): <c>id_zero</c> for 0, else the form <see cref="PluralSuffix"/> names, else <c>id_other</c>, else the id; <c>{N}</c> (or <c>{0}</c>) is the count.
     /// </summary>

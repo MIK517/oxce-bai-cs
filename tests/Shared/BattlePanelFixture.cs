@@ -113,6 +113,31 @@ internal static class BattlePanelFixture
                   - {id: textStatLine3, color: {{SlotText}}, custom: 3}
                   - {id: textStatLine4, color: {{SlotText}}, custom: 4}
                   - {id: buttonLinks, TFTDMode: true}
+              - type: stats
+                elements:
+                  - {id: numMaxHealth, pos: [278, 0], color: 108, custom: 2}
+                  - {id: textName, color: 109}
+                  - {id: text, color: 110, color2: 111}
+                  - {id: button, color: 107}
+                  - {id: barTUs, color: 112}
+                  - {id: barEnergy, color: 117}
+                  - {id: barHealth, color: 122, color2: 9}
+                  - {id: barWounds, color: 127}
+                  - {id: barBravery, color: 132}
+                  - {id: barMorale, color: 137}
+                  - {id: barReactions, color: 142}
+                  - {id: barFiring, color: 147}
+                  - {id: barThrowing, color: 152}
+                  - {id: barMelee, color: 157}
+                  - {id: barStrength, color: 162}
+                  - {id: barMana, color: 167}
+                  - {id: barPsiStrength, color: 172}
+                  - {id: barPsiSkill, color: 177}
+                  - {id: barFrontArmor, color: 182}
+                  - {id: barLeftArmor, color: 187}
+                  - {id: barRightArmor, color: 192}
+                  - {id: barRearArmor, color: 197}
+                  - {id: barUnderArmor, color: 202}
               - type: oxceLinks
                 backgroundImage: TAC00.SCR
                 elements:
@@ -182,7 +207,7 @@ internal static class BattlePanelFixture
 
     private static (string Name, int Width, int Height, byte Color)[] Singles((string Name, int Width, int Height, byte Color)[] images) =>
     [
-        ("ICONS.PCK", 320, 200, IconPixel), ("TAC01.SCR", 320, 200, Backdrop), ("InvCopy", 32, 22, CopyButton), ("InvPasteEmpty", 32, 22, PasteButton), ("InvCopyActive", 32, 22, CopiedButton), ("InvPaste", 32, 22, PasteTemplateButton), ("oxceLinksInv", 23, 22, LinksButton),
+        ("ICONS.PCK", 320, 200, IconPixel), ("TAC01.SCR", 320, 200, Backdrop), ("UNIBORD.PCK", 320, 200, Backdrop), ("InvCopy", 32, 22, CopyButton), ("InvPasteEmpty", 32, 22, PasteButton), ("InvCopyActive", 32, 22, CopiedButton), ("InvPaste", 32, 22, PasteTemplateButton), ("oxceLinksInv", 23, 22, LinksButton),
         .. images.Any(static image => image.Name == "MAN_") ? images : [("MAN_", 40, 70, Paperdoll), .. images],
     ];
 }

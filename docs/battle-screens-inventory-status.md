@@ -22,7 +22,7 @@ for the session rules.
 | S7b `InventoryState`, first part | Done (2026-12-26) |
 | S8 `InventoryState`, second part | Done (2026-12-27) |
 | S9 the layout windows, the inventory's extended links | Done (2026-12-27) |
-| S10 `UnitInfoState` | Not started |
+| S10 `UnitInfoState` | Done (2026-12-27) |
 | S11 `AlienInventoryState` | Not started |
 | S12 `MedikitState`, `ScannerState` | Not started |
 | S13 `MiniMapState` | Not started |
@@ -313,7 +313,7 @@ and later branches bring answers with a code named at the top of the class, and 
 - **Another player's action:** the state compares the battle's revision at each step and asks for the view again. In a battle it closes when its unit has no view any more.
 - **Another player's first turn** (ADR 0037; decided in the audit's fixes) takes the inventory before the battle along: `FollowsFirstTurn` hears the session's feed, which nothing else reads before the battlescape is there, and replaces the
   screen by the battlescape, with the briefing's turn screen while it is still turn 1, and without a `StartFirstTurn` or a turn-1 save of this client. A battle that ended with it is finished, or its debriefing shown, as on the battlescape.
-- **The previous and next unit** centre the battlescape's camera on the unit unless Shift is held (`BattlescapeState.FollowInventory`), also when `Init` goes on to the first unit with an inventory.
+- **The previous and next unit** centre the battlescape's camera on the unit unless Shift is held (`BattlescapeState.FollowScreenAbove`), also when `Init` goes on to the first unit with an inventory.
 - `oxceLinksDisableTextEdit`: the name's press does nothing (`UiOptions.LinksDisableTextEdit`).
 - **The host's view** tells also whether the unit was summoned (`Summoned`), and `ItemScripts` (before: `GroundScripts`) covers the carried items, whose values in the client's model are those of when the inventory opened.
 - A grenade that was unprimed in the inventory is not told again on the battlescape (`Heard.Used`).
@@ -372,6 +372,26 @@ The smoke run stays on the geoscape and opens none of these windows.
 
 Tests: `InventoryStateTests.Layouts.cs`.
 
+## S10 — A unit's page of statistics (2026-12-27)
+
+Reference: `UnitInfoState`; `BattlescapeState::btnStatsClick`, `InventoryState::btnRankClick`, the mind probe of `BattlescapeGame::primaryAction`. The screen is `UnitInfoState.cs`; `BattleMindProbeScreen` is gone, and so is `UnitStatsCode`.
+
+- **What it shows** is one record, `BattleUnitStatsView`: the answer of the new query `QueryUnitStats` for an own live unit, and the content of `MindProbed` (it replaces `BattleMindProbeView`). The host says whether psi and mana are
+  shown, as that goes by the soldier's own skill, the option and the research.
+- **The previous and next unit** go by the battlescape's selection or, over the inventory, by the units with an inventory; the camera follows, and the unit stays selected when the page closes. Units that "next and
+  stop" marked are shown too, unlike by the panel's buttons (`SelectNextUnit` with `IncludeStopped`). While the host runs another player's command the page stays as it is. A mind probe has no other unit.
+- **Another player's action** (the reference has none): the page of an own unit shows the change, and closes when the unit is out. A mind probe's page stays as it was.
+- **`maximizeInfoScreens`** is set before the page is made and given back when it closes, but over the inventory, whose resolution stays.
+- **The bars** (`Bar`): one that is longer than its surface keeps its right border, as `SDL_FillRect` cuts the rectangle that the next one is made from. The comparison below found it.
+- **Left out:** the mind probe by Ctrl and the middle click in the debug mode, and the unit's ID after its name (`_debugPlay`), with the debug mode's other actions (ADR 0056).
+
+**Compared with the reference's own screen**, pixel by pixel with the palettes, for every unit on its feet in the seven saves of `PrivateBattleMapTests`, X-COM's and the others', with the two buttons and as under a mind probe: all 468
+pictures are equal. In them are mana, psi, wounds, stun and a maximum health above 147. The comparison was a probe outside the repository, not a test.
+
+The smoke run stays on the geoscape and does not open the page.
+
+Tests: `UnitInfoStateTests`; `WidgetsTests` for the bar; the ways in also in `BattlescapePlayTests`.
+
 ## Left to build on
 
 From branch 3 (its [own list](battle-map-status.md#left-to-build-on) has the details), by the name of the entry there:
@@ -406,7 +426,7 @@ From this branch:
 
 - **S7:** `Inventory.Play` (`InventoryPlay`) makes the widget playable; `Unload()` is the unload button's, `QuickDrop()` the paperdoll's (S8), and both say whether the host did it. The widget shows its own answers, warnings
   and sounds; the screen's handler (`OnMouseClick(handler, 0)`) runs after the click.
-- **S7b:** `InventoryState.Hook` has every button and key, the rank's with the refusal that S10 replaces; `Refuse` says nothing while an item is held. `_parent` is the battlescape below, null before the battle. `Init` runs again when a window over the state closes, so a window changes the host
+- **S7b:** `InventoryState.Hook` has every button and key; `Refuse` says nothing while an item is held. `_parent` is the battlescape below, null before the battle. `Init` runs again when a window over the state closes, so a window changes the host
   and the state shows it. `UpdateStats` follows each change. `InventoryStateTests.Playing` plays the screen over a duel, in the battle or before it, with more units and a chosen answer of the host.
 
 - **S8:** a flow that changes all that a unit carries goes through `InventoryState.Change` (the command, the refusal's text, the missing items' warning, the ground), and through `ChangeAndSound` when only a change is heard. `BeginName` hides the links' button until the
@@ -416,20 +436,21 @@ From this branch:
 - **S9:** a window over the inventory takes what it shows and what it does as parameters, not the inventory; the inventory opens it and does the work (`InventoryState.Layouts.cs`). `ExtendedInventoryLinksState` has the base's two
   buttons with `inBase` (branch 8 gives `InventoryLinks` their actions). `InventoryState.NotesCode` is branch 10's. `Playing.Opened<T>()` waits in a test for the window that opens over the inventory to have grown.
 
+- **S10:** a screen over the battlescape that selects another unit sends the command itself and calls `BattlescapeState.FollowScreenAbove`: while it is covered the battlescape shows no event, so its own buttons
+  would refuse the second press. `IBattleViewQuery.QueryUnitStats` answers for an own unit; `BattleState.StatsOf` makes the same page of any unit (the mind probe's).
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S10**, `UnitInfoState`, which the rank button of the inventory opens ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory); [ADR 0056](decisions/0056-battle-screens-and-inventory.md), "What a screen shows comes from a query,
-checked for its viewer").
+**S11**, `AlienInventoryState` with its `AlienInventory` widget: what a unit that the side sees holds in its hands ([scope](phase-8-plan.md#branch-4--battle-screens-and-inventory), row S11; [ADR
+0056](decisions/0056-battle-screens-and-inventory.md), "What a screen shows comes from a query, checked for its viewer").
 
-- **Its three ways in:** the battlescape's rank button and `keyBattleStats` (`btnStatsClick`), the inventory's rank button (`InventoryState.Hook`, `RankButton`) with the previous and next unit, and a mind probe with the values of its `MindProbed` event.
-- **What it shows:** the bars and the armor values; `BattleUnitInfo` has only what the panel needs so far, so the host's view gets the rest.
-- The 640x400 `BattleMindProbeScreen` goes.
-- `maximizeInfoScreens` is set before the state is made and given back when it closes ("Every screen", `OpenInfoScreen`); over the inventory its resolution is the inventory's already.
+- **The ways in** are in the plan's row; the reference opens it by the middle click on a visible unit (`BattlescapeState::mapClick`), after `cancelCurrentAction`. With Ctrl in the debug mode the same click is a mind probe without a
+  weapon, which waits for branch 11 as the numbers under `debug` do (ADR 0056).
+- **The host's answer** is a new query: the hands, look and wounds of a unit that the side sees now, and null for any other.
 - It gets its structural test (ADR 0049) and its line in the table of `tools/generate-screen-inventory.py`.
 
-Refusals touched: `BattlescapeState.UnitStatsCode` goes.
-Uses from this branch's list "S7b" and "S9", from branch 3's "Every screen" and "The battlescape's keys and windows".
+Uses from this branch's list "S6" (the pictures of the items), "S7b" (the paperdoll) and "S10", from branch 3's "Every screen" and "The battlescape's keys and windows".
 
-Then **S11**, `AlienInventoryState`.
+Then **S12**, by the plan's table.

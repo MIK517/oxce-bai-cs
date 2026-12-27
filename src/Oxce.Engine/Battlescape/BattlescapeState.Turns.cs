@@ -367,7 +367,8 @@ public sealed partial class BattlescapeState
                 if (probed.Sound is { } probing) Play(probing);
                 if (!heard.Own) return false;
                 ShowGameCursor(true);
-                Battle.Screens.Push(new BattleMindProbeScreen(Battle, probed.Probe));
+                Battle.Screens.OpenInfoScreen();
+                Battle.Screens.Push(new UnitInfoState(Battle, probed.Probe));
                 return true;
         }
         return ShowInfobox(raised);

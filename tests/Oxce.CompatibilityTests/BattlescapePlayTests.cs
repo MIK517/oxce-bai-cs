@@ -397,7 +397,9 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         play.Click(screen.MinimapButton);
         Assert.Equal(BattlescapeState.MinimapCode, play.Warning);
         play.Click(screen.StatsButton);
-        Assert.Equal(BattlescapeState.UnitStatsCode, play.Warning);
+        Assert.IsType<UnitInfoState>(play.Top);
+        play.Key("keyCancel");
+        Assert.Same(screen, play.Top);
         play.Key('b', InputKeyModifiers.Control);
         Assert.Equal(BattlescapeState.BriefingAgainCode, play.Warning);
         play.Key("keyGeoUfopedia");
@@ -565,7 +567,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
     [Theory]
     [InlineData(6, "    heal: 3\n    medikitTargetSelf: true\n", typeof(BattleMedikitScreen))]
     [InlineData(7, "", typeof(BattleScannerScreen))]
-    [InlineData(8, "", typeof(BattleMindProbeScreen))]
+    [InlineData(8, "", typeof(UnitInfoState))]
     public void AnItemsUseOpensItsScreen(int battleType, string more, Type screen)
     {
         var (arena, held) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE\n    battleType: 4\n", $"- type: GRENADE\n    battleType: {battleType}\n    costUse: {{time: 10}}\n{more}"));

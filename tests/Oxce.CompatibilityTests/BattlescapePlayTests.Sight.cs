@@ -386,7 +386,10 @@ public sealed partial class BattlescapePlayTests
     {
         using var play = new Playing(mods, Armed(), With(("battleXcomSpeed", "20"), ("battleAlienSpeed", "25")));
         var ui = play.Context.Layer.Ui;
+        // Without Ctrl it is the key of the unit's page.
         play.Key('s');
+        Assert.IsType<UnitInfoState>(play.Top);
+        play.Key("keyCancel");
         Assert.Equal((20, 25), (ui.PlayerSpeed, ui.AlienSpeed));
         play.Key('s', Ctrl);
         Assert.Equal((1, 25, "STR_QUICK_MODE_ACTIVATED"), (ui.PlayerSpeed, ui.AlienSpeed, play.Warning));

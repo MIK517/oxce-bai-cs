@@ -121,7 +121,7 @@ public sealed partial class BattlescapePlayTests
         if (item == Probe)
         {
             play.ClickTile(15, 10);
-            Assert.Contains(Assert.IsType<BattleMindProbeScreen>(play.Top).Lines, static line => line.Contains("STR_TIME_UNITS", StringComparison.Ordinal));
+            Assert.IsType<UnitInfoState>(play.Top);
         }
         Assert.NotSame(play.Screen, play.Top);
         Assert.Equal(width, layer.BaseWidth);

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -153,55 +152,5 @@ public sealed class BattleScannerScreen : BattleScreenBase
             if (CellOf(blip) is var (column, row))
                 Frame.FillRectangle(Left + column * Cell + 2, Top + row * Cell + 2, Cell - 4, Cell - 4, blip.Position.Z == (Origin?.Z ?? 0) ? BattleUiContext.Color.Hostile : BattleUiContext.Color.Fire);
         Text(Port("PORT_SCANNER_BLIPS", Scan.Blips.Count), Left + Side * Cell + 16, Top);
-    }
-}
-
-/// <summary>
-/// The page a mind probe shows (<c>UnitInfoState</c> in the reference): the unit's bars, fatal wounds, statistics and the armor on each side, as the rules left them in <see cref="MindProbed"/>.
-/// Any key or click closes it.
-/// </summary>
-public sealed class BattleMindProbeScreen : BattleScreenBase
-{
-    public BattleMindProbeScreen(BattleUiContext context, BattleMindProbeView probe) : base(context)
-    {
-        Probe = probe ?? throw new ArgumentNullException(nameof(probe));
-        Lines = BuildLines();
-        Changed();
-    }
-
-    public BattleMindProbeView Probe { get; }
-
-    /// <summary>The text of the page, top to bottom.</summary>
-    public IReadOnlyList<string> Lines { get; }
-
-    private string[] BuildLines()
-    {
-        static string N(int value) => value.ToString(CultureInfo.InvariantCulture);
-        var probe = Probe;
-        string[] armor = ["STR_FRONT_ARMOR", "STR_LEFT_ARMOR", "STR_RIGHT_ARMOR", "STR_REAR_ARMOR", "STR_UNDER_ARMOR"];
-        var lines = new List<string>
-        {
-            $"{Context.Localize(probe.UnitType)} ({Context.FactionName(probe.Faction)}){(probe.SoldierId is { } soldier ? " " + Port("PORT_PROBE_SOLDIER", N(soldier)) : "")}",
-            $"{Context.Localize("STR_TIME_UNITS")} {N(probe.TimeUnits)}/{N(probe.MaxTimeUnits)}   {Context.Localize("STR_ENERGY")} {N(probe.Energy)}/{N(probe.MaxEnergy)}",
-            $"{Context.Localize("STR_HEALTH")} {N(probe.Health)}/{N(probe.MaxHealth)}   {Context.Localize("STR_STUN")} {N(probe.Stun)}   {Context.Localize("STR_MORALE")} {N(probe.Morale)}",
-            $"{Context.Localize("STR_MANA")} {N(probe.Mana)}/{N(probe.MaxMana)}   {Context.Localize("STR_FATAL_WOUNDS")} {N(probe.FatalWounds)}",
-            $"{Context.Localize("STR_FIRING_ACCURACY")} {N(probe.Firing)}   {Context.Localize("STR_THROWING_ACCURACY")} {N(probe.Throwing)}   {Context.Localize("STR_STRENGTH")} {N(probe.Strength)}",
-            $"{Context.Localize("STR_REACTIONS")} {N(probe.Reactions)}   {Context.Localize("STR_MELEE_ACCURACY")} {N(probe.Melee)}   {Context.Localize("STR_BRAVERY")} {N(probe.Bravery)}",
-            $"{Context.Localize("STR_PSIONIC_STRENGTH")} {N(probe.PsiStrength)}   {Context.Localize("STR_PSIONIC_SKILL")} {N(probe.PsiSkill)}",
-        };
-        for (var side = 0; side < armor.Length && side < probe.Armor.Count; side++) lines.Add($"{Context.Localize(armor[side])} {N(probe.Armor[side])}");
-        return [.. lines];
-    }
-
-    protected override bool Handle(in GameInputEvent input)
-    {
-        if (input.Kind != GameInputEventKind.PointerPressed && !(input.Kind == GameInputEventKind.KeyPressed && !input.IsRepeat)) return false;
-        ExitRequested = true;
-        return true;
-    }
-
-    protected override void Draw()
-    {
-        for (var index = 0; index < Lines.Count; index++) Text(Lines[index], 16, 24 + index * 16, index == 0 ? BattleUiContext.Color.Green : BattleUiContext.Color.White);
     }
 }
