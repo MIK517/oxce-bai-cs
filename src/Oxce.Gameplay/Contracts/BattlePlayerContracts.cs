@@ -40,6 +40,9 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
     BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "");
     BattleInventoryView? QueryInventory(int unitId);
 
+    /// <inheritdoc cref="IBattleInventoryQuery.QueryInventoryDamage"/>
+    BattleInventoryDamageView? QueryInventoryDamage(int unitId, int itemId);
+
     /// <inheritdoc cref="IBattleInventoryQuery.QueryInventoryLayout"/>
     IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(int unitId);
 

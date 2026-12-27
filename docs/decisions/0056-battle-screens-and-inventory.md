@@ -158,7 +158,8 @@ wounds only of a unit the side sees now; a mind probe's values from its event; t
 the melee damage preview, which runs the weapon's bonus rules, from the host. The minimap draws from the client's model,
 which knows no undiscovered tile. The inventory's answer brings what the content's scripts read of the items on the
 ground: before the first turn the side knows no floor, so that the battle's own values leave them out (S6). It names an
-item that is not researched an artifact, but still tells its type, which the client needs for the picture.
+item that is not researched an artifact, but still tells its type, which the client needs for the picture. The damage of an
+item in the inventory is a query of its own, asked for the one item under the pointer: it runs the weapon's bonus rules (S8).
 
 **Auto combat is a switch of each player's slot in the battle.**
 

@@ -311,6 +311,9 @@ public sealed record BattleUnitInfo(
     /// <summary>The string of the name of a unit that is no soldier: its type's, or its race's where the type is no string's ID.</summary>
     public string NameId { get; init; } = "";
 
+    /// <summary>A soldier's name without its stat string or its callsign, which the inventory's edit begins with; null for any other unit. As <see cref="Name"/>, never translated.</summary>
+    public string? SoldierName { get; init; }
+
     /// <summary>What the panel draws of a soldier (<c>getGeoscapeSoldier</c>), null for any other unit.</summary>
     public BattleSoldierLook? Soldier { get; init; }
 

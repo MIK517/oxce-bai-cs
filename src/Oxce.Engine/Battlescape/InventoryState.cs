@@ -2,6 +2,7 @@ using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 
 namespace Oxce.Engine.Battlescape;
@@ -11,15 +12,8 @@ namespace Oxce.Engine.Battlescape;
 /// host's view of one unit of the player's slot and sends commands; the host has the inventory open while the screen is (ADR 0056).
 /// </summary>
 /// <remarks>It is laid out in the base resolution of when it is made: whoever makes it calls <see cref="BattleScreens.OpenInfoScreen"/> first. The screen gives the resolution back when it closes.</remarks>
-public sealed class InventoryState : ScreenState
+public sealed partial class InventoryState : ScreenState
 {
-    /// <summary>What a key or a button asks for that S8 brings.</summary>
-    public const string TemplatesCode = "battle.inventory-templates-unsupported (Phase 8 branch 4 S8)";
-    public const string ClearCode = "battle.inventory-clear-unsupported (Phase 8 branch 4 S8)";
-    public const string AutoEquipCode = "battle.inventory-autoequip-unsupported (Phase 8 branch 4 S8)";
-    public const string RenameCode = "battle.inventory-rename-unsupported (Phase 8 branch 4 S8)";
-    public const string SearchCode = "battle.inventory-search-unsupported (Phase 8 branch 4 S8)";
-
     /// <summary>What S9 brings, and the soldier's diary of branch 8.</summary>
     public const string LayoutsCode = "battle.inventory-layouts-unsupported (Phase 8 branch 4 S9)";
     public const string LinksCode = "battle.inventory-links-unsupported (Phase 8 branch 4 S9, ExtendedInventoryLinksState)";
@@ -27,13 +21,22 @@ public sealed class InventoryState : ScreenState
 
     private const string Category = "inventory";
     private const byte MiddleButton = 2, FirstThumbButton = 6, SecondThumbButton = 7;
+    private const int LeftAlt = 0x400000E2, RightAlt = 0x400000E6;
+    private static readonly string[] StatLineIds = ["textStatLine1", "textStatLine2", "textStatLine3", "textStatLine4"];
 
     private readonly BattleUiContext _battle;
     private readonly BattleSprites _sprites;
     /// <summary>The battlescape that the inventory is open over, the reference's <c>_parent</c>; null before the first turn.</summary>
     private readonly BattlescapeState? _parent;
     private readonly bool _inBattle;
-    private readonly byte _weightColor, _overweightColor;
+    private readonly byte _weightColor, _overweightColor, _gridColor;
+    private readonly RuntimeBattleLook _look;
+
+    /// <summary>The layout that the first template button copied and the second puts on a unit (<c>_curInventoryTemplate</c>); empty for none.</summary>
+    private IReadOnlyList<SoldierLayoutItem> _template = [];
+
+    /// <summary>The name that the host has, or what the edit began with: a key that leaves it as it is sends nothing.</summary>
+    private string _named = "";
 
     /// <summary>The unit that the host opened the battle's inventory for, which the close names, whichever of the slot's units is shown by then.</summary>
     private readonly int? _opened;
@@ -51,7 +54,7 @@ public sealed class InventoryState : ScreenState
         _parent = parent;
         _inBattle = parent is not null;
         var content = battle.Content ?? throw new InvalidOperationException("The inventory needs the content it is drawn with.");
-        _sprites = content.Sprites;
+        (_sprites, _look) = (content.Sprites, content.Look);
         // What was heard before this screen existed is in what the host answers now. Over the battlescape the feed is that one's.
         if (!_inBattle) battle.Feed?.Take();
         battle.Model.Refresh();
@@ -66,9 +69,16 @@ public sealed class InventoryState : ScreenState
 
         Background = new Surface(ScreenContext.OriginalWidth, ScreenContext.OriginalHeight);
         Soldier = new Surface(ScreenContext.OriginalWidth, ScreenContext.OriginalHeight);
+        Place = new Text(70, 9, 65, 95);
         UnitName = new Text(210, 17, 28, 6);
+        NameEdit = new TextEdit(this, 210, 17, 28, 6);
         TimeUnits = new Text(40, 9, 245, 24);
         Weight = new Text(70, 9, 245, 24);
+        StatLines = [new Text(70, 9, 245, 32), new Text(70, 9, 245, 40), new Text(70, 9, 245, 48), new Text(70, 9, 245, 56)];
+        ItemText = new Text(160, 9, 128, 140);
+        AmmoText = new Text(66, 24, 254, 64);
+        AmmoPicture = new Surface(BigItemSprite.HandCellsAcross * BigItemSprite.CellSize, BigItemSprite.HandCellsDown * BigItemSprite.CellSize, 272, 88);
+        QuickSearch = new TextEdit(this, 40, 9, 244, 140);
         // The paperdoll: RuleInventory's PAPERDOLL_X and the others.
         ArmorButton = new BattlescapeButton(40, 70, 60, 65);
         RankButton = new BattlescapeButton(26, 23);
@@ -80,9 +90,14 @@ public sealed class InventoryState : ScreenState
         Background.Buffer!.BlitShaded(_sprites.Panel("TAC01.SCR"), 0, 0, 0);
         Add(ArmorButton, "buttonArmor", Category, Background);
         Add(Soldier);
+        Add(QuickSearch, "textItem", Category);
         Add(UnitName, "textName", Category, Background);
+        Add(NameEdit, "textName", Category, Background);
         Add(TimeUnits, "textTUs", Category, Background);
         Add(Weight, "textWeight", Category, Background);
+        for (var line = 0; line < StatLines.Count; line++) Add(StatLines[line], StatLineIds[line], Category, Background);
+        Add(ItemText, "textItem", Category, Background);
+        Add(AmmoText, "textAmmo", Category, Background);
         OkButton = Button("buttonOK", 35, 22, 237, 1);
         PreviousButton = Button("buttonPrev", 23, 22, 273, 1);
         NextButton = Button("buttonNext", 23, 22, 297, 1);
@@ -97,24 +112,33 @@ public sealed class InventoryState : ScreenState
         {
             Play = new InventoryPlay(battle.Commands, battle.Queries.QueryInventory, battle.Seedless) { PlaySound = cue => battle.PlaySound?.Invoke(cue), Dismissed = Close },
         };
+        Add(AmmoPicture);
         Add(Items);
+        Add(Place, "textSlot", Category, Background);
         // Room for the weight above.
         if (Context.Ui.MoreInventoryStats) TimeUnits.SetY(TimeUnits.Y + 8);
         CenterAllSurfaces();
 
         UnitName.SetBig();
-        foreach (var text in new[] { UnitName, TimeUnits, Weight }) text.SetHighContrast(true);
+        NameEdit.SetBig();
+        AmmoText.SetAlign(TextHorizontalAlign.Center);
+        foreach (var text in (Surface[])[Place, UnitName, NameEdit, TimeUnits, Weight, .. StatLines, ItemText, AmmoText, QuickSearch]) text.SetHighContrast(true);
+        UnitName.SetVisible(Context.Ui.LinksDisableTextEdit);
+        NameEdit.SetVisible(!Context.Ui.LinksDisableTextEdit);
+        QuickSearch.SetVisible(Context.Ui.QuickSearchButton);
         TimeUnits.SetVisible(_inBattle);
         Weight.SetVisible(Context.Ui.MoreInventoryStats);
+        foreach (var line in StatLines) line.SetVisible(Context.Ui.MoreInventoryStats && !_inBattle);
+        _gridColor = unchecked((byte)(look.GetElement("grid").Color ?? int.MaxValue));
         var weight = look.GetElement("weight");
         (_weightColor, _overweightColor) = (unchecked((byte)(weight.Color ?? int.MaxValue)), unchecked((byte)(weight.Color2 ?? int.MaxValue)));
         DrawOn(LinksButton, "oxceLinksInv");
         LinksButton.SetVisible(Context.Ui.ExtendedLinks);
-        DrawOn(CreateTemplateButton, "InvCopy");
-        DrawOn(ApplyTemplateButton, "InvPasteEmpty");
+        ShowTemplateButtons(true);
         CreateTemplateButton.SetVisible(!_inBattle);
         ApplyTemplateButton.SetVisible(!_inBattle);
         Hook();
+        HookPointer();
         if (refused is not null) Items.ShowWarning(refused.Code);
 
         BattlescapeButton Button(string id, int width, int height, int x, int y)
@@ -123,12 +147,12 @@ public sealed class InventoryState : ScreenState
             Add(button, id, Category, Background);
             return button;
         }
+    }
 
-        void DrawOn(BattlescapeButton button, string image)
-        {
-            button.Buffer?.BlitShaded(_sprites.Panel(image), 0, 0, 0);
-            button.InitSurfaces();
-        }
+    private void DrawOn(BattlescapeButton button, string image)
+    {
+        button.Buffer?.BlitShaded(_sprites.Panel(image), 0, 0, 0);
+        button.InitSurfaces();
     }
 
     /// <summary>The sections with their items.</summary>
@@ -138,9 +162,21 @@ public sealed class InventoryState : ScreenState
 
     /// <summary>The paperdoll.</summary>
     public Surface Soldier { get; }
+
+    /// <summary>The unit's place in its craft, with <c>oxceInventoryShowUnitSlot</c>.</summary>
+    public Text Place { get; }
+
+    /// <summary>The name with <c>oxceLinksDisableTextEdit</c>, else <see cref="NameEdit"/> shows it, which a press of a soldier's makes its name alone to be changed.</summary>
     public Text UnitName { get; }
+    public TextEdit NameEdit { get; }
     public Text TimeUnits { get; }
     public Text Weight { get; }
+
+    /// <summary>The four lines of the unit's values, before the battle and with <c>showMoreStatsInInventoryView</c>.</summary>
+    public IReadOnlyList<Text> StatLines { get; }
+
+    /// <summary>The text that the items on the ground are found by.</summary>
+    public TextEdit QuickSearch { get; }
     public BattlescapeButton ArmorButton { get; }
     public BattlescapeButton OkButton { get; }
     public BattlescapeButton PreviousButton { get; }
@@ -172,16 +208,18 @@ public sealed class InventoryState : ScreenState
         Items.Show(view, firstPage: !_shown || _inBattle || view.Summoned);
         _shown = true;
         LinksButton.SetVisible(Context.Ui.ExtendedLinks);
-        ShowUnit(view.UnitId);
+        ShowUnit(view);
         UpdateStats();
+        RefreshPointer();
     }
 
-    /// <summary>Another player's action may have changed what is shown.</summary>
+    /// <summary>Another player's action may have changed what is shown. Only the top screen thinks, so no window is over this one here.</summary>
     public override void Think()
     {
         base.Think();
-        if (_closed || ReferenceEquals(Context.Screens?.Top, this) && FollowsFirstTurn()) return;
-        if (!ReferenceEquals(Context.Screens?.Top, this) || _battle.Queries.Busy || _battle.Queries.QueryBattleRevision() is var revision && revision == _revision) return;
+        if (_closed || FollowsFirstTurn()) return;
+        ShowAmmo();
+        if (_battle.Queries.Busy || _battle.Queries.QueryBattleRevision() is var revision && revision == _revision) return;
         _revision = revision;
         if (Items.View is { } shown && _battle.Queries.QueryInventory(shown.UnitId) is { } view)
         {
@@ -196,7 +234,9 @@ public sealed class InventoryState : ScreenState
     {
         ArgumentNullException.ThrowIfNull(action);
         base.Handle(action);
-        if (action is { Kind: InterfaceActionKind.KeyDown, Key: >= '0' and <= '9' } && !_inBattle) Refuse(LayoutsCode);
+        if (action is { Kind: InterfaceActionKind.KeyDown, Key: >= '0' and <= '9' } && !QuickSearch.IsFocused && !NameEdit.IsFocused && !_inBattle) Refuse(LayoutsCode);
+        // The OK button's keys in the reference; here a press of Alt counts Alt as held, and a button's own keys want none held.
+        if (Modal is null && action is { Kind: InterfaceActionKind.KeyDown or InterfaceActionKind.KeyUp, Key: LeftAlt or RightAlt } && (action.Modifiers & (InputKeyModifiers.Control | InputKeyModifiers.Shift)) == 0) ShowHovered();
         if (Context.Ui.ThumbButtons && action.Kind == InterfaceActionKind.MouseButtonDown && action.Button is FirstThumbButton or SecondThumbButton) SelectNext(backwards: action.Button == SecondThumbButton);
     }
 
@@ -219,27 +259,33 @@ public sealed class InventoryState : ScreenState
         }, "keyInventoryLoad", "keyInvSavePersonalEquipment", "keyInvLoadPersonalEquipment");
         Key(OkButton, () => Refuse(LayoutsCode), "keyInventorySave", "keyInvShowPersonalEquipment");
         Key(OkButton, () => Refuse(DiaryCode), "keyInventoryDiaryLight");
-        OkButton.OnKeyboardRelease(_ => Refuse(SearchCode), Context.Keys["keyToggleQuickSearch"]);
+        OkButton.OnKeyboardRelease(_ => ToggleQuickSearch(), Context.Keys["keyToggleQuickSearch"]);
+        QuickSearch.OnEnter(_ => Items.SetSearch(QuickSearch.Content));
         On(PreviousButton, () => SelectNext(backwards: true), "keyBattlePrevUnit");
         On(NextButton, () => SelectNext(backwards: false), "keyBattleNextUnit");
         On(UnloadButton, () =>
         {
-            if (Items.Unload()) UpdateStats();
+            if (!Items.Unload()) return;
+            ClearItem();
+            UpdateStats();
         });
-        On(GroundButton, () => Items.ArrangeGround((Context.Modifiers & InputKeyModifiers.Shift) != 0 ? -1 : 1), "keyBattleRight");
+        GroundButton.OnMouseClick(TurnGround);
+        GroundButton.OnKeyboardPress(TurnGround, Context.Keys["keyBattleRight"]);
         GroundButton.OnMouseClick(_ => Items.ArrangeGround(-1), InteractiveSurface.RightButton);
         Key(GroundButton, () => Items.ArrangeGround(-1), "keyBattleLeft");
         On(RankButton, () => Refuse(BattlescapeState.UnitStatsCode));
-        ArmorButton.OnMouseClick(_ => Refuse(BattleViewModel.UfopaediaCode), MiddleButton);
-        UnitName.OnMousePress(_ =>
+        if (!_look.InventoryOverlapsPaperdoll)
         {
-            // The name is no edit field then.
-            if (!Context.Ui.LinksDisableTextEdit) Refuse(RenameCode);
-        }, InteractiveSurface.LeftButton);
-        On(CreateTemplateButton, () => Refuse(TemplatesCode), "keyInvCreateTemplate");
-        On(ApplyTemplateButton, () => Refuse(TemplatesCode), "keyInvApplyTemplate");
-        Key(ApplyTemplateButton, () => Refuse(ClearCode), "keyInvClear");
-        Key(ApplyTemplateButton, () => Refuse(AutoEquipCode), "keyInvAutoEquip");
+            ArmorButton.OnMouseClick(_ => Refuse(BattleViewModel.UfopaediaCode), MiddleButton);
+            // Without a base it is only another way to drop an item.
+            ArmorButton.OnMouseClick(_ => DropOverPaperdoll());
+        }
+        NameEdit.OnMousePress(BeginName);
+        NameEdit.OnChange(_ => Rename());
+        On(CreateTemplateButton, CopyTemplate, "keyInvCreateTemplate");
+        On(ApplyTemplateButton, () => Change(unit => new ApplyInventoryLayout(unit, _template)), "keyInvApplyTemplate");
+        Key(ApplyTemplateButton, () => Change(static unit => new ClearInventory(unit)), "keyInvClear");
+        Key(ApplyTemplateButton, () => Change(static unit => new AutoEquipInventory(unit)), "keyInvAutoEquip");
         // With an item held it is another way to the item's article.
         On(LinksButton, () => Items.ShowWarning(Items.HeldItem is null ? LinksCode : BattleViewModel.UfopaediaCode));
         // invClick, after the widget's own.
@@ -256,6 +302,96 @@ public sealed class InventoryState : ScreenState
             foreach (var key in keys) button.OnKeyboardPress(_ => press(), Context.Keys[key]);
         }
     }
+
+    /// <summary>InventoryState::btnGroundClickForward: with the option a click on the left half turns back, and so does the key, which is at no place, as in the reference.</summary>
+    private void TurnGround(InterfaceAction action)
+    {
+        var back = (Context.Modifiers & InputKeyModifiers.Shift) != 0 || Context.Ui.SplitScrollButton && action.AbsoluteXMouse <= GroundButton.X + GroundButton.Width / 2.0;
+        Items.ArrangeGround(back ? -1 : 1);
+    }
+
+    /// <summary>InventoryState::btnQuickSearchToggle.</summary>
+    private void ToggleQuickSearch()
+    {
+        if (QuickSearch.Visible)
+        {
+            QuickSearch.SetText("");
+            QuickSearch.SetVisible(false);
+            Items.SetSearch("");
+        }
+        else
+        {
+            QuickSearch.SetVisible(true);
+            QuickSearch.SetFocus(true);
+        }
+    }
+
+    /// <summary>InventoryState::edtSoldierPress: the edit is not behind the links' button, which goes while the name is edited, and has a soldier's name without the stat string.</summary>
+    private void BeginName(InterfaceAction action)
+    {
+        if (LinksButton.Visible)
+        {
+            if (action.AbsoluteXMouse >= LinksButton.X)
+            {
+                NameEdit.SetFocus(false);
+                return;
+            }
+            LinksButton.SetVisible(false);
+        }
+        if (Items.View is { } view && _battle.Queries.QueryUnitInfo(view.UnitId)?.SoldierName is { } name) SetName(name);
+    }
+
+    private void SetName(string name)
+    {
+        _named = name;
+        NameEdit.SetText(name);
+    }
+
+    /// <summary>InventoryState::edtSoldierChange: each key that changes the name changes the soldier's; any other unit keeps its own whatever is typed.</summary>
+    private void Rename()
+    {
+        if (NameEdit.Content == _named || Items.View is not { } view || _battle.Queries.QueryUnitInfo(view.UnitId)?.SoldierName is null) return;
+        _named = NameEdit.Content;
+        if (_battle.Commands.Execute(new RenameSoldier(view.UnitId, _named)).Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked) ShowRefusal(blocked);
+    }
+
+    /// <summary>InventoryState::btnCreateTemplateClick: what the unit carries now, which later changes of it do not touch.</summary>
+    private void CopyTemplate()
+    {
+        if (Items.HeldItem is not null || Items.View is not { } view || _battle.Queries.QueryInventoryLayout(view.UnitId) is not { } layout) return;
+        _template = layout;
+        Items.SoundDrop();
+        ShowTemplateButtons(true);
+        RefreshPointer();
+    }
+
+    /// <summary>InventoryState::btnApplyTemplateClick, onClearInventory and onAutoequip: one command changes all that the unit carries.</summary>
+    private void Change(Func<int, ICampaignCommand> command)
+    {
+        if (Items.HeldItem is not null || Items.View is not { } view) return;
+        var events = _battle.Commands.Execute(command(view.UnitId)).Events;
+        if (events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
+        {
+            ShowRefusal(blocked);
+            return;
+        }
+        if (events.OfType<InventoryLayoutApplied>().Any(static applied => applied.ItemsMissing)) Items.ShowWarning(Tr("STR_NOT_ENOUGH_ITEMS_FOR_TEMPLATE").Text);
+        Items.Show(_battle.Queries.QueryInventory(view.UnitId), arrange: true);
+        UpdateStats();
+        RefreshPointer();
+        Items.SoundDrop();
+    }
+
+    /// <summary>InventoryState::btnArmorClick with an item held.</summary>
+    private void DropOverPaperdoll()
+    {
+        if (Items.HeldItem is null || !Context.Ui.DropsOverPaperdoll || !Items.QuickDrop()) return;
+        LeaveItem();
+        UpdateStats();
+        RefreshPointer();
+    }
+
+    private void ShowRefusal(CampaignActionBlocked blocked) => Items.ShowWarning(blocked.TextKey is { } key ? Tr(key).Text : blocked.Code);
 
     /// <summary>What the port does not have yet; as the reference, nothing while an item is held.</summary>
     private void Refuse(string code)
@@ -283,12 +419,15 @@ public sealed class InventoryState : ScreenState
         return _battle.Queries.QueryInventory(next);
     }
 
-    private void ShowUnit(int unitId)
+    private void ShowUnit(BattleInventoryView view)
     {
         Soldier.Buffer!.Clear();
         RankButton.Buffer!.Clear();
+        if (Context.Ui.ShowsUnitSlot) Place.SetText(Tr("STR_SLOT").Arg(view.Place.First).Arg(view.Place.Of).Text);
+        var unitId = view.UnitId;
         var info = _battle.Queries.QueryUnitInfo(unitId);
-        UnitName.SetText(info is null ? "" : info.NameId.Length != 0 ? Tr(info.NameId).Text : info.Name);
+        UnitName.SetText(info is null ? "" : NameOf(new(info.Name, info.NameId)));
+        SetName(UnitName.Content);
         if (info is { Soldier: { } soldier })
         {
             if (_sprites.Set("SMOKE.PCK").Frame(_sprites.Soldier(soldier.SoldierType).RankSprite + soldier.Rank) is { } rank) RankButton.Buffer!.BlitShaded(rank, 0, 0, 0);
@@ -300,7 +439,9 @@ public sealed class InventoryState : ScreenState
         }
     }
 
-    /// <summary>InventoryState::updateStats, whose weight is without the item on the pointer. The lines of the soldier's other values are S8's.</summary>
+    private string NameOf(BattleUnitNameView unit) => unit.NameId.Length != 0 ? Tr(unit.NameId).Text : unit.Name;
+
+    /// <summary>InventoryState::updateStats, whose weight is without the item on the pointer.</summary>
     private void UpdateStats()
     {
         if (Items.View is not { } view) return;
@@ -308,7 +449,28 @@ public sealed class InventoryState : ScreenState
         var weight = view.CarriedWeight(Items.HeldItem?.ItemId);
         Weight.SetText(Tr("STR_WEIGHT").Arg(weight).Arg(view.Strength).Text);
         Weight.SetSecondaryColor(weight > view.Strength ? _overweightColor : _weightColor);
+        if (view.Stats is not { } stats) return;
+        var look = Context.Content.GetInterface(Category);
+        for (var index = 0; index < StatLines.Count; index++)
+        {
+            // Without its element a line stays as it is, empty.
+            if (look.TryGetElement(StatLineIds[index]) is { } element) StatLines[index].SetText(StatLine(element.Custom, stats));
+        }
     }
+
+    /// <summary>updateStatLine: what the mod has a line show.</summary>
+    private string StatLine(int kind, BattleInventoryStatsView stats) => kind switch
+    {
+        1 => Tr("STR_ACCURACY_SHORT").Arg(stats.Firing).Text,
+        2 => Tr("STR_REACTIONS_SHORT").Arg(stats.Reactions).Text,
+        3 when stats.ShowsPsiSkill => Tr("STR_PSIONIC_SKILL_SHORT").Arg(stats.PsiSkill).Text,
+        4 when stats.ShowsPsiStrength => Tr("STR_PSIONIC_STRENGTH_SHORT").Arg(stats.PsiStrength).Text,
+        11 => Tr("STR_FIRING_SHORT").Arg(stats.Firing).Text,
+        12 => Tr("STR_THROWING_SHORT").Arg(stats.Throwing).Text,
+        13 => Tr("STR_MELEE_SHORT").Arg(stats.Melee).Text,
+        14 when stats.ShowsPsiStrength => Tr("STR_PSI_SHORT").Arg(stats.PsiStrength).Arg(Math.Max(0, stats.PsiSkill)).Text,
+        _ => "",
+    };
 
     /// <summary>InventoryState::btnPrevClick and btnNextClick: the slot's other units with an inventory.</summary>
     private void SelectNext(bool backwards)
@@ -377,15 +539,15 @@ public sealed class InventoryState : ScreenState
     private bool FollowsFirstTurn()
     {
         if (_inBattle || _battle.Queries.Busy) return false;
-        ICampaignEvent[] heard = _battle.Feed is { } feed ? [.. feed.Take().Where(batch => !feed.IsOwn(batch)).SelectMany(static batch => batch.Events)] : [];
-        if (BattleEnding.IsOver(heard))
+        var heard = _battle.HearOthers();
+        // What follows has a base resolution of its own.
+        if (heard.Count != 0 && BattleEnding.Next(_battle, heard) is { } next)
         {
             _closed = true;
-            _battle.Screens.CloseInfoScreen();
-            _battle.Screens.Replace(BattleEnding.Next(_battle, heard)!);
+            _battle.Screens.Replace(next);
             return true;
         }
-        if (heard.OfType<BattleOutcomePending>().Any())
+        if (heard.Count != 0 && heard.OfType<BattleOutcomePending>().Any())
         {
             _finishPending = true;
             Close();

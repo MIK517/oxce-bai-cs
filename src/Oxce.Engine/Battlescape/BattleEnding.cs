@@ -55,8 +55,8 @@ internal static class BattleEnding
         return events.OfType<CampaignEnded>().FirstOrDefault() is { } ended ? Over(context, new BattleEndingScreen(context, ended)) : null;
     }
 
-    /// <summary>Whether <see cref="Next"/> has a screen for the events of a finished battle.</summary>
-    public static bool IsOver(IReadOnlyList<ICampaignEvent> events) => events.Any(static raised => raised is MissionDebriefed or BattleStarted or CampaignEnded);
+    /// <summary>Whether the events are those of a finished battle. <see cref="Next"/> has a screen for them, but for a next stage that this player has no part in.</summary>
+    private static bool IsOver(IReadOnlyList<ICampaignEvent> events) => events.Any(static raised => raised is MissionDebriefed or BattleStarted or CampaignEnded);
 
     // DebriefingState's constructor: the geoscape's base resolution, and the battle is gone.
     private static LegacyLoopState Over(BattleUiContext context, IIndexedLoopClient screen)
@@ -83,6 +83,8 @@ public sealed class BattleCrashScreen : BattleScreenBase
             || input.Kind == GameInputEventKind.PointerPressed && input.PointerButton == 1 && Inside(input, WindowX + ButtonX, WindowY + ButtonY, ButtonWidth, ButtonHeight);
         if (!ok) return false;
         FinishBattleOrShowRefusal();
+        // Another player's OK came first: what its finish leads to is shown here too.
+        if (Message.Length != 0 && BattleEnding.Next(Context, Context.HearOthers()) is { } next) Context.Screens.Replace(next);
         return true;
     }
 

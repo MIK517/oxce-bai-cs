@@ -287,6 +287,18 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         return null;
     }
 
+    /// <summary><c>Craft::getMaxUnitsClamped</c> of the craft that a living soldier is on, or null for one without a craft.</summary>
+    internal int? CrewSpaceOfSoldiersCraft(int soldierId)
+    {
+        var rules = _content.RuntimeRules;
+        foreach (var owner in _bases)
+            foreach (var soldier in owner.Soldiers)
+                if (soldier.Id == soldierId)
+                    return soldier.Personal is { CraftType.Length: > 0 } personal && owner.Crafts.Find(craft => craft.Id == personal.CraftId && rules.Crafts.GetExternalId(craft.Rule) == personal.CraftType) is { } craft
+                        ? CraftLogistics.EffectiveSoldierCapacity(rules.Crafts[craft.Rule].Value, craft.Logistics.Weapons, rules) : null;
+        return null;
+    }
+
     /// <summary>The base with the ID, or null.</summary>
     internal BaseState? BaseById(int id) => _bases.Find(candidate => candidate.Id == id);
 

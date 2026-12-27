@@ -183,6 +183,23 @@ public sealed record BattleInventoryItemView(
     /// <summary>The string of its name, or <c>STR_ALIEN_ARTIFACT</c> while its research is not done.</summary>
     public string Name { get; init; } = "";
 
+    /// <summary>Its research is done: the player knows its name and may ask what damage it does (<see cref="IBattleInventoryQuery.QueryInventoryDamage"/>).</summary>
+    public bool Researched { get; init; }
+
+    /// <summary>The strings that the ammunition in it adds to its name (<c>nameAsAmmo</c>), of what is researched, by the slots.</summary>
+    public IReadOnlyList<string> AmmoNames { get; init; } = [];
+
+    /// <summary>
+    /// The ammunition that the pointer on it shows, by the slots, itself for a weapon with rounds of its own. Null for what shows none: a weapon that is empty, and what is no weapon with ammunition.
+    /// </summary>
+    public IReadOnlyList<BattleInventoryAmmoView>? Ammo { get; init; }
+
+    /// <summary>The rounds that the pointer on a clip tells (255 for one that never runs dry); null for any other item, and for an empty clip that cannot be recharged.</summary>
+    public int? RoundsLeft { get; init; }
+
+    /// <summary>The unconscious unit that it is, by which the pointer names it: its name, or the string of it (<see cref="BattleUnitInfo.Name"/>, <see cref="BattleUnitInfo.NameId"/>); null for any other item.</summary>
+    public BattleUnitNameView? BodyName { get; init; }
+
     /// <summary>The strings beside the name that the quick search finds it by (<c>Inventory::isInSearchString</c>): the categories of the item and of its ammunition, once its article of the Ufopaedia is open.</summary>
     public IReadOnlyList<string> SearchNames { get; init; } = [];
 
@@ -221,6 +238,24 @@ public sealed record BattleInventoryItemView(
     public BattleInventoryBodyView? Body { get; init; }
 }
 
+/// <summary>Ammunition in a weapon, or the weapon itself for rounds of its own, with what is left of it (255 for what never runs dry).</summary>
+public sealed record BattleInventoryAmmoView(int ItemId, string ItemType, int Rounds);
+
+/// <summary>A unit's name: the text that a player gave it, shown as it is, else the string <paramref name="NameId"/>.</summary>
+public sealed record BattleUnitNameView(string Name, string NameId);
+
+/// <summary>
+/// The damage of a weapon in the hands of a unit, with the ammunition in its first slot and at no distance (<c>InventoryState::calculateCurrentDamageTooltip</c>). <paramref name="Range"/> is null for a weapon
+/// without that ammunition and while an article of either is not open. <paramref name="TwoDice"/>: the damage is the sum of two rolls.
+/// </summary>
+public sealed record BattleInventoryDamageView((int Least, int Most)? Range, bool TwoDice);
+
+/// <summary>
+/// The unit's values in the lines of the inventory before the battle (<c>InventoryState::updateStats</c>). The psi skill is shown to a soldier that has one of its own, the psi strength then too, or once it can be
+/// told (<c>psiStrengthEval</c> with the psi laboratory's research).
+/// </summary>
+public sealed record BattleInventoryStatsView(int Firing, int Throwing, int Melee, int Reactions, int PsiSkill, int PsiStrength, bool ShowsPsiSkill, bool ShowsPsiStrength);
+
 /// <summary>What the inventory marks on the body of an unconscious unit: whether it burns, its fatal wounds, and whether it loses health by itself (<c>hasNegativeHealthRegen</c>).</summary>
 public sealed record BattleInventoryBodyView(bool Burning, int FatalWounds, bool LosesHealth);
 
@@ -242,6 +277,16 @@ public sealed record BattleInventoryView(
     /// <summary>The unit's strength, which the weight it carries is compared with, and the weight of its armor.</summary>
     public int Strength { get; init; }
     public int ArmorWeight { get; init; }
+
+    /// <summary>The armor's type, whose string is its name.</summary>
+    public string ArmorId { get; init; } = "";
+
+    public BattleInventoryStatsView? Stats { get; init; }
+
+    /// <summary>
+    /// The first of the places that the unit takes among the battle's units, and the places there are: those of the soldier's craft, else 99 (<c>oxceInventoryShowUnitSlot</c>).
+    /// </summary>
+    public (int First, int Of) Place { get; init; }
 
     /// <summary>
     /// What the content's scripts read of the items shown (<see cref="IBattlePlayerQueries.QueryScriptValues"/>). Of those on the ground the battle's own views tell nothing while the side does not know the
@@ -269,6 +314,9 @@ public interface IBattleInventoryQuery
     /// may not go on a craft. Null in a running battle, and where <see cref="QueryInventory"/> is.
     /// </summary>
     IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(BattleViewer viewer, int unitId);
+
+    /// <summary>What damage the unit would do with an item that it carries or stands on. Null for a corpse, for an item that is not there and where <see cref="QueryInventory"/> is.</summary>
+    BattleInventoryDamageView? QueryInventoryDamage(BattleViewer viewer, int unitId, int itemId);
 
     /// <summary>All of the campaign's layouts (<c>InventoryLoadState</c>, <c>InventorySaveState</c>), of which a client shows as many as its <c>oxceMaxEquipmentLayoutTemplates</c> says; null for a viewer that is not X-COM's.</summary>
     IReadOnlyList<GlobalInventoryLayoutView>? QueryGlobalInventoryLayouts(BattleViewer viewer);

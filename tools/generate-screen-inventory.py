@@ -93,6 +93,7 @@ PORTED = {
     'ErrorMessageState': ('ErrorMessageState', 'ErrorMessageStateTests'),
     'InfoboxOKState': ('InfoboxOKState', 'BattleMessageStateTests'),
     'InfoboxState': ('InfoboxState', 'BattleMessageStateTests'),
+    'InventoryState': ('InventoryState', 'InventoryStateTests'),
     'ListGamesState': ('ListGamesState', 'ListLoadStateTests'),
     'ListLoadState': ('ListLoadState', 'ListLoadStateTests'),
     'ListSaveState': ('ListSaveState', 'ListSaveStateTests'),

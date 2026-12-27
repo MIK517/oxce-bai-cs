@@ -19,6 +19,10 @@ internal static class BattleTestSupport
         return result;
     }
 
+    /// <summary>The soldiers' own psi skill, for a battle's campaign.</summary>
+    public static Func<CampaignSnapshot, CampaignSnapshot> WithPsiSkill(short skill) =>
+        BattleOutcomeTestSupport.WithSoldier(personal => personal with { CurrentStats = new Dictionary<string, short>(personal.CurrentStats) { ["psiSkill"] = skill } });
+
     /// <summary>The code of a command's refusal, which must be its only event.</summary>
     public static string Refusal(CampaignCommandResult result) => Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events)).Code;
 

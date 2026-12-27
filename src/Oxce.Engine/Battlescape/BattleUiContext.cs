@@ -127,6 +127,16 @@ public sealed class BattleUiContext
     /// <summary>The events other players' commands caused (the session's client of this one), shown when the battlescape is idle; null for a host that attached none.</summary>
     public BattleSessionFeed? Feed { get; set; }
 
+    /// <summary>What the other players' commands caused since the feed was last asked, before a battlescape is there to follow it. A screen asks at every step: nothing heard makes nothing.</summary>
+    internal IReadOnlyList<ICampaignEvent> HearOthers()
+    {
+        if (Feed is not { } feed || feed.Take() is not { Count: > 0 } batches) return [];
+        var events = new List<ICampaignEvent>();
+        foreach (var batch in batches)
+            if (!feed.IsOwn(batch)) events.AddRange(batch.Events);
+        return events;
+    }
+
     /// <summary>The client's own commands, selection and aim; every screen of this client shares it.</summary>
     public BattleViewModel Model { get; }
 
@@ -237,6 +247,8 @@ public sealed class BattleUiContext
     /// </summary>
     internal ScreenState? CreateBriefing(string targetName = "", string craftOrBaseName = "")
     {
+        // What was heard before is in what the host answers now, as the battle's own beginning.
+        Feed?.Take();
         // The names are the client's composed lines; a second open of the briefing is refused by the rules and ignored.
         Commands.Execute(new BeginBriefing(targetName, craftOrBaseName));
         if (Queries.QueryBriefing() is not { } briefing)
@@ -252,16 +264,15 @@ public sealed class BattleUiContext
 
     /// <summary>
     /// <c>BriefingState::btnOkClick</c> after the pop: <see cref="ConfirmBriefing"/>, then the pre-battle inventory, or the
-    /// aliens' crash window when no live alien is left after the spawns. A refusal of the rules (the reference has none)
-    /// brings the briefing back with the code in an <see cref="InfoboxState"/>.
+    /// aliens' crash window when no live alien is left after the spawns. Where another player confirmed it first, OK leads to where the battle is
+    /// (<see cref="FollowsConfirmation"/>); any other refusal of the rules (the reference has none) brings the briefing back with the code in an <see cref="InfoboxState"/>.
     /// </summary>
     private void Confirmed(BattleBriefing briefing)
     {
         var result = Commands.Execute(new ConfirmBriefing());
         if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
         {
-            Screens.Push(NewBriefing(briefing));
-            Screens.Push(new InfoboxState(Layer, blocked.Code, Queries.QueryBattle()?.Depth ?? 0));
+            if (!FollowsConfirmation(briefing, blocked.Code)) RefuseBriefing(briefing, blocked.Code);
             return;
         }
         if (result.Events.OfType<BattleOutcomePending>().Any())
@@ -273,6 +284,56 @@ public sealed class BattleUiContext
         FirstTurnNotice = BattleTurnNotice.From(Queries.QueryBattle()?.Turn ?? 0, BattleFaction.Player, result.Events);
         Screens.Push(CreateInventory());
     }
+
+    private void RefuseBriefing(BattleBriefing briefing, string code)
+    {
+        Screens.Push(NewBriefing(briefing));
+        Screens.Push(new InfoboxState(Layer, code, Queries.QueryBattle()?.Depth ?? 0));
+    }
+
+    /// <summary>
+    /// Another player confirmed the briefing while this one read it, which is no refusal to this player (ADR 0037): OK opens the battle where it is by now, without a first turn or a save of this client.
+    /// A battle that is over by then leads to what followed it, and one that only waits for its finish is finished.
+    /// </summary>
+    /// <returns>Whether a screen took the briefing's place; else the battle is still in its briefing, or there is none for this player.</returns>
+    private bool FollowsConfirmation(BattleBriefing briefing, string refusal)
+    {
+        // The battle first: what changed it was heard by then.
+        var battle = Queries.QueryBattle();
+        var heard = HearOthers();
+        if (BattleEnding.Next(this, heard) is { } next)
+        {
+            Screens.Push(next);
+            return true;
+        }
+        if (refusal == OutcomePendingCode)
+        {
+            // Only the aliens' crash ends a battle in its briefing.
+            if (battle?.Phase == BattlePhase.Briefing)
+            {
+                Screens.UseGeoscapeBase();
+                Screens.Push(new BattleCrashScreen(this));
+                return true;
+            }
+            Screens.Push(NewBriefing(briefing));
+            if (!BattleEnding.Finish(this, out var refused)) Screens.Push(new InfoboxState(Layer, refused, battle?.Depth ?? 0));
+            return true;
+        }
+        if (battle is null or { Phase: BattlePhase.Briefing }) return false;
+        var notice = battle is { Turn: <= 1, Side: BattleFaction.Player } ? BattleTurnNotice.From(battle.Turn, BattleFaction.Player, heard) : null;
+        if (battle.Phase == BattlePhase.Inventory)
+        {
+            FirstTurnNotice = notice;
+            Screens.Push(CreateInventory());
+            return true;
+        }
+        Screens.Push(CreateBattlescape());
+        if (notice is not null) ShowNextTurn(notice);
+        return true;
+    }
+
+    /// <summary>The refusal of a battle whose end is recorded: all it still takes is its finish.</summary>
+    private const string OutcomePendingCode = "battle.outcome-pending";
 
     /// <summary>
     /// Pushes the screen of the battle's phase on the stack; false while there is no battle. Past the briefing, which has the geoscape's

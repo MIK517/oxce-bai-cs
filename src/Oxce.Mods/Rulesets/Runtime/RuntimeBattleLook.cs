@@ -46,6 +46,17 @@ public sealed class RuntimeBattleLook
 
     private IReadOnlyList<RuntimeInventorySectionLook>? _sections;
 
+    /// <summary><c>Mod::getInventoryOverlapsPaperdoll</c>: a cell of a section lies on the paperdoll's place, or touches it, so that the paperdoll takes no clicks.</summary>
+    public bool InventoryOverlapsPaperdoll => InventorySections.Any(static section => section.Cells.Any(cell =>
+    {
+        const int cellSize = 16, left = 60, top = 65, width = 40, height = 70;
+        var (x, y) = (section.X + cell.X * cellSize, section.Y + cell.Y * cellSize);
+        return left + width >= x && x + cellSize >= left && top + height >= y && y + cellSize >= top;
+    }));
+
+    /// <summary><c>Mod::getMaxDarknessToSeeUnits</c>: above it the shade of a battle counts as night.</summary>
+    public int MaximumDarknessToSeeUnits => _rules.Campaign.MaximumDarknessToSeeUnits;
+
     /// <summary>The image of the mark in the inventory on the body of a unit that loses health (<c>Inventory::Inventory</c>): the environment's own, if it names one, which no mod may have.</summary>
     public string InventoryShockMarkImage(string enviroEffectsId) => _rules.Battle.EnviroInventoryShockMarks.GetValueOrDefault(enviroEffectsId) ?? "BigShockIndicator";
 

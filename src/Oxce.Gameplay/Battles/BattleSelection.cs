@@ -286,6 +286,7 @@ internal sealed partial class BattleState
         var passingOut = _units.Where(other => other.OriginalFaction == viewer.Faction && other.Status == BattleUnitStatus.Unconscious && !other.DisableIndicators && HasNegativeHealthRegen(other))
             .Concat(_units.Where(other => other.Faction == viewer.Faction && other is { IsOut: false, Health: > 0, DisableIndicators: false } && other.StunLevel * 100 / other.Health >= PassingOutPercent));
         var soldier = unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId) : null;
+        var name = DisplayNameOf(unit);
         return new BattleUnitInfo(unit.Id, unit.SoldierId, unit.UnitType, unit.TimeUnits, unit.Stats.TimeUnits, unit.Energy, unit.Stats.Stamina,
             unit.Health, unit.Stats.Health, unit.StunLevel, unit.Morale, unit.Mana, unit.Stats.Mana, unit.Kneeled,
             Hand(right: true), Hand(right: false), visible, wounded, burning, unit.FatalWounds.Sum(),
@@ -295,13 +296,22 @@ internal sealed partial class BattleState
             unit.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand,
             EmptyHandSpecialWeapon(unit, shown: true) is { } shown ? new BattleTileItemView(shown.Id, shown.ItemType) : null, HasSkills(unit), PsiButton(unit))
         {
-            Name = soldier is null ? "" : soldier.Personal.Callsign.Length != 0 && !NameDisplay ? $"\"{SoldierNames.Cut(soldier.Personal.Callsign, SoldierNames.MaximumLength)}\"" : SoldierNames.WithStats(soldier, RequiredRules, StatStringPsi()),
-            NameId = soldier is not null || unit.SoldierId is not null ? "" : unit.UnitType.Contains("STR_", StringComparison.Ordinal) ? unit.UnitType : unit.UnitRule?.Race ?? "",
+            Name = name.Name,
+            NameId = name.NameId,
+            SoldierName = soldier?.Personal.Name,
             DirectlyVisibleCount = direct.Count,
             WoundedOrBurningUnitIds = [.. indicated.Where(static other => other.FatalWounds.Sum() > 0 || other.Fire > 0).Select(static other => other.Id)],
             PassingOutUnitIds = [.. passingOut.Select(static other => other.Id)],
             Soldier = soldier is null ? null : new BattleSoldierLook(soldier.SoldierType, soldier.Personal.Rank, soldier.Personal.Armor, soldier.Personal.Gender != 0, soldier.Personal.Look, soldier.Personal.LookVariant),
         };
+    }
+
+    /// <summary><c>BattleUnit::getName</c>: a soldier's name with its stat string, or its callsign while the battle shows callsigns; the string of any other unit's.</summary>
+    private BattleUnitNameView DisplayNameOf(BattleUnit unit)
+    {
+        var soldier = unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId) : null;
+        return new(soldier is null ? "" : soldier.Personal.Callsign.Length != 0 && !NameDisplay ? $"\"{SoldierNames.Cut(soldier.Personal.Callsign, SoldierNames.MaximumLength)}\"" : SoldierNames.WithStats(soldier, RequiredRules, StatStringPsi()),
+            soldier is not null || unit.SoldierId is not null ? "" : unit.UnitType.Contains("STR_", StringComparison.Ordinal) ? unit.UnitType : unit.UnitRule?.Race ?? "");
     }
 
     /// <summary>The <c>psiStrengthEval</c> of <c>Soldier::calcStatString</c>: the option, once the research of the psi laboratory is done.</summary>

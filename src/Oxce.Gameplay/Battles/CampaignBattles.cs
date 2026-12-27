@@ -625,6 +625,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public BattleInventoryView? QueryInventory(BattleViewer viewer, int unitId) =>
         ReadBattle(battle => battle.InventoryView(ResearchGate(), viewer, unitId));
 
+    public BattleInventoryDamageView? QueryInventoryDamage(BattleViewer viewer, int unitId, int itemId) =>
+        ReadBattle(battle => battle.InventoryDamage(ResearchGate(), viewer, unitId, itemId));
+
     public IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(BattleViewer viewer, int unitId) =>
         ReadBattle(battle => battle.Inventory.CopyLayout(viewer, unitId));
 

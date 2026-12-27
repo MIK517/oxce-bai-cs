@@ -17,18 +17,36 @@ namespace Oxce.CompatibilityTests;
 /// Phase 8 branch 4 S7b: the screen around the inventory's widget over a session and the rules (<c>src/Battlescape/InventoryState.cpp</c>). The way in from the briefing and the way out into the battle are
 /// <see cref="BattleScreensTests"/>'s.
 /// </summary>
-public sealed class InventoryStateTests
+public sealed partial class InventoryStateTests
 {
     // The host's thumb buttons 4 and 5 are SDL 1.2's 6 and 7.
     private const byte Middle = 2, Right = 3, NextThumb = 4, PreviousThumb = 5;
 
-    private static readonly Dictionary<string, string> Strings = new() { ["STR_TIME_UNITS_SHORT"] = "TU {0}", ["STR_WEIGHT"] = "WEIGHT {0} OF {1}", ["RACE_TEST"] = "TESTER" };
+    private static readonly Dictionary<string, string> Strings = new()
+    {
+        ["STR_TIME_UNITS_SHORT"] = "TU {0}",
+        ["STR_WEIGHT"] = "WEIGHT {0} OF {1}",
+        ["RACE_TEST"] = "TESTER",
+        ["STR_AMMO_ROUNDS_LEFT"] = "ROUNDS {0}",
+        ["STR_MEDI_KIT_QUANTITIES_LEFT"] = "KIT {0} {1} {2}",
+        ["STR_DAMAGE_UC_"] = "DAMAGE {0}",
+        ["STR_SLOT"] = "SLOT {0} OF {1}",
+        ["STR_ACCURACY_SHORT"] = "ACC {0}",
+        ["STR_REACTIONS_SHORT"] = "REA {0}",
+        ["STR_PSIONIC_SKILL_SHORT"] = "SKILL {0}",
+        ["STR_PSIONIC_STRENGTH_SHORT"] = "STRENGTH {0}",
+        ["STR_FIRING_SHORT"] = "FIR {0}",
+        ["STR_THROWING_SHORT"] = "THR {0}",
+        ["STR_MELEE_SHORT"] = "MEL {0}",
+        ["STR_PSI_SHORT"] = "PSI {0}/{1}"
+    };
 
     private sealed class Playing
     {
-        public Playing(bool inBattle, UserOptions? options = null, int mates = 0, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, Action<Arena>? change = null, Func<string, string>? more = null)
+        public Playing(bool inBattle, UserOptions? options = null, int mates = 0, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, Action<Arena>? change = null, Func<string, string>? more = null,
+            string gun = "", string clip = "", string grenade = "", string global = "", string soldier = "", string changes = "", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
         {
-            Arena = Duel(more: rules => (more ?? (static same => same))(BattleInventoryTests.WithCosts(rules)));
+            Arena = Duel(gun, clip, grenade, global, soldierExtra: soldier, adjust: adjust, more: rules => (more ?? (static same => same))(BattleInventoryTests.WithCosts(rules)));
             Mates = [.. Enumerable.Range(0, mates).Select(index =>
             {
                 var mate = BattleAbortTests.Xcom(Arena, 50 + index, 12, 12 + index);
@@ -41,7 +59,7 @@ public sealed class InventoryStateTests
             if (!inBattle) Arena.Battle.Phase = BattlePhase.Inventory;
             change?.Invoke(Arena);
             Arena.Battle.MarkChanged();
-            Context = BattleScreenMods.Context(Arena.Campaign, inner => new Target(inner, answer, Sent), Strings, options: options);
+            Context = BattleScreenMods.Context(Arena.Campaign, inner => new Target(inner, answer, Sent), Strings, options: options, changes: changes);
             Assert.True(Context.Open());
             Cycle();
             if (inBattle) Key("keyBattleInventory");
@@ -67,12 +85,23 @@ public sealed class InventoryStateTests
             Key(unchecked((uint)code));
         }
 
-        public void Key(uint key)
+        public void Key(uint key, InputKeyModifiers keys = InputKeyModifiers.None)
         {
-            var press = BattleTestSupport.Key(key);
+            var press = BattleTestSupport.Key(key, keys);
             Context.Screens.HandleInput(press);
             Context.Screens.HandleInput(press with { Kind = GameInputEventKind.KeyReleased });
         }
+
+        /// <summary>
+        /// Moves the pointer there, and a little at that place: as in the reference the inventory hears of a motion before the button that it leaves, whose explanation goes only then and takes the item's name along.
+        /// </summary>
+        public void Move(int x, int y)
+        {
+            var at = ScreenHarness.LayerPress(Context.Layer, x, y);
+            for (var motion = 0; motion < 2; motion++) Context.Screens.HandleInput(GameInputEvent.PointerMotion(0, 0, at.X, at.Y, 1, 1, 0));
+        }
+
+        public void Move(Surface surface) => Move(surface.X + surface.Width / 2, surface.Y + surface.Height / 2);
 
         public void Click(Surface surface, byte button = 1, InputKeyModifiers keys = InputKeyModifiers.None) => Click(surface.X + surface.Width / 2, surface.Y + surface.Height / 2, button, keys);
 
@@ -114,19 +143,37 @@ public sealed class InventoryStateTests
         var play = new Playing(inBattle, UserOptions.Defaults.With("oxceLinks", "true"));
         var screen = play.Screen;
         var info = play.Context.Queries.QueryUnitInfo(play.Arena.Soldier.Id)!;
-        Assert.Equal(info.Name, screen.UnitName.Content);
+        Assert.Equal((info.Name, info.Name, false, true), (screen.UnitName.Content, screen.NameEdit.Content, screen.UnitName.Visible, screen.NameEdit.Visible));
         Assert.Equal(($"TU {play.Arena.Soldier.TimeUnits}", inBattle), (screen.TimeUnits.Content, screen.TimeUnits.Visible));
         Assert.Equal((BattlePanelFixture.Backdrop, BattlePanelFixture.Paperdoll), (Playing.At(screen.Background, 160, 100), Playing.At(screen.Soldier, 0, 0)));
         // SMOKE.PCK's frame by the soldier's type and the rank, whose colour is its number after the set's first.
         Assert.Equal(120 + play.Context.Content!.Look.Soldier(info.Soldier!.SoldierType).RankSprite + info.Soldier.Rank, Playing.At(screen.RankButton, 5, 5));
-        Assert.Equal((BattlePanelFixture.CopyButton, BattlePanelFixture.PasteButton, BattlePanelFixture.LinksButton),
-            (Playing.At(screen.CreateTemplateButton, 5, 5), Playing.At(screen.ApplyTemplateButton, 5, 5), Playing.At(screen.LinksButton, 5, 5)));
+        Assert.Equal(BattlePanelFixture.LinksButton, Playing.At(screen.LinksButton, 5, 5));
+        if (!inBattle) Assert.Equal((BattlePanelFixture.CopyButton, BattlePanelFixture.PasteButton), (Playing.At(screen.CreateTemplateButton, 5, 5), Playing.At(screen.ApplyTemplateButton, 5, 5)));
         Assert.Equal((!inBattle, !inBattle, true), (screen.CreateTemplateButton.Visible, screen.ApplyTemplateButton.Visible, screen.LinksButton.Visible));
         // TFTDMode lifts the links by one.
         Assert.Equal(screen.OkButton.Y - 1, screen.LinksButton.Y);
         Assert.Equal(screen.UnitName.Y + 18, screen.TimeUnits.Y);
         Assert.False(screen.Weight.Visible);
         Assert.False(new Playing(inBattle).Screen.LinksButton.Visible);
+        Assert.Equal(screen.OkButton.Y, new Playing(inBattle, changes: "interfaces:\n  - type: inventory\n    elements:\n      - {id: buttonLinks, TFTDMode: false}\n").Screen.LinksButton.Y);
+    }
+
+    /// <summary>ADR 0049's structural test: the constructor's surfaces, in their order from the lowest and at their places.</summary>
+    [Fact]
+    public void TheSurfacesLieOverEachOtherAsInTheReference()
+    {
+        var screen = new Playing(inBattle: false, UserOptions.Defaults.With("showMoreStatsInInventoryView", "false")).Screen;
+        Assert.Equal(
+        [
+            "Surface 0,0 320x200", "BattlescapeButton 60,65 40x70", "Surface 0,0 320x200", "TextEdit 244,140 40x9", "Text 28,6 210x17", "TextEdit 28,6 210x17", "Text 245,24 40x9", "Text 245,24 70x9",
+            "Text 245,32 70x9", "Text 245,40 70x9", "Text 245,48 70x9", "Text 245,56 70x9", "Text 128,140 160x9", "Text 254,64 66x24", "BattlescapeButton 237,1 35x22", "BattlescapeButton 273,1 23x22",
+            "BattlescapeButton 297,1 23x22", "BattlescapeButton 288,32 32x25", "BattlescapeButton 289,137 32x15", "BattlescapeButton 0,0 26x23", "BattlescapeButton 288,90 32x22", "BattlescapeButton 288,113 32x22",
+            "BattlescapeButton 213,0 23x22", "Surface 272,88 32x48", "Inventory 0,0 320x200", "Text 65,95 70x9",
+        ], screen.Surfaces.Select(static surface => FormattableString.Invariant($"{surface.GetType().Name} {surface.X},{surface.Y} {surface.Width}x{surface.Height}")));
+        Assert.All((Text[])[screen.Place, screen.UnitName, screen.TimeUnits, screen.Weight, .. screen.StatLines, screen.ItemText, screen.AmmoText, screen.NameEdit.Label, screen.QuickSearch.Label],
+            static text => Assert.Equal((BattlePanelFixture.SlotText, true), (text.Color, text.HighContrast)));
+        Assert.Equal(TextHorizontalAlign.Center, screen.AmmoText.Align);
     }
 
     [Fact]
@@ -267,6 +314,7 @@ public sealed class InventoryStateTests
     {
         var play = new Playing(inBattle: true, UserOptions.Defaults.With("oxceLinks", "true"));
         Assert.Same(play.Context.Layer.Content.GetFont("FONT_BIG"), play.Screen.UnitName.Font);
+        Assert.Same(play.Context.Layer.Content.GetFont("FONT_BIG"), play.Screen.NameEdit.Label.Font);
         play.Context.Layer.Ui.ExtendedLinks = false;
         play.Screen.Init();
         Assert.False(play.Screen.LinksButton.Visible);
@@ -473,15 +521,13 @@ public sealed class InventoryStateTests
     public void WhatThePortDoesNotHaveYetIsRefusedByNameAndWithAnItemHeldOnlyItsArticleIs()
     {
         var options = UserOptions.Defaults.With("oxceLinks", "true");
-        // Keys of their own for all, F1 to F12: some have none.
+        // Keys of their own for all, from F1: some have none.
         const int F1 = 282;
         (string Option, string Code, bool Before, bool During)[] keys =
         [
             ("keyGeoUfopedia", BattleViewModel.UfopaediaCode, true, true), ("keyInventoryLoad", InventoryState.LayoutsCode, true, false), ("keyInventorySave", InventoryState.LayoutsCode, true, true),
             ("keyInvSavePersonalEquipment", InventoryState.LayoutsCode, true, false), ("keyInvLoadPersonalEquipment", InventoryState.LayoutsCode, true, false),
-            ("keyInvShowPersonalEquipment", InventoryState.LayoutsCode, true, true), ("keyInventoryDiaryLight", InventoryState.DiaryCode, true, true), ("keyToggleQuickSearch", InventoryState.SearchCode, true, true),
-            ("keyInvCreateTemplate", InventoryState.TemplatesCode, true, false), ("keyInvApplyTemplate", InventoryState.TemplatesCode, true, false), ("keyInvClear", InventoryState.ClearCode, true, false),
-            ("keyInvAutoEquip", InventoryState.AutoEquipCode, true, false),
+            ("keyInvShowPersonalEquipment", InventoryState.LayoutsCode, true, true), ("keyInventoryDiaryLight", InventoryState.DiaryCode, true, true),
         ];
         for (var index = 0; index < keys.Length; index++) options = options.With(keys[index].Option, $"{F1 + index}");
         foreach (var inBattle in new[] { false, true })
@@ -493,10 +539,7 @@ public sealed class InventoryStateTests
             Check(() => play.Key('9'), InventoryState.LayoutsCode, !inBattle, "9");
             Check(() => play.Click(screen.RankButton), BattlescapeState.UnitStatsCode, true, "rank");
             Check(() => play.Click(screen.LinksButton), InventoryState.LinksCode, true, "links", held: BattleViewModel.UfopaediaCode);
-            Check(() => play.Click(screen.UnitName.X + 5, screen.UnitName.Y + 5), InventoryState.RenameCode, true, "name");
             Check(() => play.Click(screen.ArmorButton, Middle), BattleViewModel.UfopaediaCode, true, "paperdoll");
-            Check(() => play.Click(screen.CreateTemplateButton), InventoryState.TemplatesCode, !inBattle, "copy");
-            Check(() => play.Click(screen.ApplyTemplateButton), InventoryState.TemplatesCode, !inBattle, "paste");
 
             void Check(Action act, string code, bool refused, string what, string held = "none")
             {
@@ -519,7 +562,7 @@ public sealed class InventoryStateTests
     {
         var play = new Playing(inBattle: false, UserOptions.Defaults.With("oxceLinksDisableTextEdit", "true"));
         play.Click(play.Screen.UnitName.X + 5, play.Screen.UnitName.Y + 5);
-        Assert.Equal("", play.Warning);
+        Assert.Equal((true, false, false), (play.Screen.UnitName.Visible, play.Screen.NameEdit.Visible, play.Screen.NameEdit.IsFocused));
     }
 
     [Fact]

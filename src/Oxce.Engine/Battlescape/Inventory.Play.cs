@@ -249,6 +249,9 @@ public sealed partial class Inventory
 
     private void Warn(string id) => ShowWarning(_language?.GetString(id).Text ?? id);
 
+    /// <summary>The sound of an item that is put down, which the changes of all that a unit carries make too.</summary>
+    internal void SoundDrop() => Sound(_sprites.Constants.ItemDropSound);
+
     private void Sound(int index) => Play?.PlaySound?.Invoke(new BattleSoundCue(index, Map.MiddleAngle));
 
     /// <summary>RuleItem::getRandomSound: one of an item's sounds.</summary>

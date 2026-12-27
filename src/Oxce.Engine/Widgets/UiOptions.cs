@@ -137,6 +137,18 @@ public sealed class UiOptions
     /// <summary>Options::showMoreStatsInInventoryView: the inventory shows what the unit carries against its strength.</summary>
     public bool MoreInventoryStats { get; private set; }
 
+    /// <summary>Options::oxceInventoryShowUnitSlot: the inventory tells which of the craft's places the unit takes.</summary>
+    public bool ShowsUnitSlot { get; private set; }
+
+    /// <summary>Options::oxceInventorySplitScrollButton: the left half of the ground's button turns the pages back.</summary>
+    public bool SplitScrollButton { get; private set; }
+
+    /// <summary>Options::oxceInventoryDropItemOverPaperdoll: a click on the paperdoll drops the held item.</summary>
+    public bool DropsOverPaperdoll { get; private set; }
+
+    /// <summary>Options::oxceQuickSearchButton: a list's quick search is there from the start, not only after its key.</summary>
+    public bool QuickSearchButton { get; private set; }
+
     internal const int QuickSpeed = 1;
 
     /// <summary>The port's option of what a press does while others play in a battle.</summary>
@@ -201,6 +213,10 @@ public sealed class UiOptions
         HidesInventoryCosts = options.GetBool("oxceDisableInventoryTuCost");
         SmartCtrlEquip = options.GetBool("oxceSmartCtrlEquip");
         MoreInventoryStats = options.GetBool("showMoreStatsInInventoryView");
+        ShowsUnitSlot = options.GetBool("oxceInventoryShowUnitSlot");
+        SplitScrollButton = options.GetBool("oxceInventorySplitScrollButton");
+        DropsOverPaperdoll = options.GetBool("oxceInventoryDropItemOverPaperdoll");
+        QuickSearchButton = options.GetBool("oxceQuickSearchButton");
         UnloadsBuiltInWeapons = options.GetBool("oxceInventoryUnloadFixedWeapons");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");

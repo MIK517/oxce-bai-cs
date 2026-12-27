@@ -704,6 +704,11 @@ public sealed partial class BattleInventoryLayoutTests
         context.Screens.Cycle();
         Assert.Null(context.Model.SelectedUnitId);
         Assert.Equal(units[1].Id, screen.Items.View!.UnitId);
+        // The unit shown stays, also when one before it has an inventory by now.
+        ArmTheFirst(arena.Soldier.ArmorId);
+        screen.Init();
+        Assert.Equal((null, units[1].Id), (context.Model.SelectedUnitId, screen.Items.View!.UnitId));
+        ArmTheFirst("SMALL_VEHICLE_ARMOR");
         foreach (var expected in new[] { units[2].Id, units[1].Id })
         {
             Press(context, unchecked((uint)context.Layer.Keys["keyBattleNextUnit"]));
@@ -714,5 +719,12 @@ public sealed partial class BattleInventoryLayoutTests
         var model = new BattleViewModel(client, client.Battle!);
         Assert.True(model.NextInventoryUnit());
         Assert.Equal(units[1].Id, model.SelectedUnitId);
+
+        void ArmTheFirst(string armor)
+        {
+            units[0].ArmorId = armor;
+            units[0].BindRules(arena.Rules);
+            battle.MarkChanged();
+        }
     }
 }

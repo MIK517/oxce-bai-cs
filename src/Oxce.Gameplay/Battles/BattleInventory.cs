@@ -40,6 +40,9 @@ internal interface IBattleInventoryInput
 
     /// <summary>One of the item's shots, or its hit, has ammunition, or it takes none (<c>BattleItem::haveAnyAmmo</c>).</summary>
     bool HaveAnyAmmo(BattleItem item);
+
+    /// <summary>The unit's name (<c>BattleUnit::getName</c>).</summary>
+    BattleUnitNameView DisplayNameOf(BattleUnit unit);
 }
 
 /// <summary>What <see cref="BattleInventory"/> has the battle do: the order of the items, the danger of a dropped grenade, the gravity at the close.</summary>
@@ -494,6 +497,7 @@ internal sealed partial class BattleInventory
         {
             Strength = unit.Stats.Strength,
             ArmorWeight = unit.Armor!.Battle.Weight,
+            ArmorId = unit.ArmorId,
             Summoned = unit.SummonedPlayerUnit,
         };
 
@@ -507,6 +511,11 @@ internal sealed partial class BattleInventory
                 item.FuseTimer, item.AmmoQuantity, loaded.AsReadOnly(), rule.Fixed)
             {
                 Name = NameOf(item, research),
+                Researched = IsResearched(item, research),
+                AmmoNames = AmmoNamesOf(item, research),
+                Ammo = AmmoShownOf(item),
+                RoundsLeft = item.Rule.BattleType == RuntimeBattleItem.AmmoBattleType && (rule.AmmoRechargeable || BattleState.AmmoQuantityOf(item) != 0) ? BattleState.AmmoQuantityOf(item) : null,
+                BodyName = item.CorpseUnitId is { } body && _input.UnitById(body) is { Status: BattleUnitStatus.Unconscious } unconscious ? _input.DisplayNameOf(unconscious) : null,
                 SearchNames = SearchNamesOf(item, research),
                 Weight = _input.TotalWeight(item),
                 FuseEnabled = item.FuseEnabled,
@@ -549,8 +558,33 @@ internal sealed partial class BattleInventory
     }
 
     /// <summary>The name that the inventory gives an item: an alien artifact's until all of its research is done.</summary>
-    private string NameOf(BattleItem item, BattleResearchGate research) =>
-        research.DebugMode || item.Rule.Requirements.All(requirement => research.IsResearched(Rules.Research.GetExternalId(requirement))) ? item.Rule.Name : "STR_ALIEN_ARTIFACT";
+    private string NameOf(BattleItem item, BattleResearchGate research) => IsResearched(item, research) ? item.Rule.Name : "STR_ALIEN_ARTIFACT";
+
+    private bool IsResearched(BattleItem item, BattleResearchGate research) =>
+        research.DebugMode || item.Rule.Requirements.All(requirement => research.IsResearched(Rules.Research.GetExternalId(requirement)));
+
+    /// <summary>What <c>InventoryState::invMouseOver</c> adds to the item's name: of the ammunition that it needs, has and that is researched.</summary>
+    private ReadOnlyCollection<string> AmmoNamesOf(BattleItem item, BattleResearchGate research)
+    {
+        if (!item.IsWeaponWithAmmo || !IsResearched(item, research)) return ReadOnlyCollection<string>.Empty;
+        List<string>? names = null;
+        for (var slot = 0; slot < item.AmmoSlots.Length; slot++)
+            if (NeedsAmmoForSlot(item, slot) && item.AmmoSlots[slot] is { } id && _input.FindItem(id) is { } ammo && ammo.BattleRule.NameAsAmmo.Length != 0 && IsResearched(ammo, research))
+                (names ??= []).Add(ammo.BattleRule.NameAsAmmo);
+        return names?.AsReadOnly() ?? ReadOnlyCollection<string>.Empty;
+    }
+
+    /// <summary>The ammunition that <c>InventoryState::invMouseOver</c> and <c>think</c> show of the item, null where they show none.</summary>
+    private ReadOnlyCollection<BattleInventoryAmmoView>? AmmoShownOf(BattleItem item)
+    {
+        var ownRounds = item.Rule.ClipSize > 0;
+        if (!item.IsWeaponWithAmmo && (!ownRounds || item.Rule.BattleType == RuntimeBattleItem.AmmoBattleType) || !_input.HaveAnyAmmo(item)) return null;
+        var shown = new List<BattleInventoryAmmoView>();
+        for (var slot = 0; slot < item.AmmoSlots.Length; slot++)
+            if ((NeedsAmmoForSlot(item, slot) || slot == 0 && ownRounds) && item.AmmoSlots[slot] is { } id && (id == item.Id ? item : _input.FindItem(id)) is { } ammo)
+                shown.Add(new BattleInventoryAmmoView(ammo.Id, ammo.ItemType, BattleState.AmmoQuantityOf(ammo)));
+        return shown.AsReadOnly();
+    }
 
     /// <summary>The second half of <c>Inventory::isInSearchString</c>: the categories count only for an item whose own article exists and is open.</summary>
     private ReadOnlyCollection<string> SearchNamesOf(BattleItem item, BattleResearchGate research)

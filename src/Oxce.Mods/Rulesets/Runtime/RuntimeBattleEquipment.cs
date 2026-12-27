@@ -119,6 +119,7 @@ public sealed class RuntimeBattleEquipment
             PrimeActionName = values.GetString("primeActionName"),
             UnprimeActionName = values.GetString("unprimeActionName"),
             PsiAttackName = values.GetString("psiAttackName"),
+            NameAsAmmo = values.GetString("nameAsAmmo"),
             MedikitActionName = values.GetString("medikitActionName"),
             Consumable = values.Boolean("isConsumable"),
             Medikit = new RuntimeMedikit(values.GetInteger("medikitType"), values.Boolean("medikitTargetSelf"), values.Boolean("medikitTargetImmune"),
@@ -508,6 +509,9 @@ public sealed record RuntimeBattleItem(
 
     /// <summary>RuleItem::getPsiAttackName: the name of a psi amp's use line (the scanner's and the mind probe's own line otherwise).</summary>
     public string PsiAttackName { get; init; } = "";
+
+    /// <summary>RuleItem::getNameAsAmmo: what the inventory adds to the name of a weapon that it is loaded in (empty for nothing).</summary>
+    public string NameAsAmmo { get; init; } = "";
 
     /// <summary>RuleItem::getMedikitActionName: the name of a medikit's use line.</summary>
     public string MedikitActionName { get; init; } = "STR_USE_MEDI_KIT";

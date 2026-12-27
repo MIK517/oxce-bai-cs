@@ -49,10 +49,52 @@ internal sealed partial class BattleState : IBattleInventoryInput, IBattleInvent
     int IBattleInventoryInput.TotalWeight(BattleItem item) => TotalWeight(item);
     bool IBattleInventoryInput.HasNegativeHealthRegen(BattleUnit unit) => HasNegativeHealthRegen(unit);
     bool IBattleInventoryInput.HaveAnyAmmo(BattleItem item) => HaveAnyAmmo(item);
+    BattleUnitNameView IBattleInventoryInput.DisplayNameOf(BattleUnit unit) => DisplayNameOf(unit);
 
-    /// <summary>The unit's inventory as the viewer sees it, with what the content's scripts read of its items.</summary>
-    internal BattleInventoryView? InventoryView(BattleResearchGate research, BattleViewer viewer, int unitId) =>
-        Inventory.ViewOf(research, viewer, unitId) is { } view ? view with { ItemScripts = ScriptValuesOf(viewer.Faction, view.Carried.Concat(view.Ground).Select(static item => item.ItemId)) } : null;
+    /// <summary>The unit's inventory as the viewer sees it, with what the content's scripts read of its items and what the campaign knows of a soldier.</summary>
+    internal BattleInventoryView? InventoryView(BattleResearchGate research, BattleViewer viewer, int unitId)
+    {
+        if (Inventory.ViewOf(research, viewer, unitId) is not { } view) return null;
+        var unit = UnitById(unitId)!;
+        return view with
+        {
+            ItemScripts = ScriptValuesOf(viewer.Faction, view.Carried.Concat(view.Ground).Select(static item => item.ItemId)),
+            Stats = InventoryStats(unit),
+            Place = InventoryPlace(unit),
+        };
+    }
+
+    /// <summary>InventoryState::updateStats: the values with all bonuses; whether psi is shown goes by the soldier's own skill.</summary>
+    private BattleInventoryStatsView InventoryStats(BattleUnit unit)
+    {
+        var stats = unit.Stats;
+        var skilled = (unit.SoldierId is { } id && CampaignLink?.SoldierOf(id) is { } soldier ? soldier.Personal.CurrentStats.GetValueOrDefault("psiSkill") : stats.PsiSkill) > 0;
+        return new(stats.Firing, stats.Throwing, stats.Melee, stats.Reactions, stats.PsiSkill, stats.PsiStrength, skilled, skilled || StatStringPsi());
+    }
+
+    /// <summary>InventoryState::init's <c>oxceInventoryShowUnitSlot</c>.</summary>
+    private (int First, int Of) InventoryPlace(BattleUnit unit)
+    {
+        const int withoutCraft = 99;
+        var first = 1 + Units.TakeWhile(other => other != unit).Sum(other => RequiredRules.Armors.GetRequiredValue(other.ArmorId).SpaceOccupied);
+        return (first, unit.SoldierId is { } id && MissionType != BaseDefenseMissionType ? CampaignLink?.Campaign?.CrewSpaceOfSoldiersCraft(id) ?? withoutCraft : withoutCraft);
+    }
+
+    /// <summary>InventoryState::calculateCurrentDamageTooltip: the damage without what depends on the action and the distance.</summary>
+    internal BattleInventoryDamageView? InventoryDamage(BattleResearchGate research, BattleViewer viewer, int unitId, int itemId)
+    {
+        ArgumentNullException.ThrowIfNull(research);
+        if (viewer.Faction != BattleFaction.Player || Inventory.Available(unitId, out var unit) is not null) return null;
+        var weapon = OrderedInventoryOf(unit!).FirstOrDefault(item => item.Id == itemId) ?? ItemsOnTile(TileOf(unit!)!.Value).FirstOrDefault(item => item.Id == itemId);
+        if (weapon is null) return null;
+        // The item whose rule tells the damage; a psi amp's is its own, whatever is in it.
+        var source = weapon.Rule.BattleType != RuntimeBattleItem.PsiAmpBattleType && BattleInventory.NeedsAmmoForSlot(weapon, 0) ? weapon.AmmoSlots[0] is { } ammo ? FindItem(ammo) : null : weapon;
+        if (source is null || !ArticlesOpen(research, source, weapon)) return new(null, false);
+        if (source.Rule.BattleType == RuntimeBattleItem.CorpseBattleType) return null;
+        var power = Math.Max(0, PowerBonus(weapon.BattleRule.Combat.IgnoreAmmoPower ? weapon : source, new BattleAttack(BattleActionType.None, unit!, weapon, source)));
+        var (damage, ranges) = (source.Rule.Damage, RequiredRules.Campaign.Interception);
+        return new((damage.RandomDamage(power, ranges, 1), damage.RandomDamage(power, ranges, 2)), damage.RandomType == RuntimeItemDamageRule.RandomUfoWithTwoDice);
+    }
 
     long IBattleInventoryOutput.NextArrival() => NextArrival();
     void IBattleInventoryOutput.AddToTile(BattleItem item, BattlePosition tile) => AddToTile(item, tile);

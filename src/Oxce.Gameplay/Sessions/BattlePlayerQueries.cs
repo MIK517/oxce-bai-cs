@@ -86,6 +86,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleInventoryView? QueryInventory(int unitId) => Live is { } viewer ? _host.QueryInventory(viewer, unitId) : null;
 
+    public BattleInventoryDamageView? QueryInventoryDamage(int unitId, int itemId) => Live is { } viewer ? _host.QueryInventoryDamage(viewer, unitId, itemId) : null;
+
     public IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(int unitId) => Live is { } viewer ? _host.QueryInventoryLayout(viewer, unitId) : null;
 
     public IReadOnlyList<GlobalInventoryLayoutView>? QueryGlobalInventoryLayouts() => Live is { } viewer ? _host.QueryGlobalInventoryLayouts(viewer) : null;

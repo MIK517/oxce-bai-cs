@@ -41,6 +41,9 @@ public sealed partial class Inventory : InteractiveSurface
     private string _search = "";
     private int _frame;
 
+    /// <summary>Where the pointer was last on the surface.</summary>
+    private (int X, int Y) _pointer;
+
     /// <summary>The place whose pile has the held item in its number again, since the ground was arranged while it was held; null for none.</summary>
     private (int X, int Y)? _countedAgain;
 
@@ -134,10 +137,21 @@ public sealed partial class Inventory : InteractiveSurface
     /// <param name="firstPage">
     /// <c>resetGroundOffset</c>: the ground is arranged and its first page shown, as at the opening, for each unit shown in a running battle, and for a summoned one. Before the battle the units share a tile, whose page stays.
     /// </param>
-    public void Show(BattleInventoryView? view, bool firstPage = false)
+    /// <param name="arrange">The ground is arranged on the page that is shown, as after a change of all that the unit carries.</param>
+    public void Show(BattleInventoryView? view, bool firstPage = false, bool arrange = false)
     {
         if (firstPage) Ground.Reset();
-        Take(view, arrange: firstPage);
+        Take(view, arrange: firstPage || arrange);
+    }
+
+    /// <summary>An item that the unit carries or stands on, as it is shown now.</summary>
+    internal BattleInventoryItemView? Item(int itemId) => Find(View, itemId);
+
+    /// <summary>Draws an item of the view, or ammunition in one, where a hand would hold it, into a picture of a hand's size.</summary>
+    internal void DrawInHand(IndexedSurface picture, int itemId, string itemType)
+    {
+        var (x, y) = BigItemSprite.HandOffset(_sprites.HandItem(itemType));
+        _items.Draw(picture, itemId, itemType, x, y, AnimationFrame);
     }
 
     private void Take(BattleInventoryView? view, bool arrange)
@@ -163,11 +177,15 @@ public sealed partial class Inventory : InteractiveSurface
     private static BattleInventoryItemView? Find(BattleInventoryView? view, int? itemId)
     {
         if (itemId is not { } id || view is null) return null;
-        foreach (var item in view.Carried)
-            if (item.ItemId == id) return item;
-        foreach (var item in view.Ground)
-            if (item.ItemId == id) return item;
-        return null;
+        // By index: the screen asks at every step while a weapon is under the pointer, and an enumerator of the interface is an allocation.
+        return In(view.Carried, id) ?? In(view.Ground, id);
+
+        static BattleInventoryItemView? In(IReadOnlyList<BattleInventoryItemView> items, int id)
+        {
+            for (var index = 0; index < items.Count; index++)
+                if (items[index].ItemId == id) return items[index];
+            return null;
+        }
     }
 
     /// <summary>Inventory::arrangeGround: the items on the ground take their places anew, and with a <paramref name="step"/> another page is shown.</summary>
@@ -249,15 +267,24 @@ public sealed partial class Inventory : InteractiveSurface
     public override void MouseOver(InterfaceAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        var (x, y) = PlaceOf(action);
-        _selection.SetX(x - HandWidth / 2);
-        _selection.SetY(y - HandHeight / 2);
+        _pointer = PlaceOf(action);
+        _selection.SetX(_pointer.X - HandWidth / 2);
+        _selection.SetY(_pointer.Y - HandHeight / 2);
         if (HeldItem is not null) Invalidate();
         if (View is null) return;
-        var item = ItemUnder(x, y);
-        HoveredItem = item is null || _sprites.HandItem(item.ItemType).IsBuiltInAndUseless ? null : item;
+        Hover();
         base.MouseOver(action);
     }
+
+    /// <summary>What is under the pointer, also after a change under a pointer that rests (where <c>InventoryState::refreshMouse</c> moves the mouse for it).</summary>
+    internal void Hover()
+    {
+        var item = IsHovered ? ItemUnder(_pointer.X, _pointer.Y) : null;
+        HoveredItem = item is null || _sprites.HandItem(item.ItemType).IsBuiltInAndUseless ? null : item;
+    }
+
+    /// <summary>The pointer left (<c>InventoryState::invMouseOut</c>'s <c>setMouseOverItem</c>).</summary>
+    internal void Leave() => HoveredItem = null;
 
     public override void Think()
     {
@@ -425,9 +452,7 @@ public sealed partial class Inventory : InteractiveSurface
         if (_selection.Buffer is not { } picture) return;
         picture.Clear();
         Invalidate();
-        if (HeldItem is not { } item) return;
-        var (x, y) = BigItemSprite.HandOffset(_sprites.HandItem(item.ItemType));
-        _items.Draw(picture, item.ItemId, item.ItemType, x, y, AnimationFrame);
+        if (HeldItem is { } item) DrawInHand(picture, item.ItemId, item.ItemType);
     }
 
     /// <summary>Inventory::isInSearchString. The host names the item and the categories that count.</summary>
