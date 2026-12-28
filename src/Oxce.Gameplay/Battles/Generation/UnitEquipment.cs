@@ -212,7 +212,9 @@ internal sealed class UnitEquipment
         var armor = Armor(unit.ArmorId);
         var weight = 0;
         var player = unit.Faction == BattleFaction.Player;
-        var standardPlayerUnit = player && armor.HasInventory;
+        // A summoned unit is equipped as tanks and aliens are, and what it brings is not X-COM's (isSummonedPlayerUnit).
+        var own = player && !unit.SummonedPlayerUnit;
+        var standardPlayerUnit = own && armor.HasInventory;
 
         // Tanks and aliens don't care about weight or multiple items.
         if (standardPlayerUnit)
@@ -247,7 +249,7 @@ internal sealed class UnitEquipment
             if (!placed && (Fit(rightHand, item, unit, testMode) || Fit(leftHand, item, unit, testMode))) placed = true;
             if (placed)
             {
-                item.XcomProperty = player;
+                item.XcomProperty = own;
                 if (battleRule.TurretType > -1) unit.TurretType = battleRule.TurretType;
             }
             return placed;
@@ -326,7 +328,7 @@ internal sealed class UnitEquipment
             }
         }
 
-        item.XcomProperty = player;
+        item.XcomProperty = own;
         return placed;
     }
 

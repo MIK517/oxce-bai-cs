@@ -106,6 +106,29 @@ public sealed class BattleListStateTests
 
     private static BattleExperienceView Experience(Arena arena) => arena.Campaign.GetQuery<IBattleHostQueries>()!.QueryExperience(Player)!;
 
+    /// <summary>A deliberate difference (ADR 0056): the reference tells the place of a soldier under the aliens' mind control also while nobody of X-COM's sees it.</summary>
+    [Theory]
+    [InlineData(BattleUnitStatus.Standing)]
+    [InlineData(BattleUnitStatus.Unconscious)]
+    [InlineData(BattleUnitStatus.Dead)]
+    public void TheHostTellsThePlaceOfAHeldSoldierOnlyWhileXcomSeesIt(BattleUnitStatus status)
+    {
+        var arena = Duel();
+        var held = BattleAbortTests.Xcom(arena, 50, 12, 12, soldierId: arena.Soldier.SoldierId);
+        (held.Faction, held.Status) = (BattleFaction.Hostile, status);
+        foreach (var seen in new[] { false, true })
+        {
+            arena.Battle.SetSpotted(held, BattleFaction.Player, seen);
+            var view = Experience(arena);
+            // It is told of all the same, but for its place.
+            var place = status == BattleUnitStatus.Dead ? Assert.Single(view.Lost).Position : Assert.Single(view.Soldiers, soldier => soldier.UnitId == held.Id).Position;
+            Assert.Equal(seen ? held.Position : null, place);
+        }
+        held.Faction = BattleFaction.Player;
+        arena.Battle.SetSpotted(held, BattleFaction.Player, false);
+        Assert.Contains(held.Position, Experience(arena).Soldiers.Select(static soldier => soldier.Position).Concat(Experience(arena).Lost.Select(static lost => lost.Position)));
+    }
+
     [Fact]
     public void TheHostTellsWhatEachSoldierHasLearnedAndToXcomAlone()
     {

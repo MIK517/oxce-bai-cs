@@ -727,4 +727,50 @@ public sealed partial class BattleInventoryLayoutTests
             battle.MarkChanged();
         }
     }
+
+    /// <summary>InventoryState::init closes only when no unit of the side has an inventory: a player with vehicles alone does not begin the first turn for one who still equips soldiers (the branch audit's C-M2).</summary>
+    [Fact]
+    public void BeforeTheFirstTurnAPlayerWithVehiclesAloneWaitsForTheOneWhoEquips()
+    {
+        foreach (var byOwnOk in new[] { true, false })
+        {
+            var arena = Duel();
+            var battle = arena.Battle;
+            battle.Phase = BattlePhase.Inventory;
+            battle.SelectedUnitId = arena.Soldier.Id;
+            var tank = BattleAbortTests.Xcom(arena, 50, 12, 12);
+            tank.ArmorId = "SMALL_VEHICLE_ARMOR";
+            tank.BindRules(arena.Rules);
+            tank.Controller = BattleController.Human(1);
+            battle.MarkChanged();
+            var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
+            session.UseCampaign(arena.Campaign);
+            using var client = session.Attach(new PlayerId(1));
+            var content = BattleScreenMods.Shared.Of(arena);
+            var context = new BattleUiContext(client, client.Battle!, ScreenHarness.BattleLayer(content: content.Presentation)) { Feed = new BattleSessionFeed(client), Content = content.Screen };
+            var screen = new InventoryState(context);
+            context.Screens.Push(screen);
+            Step(context);
+            Step(context);
+            Assert.Equal((screen, BattlePhase.Inventory, null), (context.Screens.Top, battle.Phase, screen.Items.View));
+            // Its OK begins the turn, as any player's does, and it follows the other player's.
+            if (byOwnOk) Press(context, unchecked((uint)context.Layer.Keys["keyCancel"]));
+            else arena.Campaign.Execute(new StartFirstTurn());
+            Step(context);
+            Assert.Equal(BattlePhase.InProgress, battle.Phase);
+            Assert.IsType<BattlescapeState>(context.Screens.Top);
+        }
+    }
+
+    /// <summary>RuleInventory::checkSlotInPosition gives a hand the cell 0, 0 alone, so no other one gets into a save or a layout.</summary>
+    [Fact]
+    public void AHandHasOneCellWhateverAClientNames()
+    {
+        var world = Open();
+        var item = world.Carry("GRENADE", Belt);
+        Assert.Empty(world.Campaign.Execute(new MoveInventoryItem(world.Soldier.Id, item.Id, Right, 3, 2)).Events.OfType<CampaignActionBlocked>());
+        Assert.Equal((Right, 0, 0), (item.Slot, item.SlotX, item.SlotY));
+        Assert.False(world.Missing(new SoldierLayoutItem("GRENADE", Left, 3, 2, ["", "", "", ""], -1, false)));
+        Assert.Equal((Left, 0, 0), (item.Slot, item.SlotX, item.SlotY));
+    }
 }

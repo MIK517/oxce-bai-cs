@@ -44,6 +44,9 @@ public sealed partial class InventoryState : ScreenState
     private long? _revision;
     private bool _shown, _closed, _finishPending;
 
+    /// <summary>The screen came on top while the host ran another player's command and answered nothing: <see cref="Init"/> is still to be done.</summary>
+    private bool _initWaits;
+
     /// <param name="battle">What the battle's screens share.</param>
     /// <param name="parent">The battlescape that the inventory opens over, whose animation goes on in it and whose camera follows the unit shown; null before the first turn.</param>
     public InventoryState(BattleUiContext battle, BattlescapeState? parent = null)
@@ -191,22 +194,25 @@ public sealed partial class InventoryState : ScreenState
 
     /// <summary>
     /// InventoryState::init, also after a window over it and for another unit: the unit, or the first that has an inventory, with its ground from the first page in a running battle. Without any the screen
-    /// closes, as for a mission with just vehicles.
+    /// closes, as for a mission with just vehicles; but before the battle not while another player of the side has one, whose first turn it would begin: then the empty inventory waits for an OK, this player's
+    /// or another's. While the host runs another player's command the screen stays as it is and does this afterwards.
     /// </summary>
     public override void Init()
     {
         base.Init();
-        if (_closed || FollowsFirstTurn()) return;
+        if (_closed) return;
+        _initWaits = _battle.Queries.Busy;
+        if (_initWaits || FollowsFirstTurn()) return;
+        LinksButton.SetVisible(Context.Ui.ExtendedLinks);
         if (ViewToShow() is not { } view)
         {
             Items.Show(null);
-            Close();
+            if (_inBattle || !OthersEquip()) Close();
             return;
         }
         _revision = _battle.Queries.QueryBattleRevision();
         Items.Show(view, firstPage: !_shown || _inBattle || view.Summoned);
         _shown = true;
-        LinksButton.SetVisible(Context.Ui.ExtendedLinks);
         ShowUnit(view);
         UpdateStats();
         // Coming from the load window, or by its number.
@@ -224,6 +230,11 @@ public sealed partial class InventoryState : ScreenState
         base.Think();
         if (_closed || FollowsFirstTurn()) return;
         ShowAmmo();
+        if (_initWaits)
+        {
+            if (!_battle.Queries.Busy) Init();
+            return;
+        }
         if (_battle.Queries.Busy || _battle.Queries.QueryBattleRevision() is var revision && revision == _revision) return;
         _revision = revision;
         if (Items.View is { } shown && _battle.Queries.QueryInventory(shown.UnitId) is { } view)
@@ -429,6 +440,10 @@ public sealed partial class InventoryState : ScreenState
         return model.Overview?.Units.FirstOrDefault(unit => unit.Faction == model.Viewer.Faction && unit.ControllerSlot == model.Viewer.PlayerSlot && _battle.Queries.QueryInventory(unit.Id) is not null)?.Id;
     }
 
+    /// <summary>Whether a unit of the side has an inventory, whoever commands it (<c>InventoryState::init</c> looks through all).</summary>
+    private bool OthersEquip() =>
+        _battle.Model.Overview is { } overview && overview.Units.Any(unit => unit.Faction == _battle.Model.Viewer.Faction && _battle.Queries.QueryInventory(unit.Id) is not null);
+
     private BattleInventoryView? ViewToShow()
     {
         _battle.Model.Refresh();
@@ -530,9 +545,13 @@ public sealed partial class InventoryState : ScreenState
         if (_closed) return;
         if (_inBattle)
         {
+            // The host may have closed it already, which it answers with a refusal that says nothing to the player. While it runs another player's command it would not hear of the close, so the screen stays.
+            if (_opened is { } unit && Refused(new CloseInventory(unit)) is { Code: SessionReasons.CommandRunning } running)
+            {
+                ShowRefusal(running);
+                return;
+            }
             _closed = true;
-            // The host may have closed it already, which it answers with a refusal that says nothing to the player.
-            if (_opened is { } unit) _battle.Commands.Execute(new CloseInventory(unit));
             PopState();
             _battle.Screens.CloseInfoScreen();
             return;

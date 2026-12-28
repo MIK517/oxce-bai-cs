@@ -18,6 +18,12 @@ public interface IBattleControllerQuery
 {
     /// <summary>Every unit of the battle with its controller, in unit order; empty while there is no battle.</summary>
     IReadOnlyList<BattleUnitController> QueryControllers();
+
+    /// <summary>
+    /// Whether a slot that <paramref name="isPlayers"/> is true of commands a unit of the battle, or gets one back that another side holds by mind control. It is asked at each pass of an open screen
+    /// (<see cref="IBattleQuery.QueryBattleRevision"/> of a player), so it makes nothing.
+    /// </summary>
+    bool AnyController(Func<int, bool> isPlayers);
 }
 
 /// <summary>

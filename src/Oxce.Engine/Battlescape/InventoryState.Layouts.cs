@@ -39,9 +39,12 @@ public sealed partial class InventoryState
     }
 
     /// <summary>InventoryState::saveGlobalLayout; without a name the layout keeps its own.</summary>
-    private void SaveLayout(int index, string? name, bool withArmor)
+    /// <returns>Whether the host heard of it: false while it runs another player's command, so that the save can be tried again.</returns>
+    private bool SaveLayout(int index, string? name, bool withArmor)
     {
-        if (Items.View is { } view && Refused(new SaveGlobalInventoryLayout(view.UnitId, index, name, withArmor)) is { } blocked) ShowRefusal(blocked);
+        if (Items.View is not { } view || Refused(new SaveGlobalInventoryLayout(view.UnitId, index, name, withArmor)) is not { } blocked) return true;
+        ShowRefusal(blocked);
+        return blocked.Code != SessionReasons.CommandRunning;
     }
 
     private CampaignActionBlocked? Refused(ICampaignCommand command) => _battle.Commands.Execute(command).Events.OfType<CampaignActionBlocked>().FirstOrDefault();

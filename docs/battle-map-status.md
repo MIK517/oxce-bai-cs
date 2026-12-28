@@ -965,8 +965,8 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
 - **S9:** `BattleUiContext.Screens` (`BattleScreens`): `Push` and `Replace` for a state or a 640x400 screen, `Top`, `UseBattlescapeBase`; `BattleUiContext.Layer`, the application's context.
-  `maximizeInfoScreens` is still to come in the screens that the port lacks (`MiniMapState`, `AlienInventoryState`: branch 4; `UnitInfoState` has it), which call
-  `OpenInfoScreen` and `CloseInfoScreen` as the present ones do. `BattleScreensInput` (tests) drives the stack; `ScreenHarness.BattleLayer` makes its application.
+  Every information screen of the battle has `maximizeInfoScreens` (`MiniMapState`, `AlienInventoryState` and `UnitInfoState` since branch 4), by
+  `OpenInfoScreen` and `CloseInfoScreen`. `BattleScreensInput` (tests) drives the stack; `ScreenHarness.BattleLayer` makes its application.
 - **The battle's client (S9, S16 to S23):** `BattleUiContext` (`HideUnseenPanics`, `Menu`, `Feed`, `Content`), `BattleViewModel` (commands, selection, aim, the end turn's run; `ViewLevel` before a command that needs a level),
   `BattleInfobox`, `BattleTurnNotice`, `BattleOverview.Depth` and `MapBackgroundColor`.
 - **Events and queries (S3 to S8):** `BattleEventAudience`, `BattleEvents`, `BattleEventFilterTests`,

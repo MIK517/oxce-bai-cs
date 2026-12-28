@@ -157,7 +157,7 @@ internal sealed partial class BattleRuntime
     private static bool CannotEndTheMission(IBattleCommand command) =>
         command is Contracts.AbortMission or Contracts.SelectUnit or Contracts.SelectNextUnit or Contracts.SkipUnit or Contracts.ReselectSkippedUnit or Contracts.SelectSpotter
             or Contracts.SetAutoCombat or Contracts.SetUnitAutoCombat or Contracts.SetTimeUnitReserve or Contracts.ToggleKneelReserve or Contracts.SetNameDisplay or Contracts.SetPersonalLight or Contracts.KeepMapVision or Contracts.MarkUnit or Contracts.ClearTimeUnits or Contracts.ClearAllTimeUnits or Contracts.SetActiveHand or Contracts.ToggleHandForReactions
-            or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem
+            or Contracts.CancelAction or Contracts.MoveInventoryItem or Contracts.AutoPlaceInventoryItem or Contracts.UseInventoryFeature or Contracts.PrimeItem or Contracts.UnprimeItem
             or Contracts.ClearInventory or Contracts.AutoEquipInventory or Contracts.ApplyInventoryLayout or Contracts.RenameSoldier
             or Contracts.SaveGlobalInventoryLayout or Contracts.LoadGlobalInventoryLayout or Contracts.SavePersonalInventoryLayout or Contracts.LoadPersonalInventoryLayout
             or Contracts.OpenInventory or Contracts.CloseInventory or Contracts.ReloadWeapon or Contracts.ReadyItem or Contracts.ClearLeftHand;

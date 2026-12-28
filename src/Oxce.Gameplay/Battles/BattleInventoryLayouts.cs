@@ -79,7 +79,8 @@ internal sealed partial class BattleInventory
         var unit = found!;
         apply = () =>
         {
-            SoldierLayoutItem[] allowed = [.. layout!.Where(MayBeAt)];
+            // A fixed weapon's place is only compared, with the one that it has.
+            SoldierLayoutItem[] allowed = [.. layout!.Where(MayBeAt).Select(entry => !entry.Fixed && CellIn(Section(entry.Slot)!, entry.SlotX, entry.SlotY) is var (x, y) ? entry with { SlotX = x, SlotY = y } : entry)];
             return Take(unit, allowed, missing: allowed.Length != layout!.Count);
         };
         return null;

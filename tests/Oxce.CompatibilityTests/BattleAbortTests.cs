@@ -451,6 +451,27 @@ public sealed class BattleAbortTests
         Assert.DoesNotContain(special, second.Battle.Items);
     }
 
+    /// <summary>
+    /// BattleUnit::addItem: a unit that an item spawned for X-COM is equipped as an alien is, two of a kind and over its strength, and what it brings is not X-COM's, so that it leaves the battle with it
+    /// (the branch audit's A-H1).
+    /// </summary>
+    [Fact]
+    public void ASpawnedPlayerUnitBringsItsOwnThingsAndTakesThemAway()
+    {
+        var arena = Duel(grenade: "spawnUnit: ALIEN\nspawnUnitFaction: 0\nspawnUnitChance: 100\nweight: 200", alienExtra: "    builtInWeapons: [GRENADE, GRENADE]\n",
+            more: static rules => rules.Replace("  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: false", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: true", StringComparison.Ordinal));
+        var spawner = new BattleItem(arena.Battle.TakeItemId(), "GRENADE");
+        arena.Battle.AddItem(spawner);
+        arena.Battle.PushExplosion(new BattleAttack(BattleActionType.Throw, arena.Soldier, spawner, spawner), BattleCreationScriptTests.Center(22, 22), BattleCreationScriptTests.Center(22, 23));
+        arena.Battle.RunStates();
+        var spawned = arena.Battle.Units[^1];
+        Assert.Equal((BattleFaction.Player, true), (spawned.Faction, spawned.SummonedPlayerUnit));
+        var own = arena.Battle.InventoryOf(spawned).Where(static item => !item.IsSpecialWeapon).ToArray();
+        Assert.Equal([("GRENADE", false), ("GRENADE", false)], own.Select(static item => (item.ItemType, item.XcomProperty)));
+        arena.Battle.FinishBattleUnits();
+        Assert.All(own, item => Assert.DoesNotContain(item, arena.Battle.Items));
+    }
+
     [Fact]
     public void ASummonedVipWhoseUnitRuleTheModLacksScoresNothing()
     {

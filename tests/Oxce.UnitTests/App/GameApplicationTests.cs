@@ -920,6 +920,27 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal((0, false, false), (code, game.App.Options.GetBool("autoCombat"), Saved.Load().GetBool("autoCombat")));
     }
 
+    /// <summary>An exception out of the save's finish of a battle ends the command, but not before the options are written.</summary>
+    [Fact]
+    public void TheCampaignCommandWritesTheOptionsAlsoWhenTheSaveThrows()
+    {
+        InstallBattle();
+        var game = Open();
+        RunToMenu();
+        WriteBattleSave(game);
+        using var extensions = ManagedExtensionHost.LoadFromDirectory(Path.Combine(_root, "extensions"), new DiagnosticCollector(), cancellationToken: TestContext.Current.CancellationToken);
+        using var session = GameSession.Load(game.Content!, extensions, _log, SaveSlot.At(Path.Combine(User, "xcom1", "battle.sav"), game.Content!, _log));
+        session.Show(game.App);
+        Assert.Throws<ObjectDisposedException>(() => CampaignSdlCommand.Play(game.App, session, AppUserFolder.Resolve(User)!, _log, () =>
+        {
+            game.App.Context.Ui.SetAutoCombat(true);
+            // A closed session's save throws what no save's failure does.
+            session.Dispose();
+            return 0;
+        }));
+        Assert.True(Saved.Load().GetBool("autoCombat"));
+    }
+
     [Fact]
     public void AnEndedCampaignIsRefusedByNameAndTheOpenOneGoesOn()
     {

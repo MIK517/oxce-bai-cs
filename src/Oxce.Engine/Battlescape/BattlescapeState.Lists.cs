@@ -73,7 +73,7 @@ public sealed partial class BattlescapeState
         }
     }
 
-    /// <summary>ExperienceOverviewState::lstSoldiersClick: selects the soldier, if it can be, and shows where it is. The camera stays for a body that somebody carries, which is nowhere on the map.</summary>
+    /// <summary>ExperienceOverviewState::lstSoldiersClick: selects the soldier, if it can be, and shows where it is. The camera stays for a body that somebody carries, which is nowhere on the map, and for a soldier whose place X-COM does not know (ADR 0056).</summary>
     private bool GoTo(BattleSoldierExperience soldier)
     {
         if (!AllowsButtons || Battle.Queries.QueryExperience() is not { } experience) return false;

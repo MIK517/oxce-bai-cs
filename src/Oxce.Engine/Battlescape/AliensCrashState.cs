@@ -51,6 +51,12 @@ public sealed class AliensCrashState : ScreenState
 
     private void Finish()
     {
+        // The command names no battle: once another player has finished this one, it would finish the next.
+        if (BattleEnding.Next(_battle, _battle.HearOthers()) is { } followed)
+        {
+            _battle.Screens.Replace(followed);
+            return;
+        }
         if (BattleEnding.Finish(_battle, out var refusal)) return;
         // Another player's OK came first: what its finish leads to is shown here too. Any other refusal, of which the reference has none, is shown, and OK tries again.
         if (BattleEnding.Next(_battle, _battle.HearOthers()) is { } next) _battle.Screens.Replace(next);

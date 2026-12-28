@@ -786,8 +786,9 @@ Reviewed `git diff main...HEAD` again against `BattlescapeGenerator::run`, `depl
   vertical levels, landing zones, roads, tunnels and checkBlock/removeBlock; spawn nodes, placement and placing near a
   friend; built-in, special and living weapons; addItem's sections and the cheapest storage; layouts, weapon
   loading, auto-equip and the weapon pile.
-- Left as recorded: `isStandardPlayerUnit` and `setXCOMProperty` also exclude summoned player units; the only one
-  here is the base defense's dummy, which gets no items, so the port's check without it gives the same battles.
+- `isStandardPlayerUnit` and `setXCOMProperty` also exclude summoned player units: left out here, where the only one is the base
+  defense's dummy, which gets no items, and wrong since units are spawned and converted for X-COM. Since Phase 8 branch 4 S21
+  `UnitEquipment.AddItem` excludes them.
 
 Tests: `BattleStartTests.AFloatingArmorWalksOnLandAndFliesUnderwater` (land, underwater),
 `BattleStateTests.UnitsResolveFloatingAndSinkingArmorsByTheBattlesDepth` (every type),

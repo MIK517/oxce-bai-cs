@@ -315,6 +315,12 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         lock (_transactionGate) return query();
     }
 
+    /// <summary><see cref="Read{T}(Func{T})"/> without a closure, for what is asked at each pass.</summary>
+    internal T Read<TState, T>(Func<TState, T> query, TState state)
+    {
+        lock (_transactionGate) return query(state);
+    }
+
     public CampaignOverview QueryOverview()
     {
         lock (_transactionGate)

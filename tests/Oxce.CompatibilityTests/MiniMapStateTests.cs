@@ -709,6 +709,28 @@ public sealed class MiniMapStateTests
         Assert.True(run.TryTake(out _));
     }
 
+    /// <summary>The map asks at each pass whether the battle has changed, which cost a list of all its units.</summary>
+    [Fact]
+    public void ToAskAtEachPassWhetherTheBattleHasChangedAllocatesNothing()
+    {
+        var play = new Playing();
+        var queries = play.Context.Queries;
+        Assert.NotNull(queries.QueryBattleRevision());
+        Assert.Equal((0L, 0L), (Least(() => queries.QueryBattleRevision()), Least(play.Screen.Think)));
+
+        static long Least(Action pass)
+        {
+            var least = long.MaxValue;
+            for (var round = 0; round < 5; round++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                for (var time = 0; time < 20; time++) pass();
+                least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+            return least;
+        }
+    }
+
     [Fact]
     public void ABugHuntTellsXComOfTheLivingUnitsThatItDoesNotSee()
     {

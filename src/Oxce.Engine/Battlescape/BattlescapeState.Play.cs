@@ -314,7 +314,7 @@ public sealed partial class BattlescapeState
         else if (Context.Ui.ThumbButtons && action.Button is FirstThumbButton or SecondThumbButton) SelectNext(backwards: action.Button == SecondThumbButton);
     }
 
-    /// <summary><c>keyBattleVoxelView</c>, which the reference takes whenever the mouse's cursor is there, whatever else the key does.</summary>
+    /// <summary><c>keyBattleVoxelView</c>, which the reference takes whenever the mouse's cursor is there, whatever else the key does. A window that the same key has opened would hide the warning, so nothing is said under one.</summary>
     private bool PressVoxelViewKey(InterfaceAction action)
     {
         if (!IsTop || !Context.Keys.Is(action, "keyBattleVoxelView")) return false;

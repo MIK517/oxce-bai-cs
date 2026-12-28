@@ -38,6 +38,44 @@ public sealed partial class BattlescapePlayTests
         );
     }
 
+    /// <summary>This client does not hear of the choice that another X-COM player makes, whose attacks stand in a line of their own weapon.</summary>
+    [Fact]
+    public void AnotherPlayersAttacksHaveALineOfTheirWeapon()
+    {
+        using var play = new Playing(mods, Armed());
+        var (log, hear) = LogOver(play);
+        var model = play.Screen.Map.Model;
+        var (soldier, alien) = (play.Arena.Soldier.Id, play.Arena.Alien.Id);
+        var gun = model.Items.Values.First(static item => item.ItemType == "GUN").ItemId;
+        void Others(params ICampaignEvent[] events)
+        {
+            foreach (var raised in events) log.Hear(raised, model, own: false);
+        }
+        log.BeginTurn("");
+        log.ChooseWeapon("Rifle");
+        // What was only chosen leaves no line in the diary here either, and the player's shot has it again.
+        Others(Shoots(soldier) with { ItemId = gun }, Struck(alien, soldier, BattleHitSize.Small), Shoots(soldier) with { ItemId = gun });
+        Assert.Equal(("GUN\n\n=> hit => ", 1), (log.Text, log.Diary.Count));
+        hear([Shoots(soldier), Shoots(soldier)]);
+        Assert.Equal("Rifle\n\n=> => ", log.Text);
+        // A strike too, and again after the aliens' reaction to it; an alien's shot in the other's turn of play has no weapon.
+        Others(Strikes(soldier, alien, Voxel(12, 10)) with { ItemId = gun }, new ReactionFireBegan(alien, soldier), Shoots(alien), Shoots(soldier) with { ItemId = gun });
+        Assert.Equal(("GUN\n\n=> ", 5), (log.Text, log.Diary.Count));
+        Assert.Equal(["GUN  => hit => ", "Rifle  => => ", "GUN  => ", "Reaction  => "], log.Diary.Skip(1));
+    }
+
+    [Fact]
+    public void TheBattlescapeTellsTheLogWhoseTheAttackIs()
+    {
+        using var play = new Playing(mods, Armed());
+        var log = play.Context.HitLog;
+        log.BeginTurn("");
+        log.ChooseWeapon("Rifle");
+        play.Context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [Shoots(play.Arena.Soldier.Id) with { ItemId = play.Screen.Map.Model.Items.Values.First(static item => item.ItemType == "GUN").ItemId }]));
+        play.Finish();
+        Assert.StartsWith("GUN\n\n", log.Text, StringComparison.Ordinal);
+    }
+
     private static string TextOf(object? window) => Assert.IsType<InfoboxState>(window).Text.Content;
 
     // ---- the log ----
@@ -290,15 +328,48 @@ public sealed partial class BattlescapePlayTests
     public void TheKeysAreSilentWhileTheHostThinks()
     {
         var arena = Armed();
-        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero) { Scheduler = new ManualSessionScheduler() };
+        var scheduler = new ManualSessionScheduler();
+        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero) { Scheduler = scheduler };
         using var play = new Playing(mods, arena, existing: session);
         play.Context.HitLog.BeginTurn("");
         play.Key("keyBattleEndTurn");
-        foreach (var key in "hem")
+        foreach (var key in "hme")
         {
             play.Key(key, Ctrl);
             play.Key(key, CtrlAlt);
             Assert.Equal((play.Screen, ""), (play.Top, play.Warning));
+        }
+        // Nor do they open a window once the turn has been thought.
+        while (scheduler.RunNext()) { }
+        for (var ticks = 0; ticks < 400; ticks++)
+        {
+            play.Tick();
+            Assert.IsNotType<InfoboxState>(play.Top);
+            Assert.IsNotType<NoExperienceState>(play.Top);
+            if (play.Top is NextTurnState) play.Key("keyCancel");
+        }
+        Assert.Equal((play.Screen, BattleFaction.Player, 2), (play.Top, play.Screen.Map.Model.Side, play.Screen.Map.Model.Turn));
+    }
+
+    /// <summary>A step of another player's AI is a command that the host runs in the background: the window opens after it.</summary>
+    [Fact]
+    public void AWindowsKeyWaitsForAnotherPlayersCommand()
+    {
+        var arena = Armed();
+        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
+        using var play = new Playing(mods, arena, existing: session);
+        foreach (var (key, keys) in new[] { ('e', CtrlShift), ('m', Ctrl), ('b', Ctrl) })
+        {
+            var end = BattleTestSupport.Occupy(session, play.Handle);
+            play.Key(key, keys);
+            play.Tick(3);
+            Assert.Same(play.Screen, play.Top);
+            end();
+            play.Tick();
+            Assert.NotSame(play.Screen, play.Top);
+            play.Key("keyCancel");
+            play.Tick();
+            Assert.Same(play.Screen, play.Top);
         }
     }
 

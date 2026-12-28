@@ -42,6 +42,15 @@ public sealed class BattleUnitControllers(IBattleControllerQuery battle, Func<in
         }
         return best is { } side ? new BattleViewer(side, bestSlot) : null;
 
-        bool IsOf(int slot) => slot >= 0 && _slotPlayer(slot) == player;
+        bool IsOf(int slot) => IsSlotOf(player, slot);
     }
+
+    /// <summary>Whether <see cref="ViewerOf"/> has a viewer for the player, to be asked again and again: the answer makes nothing.</summary>
+    internal Func<bool> HasViewer(PlayerId player)
+    {
+        Func<int, bool> isPlayers = slot => IsSlotOf(player, slot);
+        return () => _battle.AnyController(isPlayers);
+    }
+
+    private bool IsSlotOf(PlayerId player, int slot) => slot >= 0 && _slotPlayer(slot) == player;
 }

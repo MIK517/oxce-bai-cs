@@ -303,7 +303,7 @@ public sealed partial class BattlescapeState
     private bool Show(Heard heard)
     {
         var raised = heard.Event;
-        Battle.HitLog.Hear(raised, Model);
+        Battle.HitLog.Hear(raised, Model, heard.Own);
         if (raised is UnitFired or UnitMeleeAttacked or UnitPanicked) _autoAttacks |= heard.Auto;
         if (_animator.Begin(raised))
         {
@@ -433,7 +433,7 @@ public sealed partial class BattlescapeState
         while (_events.TryPeek(out var next) && (BattleAnimator.IsEffect(next.Event) || next.Event is PsiAttackNoticed or BattleOutcomePending || BecomesAnother(next.Event)))
         {
             _events.Dequeue();
-            Battle.HitLog.Hear(next.Event, Model);
+            Battle.HitLog.Hear(next.Event, Model, next.Own);
             Apply(next.Event);
             // (A mind control that decides the battle says so before its infobox.)
             if (next.Event is BattleOutcomePending outcome) _outcome = outcome;

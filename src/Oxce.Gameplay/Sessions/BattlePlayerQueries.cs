@@ -12,15 +12,17 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
     private readonly Func<bool> _busy;
     private readonly Func<BattleViewer?> _snapshot;
     private readonly Func<IBattleAiProgressQuery?> _progress;
+    private readonly Func<bool> _hasViewer;
 
     internal BattlePlayerQueries(IBattleHostQueries host, Func<BattleViewer?> viewer, Func<bool>? busy = null, Func<BattleViewer?>? snapshot = null,
-        Func<IBattleAiProgressQuery?>? progress = null)
+        Func<IBattleAiProgressQuery?>? progress = null, Func<bool>? hasViewer = null)
     {
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
         _busy = busy ?? (static () => false);
         _snapshot = snapshot ?? (static () => null);
         _progress = progress ?? (static () => null);
+        _hasViewer = hasViewer ?? (() => _viewer() is not null);
     }
 
     public bool Busy => _busy();
@@ -47,7 +49,8 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleOverview? QueryBattle() => Live is { } viewer ? _host.QueryBattle(viewer) : null;
 
-    public long? QueryBattleRevision() => Live is null ? null : _host.QueryBattleRevision();
+    // Asked at each pass of an open screen, so without working out the viewer, which takes a list of all units.
+    public long? QueryBattleRevision() => Busy || !_hasViewer() ? null : _host.QueryBattleRevision();
 
     public BattleAbortView? QueryAbort() => Live is { } viewer ? _host.QueryAbort(viewer) : null;
 

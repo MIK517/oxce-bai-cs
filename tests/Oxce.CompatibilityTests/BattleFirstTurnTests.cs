@@ -1217,10 +1217,12 @@ public sealed class BattleFirstTurnTests
         Assert.False(defense.Capture().Bases[0].RetaliationTarget);
     }
 
-    [Fact]
-    public void ATankSpawnedByAGrenadeIsArmedWithItsWeaponAndClip()
+    [Theory]
+    [InlineData(BattleFaction.Player)]
+    [InlineData(BattleFaction.Hostile)]
+    public void ATankSpawnedByAGrenadeIsArmedWithItsWeaponAndClip(BattleFaction faction)
     {
-        var (campaign, battle) = Begun(SpawnRules(unit: "VEHICLE"), "UFO_ARMORY");
+        var (campaign, battle) = Begun(SpawnRules(unit: "VEHICLE", faction: (int)faction), "UFO_ARMORY");
         var next = battle.Units[^1].Id + 1;
         var clipSize = new UnitEquipment(battle, campaign.Content.RuntimeRules, battle.Seedless).VehicleClipSize("VEHICLE");
         Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
@@ -1230,6 +1232,9 @@ public sealed class BattleFirstTurnTests
         // The clip is loaded into the weapon.
         var ammo = battle.Items.Single(item => item.Id == weapon.AmmoSlots[0]);
         Assert.Equal(("VEHICLE_AMMO", clipSize), (ammo.ItemType, ammo.AmmoQuantity));
+        // createTempUnit marks X-COM's as summoned before it is armed, so that its fixed weapon and the clip are not X-COM's either (BattleUnit::addItem).
+        Assert.Equal((faction, faction == BattleFaction.Player), (tank.Faction, tank.SummonedPlayerUnit));
+        Assert.Equal((true, false, false), (weapon.BattleRule.Fixed, weapon.XcomProperty, ammo.XcomProperty));
     }
 
     [Fact]

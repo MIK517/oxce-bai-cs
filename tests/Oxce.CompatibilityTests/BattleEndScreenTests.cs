@@ -514,6 +514,53 @@ public sealed class BattleEndScreenTests
     }
 
     /// <summary>
+    /// Another player finished the battle that this one still reads of, and began the next one: the OK, whose command names no battle, leads to the end of the first and leaves the second as it is
+    /// (the branch audit's F-M1).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOkOfABattleThatIsOverLeavesTheNextOneAlone(bool crash)
+    {
+        CampaignState Open()
+        {
+            var (opened, _) = Requested(Rules, "UFO_SUITED");
+            Started(opened);
+            if (crash) foreach (var unit in Battle(opened).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+            return opened;
+        }
+
+        var campaign = Open();
+        var (handle, context) = Attach(campaign, "T", "C");
+        using var _ = handle;
+        if (crash)
+        {
+            Press(context, 13);
+            Assert.IsType<AliensCrashState>(context.Screens.Top);
+        }
+        else
+        {
+            campaign.Execute(new ConfirmBriefing());
+            campaign.Execute(new StartFirstTurn());
+            campaign.Execute(new AbortMission(Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut).Id));
+        }
+        var heard = campaign.Execute(new FinishBattle()).Events;
+        Assert.Contains(heard, static raised => raised is MissionDebriefed);
+        // The next battle is where the OK's command would be taken: in its briefing, or over by a crash.
+        var other = Open();
+        if (crash) other.Execute(new ConfirmBriefing());
+        var next = Battle(other);
+        ((CampaignBattles)campaign.GetQuery<IBattleQuery>()!).SetBattle(next);
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, heard));
+        SessionEvents later = new(new PlayerId(1), null, [new BattleStarted("STR_TEST", "STR_TEST")]);
+        context.Feed.OnEvents(later);
+        Press(context, 13);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
+        Assert.Equal((next, BattlePhase.Briefing, crash), (Battle(campaign), next.Phase, next.PendingOutcome is not null));
+        Assert.Equal([later], context.Feed.Take().Where(batch => !context.Feed.IsOwn(batch)));
+    }
+
+    /// <summary>
     /// Another player finished the battle into its next stage, and that one too, while this one still read a screen before the battlescape: the stage is over, so the campaign's ending is shown and
     /// not the stage's briefing, which there is none of any more.
     /// </summary>

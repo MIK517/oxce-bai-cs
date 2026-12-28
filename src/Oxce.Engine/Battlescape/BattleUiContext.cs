@@ -282,14 +282,20 @@ public sealed class BattleUiContext
     /// <summary>
     /// <c>BriefingState::btnOkClick</c> after the pop: <see cref="ConfirmBriefing"/>, then the pre-battle inventory, or the
     /// aliens' crash window when no live alien is left after the spawns. Where another player confirmed it first, OK leads to where the battle is
-    /// (<see cref="FollowsConfirmation"/>); any other refusal of the rules (the reference has none) brings the briefing back with the code in an <see cref="InfoboxState"/>.
+    /// (<see cref="FollowsConfirmation"/>). A battle that is over by then leads to what followed it: the command names no battle, and would confirm the next one's briefing, which this player has not read. Any other refusal of the rules (the reference has none) brings the briefing back with the code in an <see cref="InfoboxState"/>.
     /// </summary>
     private void Confirmed(BattleBriefing briefing)
     {
+        var heard = HearOthers();
+        if (BattleEnding.Next(this, heard) is { } next)
+        {
+            Screens.Push(next);
+            return;
+        }
         var result = Commands.Execute(new ConfirmBriefing());
         if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
         {
-            if (!FollowsConfirmation(briefing, blocked.Code)) RefuseBriefing(briefing, blocked.Code);
+            if (!FollowsConfirmation(briefing, blocked.Code, heard)) RefuseBriefing(briefing, blocked.Code);
             return;
         }
         if (result.Events.OfType<BattleOutcomePending>().Any())
@@ -312,12 +318,15 @@ public sealed class BattleUiContext
     /// Another player confirmed the briefing while this one read it, which is no refusal to this player (ADR 0037): OK opens the battle where it is by now, without a first turn or a save of this client.
     /// A battle that is over by then leads to what followed it, and one that only waits for its finish is finished.
     /// </summary>
+    /// <param name="briefing">The briefing that was read.</param>
+    /// <param name="refusal">The code of the refusal.</param>
+    /// <param name="before">What was heard before the command.</param>
     /// <returns>Whether a screen took the briefing's place; else the battle is still in its briefing, or there is none for this player.</returns>
-    private bool FollowsConfirmation(BattleBriefing briefing, string refusal)
+    private bool FollowsConfirmation(BattleBriefing briefing, string refusal, IReadOnlyList<ICampaignEvent> before)
     {
         // The battle first: what changed it was heard by then.
         var battle = Queries.QueryBattle();
-        var heard = HearOthers();
+        IReadOnlyList<ICampaignEvent> heard = [.. before, .. HearOthers()];
         if (BattleEnding.Next(this, heard) is { } next)
         {
             Screens.Push(next);

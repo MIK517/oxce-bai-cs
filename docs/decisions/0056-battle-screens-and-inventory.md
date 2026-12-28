@@ -83,6 +83,7 @@ fixed weapon (`EquipmentLayoutItem`), in the shape `SoldierLayoutItem` has alrea
   on the ground, told, with ammunition for another slot than a load puts it in, as a new battle's layouts (`setAmmoPreMission`) and a load by hand do not either; the reference
   would load it, and could match one clip for two slots that both take it. A weapon that still holds just what the entry names is taken as it is. Ammunition
   named for an item that takes none, or that the mod does not have, is no refusal: the item that takes none is placed and nothing is told, as in the reference; a weapon is told. The layout to copy comes from a query of its own (`QueryInventoryLayout`), as which items it leaves out is a rule.
+  A hand has one cell: whatever cell a client names for it, in a layout or a move, is 0 and 0, as the reference compares only the section there (S21).
   An item left on the ground by an overlap is not told as a missing one. It
   takes nothing but what lies on the unit's tile or is carried, as the reference does;
 - a global layout is named by its index, a personal one by the soldier. The host reads or writes the unit's inventory
@@ -108,7 +109,7 @@ changed option and is not a rule of the game.
 
 As built in S5: the host refuses an index outside the fifty. The armor kept with a layout is asked for by the command, as the save window's two buttons and the client's
 `oxcePersonalLayoutIncludingArmor` do. A stored entry whose item or section the mod does not have is left out untold, as a load leaves it out, and so is one on the ground, whose item stays there. As in
-the reference, a layout always keeps its fuses and the inventory always sets them; `includePrimeStateInSavedLayout` decides only whether a new battle sets them.
+the reference, a layout always keeps its fuses and the inventory without a base always sets them; `includePrimeStateInSavedLayout` decides whether a new battle sets them, and with a base also whether a right click does (branch 8).
 Two queries show the global layouts and a soldier's personal one, both in a running battle too.
 
 **The armor change moves to branch 8**, with `initUnit` at its call site, `SoldierArmorState` (`SA_BATTLESCAPE`), the avatar
@@ -162,6 +163,29 @@ but keeps the row chosen after a right press took the edit away, and so renames 
 **The experience overview leaves the camera for a body that is carried** (S14). A click on a soldier centres the map on the
 unit's position (`ExperienceOverviewState::lstSoldiersClick`), which is -1, -1, -1 for a body in somebody's hands or pack: a
 place outside the map, a fault of the reference. The port closes the window and does not move the camera.
+
+**The experience list and overview do not tell where a mind-controlled soldier is that X-COM does not see** (the maintainer's
+decision, S21). The reference centres the map on it, which tells a place that the map hides; that is taken for a bug. The
+query leaves the place out then, also of a body, and the click closes the window without moving the camera. The soldier
+stays in the list with what he has learnt, as he is X-COM's own.
+
+**While the host runs another player's command an inventory stays as it is** (S21; the reference has one player). A click
+changes nothing and keeps the held item, a return from a page shows the unit once the command has ended, OK in the battle is
+refused with `session.command-running`, as the host would not hear of the close, and the save window stays open with its
+name. The windows that the battlescape's keys and links open wait for the command's end, but in another side's turn they do
+nothing.
+
+**A player who has nobody to equip before the battle waits in the inventory** for the one who has (S21). When no unit of the side
+has an inventory the screen closes at once, as the reference's does.
+
+**OK on a briefing or a crash whose battle is over by then leads to what the other player's finish led to** (S21), and
+does not confirm the next battle's briefing unread.
+
+**The hit log has a line for each weapon of other players' attacks** (S21). The reference begins a line where its one player
+chooses an attack; here the event's weapon begins it, as no client hears of another's choice.
+
+**The promoted of a lost base are never listed** (S21). The reference opens no window after a lost base either, but keeps the mark of the
+soldiers of other bases until the next window of promotions, which lists them too (`Soldier::isPromoted`).
 
 **What a screen shows comes from a query, checked for its viewer:** the inventory's own side; the enemy's hands, look and
 wounds only of a unit the side sees now; a mind probe's values from its event; the experience of the side's own soldiers;
@@ -225,7 +249,8 @@ item in the inventory is a query of its own, asked for the one item under the po
     step the last one counts; the time units that Ctrl, Shift and Del takes go all the same.
   - A key that both the list of the AI's units and a window have opens the window alone; the reference lays the list over it.
 - The aim of a weapon stays while its unit stays selected, with its cursor, as `_currentAction.targeting` does. It ends with
-  another selection, without the weapon, after a throw or a launch by the AI, and with the turn. In the reference it also stays when another
+  another selection, without the weapon, after a launch by the AI, and with the turn. A throw by the AI takes only the mark of
+  `battleConfirmFireMode`, or a spray's last waypoint, if there is one, and the aim stays (`BattleViewModel.EndAimAfter`). In the reference it also stays when another
   unit is selected, so that a later click fires with a unit that is not selected; here an aim is the selected unit's. A
   skill's aim ends at each step, as the host drops it (`EndSkillAims`).
 - A save holds no switch. When one is written the client takes what the rules did to its switch by then, although the
@@ -254,8 +279,8 @@ and opened by that branch: `BriefingLightState` (the geoscape's target window, 7
 equipment (8), `CommendationState` from the monthly report (7).
 
 **Debug displays wait for branch 11:** the hand weapons' numbers in `AlienInventoryState`, the links' button that turns on
-the debug mode or kills all aliens, and in the debug mode the mind probe by Ctrl and the middle click and the time units
-given back by Shift at the inventory's opening. Without `debug` that button is the multi-level view, which this branch has.
+the debug mode or kills all aliens, and in the debug mode the mind probe by Ctrl and the middle click, the time units
+given back by Shift at the inventory's opening and the unit's ID after its name on its page. Without `debug` that button is the multi-level view, which this branch has.
 
 ## Consequences
 

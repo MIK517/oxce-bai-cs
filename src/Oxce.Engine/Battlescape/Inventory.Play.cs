@@ -218,7 +218,7 @@ public sealed partial class Inventory
 
     /// <summary>
     /// Sends a command and shows the reference's message of a refusal. One that the reference does not know shows its code, and the host's view is asked for again: what the click was for may be gone by
-    /// another player's action, from the pointer too.
+    /// another player's action, from the pointer too. While the host runs another player's command it answers nothing: the view and the pointer stay as they are.
     /// </summary>
     /// <returns>What it caused, or null when the host refused it.</returns>
     private IReadOnlyList<ICampaignEvent>? Send(ICampaignCommand command, bool sayNoRoom = true)
@@ -233,7 +233,7 @@ public sealed partial class Inventory
         else if (!SilentCodes.Contains(blocked.Code))
         {
             ShowWarning(blocked.Code);
-            if (View is { } view) Take(play.Query(view.UnitId), arrange: false);
+            if (blocked.Code != SessionReasons.CommandRunning && View is { } view) Take(play.Query(view.UnitId), arrange: false);
         }
         return null;
     }

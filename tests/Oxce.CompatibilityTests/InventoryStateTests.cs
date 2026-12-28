@@ -47,8 +47,10 @@ public sealed partial class InventoryStateTests
     private sealed class Playing
     {
         public Playing(bool inBattle, UserOptions? options = null, int mates = 0, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, Action<Arena>? change = null, Func<string, string>? more = null,
-            string gun = "", string clip = "", string grenade = "", string global = "", string soldier = "", string changes = "", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
+            string gun = "", string clip = "", string grenade = "", string global = "", string soldier = "", string changes = "", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null,
+            ManualSessionScheduler? scheduler = null)
         {
+            _scheduler = scheduler;
             Arena = Duel(gun, clip, grenade, global, soldierExtra: soldier, adjust: adjust, more: rules => (more ?? (static same => same))(BattleInventoryTests.WithCosts(rules)));
             Mates = [.. Enumerable.Range(0, mates).Select(index =>
             {
@@ -62,7 +64,11 @@ public sealed partial class InventoryStateTests
             if (!inBattle) Arena.Battle.Phase = BattlePhase.Inventory;
             change?.Invoke(Arena);
             Arena.Battle.MarkChanged();
-            Context = BattleScreenMods.Context(Arena.Campaign, inner => new Target(inner, answer, Sent), Strings, () => _now, options, changes);
+            Context = BattleScreenMods.Context(Arena.Campaign, inner =>
+            {
+                _port = inner as ISessionPort;
+                return new Target(inner, answer, Sent);
+            }, Strings, () => _now, options, changes, scheduler);
             Assert.True(Context.Open());
             Cycle();
             if (inBattle) Key("keyBattleInventory");
@@ -70,7 +76,12 @@ public sealed partial class InventoryStateTests
             Screen = Assert.IsType<InventoryState>(Top);
         }
 
+        private readonly ManualSessionScheduler? _scheduler;
+        private ISessionPort? _port;
         private long _now;
+
+        /// <summary>Has the host at work on another player's command until the returned action ends it.</summary>
+        public Action Occupy() => BattleTestSupport.Occupy(Assert.IsAssignableFrom<ISessionPort>(_port), _scheduler!);
 
         public Arena Arena { get; }
         public BattleUnit[] Mates { get; }
@@ -517,6 +528,69 @@ public sealed partial class InventoryStateTests
         play.Arena.Battle.MarkChanged();
         play.Cycle();
         Assert.IsType<BattlescapeState>(play.Top);
+    }
+
+    /// <summary>While the host runs another player's command every query answers null and every command is refused (the branch audit's C-M1).</summary>
+    [Fact]
+    public void WhileTheHostRunsAnotherCommandAClickLeavesTheInventoryAndTheHeldItemAsTheyAre()
+    {
+        var play = new Playing(inBattle: true, scheduler: new());
+        play.Hold();
+        var (view, held) = (play.Screen.Items.View, play.Screen.Items.HeldItem);
+        var end = play.Occupy();
+        play.Click(play.Screen.UnloadButton);
+        Assert.Equal(SessionReasons.CommandRunning, play.Warning);
+        Assert.Equal((view, held), (play.Screen.Items.View, play.Screen.Items.HeldItem));
+        play.Cycle();
+        // What the command changed is shown afterwards, and the inventory goes on.
+        play.Arena.Soldier.TimeUnits = 7;
+        play.Arena.Battle.MarkChanged();
+        end();
+        play.Cycle();
+        Assert.Equal((play.Screen, "TU 7", held?.ItemId), (play.Top, play.Screen.TimeUnits.Content, play.Screen.Items.HeldItem?.ItemId));
+    }
+
+    [Fact]
+    public void WhileTheHostRunsAnotherCommandTheReturnFromAPageWaitsForItsEnd()
+    {
+        var play = new Playing(inBattle: true, mates: 1, scheduler: new());
+        play.Click(play.Screen.RankButton);
+        var page = Assert.IsType<UnitInfoState>(play.Top);
+        var end = play.Occupy();
+        play.Click(page.Exit, Right);
+        play.Cycle();
+        play.Cycle();
+        Assert.Equal((play.Screen, play.Arena.Soldier.Id), (play.Top, play.Shown));
+        play.Arena.Soldier.TimeUnits = 7;
+        play.Arena.Battle.MarkChanged();
+        end();
+        play.Cycle();
+        Assert.Equal((play.Screen, "TU 7"), (play.Top, play.Screen.TimeUnits.Content));
+        // When the unit is out by then the host has closed the inventory, and the screen goes too, as without a window.
+        play.Click(play.Screen.RankButton);
+        end = play.Occupy();
+        play.Click(Assert.IsType<UnitInfoState>(play.Top).Exit, Right);
+        play.Cycle();
+        play.Arena.Soldier.Status = BattleUnitStatus.Unconscious;
+        play.Arena.Battle.MarkChanged();
+        end();
+        play.Cycle();
+        Assert.IsType<BattlescapeState>(play.Top);
+    }
+
+    /// <summary>The host would not hear of the close, and what was dropped would neither fall nor shine.</summary>
+    [Fact]
+    public void WhileTheHostRunsAnotherCommandTheOkIsRefusedAndTheHostHearsOfTheCloseAfterwards()
+    {
+        var play = new Playing(inBattle: true, scheduler: new());
+        var end = play.Occupy();
+        play.Click(play.Screen.OkButton);
+        Assert.Equal((play.Screen, SessionReasons.CommandRunning), (play.Top, play.Warning));
+        end();
+        play.Cycle();
+        play.Click(play.Screen.OkButton);
+        Assert.IsType<BattlescapeState>(play.Top);
+        Assert.Equal("battle.inventory-not-open", Refusal(play.Arena.Campaign, new CloseInventory(play.Arena.Soldier.Id)));
     }
 
     [Fact]

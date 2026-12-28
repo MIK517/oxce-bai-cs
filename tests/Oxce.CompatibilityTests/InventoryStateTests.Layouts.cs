@@ -251,6 +251,27 @@ public sealed partial class InventoryStateTests
         Assert.Equal(("battle.test-refusal", 0), (play.Warning, heard()));
     }
 
+    /// <summary>Another player's command ends by itself: the window keeps the name for another try.</summary>
+    [Fact]
+    public void ASaveWhileTheHostRunsAnotherCommandLeavesTheWindowWithItsName()
+    {
+        var play = new Playing(inBattle: true, LayoutKeys(), scheduler: new());
+        var window = Pressed<InventorySaveState>(play, "keyInventorySave");
+        ClickRow(play, window.List, 1);
+        var typed = window.Edit.Content;
+        Type(play, "7");
+        var end = play.Occupy();
+        play.Key(Enter);
+        play.Click(window.SaveWithArmor);
+        play.Cycle();
+        Assert.Equal((window, typed + "7", SessionReasons.CommandRunning), (play.Top, window.Edit.Content, play.Warning));
+        end();
+        play.Click(window.Save);
+        Assert.Same(play.Screen, play.Top);
+        play.Cycle();
+        Assert.Equal((play.Screen, typed + "7"), (play.Top, play.Context.Queries.QueryGlobalInventoryLayouts()![1].Name));
+    }
+
     private static CampaignCommandResult Refusing => new([CampaignActionBlocked.From(new CampaignReason("battle.test-refusal", "No."))]);
 
     [Theory]

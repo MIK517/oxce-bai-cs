@@ -26,11 +26,11 @@ internal sealed partial class BattleState
             if (unit.SoldierId is null) continue;
             if (unit.Status is BattleUnitStatus.Dead or BattleUnitStatus.IgnoreMe)
             {
-                lost.Add((unit.Id, RestingPosition(unit)));
+                lost.Add((unit.Id, PlaceOf(unit)));
                 continue;
             }
             var gained = unit.Experience;
-            soldiers.Add(new(unit.Id, DisplayNameOf(unit).Name, RestingPosition(unit), unit.Faction == Side && !unit.IsOut,
+            soldiers.Add(new(unit.Id, DisplayNameOf(unit).Name, PlaceOf(unit), unit.Faction == Side && !unit.IsOut,
                 unit is { OriginalFaction: BattleFaction.Player, IsOut: false } && !HasGainedAnyExperience(unit, RequiredRules))
             {
                 Bravery = gained.Bravery,
@@ -44,6 +44,9 @@ internal sealed partial class BattleState
             });
         }
         return new(RequiredRules.Campaign is { Combat.ManaEnabled: true, Debriefing.ManaTrainingPrimary: true }, soldiers.AsReadOnly()) { Lost = lost.AsReadOnly() };
+
+        // The reference tells the place of a soldier under another side's mind control too; here only of one that the viewer sees, as for a carrier (CarrierPosition, ADR 0056).
+        BattlePosition? PlaceOf(BattleUnit unit) => unit.Faction == viewer.Faction || IsShownTo(viewer.Faction, unit) ? RestingPosition(unit) : null;
     }
 
     /// <summary>The weapons of Ctrl and M in <c>BattlescapeState::handle</c>, each by <c>getMeleeDamagePreview</c>.</summary>

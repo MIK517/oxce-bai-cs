@@ -208,7 +208,7 @@ public sealed class CampaignSession
             if (_battle is not { } battle || _ownership is not { } ownership) return null;
             if (!_playerQueries.TryGetValue(player, out var queries))
                 _playerQueries[player] = queries = new BattlePlayerQueries(battle, () => ownership.ViewerOf(player),
-                    () => _busy, () => _snapshot.GetValueOrDefault(player), () => _progress);
+                    () => _busy, () => _snapshot.GetValueOrDefault(player), () => _progress, ownership.HasViewer(player));
             return queries;
         }
     }

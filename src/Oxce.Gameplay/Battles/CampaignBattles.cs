@@ -263,11 +263,28 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         ? battle.Units.Select(unit => new BattleUnitController(unit.Id, unit.Faction, SlotOf(unit.Controller))
         {
             // As PrepareNewTurn gives it back.
-            Home = unit.Faction == unit.OriginalFaction ? null
-                : (unit.OriginalFaction, SlotOf(unit.HomeController ?? BattleUnitSnapshot.DefaultController(unit.OriginalFaction))),
+            Home = HomeSlotOf(unit) is { } home ? (unit.OriginalFaction, home) : null,
             InventoryOpen = _runtime?.HasInventoryOpen(unit.Id) == true,
         }).ToArray()
         : []);
+
+    public bool AnyController(Func<int, bool> isPlayers)
+    {
+        ArgumentNullException.ThrowIfNull(isPlayers);
+        return campaign.Read(static asked =>
+        {
+            if (asked.Battles._battle is not { } battle) return false;
+            var units = battle.Units;
+            // By the index: the list's enumerator would be an object.
+            for (var index = 0; index < units.Count; index++)
+                if (asked.IsPlayers(SlotOf(units[index].Controller)) || HomeSlotOf(units[index]) is { } home && asked.IsPlayers(home)) return true;
+            return false;
+        }, (Battles: this, IsPlayers: isPlayers));
+    }
+
+    /// <summary>The slot that gets a unit back which another side holds, as <c>PrepareNewTurn</c> gives it, -1 for the AI; null for a unit on its own side.</summary>
+    private static int? HomeSlotOf(BattleUnit unit) =>
+        unit.Faction == unit.OriginalFaction ? null : SlotOf(unit.HomeController ?? BattleUnitSnapshot.DefaultController(unit.OriginalFaction));
 
     private static int SlotOf(BattleController controller) => controller.Kind == BattleControllerKind.Player ? controller.PlayerSlot : -1;
 
@@ -276,7 +293,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public BattleOverview? QueryBattle(BattleViewer viewer) => campaign.Read(() => _battle?.Overview(viewer));
 
-    public long? QueryBattleRevision() => campaign.Read(() => _battle?.Revision);
+    public long? QueryBattleRevision() => campaign.Read(static battles => battles._battle?.Revision, this);
 
     public BattleAbortView? QueryAbort(BattleViewer viewer) => campaign.Read(() => _battle?.AbortView(viewer));
 

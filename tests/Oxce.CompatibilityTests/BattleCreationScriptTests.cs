@@ -41,7 +41,7 @@ public sealed class BattleCreationScriptTests
 
     private static BattlePosition At(int x, int y, int z = 0) => new(x, y, z);
 
-    private static BattlePosition Center(int x, int y) => new(x * 16 + 8, y * 16 + 8, 12);
+    internal static BattlePosition Center(int x, int y) => new(x * 16 + 8, y * 16 + 8, 12);
 
     private static BattleItem Grenade(Arena arena, BattlePosition tile) =>
         arena.Battle.AddItemOnTile(new BattleItem(arena.Battle.TakeItemId(), "GRENADE"), tile);

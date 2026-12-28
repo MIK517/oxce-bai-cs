@@ -27,6 +27,9 @@ public sealed class HitLog(Func<string, string> text)
     private bool _lastIsPlayers = true;
     private string _weapon = "";
 
+    /// <summary>The weapon of another X-COM player whose attacks the line tells; null for any other line.</summary>
+    private string? _othersWeapon;
+
     /// <summary>The text of the infobox (<c>getHitLogText</c>).</summary>
     public string Text => _line.ToString();
 
@@ -43,6 +46,7 @@ public sealed class HitLog(Func<string, string> text)
         ArgumentNullException.ThrowIfNull(message);
         _diary.Clear();
         _line.Clear().Append(message.Length != 0 ? message : _text("STR_HIT_LOG_NEW_TURN"));
+        _othersWeapon = null;
         Wrote(Entry.Other, isPlayers: true);
     }
 
@@ -58,7 +62,8 @@ public sealed class HitLog(Func<string, string> text)
     /// <summary>Writes what an event tells, once it is shown.</summary>
     /// <param name="raised">The event.</param>
     /// <param name="model">The battle as it is shown.</param>
-    public void Hear(ICampaignEvent raised, BattlePresentationModel model)
+    /// <param name="own">Whether it is of this player's command. An attack by another player's stands in a line of its own weapon, whose choice this client does not hear of.</param>
+    public void Hear(ICampaignEvent raised, BattlePresentationModel model, bool own = true)
     {
         ArgumentNullException.ThrowIfNull(model);
         // SavedBattleGame::appendToHitLog.
@@ -73,10 +78,10 @@ public sealed class HitLog(Func<string, string> text)
             case UnitFired { UnitId: < 0, Trajectory.Count: 0 }:
                 break;
             case UnitFired fired:
-                NewShot(IsPlayers(fired.UnitId));
+                NewShot(IsPlayers(fired.UnitId), fired.ItemId);
                 break;
             case UnitMeleeAttacked { TerrainPart: 0 } strike:
-                NewShot(IsPlayers(strike.UnitId));
+                NewShot(IsPlayers(strike.UnitId), strike.ItemId);
                 break;
             case UnitHit { Size: { } size } hit:
                 _line.Append(_text(size switch
@@ -91,19 +96,25 @@ public sealed class HitLog(Func<string, string> text)
 
         // One that is not seen is none of the player's.
         bool IsPlayers(int unit) => model.Units.TryGetValue(unit, out var known) && known.Faction == BattleFaction.Player;
-    }
 
-    private void NewShot(bool isPlayers)
-    {
-        // X-COM shoots on after another side's line, without choosing its weapon again.
-        if (isPlayers && !_lastIsPlayers) BeginLine(_weapon);
-        _line.Append(_text("STR_HIT_LOG_NEW_BULLET"));
-        Wrote(Entry.Other, isPlayers);
+        void NewShot(bool isPlayers, int item)
+        {
+            if (isPlayers)
+            {
+                // X-COM shoots on after another side's line, or this player after another's, without choosing its weapon again.
+                var others = own ? null : model.Items.GetValueOrDefault(item) is { } weapon ? _text(weapon.ItemType) : "";
+                if (!_lastIsPlayers || others != _othersWeapon) BeginLine(others ?? _weapon, keepsLast: _last != Entry.Weapon);
+                _othersWeapon = others;
+            }
+            _line.Append(_text("STR_HIT_LOG_NEW_BULLET"));
+            Wrote(Entry.Other, isPlayers);
+        }
     }
 
     private void BeginLine(string start, bool keepsLast = true)
     {
         if (keepsLast) _diary.Add(Row);
+        _othersWeapon = null;
         _line.Clear().Append(start).Append("\n\n");
     }
 

@@ -155,6 +155,9 @@ internal sealed partial class BattleInventory
         return found == total;
     }
 
+    /// <summary>RuleInventory::checkSlotInPosition: a hand has one cell, 0 and 0, whatever a client names.</summary>
+    private static (int X, int Y) CellIn(RuntimeBattleInventory slot, int x, int y) => slot.Type == RuntimeBattleInventory.Hand ? (0, 0) : (x, y);
+
     /// <summary>RuleItem::canBePlacedIntoInventorySection: no list allows every section; the ground is always allowed.</summary>
     internal static bool CanBePlaced(RuntimeBattleItem item, RuntimeBattleInventory slot) =>
         item.SupportedInventorySections.Count == 0 || slot.Type == RuntimeBattleInventory.Ground || item.SupportedInventorySections.Contains(slot.Id);
@@ -220,6 +223,7 @@ internal sealed partial class BattleInventory
         }
         else
         {
+            (x, y) = CellIn(to, x, y);
             if (!CanBePlaced(itemRule, to)) return BattleInventoryReasons.SectionUnsupported;
             if (ItemAt(unit!, to, x, y) is { } target && target.Id != item.Id)
                 return target.IsWeaponWithAmmo ? PlanLoad(unit!, item, target, shift, out load) : BattleInventoryReasons.NoRoom;

@@ -49,10 +49,10 @@ public sealed partial class BattlescapeState
         ShowAsked();
     }
 
-    /// <summary>Opens a window of a key or of the extended links that the host's answer is shown in. The AI's next step begins as soon as the last one is shown, so that the player would have to press between the two.</summary>
+    /// <summary>Opens a window of a key or of the extended links that the host's answer is shown in. The AI's next step begins as soon as the last one is shown, so that the player would have to press between the two; the steps of another player's AI are as close.</summary>
     private void ShowFromHost(Action window)
     {
-        if (Commands.AutoCombatOpen) Ask(window);
+        if (Commands.AutoCombatOpen || _queries.Busy && !OthersPlay) Ask(window);
         else window();
     }
 

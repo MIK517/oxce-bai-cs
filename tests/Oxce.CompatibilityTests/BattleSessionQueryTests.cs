@@ -71,6 +71,28 @@ public sealed class BattleSessionQueryTests
         Assert.Null(stranger.Battle!.QueryBattleRevision());
     }
 
+    /// <summary>The revision is answered for whom <see cref="BattleUnitControllers.ViewerOf"/> has a viewer, without the list that it makes: a unit under another side's mind control counts for the player who gets it back.</summary>
+    [Fact]
+    public void TheRevisionIsToldToAPlayerWithAUnitOfItsOwnOrOneThatAnotherSideHolds()
+    {
+        var (_, battle, session) = Playing();
+        using var second = session.Attach(new PlayerId(1));
+        var unit = battle.UnitById(FirstVehicle)!;
+        var controller = unit.Controller;
+        Check(false);
+        unit.Controller = BattleController.Human(1);
+        Check(true);
+        // The aliens hold it, for the AI.
+        (unit.Faction, unit.Controller, unit.HomeController) = (BattleFaction.Hostile, BattleController.Ai, BattleController.Human(1));
+        Check(true);
+        unit.HomeController = controller;
+        Check(false);
+        (unit.Faction, unit.Controller, unit.HomeController) = (BattleFaction.Player, BattleController.Human(1), null);
+        Check(true);
+
+        void Check(bool told) => Assert.Equal((told, told), (second.Battle!.QueryBattleRevision() is not null, second.Battle.Viewer is not null));
+    }
+
     /// <summary>The saved selection and undo unit are the first slot's: the client of the second slot never takes up a unit that it cannot command.</summary>
     [Fact]
     public void TheClientOfASecondSlotSelectsOnlyItsOwnUnits()
@@ -203,6 +225,8 @@ public sealed class BattleSessionQueryTests
         public List<BattleUnitController> Units { get; } = [.. units];
 
         public IReadOnlyList<BattleUnitController> QueryControllers() => Units.ToArray();
+
+        public bool AnyController(Func<int, bool> isPlayers) => Units.Any(unit => isPlayers(unit.ControllerSlot) || unit.Home is { } home && isPlayers(home.Slot));
     }
 
     [Fact]

@@ -90,6 +90,20 @@ internal static class BattleTestSupport
         };
     }
 
+    /// <summary>The same for a context over a session with this scheduler, whose commands go to the <paramref name="port"/>.</summary>
+    public static Action Occupy(ISessionPort port, ManualSessionScheduler scheduler)
+    {
+        var run = port.Submit(new Running());
+        Assert.True(port.Busy);
+        return () =>
+        {
+            Assert.True(scheduler.RunNext());
+            // The campaign knows no such command, which its sender hears.
+            Assert.Throws<ArgumentException>(() => run.TryTake(out _));
+            Assert.False(port.Busy);
+        };
+    }
+
     /// <summary>A step of the application, 16 milliseconds later.</summary>
     public static void Step(BattleUiContext context)
     {

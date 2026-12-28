@@ -158,7 +158,7 @@ internal static class CampaignSdlCommand
     }
 
     /// <summary>
-    /// The window's run and the end of the game: <c>Options::save</c> (the end of Game::run) and the campaign's save after a
+    /// The window's run and the end of the game: the campaign's save and then <c>Options::save</c> (the end of Game::run) after a
     /// normal end, neither after an exception the run let through, which is reported. The command's exit code.
     /// </summary>
     internal static int Play(ScreenApp app, GameSession session, UserFolderChoice userFolder, GameLog log, Func<int> run)
@@ -177,14 +177,19 @@ internal static class CampaignSdlCommand
 
         // Closing the window ends the frame loop at once; an AI turn still running on its worker finishes first, and no save follows an escaped exception (ADR 0043).
         if (session.Host.Busy) Console.WriteLine("Waiting for the AI's turn to finish before saving...");
-        if (session.SaveAndClose() is { } failure)
+        try
         {
-            log.Write(LogLevel.Error, failure);
-            Console.Error.WriteLine(failure);
+            if (session.SaveAndClose() is { } failure)
+            {
+                log.Write(LogLevel.Error, failure);
+                Console.Error.WriteLine(failure);
+            }
         }
-
-        // After the save, which may turn autoCombat off (BattleUiContext.Saved).
-        GameContent.SaveOptions(app.Options, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
+        finally
+        {
+            // After the save, which may turn autoCombat off (BattleUiContext.Saved), and also when finishing the battle for it threw.
+            GameContent.SaveOptions(app.Options, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
+        }
         return result;
     }
 

@@ -94,19 +94,19 @@ public sealed class InventoryLoadState : InventoryLayoutWindow
 /// </summary>
 public sealed class InventorySaveState : InventoryLayoutWindow
 {
-    private readonly Action<int, string, bool> _save;
+    private readonly Func<int, string, bool, bool> _save;
     private int _selectedRow = -1;
     private string _selected = "";
 
     /// <param name="context">The screen context.</param>
     /// <param name="layouts">The campaign's layouts.</param>
-    /// <param name="save">Told the index, the name and whether the armor is kept too, before the window closes.</param>
-    public InventorySaveState(ScreenContext context, IReadOnlyList<GlobalInventoryLayoutView> layouts, Action<int, string, bool> save)
+    /// <param name="save">Told the index, the name and whether the armor is kept too. The window closes when it answers true, and else keeps the name for another try.</param>
+    public InventorySaveState(ScreenContext context, IReadOnlyList<GlobalInventoryLayoutView> layouts, Func<int, string, bool, bool> save)
         : this(context, layouts, save, new TextButton(70, 16, 50, 148), new TextButton(70, 16, 126, 148))
     {
     }
 
-    private InventorySaveState(ScreenContext context, IReadOnlyList<GlobalInventoryLayoutView> layouts, Action<int, string, bool> save, TextButton plain, TextButton withArmor)
+    private InventorySaveState(ScreenContext context, IReadOnlyList<GlobalInventoryLayoutView> layouts, Func<int, string, bool, bool> save, TextButton plain, TextButton withArmor)
         : base(context, "STR_SAVE_EQUIPMENT_TEMPLATE", static state => new Window(state, 240, 136, 40, 37, WindowPopup.Both), new Text(230, 16, 45, 47), new TextList(208, 80, 48, 60), new TextButton(70, 16, 201, 148),
             plain, withArmor)
     {
@@ -168,8 +168,7 @@ public sealed class InventorySaveState : InventoryLayoutWindow
     private void SaveLayout(bool withArmor)
     {
         if (_selectedRow < 0) return;
-        _save(_selectedRow, Edit.Content, withArmor);
-        PopState();
+        if (_save(_selectedRow, Edit.Content, withArmor)) PopState();
     }
 }
 

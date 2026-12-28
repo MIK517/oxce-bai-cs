@@ -33,7 +33,7 @@ for the session rules.
 | S18 `autoCombat`'s rules | Done (2026-12-27) |
 | S19 `autoCombat` played, `SoldiersAIState` | Done (2026-12-27) |
 | S20 the end of the 640x400 battle screens, options, acceptance | Done (2026-12-27) |
-| S21 branch audit | Not started |
+| S21 branch audit | In progress: the first findings closed (2026-12-28) |
 
 ## S0 — Planning (2026-12-26)
 
@@ -642,7 +642,30 @@ Weaker than the plan's words:
 - A copied template that lacks items on the ground passes with a part of them and the warning (`PrivateBattleAcceptanceScreensTests.Equip`), so a full copy is not proved on private data; `InventoryStateTests.ACopiedTemplateIsPutOnAnotherUnitAndAnEmptyOneClears`
   has one of a single clip on an arena.
 
-Tests: those above, `BattlescapePlayTests.Auto.cs`, `GameApplicationTests.ASaveOfABattleTakesWhatTheRulesDidToAutoCombatBeforeItIsShown`.
+Tests: those above, `BattlescapePlayTests.Auto.cs`, `GameApplicationTests.ASaveOfABattleTakesWhatTheRulesDidToAutoCombatBeforeItIsShown`, `GameApplicationTests.TheCampaignCommandWritesTheOptionsAfterTheSaveThatChangesThem`,
+`InventoryStateTests.TheArmorsKeyDropsTheHeldItemWithTheOption`.
+
+## S21 — The branch audit, first part (2026-12-28)
+
+The findings on S1 to S17 and on the fixes that S20 made. Each code change has a test that fails without it.
+
+- **What a summoned unit of X-COM's brings** (A-H1, older than the branch) is its own: it is equipped as an alien is, not held to one of a kind or its strength, and leaves the battle with it (`UnitEquipment.AddItem`; `BattleAbortTests.ASpawnedPlayerUnitBringsItsOwnThingsAndTakesThemAway`,
+  and for a fixed weapon and its clip `BattleFirstTurnTests.ATankSpawnedByAGrenadeIsArmedWithItsWeaponAndClip`). The private deployment saves `rosigma-terror` and `rosigma-custom-ufo`, which the port writes, had the old flag on the weapons of the two Impulsor turrets
+  that the briefing spawns for X-COM (`SavedBattleGame::createTempUnit` marks them as summoned before `BattlescapeGame::spawnNewUnit` arms them): both were written again, with nothing else changed, and their six oracles captured again.
+- **`battleAutoEnd`** no longer refuses the unload and the priming (A-L1; `BattleAutoEndTests.ABattleWhoseEndOfTheTurnWouldBeRefusedStillUnloadsAndPrimes`), and a hand has one cell whatever a client names (B-L1; `BattleInventoryLayoutTests.AHandHasOneCellWhateverAClientNames`).
+- **Another player's command** (C-M1, D-M1, E-L4): the inventory, its OK, its save window and the battlescape's windows keep what they have or wait (ADR 0056; `InventoryStateTests.WhileTheHostRunsAnotherCommand...`, `ASaveWhileTheHostRunsAnotherCommandLeavesTheWindowWithItsName`,
+  `BattlescapePlayTests.AWindowsKeyWaitsForAnotherPlayersCommand`, `TheKeysAreSilentWhileTheHostThinks`).
+- **Several players before the battle** (C-M2, F-M1): one with vehicles alone waits for the one who equips (`BattleInventoryLayoutTests.BeforeTheFirstTurnAPlayerWithVehiclesAloneWaitsForTheOneWhoEquips`), and the OK of a battle that is over leaves the next one's briefing alone
+  (`BattleEndScreenTests.TheOkOfABattleThatIsOverLeavesTheNextOneAlone`).
+- **The allocation at each pass of an open screen** (E-L1; S13's review measured it and took the query proxy for the cause): the question for the battle's revision worked out the whole viewer. It asks now only whether the player has a unit (`IBattleControllerQuery.AnyController`), without a list or a closure
+  (`MiniMapStateTests.ToAskAtEachPassWhetherTheBattleHasChangedAllocatesNothing`, `BattleSessionQueryTests.TheRevisionIsToldToAPlayerWithAUnitOfItsOwnOrOneThatAnotherSideHolds`).
+- **The hit log** begins a line for each weapon of other players' attacks (E-L2; `BattlescapePlayTests.AnotherPlayersAttacksHaveALineOfTheirWeapon`, `TheBattlescapeTellsTheLogWhoseTheAttackIs`).
+- **The place of a held soldier** that X-COM does not see is not told (E-L3, a deliberate difference, ADR 0056; `BattleListStateTests.TheHostTellsThePlaceOfAHeldSoldierOnlyWhileXcomSeesIt`).
+- **`--campaign-sdl`** writes the options also when the save throws (`GameApplicationTests.TheCampaignCommandWritesTheOptionsAlsoWhenTheSaveThrows`).
+- **Documents:** the plan's checks of a layout, the inventory with a base (branch 8), the debug mode's ID and the quick battle's windows (branch 11), ADR 0056 on the aim after a throw and the promoted of a lost base, and older records that named replaced screens.
+
+The inventory's unload button plays the drop's sound by the depth, as each drop does, where the reference takes the surface's also under water (`getSoundByDepth(0, Mod::ITEM_DROP)`, `InventoryState.cpp:1234`): a difference that is kept and that branch 5 will make heard.
+
 
 ## Left to build on
 
@@ -725,8 +748,16 @@ From this branch:
 - **S20:** a press on the map that did something else when it went down sets its bit in `BattlescapeState._spentPresses`. A window of the battlescape that asks the host opens by `ShowFromHost`. A new key option of the battlescape needs its line in
   `BattlescapePlayTests.Keys.cs`. The last of branches 7, 9 and 11 deletes `BattleScreenBase`, with `BattleUiContext.Font`, `Localize`, `CreatePalette` and `Color`, and `BattleScreens.State`.
 
+- **S21:** what is asked at each pass of an open screen allocates nothing (`QueryBattleRevision` by `IBattleControllerQuery.AnyController`; `CampaignState.Read` with a state argument), held by `MiniMapStateTests.ToAskAtEachPassWhetherTheBattleHasChangedAllocatesNothing`.
+  A command of a screen that is refused with `session.command-running` leaves the screen as it is. A test of that: `BattleTestSupport.Occupy(port, scheduler)`, `InventoryStateTests.Playing.Occupy`.
+
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S21**, the branch audit, by the plan's table ([row S21](phase-8-plan.md#branch-4--battle-screens-and-inventory)): every slice and the branch as a whole, and the reviews of its fixes, S20's of the review of S19's fixes among them.
+**S21**, the branch audit, goes on by the plan's table ([row S21](phase-8-plan.md#branch-4--battle-screens-and-inventory)). The findings on S1 to S17 and on S20's fixes are closed ([above](#s21--the-branch-audit-first-part-2026-12-28)). Left:
+
+1. The findings on S18 to S20 (auditor G) and on the branch as a whole (auditor X).
+2. The review of the first part's fixes and of the fixes of 1.
+
+The branch is complete only after these.

@@ -181,6 +181,27 @@ public sealed class BattleAutoEndTests
         Assert.Equal(BattleUnitStatus.Standing, arena.Alien.Status);
     }
 
+    /// <summary>What takes no unit out is not refused then: the unload and the priming neither, as the moves of the inventory.</summary>
+    [Fact]
+    public void ABattleWhoseEndOfTheTurnWouldBeRefusedStillUnloadsAndPrimes()
+    {
+        foreach (var order in new Func<BattleUnit, BattleItem, BattleItem, IBattleCommand>[]
+        {
+            static (soldier, _, grenade) => new PrimeItem(soldier.Id, grenade.Id), static (soldier, _, grenade) => new UnprimeItem(soldier.Id, grenade.Id),
+            static (soldier, gun, _) => new UseInventoryFeature(soldier.Id, gun.Id, InventoryFeature.UnloadAmmo),
+        })
+        {
+            var (arena, gun) = Armed();
+            arena.Soldier.TimeUnits = 100;
+            var grenade = new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { OwnerUnitId = arena.Soldier.Id, Slot = "STR_LEFT_HAND" };
+            arena.Battle.AddItem(grenade);
+            var command = order(arena.Soldier, gun, grenade);
+            arena.Battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
+            Assert.NotNull(arena.Battle.TurnEndRefusal());
+            Assert.NotEqual(BattleFlowReasons.LineOfFireDataInvalid.Code, arena.Campaign.Execute(command).Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code);
+        }
+    }
+
     /// <summary>An AI decision that does nothing, and runs <paramref name="first"/> at its first think.</summary>
     private sealed class Decides(Action<BattleState>? first = null) : IBattleAiDecider
     {
