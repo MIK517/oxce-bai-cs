@@ -207,7 +207,7 @@ public sealed record UnprimeItem(int UnitId, int ItemId) : IBattleCommand, IUnit
 /// <summary>An item was primed: its fuse is <see cref="Turns"/> turns.</summary>
 public sealed record ItemPrimed(int UnitId, int ItemId, int Turns) : Campaigns.ICampaignEvent
 {
-    /// <summary>The item's <c>primeSound</c>, played without a place; null for none, and in the inventory, whose sounds are Phase 8 branch 4's.</summary>
+    /// <summary>The item's <c>primeSound</c>, played without a place; null for none, and in the inventory, whose widget plays its own.</summary>
     public BattleSound? Sound { get; init; }
 
     /// <summary>Primed by a ready key (<see cref="ReadyItem"/>), which shows no message of the item.</summary>

@@ -126,8 +126,10 @@ public static class SoldierGeneration
         return ApplyTemplate(state, template, rule, rules, random, mergeStats: false, tags: tags);
     }
 
+    /// <summary>The reference's <c>Soldier</c> constructor by <c>Mod::genSoldier</c>.</summary>
+    /// <param name="autoCombatDefault">The option <c>autoCombatDefaultSoldier</c>, which every new soldier starts with.</param>
     public static SoldierPersonalState Generate(RuntimeSoldierRule rule, string armor, int nationality,
-        IReadOnlySet<string> existingNames, IRandomSource random)
+        IReadOnlySet<string> existingNames, IRandomSource random, bool autoCombatDefault)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(existingNames);
@@ -149,7 +151,8 @@ public static class SoldierGeneration
             var frozen = new ReadOnlyDictionary<string, short>(stats);
             var identity = GenerateName(rule, nationality, random);
             result = new(identity.Name, identity.Callsign, identity.Nationality, identity.Gender,
-                identity.Look, random.NextExclusive(64), armor, frozen, frozen);
+                identity.Look, random.NextExclusive(64), armor, frozen, frozen)
+            { AllowAutoCombat = autoCombatDefault };
         } while (++tries < 10 && existingNames.Contains(result.Name));
         return result;
     }

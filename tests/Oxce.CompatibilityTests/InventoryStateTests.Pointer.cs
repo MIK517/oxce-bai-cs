@@ -531,6 +531,60 @@ public sealed partial class InventoryStateTests
         Assert.Equal((false, play.Screen), (screen.NameEdit.IsFocused, play.Top));
     }
 
+    /// <summary>The host alone knows the name without the stat string: while it runs another player's command no edit begins, and what is typed is sent after it.</summary>
+    [Fact]
+    public void WhileTheHostRunsAnotherCommandNoNameBeginsAndWhatIsTypedIsSentAfterIt()
+    {
+        var play = new Playing(inBattle: true, UserOptions.Defaults.With("oxceLinks", "true"), scheduler: new());
+        var (screen, unit) = (play.Screen, play.Arena.Soldier.Id);
+        var name = play.Context.Queries.QueryUnitInfo(unit)!.SoldierName!;
+        screen.NameEdit.SetText("with a string");
+        var end = play.Occupy();
+        // The links' button lies over the end of the name, and its press is no edit's.
+        play.Click(screen.LinksButton.X, screen.NameEdit.Y + 5);
+        Assert.Equal((false, true, ""), (screen.NameEdit.IsFocused, screen.LinksButton.Visible, play.Warning));
+        play.Opened<ExtendedInventoryLinksState>();
+        play.Key("keyCancel");
+        Press();
+        Assert.Equal((false, true, "with a string", SessionReasons.CommandRunning), (screen.NameEdit.IsFocused, screen.LinksButton.Visible, screen.NameEdit.Content, play.Warning));
+        end();
+        play.Cycle();
+        Press();
+        Assert.Equal((true, name), (screen.NameEdit.IsFocused, screen.NameEdit.Content));
+        end = play.Occupy();
+        Type(play, "7X");
+        play.Key(Enter);
+        play.Cycle();
+        Assert.Empty(play.Sent.OfType<RenameSoldier>());
+        end();
+        play.Cycle();
+        play.Cycle();
+        Assert.Equal([new RenameSoldier(unit, name + "7X")], play.Sent.OfType<RenameSoldier>());
+        Assert.Equal((name + "7X", play.Screen), (play.Context.Queries.QueryUnitInfo(unit)!.SoldierName, play.Top));
+
+        void Press() => play.Click(screen.NameEdit.X + 5, screen.NameEdit.Y + 5);
+    }
+
+    /// <summary>A press in the very step in which the command ended comes before the screen's own look at the host.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANameTypedWhileTheHostRanAnotherCommandIsSentBeforeAnOkOrANewEdit(bool ok)
+    {
+        var play = new Playing(inBattle: true, scheduler: new());
+        var (screen, unit) = (play.Screen, play.Arena.Soldier.Id);
+        var name = play.Context.Queries.QueryUnitInfo(unit)!.SoldierName!;
+        play.Click(screen.NameEdit.X + 5, screen.NameEdit.Y + 5);
+        var end = play.Occupy();
+        Type(play, "7");
+        play.Key(Enter);
+        end();
+        if (ok) play.Click(screen.OkButton);
+        else play.Click(screen.NameEdit.X + 5, screen.NameEdit.Y + 5);
+        Assert.Equal((ok, name + "7"), (play.Top is BattlescapeState, play.Context.Queries.QueryUnitInfo(unit)!.SoldierName));
+        if (!ok) Assert.Equal(name + "7", screen.NameEdit.Content);
+    }
+
     [Fact]
     public void ARefusedNameShowsItsCodeAndAUnitThatIsNoSoldierKeepsItsName()
     {

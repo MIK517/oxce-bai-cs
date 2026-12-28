@@ -1136,7 +1136,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             _content.RuntimeRules.Armors.GetExternalId(definition.Armor), nationality,
             _bases.SelectMany(baseState => baseState.Soldiers.Select(soldier => soldier.Personal?.Name ?? "")
                 .Concat(baseState.Transfers.Where(transfer => transfer.Soldier is not null)
-                    .Select(transfer => transfer.Soldier!.Personal?.Name ?? ""))).ToHashSet(StringComparer.Ordinal), _random);
+                    .Select(transfer => transfer.Soldier!.Personal?.Name ?? ""))).ToHashSet(StringComparer.Ordinal), _random, Options.AutoCombatDefaultSoldier);
         personal = SoldierGeneration.ApplyTemplate(personal, template ?? SoldierGeneration.EmptyTemplate, definition,
             _content.RuntimeRules, _random, tags: _content.Tags);
         personal = name.Length != 0

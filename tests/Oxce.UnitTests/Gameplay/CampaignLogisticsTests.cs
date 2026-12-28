@@ -1,3 +1,4 @@
+using Oxce.Core.Options;
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets;
@@ -82,6 +83,37 @@ public sealed class CampaignLogisticsTests
         Assert.Equivalent(snapshot, loaded.Campaign.Capture(), strict: true);
     }
 
+    /// <summary>The reference makes a soldier with the option and reads its node over it: a save without the key, of a base, a transfer or the dead, has the option's value.</summary>
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData(null, true)]
+    public void ASoldierOfASaveWithoutTheAisKeyHasTheOptions(string? option, bool expected)
+    {
+        var content = LoadFixture();
+        var initial = Create(content).Capture();
+        var rule = content.RuntimeRules.Soldiers[content.RuntimeRules.Soldiers.GetRequired("RECRUIT")].Value;
+        var personal = SoldierGeneration.Generate(rule, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(7), autoCombatDefault: !expected);
+        SoldierSnapshot Soldier(int id) => new("RECRUIT", id) { Personal = personal };
+        var snapshot = initial with
+        {
+            Bases = [initial.Bases[0] with { Soldiers = [Soldier(1)], Transfers = [new(1, 5, CampaignTransferKind.Soldier, "RECRUIT", 1, Soldier(2))] }],
+            DeadSoldiers = [new(Soldier(3), initial.Time)],
+        };
+        var written = OxceSaveAdapter.EmitNewCampaign(snapshot);
+        Assert.Equal([!expected, !expected, !expected], Flags(written));
+        var without = string.Join('\n', written.Split('\n').Where(static line => !line.Contains("allowAutoCombat", StringComparison.Ordinal)));
+        Assert.NotEqual(written.Length, without.Length);
+        Assert.Equal([expected, expected, expected], Flags(without));
+
+        bool[] Flags(string yaml)
+        {
+            var saved = TestFixtures.LogisticsSaveOptions() with { UserOptions = option is null ? null : UserOptions.Defaults.With("autoCombatDefaultSoldier", option) };
+            var state = OxceSaveAdapter.Load(yaml, "flags.sav", content, new SplitMix64RandomSource(1), saved).Campaign.Capture();
+            return [state.Bases[0].Soldiers[0].Personal!.AllowAutoCombat, state.Bases[0].Transfers[0].Soldier!.Personal!.AllowAutoCombat, state.DeadSoldiers[0].Soldier.Personal!.AllowAutoCombat];
+        }
+    }
+
     [Fact]
     public void AutoPatrollingCraftTransfersWithItsPatrolPoint()
     {
@@ -136,7 +168,7 @@ public sealed class CampaignLogisticsTests
             Weapons = [new("FIXED", 1), null],
         };
         var soldierRule = rules.Soldiers[rules.Soldiers.GetRequired("RECRUIT")].Value;
-        var personal = SoldierGeneration.Generate(soldierRule, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(7))
+        var personal = SoldierGeneration.Generate(soldierRule, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(7), autoCombatDefault: true)
             with
         { CraftType = "SHIP", CraftId = 4, Training = true };
         var first = initial.Bases[0] with
@@ -181,7 +213,7 @@ public sealed class CampaignLogisticsTests
         var content = LoadFixture();
         var initial = Create(content).Capture();
         var rule = content.RuntimeRules.Soldiers[content.RuntimeRules.Soldiers.GetRequired("RECRUIT")].Value;
-        var personal = SoldierGeneration.Generate(rule, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(7))
+        var personal = SoldierGeneration.Generate(rule, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(7), autoCombatDefault: true)
             with
         { Training = true, PsiTraining = true };
         var soldier = new SoldierSnapshot("RECRUIT", 9) { Personal = personal, PreservationKey = "created:transfer-test" };

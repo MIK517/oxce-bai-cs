@@ -220,6 +220,7 @@ public static partial class OxceSaveAdapter
             created,
             header.ReadBoolean("ironman", false));
         var missing = new MissingRules(content.RuntimeRules);
+        var autoCombatDefault = options.UserOptions?.GetBool("autoCombatDefaultSoldier") ?? true;
         var world = ReadWorld(body, content, missing);
         var markers = new WorldMarkerIndex(world.MissionSites, world.AlienBases, content, body);
         var difficultyValue = body.ReadInt32("difficulty", 0);
@@ -243,12 +244,12 @@ public static partial class OxceSaveAdapter
             ReadIds(body),
             ReadCountries(body, content, missing),
             ReadRegions(body),
-            ReadBases(body, content, markers, missing),
+            ReadBases(body, content, markers, missing, autoCombatDefault),
             ReadScriptValues(body, content, "GeoscapeGame", missing))
         {
             World = world,
             Battle = ReadBattle(body, content, options.Diagnostics),
-            DeadSoldiers = ReadDeadSoldiers(body, content, missing),
+            DeadSoldiers = ReadDeadSoldiers(body, content, missing, autoCombatDefault),
             // SavedGame::load accepts repeated topics; the port keeps one entry per topic.
             CompletedResearch = Array.AsReadOnly(Sequence(body, "discovered").Select(YamlValueReader.ReadString)
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()),
@@ -287,7 +288,7 @@ public static partial class OxceSaveAdapter
     }
 
     // SavedGame deadSoldiers: each soldier as it died, with SoldierDeath's time; the cause stays in the node.
-    private static ReadOnlyCollection<DeadSoldierSnapshot> ReadDeadSoldiers(YamlMappingNode body, RuntimeContent content, MissingRules missing)
+    private static ReadOnlyCollection<DeadSoldierSnapshot> ReadDeadSoldiers(YamlMappingNode body, RuntimeContent content, MissingRules missing, bool autoCombatDefault)
     {
         var defaultSoldier = content.RuntimeRules.Soldiers.Rules.Count == 0 ? string.Empty : content.RuntimeRules.Soldiers.Rules[0].Id;
         return Array.AsReadOnly(Sequence(body, "deadSoldiers").Select(item =>
@@ -297,7 +298,7 @@ public static partial class OxceSaveAdapter
             var time = death is not null && death.TryGet("time", out var timeNode) ? ReadTime(RequireMap(timeNode!, "death time")) : (CampaignTime?)null;
             var cause = death is not null && death.TryGet("cause", out var causeNode) ? OxceBattleSave.ReadKill(causeNode!) : null;
             // A dead soldier's death is the snapshot's: it is written from DiedAt and Cause, over the node.
-            var soldier = ReadSoldier(map, defaultSoldier, content, missing);
+            var soldier = ReadSoldier(map, defaultSoldier, content, missing, autoCombatDefault);
             return new DeadSoldierSnapshot(soldier with { Personal = soldier.Personal is { } alive ? alive with { Death = null } : null }, time) { Cause = cause };
         }).ToArray());
     }
@@ -369,7 +370,7 @@ public static partial class OxceSaveAdapter
         }).ToArray());
 
     private static ReadOnlyCollection<BaseSnapshot> ReadBases(
-        YamlMappingNode body, RuntimeContent content, WorldMarkerIndex markers, MissingRules missing)
+        YamlMappingNode body, RuntimeContent content, WorldMarkerIndex markers, MissingRules missing, bool autoCombatDefault)
     {
         var entityIndex = IndexEntities(body);
         var defaultSoldier = content.RuntimeRules.Soldiers.Rules.Count == 0
@@ -397,7 +398,7 @@ public static partial class OxceSaveAdapter
             var soldiers = Sequence(map, "soldiers").Select(item =>
             {
                 var soldier = RequireMap(item, "soldier");
-                return ReadSoldier(soldier, defaultSoldier, content, missing);
+                return ReadSoldier(soldier, defaultSoldier, content, missing, autoCombatDefault);
             }).ToArray();
             var items = ReadIntMap(map, "items");
             // Base::load skips projects whose rules are no longer defined and returns their staff.
@@ -417,7 +418,7 @@ public static partial class OxceSaveAdapter
                 Array.AsReadOnly(soldiers), items, scientists, engineers)
             {
                 Transfers = Array.AsReadOnly(Maps(map, "transfers").Select(transfer =>
-                    ReadTransfer(transfer, entityIndex.TransferIds[transfer], defaultSoldier, position, markers, content, missing)).ToArray()),
+                    ReadTransfer(transfer, entityIndex.TransferIds[transfer], defaultSoldier, position, markers, content, missing, autoCombatDefault)).ToArray()),
                 FakeUnderwater = map.ReadBoolean("fakeUnderwater", false),
                 RetaliationTarget = map.ReadBoolean("retaliationTarget", false),
                 InBattlescape = map.ReadBoolean("inBattlescape", false),
@@ -985,17 +986,18 @@ public static partial class OxceSaveAdapter
             : MissionStatisticSnapshot.NoInjuryList,
     };
 
-    private static SoldierSnapshot ReadSoldier(YamlMappingNode map, string defaultSoldier, RuntimeContent content, MissingRules missing)
+    /// <param name="autoCombatDefault">The option <c>autoCombatDefaultSoldier</c>, which the reference's <c>Soldier</c> is made with before its node is read over it.</param>
+    private static SoldierSnapshot ReadSoldier(YamlMappingNode map, string defaultSoldier, RuntimeContent content, MissingRules missing, bool autoCombatDefault)
     {
         var type = map.ReadString("type", defaultSoldier);
         return new(type, map.ReadInt32("id", 0))
         {
             PreservationKey = map.ReadString("oxcePortEntityKey", $"soldier:{YamlValueReader.ReadInt32(map, "id", 0)}"),
-            Personal = ReadSoldierPersonal(map, content, missing, content.RuntimeRules.Soldiers.TryGet(type, out _)),
+            Personal = ReadSoldierPersonal(map, content, missing, content.RuntimeRules.Soldiers.TryGet(type, out _), autoCombatDefault),
         };
     }
 
-    private static SoldierPersonalState? ReadSoldierPersonal(YamlMappingNode map, RuntimeContent content, MissingRules missing, bool loaded)
+    private static SoldierPersonalState? ReadSoldierPersonal(YamlMappingNode map, RuntimeContent content, MissingRules missing, bool loaded, bool autoCombatDefault)
     {
         if (!map.TryGet("initialStats", out _)) return null;
         var craft = map.TryGet("craft", out var node) ? RequireMap(node!, "soldier craft") : null;
@@ -1014,7 +1016,7 @@ public static partial class OxceSaveAdapter
             HealthMissing = map.ReadInt32("healthMissing", 0),
             Improvement = map.ReadInt32("improvement", 0),
             PsiStrImprovement = map.ReadInt32("psiStrImprovement", 0),
-            AllowAutoCombat = map.ReadBoolean("allowAutoCombat", true),
+            AllowAutoCombat = map.ReadBoolean("allowAutoCombat", autoCombatDefault),
             IsLeeroyJenkins = map.ReadBoolean("isLeeroyJenkins", true),
             CorpseRecovered = map.ReadBoolean("corpseRecovered", false),
             PreviousTransformations = ReadIntMap(map, "previousTransformations"),
@@ -1179,7 +1181,7 @@ public static partial class OxceSaveAdapter
     }
 
     private static TransferSnapshot ReadTransfer(YamlMappingNode map, int id, string defaultSoldier,
-        (double Longitude, double Latitude) basePosition, WorldMarkerIndex markers, RuntimeContent content, MissingRules missing)
+        (double Longitude, double Latitude) basePosition, WorldMarkerIndex markers, RuntimeContent content, MissingRules missing, bool autoCombatDefault)
     {
         RejectDuplicateKnownKeys(map, ["hours", "soldier", "craft", "itemId", "itemQty", "scientists", "engineers", "delivered", "oxcePortTransferId"]);
         var payloads = TransferPayloadKeys.Count(key => map.TryGet(key, out _));
@@ -1189,7 +1191,7 @@ public static partial class OxceSaveAdapter
         if (map.TryGet("soldier", out var soldierNode))
         {
             var soldier = RequireMap(soldierNode!, "transfer soldier");
-            var value = ReadSoldier(soldier, defaultSoldier, content, missing);
+            var value = ReadSoldier(soldier, defaultSoldier, content, missing, autoCombatDefault);
             return Preserve(new(id, hours, CampaignTransferKind.Soldier, value.RuleId, 1, value, Delivered: delivered));
         }
         if (map.TryGet("craft", out var craftNode))

@@ -44,6 +44,9 @@ public sealed partial class InventoryState : ScreenState
     private long? _revision;
     private bool _shown, _closed, _finishPending;
 
+    /// <summary>What was typed while the host ran another player's command is still to be sent.</summary>
+    private bool _renameWaits;
+
     /// <summary>The screen came on top while the host ran another player's command and answered nothing: <see cref="Init"/> is still to be done.</summary>
     private bool _initWaits;
 
@@ -203,6 +206,7 @@ public sealed partial class InventoryState : ScreenState
         if (_closed) return;
         _initWaits = _battle.Queries.Busy;
         if (_initWaits || FollowsFirstTurn()) return;
+        if (_renameWaits) Rename();
         LinksButton.SetVisible(Context.Ui.ExtendedLinks);
         if (ViewToShow() is not { } view)
         {
@@ -230,6 +234,7 @@ public sealed partial class InventoryState : ScreenState
         base.Think();
         if (_closed || FollowsFirstTurn()) return;
         ShowAmmo();
+        if (_renameWaits && !_battle.Queries.Busy) Rename();
         if (_initWaits)
         {
             if (!_battle.Queries.Busy) Init();
@@ -349,30 +354,39 @@ public sealed partial class InventoryState : ScreenState
         }
     }
 
-    /// <summary>InventoryState::edtSoldierPress: the edit is not behind the links' button, which goes while the name is edited, and has a soldier's name without the stat string.</summary>
+    /// <summary>InventoryState::edtSoldierPress: the edit is not behind the links' button, which goes while the name is edited, and has a soldier's name without the stat string,
+    /// which only the host knows: while it runs another player's command there is no edit, or the string would be the name's.</summary>
     private void BeginName(InterfaceAction action)
     {
-        if (LinksButton.Visible)
+        if (_renameWaits) Rename();
+        // The press is the button's, which says nothing of the name.
+        if (LinksButton.Visible && action.AbsoluteXMouse >= LinksButton.X)
         {
-            if (action.AbsoluteXMouse >= LinksButton.X)
-            {
-                NameEdit.SetFocus(false);
-                return;
-            }
-            LinksButton.SetVisible(false);
+            NameEdit.SetFocus(false);
+            return;
         }
+        if (_battle.Queries.Busy)
+        {
+            NameEdit.SetFocus(false);
+            Items.ShowWarning(SessionReasons.CommandRunning);
+            return;
+        }
+        LinksButton.SetVisible(false);
         if (Items.View is { } view && _battle.Queries.QueryUnitInfo(view.UnitId)?.SoldierName is { } name) SetName(name);
     }
 
     private void SetName(string name)
     {
-        _named = name;
+        (_named, _renameWaits) = (name, false);
         NameEdit.SetText(name);
     }
 
-    /// <summary>InventoryState::edtSoldierChange: each key that changes the name changes the soldier's; any other unit keeps its own whatever is typed.</summary>
+    /// <summary>InventoryState::edtSoldierChange: each key that changes the name changes the soldier's; any other unit keeps its own whatever is typed. What is typed while the host runs
+    /// another player's command is sent after it.</summary>
     private void Rename()
     {
+        _renameWaits = _battle.Queries.Busy;
+        if (_renameWaits) return;
         if (NameEdit.Content == _named || Items.View is not { } view || _battle.Queries.QueryUnitInfo(view.UnitId)?.SoldierName is null) return;
         _named = NameEdit.Content;
         if (_battle.Commands.Execute(new RenameSoldier(view.UnitId, _named)).Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked) ShowRefusal(blocked);
@@ -543,6 +557,7 @@ public sealed partial class InventoryState : ScreenState
     private void Close()
     {
         if (_closed) return;
+        if (_renameWaits) Rename();
         if (_inBattle)
         {
             // The host may have closed it already, which it answers with a refusal that says nothing to the player. While it runs another player's command it would not hear of the close, so the screen stays.

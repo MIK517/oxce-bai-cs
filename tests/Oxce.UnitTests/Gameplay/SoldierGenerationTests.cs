@@ -26,7 +26,7 @@ public sealed class SoldierGenerationTests
         };
         var random = new SplitMix64RandomSource(42);
         var before = random.State;
-        Assert.Throws<InvalidDataException>(() => SoldierGeneration.Generate(rule, "ARMOR", -1, new HashSet<string>(StringComparer.Ordinal), random));
+        Assert.Throws<InvalidDataException>(() => SoldierGeneration.Generate(rule, "ARMOR", -1, new HashSet<string>(StringComparer.Ordinal), random, autoCombatDefault: true));
         Assert.Equal(before, random.State);
     }
 
@@ -39,7 +39,7 @@ public sealed class SoldierGenerationTests
         Assert.Equal(100, pool.GlobalWeight);
         Assert.Equal(pool.MaleFirst, pool.FemaleFirst);
         var generated = SoldierGeneration.Generate(rule, "ARMOR", -1,
-            new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(42));
+            new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(42), autoCombatDefault: true);
         Assert.Equal("Alex Example", generated.Name);
         Assert.Equal("Comet", generated.Callsign);
         Assert.Equal(1, generated.Gender);
@@ -72,8 +72,8 @@ public sealed class SoldierGenerationTests
         rule = rule with { NamePools = [fallback, femaleOnly, maleWithoutCallsigns] };
 
         Assert.Null(SoldierGeneration.GenerationRestriction(rule));
-        var female = SoldierGeneration.Generate(rule, "ARMOR", 1, new HashSet<string>(StringComparer.Ordinal), new CountingRandom());
-        var male = SoldierGeneration.Generate(rule, "ARMOR", 2, new HashSet<string>(StringComparer.Ordinal), new CountingRandom());
+        var female = SoldierGeneration.Generate(rule, "ARMOR", 1, new HashSet<string>(StringComparer.Ordinal), new CountingRandom(), autoCombatDefault: true);
+        var male = SoldierGeneration.Generate(rule, "ARMOR", 2, new HashSet<string>(StringComparer.Ordinal), new CountingRandom(), autoCombatDefault: true);
 
         Assert.Equal(1, female.Gender);
         Assert.Equal("Valkyrie", female.Callsign);
@@ -86,10 +86,10 @@ public sealed class SoldierGenerationTests
     {
         var rule = Assert.Single(CampaignLogisticsTests.LoadFixture().RuntimeRules.Soldiers.Rules, r => r.Id == "RECRUIT").Value;
         var first = new CountingRandom();
-        SoldierGeneration.Generate(rule, "ARMOR", -1, new HashSet<string>(StringComparer.Ordinal), first);
+        SoldierGeneration.Generate(rule, "ARMOR", -1, new HashSet<string>(StringComparer.Ordinal), first, autoCombatDefault: true);
         var duplicate = new CountingRandom();
         var generated = SoldierGeneration.Generate(rule, "ARMOR", -1,
-            new HashSet<string>(StringComparer.Ordinal) { "Alex Example" }, duplicate);
+            new HashSet<string>(StringComparer.Ordinal) { "Alex Example" }, duplicate, autoCombatDefault: true);
         Assert.Equal("Alex Example", generated.Name);
         Assert.Equal(first.Calls * 10, duplicate.Calls);
     }
@@ -122,7 +122,7 @@ public sealed class SoldierGenerationTests
     public void RegeneratingWithoutNamePoolsKeepsExistingIdentity()
     {
         var rule = Assert.Single(CampaignLogisticsTests.LoadFixture().RuntimeRules.Soldiers.Rules, r => r.Id == "RECRUIT").Value;
-        var personal = SoldierGeneration.Generate(rule, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(7));
+        var personal = SoldierGeneration.Generate(rule, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(7), autoCombatDefault: true);
         var random = new CountingRandom();
         var regenerated = SoldierGeneration.RegenerateName(personal with { Nationality = 5 }, rule with { NamePools = [] }, random);
         Assert.Equal(personal with { Nationality = 0 }, regenerated);

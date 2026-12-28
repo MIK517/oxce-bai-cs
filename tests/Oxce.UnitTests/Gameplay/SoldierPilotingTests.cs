@@ -12,7 +12,7 @@ public sealed class SoldierPilotingTests
         var rules = CampaignLogisticsTests.LoadFixture().RuntimeRules;
         var soldier = rules.Soldiers[rules.Soldiers.GetRequired("RECRUIT")].Value;
         var craft = rules.Crafts[rules.Crafts.GetRequired("INTERCEPTOR")].Value;
-        var personal = SoldierGeneration.Generate(soldier, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(1));
+        var personal = SoldierGeneration.Generate(soldier, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(1), autoCombatDefault: true);
         Assert.False(SoldierPiloting.MeetsRequirements(personal, soldier, craft, rules));
         personal = personal with { Commendations = [new("STR_MEDAL_ORIGINAL8_NAME", "NoNoun", 20)] };
         Assert.True(SoldierPiloting.MeetsRequirements(personal, soldier, craft, rules));
@@ -27,7 +27,7 @@ public sealed class SoldierPilotingTests
         var rules = CampaignLogisticsTests.LoadFixture().RuntimeRules;
         var soldier = rules.Soldiers[rules.Soldiers.GetRequired("RECRUIT")].Value;
         var craft = rules.Crafts[rules.Crafts.GetRequired("INTERCEPTOR")].Value;
-        var personal = SoldierGeneration.Generate(soldier, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(1)) with
+        var personal = SoldierGeneration.Generate(soldier, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(1), autoCombatDefault: true) with
         {
             CurrentStats = new Dictionary<string, short> { ["tu"] = short.MaxValue },
             TransformationBonuses = new Dictionary<string, int> { ["PILOT_BONUS"] = 0 },

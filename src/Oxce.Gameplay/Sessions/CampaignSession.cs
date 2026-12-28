@@ -38,6 +38,9 @@ public sealed class CampaignSession
     /// </summary>
     public bool Busy => _busy;
 
+    /// <summary>The background command that keeps the session <see cref="Busy"/>, for the frame thread; null for none.</summary>
+    public ICampaignCommand? Running => _run?.Command;
+
     /// <summary>Starts the work of background commands: inline by default (the command runs before the submit returns), a thread in the app, a manual queue in tests.</summary>
     public ISessionCommandScheduler Scheduler
     {

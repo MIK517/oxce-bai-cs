@@ -49,11 +49,18 @@ public sealed partial class BattlescapeState
         ShowAsked();
     }
 
-    /// <summary>Opens a window of a key or of the extended links that the host's answer is shown in. The AI's next step begins as soon as the last one is shown, so that the player would have to press between the two; the steps of another player's AI are as close.</summary>
+    /// <summary>Opens a window of a key or of the extended links that the host's answer is shown in. The AI's next step begins as soon as the last one is shown, so that the player would have to press between the two; the steps of another player's AI are as close.
+    /// Once a command has ended the turn in which the press was made nothing opens, also while what came before that end is still to be shown: the host's answer would be of the time after it.</summary>
     private void ShowFromHost(Action window)
     {
-        if (Commands.AutoCombatOpen || _queries.Busy && !OthersPlay) Ask(window);
-        else window();
+        var others = OthersPlay;
+        if (Commands.AutoCombatOpen || _queries.Busy && !others) Ask(Open);
+        else Open();
+
+        void Open()
+        {
+            if (OthersPlay == others && !_events.Any(static heard => heard.Event is BattleSideChanged)) window();
+        }
     }
 
     /// <summary>Ctrl, Shift and Del between two steps of the AI's, whose next one finds the units without time units. A step that ended the turn leaves nothing to clear: the host's units have those of the next turn.</summary>

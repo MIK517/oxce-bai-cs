@@ -320,6 +320,34 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal((turn + 1, play.Screen), (play.Screen.Map.Model.Turn, play.Top));
     }
 
+    /// <summary>A step of another player's AI has the host at work when this player closes the turn's screen: what that opens comes after the step (the branch audit's G-M1).</summary>
+    [Fact]
+    public void ATurnWhoseScreenClosesDuringAnotherPlayersStepOpensAfterIt()
+    {
+        var (arena, _, _) = Auto(on: false);
+        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
+        using var play = new Playing(mods, arena, existing: session);
+        play.Click(play.Screen.EndTurnButton);
+        for (var guard = 0; guard < 3000 && !(play.Top is NextTurnState && play.Screen.Map.Model is { Side: BattleFaction.Player, Turn: 2 }); guard++)
+        {
+            if (!ReferenceEquals(play.Top, play.Screen)) play.Click(100, 60);
+            play.Tick();
+        }
+        Assert.IsType<NextTurnState>(play.Top);
+        play.Context.Layer.Ui.SetAutoCombat(true);
+        play.Screen.Map.Camera.CenterOnPosition(At(20, 20));
+        var end = BattleTestSupport.Occupy(session, play.Handle);
+        play.Click(100, 60);
+        play.Tick(3);
+        Assert.Equal((play.Screen, At(20, 20), false), (play.Top, play.Screen.Map.Camera.CenterPosition, play.Commands.AutoCombatOpen));
+        end();
+        play.Tick();
+        Assert.Equal((play.Screen, arena.Soldier.Id, arena.Soldier.RequiredPosition), (play.Top, play.Selected, play.Screen.Map.Camera.CenterPosition));
+        // The AI goes on, and the choice made meanwhile has reached the battle.
+        Assert.True(play.Commands.AutoCombatOpen);
+        Assert.True(HostSwitch(arena));
+    }
+
     [Fact]
     public void EachStepIsAskedForOnceTheLastIsShownAndTheTurnEndsByItself()
     {

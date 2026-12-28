@@ -172,8 +172,10 @@ stays in the list with what he has learnt, as he is X-COM's own.
 **While the host runs another player's command an inventory stays as it is** (S21; the reference has one player). A click
 changes nothing and keeps the held item, a return from a page shows the unit once the command has ended, OK in the battle is
 refused with `session.command-running`, as the host would not hear of the close, and the save window stays open with its
-name. The windows that the battlescape's keys and links open wait for the command's end, but in another side's turn they do
-nothing.
+name. No edit of the soldier's name begins then, which is told with the same code; what is typed in one that has begun is sent
+when the command has ended, also before an OK or a new edit. The windows that the battlescape's keys and links open wait for the
+command's end, but in another side's turn they do nothing, nor when the command that ended has ended the turn, also while
+what came before the turn's end is still to be shown.
 
 **A player who has nobody to equip before the battle waits in the inventory** for the one who has (S21). When no unit of the side
 has an inventory the screen closes at once, as the reference's does.
@@ -182,7 +184,9 @@ has an inventory the screen closes at once, as the reference's does.
 does not confirm the next battle's briefing unread.
 
 **The hit log has a line for each weapon of other players' attacks** (S21). The reference begins a line where its one player
-chooses an attack; here the event's weapon begins it, as no client hears of another's choice.
+chooses an attack; here the event's weapon begins it, as no client hears of another's choice. Whose attack it is goes by the
+unit that attacks, not by the command that led to it, so a soldier of the player's own that goes berserk as another player ends
+the turn has no such line.
 
 **The promoted of a lost base are never listed** (S21). The reference opens no window after a lost base either, but keeps the mark of the
 soldiers of other bases until the next window of promotions, which lists them too (`Soldier::isPromoted`).
@@ -243,10 +247,11 @@ item in the inventory is a query of its own, asked for the one item under the po
     one step of the AI here and stays whole (ADR 0055); the button ends only a projectile's flight.
   - Alt and C does nothing: it names a place, and the rules are ahead of what is shown (ADR 0055). Ctrl, Shift and Del names
     none, so it takes the time units between two steps, and does nothing if the step before it ended the turn.
-  - Ctrl and X, which mutes the units' answers, is branch 5's.
-  - A window asked for in the step that ends the turn opens when the host has thought the aliens' turn through too, as the two are
-    one run, over the start of the aliens' turn. The melee preview shows nothing then. Of two windows asked for in one
-    step the last one counts; the time units that Ctrl, Shift and Del takes go all the same.
+  - Ctrl and X, which mutes the units' answers, is branch 5's; until then it does nothing.
+  - A window of Ctrl and B, E or M, or of the links' Briefing and Notes, that is asked for in the step that ends the turn, or after it while the
+    step is still shown, does not open: the host has thought the aliens' turn through too, as the two are one run, and
+    would answer with the time after it. The list of the AI's units, whose key works in any side's turn, does. Of two
+    windows asked for in one step the last one counts; the time units that Ctrl, Shift and Del takes go all the same.
   - A key that both the list of the AI's units and a window have opens the window alone; the reference lays the list over it.
 - The aim of a weapon stays while its unit stays selected, with its cursor, as `_currentAction.targeting` does. It ends with
   another selection, without the weapon, after a launch by the AI, and with the turn. A throw by the AI takes only the mark of

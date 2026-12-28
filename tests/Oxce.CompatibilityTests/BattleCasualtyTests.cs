@@ -650,13 +650,17 @@ public sealed class BattleCasualtyTests
     [Fact]
     public void AFriendlyInfectedUnitSpawnsOnItsSideAndASpawnUnitTheModLacksIsNoConversion()
     {
-        var arena = Duel();
+        // Both grenades are over its strength, which holds X-COM's own units alone.
+        var arena = Duel(grenade: "weight: 200", alienExtra: "    builtInWeapons: [GRENADE, GRENADE]\n",
+            more: static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: false", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: true"));
         arena.Alien.SpawnUnit = "ALIEN";
         arena.Alien.SpawnUnitFaction = (int)BattleFaction.Player;
         arena.Alien.Health = 0;
         Check(arena);
         var spawned = arena.Battle.Units[^1];
         Assert.Equal((BattleFaction.Player, true, arena.Alien.SpawnUnitFaction), (spawned.Faction, spawned.SummonedPlayerUnit, spawned.SpawnUnitFaction));
+        // What a summoned unit brings is not X-COM's (BattleUnit::addItem).
+        Assert.Equal([("GRENADE", false), ("GRENADE", false)], arena.Battle.InventoryOf(spawned).Where(static item => !item.IsSpecialWeapon).Select(static item => (item.ItemType, item.XcomProperty)));
 
         // A spawn unit that does not exist converts nothing; the unit dies as any other (the reference would dereference a missing rule).
         var missing = Duel();

@@ -53,19 +53,7 @@ public sealed partial class BattlescapeState
             _medikit = null;
             if (closed.ClosedWith is { } refused) ShowRefusal(refused.Code, refused.TextKey ?? "");
         }
-        // NextTurnState::close (btnCenterClick), and the first opening.
-        if (_opensTurn && !_queries.Busy)
-        {
-            _opensTurn = false;
-            Commands.Refresh();
-            if (Model.Side == Model.Viewer.Faction)
-            {
-                ShowTouchButtons(TouchButtonsChange.Restore);
-                if (Commands.SelectedUnitId is null && Commands.Selection?.SelectableUnitIds is [var first, ..]) Commands.Select(first);
-                ShowSelection();
-                Center();
-            }
-        }
+        OpenTurn();
         if (_endTurnConfirmed)
         {
             _endTurnConfirmed = false;
@@ -73,6 +61,19 @@ public sealed partial class BattlescapeState
             return;
         }
         SetupCursor();
+    }
+
+    /// <summary>NextTurnState::close (btnCenterClick), and the first opening; after the command that the host runs for another player, if it does.</summary>
+    private void OpenTurn()
+    {
+        if (!_opensTurn || !IsTop || _queries.Busy) return;
+        _opensTurn = false;
+        Commands.Refresh();
+        if (Model.Side != Model.Viewer.Faction) return;
+        ShowTouchButtons(TouchButtonsChange.Restore);
+        if (Commands.SelectedUnitId is null && Commands.Selection?.SelectableUnitIds is [var first, ..]) Commands.Select(first);
+        ShowSelection();
+        Center();
     }
 
     /// <summary>One step of the application: the end of a turn that the host finished, what the session told, and the next beat of it.</summary>
@@ -87,6 +88,7 @@ public sealed partial class BattlescapeState
             Shift = (modifiers & Input.InputKeyModifiers.Shift) != 0,
         };
         if (screen != Model.Screen) Model.Screen = screen;
+        OpenTurn();
         // (Between the turns of two sides the host tells nothing for a moment.) A step of the AI's for the player's units has progress to tell only once it has ended the turn and another side thinks.
         if (!Commands.RunOpen) Map.Thinking = null;
         else if (Commands.RunProgress is { } progress) Map.Thinking = progress;
@@ -303,7 +305,7 @@ public sealed partial class BattlescapeState
     private bool Show(Heard heard)
     {
         var raised = heard.Event;
-        Battle.HitLog.Hear(raised, Model, heard.Own);
+        Battle.HitLog.Hear(raised, Model);
         if (raised is UnitFired or UnitMeleeAttacked or UnitPanicked) _autoAttacks |= heard.Auto;
         if (_animator.Begin(raised))
         {
@@ -433,7 +435,7 @@ public sealed partial class BattlescapeState
         while (_events.TryPeek(out var next) && (BattleAnimator.IsEffect(next.Event) || next.Event is PsiAttackNoticed or BattleOutcomePending || BecomesAnother(next.Event)))
         {
             _events.Dequeue();
-            Battle.HitLog.Hear(next.Event, Model, next.Own);
+            Battle.HitLog.Hear(next.Event, Model);
             Apply(next.Event);
             // (A mind control that decides the battle says so before its infobox.)
             if (next.Event is BattleOutcomePending outcome) _outcome = outcome;

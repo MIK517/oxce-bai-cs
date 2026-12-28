@@ -388,8 +388,7 @@ public sealed partial class CampaignState
                     {
                         var soldierId = nextSoldierId++;
                         var personal = SoldierGeneration.Generate(rule, _content.RuntimeRules.Armors.GetExternalId(rule.Armor),
-                            SelectNationality(rule, origin), names, _random) with
-                        { AllowAutoCombat = Options.AutoCombatDefaultSoldier };
+                            SelectNationality(rule, origin), names, _random, Options.AutoCombatDefaultSoldier);
                         if (rule.SpawnedTemplate is { } template)
                         {
                             var nationality = personal.Nationality;

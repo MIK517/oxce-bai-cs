@@ -15,8 +15,8 @@ namespace Oxce.Engine.Battlescape;
 /// </summary>
 public sealed class BattleAfterScreen : BattleScreenBase
 {
-    public const string GlobalCode = "containment.global-unsupported (Phase 8, GlobalAlienContainmentState)";
-    public const string FollowUpCode = "event.follow-ups-unsupported (Phase 8, the event's cutscene and Ufopaedia articles)";
+    public const string GlobalCode = "containment.global-unsupported (Phase 8 branch 9, GlobalAlienContainmentState)";
+    public const string FollowUpCode = "event.follow-ups-unsupported (Phase 8 branch 11, the event's cutscene, and branch 10, its Ufopaedia articles)";
     public const char CancelKey = '\u001b', SellKey = 'v', TransferKey = 't', CleanupKey = 'c', GlobalKey = 'g', KillKey = 'k';
 
     private const int WindowX = 160, WindowY = 100, ButtonsY = 180, ButtonHeight = 12, FirstRow = 56;

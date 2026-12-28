@@ -33,7 +33,7 @@ for the session rules.
 | S18 `autoCombat`'s rules | Done (2026-12-27) |
 | S19 `autoCombat` played, `SoldiersAIState` | Done (2026-12-27) |
 | S20 the end of the 640x400 battle screens, options, acceptance | Done (2026-12-27) |
-| S21 branch audit | In progress: the first findings closed (2026-12-28) |
+| S21 branch audit | Done (2026-12-28): the findings on every slice, on the branch as a whole and on the fixes of the first part closed, but for one left open (X-L3) |
 
 ## S0 — Planning (2026-12-26)
 
@@ -615,7 +615,7 @@ Tests: `BattlescapePlayTests` (`BattlescapePlayTests.Auto.cs`), `SoldiersAIState
   Ctrl, Shift and Del takes the time units between two steps of the AI (`ClearAllTimeUnits`), also when a window is asked for in the same step. `--campaign-sdl` writes the options after its last save, which may change them. ADR 0056 names what is not as in the reference while the AI plays.
 - **The old screens:** no 640x400 screen of the battle is left but `BattleAfterScreen` and `BattleEndingScreen`, and `BattleScreenBase`, `BattleUiContext` and its colours have only what these two use. `BattleScreens` keeps
   `Push` and `Replace` for a 640x400 client (the bases over the debriefing's windows and the two screens); its info screens are `maximizeInfoScreens`', which the ported ones use.
-- **The options:** each one of [branch 3's table](battle-map-status.md#s23--the-end-of-the-old-client-2026-12-25) for this branch is read and has a test that names it, or is in a row with its owner there. `autoCombatDefaultSoldier` had none (`BattleAutoCombatTests.TheSoldiersOfANewCampaignFollowTheirOption`).
+- **The options:** each one of [branch 3's table](battle-map-status.md#s23--the-end-of-the-old-client-2026-12-25) for this branch is read and has a test that names it, or is in a row with its owner there. `autoCombatDefaultSoldier` had none (`BattleAutoCombatTests.TheSoldiersOfANewCampaignFollowTheirOption`; S21 gave it to every other new soldier).
   `includePrimeStateInSavedLayout` and `autoCombatDefaultSoldier` are the campaign's (`CampaignOptions`). `keyBattleVoxelView` did nothing and said nothing; it now names branch 11, also while the AI or others play. `keyInventoryArmor` drops the held item with
   `oxceInventoryDropItemOverPaperdoll`, as the armor's button does.
 
@@ -659,13 +659,30 @@ The findings on S1 to S17 and on the fixes that S20 made. Each code change has a
   (`BattleEndScreenTests.TheOkOfABattleThatIsOverLeavesTheNextOneAlone`).
 - **The allocation at each pass of an open screen** (E-L1; S13's review measured it and took the query proxy for the cause): the question for the battle's revision worked out the whole viewer. It asks now only whether the player has a unit (`IBattleControllerQuery.AnyController`), without a list or a closure
   (`MiniMapStateTests.ToAskAtEachPassWhetherTheBattleHasChangedAllocatesNothing`, `BattleSessionQueryTests.TheRevisionIsToldToAPlayerWithAUnitOfItsOwnOrOneThatAnotherSideHolds`).
-- **The hit log** begins a line for each weapon of other players' attacks (E-L2; `BattlescapePlayTests.AnotherPlayersAttacksHaveALineOfTheirWeapon`, `TheBattlescapeTellsTheLogWhoseTheAttackIs`).
+- **The hit log** begins a line for each weapon of other players' attacks (E-L2; `BattlescapePlayTests.AnotherPlayersAttacksHaveALineOfTheirWeapon`, `TheLogGoesByWhoseUnitAttacksAndNotByWhoseCommandItWas`).
 - **The place of a held soldier** that X-COM does not see is not told (E-L3, a deliberate difference, ADR 0056; `BattleListStateTests.TheHostTellsThePlaceOfAHeldSoldierOnlyWhileXcomSeesIt`).
 - **`--campaign-sdl`** writes the options also when the save throws (`GameApplicationTests.TheCampaignCommandWritesTheOptionsAlsoWhenTheSaveThrows`).
 - **Documents:** the plan's checks of a layout, the inventory with a base (branch 8), the debug mode's ID and the quick battle's windows (branch 11), ADR 0056 on the aim after a throw and the promoted of a lost base, and older records that named replaced screens.
 
 The inventory's unload button plays the drop's sound by the depth, as each drop does, where the reference takes the surface's also under water (`getSoundByDepth(0, Mod::ITEM_DROP)`, `InventoryState.cpp:1234`): a difference that is kept and that branch 5 will make heard.
 
+## S21 — The branch audit, second part (2026-12-28)
+
+The findings on S18 to S20 (G), on the branch as a whole (X) and on the first part's fixes (1F). Each code change has a test that was seen to fail with the change taken out.
+
+- **The AI and several players** (G-M1): a turn whose screen closes while another player's step runs opens once the step has ended (`BattlescapeState.OpenTurn`; `BattlescapePlayTests.ATurnWhoseScreenClosesDuringAnotherPlayersStepOpensAfterIt`).
+- **A save or a load that meets a step of X-COM's AI** waits for its end (G-M2, `IGameApplication.SaveWaits`, ADR 0054; `GameApplicationTests.AQuickSaveOrLoadDuringAStepOfTheAiHappensAfterIt`, `SaveGameStateTests.TheSaveWaitsForAStepOfTheAi`, `LoadGameStateTests.TheLoadWaitsForAStepOfTheAi`).
+- **`autoCombatDefaultSoldier`** is what every new soldier starts with (G-M3): `SoldierGeneration.Generate` asks for it, so a manufactured, an event's, a recovered and a cloned one have it, and one of a save without the key
+  (`StrategicWorldHuntingTests.ManufacturedSoldiersMatchNativeCallerAndPendingNameRetries`, `StrategicReadinessRegressionTests.ACloneStartsWithTheOptionOfTheAi`, `CampaignLogisticsTests.ASoldierOfASaveWithoutTheAisKeyHasTheOptions`).
+- **The unattended run of the whole flow** (X-M1) stopped at the debriefing since S16. It closes the windows after a battle again and names the state it stops at (`GameApplicationTests.AnUnattendedRunClosesWhatFollowsABattleAndNamesWhatStoppedIt`).
+  `--sdl-menu-smoke` passes with an xcom1 and an xcom2 battle save, through the debriefing to the geoscape.
+- **While the host runs another player's command** no name's edit begins and what was typed is sent after it (1F-M1; `InventoryStateTests.WhileTheHostRunsAnotherCommandNoNameBeginsAndWhatIsTypedIsSentAfterIt`, `ANameTypedWhileTheHostRanAnotherCommandIsSentBeforeAnOkOrANewEdit`),
+  and a window that was asked for does not open when the command ended the turn (1F-M2; `BattlescapePlayTests.AWindowsKeyDoesNothingWhenAnotherPlayersCommandEndedTheTurn`),
+  nor after the own AI's step that ended it, while that is still shown (`AWindowsKeyDoesNothingAfterTheStepOfTheAiThatEndedTheTurn`). A press on the inventory's links button is no name's and says nothing of the command. ADR 0056 has the first two.
+- **The hit log** goes by whose unit attacks (1F-L1; `BattlescapePlayTests.TheLogGoesByWhoseUnitAttacksAndNotByWhoseCommandItWas`), and the battle's feed allocates nothing when nothing was heard (X-L2; `MiniMapStateTests.ToHearNothingAtEachPassAllocatesNothing`).
+- **Three refusals** name their branches (X-L1). **Tests** that held less than their names said hold it now (1F-L2, 1F-L3), and summaries and older records are corrected (G-L1, X-L4, 1F-L4).
+
+**Left open:** X-L3, the closing and following that `MiniMapState`, `MedikitState`, `ScannerState`, `UnitInfoState` and `AlienInventoryState` repeat (in "Left to build on").
 
 ## Left to build on
 
@@ -750,14 +767,22 @@ From this branch:
 
 - **S21:** what is asked at each pass of an open screen allocates nothing (`QueryBattleRevision` by `IBattleControllerQuery.AnyController`; `CampaignState.Read` with a state argument), held by `MiniMapStateTests.ToAskAtEachPassWhetherTheBattleHasChangedAllocatesNothing`.
   A command of a screen that is refused with `session.command-running` leaves the screen as it is. A test of that: `BattleTestSupport.Occupy(port, scheduler)`, `InventoryStateTests.Playing.Occupy`.
+  A branch that touches a battle screen or what follows a battle repeats `--sdl-menu-smoke` with an xcom1 and an xcom2 battle save (a fresh user folder with the one save in the master's folder): `--campaign-sdl-smoke` stays on the geoscape. A new window after a battle that does not derive from `DebriefingWindowState` is named in `GameCommand.SmokeClosesAfterBattle` (`GameApplication.cs`).
+  What makes a soldier passes `CampaignOptions.AutoCombatDefaultSoldier`. A save or a load asks `IGameApplication.SaveWaits` first. X-L3 is open: a base class with `Close` and one `Follow(revision)` for the five screens over the battlescape, about 130 lines changed; the next one that changes them all can bring it.
 
 The client's refusal codes of this branch are constants at the top of `BattlescapeState.Play.cs`; each slice removes its own.
 
 ## Next
 
-**S21**, the branch audit, goes on by the plan's table ([row S21](phase-8-plan.md#branch-4--battle-screens-and-inventory)). The findings on S1 to S17 and on S20's fixes are closed ([above](#s21--the-branch-audit-first-part-2026-12-28)). Left:
+This branch is done. **Branch 5, `claude/game-audio`**, is next ([plan](phase-8-plan.md#branch-5--game-audio)): the audio service, every music format of the corpus, MIDI and AdLib, the battle's and the geoscape's sounds. It has no slices yet: its first step is to plan them.
 
-1. The findings on S18 to S20 (auditor G) and on the branch as a whole (auditor X).
-2. The review of the first part's fixes and of the fixes of 1.
+What it finds here:
 
-The branch is complete only after these.
+- **Cues are recorded, none is heard.** The battle's sounds are events and calls of `BattlescapeState` since branch 3 ([its list](battle-map-status.md#left-to-build-on)); the inventory's are its widget's (`Inventory.Play`, S7).
+- **A kept difference** that becomes audible: the unload button plays the drop's sound by the depth, where the reference takes the surface's also under water ([S21's first part](#s21--the-branch-audit-first-part-2026-12-28)).
+- **Its own refusal:** `BattlescapeState.MusicTrackCode`, for `keySelectMusicTrack` and the music button of the extended links (`SelectMusicTrackState`).
+- **A key that is missing without a refusal:** Ctrl and X turns `oxceEnableUnitResponseSounds` over where the mod has `enableUnitResponseSounds` (`BattlescapeState.cpp:2885-2891`). Here it does nothing and shows no code: the option is only stored, and the mod's switch is not read yet.
+- **The volumes** of the options are stored and told to the app, which plays nothing ([plan](phase-8-plan.md), branch 2's row S11).
+- **To repeat** when it touches a battle screen: the runs named under S21 in "Left to build on".
+
+Handed to later branches: the table in the [plan](phase-8-plan.md) has each row with its owner.

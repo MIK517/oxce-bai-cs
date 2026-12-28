@@ -356,6 +356,8 @@ public sealed partial class StrategicWorldHuntingTests
             var prior = owner.Soldiers[0] with { Personal = owner.Soldiers[0].Personal! with { CraftType = "", CraftId = 0, Name = "Alex Example" } };
             initial = initial with
             {
+                // Soldier's constructor takes the option, for a manufactured one as for one of an event or a debriefing.
+                Options = initial.Options with { AutoCombatDefaultSoldier = pending },
                 NextIds = new Dictionary<string, int>(initial.NextIds) { ["STR_SOLDIER"] = row[5].GetInt32() },
                 Bases = [owner with
                 {
@@ -375,6 +377,7 @@ public sealed partial class StrategicWorldHuntingTests
             var expected = JsonSerializer.SerializeToUtf8Bytes(row.EnumerateArray().Skip(4).Take(5).ToArray());
             Assert.Equal(CanonicalJson.Normalize(expected), CanonicalJson.Normalize(actual));
             Assert.Equal(overlay ? 45 : 30, soldier.Personal.CurrentStats["health"]);
+            Assert.Equal(pending, soldier.Personal.AllowAutoCombat);
             // The pinned Mod caller retries duplicates before applying the template
             // and final name. Pending-transfer names participate in all ten tries.
             var random = new SplitMix64RandomSource(81);
@@ -382,7 +385,7 @@ public sealed partial class StrategicWorldHuntingTests
             random.NextInclusive(0, 99); // Guaranteed country selection still draws.
             var definition = content.RuntimeRules.Soldiers[content.RuntimeRules.Soldiers.GetRequired("COUNTRY_PRODUCT_SOLDIER")].Value;
             for (var attempt = 0; attempt < row[9].GetInt32(); attempt++)
-                SoldierGeneration.Generate(definition, "ARMOR", 0, new HashSet<string>(), random);
+                SoldierGeneration.Generate(definition, "ARMOR", 0, new HashSet<string>(), random, autoCombatDefault: true);
             var template = content.RuntimeRules.Manufacture[content.RuntimeRules.Manufacture.GetRequired("SOLDIER_PRODUCT")].Value.SpawnedSoldierTemplate!;
             var personal = SoldierGeneration.ApplyTemplate(soldier.Personal, template, definition, content.RuntimeRules, random);
             if (!fixedName) SoldierGeneration.RegenerateName(personal, definition, random);

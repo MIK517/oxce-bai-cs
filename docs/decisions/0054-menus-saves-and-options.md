@@ -211,7 +211,9 @@ reference asks.
   the menu; only the right click cancels an aim, as `BattlescapeState::mapClick` (the port's earlier Esc cancel is gone). While the AI's
   turn runs the pause menu opens without its save and options, as in the reference; a quick save, an instant save or a quick load is
   refused with the reason (ADR 0043's guard), where the reference, whose cursor stays visible in the aliens' turn, opens them between the
-  AI's steps and writes the save.
+  AI's steps and writes the save. In X-COM's own turn a save or a load that meets a step of the AI that plays X-COM's units
+  (`autoCombat`, any player's) waits for its end instead (Phase 8 branch 4 S21); a battle that is over after the step is not
+  saved, and that is told. A player's end of the turn is no such step: a save during it is refused as above.
 - *Developer commands* have no menus: `--campaign-sdl` keeps its one file, its keys save to it and load from it at once, and the options key ends it.
 - *Differences.* A right click in the list of saves ends the choice of a row; the reference keeps the row, and its Save then gives that
   save an empty name. Saving in the aliens' turn under the reference's debug mode waits for that mode. Closing the window saves nothing,

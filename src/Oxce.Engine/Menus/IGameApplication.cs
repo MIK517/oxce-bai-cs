@@ -156,6 +156,12 @@ public interface IGameApplication
     LoadFailure? LoadCampaign(string? fileName);
 
     /// <summary>
+    /// Whether the host runs a step of the AI that plays X-COM's units, between two of which the reference saves and loads: a save or a load waits for its end, however it ends. In the turn that a
+    /// player ended both are refused (ADR 0054).
+    /// </summary>
+    bool SaveWaits { get; }
+
+    /// <summary>
     /// <c>SavedGame::save</c> of the open campaign in the active master's folder, named as the save's kind names it. Null when it was
     /// written, else the message of the failure, which is logged and leaves the old file.
     /// </summary>

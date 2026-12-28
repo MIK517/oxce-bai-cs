@@ -830,14 +830,14 @@ public sealed class GameApplicationTests : IDisposable
         if (fault != "the terrain's TAB") File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.TAB"), [0, 0]);
     }
 
-    private void WriteBattleSave(GameApplication game) =>
-        WriteSave(game, "battle.sav", "Battle", static snapshot => snapshot with
+    private void WriteBattleSave(GameApplication game, int tanks = 1) =>
+        WriteSave(game, "battle.sav", "Battle", snapshot => snapshot with
         {
             Battle = new BattleSnapshot(10, 10, 1, "STR_UFO_CRASH_RECOVERY")
             {
                 Turn = 5,
                 MapDataSets = ["YARD"],
-                Units = [new BattleUnitSnapshot(1_000_001, "STR_TANK", "STR_HULL", BattleFaction.Player) { Position = new(3, 3, 0), Controller = BattleController.Human(0) }],
+                Units = [.. Enumerable.Range(0, tanks).Select(static index => new BattleUnitSnapshot(1_000_001 + index, "STR_TANK", "STR_HULL", BattleFaction.Player) { Position = new(3 + 2 * index, 3, 0), Controller = BattleController.Human(0) })],
             },
         });
 
@@ -896,6 +896,92 @@ public sealed class GameApplicationTests : IDisposable
         game.Session!.Client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new AutoCombatChanged(0, false)]));
         Assert.Null(game.SaveCampaign(new SaveRequest(SaveKind.Quick)));
         Assert.Equal((false, false), (game.App.Context.Ui.AutoCombat, game.App.Options.GetBool("autoCombat")));
+    }
+
+    public enum StepEnd { GoesOn, EndsTheBattle, Fails }
+
+    /// <summary>The reference saves and loads between two steps of X-COM's AI: a key pressed during one waits for its end, also where the battle is over then or the rules threw (the branch audit's G-M2).</summary>
+    [Theory]
+    [InlineData(StepEnd.GoesOn, false)]
+    [InlineData(StepEnd.GoesOn, true)]
+    [InlineData(StepEnd.EndsTheBattle, false)]
+    [InlineData(StepEnd.Fails, false)]
+    [InlineData(StepEnd.Fails, true)]
+    public void AQuickSaveOrLoadDuringAStepOfTheAiHappensAfterIt(StepEnd end, bool load)
+    {
+        InstallBattle();
+        var game = Open();
+        RunToMenu();
+        // The step of a tank that is alone ends the turn, and without an alien the battle.
+        WriteBattleSave(game, tanks: end == StepEnd.EndsTheBattle ? 1 : 2);
+        Assert.Null(game.LoadCampaign("battle.sav"));
+        for (var pass = 0; pass < 12; pass++) Cycle();
+        var screen = Assert.IsType<BattlescapeState>(game.App.Compositor.Top);
+        Assert.Null(game.SaveCampaign(new SaveRequest(SaveKind.Quick)));
+        var file = Path.Combine(User, "xcom1", "_quick_.asav");
+        if (!load) File.Delete(file);
+        var session = game.Session!;
+        var decider = new Decides(end == StepEnd.Fails);
+        Battle(session.Campaign)!.AiDecider = decider;
+        var scheduler = new ManualSessionScheduler();
+        session.Host.Scheduler = scheduler;
+        Assert.False(game.SaveWaits);
+        game.App.Context.Ui.SetAutoCombat(true);
+        for (var pass = 0; pass < 50 && !session.Host.Busy; pass++) Cycle();
+        Assert.IsType<PlayAutoCombat>(session.Host.Running);
+        Cycle(Key(load ? 0x40000042 : 0x4000003Eu));
+        Settle();
+        var waited = (game.SaveWaits, game.App.Compositor.Top is LoadGameState, game.App.Compositor.Top is SaveGameState, game.Session, File.Exists(file));
+        // Before anything is asserted: the end of the game waits for a command that still runs, which would hang a test that failed.
+        Assert.True(scheduler.RunNext());
+        Assert.Equal((true, load, !load, session, load), waited);
+        Assert.Equal(1, decider.Thinks);
+        Assert.Equal(end == StepEnd.EndsTheBattle, session.Campaign.GetQuery<IBattleOutcomeQuery>()!.OutcomePending());
+        _now += 50;
+        Cycle();
+        Assert.False(session.Host.Busy);
+        Assert.Equal(load, !ReferenceEquals(session, game.Session));
+        Assert.DoesNotContain(Log, static line => line.StartsWith("[ERROR]\t", StringComparison.Ordinal) && line.Contains(SessionReasons.CommandRunning, StringComparison.Ordinal));
+        if (load) return;
+        // A battle that is over, or that the rules have given up, is not saved, as at any other time, and that is told.
+        Assert.Equal(end == StepEnd.GoesOn, File.Exists(file));
+        if (end == StepEnd.GoesOn) Assert.Same(screen, game.App.Compositor.Top);
+        else Assert.Contains(end == StepEnd.Fails ? "after an internal error" : "over", Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
+    }
+
+    /// <summary>Another player's end of the turn runs through the aliens' turn, in which both are refused (ADR 0054), as is any other command.</summary>
+    [Fact]
+    public void ASaveDoesNotWaitForAnotherCommand()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        Assert.False(game.SaveWaits);
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Cycle();
+        var scheduler = new ManualSessionScheduler();
+        var host = game.Session!.Host;
+        host.Scheduler = scheduler;
+        using var other = host.Attach(new PlayerId(2));
+        other.Submit(new Background());
+        Assert.Equal((true, false), (host.Busy, game.SaveWaits));
+        scheduler.RunNext();
+        host.Pump(TimeSpan.Zero);
+        Assert.Null(host.Running);
+    }
+
+    /// <summary>An AI that leaves its unit where it is, or throws.</summary>
+    private sealed class Decides(bool throws) : IBattleAiDecider
+    {
+        public int Thinks { get; private set; }
+
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            Thinks++;
+            if (throws) throw new InvalidOperationException("The AI failed.");
+            action.Type = BattleActionType.None;
+            action.Target = action.Actor.RequiredPosition;
+        }
     }
 
     /// <summary>The same at the end of <c>--campaign-sdl</c>, whose last save comes before the options are written.</summary>
@@ -1034,6 +1120,26 @@ public sealed class GameApplicationTests : IDisposable
     [InlineData(2, false, true, false, false, 2)]
     public void AnUnattendedRunFailsWhenTheCampaignOrTheSaveWasNotReached(int host, bool failed, bool campaign, bool loading, bool loaded, int expected) =>
         Assert.Equal(expected, GameCommand.SmokeResult(host, failed, campaign, loading, loaded));
+
+    /// <summary>An unattended run takes Enter through what follows a battle; the debriefing and the windows after it stopped it for as long as it did not know them (the branch audit's X-M1).</summary>
+    [Fact]
+    public void AnUnattendedRunClosesWhatFollowsABattleAndNamesWhatStoppedIt()
+    {
+        foreach (var type in new[] { typeof(DebriefingState), typeof(CannotReequipState), typeof(PromotionsState), typeof(CommendationState), typeof(CommendationLateState), typeof(InfoboxState), typeof(InfoboxOKState) })
+            Assert.True(GameCommand.SmokeClosesAfterBattle((ScreenState)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type)), type.Name);
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        Assert.Equal(nameof(MainMenuState), GameCommand.SmokeTop(game.App.Compositor.Top!));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Cycle();
+        // The geoscape is what the run ends at.
+        Assert.False(GameCommand.SmokeClosesAfterBattle(game.App.Compositor.Top!));
+        Assert.Equal("LegacyLoopState with GeoscapeClient", GameCommand.SmokeTop(game.App.Compositor.Top!));
+        game.App.Compositor.Push(ErrorMessageState.ForMenu(game.App.Context, "BROKEN", game.App.Compositor.Top!.Palette, OptionsOrigin.Geoscape));
+        Assert.False(GameCommand.SmokeClosesAfterBattle(game.App.Compositor.Top!));
+        Assert.Equal("ErrorMessageState \"BROKEN\"", GameCommand.SmokeTop(game.App.Compositor.Top!));
+    }
 
     /// <summary>The menus have one limit for all of them; a battle has it anew whenever it shows something or its host is further, also where the clock wraps.</summary>
     [Fact]

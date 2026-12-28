@@ -62,7 +62,7 @@ public sealed class BattleViewModel
     private bool _spraying;
 
     /// <summary>The hand and special buttons' middle click (Ufopaedia), refused by owner.</summary>
-    public const string UfopaediaCode = "battle.ufopaedia-unsupported (Phase 8)";
+    public const string UfopaediaCode = "battle.ufopaedia-unsupported (Phase 8 branch 10)";
 
     /// <summary>The skills menu (<c>SkillMenuState</c>) of the selected soldier while it is open, or null.</summary>
     public BattleSkillMenuView? SkillMenu { get; private set; }

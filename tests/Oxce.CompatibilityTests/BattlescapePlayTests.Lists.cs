@@ -1,6 +1,7 @@
 using Oxce.Core.Options;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
@@ -38,40 +39,54 @@ public sealed partial class BattlescapePlayTests
         );
     }
 
-    /// <summary>This client does not hear of the choice that another X-COM player makes, whose attacks stand in a line of their own weapon.</summary>
+    /// <summary>The duel with a unit of another X-COM player's at (8, 12), and the soldier's gun.</summary>
+    private static (Arena Arena, int Mate) WithAnotherPlayer()
+    {
+        var arena = Armed();
+        var mate = BattleAutoCombatTests.Mate(arena, 900, 8);
+        mate.Controller = BattleController.Human(1);
+        return (arena, mate.Id);
+    }
+
+    private static int GunOf(Playing play) => play.Screen.Map.Model.Items.Values.First(static item => item.ItemType == "GUN").ItemId;
+
+    /// <summary>This client does not hear of the choice that another X-COM player makes, whose attacks stand in a line of their own weapon; after it this player's own have the event's too, whoever chose it.</summary>
     [Fact]
     public void AnotherPlayersAttacksHaveALineOfTheirWeapon()
     {
-        using var play = new Playing(mods, Armed());
+        var (arena, mate) = WithAnotherPlayer();
+        using var play = new Playing(mods, arena);
         var (log, hear) = LogOver(play);
-        var model = play.Screen.Map.Model;
-        var (soldier, alien) = (play.Arena.Soldier.Id, play.Arena.Alien.Id);
-        var gun = model.Items.Values.First(static item => item.ItemType == "GUN").ItemId;
-        void Others(params ICampaignEvent[] events)
-        {
-            foreach (var raised in events) log.Hear(raised, model, own: false);
-        }
+        var (soldier, alien, gun) = (arena.Soldier.Id, arena.Alien.Id, GunOf(play));
         log.BeginTurn("");
         log.ChooseWeapon("Rifle");
-        // What was only chosen leaves no line in the diary here either, and the player's shot has it again.
-        Others(Shoots(soldier) with { ItemId = gun }, Struck(alien, soldier, BattleHitSize.Small), Shoots(soldier) with { ItemId = gun });
+        // What was only chosen leaves no line in the diary here either.
+        hear([Shoots(mate) with { ItemId = gun }, Struck(alien, mate, BattleHitSize.Small), Shoots(mate) with { ItemId = gun }]);
         Assert.Equal(("GUN\n\n=> hit => ", 1), (log.Text, log.Diary.Count));
-        hear([Shoots(soldier), Shoots(soldier)]);
-        Assert.Equal("Rifle\n\n=> => ", log.Text);
+        // The AI or a panic fires what nobody chose, maybe turns after the last choice.
+        hear([Shoots(soldier) with { ItemId = gun }, Shoots(soldier) with { ItemId = gun }]);
+        Assert.Equal(("GUN\n\n=> => ", 2), (log.Text, log.Diary.Count));
         // A strike too, and again after the aliens' reaction to it; an alien's shot in the other's turn of play has no weapon.
-        Others(Strikes(soldier, alien, Voxel(12, 10)) with { ItemId = gun }, new ReactionFireBegan(alien, soldier), Shoots(alien), Shoots(soldier) with { ItemId = gun });
+        hear([Strikes(mate, alien, Voxel(12, 10)) with { ItemId = gun }, new ReactionFireBegan(alien, mate), Shoots(alien), Shoots(mate) with { ItemId = gun }]);
         Assert.Equal(("GUN\n\n=> ", 5), (log.Text, log.Diary.Count));
-        Assert.Equal(["GUN  => hit => ", "Rifle  => => ", "GUN  => ", "Reaction  => "], log.Diary.Skip(1));
+        Assert.Equal(["GUN  => hit => ", "GUN  => => ", "GUN  => ", "Reaction  => "], log.Diary.Skip(1));
+        // After another side's line it is the weapon chosen last, as in the reference.
+        hear([new ReactionFireBegan(alien, soldier), Shoots(soldier) with { ItemId = gun }]);
+        Assert.Equal("Rifle\n\n=> ", log.Text);
     }
 
+    /// <summary>Another player's end of the turn may bring a soldier of this player's to shoot (a panic as the turn opens), which stays in the turn's line as after an end of his own.</summary>
     [Fact]
-    public void TheBattlescapeTellsTheLogWhoseTheAttackIs()
+    public void TheLogGoesByWhoseUnitAttacksAndNotByWhoseCommandItWas()
     {
-        using var play = new Playing(mods, Armed());
+        var (arena, mate) = WithAnotherPlayer();
+        using var play = new Playing(mods, arena);
         var log = play.Context.HitLog;
         log.BeginTurn("");
-        log.ChooseWeapon("Rifle");
-        play.Context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [Shoots(play.Arena.Soldier.Id) with { ItemId = play.Screen.Map.Model.Items.Values.First(static item => item.ItemType == "GUN").ItemId }]));
+        play.Hear(Shoots(arena.Soldier.Id) with { ItemId = GunOf(play) });
+        play.Finish();
+        Assert.StartsWith("STR_HIT_LOG_NEW_TURNSTR_HIT_LOG_NEW_BULLET", log.Text, StringComparison.Ordinal);
+        play.Hear(Shoots(mate) with { ItemId = GunOf(play) });
         play.Finish();
         Assert.StartsWith("GUN\n\n", log.Text, StringComparison.Ordinal);
     }
@@ -371,6 +386,58 @@ public sealed partial class BattlescapePlayTests
             play.Tick();
             Assert.Same(play.Screen, play.Top);
         }
+    }
+
+    /// <summary>Where the command was the other player's end of the turn, the window would tell of the time after the aliens' turn, before any of it is shown: it does not open, as in that turn.</summary>
+    [Theory]
+    [InlineData('e', false)]
+    [InlineData('e', true)]
+    [InlineData('b', false)]
+    [InlineData('b', true)]
+    public void AWindowsKeyDoesNothingWhenAnotherPlayersCommandEndedTheTurn(char key, bool queued)
+    {
+        var arena = Armed();
+        var session = new CampaignSession(arena.Campaign, arena.Campaign, static () => TimeSpan.Zero);
+        using var play = new Playing(mods, arena, Slow(), session, press: OthersPlayPress.None);
+        play.ReportsNothing = false;
+        var end = BattleTestSupport.Occupy(session, play.Handle);
+        play.Key(key, Ctrl);
+        // The side changes at once, or after something of X-COM's own turn that is still to be shown.
+        ICampaignEvent[] turn = [new BattleSideChanged(1, BattleFaction.Hostile), Go(arena.Alien.Id, At(15, 10), At(14, 10), 6)];
+        play.Context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, queued ? [Go(arena.Alien.Id, At(15, 10), At(14, 10), 6), turn[0]] : turn));
+        end();
+        for (var ticks = 0; ticks < 200; ticks++)
+        {
+            play.Tick();
+            Assert.Same(play.Screen, play.Top);
+        }
+        Assert.Equal((BattleFaction.Hostile, false, At(14, 10)), (play.Screen.Map.Model.Side, play.Screen.IsPlaying, Shown(play, arena.Alien.Id).Position));
+    }
+
+    /// <summary>The last step of the player's own AI ends the turn too: a key pressed once the host is done, while what came before the turn's end is still shown, opens nothing either.</summary>
+    [Theory]
+    [InlineData('e', true)]
+    [InlineData('b', true)]
+    [InlineData('m', true)]
+    [InlineData('e', false)]
+    [InlineData('b', false)]
+    [InlineData('m', false)]
+    public void AWindowsKeyDoesNothingAfterTheStepOfTheAiThatEndedTheTurn(char key, bool ended)
+    {
+        var arena = Armed();
+        using var play = new Playing(mods, arena, Slow(), press: OthersPlayPress.None);
+        var walk = Go(arena.Alien.Id, At(15, 10), At(14, 10), 6);
+        HearAuto(play, ended ? [walk, new BattleSideChanged(1, BattleFaction.Hostile)] : [walk]);
+        Assert.Equal((true, false, BattleFaction.Player), (play.Screen.IsPlaying, play.Commands.AutoCombatOpen, play.Screen.Map.Model.Side));
+        play.Key(key, Ctrl);
+        Assert.Equal(ended, ReferenceEquals(play.Screen, play.Top));
+        if (!ended) return;
+        for (var ticks = 0; ticks < 200; ticks++)
+        {
+            play.Tick();
+            Assert.Same(play.Screen, play.Top);
+        }
+        Assert.Equal((BattleFaction.Hostile, false), (play.Screen.Map.Model.Side, play.Screen.IsPlaying));
     }
 
     [Fact]

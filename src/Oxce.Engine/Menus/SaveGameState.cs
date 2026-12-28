@@ -6,7 +6,7 @@ namespace Oxce.Engine.Menus;
 
 /// <summary>
 /// <c>SaveGameState</c>: "saving" over the screen that opened it, in that screen's palette, for the ten passes that show it; then
-/// the application writes the save. A failure is shown over the game, which goes on.
+/// the application writes the save, after the step of X-COM's AI that the host may be at. A failure is shown over the game, which goes on.
 /// </summary>
 public sealed class SaveGameState : ScreenState
 {
@@ -55,6 +55,7 @@ public sealed class SaveGameState : ScreenState
             _passes++;
             return;
         }
+        if (_application.SaveWaits) return;
 
         PopState();
         if (_request.Kind == SaveKind.Named)

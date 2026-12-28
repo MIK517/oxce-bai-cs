@@ -14,12 +14,13 @@ public sealed class BattleSessionFeed
     private readonly object _gate = new();
     private readonly List<SessionEvents> _heard = [];
     private readonly ISessionPort _port;
+    private readonly Predicate<SessionEvents> _ends;
 
     /// <summary>A feed that reads <paramref name="port"/>'s event stream, asked for here so that every event from now on is kept.</summary>
     public BattleSessionFeed(ISessionPort port)
     {
         ArgumentNullException.ThrowIfNull(port);
-        _port = port;
+        (_port, _ends) = (port, Ends);
         port.TakeEvents();
     }
 
@@ -66,7 +67,7 @@ public sealed class BattleSessionFeed
     /// </summary>
     public IReadOnlyList<SessionEvents> TakeToEnding()
     {
-        var taken = Take(Ends);
+        var taken = Take(_ends);
         if (taken.Length <= 1 || !Ends(taken[^1])) return taken;
         foreach (var batch in taken[..^1]) TellAutoCombat(batch);
         return [taken[^1]];
@@ -89,6 +90,8 @@ public sealed class BattleSessionFeed
         foreach (var batch in _port.TakeEvents()) OnEvents(batch);
         lock (_gate)
         {
+            // Asked at each step of the application, nearly always with nothing heard.
+            if (_heard.Count == 0) return [];
             var end = _heard.FindIndex(last);
             var taken = _heard.GetRange(0, end < 0 ? _heard.Count : end + 1).ToArray();
             _heard.RemoveRange(0, taken.Length);

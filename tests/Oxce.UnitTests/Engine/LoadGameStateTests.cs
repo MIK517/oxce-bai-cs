@@ -57,6 +57,21 @@ public sealed class LoadGameStateTests
         Assert.Same(_below, _harness.Top);
     }
 
+    /// <summary>The load would wait for the step of X-COM's AI with the window frozen, or be refused.</summary>
+    [Fact]
+    public void TheLoadWaitsForAStepOfTheAi()
+    {
+        _application.SaveWaits = true;
+        var state = Open("a.sav");
+        _harness.Advance(10, 40);
+        Assert.Same(state, _harness.Top);
+        Assert.Empty(_application.Loaded);
+        _application.SaveWaits = false;
+        _harness.Advance(10);
+        Assert.Equal(["a.sav"], _application.Loaded);
+        Assert.Same(_below, _harness.Top);
+    }
+
     [Theory]
     [InlineData(OptionsOrigin.Menu, false, 34)]
     [InlineData(OptionsOrigin.Battlescape, false, 35)]

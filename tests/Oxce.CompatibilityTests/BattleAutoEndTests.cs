@@ -185,20 +185,28 @@ public sealed class BattleAutoEndTests
     [Fact]
     public void ABattleWhoseEndOfTheTurnWouldBeRefusedStillUnloadsAndPrimes()
     {
-        foreach (var order in new Func<BattleUnit, BattleItem, BattleItem, IBattleCommand>[]
+        const string Suits = "    armorTransformations: {ARMOR: SUIT}\n";
+        foreach (var (done, primed, order) in new (Type, bool, Func<BattleUnit, BattleItem, BattleItem, IBattleCommand>)[]
         {
-            static (soldier, _, grenade) => new PrimeItem(soldier.Id, grenade.Id), static (soldier, _, grenade) => new UnprimeItem(soldier.Id, grenade.Id),
-            static (soldier, gun, _) => new UseInventoryFeature(soldier.Id, gun.Id, InventoryFeature.UnloadAmmo),
+            (typeof(ItemPrimed), false, static (soldier, _, grenade) => new PrimeItem(soldier.Id, grenade.Id)),
+            (typeof(ItemUnprimed), true, static (soldier, _, grenade) => new UnprimeItem(soldier.Id, grenade.Id)),
+            (typeof(InventoryItemUnloaded), false, static (soldier, gun, _) => new UseInventoryFeature(soldier.Id, gun.Id, InventoryFeature.UnloadAmmo)),
         })
         {
-            var (arena, gun) = Armed();
+            // A grenade that may be unprimed again.
+            var (arena, gun) = Armed(more: static rules => Replaced(Replaced(rules, GrenadeText, GrenadeText + "\n    unprimeActionName: STR_UNPRIME"), Suits,
+                Suits + BattleEndTurnTests.EnviroOf("STR_FRIENDLY", "chancePerTurn: 100, weaponOrAmmo: NO_SUCH_ITEM")));
             arena.Soldier.TimeUnits = 100;
             var grenade = new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { OwnerUnitId = arena.Soldier.Id, Slot = "STR_LEFT_HAND" };
-            arena.Battle.AddItem(grenade);
+            if (done != typeof(InventoryItemUnloaded)) arena.Battle.AddItem(grenade);
+            if (primed) grenade.SetFuseTimer(3, arena.Rules.BattleItem("GRENADE"));
             var command = order(arena.Soldier, gun, grenade);
-            arena.Battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
-            Assert.NotNull(arena.Battle.TurnEndRefusal());
-            Assert.NotEqual(BattleFlowReasons.LineOfFireDataInvalid.Code, arena.Campaign.Execute(command).Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code);
+            // Not by the data of the lines of fire, without which the close of the inventory fails.
+            (arena.Battle.EnviroEffectsId, arena.Battle.EnvironmentalConditions) = ("ENV_SUIT", (true, false, false));
+            Assert.Equal(BattleFlowReasons.EnvironmentalConditionItemUnknown.Code, arena.Battle.TurnEndRefusal()?.Code);
+            var events = arena.Campaign.Execute(command).Events;
+            Assert.Empty(events.OfType<CampaignActionBlocked>());
+            Assert.Single(events, raised => raised.GetType() == done);
         }
     }
 

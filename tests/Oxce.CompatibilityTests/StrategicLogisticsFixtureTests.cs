@@ -47,7 +47,7 @@ public sealed class StrategicLogisticsFixtureTests
         }
         var rules = TestFixtures.LoadStrategicLogistics().RuntimeRules;
         var rule = rules.Soldiers[rules.Soldiers.GetRequired("TEMPLATE_RECRUIT")].Value;
-        var original = SoldierGeneration.Generate(rule, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(42));
+        var original = SoldierGeneration.Generate(rule, "ARMOR", 0, new HashSet<string>(StringComparer.Ordinal), new SplitMix64RandomSource(42), autoCombatDefault: true);
         foreach (var row in TestFixtures.Rows(expected.RootElement, "bonuses"))
         {
             var random = new MinimumRandom();

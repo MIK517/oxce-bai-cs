@@ -717,18 +717,28 @@ public sealed class MiniMapStateTests
         var queries = play.Context.Queries;
         Assert.NotNull(queries.QueryBattleRevision());
         Assert.Equal((0L, 0L), (Least(() => queries.QueryBattleRevision()), Least(play.Screen.Think)));
+    }
 
-        static long Least(Action pass)
+    /// <summary>The battlescape and the inventory before the battle take what was heard at each pass, which is nearly always nothing.</summary>
+    [Fact]
+    public void ToHearNothingAtEachPassAllocatesNothing()
+    {
+        var context = new Playing().Context;
+        var feed = context.Feed!;
+        Assert.Empty(feed.TakeToEnding());
+        Assert.Equal(0L, Least(() => feed.TakeToEnding()));
+    }
+
+    private static long Least(Action pass)
+    {
+        var least = long.MaxValue;
+        for (var round = 0; round < 5; round++)
         {
-            var least = long.MaxValue;
-            for (var round = 0; round < 5; round++)
-            {
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                for (var time = 0; time < 20; time++) pass();
-                least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-            }
-            return least;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var time = 0; time < 20; time++) pass();
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
         }
+        return least;
     }
 
     [Fact]

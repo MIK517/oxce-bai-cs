@@ -127,9 +127,7 @@ public static class CampaignFactory
         foreach (var type in randomTypes)
         {
             var rule = rules.Soldiers[type].Value;
-            var personal = SoldierGeneration.Generate(rule, rules.Armors.GetExternalId(rule.Armor), -1, names, random)
-                with
-            { AllowAutoCombat = request.Options.AutoCombatDefaultSoldier };
+            var personal = SoldierGeneration.Generate(rule, rules.Armors.GetExternalId(rule.Armor), -1, names, random, request.Options.AutoCombatDefaultSoldier);
             if (rules.Commendations.TryGet("STR_MEDAL_ORIGINAL8_NAME", out _))
                 personal = personal with { Commendations = Array.AsReadOnly(new[] { new SoldierCommendation("STR_MEDAL_ORIGINAL8_NAME", "NoNoun", 0) }) };
             soldiers.Add(new CampaignState.SoldierState(type, NextId(ids, "STR_SOLDIER")) { Personal = personal });
