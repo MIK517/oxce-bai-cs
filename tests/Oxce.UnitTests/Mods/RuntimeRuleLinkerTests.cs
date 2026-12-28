@@ -99,6 +99,28 @@ public sealed class RuntimeRuleLinkerTests
         Assert.All(deferred, static item => Assert.Equal(DiagnosticSeverity.Warning, item.Severity));
     }
 
+    [Theory]
+    [InlineData(50, false)]
+    [InlineData(51, true)]
+    public void AStartingCraftWeaponAboveItsMaximumIsNamedAndTheRulesStillLink(int ammo, bool warned)
+    {
+        using var fixture = new TemporaryModFixture($$"""
+            items: [{type: LAUNCHER}]
+            craftWeapons: [{type: CANNON, launcher: LAUNCHER, ammoMax: 50}]
+            crafts: [{type: SHIP, weapons: 2}]
+            startingBase: {crafts: [{type: SHIP, id: 3, weapons: [{type: "0"}, {type: CANNON, ammo: {{ammo}}}]}]}
+            """);
+        var snapshot = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(fixture.Root));
+        Assert.True(snapshot.Capabilities.Has(ContentLoadStage.RuntimeLinked), Diagnostics(snapshot));
+        var found = snapshot.Diagnostics.Where(static item => item.Code == ModDiagnosticCodes.StartingAmmoAboveMaximum).ToArray();
+        Assert.Equal(warned ? 1 : 0, found.Length);
+        if (!warned) return;
+        Assert.Equal(DiagnosticSeverity.Warning, found[0].Severity);
+        Assert.Equal("The starting craft 'SHIP' 3 (Default) carries 51 rounds in 'CANNON', whose ammoMax is 50; they are cut to it when it fires or rearms.", found[0].Message);
+        Assert.NotNull(found[0].Source);
+        Assert.Equal(ammo, Assert.Single(Assert.Single(snapshot.Content.RuntimeRules.Campaign.StartingBases).Crafts).Template!.Weapons[1]!.Ammo);
+    }
+
     [Fact]
     public void StrategicRulesUseDenseGenerationScopedHandlesAndLinkedRelationships()
     {

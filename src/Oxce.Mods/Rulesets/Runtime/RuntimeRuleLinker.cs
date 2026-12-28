@@ -1041,7 +1041,7 @@ public static class RuntimeRuleLinker
             var crafts = Sequence(node, "crafts").Select(entry => new RuntimeStartingCraft(
                 RequiredId(craftHandles, Type(entry), "startingBase", variant.ToString(), "crafts"),
                 Integer(entry, "id"))
-            { Template = RuntimeCraftTemplateLoader.Read(entry as YamlMappingNode) }).ToArray();
+            { Template = WarnOfAmmo(entry, RuntimeCraftTemplateLoader.Read(entry as YamlMappingNode)) }).ToArray();
             var soldiers = Sequence(node, "soldiers").Select(entry => new RuntimeStartingSoldier(
                 RequiredId(soldierHandles, Type(entry, defaultSoldier), "startingBase", variant.ToString(),
                     "soldiers"), Integer(entry, "id"))
@@ -1099,6 +1099,24 @@ public static class RuntimeRuleLinker
                 FakeUnderwater = Flag(node, "fakeUnderwater"),
                 GlobalTemplates = templates,
             };
+
+            // Legal in the reference, as CraftWeapon::load does not clamp, but most likely a mistake of the mod.
+            RuntimeCraftTemplate? WarnOfAmmo(YamlNode entry, RuntimeCraftTemplate? craft)
+            {
+                foreach (var weapon in craft?.Weapons ?? [])
+                {
+                    if (weapon is null || !content.EquipmentProduction.CraftWeapons.TryGet(weapon.RuleId, out var rule)) continue;
+                    var maximum = rule!.Value.Integers["ammoMax"];
+                    if (weapon.Ammo <= maximum) continue;
+                    diagnostics.Report(new DiagnosticEvent(
+                        ModDiagnosticCodes.StartingAmmoAboveMaximum,
+                        DiagnosticSeverity.Warning,
+                        $"The starting craft '{Type(entry)}' {Integer(entry, "id")} ({variant}) carries {weapon.Ammo} rounds in '{weapon.RuleId}', whose ammoMax is {maximum}; they are cut to it when it fires or rearms.",
+                        entry.Span,
+                        new DiagnosticContext(RuleType: "startingBase", RuleId: variant.ToString(), RelatedId: weapon.RuleId)));
+                }
+                return craft;
+            }
 
             void DeferStartingBaseKey(string key, string reason)
             {
