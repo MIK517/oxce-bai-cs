@@ -11,8 +11,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-28): the slices, ADR 0057, this record |
-| S1 the sound sets, headless | Next |
-| S2 the service in the app, the interface's sounds | Open |
+| S1 the sound sets, headless | Done (2026-12-28) |
+| S2 the service in the app, the interface's sounds | Next |
 | S3 streamed voices, WAV | Open |
 | S4 OGG Vorbis, MP3 | Open |
 | S5 FLAC | Open |
@@ -49,9 +49,9 @@ branch 4's slices:
 Three have little room. If one grows, its last piece becomes the next part: in S1 the interfaces' `sound` and `getSoundByDepth` with its rule, in S2 the audio page's
 samples and format with the reopening at a restart, in S12 the panic and berserk sounds.
 
-**Order.** S1 and S2 make the original games' sounds and WAV sounds heard. S3 to S5 come before the music, since most mod sounds are OGG too. S6 needs S3; it
-plays files, and S10 and S11 add their formats to its lookup. S7 needs S2 and S6. S8 to S11 need only S3 and S6; S12 and S13 only S2, S14 also S6 (the track
-window). So S8 to S11 and S12 to S14 may change places. S15 needs all.
+**Order.** S1 and S2 make the original games' sounds and WAV sounds heard. S3 to S5 come before the music, since most mod sounds are OGG too. S6 needs S2 and S3; it
+plays files, and S10 and S11 add their formats to its lookup. S7 needs S2 and S6. S8 to S11 need only S3 and S6. S12 needs S2 and S7 (which first sets
+`BattleUiContext.PlaySound`), S13 only S2, S14 S2, S6 (the track window) and S13 (the sounds of UFOs). So S8 to S11 may change places with S12 to S14, and S12 with S13 and S14. S15 needs all.
 
 **The private corpus** (all of `fixtures/private/mods`, 4,276 files, 531 MB):
 
@@ -59,15 +59,14 @@ window). So S8 to S11 and S12 to S14 may change places. S15 needs all.
 |---|---|---|
 | WAV | 2,303 | sounds; the largest 13.9 MB (Rosigma) |
 | OGG | 1,947, all Vorbis; mono and stereo, 16 to 48 kHz | 105 in a `SOUND` folder (music), the rest sounds |
-| MP3 | 22 | 20 Rosigma sounds, 1 in 40k's `SOUND`, 1 in Final Mod Pack |
-| FLAC | 4 | Rosigma sounds |
+| MP3 | 22 | 20 beside Rosigma's sounds, which no rule names (S1), 1 in 40k's `SOUND`, 1 in Final Mod Pack |
+| FLAC | 4 | beside Rosigma's sounds; their rules are commented out (S1) |
 
 Beside the mods: TFTD's 20 MIDI files, UFO's `ADLIB.CAT`, `AINTRO.CAT` and `GM.CAT`. No MOD file, no rule with `ambienceRandom`.
 
 **Found in the code while planning**, for the slices named:
 
-- `ResourceDescriptorResolver` resolves `extraSounds` with the mods' offsets, and the shared counts exist (`SharedSounds`); no code makes the original sound sets.
-  An interface's `music` and `sound` are read and not resolved (`RuntimeInterface`) (S1).
+- An interface's `music` is read and not resolved (`RuntimeInterface`) (S6).
 - `ManagedAudioMixer` has the buses, but stops the oldest interface sound at a third, refuses a gain above 1 and mixes clips only (S2, S3).
   `SdlAudioPlaybackDevice` is opened by `--sdl-audio-smoke` alone (S2).
 - The hooks wait: `ScreenContext.WindowPopupSound` and `ButtonPressSound`, `Window.Mute`, `ScreenApp.VolumesChanged`, `Volumes` and `BackgroundMute`,
@@ -76,7 +75,7 @@ Beside the mods: TFTD's 20 MIDI files, UFO's `ADLIB.CAT`, `AINTRO.CAT` and `GM.C
 - `BriefingState` has its `playMusic` parameter, which nobody passes (S6). `BattleState.Music`, `Ambience`, `AmbientVolume` and `AmbienceRandom` with its delays are kept and
   saved, but no query tells them (S7).
 - `BattleUiContext.PlaySound` gets every cue of the battle and the inventory with its angle, and nobody sets it (S7).
-- Not read from the rules at all: `disableUnderwaterSounds` and the six dogfight constants (S1; the audio page plays `ufoFire` in S2), `goodDebriefingMusic`
+- Not read from the rules at all: `goodDebriefingMusic`
   and `badDebriefingMusic` (S6), `enableUnitResponseSounds`, `unitResponseSounds`, `unitResponseSoundsFrequency` (S12), `startDogfightSound` (S13),
   `selectBaseSound` (S14). A deployment's `alertSound` is deferred (`TerrainDeploymentRuleLoaders.cs`, S14); the sounds of UFOs, craft weapons and
   facilities (S13) and of crafts (S14) are read raw.
@@ -100,7 +99,38 @@ fades that ADR 0052 names to branch 11, since only `VideoState` fades. ADR 0057 
 - Which sound font, if any, the port may ship: the maintainer's choice, after a look at its licence. Until then MIDI needs the player's own, and the original TFTD has no music without it.
 - Whether NVorbis (0.10.5 of 2022; its 1.0 is a release candidate), NLayer and MeltySynth pass their reviews (S4, S4, S11). One that does not is replaced by an
   owned decoder in the same slice (ADR 0052), which may then need a second part.
-- The bounds of the sound cache and of the decoded-ahead buffer: S1 and S3 measure them on Rosigma.
+- The bound of the decoded-ahead buffer: S3 measures it on Rosigma. (S1 set the sound cache's.)
+
+## S1 — The sound sets (2026-12-28)
+
+Reference: `Mod::loadVanillaResources` (`Mod.cpp:5620-5715`, `:5774-5792`), `getSound`, `getSoundByDepth`, `loadSoundOffset`, `loadConstants` (`:2701-2711`), `SoundSet.cpp`, `SoundDefinition.cpp`, `ExtraSounds.cpp`, `CatFile.cpp`,
+`RuleInterface::load`. Nothing is played yet.
+
+- **The sets** (`RuntimeSoundSets`, by `RuntimePresentationContent.LoadSoundSets(options)`): each sound's source by set and index, without decoding. `preferredSound` first, then the Windows files, then the DOS ones, for each of the
+  two sets on its own; the last one found is `Format`. With `soundDefs` the indices run on, an entry that the file lacks included. The mods' `extraSounds` go over them, from the resolver's descriptors.
+- **The samples** (`SoundLibrary`, in `Oxce.Resources`): `Load` and `LoadByDepth` answer `Ready`, `Silent` (an entry too short to be a sound, as the reference has it), `Missing` or `NotDecodable`; the last two are one diagnostic for
+  each sound (`OXCE-MOD-0043`, `-0044`). The decoder is chosen by the content (`SoundFileCodec`). `ByteBoundedCache` is `ResourceRuntime`'s cache taken out, now used by both.
+- **The rules:** `RuntimePresentationContent.InterfaceSounds` (button, popups, the six of the dogfight) and `RuntimeInterface.Sound` are in their mod's range, -1 for none; `disableUnderwaterSounds` decides `BattleSet`. An index
+  that names a mod not loaded, is below -1 or is past the mod's size refuses the content, as `Mod::loadOffsetNode` does; the battle's sounds go without the last two checks
+  ([ADR 0039](decisions/0039-battle-save-intentional-differences.md), "The sound index's mod size limit"). The compiled cache is at `CompilerRevision` 90.
+- **A set without sounds:** one diagnostic when neither of its files is there or the one found has no sounds; a `soundDefs` rule without `file`, or whose file is not in `SOUND`, is one too and shares no sounds. A `soundDefs` rule of more than
+  65,536 sounds, the limit of a CAT file here, stops the load; the reference has no limit.
+- **Left out:** AIFF and VOC files, which SDL_mixer can read too, are "of no known sound format". The corpus has none.
+- **Fixed on the way:** the shared count of a `soundDefs` set took a range that ends before it starts for a negative number, and a second rule's ranges were put before the first one's single sounds.
+  The ranges came back from the compiled cache as zeros, since `System.Text.Json` writes a tuple without its values: they are records now, and a test refuses tuples in the types that the cache writes.
+- **The shared counts do not follow `preferredSound`:** they are part of the compiled content and always come from the Windows file if it is there. In the reference they come from the file that is loaded. The two editions have equally many
+  sounds (14 and 55), so it makes no difference for the original games (ADR 0057, "The shared sounds").
+
+**Measured** (`PrivateSoundSetCorpusTests`, every index of every set, the same after a load that compiles the rules and after one from the compiled cache):
+
+| Content | Sounds | Decoded | OGG, a diagnostic until S4 | Bytes decoded |
+|---|---|---|---|---|
+| UFO, Windows and DOS files | 126 | 126; 124 and 2 silent | | 2.8 MiB |
+| TFTD | 152 | 152 | | 2.1 MiB |
+| 40k | 1,399 | 408 | 991 | 49 MiB |
+| 40k with Rosigma | 3,436 | 1,781 | 1,655 | 219 MiB |
+
+The largest decoded sound has 5.4 MiB, the average of Rosigma's 128 KiB. The cache's bound is 128 MiB (`SoundLibraryOptions`). No rule of the corpus names an MP3 or FLAC sound: Rosigma's files of these formats lie unused.
 
 ## Left to build on
 
@@ -114,22 +144,25 @@ From earlier branches, by the name of the entry in their own "Left to build on":
 - **The debriefing's music (S6), the track window (S14):** [branch 4](battle-screens-inventory-status.md#left-to-build-on)'s "S16", "S15"; "S20" for a new key of the battlescape.
 - **To repeat when a battle screen is touched:** branch 4's "S21" (`--sdl-menu-smoke` with a UFO and a TFTD battle save).
 
-From this branch: nothing yet.
+From this branch:
+
+- **S1:** `SoundLibrary` (`Load`, `LoadByDepth`, `TryGetLoaded`; any thread), `RuntimeSoundSets.Format` for the audio page, `RuntimePresentationContent.InterfaceSounds` and `RuntimeInterface.Sound`; `RuntimeItemPresentation.GeoSound(reference, resources)`
+  resolves a rule's sound of `GEO.CAT` with the reference's limits (S13, S14). S4 and S5 add their decoder to `SoundFileCodec.Decode` and take the format out of `PrivateSoundSetCorpusTests`' numbers; S4 measures the cache's bound again with the OGG sounds.
+  Fixtures: `SoundLibraryTests` (made CATs), `SoundFileCodecTests.Wave`.
 
 ## Next
 
-**S1, the sound sets, headless** ([scope](phase-8-plan.md#branch-5--game-audio); about 1,180 lines). A content service that answers a sound by set and index with its PCM. Nothing is played yet.
+**S2, the service in the app and the interface's sounds** ([scope](phase-8-plan.md#branch-5--game-audio); about 1,200 lines). If it grows, the audio page's samples and format
+with the reopening at a restart become the next part.
 
-- **Reference:** `Mod::loadVanillaResources` (`Mod.cpp:5620-5715`), `getSound`, `getSoundByDepth` (`:1083`), `SoundSet::loadCat` and `loadCatByIndex`, `ExtraSounds::loadSoundSet` and `loadSound`,
-  `loadExtraResources` (`:6162-6176`), `SoundDefinition`.
-- **In the port:** `CatSoundCodec`, `WavePcmCodec`, `ResourceDescriptorResolver`, `ResourceCache` (a cache bounded by bytes, to reuse), `SoundDefinitionRule`, `RuleIndexReference`, `RuntimeInterface.Sound`.
-- **Traps:** `preferredSound` comes first, then the Windows files, then the DOS ones, and which one was found is told (S2's audio page shows it). With `soundDefs` (TFTD) the indices
-  run on over the ranges. `BATTLE2.CAT` shares the count of `BATTLE.CAT`. An interface without `sound` has none, not index 0. The eight sound
-  constants (`Mod.cpp:2701-2711`: button, popup, the six of the dogfight) have defaults (`:236-245`).
-- **`disableUnderwaterSounds`** and the six dogfight constants are new rule fields: raise the compiled cache's format.
-- **OGG, MP3 and FLAC** are diagnostics here, one for each sound, and S4 and S5 take them away. 1,839 sounds of 40k and Rosigma are OGG, so leave the decoder's choice open by the file's content.
-- **Tests:** small CATs and WAVs made in the test; over the private UFO, TFTD, 40k and Rosigma content, every index of every set is there, and each sound decodes or has one of the
-  expected diagnostics. Measure the bytes that Rosigma's sounds take decoded, and choose the cache's bound from that.
-- **Decisions:** ADR 0057, "One service, named sounds" and "Sounds are decoded when first asked for". The service, the buses and the cue log are S2's.
+- **Reference:** `Game::initAudio`, `Game::setVolume`, `volumeExponent`, `backgroundMute` in `Game::run`, `Sound::play`, `loop`, `stopLoop`, `stop`; `State::init` (`State.cpp:285-329`), `TextButton::soundPress`,
+  `Window::popup`; `OptionsAudioState`'s slider releases; `StartState::init`'s sound lines.
+- **In the port:** "S1" above (`SoundLibrary`, `InterfaceSounds`, `RuntimeInterface.Sound`), `ManagedAudioMixer`, `SdlAudioPlaybackDevice`, `NullAudioOutput`, `AudioVolumeCurve`; the hooks that wait (S0, "Found in the code while
+  planning"): `ScreenContext.WindowPopupSound` and `ButtonPressSound`, `Window.Mute`, `ScreenApp.VolumesChanged`, `Volumes`, `BackgroundMute`, `GameApplication.Mute`, `OptionsAudioState.NoSoundFormat`.
+- **Traps:** a third interface sound takes a free effect voice, a new effect without one is dropped (today's mixer stops the oldest). An interface's own sound comes once per state and mutes its windows' popups. With `Mute` no
+  sound set is loaded (`Mod.cpp:5627`) and `getSound` is silent without a diagnostic. `SoundLibrary.Load` reads and decodes on the caller's thread: the frame loop asks `TryGetLoaded` and has the rest loaded by a worker; a cue whose
+  screen is gone by then is dropped. The 640x400 screens get no button and popup sounds. The mixer refuses a gain above 1.
+- **Decisions:** ADR 0057, "One service, named sounds", "A cue log", "Buses follow the reference's channels", "A restart of the content".
+- **Tests:** through `CampaignComposition` or `GameApplication` for the wiring; the smoke run, since `src/Oxce.App` changes.
 
-After it, S2: the service in the app and the interface's sounds.
+After it, S3: streamed voices in the mixer, WAV first.

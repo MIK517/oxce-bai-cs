@@ -41,6 +41,9 @@ public sealed class PresentationSpecialRules
     /// <summary>Mod::getHiddenMovementBackgrounds: the surfaces the battle's hidden movement and next turn screens pick from (<c>hiddenMovementBackgrounds</c>); none for <c>TAC00.SCR</c>.</summary>
     public IReadOnlyList<string> HiddenMovementBackgrounds { get; init; } = Array.AsReadOnly(Array.Empty<string>());
 
+    /// <summary><c>Mod::_disableUnderwaterSounds</c>: a battle under water takes its sounds from <c>BATTLE.CAT</c> too.</summary>
+    public bool DisableUnderwaterSounds { get; init; }
+
     /// <summary>The tints of the projectiles' vapour, by mod in load order.</summary>
     public IReadOnlyList<ModTransparencies> Transparencies { get; init; } = Array.AsReadOnly(Array.Empty<ModTransparencies>());
 
@@ -118,4 +121,10 @@ public sealed record PresentationConstants
 
     /// <summary>The battle's sounds and sprites that the rules set, by key (<see cref="BattleKeys"/>), before their mod's offset; the reference's default holds for one that is missing.</summary>
     public IReadOnlyDictionary<string, RuleIndexReference> BattleIndexes { get; init; } = ReadOnlyDictionary<string, RuleIndexReference>.Empty;
+
+    /// <summary>The keys of the dogfights' sounds of <c>GEO.CAT</c>, which <see cref="Runtime.RuntimeInterfaceSounds"/> moves into their mod's range.</summary>
+    internal static readonly string[] DogfightKeys = ["ufoFire", "ufoHit", "ufoCrash", "ufoExplode", "interceptorHit", "interceptorExplode"];
+
+    /// <summary>The dogfights' sounds that the rules set, by key (<see cref="DogfightKeys"/>), before their mod's offset; the reference's default holds for one that is missing.</summary>
+    public IReadOnlyDictionary<string, RuleIndexReference> DogfightSounds { get; init; } = ReadOnlyDictionary<string, RuleIndexReference>.Empty;
 }

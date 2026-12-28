@@ -144,8 +144,9 @@ public sealed class ResolvedResourceCatalog
         IEnumerable<ResolvedResourceIndex>? indexes = null,
         IReadOnlyDictionary<string, int>? modOffsets = null,
         IReadOnlyDictionary<string, int>? sharedSoundCounts = null,
-        IReadOnlyDictionary<string, int>? sharedSpriteCounts = null)
-        : this(generation, Runs(generation, descriptors.ToArray()), Runs(generation, indexes ?? []), modOffsets, sharedSoundCounts, sharedSpriteCounts)
+        IReadOnlyDictionary<string, int>? sharedSpriteCounts = null,
+        IReadOnlyDictionary<string, int>? modSizes = null)
+        : this(generation, Runs(generation, descriptors.ToArray()), Runs(generation, indexes ?? []), modOffsets, sharedSoundCounts, sharedSpriteCounts, modSizes)
     {
     }
 
@@ -156,13 +157,16 @@ public sealed class ResolvedResourceCatalog
         IReadOnlyList<IndexRun> indexes,
         IReadOnlyDictionary<string, int>? modOffsets,
         IReadOnlyDictionary<string, int>? sharedSoundCounts,
-        IReadOnlyDictionary<string, int>? sharedSpriteCounts)
+        IReadOnlyDictionary<string, int>? sharedSpriteCounts,
+        IReadOnlyDictionary<string, int>? modSizes)
     {
         Generation = generation;
         SharedSpriteCounts = new ReadOnlyDictionary<string, int>(
             new Dictionary<string, int>(sharedSpriteCounts ?? new Dictionary<string, int>(), StringComparer.Ordinal));
         ModOffsets = new ReadOnlyDictionary<string, int>(
             new Dictionary<string, int>(modOffsets ?? new Dictionary<string, int>(), StringComparer.Ordinal));
+        ModSizes = new ReadOnlyDictionary<string, int>(
+            new Dictionary<string, int>(modSizes ?? new Dictionary<string, int>(), StringComparer.Ordinal));
         SharedSoundCounts = new ReadOnlyDictionary<string, int>(
             new Dictionary<string, int>(sharedSoundCounts ?? new Dictionary<string, int>(), StringComparer.Ordinal));
         foreach (var run in descriptors)
@@ -326,6 +330,17 @@ public sealed class ResolvedResourceCatalog
     internal int IndexOffset(RuleIndexReference reference) => ModOffsets.TryGetValue(reference.ModId, out var offset) ? offset
         : reference.ModId.Length == 0 || reference.ModId == "master" || ModOffsets.Count == 0 ? 0
         : throw new InvalidDataException($"A sprite or sound index of the rules names an unknown mod: '{{index: {reference.Index}, mod: {reference.ModId}}}'.");
+
+    /// <summary>The indices that each mod reserves (ModData::size): reserved space times 1000.</summary>
+    internal IReadOnlyDictionary<string, int> ModSizes { get; }
+
+    /// <summary>The size of the mod whose offset <see cref="IndexOffset"/> gives; no limit for a catalog without resolved resources.</summary>
+    internal int IndexLimit(RuleIndexReference reference)
+    {
+        if (ModSizes.TryGetValue(reference.ModId, out var size)) return size;
+        // The master is the one mod at offset 0, as every mod reserves at least 1000.
+        return ModSizes.Where(mod => ModOffsets[mod.Key] == 0).Select(static mod => mod.Value).DefaultIfEmpty(int.MaxValue).First();
+    }
 
     /// <summary>
     /// SoundSet::getMaxSharedSounds per sound set: the sounds every mod shares; a mod's sound index at or above it is

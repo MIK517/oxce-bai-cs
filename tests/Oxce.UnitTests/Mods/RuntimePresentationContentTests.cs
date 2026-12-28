@@ -42,8 +42,8 @@ public sealed class RuntimePresentationContentTests
 
         var rule = presentation.GetInterface("IFACE");
         Assert.Equal(("PAL_BASESCAPE", "PARENT", "TAC00.SCR", "GMGEO"), (rule.Palette, rule.Parent, rule.AlternateBackgroundImage, rule.Music));
-        Assert.Equal(new RuleIndexReference(7, "fixture"), rule.Sound);
-        Assert.Null(presentation.GetInterface("BARE").Sound);
+        // The fixture has no GEO.CAT, so none of its sounds is shared, and the first mod's range starts at 0.
+        Assert.Equal((7, RuntimeInterfaceSounds.None), (rule.Sound, presentation.GetInterface("BARE").Sound));
         Assert.Equal(new RuntimeInterfaceElement(8, 16, null, null, 5, null, 7, 0, false), rule.GetElement("window"));
         Assert.Equal(new RuntimeInterfaceElement(null, null, 100, 9, null, 3, null, 2, true), rule.TryGetElement("text"));
         Assert.Null(rule.TryGetElement("missing"));

@@ -14,8 +14,9 @@ shows what is still to be decided:
 
 - `Mod::loadVanillaResources` and `Mod::loadExtraResources` decode every sound and open every track at the start. The private mods hold over
   4,200 audio files, about 530 MB; one Rosigma WAV alone has 13.9 MB.
-- Most of the mods' OGG files are sounds and not music: 1,049 of 40k and 790 of Rosigma are under `Resources`, 38 and 67 under
-  `SOUND`. Rosigma has MP3 (20) and FLAC (4) sounds too. So the decoders serve both.
+- Most of the mods' OGG files are sounds and not music: 1,049 files of 40k and 790 of Rosigma are under `Resources`, 38 and 67 under
+  `SOUND`; the sound sets name 991 for 40k and 1,655 with Rosigma. So its decoder serves both. Rosigma's MP3 (20) and FLAC (4) files there are named by no
+  rule, but the reference takes both formats as sounds, so their decoders serve both too.
 - The mixer plays clips held in memory only, and its device callback holds the mixer's lock.
 - The reference opens a track when the mod is loaded and thus knows then which format works. The port's resolver takes the first
   file that exists, with no preferred format, no catalogs and no way on after a decoder's failure.
@@ -59,6 +60,10 @@ responses and the music.
 cannot be decoded is one diagnostic and silence, and its later cues are silent without another. This differs from the reference, which has all in
 memory: the first use of a long sound may start some milliseconds late. A cue whose screen or battle is gone before its clip is ready is dropped.
 
+**The shared sounds are counted in the Windows file.** The number of sounds of `GEO.CAT` and `BATTLE.CAT` that all mods share is part of the compiled content, which does not depend on the
+options, and comes from the Windows edition's file wherever it is there. The reference counts the file that `preferredSound` had it load. The original editions have equally many (14 and 55); only a mod that
+replaces one edition's file by one of another length, for a player who prefers the DOS files, gives other indices than the reference.
+
 **Music is streamed.** A source gives PCM on demand (ADR 0007). A worker decodes ahead into a buffer; the device's callback only copies from it and never
 reads a file, decodes, allocates or waits for the worker. An empty buffer is silence, counted in the service's telemetry. A loop goes on without a
 gap, by a seek or by opening the source again. No format's type leaves the formats and engine projects.
@@ -72,7 +77,9 @@ all fail to open leaves both and another is drawn. A name without any track is o
 `GM.CAT` that cannot be converted is passed over too, where the reference keeps an empty, silent track.
 
 **How often a track plays** depends on its source, as in the reference. A file or a MIDI track loops, but `GMSTORY`, `GMWIN` and `GMLOSE` play once
-unless `musicAlwaysLoop` is on (`Mod::playMusic`). AdLib ignores that count (`AdlibMusic::play(int)`): a track repeats where its own data says so (the
+unless `musicAlwaysLoop` is on (`Mod::playMusic`). That holds for `playMusic` only: a track that the player chooses in `SelectMusicTrackState` is played by
+`Music::play` with its default of -1 and loops, those three too. That screen sets only the current track and leaves `_playingMusic`, so a later `playMusic` of the name
+that was playing before does not replace the choice. AdLib ignores that count (`AdlibMusic::play(int)`): a track repeats where its own data says so (the
 loop opcode), those three get no special treatment, and one that reaches its end stays silent, or with `musicAlwaysLoop` starts again.
 
 **AdLib is synthesised at a fixed rate**, 44,100 Hz with the reference's tick of 629 frames, and resampled by the mixer like every other source. `audioBitDepth` 8 turns it off, as in the
@@ -99,8 +106,9 @@ from the package itself. Input is a mod's file and so untrusted: each source has
   sound it was, as the reference plays it to its player, seen or not. Who receives the event and what else is left out of it stay as ADR 0042 has them, and
   so does the missing draw from the game's stream.
 - A unit's lists of responses are resolved by the host (`BattleUnit::prepareUnitResponseSounds`) and told for the viewer's own units only. The
-  name comes first, that of any unit and not only a soldier's: if one of the four lists has it, the search ends, and the lists without it stay empty. Only
-  a unit whose name is in none takes its type's lists (a soldier's by gender), each replaced by the armor's list for its gender where that is not empty.
+  soldier's name comes first, as `Soldier::getName(true)` gives it, with the stat string ("Name/stats") if there is one: if one of the four lists has it, the
+  search ends, and the lists without it stay empty. A unit that is no soldier has no name there (`BattleUnit::_name` is empty). It takes its type's lists, as does a
+  soldier whose name is in none (by gender), each replaced by the armor's list for its gender where that is not empty.
 
 **The geoscape's sounds are the host's facts and the client's cues.** The dogfight and the base defence say what happened (a shot, a hit, an explosion, with the rule's sound index) at the
 places where the reference plays; the client names the sound. Branch 5 plays them, the alerts and the music on the present client. The 640x400 screens get no button and popup sounds:

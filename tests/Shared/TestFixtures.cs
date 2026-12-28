@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Oxce.Core.Compatibility;
 using Oxce.Core.Random;
 using Oxce.FixtureSupport;
 using Oxce.Gameplay.Campaigns;
@@ -36,13 +37,14 @@ internal static class TestFixtures
     internal static ModLoadPlan CreatePlan(
         string modsRoot,
         string master = "fixture",
-        IReadOnlyList<string>? activeMods = null)
+        IReadOnlyList<string>? activeMods = null,
+        InputValidationMode validationMode = InputValidationMode.Strict)
     {
         var discovery = ModDiscovery.ScanDirectory(modsRoot);
         var activations = (activeMods ?? new[] { master })
             .Select(static id => new ModActivation(id, true))
             .ToArray();
-        return ModLoadPlanner.Create(ModCatalog.Create(discovery), activations, master, Engine);
+        return ModLoadPlanner.Create(ModCatalog.Create(discovery), activations, master, Engine, validationMode: validationMode);
     }
 
     internal static IReadOnlyList<string> RuntimeRuleLinkingMods { get; } = ["runtime-master", "runtime-addon"];

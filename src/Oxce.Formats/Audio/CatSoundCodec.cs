@@ -11,6 +11,9 @@ public enum XcomSoundVariant
 
 public static class CatSoundCodec
 {
+    /// <summary>The bytes after its name that an entry needs to hold a sound; the reference takes a shorter one for silence.</summary>
+    public const int MinimumSoundBytes = 12;
+
     private const int OutputSampleRate = 11_025;
     private const int UfoInputSampleRate = 8_000;
     private const int FixedWaveHeaderSize = 44;
@@ -38,7 +41,7 @@ public static class CatSoundCodec
         }
 
         var sound = entryData[soundOffset..];
-        if (sound.Length < 12)
+        if (sound.Length < MinimumSoundBytes)
         {
             throw new InvalidDataException("CAT sound entry is too short to contain supported sound data.");
         }

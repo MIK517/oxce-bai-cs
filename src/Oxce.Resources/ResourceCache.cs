@@ -64,14 +64,11 @@ public sealed class ResourceRuntime : IDisposable
     private readonly VirtualFileCatalog _files;
     private readonly ResolvedResourceCatalog _catalog;
     private readonly ResourceCacheOptions _options;
-    private readonly Dictionary<CacheKey, CacheEntry> _cache = [];
-    private readonly LinkedList<CacheKey> _leastRecentlyUsed = [];
+    private readonly ByteBoundedCache<CacheKey> _cache;
     private long _hits;
     private long _misses;
     private long _loads;
-    private long _evictions;
     private long _rejectedOversizedEntries;
-    private long _currentBytes;
     private bool _disposed;
 
     public ResourceRuntime(
@@ -83,6 +80,7 @@ public sealed class ResourceRuntime : IDisposable
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _options = options ?? new ResourceCacheOptions();
         _options.Validate();
+        _cache = new ByteBoundedCache<CacheKey>(_options.MaximumBytes);
     }
 
     public ContentGenerationId Generation => _catalog.Generation;
@@ -96,7 +94,7 @@ public sealed class ResourceRuntime : IDisposable
             {
                 ThrowIfDisposed();
                 return new ResourceCacheTelemetry(
-                    _hits, _misses, _loads, _evictions, _rejectedOversizedEntries, _currentBytes, _cache.Count);
+                    _hits, _misses, _loads, _cache.Evictions, _rejectedOversizedEntries, _cache.CurrentBytes, _cache.Count);
             }
         }
     }
@@ -128,14 +126,13 @@ public sealed class ResourceRuntime : IDisposable
         lock (_gate)
         {
             ThrowIfDisposed();
-            if (_cache.TryGetValue(key, out var cached))
+            if (_cache.TryGet(key, out var cached))
             {
-                if (cached.Value is not T value)
+                if (cached is not T value)
                 {
                     throw new InvalidOperationException($"Cached resource variant '{variant}' has an incompatible type.");
                 }
                 _hits++;
-                Touch(cached);
                 return value;
             }
             _misses++;
@@ -156,21 +153,13 @@ public sealed class ResourceRuntime : IDisposable
         lock (_gate)
         {
             ThrowIfDisposed();
-            if (_cache.TryGetValue(key, out var winner))
+            if (_cache.TryGet(key, out var winner))
             {
                 _hits++;
-                Touch(winner);
-                return (T)winner.Value;
+                return (T)winner!;
             }
             _loads++;
-            if (_options.MaximumBytes == 0 || decoded.SizeBytes > _options.MaximumBytes)
-            {
-                return decoded.Value;
-            }
-            EvictUntilFits(decoded.SizeBytes);
-            var node = _leastRecentlyUsed.AddLast(key);
-            _cache.Add(key, new CacheEntry(decoded.Value!, decoded.SizeBytes, node));
-            _currentBytes += decoded.SizeBytes;
+            _cache.Add(key, decoded.Value!, decoded.SizeBytes);
             return decoded.Value;
         }
     }
@@ -211,7 +200,7 @@ public sealed class ResourceRuntime : IDisposable
         {
             ThrowIfDisposed();
             if (generation != Generation) return;
-            ClearCore();
+            _cache.Clear();
         }
     }
 
@@ -220,7 +209,7 @@ public sealed class ResourceRuntime : IDisposable
         lock (_gate)
         {
             if (_disposed) return;
-            ClearCore();
+            _cache.Clear();
             _disposed = true;
         }
     }
@@ -236,34 +225,7 @@ public sealed class ResourceRuntime : IDisposable
         return current.OpenRead();
     }
 
-    private void Touch(CacheEntry entry)
-    {
-        _leastRecentlyUsed.Remove(entry.Node);
-        _leastRecentlyUsed.AddLast(entry.Node);
-    }
-
-    private void EvictUntilFits(long size)
-    {
-        while (_currentBytes > _options.MaximumBytes - size)
-        {
-            var node = _leastRecentlyUsed.First ?? throw new InvalidOperationException("Cache accounting is inconsistent.");
-            var entry = _cache[node.Value];
-            _cache.Remove(node.Value);
-            _leastRecentlyUsed.RemoveFirst();
-            _currentBytes -= entry.SizeBytes;
-            _evictions++;
-        }
-    }
-
-    private void ClearCore()
-    {
-        _cache.Clear();
-        _leastRecentlyUsed.Clear();
-        _currentBytes = 0;
-    }
-
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     private readonly record struct CacheKey(ResourceHandle Handle, string Variant);
-    private sealed record CacheEntry(object Value, long SizeBytes, LinkedListNode<CacheKey> Node);
 }

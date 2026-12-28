@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Oxce.Core.Compatibility;
 using Oxce.Formats.Containers;
 using Oxce.Mods.Files;
+using Oxce.Mods.Rulesets.Presentation;
 
 namespace Oxce.Mods.Resources;
 
@@ -29,6 +30,10 @@ internal static class SharedResourceInputs
 
     internal static VirtualFileEntry? FindSound(VirtualFileCatalog files, string preferred, string fallback) =>
         files.TryGet(preferred, out var entry) || files.TryGet(fallback, out entry) ? entry : null;
+
+    /// <summary>The CAT file of a <c>soundDefs</c> rule, which is looked for in <c>SOUND</c> only; a rule without a file or with a path that names none has none in either validation mode.</summary>
+    internal static VirtualFileEntry? FindDefined(VirtualFileCatalog files, SoundDefinitionRule rule) =>
+        VirtualPath.TryNormalizeLookup("SOUND/" + rule.File, directory: false, InputValidationMode.Compatibility, out var path) && files.TryGet(path, out var entry) ? entry : null;
 
     internal static SharedResourceHeader ReadHeader(VirtualFileEntry entry)
     {

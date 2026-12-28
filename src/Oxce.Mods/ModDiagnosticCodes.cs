@@ -44,4 +44,6 @@ public static class ModDiagnosticCodes
     public const string OutdatedGameData = "OXCE-MOD-0040";
     public const string CompiledCacheNotWritten = "OXCE-MOD-0041";
     public const string StartingAmmoAboveMaximum = "OXCE-MOD-0042";
+    public const string MissingSound = "OXCE-MOD-0043";
+    public const string UndecodableSound = "OXCE-MOD-0044";
 }

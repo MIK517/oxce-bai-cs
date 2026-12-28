@@ -29,7 +29,7 @@ public sealed record RuntimeInterfaceElement(
 /// <summary>An <c>interfaces</c> rule as the screens read it (RuleInterface.cpp).</summary>
 public sealed class RuntimeInterface
 {
-    internal RuntimeInterface(string id, InterfaceRule rule)
+    internal RuntimeInterface(string id, InterfaceRule rule, int sound)
     {
         Id = id;
         Palette = rule.Palette;
@@ -38,7 +38,7 @@ public sealed class RuntimeInterface
         AlternateBackgroundImage = rule.AlternateBackgroundImage;
         UpgradedBackgroundImages = [.. rule.UpgradedBackgroundImages];
         Music = rule.Music;
-        Sound = rule.Sound;
+        Sound = sound;
         Elements = rule.Elements.ToFrozenDictionary(static pair => pair.Key,
             static pair => RuntimeInterfaceElement.From(pair.Value), StringComparer.Ordinal);
     }
@@ -57,10 +57,10 @@ public sealed class RuntimeInterface
     public string Music { get; }
 
     /// <summary>
-    /// The rule's <c>GEO.CAT</c> sound index before <c>Mod::loadSoundOffset</c> applies the mod's offset;
-    /// <see langword="null"/> where the reference keeps -1. The offset is applied where sounds play.
+    /// RuleInterface::getSound: the sound of <c>GEO.CAT</c> that the screen opens with in place of the popup's, in its mod's range;
+    /// <see cref="RuntimeInterfaceSounds.None"/> for a rule without one.
     /// </summary>
-    public RuleIndexReference? Sound { get; }
+    public int Sound { get; }
 
     public FrozenDictionary<string, RuntimeInterfaceElement> Elements { get; }
 

@@ -23,6 +23,7 @@ internal static class PresentationSpecialRulesComposer
         var constants = PresentationConstants.Default;
         var backgrounds = new List<string>();
         var transparencies = new List<ModTransparencies>();
+        var disableUnderwaterSounds = false;
 
         foreach (var document in documents.Documents)
         {
@@ -31,6 +32,7 @@ internal static class PresentationSpecialRulesComposer
             if (IsResourceConfig(document.Mod, document.File) && root.TryGet("transparencyLUTs", out var tints))
                 transparencies.Add(ReadTransparencies(tints!, document.Mod.Metadata));
             if (root.TryGet("fontName", out var font)) fontName = YamlValueReader.ReadString(font!);
+            disableUnderwaterSounds = YamlValueReader.ReadBoolean(root, "disableUnderwaterSounds", disableUnderwaterSounds);
             if (root.TryGet("hiddenMovementBackgrounds", out var hidden))
                 CampaignStart.CampaignStartYaml.ApplyEditableNames(backgrounds, hidden!, unique: false);
             // Mod::loadFile: the constants section, a mapping or (the backward compatible form) a sequence of mappings.
@@ -62,6 +64,7 @@ internal static class PresentationSpecialRulesComposer
             Constants = constants,
             HiddenMovementBackgrounds = Array.AsReadOnly(backgrounds.ToArray()),
             Transparencies = transparencies.AsReadOnly(),
+            DisableUnderwaterSounds = disableUnderwaterSounds,
         };
 
         void Count(YamlMappingNode item)
@@ -133,9 +136,6 @@ internal static class PresentationSpecialRulesComposer
         if (node.TryGet("windowPopup", out var popupNode) && popupNode is YamlSequenceNode popups)
             for (var index = 0; index < Math.Min(popup.Length, popups.Items.Count); index++)
                 popup[index] = PresentationYaml.ReadIndexReference(popups.Items[index], modId);
-        var battle = new Dictionary<string, RuleIndexReference>(current.BattleIndexes, StringComparer.Ordinal);
-        foreach (var key in PresentationConstants.BattleKeys)
-            if (node.TryGet(key, out var value)) battle[key] = PresentationYaml.ReadIndexReference(value!, modId);
         return current with
         {
             GeoscapeCursor = YamlValueReader.ReadInt32(node, "geoscapeCursor", current.GeoscapeCursor),
@@ -148,8 +148,17 @@ internal static class PresentationSpecialRulesComposer
             WindowPopup = Array.AsReadOnly(popup),
             CurrencySymbol = YamlValueReader.ReadString(node, "extendedCurrencySymbol", current.CurrencySymbol),
             ExtendedSmokeOffset = YamlValueReader.ReadInt32(node, "extendedSmokeOffset", current.ExtendedSmokeOffset),
-            BattleIndexes = new ReadOnlyDictionary<string, RuleIndexReference>(battle),
+            BattleIndexes = Indexes(PresentationConstants.BattleKeys, current.BattleIndexes),
+            DogfightSounds = Indexes(PresentationConstants.DogfightKeys, current.DogfightSounds),
         };
+
+        ReadOnlyDictionary<string, RuleIndexReference> Indexes(string[] keys, IReadOnlyDictionary<string, RuleIndexReference> before)
+        {
+            var indexes = new Dictionary<string, RuleIndexReference>(before, StringComparer.Ordinal);
+            foreach (var key in keys)
+                if (node.TryGet(key, out var value)) indexes[key] = PresentationYaml.ReadIndexReference(value!, modId);
+            return new ReadOnlyDictionary<string, RuleIndexReference>(indexes);
+        }
     }
 
     private static void ReadSequence(YamlMappingNode root, string key, Action<YamlMappingNode> read)

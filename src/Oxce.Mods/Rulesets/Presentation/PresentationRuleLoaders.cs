@@ -113,7 +113,14 @@ internal sealed class SoundDefinitionRuleLoader : IdOnlyTypedRuleFamilyLoader<So
         builder.File = reader.ReadString("file", builder.File);
         if (reader.TryGet("soundRanges", out var ranges))
         {
-            builder.SoundRanges.AddRange(YamlValueReader.ReadSequence(ranges!, PresentationYaml.ReadIntPair));
+            // SoundDefinition::load appends to one list, so the single sounds of an earlier rule stay before a later rule's ranges.
+            builder.SoundRanges.AddRange(builder.Sounds.Select(static sound => new SoundRange(sound, sound)));
+            builder.Sounds.Clear();
+            builder.SoundRanges.AddRange(YamlValueReader.ReadSequence(ranges!, static node =>
+            {
+                var (first, last) = PresentationYaml.ReadIntPair(node);
+                return new SoundRange(first, last);
+            }));
         }
         if (reader.TryGet("sounds", out var sounds))
         {

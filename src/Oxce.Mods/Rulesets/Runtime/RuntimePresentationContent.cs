@@ -38,6 +38,7 @@ public sealed class RuntimePresentationContent
         Interfaces = target.Interfaces ?? FrozenDictionary<string, RuntimeInterface>.Empty;
         Palettes = target.Palettes ?? FrozenDictionary<string, RuntimePalette>.Empty;
         Constants = target.Constants ?? PresentationConstants.Default;
+        InterfaceSounds = target.InterfaceSounds ?? RuntimeInterfaceSounds.Default;
         _fonts = target.Fonts ?? new(FrozenDictionary<string, RuntimeFont>.Empty);
         _surfaces = target.Surfaces ?? (static _ => null);
         _surfaceSets = target.SurfaceSets!;
@@ -46,6 +47,9 @@ public sealed class RuntimePresentationContent
             RuntimeTransparencyTable.Compose(source.Transparencies, resources?.ModOffsets ?? FrozenDictionary<string, int>.Empty),
             [.. RuntimePalettes.LoadTftdBattlescape(context.ReadFile).Select(static palette => palette.Value)], Palettes));
         _files = files;
+        _resources = resources;
+        _soundDefinitions = catalog.ResourceConfigSoundDefinitions;
+        _disableUnderwaterSounds = source.DisableUnderwaterSounds;
         HasSoundDefinitions = catalog.ResourceConfigSoundDefinitions.Rules.Count != 0;
         RefusedRules = context.RefusedRules;
     }
@@ -54,6 +58,9 @@ public sealed class RuntimePresentationContent
     public static RuntimePresentationContent Empty { get; } = new(PresentationRuleCatalog.Empty(), files: null);
 
     private readonly VirtualFileCatalog? _files;
+    private readonly ResolvedResourceCatalog? _resources;
+    private readonly TypedRuleSection<SoundDefinitionRule> _soundDefinitions;
+    private readonly bool _disableUnderwaterSounds;
     private readonly Lazy<FrozenDictionary<string, RuntimeFont>> _fonts;
     private readonly Func<string, RuntimeImage?> _surfaces;
     private readonly RuntimeSurfaceSetLoader _surfaceSets;
@@ -90,6 +97,18 @@ public sealed class RuntimePresentationContent
         ArgumentNullException.ThrowIfNull(options);
         return RuntimeLanguage.Load(options.GetString("language"), options.GetInt("wordwrap"), systemLocale, ReadSlice,
             LanguageFileExists, Strings, diagnostics, warnings);
+    }
+
+    /// <summary>
+    /// The sound sets of <c>Mod::loadVanillaResources</c> and the mods' <c>extraSounds</c> over them, by the option <c>preferredSound</c>. No sound is decoded.
+    /// </summary>
+    /// <param name="options">The user options.</param>
+    /// <param name="diagnostics">Told of a set of the game's without its file and of a file that is damaged.</param>
+    public RuntimeSoundSets LoadSoundSets(UserOptions options, IDiagnosticSink? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return RuntimeSoundSets.Load(_files, _resources, _soundDefinitions.Rules, (RuntimeSoundFormat)options.GetInt("preferredSound"), _disableUnderwaterSounds,
+            diagnostics ?? NullDiagnosticSink.Instance);
     }
 
     /// <summary><c>Language::getList</c>: the IDs and names of the languages, which are the files of the first layer, <c>common</c>.</summary>
@@ -143,6 +162,9 @@ public sealed class RuntimePresentationContent
 
     /// <summary>The presentation keys of the <c>constants</c> section: the cursor colours, the interface sounds, the currency symbol.</summary>
     public PresentationConstants Constants { get; }
+
+    /// <summary>The sounds of <c>GEO.CAT</c> in the <c>constants</c> section, in their mod's range.</summary>
+    public RuntimeInterfaceSounds InterfaceSounds { get; }
 
     /// <summary>
     /// <c>Mod::_fonts</c> by ID, read from <c>Language/&lt;fontName&gt;</c> on first use (the font images are large); none
@@ -285,6 +307,21 @@ internal sealed record PresentationLinkContext(PresentationRuleCatalog Catalog, 
         return buffer.ToArray();
     }
 
+    /// <summary>Mod::loadSoundOffset into <c>GEO.CAT</c>; an index of a mod that is not loaded, below -1 or past its mod's size is refused.</summary>
+    public int Sound(string family, string id, RuleIndexReference sound)
+    {
+        if (Resources is null) return sound.Index;
+        try
+        {
+            return RuntimeItemPresentation.GeoSound(sound, Resources);
+        }
+        catch (InvalidDataException error)
+        {
+            Refuse(family, id, error.Message);
+            return RuntimeInterfaceSounds.None;
+        }
+    }
+
     /// <summary>Reports a refused rule, or throws without a diagnostic sink.</summary>
     public void Refuse(string family, string id, string reason)
     {
@@ -303,6 +340,7 @@ internal sealed class PresentationLinkTarget
     public FrozenDictionary<string, RuntimeInterface>? Interfaces { get; set; }
     public FrozenDictionary<string, RuntimePalette>? Palettes { get; set; }
     public PresentationConstants? Constants { get; set; }
+    public RuntimeInterfaceSounds? InterfaceSounds { get; set; }
     public Lazy<FrozenDictionary<string, RuntimeFont>>? Fonts { get; set; }
     public Func<string, RuntimeImage?>? Surfaces { get; set; }
     public RuntimeSurfaceSetLoader? SurfaceSets { get; set; }
@@ -327,8 +365,11 @@ internal static class PresentationFamilyLinks
     {
         public string Family => "constants";
 
-        public void Link(PresentationLinkContext context, PresentationLinkTarget target) =>
+        public void Link(PresentationLinkContext context, PresentationLinkTarget target)
+        {
             target.Constants = context.Catalog.Special.Constants;
+            target.InterfaceSounds = RuntimeInterfaceSounds.Of(target.Constants, (key, sound) => context.Sound(Family, key, sound));
+        }
     }
 
     private sealed class FontFamilyLink : IPresentationFamilyLink
@@ -358,7 +399,7 @@ internal static class PresentationFamilyLinks
 
         public void Link(PresentationLinkContext context, PresentationLinkTarget target) =>
             target.Interfaces = context.Catalog.Interfaces.Rules.ToFrozenDictionary(static rule => rule.Id,
-                static rule => new RuntimeInterface(rule.Id, rule.Value), StringComparer.Ordinal);
+                rule => new RuntimeInterface(rule.Id, rule.Value, rule.Value.Sound is { } sound ? context.Sound(Family, rule.Id, sound) : RuntimeInterfaceSounds.None), StringComparer.Ordinal);
     }
 
     private sealed class PaletteFamilyLink : IPresentationFamilyLink

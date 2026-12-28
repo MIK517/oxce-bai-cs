@@ -1,5 +1,6 @@
 using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
+using Oxce.Core.Options;
 using Oxce.Mods;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Loading;
@@ -280,6 +281,137 @@ public sealed class InstallationContentLoaderTests
             new[] { own.HitSounds, own.HitMissSounds, own.MeleeSounds, own.MeleeHitSounds, own.MeleeMissSounds, own.PsiSounds, own.PsiMissSounds, own.ExplosionHitSounds, own.PrimeSounds, own.UnprimeSounds }.Select(Assert.Single));
         Assert.Equal([new(1020, 2), new(1021, 3), new(1022, 4), new(1023, 5), new(1024, 6), new(1025, 7)],
             new[] { own.Hit, own.HitMiss, own.Melee, own.MeleeMiss, own.Psi, own.PsiMiss });
+    }
+
+    [Fact]
+    public void TheSoundsOfTheInterfaceAndTheDogfightsAreMovedIntoTheirModsRangeAndSurviveTheCache()
+    {
+        using var installation = new TemporaryInstallation();
+        void Write(string file, int entries)
+        {
+            var path = Path.Combine(installation.Root, "standard", "runtime-master", "SOUND", file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, [.. Enumerable.Range(0, entries).SelectMany(entry => new byte[] { (byte)(entries * 8 + entry), 0, 0, 0, 1, 0, 0, 0 }), .. new byte[entries]]);
+        }
+        // Four shared sounds in GEO.CAT and one in BATTLE.CAT, whose count these are not measured by.
+        Write("SAMPLE.CAT", 4);
+        Write("SAMPLE2.CAT", 1);
+        RuntimePresentationContent Load(CompiledContentCacheStatus? status = null)
+        {
+            var result = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(result.IsSuccess, result.DescribeFailure());
+            if (status is { } expected) Assert.Equal(expected, result.CacheStatus);
+            return result.Content!.Presentation;
+        }
+        static int[] Values(RuntimeInterfaceSounds sounds) =>
+            [sounds.ButtonPress, .. sounds.WindowPopup, sounds.UfoFire, sounds.UfoHit, sounds.UfoCrash, sounds.UfoExplode, sounds.InterceptorHit, sounds.InterceptorExplode];
+
+        // Mod::resetGlobalStatics.
+        Assert.Equal([0, 1, 2, 3, 8, 12, 10, 11, 10, 13], Values(Load().InterfaceSounds));
+
+        var rules = Path.Combine(installation.Root, "standard", "runtime-addon", "Ruleset", "patch.rul");
+        File.AppendAllText(rules, """
+
+            disableUnderwaterSounds: true
+            interfaces:
+              - {type: SHARED, sound: 3}
+              - {type: OWN, sound: 4}
+              - {type: OTHER, sound: {index: 4, mod: master}}
+              - {type: FIRST, sound: 0}
+              - {type: NONE}
+            constants:
+              - buttonPress: 5
+                windowPopup: [3, 6]
+                ufoFire: 7
+                ufoHit: 1
+                ufoCrash: 8
+              - ufoCrash: 9
+                ufoExplode: -1
+                interceptorHit: {index: 10, mod: master}
+                interceptorExplode: 11
+            """);
+        foreach (var status in new[] { CompiledContentCacheStatus.Rejected, CompiledContentCacheStatus.Hit })
+        {
+            var presentation = Load(status);
+            Assert.Equal([1005, 3, 1006, 3, 1007, 1, 1009, -1, 10, 1011], Values(presentation.InterfaceSounds));
+            Assert.Equal((3, 1004, 4, 0, -1), (Interface("SHARED"), Interface("OWN"), Interface("OTHER"), Interface("FIRST"), Interface("NONE")));
+            int Interface(string id) => presentation.GetInterface(id).Sound;
+            Assert.Equal("BATTLE.CAT", presentation.LoadSoundSets(UserOptions.Defaults).BattleSet(1));
+        }
+
+        // The mod's size itself is still taken.
+        var accepted = File.ReadAllText(rules);
+        File.WriteAllText(rules, "constants: [{ufoHit: 1000, buttonPress: {index: 1000, mod: master}}]\n");
+        Assert.Equal((2000, 1000), (Load().InterfaceSounds.UfoHit, Load().InterfaceSounds.ButtonPress));
+        File.WriteAllText(rules, accepted);
+
+        // Mod::loadOffsetNode: an unknown mod, an index below -1 and one past the mod's size stop the load.
+        foreach (var (rule, reason) in new[]
+        {
+            ("interfaces: [{type: BAD, sound: {index: 1, mod: nobody}}]", "nobody"), ("constants: [{ufoHit: {index: 1, mod: nobody}}]", "nobody"),
+            ("interfaces: [{type: BAD, sound: -2}]", "-2"), ("constants: [{ufoHit: -2}]", "-2"),
+            ("interfaces: [{type: BAD, sound: 1001}]", "limit 1000"), ("constants: [{windowPopup: [0, {index: 1001, mod: master}]}]", "limit 1000"),
+        })
+        {
+            var before = File.ReadAllText(rules);
+            File.WriteAllText(rules, "disableUnderwaterSounds: true\n" + rule + "\n");
+            var refused = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.False(refused.IsSuccess);
+            Assert.Contains(refused.Diagnostics, item => item.Code == ModDiagnosticCodes.RefusedPresentationRule && item.Message.Contains(reason, StringComparison.Ordinal));
+            File.WriteAllText(rules, before);
+        }
+    }
+
+    [Fact]
+    public void TheEntriesOfSoundDefinitionsSurviveTheCacheAndTooManyAreAFailureOfTheLoad()
+    {
+        using var installation = new TemporaryInstallation();
+        var mod = Path.Combine(installation.Root, "standard", "runtime-master");
+        File.AppendAllText(Path.Combine(mod, "metadata.yml"), "\nresourceConfig: Ruleset/sounds.rul\n");
+        Directory.CreateDirectory(Path.Combine(mod, "SOUND"));
+        File.WriteAllBytes(Path.Combine(mod, "SOUND", "SAMPLE.CAT"), [8, 0, 0, 0, 1, 0, 0, 0, 0]);
+        var rules = Path.Combine(mod, "Ruleset", "sounds.rul");
+        File.WriteAllText(rules, """
+            soundDefs:
+              - {type: GEO.CAT, file: SAMPLE.CAT, sounds: [9, 4]}
+              - {type: GEO.CAT, soundRanges: [[2, 3], [7, 7]], sounds: [5]}
+            """);
+        foreach (var status in new[] { CompiledContentCacheStatus.Miss, CompiledContentCacheStatus.Hit })
+        {
+            var result = InstallationContentLoader.Load(installation.Request(), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(result.IsSuccess, result.DescribeFailure());
+            Assert.Equal(status, result.CacheStatus);
+            var sets = result.Content!.Presentation.LoadSoundSets(UserOptions.Defaults);
+            Assert.Equal([9, 4, 2, 3, 7, 5], sets.IndexesOf("GEO.CAT").Select(index => sets.Find("GEO.CAT", index)!.CatEntry));
+        }
+
+        File.WriteAllText(rules, "soundDefs: [{type: OWN.CAT, file: SAMPLE.CAT, soundRanges: [[1, 65537]]}]");
+        var refused = InstallationContentLoader.Load(installation.Request(), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(InstallationLoadFailureKind.ContentBuild, refused.Failure!.Kind);
+        Assert.Contains("65537 sounds", refused.Failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoTypeThatTheCompiledCacheWritesHoldsATuple()
+    {
+        // System.Text.Json writes a tuple without its values, and what comes back is zeros.
+        var context = typeof(InstallationContentLoader).Assembly.GetType("Oxce.Mods.Bootstrap.CompiledContentCacheJsonContext", throwOnError: true)!;
+        var pending = new Queue<(Type Type, string Path)>(context.CustomAttributes.Where(static attribute => attribute.AttributeType.Name == "JsonSerializableAttribute")
+            .Select(static attribute => (Type)attribute.ConstructorArguments[0].Value!).Select(static type => (type, type.Name)));
+        Assert.NotEmpty(pending);
+        var seen = new HashSet<Type>();
+        var tuples = new List<string>();
+        while (pending.TryDequeue(out var next))
+        {
+            if (next.Type.FullName?.StartsWith("System.ValueTuple`", StringComparison.Ordinal) == true) tuples.Add(next.Path);
+            if (!seen.Add(next.Type)) continue;
+            foreach (var argument in next.Type.GetGenericArguments()) pending.Enqueue((argument, next.Path));
+            if (next.Type.GetElementType() is { } element) pending.Enqueue((element, next.Path));
+            if (next.Type.Namespace?.StartsWith("Oxce.", StringComparison.Ordinal) != true) continue;
+            foreach (var property in next.Type.GetProperties()) pending.Enqueue((property.PropertyType, next.Path + "." + property.Name));
+        }
+        Assert.Contains(typeof(Oxce.Mods.Rulesets.Presentation.SoundRange), seen);
+        Assert.Empty(tuples);
     }
 
     [Fact]
