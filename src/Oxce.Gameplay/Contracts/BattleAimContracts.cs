@@ -66,11 +66,10 @@ public enum BattleMedikitAction
 public sealed record UseMedikit(int UnitId, int ItemId, BattleMedikitAction Action, int BodyPart = 1) : IBattleCommand, IUnitCommand;
 
 /// <summary>
-/// What the medikit screen shows of the unit it works on (<c>MedikitState</c>: the unit's bars, the wounds of each body part in the order of <see cref="UseMedikit"/>'s body parts, and the uses the medikit
+/// What the medikit screen shows (<c>MedikitState</c>): the unit it works on, the type of the medikit, the wounds of each body part in the order of <see cref="UseMedikit"/>'s body parts, and the uses the medikit
 /// has left of each action). Only the user's side is told: <see cref="MedikitUsed"/> shows it to the user's own viewers alone (the others see that a medikit was used, not the target's state).
 /// </summary>
-public sealed record BattleMedikitView(int TargetUnitId, string UnitType, int Health, int MaxHealth, int Stun, int Morale, int Energy, int MaxEnergy, IReadOnlyList<int> Wounds,
-    int HealUses, int StimulantUses, int PainKillerUses);
+public sealed record BattleMedikitView(int TargetUnitId, string ItemType, IReadOnlyList<int> Wounds, int HealUses, int StimulantUses, int PainKillerUses);
 
 /// <summary>A medikit's use line found its target (<c>ActionMenuState::handleAction</c>): the medikit screen opens on it, with what it shows (<see cref="Screen"/>).</summary>
 public sealed record MedikitOpened(int UnitId, int ItemId, int TargetUnitId, BattleMedikitView? Screen = null) : Campaigns.ICampaignEvent;
@@ -92,15 +91,28 @@ public readonly record struct BattleScanBlip(BattlePosition Position, int Frame)
 public sealed record ItemScanned(int UnitId, int ItemId, int Direction, IReadOnlyList<BattleScanBlip> Blips) : Campaigns.ICampaignEvent;
 
 /// <summary>
-/// What a mind probe shows of a unit (<c>UnitInfoState</c>'s page): the unit, its bars (time units, energy, health, stun, morale, mana), fatal wounds, base statistics and the armor on each
-/// side (front, left, right, rear, under), and whether it is a soldier (its ID).
+/// What <c>UnitInfoState</c> shows of a unit, one of the viewer's side's own or one under a mind probe: its name and, of a soldier, the string of its rank (else empty), its values and their maximum, its
+/// fatal wounds over every body part, its statistics with all bonuses, and the armor on each side (front, left, right, rear, under) with its maximum.
 /// </summary>
-public sealed record BattleMindProbeView(int UnitId, int? SoldierId, string UnitType, BattleFaction Faction, int TimeUnits, int MaxTimeUnits, int Energy, int MaxEnergy, int Health,
+public sealed record BattleUnitStatsView(int UnitId, BattleUnitNameView Name, string Rank, int TimeUnits, int MaxTimeUnits, int Energy, int MaxEnergy, int Health,
     int MaxHealth, int Stun, int Morale, int Mana, int MaxMana, int FatalWounds, int Firing, int Throwing, int Strength, int Reactions, int Melee, int PsiStrength, int PsiSkill, int Bravery,
-    IReadOnlyList<int> Armor);
+    IReadOnlyList<int> Armor, IReadOnlyList<int> MaxArmor)
+{
+    /// <summary>The unit has a psi skill, a soldier one of its own without its armor's.</summary>
+    public bool ShowsPsiSkill { get; init; }
+
+    /// <summary>With the psi skill, or once the strength can be told (<c>psiStrengthEval</c> with the psi laboratory's research).</summary>
+    public bool ShowsPsiStrength { get; init; }
+
+    /// <summary><c>Mod::isManaFeatureEnabled</c>: the page has a row for the mana.</summary>
+    public bool HasMana { get; init; }
+
+    /// <summary><c>SavedGame::isManaUnlocked</c>: the row is not empty.</summary>
+    public bool ShowsMana { get; init; }
+}
 
 /// <summary>A mind probe was used on a unit (<c>BattlescapeGame::primaryAction</c>'s branch): its page, for the user's side only.</summary>
-public sealed record MindProbed(int UnitId, int ItemId, int TargetUnitId, BattleMindProbeView Probe) : Campaigns.ICampaignEvent
+public sealed record MindProbed(int UnitId, int ItemId, int TargetUnitId, BattleUnitStatsView Probe) : Campaigns.ICampaignEvent
 {
     /// <summary>The item's <c>hitSound</c>, from the target's tile; null for none.</summary>
     public BattleSound? Sound { get; init; }
@@ -177,7 +189,11 @@ public sealed record BattleAimView(int UnitId, int ItemId, BattleAimKind Kind, B
 /// </summary>
 public sealed record Attack(int UnitId, int ItemId, BattleAimKind Kind, bool AltPressed = false, BattlePosition Target = default, bool ForceFire = false,
     IReadOnlyList<BattlePosition>? SprayWaypoints = null, IReadOnlyList<BattlePosition>? Waypoints = null, string Skill = "", bool TurnOnly = false)
-    : IBattleCommand, IUnitCommand;
+    : IBattleCommand, IUnitCommand
+{
+    /// <summary>The code of the refusal of a hit at a unit in front that the weapon's ammunition stops (<c>MeleeAttackBState::init</c>), which the hit log goes by.</summary>
+    public const string StrikeWithoutAmmunitionCode = "battle.strike-without-ammunition";
+}
 
 /// <summary>
 /// Primes the item in the unit's hand (<c>BA_PRIME</c> of the action menu, Phase 7 branch 5 S8): the time units are paid and the fuse is set. An item with a settable fuse
@@ -191,8 +207,11 @@ public sealed record UnprimeItem(int UnitId, int ItemId) : IBattleCommand, IUnit
 /// <summary>An item was primed: its fuse is <see cref="Turns"/> turns.</summary>
 public sealed record ItemPrimed(int UnitId, int ItemId, int Turns) : Campaigns.ICampaignEvent
 {
-    /// <summary>The item's <c>primeSound</c>, played without a place; null for none, and in the inventory, whose sounds are Phase 8 branch 4's.</summary>
+    /// <summary>The item's <c>primeSound</c>, played without a place; null for none, and in the inventory, whose widget plays its own.</summary>
     public BattleSound? Sound { get; init; }
+
+    /// <summary>Primed by a ready key (<see cref="ReadyItem"/>), which shows no message of the item.</summary>
+    public bool ByReadyKey { get; init; }
 }
 
 /// <summary>An item was unprimed.</summary>

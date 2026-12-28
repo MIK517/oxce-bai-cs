@@ -191,16 +191,14 @@ public sealed class BattleOffCentreSightTests
     }
 
     [Fact]
-    public void AModsFixedValuesOfTheTwoOptionsAreReadEachOnItsOwnAndRefuseNothing()
+    public void AModsFixedValuesOfTheTwoOptionsAreReadEachOnItsOwn()
     {
         foreach (var key in new[] { "battleRealisticAccuracy", "oxceEnableOffCentreShooting" })
         {
             var read = BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { [key] = "true" });
             Assert.Equal(key == "battleRealisticAccuracy" ? (true, false) : (false, true), (read.RealisticAccuracy, read.OffCentreShooting));
-            Assert.Null(read.UnportedOption); // (S19b5 ported the last readers: the battle plays under either)
         }
         var off = BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleRealisticAccuracy"] = "false", ["oxceEnableOffCentreShooting"] = "no" });
         Assert.False(off.RealisticAccuracy || off.OffCentreShooting);
-        Assert.Null(off.UnportedOption);
     }
 }

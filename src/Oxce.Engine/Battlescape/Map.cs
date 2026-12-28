@@ -85,7 +85,6 @@ public sealed partial class Map : InteractiveSurface
         _pathColors = (path?.Color ?? Green, path?.Color2 ?? Yellow, path?.Border ?? Red);
         SetAimColor(_outOfRangeText, BattleCursorColor.Red, false);
         _messageColor = context.Content.GetInterface("battlescape").GetElement("messageWindows").Color ?? 0;
-        _animationFrame = model.AnimationFrame;
         _obstacleTimer = new WidgetTimer(ObstacleInterval, () => Context.Clock());
         _disableObstacles = DisableObstacles;
         _scrollMouseTimer = new WidgetTimer(ScrollInterval, () => Context.Clock());

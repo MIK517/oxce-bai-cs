@@ -1,3 +1,5 @@
+using Oxce.Gameplay.Contracts;
+
 namespace Oxce.Gameplay.Campaigns;
 
 /// <summary>A soldier of the campaign's active list (<c>SavedGame::getAllActiveSoldiers</c>): the soldier's ID and rule type, and his personal state.</summary>
@@ -80,6 +82,36 @@ public sealed partial class CampaignState
             return personal with { Commendations = commendations.ToArray().AsReadOnly() };
         });
         return awarded;
+    }
+
+    /// <summary>What the windows of medals show of a soldier who was just <paramref name="awarded"/> these. The starting medal is none of them: <c>Mod::newSave</c> makes it old at once.</summary>
+    internal CommendedSoldier Commend(int soldierId, IReadOnlyList<SoldierCommendation> awarded)
+    {
+        var soldier = BattleSoldier(soldierId)!;
+        var last = CommendationInputs().Commendations is { Count: > 0 } ordered ? ordered[^1].Id : "";
+        return new(soldierId, soldier.Personal.Name, Battles.CampaignBattles.RankOf(this, soldier), SoldierCommendations.KillTotal(soldier.Personal.Diary),
+            [.. awarded.Select(medal => new CommendationAward(medal.RuleId, medal.Noun, medal.DecorationLevel,
+                SoldierCommendations.LevelName(_content.RuntimeRules.Commendations.GetRequiredValue(medal.RuleId), medal.DecorationLevel), OpensArticle(medal.RuleId), medal.RuleId == last))]);
+    }
+
+    /// <summary>
+    /// Whether <c>Ufopaedia::openArticle</c> opens one by this name (<c>getArticleIndex</c> among <c>createCommonArticleState</c>'s): the article of the name, the name's with <c>_UC</c>, or one that needs the research of the
+    /// name. A hidden medal's counts once it was awarded; that it does too once it was opened waits for the articles' status (Phase 8 branch 10).
+    /// </summary>
+    internal bool OpensArticle(string name) => _content.RuntimeRules.Battle.ListedArticles.Any(article =>
+        (article.Id == name || article.Id == name + "_UC" || article.Requires.Contains(name)) && HasArticle(article.Id) &&
+        (article.HiddenMedal is not { } medal || DebugModeEnabled || IsAwarded(medal)));
+
+    /// <summary><c>Ufopaedia::isAwardedCommendation</c>: a soldier at a base or a dead one has the medal.</summary>
+    private bool IsAwarded(string medal) =>
+        _bases.SelectMany(static owner => owner.Soldiers).Select(static soldier => soldier.Personal).Concat(DeadSoldiersWithDiaries().Select(static dead => dead.Personal))
+            .Any(personal => personal?.Commendations.Any(commendation => commendation.RuleId == medal) == true);
+
+    /// <summary>Whether the mod has the article itself and its research is done (<c>Mod::getUfopaediaArticle</c> with <c>Ufopaedia::isArticleAvailable</c>).</summary>
+    internal bool HasArticle(string name)
+    {
+        var rules = _content.RuntimeRules.Battle;
+        return rules.Articles.Contains(name) && (!rules.ArticleResearch.TryGetValue(name, out var research) || research.IsOpen(HasCompletedResearch, DebugModeEnabled));
     }
 
     private const int RankSquaddie = 1;

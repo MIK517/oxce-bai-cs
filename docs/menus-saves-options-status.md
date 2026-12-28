@@ -431,11 +431,10 @@ The decisions are in [ADR 0054](decisions/0054-menus-saves-and-options.md), "One
 | `Options::*` read by the battle | `BattleOptions.For(RuntimeRuleCatalog, UserOptions?, CampaignOptions?)`, the one factory of `CampaignBattles.SetBattle`, `BattleGenerator` and `BattleStatePersistence` (`BattleRestoreCampaign.Options`) |
 | the options screens writing `Options` | `CampaignState.SetOptions` (the campaign's `UserOptions`, `Options` by `CampaignOptions.WithUserOptions`, a running battle's options through `ICampaignBattleOptions`), `GameSession.SetOptions` (and `CampaignSession.NoteHostChange`) |
 
-- Refused before any change when a running battle cannot play the options (`BattleState.UnplayedOptionRefusal`: `autoCombat` on, a
-  value the rules model at one setting only), with the reason of its start. Without a battle nothing is refused; the next start refuses.
-- Under a mod that fixes such a value, its battle refuses every options change with that reason, as it refuses every command.
+- A running battle takes every option since Phase 8 branch 4 S18 (before, it refused `autoCombat`), and keeps its players' `autoCombat` switches.
 - A change moves the battle's revision once and the session's once. `CampaignState.Options` has an internal setter now.
-- S13b calls `GameSession.SetOptions` from the options' OK and Cancel.
+- S13b calls `GameSession.SetOptions` from the options' OK and Cancel. While the session runs a command it is refused with `session.command-running` (Phase 8 branch 4 S17). After a refused OK the page keeps the draft and OK is pressed
+  again. A refused Cancel shows nothing: it drops the draft, closes the page and leaves every option in force, as ADR 0054 decided. It asks the host only when the saved options differ from those in force.
 
 Tests: `CampaignSetOptionsTests`, and a test in `GameSessionTests`.
 
@@ -553,7 +552,7 @@ From branch 1 (its [status record](presentation-foundation-status.md#next) has t
   clients the options and language in force (`CampaignComposition.UseOptions`). A new reader of an option reads the campaign's
   `UserOptions` or the client's setup, which follow.
 - **Options:** `UserOptions`, `UserOptionCatalog`, `FileUserOptionsStore`, `ModUserOptions.Apply`, `KeyBindings`, `BattleOptions.For`
-  (the one factory; `FromUserOptions` is only the first-load tests'), `BattleState.UnplayedOptionRefusal`.
+  (the one factory; `FromUserOptions` is only the first-load tests').
 - **Mods, from S1 and S14:** `IGameApplication.GetMods` and `SaveMods`, `ModListState.Mods` and `Shown`; the restart from the list
   goes through `GameApplication.Restart`. A master's ID comes from a mod's file: `UserFolderChoice.IsFolderName` says whether it can
   name a folder. `ScreenContext.WarpMouse` for a later screen that moves the pointer.

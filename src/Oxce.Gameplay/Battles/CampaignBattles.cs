@@ -34,10 +34,7 @@ internal interface ICampaignDeploymentHandOver
 /// <summary>The battle's side of the host's set-options action (<see cref="CampaignState.SetOptions"/>).</summary>
 internal interface ICampaignBattleOptions
 {
-    /// <summary>Why the running battle cannot be played with <paramref name="options"/>, the reason its start gives (<see cref="BattleState.UnplayedOptionRefusal"/>); null without a battle.</summary>
-    CampaignReason? OptionsRefusal(BattleOptions options);
-
-    /// <summary>The running battle plays with <paramref name="options"/> from its next command; its revision moves once. Nothing without a battle.</summary>
+    /// <summary>The running battle plays with <paramref name="options"/> from its next command, but the players' <c>autoCombat</c> switches stay as they are (ADR 0056); its revision moves once. Nothing without a battle.</summary>
     void UseOptions(BattleOptions options);
 }
 
@@ -61,14 +58,10 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private IBattleTerrainFiles? _loaderFiles;
 
     /// <inheritdoc/>
-    public CampaignReason? OptionsRefusal(BattleOptions options) =>
-        _battle is null ? null : BattleState.UnplayedOptionRefusal(campaign.Content, options);
-
-    /// <inheritdoc/>
     public void UseOptions(BattleOptions options)
     {
         if (_battle is null) return;
-        _battle.Options = options;
+        _battle.Options = options.KeepingAutoCombat(_battle.Options);
         _battle.MarkChanged();
     }
 
@@ -76,7 +69,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     /// The battle the campaign holds, and the runtime that owns what its commands need (the campaign's stream, its link and the hooks), set once
     /// here when the battle is generated or restored; null for no battle.
     /// </summary>
-    private void SetBattle(BattleState? battle)
+    internal void SetBattle(BattleState? battle)
     {
         _battle = battle;
         _runtime = battle is null ? null : new BattleRuntime(battle, campaign.Content.RuntimeRules, campaign.Random, _link, ScriptHooksOf(battle),
@@ -112,36 +105,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         registry.Command<BeginBriefing>(command => Guarded(() => BeginBriefing(command)));
         registry.Command<ConfirmBriefing>(_ => Guarded(ConfirmBriefing));
         registry.Command<StartFirstTurn>(_ => Guarded(StartFirstTurn));
-        // The battle's own commands run in its runtime (one forward each).
-        registry.Command<MoveInventoryItem>(command => Forward(command, BattleInventoryReasons.Unavailable));
-        registry.Command<AutoPlaceInventoryItem>(command => Forward(command, BattleInventoryReasons.Unavailable));
-        registry.Command<SelectUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SelectNextUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SkipUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<ReselectSkippedUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SelectSpotter>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<TurnUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<KneelUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SetTimeUnitReserve>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<ToggleKneelReserve>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SetNameDisplay>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SetPersonalLight>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<KeepMapVision>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<MarkUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<ClearAllTimeUnits>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<ClearTimeUnits>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<SetActiveHand>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<ToggleHandForReactions>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<WalkUnit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<MoveUnitUpDown>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<Attack>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<PrimeItem>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<UnprimeItem>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<UseInventoryFeature>(command => Forward(command, BattleInventoryReasons.Unavailable));
-        registry.Command<UseMedikit>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<UseSkill>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<CancelAction>(command => Forward(command, BattleSelectionReasons.Unavailable));
-        registry.Command<AbortMission>(command => Forward(command, BattleSelectionReasons.Unavailable));
+        // The battle's own commands run in its runtime: its table says which they are and what each answers without a battle.
+        foreach (var command in BattleRuntime.Commands) command.Forward(registry, Forward);
         // The debriefing changes the campaign (the stores, the soldiers, the world), so it runs here, with the runtime's fault path, and deletes the battle.
         registry.Command<FinishBattle>(_ => FinishBattleCommand());
         // The end of the turn needs the campaign's content and soldiers (the recovery bonuses, the scripts' gates), so it runs here, with the runtime's fault path.
@@ -158,13 +123,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             if (_battle is null) return null;
             if (command is not (AdvanceCampaignTime or IBattleCommand)) return Blocked(BattleHostReasons.BattleInProgress);
             // A battle whose end was recorded (an end check, an abort, the first turn's close or the aliens' crash in the briefing) takes no more commands until the
-            // debriefing (FinishBattle) retires this.
+            // debriefing (FinishBattle), which consumes the outcome.
             if (command is IBattleCommand && _battle.PendingOutcome is not null && command is not FinishBattle) return Blocked(BattleFlowReasons.OutcomePending);
-            // FinishBattle consumes the outcome: the options gate below is for a battle that goes on.
-            if (command is FinishBattle) return null;
-            if (_battle is not { Phase: BattlePhase.InProgress }) return null;
-            // An option the battle does not play (autoCombat on, or a fixed option at a value the rules do not model) refuses every battle command.
-            if (command is IBattleCommand && BattleState.UnplayedOptionRefusal(campaign.Content, _battle.Options) is { } refusal) return Blocked(refusal);
             return null;
         });
         registry.Capture(snapshot => _battle is null ? snapshot : snapshot with { Battle = _battle.Capture() });
@@ -182,10 +142,12 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         {
             var battle = runtime.State;
             var link = BattleRestoreCampaign.From(campaign);
-            if (battle.EndTurnRefusal(command.UnitId, campaign.Content, link) is { } refusal) return Blocked(refusal);
+            if (battle.EndTurnRefusal(command.UnitId, link) is { } refusal) return Blocked(refusal);
+            // The turn is the whole side's, so every slot's open inventory closes with it, once the turn does end: a refused end leaves them open.
+            runtime.SettleInventories();
             battle.RunEndTurn(link);
             // The end of the turn X-COM's new turn asked for itself (battleAutoEnd), as a command's own does (BattleRuntime.Execute).
-            runtime.RunRequestedEndTurns(campaign.Content, link);
+            runtime.RunRequestedEndTurns(link);
             return new CampaignCommandResult([]);
         });
     }
@@ -207,7 +169,12 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             battle.Events.Clear();
             return new CampaignCommandResult(events);
         }, returnRaised: false);
-        if (runtime.Fault is null && !result.Events.Any(static raised => raised is CampaignActionBlocked)) SetBattle(next);
+        if (runtime.Fault is null && !result.Events.Any(static raised => raised is CampaignActionBlocked))
+        {
+            SetBattle(next);
+            // The reference's option is as the stage before left it.
+            if (next is not null) next.Options = next.Options.KeepingAutoCombat(runtime.Options);
+        }
         return result;
     }
 
@@ -253,6 +220,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private static void OpenLoadedBattlescape(BattleState battle)
     {
         battle.OpenBattlescape();
+        battle.AutoCombatOpens();
         battle.ResolveFalls();
         // BattlescapeGame::init: a battle that opens on a human-played side's turn (X-COM's past turn 1) handles the panics the save holds before the first command.
         battle.PanicsPending = battle.IsHumanSide(battle.Side) && (battle.Side != BattleFaction.Player || battle.Turn > 1);
@@ -260,13 +228,12 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     /// <summary>
     /// Runs the panics a loaded save holds (<see cref="BattleState.PanicsPending"/>) as a command of the runtime, so a failure faults the battle and the step ends as a
-    /// command's does. Left pending when a refusal (an option the battle does not play, a line-of-fire data fault) is
-    /// there: every command is refused then, so the battle holds still.
+    /// command's does. Left pending when a line-of-fire data fault is there.
     /// </summary>
     private void RunLoadedPanics()
     {
         if (_runtime is not { } runtime || runtime.State is not { PanicsPending: true } battle) return;
-        if (BattleState.UnplayedOptionRefusal(campaign.Content, battle.Options) is not null || battle.Field.VoxelDataFault() is not null) return;
+        if (battle.Field.VoxelDataFault() is not null) return;
         battle.PanicsPending = false;
         runtime.Guard(() =>
         {
@@ -293,13 +260,31 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public bool OutcomePending() => campaign.Read(() => _battle?.PendingOutcome is not null);
 
     public IReadOnlyList<BattleUnitController> QueryControllers() => campaign.Read(() => _battle is { } battle
-        ? battle.Units.Select(static unit => new BattleUnitController(unit.Id, unit.Faction, SlotOf(unit.Controller))
+        ? battle.Units.Select(unit => new BattleUnitController(unit.Id, unit.Faction, SlotOf(unit.Controller))
         {
             // As PrepareNewTurn gives it back.
-            Home = unit.Faction == unit.OriginalFaction ? null
-                : (unit.OriginalFaction, SlotOf(unit.HomeController ?? BattleUnitSnapshot.DefaultController(unit.OriginalFaction))),
+            Home = HomeSlotOf(unit) is { } home ? (unit.OriginalFaction, home) : null,
+            InventoryOpen = _runtime?.HasInventoryOpen(unit.Id) == true,
         }).ToArray()
         : []);
+
+    public bool AnyController(Func<int, bool> isPlayers)
+    {
+        ArgumentNullException.ThrowIfNull(isPlayers);
+        return campaign.Read(static asked =>
+        {
+            if (asked.Battles._battle is not { } battle) return false;
+            var units = battle.Units;
+            // By the index: the list's enumerator would be an object.
+            for (var index = 0; index < units.Count; index++)
+                if (asked.IsPlayers(SlotOf(units[index].Controller)) || HomeSlotOf(units[index]) is { } home && asked.IsPlayers(home)) return true;
+            return false;
+        }, (Battles: this, IsPlayers: isPlayers));
+    }
+
+    /// <summary>The slot that gets a unit back which another side holds, as <c>PrepareNewTurn</c> gives it, -1 for the AI; null for a unit on its own side.</summary>
+    private static int? HomeSlotOf(BattleUnit unit) =>
+        unit.Faction == unit.OriginalFaction ? null : SlotOf(unit.HomeController ?? BattleUnitSnapshot.DefaultController(unit.OriginalFaction));
 
     private static int SlotOf(BattleController controller) => controller.Kind == BattleControllerKind.Player ? controller.PlayerSlot : -1;
 
@@ -308,7 +293,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public BattleOverview? QueryBattle(BattleViewer viewer) => campaign.Read(() => _battle?.Overview(viewer));
 
-    public long? QueryBattleRevision() => campaign.Read(() => _battle?.Revision);
+    public long? QueryBattleRevision() => campaign.Read(static battles => battles._battle?.Revision, this);
 
     public BattleAbortView? QueryAbort(BattleViewer viewer) => campaign.Read(() => _battle?.AbortView(viewer));
 
@@ -436,6 +421,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             // Every input of those checks is fixed at the briefing, so the crash outcome's own refusal (BattleFinish.Refusal) is the one asked now.
             if (BattleDebriefing.Refusal(campaign, battle) is { } returning) return Blocked(returning);
             battle.OpenBattlescape();
+            battle.AutoCombatOpens();
             var (crashUnits, crashItems) = battle.SpawnFromPrimedItems(content);
             // The tally of the briefing records the surrender decisions, as the reference's does.
             battle.Tally();
@@ -445,7 +431,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         // What the port refuses for its scripts and waves is asked first, before the battle changes.
         if (battle.ReinforcementsRefusal((int)campaign.Difficulty) is { } reinforcements) return Blocked(reinforcements);
         if (battle.SpawnLacksItemLevels()) return Blocked(BattleFlowReasons.SpawnContentInvalid);
-        if (battle.FirstTurnRefusal(content, BattleRestoreCampaign.From(campaign)) is { } later) return Blocked(later);
+        if (battle.FirstTurnRefusal() is { } later) return Blocked(later);
         // The battlescape's constructor runs checkForCasualties before the spawn. It changes nothing a second time, so the trial spawn
         // leaves the battle as the reference has it.
         battle.OpenBattlescape();
@@ -454,12 +440,14 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         // The reference spawns first and tallies after: aliens that only the primed items bring count; the trial spawn on a copy shows whether
         // a unit or item they bring is refused.
         if (TrialSpawnRefusal(battle, content) is { } spawned) return Blocked(spawned);
+        // (the constructor's too, after its casualties; the step's own events are not told, so these go with its result)
+        var switched = battle.AutoCombatOpens();
         var (units, items) = battle.SpawnFromPrimedItems(content);
         battle.CheckBugHuntMode();
         // NextTurnState's constructor at X-COM's turn 0: the waves of the first turn.
         battle.RunReinforcements((int)campaign.Difficulty);
         battle.EnterInventory();
-        return new CampaignCommandResult([new BriefingConfirmed(units, items)]);
+        return new CampaignCommandResult([new BriefingConfirmed(units, items), .. switched]);
     }
 
     /// <summary>
@@ -492,7 +480,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         return TrialRefusal(battle, scratch =>
         {
             scratch.SpawnFromPrimedItems(content);
-            return scratch.FirstTurnRefusal(content, BattleRestoreCampaign.From(campaign));
+            return scratch.FirstTurnRefusal();
         });
     }
 
@@ -501,7 +489,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     {
         if (_battle is not { Phase: BattlePhase.Inventory } battle) return Blocked(BattleFlowReasons.NotBeforeFirstTurn);
         var content = campaign.Content;
-        if (battle.FirstTurnRefusal(content, BattleRestoreCampaign.From(campaign)) is { } refusal) return Blocked(refusal);
+        if (battle.FirstTurnRefusal() is { } refusal) return Blocked(refusal);
         // btnOkClick saves the layout first, unless the alternate craft equipment management keeps it with the base screens.
         var saved = campaign.Options.AlternateCraftEquipmentManagement ? 0 : SaveEquipmentLayout(battle);
         // (The first turn's falls cannot refuse: a fall that knocks a unit out is a rule, not a refusal.)
@@ -512,10 +500,15 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         return new CampaignCommandResult([started, .. battle.Events.Drain()]);
     }
 
+    public BattleBriefing? QueryBriefing() => campaign.Read(() => _battle is { Phase: not BattlePhase.InProgress } battle ? BriefingOf(battle, battle.BriefingFromCraft) : null);
+
+    // A loaded battle no longer knows whether a craft brought it.
+    public BattleBriefing? QueryBriefingAgain(bool ofCraft) => campaign.Read(() => _battle is { } battle
+        ? BriefingOf(battle, ofCraft && campaign.BaseStates.Any(static owner => owner.Crafts.Any(static craft => craft.Logistics is { InBattlescape: true }))) : null);
+
     /// <summary>BriefingState's page: which deployment's briefing data shows, and the lines the briefing set.</summary>
-    public BattleBriefing? QueryBriefing() => campaign.Read(() =>
+    private BattleBriefing BriefingOf(BattleState battle, bool ofCraft)
     {
-        if (_battle is not { Phase: not BattlePhase.InProgress } battle) return null;
         var rules = campaign.Content.RuntimeRules;
         var deployments = rules.AlienDeployments;
         RuntimeAlienDeploymentRule? Find(string id) => id.Length != 0 && deployments.TryGet(id, out var handle) ? deployments[handle].Value : null;
@@ -525,15 +518,14 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         {
             if (Find(battle.AlienCustomDeploy) is { } custom && custom.Battle.Briefing.Description.Length != 0) deployment = custom;
         }
-        else if (deployment is null && battle.BriefingFromCraft)
+        else if (deployment is null && ofCraft)
         {
             // The craft's destination is the UFO that is in the battlescape; a fake underwater UFO uses the custom mission's deployment.
             var ufo = campaign.Handlers.Operation<ICampaignDeploymentHandOver>().UfoInBattlescape;
             if (ufo.Length != 0) deployment = Find(battle.AlienCustomMission.Length != 0 ? battle.AlienCustomMission : ufo);
         }
         return battle.BriefingOf(deployment?.Battle.Briefing ?? RuntimeBriefing.Default);
-    });
-
+    }
 
     /// <summary>
     /// InventoryState::saveEquipmentLayout: every soldier of the battle gets the layout of its unit's inventory, in the campaign.
@@ -541,7 +533,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     /// </summary>
     private int SaveEquipmentLayout(BattleState battle)
     {
-        var layouts = battle.SaveEquipmentLayout();
+        var layouts = battle.Inventory.SaveEquipmentLayout();
         var written = 0;
         foreach (var owner in campaign.BaseStates)
             for (var index = 0; index < owner.Soldiers.Count; index++)
@@ -602,7 +594,13 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     public BattleUnitInfo? QueryUnitInfo(BattleViewer viewer, int unitId) =>
         ReadBattle(battle => battle.UnitInfo(viewer, unitId));
 
+    public BattleUnitStatsView? QueryUnitStats(BattleViewer viewer, int unitId) => ReadBattle(battle => battle.UnitStats(viewer, unitId));
+
+    public BattleAlienInventoryView? QueryAlienInventory(BattleViewer viewer, int unitId) => ReadBattle(battle => battle.AlienInventory(viewer, unitId));
+
     public BattleMedikitAimView? QueryMedikitAim(BattleViewer viewer, int unitId, int itemId) => ReadBattle(battle => battle.MedikitAim(viewer, unitId, itemId));
+
+    public BattleMedikitView? QueryMedikit(BattleViewer viewer, int unitId, int itemId) => ReadBattle(battle => battle.OpenMedikit(viewer, unitId, itemId));
 
     public BattleLegalActions? QueryLegalActions(BattleViewer viewer, int unitId) =>
         ReadBattle(battle => battle.LegalActions(viewer, unitId));
@@ -627,35 +625,57 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public IReadOnlyList<BattleContactMark>? QueryContacts(BattleViewer viewer) => ReadBattle(battle => battle.ContactMarks(viewer));
 
+    public IReadOnlyList<BattleHuntedUnit>? QueryBugHunt(BattleViewer viewer) => ReadBattle(battle => battle.HuntedUnits(viewer));
+
+    public BattleExperienceView? QueryExperience(BattleViewer viewer) => ReadBattle(battle => battle.Experience(viewer));
+
+    public BattleAutoCombatView? QueryAutoCombat(BattleViewer viewer) => ReadBattle(battle => battle.AutoCombatView(viewer));
+
+    public IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(BattleViewer viewer, int unitId) => ReadBattle(battle => battle.MeleePreview(ResearchGate(), viewer, unitId));
+
     /// <summary>
-    /// A view of the battle, or null with none. The views run the rules (the aim's sight runs the visibility scripts):
+    /// A view of the battle, or <paramref name="without"/> with none. The views run the rules (the aim's sight runs the visibility scripts):
     /// an exception there is a defect like one in a command, so it faults the battle instead of reaching the client
-    /// (audit BA10, ADR 0038), and the view is null. As for the campaign's commands, an <see cref="ArgumentException"/> does not fault.
+    /// (audit BA10, ADR 0038), and the answer is <paramref name="failed"/>. As for the campaign's commands, an <see cref="ArgumentException"/> does not fault.
     /// </summary>
-    private T? ReadBattle<T>(Func<BattleState, T?> read) where T : class => campaign.Read(() =>
+    private T? ReadBattle<T>(Func<BattleState, T?> read, T? without = null, T? failed = null) where T : class => campaign.Read(() =>
     {
-        if (_battle is not { } battle) return null;
+        if (_battle is not { } battle) return without;
         try { return read(battle); }
         // An ArgumentException is the caller's argument (an unknown viewer), refused before the rules run: it reaches the caller.
         catch (Exception failure) when (failure is not (OutOfMemoryException or ArgumentException) && _runtime is { } runtime)
         {
             runtime.FaultWith(failure);
-            return null;
+            return failed;
         }
     });
 
-    /// <summary>What the battle asks of the saved game about research (<c>isResearched</c>, true in the debug mode).</summary>
+    /// <summary>What the battle asks of the saved game about research.</summary>
     private BattleResearchGate ResearchGate() => new BattleLink(campaign).Research;
 
     public BattleInventoryView? QueryInventory(BattleViewer viewer, int unitId) =>
-        ReadBattle(battle => battle.InventoryView(viewer, unitId));
+        ReadBattle(battle => battle.InventoryView(ResearchGate(), viewer, unitId));
 
-    public string? CheckInventoryMove(BattleViewer viewer, int unitId, int itemId, string slot, int slotX, int slotY) => campaign.Read(() =>
+    public BattleInventoryDamageView? QueryInventoryDamage(BattleViewer viewer, int unitId, int itemId) =>
+        ReadBattle(battle => battle.InventoryDamage(ResearchGate(), viewer, unitId, itemId));
+
+    public IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(BattleViewer viewer, int unitId) =>
+        ReadBattle(battle => battle.Inventory.CopyLayout(viewer, unitId));
+
+    public IReadOnlyList<GlobalInventoryLayoutView>? QueryGlobalInventoryLayouts(BattleViewer viewer) => ReadBattle(_ => viewer.Faction != BattleFaction.Player ? null
+        : CampaignSnapshot.ReadOnly(campaign.GlobalEquipmentLayouts.Select(static (layout, index) => new GlobalInventoryLayoutView(index, layout.Name, layout.ArmorId, layout.Items.Count == 0))));
+
+    public PersonalInventoryLayoutView? QueryPersonalInventoryLayout(BattleViewer viewer, int unitId) => ReadBattle(battle =>
+        viewer.Faction == BattleFaction.Player && battle.Inventory.Available(unitId, out var unit) is null && unit!.SoldierId is { } id && campaign.BattleSoldier(id) is { Personal: var personal }
+            ? new PersonalInventoryLayoutView(personal.PersonalEquipmentLayout, personal.PersonalEquipmentArmor) : null);
+
+    public string? CheckInventoryMove(BattleViewer viewer, int unitId, int itemId, string slot, int slotX, int slotY) => ReadBattle(battle =>
     {
-        if (_battle is not { } battle) return BattleInventoryReasons.Unavailable.Code;
+        // The code the move itself would get: a faulted battle refuses every command.
+        if (_runtime?.Fault is not null) return BattleHostReasons.Faulted.Code;
         if (viewer.Faction != BattleFaction.Player) return BattleInventoryReasons.UnitUnavailable.Code;
-        return battle.PlanMove(unitId, itemId, slot ?? "", slotX, slotY, out _)?.Code;
-    });
+        return battle.Inventory.PlanMove(unitId, itemId, slot ?? "", slotX, slotY, out _)?.Code;
+    }, without: BattleInventoryReasons.Unavailable.Code, failed: BattleHostReasons.Faulted.Code);
 
     private static CampaignCommandResult Blocked(CampaignReason reason) =>
         new([CampaignActionBlocked.From(reason)]);
@@ -678,6 +698,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         return rows;
     }
 
+    /// <summary><c>Soldier::getRankString</c>.</summary>
+    internal static string RankOf(CampaignState campaign, BattleSoldier soldier) => new BattleLink(campaign).Rank(soldier);
+
     /// <summary>What the battle asks of the campaign (<see cref="IBattleCampaignLink"/>): the mission count, the difficulty, the soldiers' names, the memorial and the personal light toggle.</summary>
     private sealed class BattleLink(CampaignState campaign) : IBattleCampaignLink
     {
@@ -689,7 +712,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
         public int Difficulty => (int)campaign.Difficulty;
 
-        public BattleResearchGate Research => new(campaign.ArcResearch.IsResearched, campaign.DebugModeEnabled);
+        public BattleResearchGate Research => new(campaign.HasCompletedResearch, campaign.DebugModeEnabled);
 
         public BattleSoldierDescription? DescribeSoldier(int soldierId)
         {

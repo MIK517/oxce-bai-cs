@@ -13,14 +13,8 @@ public sealed partial class BattlescapeState
     private const string LeftHandSection = "STR_LEFT_HAND";
     private const string RightHandSection = "STR_RIGHT_HAND";
 
-    /// <summary>RuleSoldier::LookVariantBits.</summary>
-    private const int LookVariantBits = 6;
-
     private const int AvatarWidth = 26;
     private const int AvatarHeight = 23;
-
-    /// <summary>BattlescapeState::drawItem's <c>Pulsate</c>: the shades of the mark on a primed grenade.</summary>
-    private static ReadOnlySpan<byte> PrimedPulse => [0, 1, 2, 3, 4, 3, 2, 1];
 
     /// <summary>What the panel was last drawn from: the unit, the battle's events and the options.</summary>
     private (int Unit, long Events, int Options)? _shown;
@@ -113,22 +107,8 @@ public sealed partial class BattlescapeState
         if (_sprites.Set("TinyRanks").Frame(type.TinyRankSprite + soldier.Rank) is { } tiny) RankTiny.Buffer?.BlitShaded(tiny, 0, 0, 0);
         Rank.Buffer?.BlitShaded(background, 0, 0, 0);
         var armor = type.AvatarArmor.Length != 0 ? type.AvatarArmor : soldier.Armor;
-        foreach (var image in AvatarImages(_sprites.Avatar(armor), armor, soldier))
+        foreach (var image in _sprites.SoldierImages(armor, soldier))
             Rank.Buffer?.BlitShaded(image, -type.AvatarX, -type.AvatarY, 0, new SurfaceRegion(0, 0, AvatarWidth, AvatarHeight));
-    }
-
-    /// <summary>Soldier::getArmorLayers, or the image by the gender and the look, then by the armor alone.</summary>
-    private IEnumerable<IndexedSurface> AvatarImages(RuntimeAvatarLook look, string armor, BattleSoldierLook soldier)
-    {
-        var gender = soldier.Female ? "F" : "M";
-        // The variant's highest bits count first: what a mod has no image for falls back to fewer of them.
-        var faces = Enumerable.Range(0, LookVariantBits + 1).Select(bits => string.Create(CultureInfo.InvariantCulture, $"{gender}{soldier.Look + (soldier.LookVariant & ((1 << LookVariantBits) - 1 >> bits)) * 4}"));
-        if (look.Layers is { } layers)
-        {
-            var found = faces.Append(gender + "0").FirstOrDefault(layers.ContainsKey) ?? throw new InvalidOperationException($"Layered armor sprite definition ({armor}) not found!");
-            return layers[found].Select(_sprites.Panel);
-        }
-        return [faces.Select(face => _sprites.FindPanel($"{look.Image}{face}.SPK")).FirstOrDefault(static image => image is not null) ?? _sprites.FindPanel(look.Image + ".SPK") ?? _sprites.Panel(look.Image)];
     }
 
     /// <summary>BattlescapeState::toggleKneelButton.</summary>
@@ -272,24 +252,17 @@ public sealed partial class BattlescapeState
     /// <summary>A hand of the panel: the item's picture, which is a button, with its numbers.</summary>
     public sealed class HandPanel
     {
-        private const int CellSize = 16;
-        private const int CellsAcross = 2;
-        private const int CellsDown = 3;
         private const int MarkX = 28;
 
-        /// <summary>The frame of <c>SCANG.DAT</c> of a red dot, and of the mark of the hand that reacts.</summary>
-        private const int Dot = 6;
+        /// <summary>The frame of <c>SCANG.DAT</c> of the mark of the hand that reacts.</summary>
         private const int Reacting = 0;
-
-        // blitNShade's newBaseColor 32: a group beyond the palette's 16, which a byte cuts to the last.
-        private const int DisabledFuseGroup = 15;
 
         private readonly BattlescapeState _state;
 
         internal HandPanel(BattlescapeState state, int x, int y, bool right)
         {
             _state = state;
-            Picture = new InteractiveSurface(CellsAcross * CellSize, CellsDown * CellSize, x, y + 4);
+            Picture = new InteractiveSurface(BigItemSprite.HandCellsAcross * BigItemSprite.CellSize, BigItemSprite.HandCellsDown * BigItemSprite.CellSize, x, y + 4);
             Ammo = [.. Enumerable.Range(0, AmmoSlots).Select(slot => Number(30, x, y + 4 + 6 * slot, 999))];
             Medikit = [.. Enumerable.Range(0, MedikitSlots).Select(slot => Number(30, x + 1, y + 32 + 7 * slot, 999))];
             TwoHanded = Number(10, x + 28, y + 46, 2);
@@ -326,12 +299,12 @@ public sealed partial class BattlescapeState
             TwoHanded.SetVisible(false);
             if (item is { } held) DrawItem(picture, held.Id, held.Type);
             if (reacts) Mark("reactionIndicator", Reacting);
-            if (never) Mark("noReactionIndicator", Dot);
+            if (never) Mark("noReactionIndicator", BigItemSprite.Dot);
 
             void Mark(string image, int frame)
             {
                 if (sprites.FindPanel(image) is { } own) picture.BlitShaded(own, 0, 0, 0);
-                else picture.BlitShaded(ScannerFrame(frame), MarkX, 0, 0);
+                else picture.BlitShaded(_state._bigItems.ScannerFrame(frame), MarkX, 0, 0);
             }
         }
 
@@ -340,9 +313,8 @@ public sealed partial class BattlescapeState
             var look = _state._sprites.HandItem(type);
             var view = _state.Model.Items.GetValueOrDefault(id);
             var frame = _state.Map.AnimationFrame;
-            var (x, y) = ((CellsAcross - look.Width) * CellSize / 2, (CellsDown - look.Height) * CellSize / 2);
-            if (Sprite(look, id, type, frame) is { } sprite)
-                ItemSprite.Blit(picture, sprite, x, y, new SurfaceRegion(0, 0, picture.Width, picture.Height), _state._scene.ItemColors(id, type, (int)DrawnPart.ItemInventory, frame, 0));
+            var (x, y) = BigItemSprite.HandOffset(look);
+            _state._bigItems.Draw(picture, id, type, x, y, frame);
             TwoHanded.SetVisible(look.TwoHanded);
             TwoHanded.SetColor(look.BlocksBothHands ? _state._twoHandedRed : _state._twoHandedGreen);
             if (view?.Values is { } values)
@@ -359,7 +331,7 @@ public sealed partial class BattlescapeState
                     Show(Medikit[2], values.HealQuantity);
                 }
             }
-            if (view is { Primed: true }) picture.BlitShaded(ScannerFrame(Dot), x, y, PrimedPulse[frame % PrimedPulse.Length], replacementColorGroup: view.FuseEnabled ? -1 : DisabledFuseGroup);
+            if (view is { Primed: true }) _state._bigItems.DrawPrimed(picture, x, y, frame, view.FuseEnabled);
 
             static void Show(NumberText number, int value)
             {
@@ -374,16 +346,5 @@ public sealed partial class BattlescapeState
             var ammo = slot < values.AmmoItemIds.Count ? values.AmmoItemIds[slot] : NoUnit;
             return ammo < 0 ? 0 : ammo == id ? values.AmmoQuantity : _state.Model.Items.GetValueOrDefault(ammo)?.Values?.AmmoQuantity;
         }
-
-        /// <summary>BattleItem::getBigSprite: the rule's own frame where the script's does not exist.</summary>
-        private IndexedSurface? Sprite(RuntimeHandItemLook look, int id, string type, int frame)
-        {
-            if (look.BigSprite == -1) return null;
-            var set = _state._sprites.Set("BIGOBS.PCK");
-            var usual = set.Frame(look.BigSprite) ?? throw new InvalidOperationException($"Image missing in 'BIGOBS.PCK' for item '{type}'");
-            return set.Frame(_state._scene.ItemSprite(id, type, look.BigSprite, 0, (int)DrawnPart.ItemInventory, frame, 0)) ?? usual;
-        }
-
-        private IndexedSurface ScannerFrame(int frame) => _state._sprites.Set("SCANG.DAT").Frame(frame) ?? throw new InvalidOperationException($"Image {frame} missing in 'SCANG.DAT'");
     }
 }

@@ -333,6 +333,9 @@ NOT_REASONS = {
     'No save was written on this exit.',  # a line of the host's crash report (audit UI7)
     # A rule the save names and the active mods do not have: logged, left out, and the load goes on (Phase 8 branch 2 S7).
     'Failed to load {kind} {id}: the active mods do not have it.',
+    # An equipment layout entry that cannot be read: logged, left out, and the load goes on (Phase 8 branch 4 S5).
+    'An equipment layout entry is no mapping.',
+    "An equipment layout entry has no '{key}'.",
 }
 
 # The restrictions S13-S16 decided rather than marked (Phase 7 closure, S20), each with the decision it relies on (branch audit
@@ -366,13 +369,26 @@ OVERRIDES_TAIL = {
     # The reference's own refusals and the states that disable a command: the player's command is refused.
     'The battle is past its briefing.': 'action',
     'The first turn starts when the pre-battle inventory closes after the briefing.': 'action',
+    'The inventory is cleared, equipped automatically or by a layout, and a personal layout saved, only before the first turn.': 'action',
+    # A layout and a name that a client sends (ADR 0056).
+    'The layout has a fuse below -1 (not primed).': 'action',
+    'The layout names an item that the mod does not have, or has the wrong word on whether it is a fixed one.': 'action',
+    'The layout puts an item on the ground.': 'action',
+    'The campaign has no equipment layout of that number.': 'action',
+    'The inventory has no such feature.': 'action',
+    'The soldier has no personal layout (STR_PERSONAL_EQUIPMENT_NOT_DEFINED).': 'action',
+    "The name is too long or has characters that cannot be typed into the name's field.": 'action',
     "The inventory opens after the briefing, and in the battle only on X-COM's turn.": 'action',
+    'The player has no inventory open.': 'action',
+    'The kind of item to ready is not one of the eight.': 'action',
+    'The left hand is empty.': 'action',
     "The inventory primes only before the battle (the right click closes the battle's inventory); the action menu primes in the battle.": 'action',
     'In the battle only a weapon held in a hand is Shift-unloaded; the reference does nothing.': 'action',
     'In the battle only a weapon held in a hand takes the quick swap; the reference refuses without a message.': 'action',
     'The player controls no unit of the battle, so it has no view of it.': 'action',
     'The session has no battle whose units can be commanded.': 'action',
     'The attack kind is not one the battle knows (the hit, the throw, the shots, the launch, the mind control, the panic and the use are attacks; priming has its own commands).': 'action',
+    'The weapon has no ammunition for the strike: {key}.': 'action',
     'There is no deployment request to start a battle from.': 'action',
     # The reference saves only on X-COM's turn and from the first turn on (ADR 0039, ADR 0042): permanent, the reference's behaviour.
     "The reference saves no battle side (SavedBattleGame::save has no side) and loads every battle on X-COM's turn, and its pause menu saves only on X-COM's turn; a battle on a hostile or neutral side's turn, which a human plays, is not saved.": 'action',
@@ -398,6 +414,8 @@ OVERRIDES_TAIL = {
     'The battle has no rules.': 'invariant',
     'The battle has no rules to see by.': 'invariant',
     'The battle has no campaign link to read the difficulty from.': 'invariant',
+    "The AI plays none of the player's units: his switch (autoCombat) is off.": 'action',
+    'The player plays the selected unit himself (it does not allow autoCombat): the AI goes on once he selects another.': 'action',
     'Battle unit {unit.Id} already exists.': 'invariant',
     'Battle unit {unit.Id} is not in this battle.': 'invariant',
     'Battle unit {unit.Id} has not started its first turn.': 'invariant',

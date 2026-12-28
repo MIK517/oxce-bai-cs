@@ -63,7 +63,7 @@ public sealed class BattleModelItemUseTests
         // primaryAction pushes the page and cancels the current action: the aim is over.
         Assert.Null(model.Aiming);
         var probe = Assert.Single(model.LastEvents.OfType<MindProbed>()).Probe;
-        Assert.Equal((arena.Alien.Id, BattleFaction.Hostile), (probe.UnitId, probe.Faction));
+        Assert.Equal(arena.Alien.Id, probe.UnitId);
     }
 
     [Fact]

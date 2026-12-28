@@ -226,6 +226,9 @@ internal sealed partial class BattleUnit
 
     public bool AllowAutoCombat { get; set; } = true;
 
+    /// <summary><c>BattleUnit::_isLeeroyJenkins</c> as a player set it in this battle; null for the soldier's or the unit rule's own. As in the reference, no save has it, and the soldier keeps his.</summary>
+    public bool? LeeroyJenkins { get; set; }
+
     /// <summary>
     /// basicEnergyRegeneration, the default energy recovery's term: a soldier's initial time units over three, else the unit
     /// rule's <c>energyRecovery</c>.

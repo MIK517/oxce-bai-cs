@@ -126,6 +126,28 @@ public sealed class BattleThrowingTests
     }
 
     [Fact]
+    public void UnderBattleInstantGrenadeAnyGrenadeAtZeroExplodesWhereItLands()
+    {
+        // (Without the option the first of these stays on the ground: ASettableFuseAtZeroIsNoInstantGrenadeUnlessTheTriggerSaysSo.)
+        foreach (var (rule, fuse, explodes) in new[] { ("", 0, true), ("fuseType: 3", 0, true), ("", 1, false), ("", -1, false), ("specialChance: 0", 0, false),
+            ("fuseTriggerEvents: {defaultBehavior: false, throwTrigger: true}", 0, false) })
+        {
+            var (arena, grenade) = Load(rule);
+            arena.Battle.Options = arena.Battle.Options with { InstantGrenade = true };
+            Fuse(arena, grenade, fuse);
+            Assert.Null(Throw(arena, grenade));
+            Assert.Equal(explodes, arena.Battle.Events.Drain().Any(static raised => raised is BattleExploded));
+            Assert.Equal(!explodes, arena.Battle.Items.Contains(grenade));
+        }
+        // Only a grenade: a proximity grenade lies armed.
+        var (proximity, mine) = Load(more: static rules => Replaced(rules, "battleType: 4", "battleType: 5"));
+        proximity.Battle.Options = proximity.Battle.Options with { InstantGrenade = true };
+        Fuse(proximity, mine, 0);
+        Assert.Null(Throw(proximity, mine));
+        Assert.Contains(mine, proximity.Battle.Items);
+    }
+
+    [Fact]
     public void APrimedGrenadeThatLandsWhereAUnitStandsMakesADangerZoneAndOneThatLandsOnEmptyGroundDoesNot()
     {
         static IEnumerable<int> Marked(Arena arena) => Enumerable.Range(0, arena.Map.TileCount).Where(arena.Map.Dangerous);
@@ -338,6 +360,31 @@ public sealed class BattleThrowingTests
         Assert.Equal((-1, 100), (set.FuseTimer, settable.Soldier.TimeUnits));
         Assert.IsType<ItemPrimed>(Assert.Single(Actions(Events(runtime.Execute(new PrimeItem(settable.Soldier.Id, set.Id, 23))))));
         Assert.Equal(23, set.FuseTimer);
+    }
+
+    [Fact]
+    public void UnderInstantPrimeASettableFuseIsPrimedForThisTurnWhateverTheTurnsAsked()
+    {
+        foreach (var turns in new[] { 9, 24, -1 })
+        {
+            var (arena, grenade) = Load();
+            Assert.Equal(new ItemPrimed(arena.Soldier.Id, grenade.Id, 0), Assert.Single(Actions(Events(InstantPriming(arena).Execute(new PrimeItem(arena.Soldier.Id, grenade.Id, turns))))));
+            Assert.Equal((0, 90), (grenade.FuseTimer, arena.Soldier.TimeUnits));
+        }
+        // The other fuses keep their type.
+        var (fixedFuse, three) = Load("fuseType: 3");
+        InstantPriming(fixedFuse).Execute(new PrimeItem(fixedFuse.Soldier.Id, three.Id, 9));
+        Assert.Equal(3, three.FuseTimer);
+        var (none, without) = Load("fuseType: -3");
+        Assert.Equal("battle.prime-action-not-offered", Refusal(InstantPriming(none).Execute(new PrimeItem(none.Soldier.Id, without.Id, 0))));
+
+        // (The runtime sets its own options as it starts.)
+        static BattleRuntime InstantPriming(Arena of)
+        {
+            var runtime = RuntimeOf(of);
+            of.Battle.Options = of.Battle.Options with { InstantPrime = true };
+            return runtime;
+        }
     }
 
     [Fact]

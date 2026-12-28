@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Oxce.Core.Options;
 
 /// <summary>
@@ -51,8 +53,21 @@ public static class ModUserOptions
     // Mod::loadAll's check after the fixed options.
     private static UserOptions CheckTemplates(UserOptions options)
     {
-        var templates = options.GetInt("oxceMaxEquipmentLayoutTemplates");
-        return templates is < 10 or > MaxEquipmentLayoutTemplates || templates % 10 != 0 ? options.With("oxceMaxEquipmentLayoutTemplates", "20") : options;
+        var templates = EquipmentLayoutTemplates(options);
+        return templates == options.GetInt(EquipmentLayoutTemplatesId) ? options : options.With(EquipmentLayoutTemplatesId, templates.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>What an <c>oxceMaxEquipmentLayoutTemplates</c> that is not 10 to 50 in tens counts as (<c>Mod.cpp:2483</c>).</summary>
+    public const int DefaultEquipmentLayoutTemplates = 20;
+
+    private const string EquipmentLayoutTemplatesId = "oxceMaxEquipmentLayoutTemplates";
+
+    /// <summary><c>oxceMaxEquipmentLayoutTemplates</c> as it counts.</summary>
+    public static int EquipmentLayoutTemplates(UserOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var templates = options.GetInt(EquipmentLayoutTemplatesId);
+        return templates is < 10 or > MaxEquipmentLayoutTemplates || templates % 10 != 0 ? DefaultEquipmentLayoutTemplates : templates;
     }
 
     /// <summary>

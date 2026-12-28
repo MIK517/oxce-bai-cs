@@ -166,7 +166,7 @@ public sealed class GeoscapeBattleHostTests
         client.Pass(Step);
         Key(client, 13);
         client.Pass(Step);
-        Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
+        Assert.IsType<InventoryState>(client.Battle.Top);
         Assert.Empty(saves);
         Key(client, 27);
         // The first turn's screen, which the briefing left under the inventory, shows over the battlescape.
@@ -213,7 +213,7 @@ public sealed class GeoscapeBattleHostTests
         // Closed, they show the battle's window again.
         for (var guard = 0; guard < 5 && client.Battle.Top is CampaignLogisticsClient; guard++) Key(client, 27);
         Assert.Equal(depth, client.Battle.Count);
-        Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
+        Assert.IsType<InventoryState>(client.Battle.Top);
     }
 
     [Fact]
@@ -618,7 +618,7 @@ public sealed class GeoscapeBattleHostTests
         Key(client, 13);
         client.Pass(Step);
         // DebriefingState's constructor.
-        Assert.IsType<BattleDebriefingScreen>(client.Battle.Top);
+        Assert.IsType<DebriefingState>(client.Battle.Top);
         Assert.Equal(((320, 200), 1), (Base(), ended));
         Assert.True(host.Clock.Covered);
         for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
@@ -629,6 +629,285 @@ public sealed class GeoscapeBattleHostTests
         Assert.False(client.BasesOpen);
         Assert.Equal("", client.Status + string.Join('|', client.Popups.SelectMany(static popup => popup.Lines)));
         Assert.False(host.Clock.Covered);
+    }
+
+    /// <summary><c>State::setWindowBackground</c>: a research of the campaign, or any in its debug mode, changes the debriefing's background; one that the rules do not have never does.</summary>
+    [Theory]
+    [InlineData(false, false, true, "BACK_HARNESS")]
+    [InlineData(true, false, true, "BACK01.SCR")]
+    [InlineData(false, true, true, "BACK01.SCR")]
+    [InlineData(false, true, false, "BACK_HARNESS")]
+    public void TheDebriefingsBackgroundFollowsTheCampaignsResearch(bool researched, bool debug, bool ruled, string background)
+    {
+        var (campaign, _) = Requested(Rules + (ruled ? "\nresearch:\n  - {name: STR_NEW_BACKGROUND, cost: 1, points: 1}\n" : ""), "UFO_CRAFTED", [new("VEHICLE", 0), new("VEHICLE_B", 0)],
+            adjust: snapshot => snapshot with { DebugMode = debug, CompletedResearch = [.. snapshot.CompletedResearch, .. researched ? ["STR_NEW_BACKGROUND"] : Array.Empty<string>()] });
+        Started(campaign);
+        campaign.Execute(new ConfirmBriefing());
+        campaign.Execute(new StartFirstTurn());
+        var layer = Layer(campaign);
+        var client = Client(campaign, [], out _, out var local, layer: layer);
+        using var session = local;
+        client.ShowOn(layer);
+        Key(client, 'a');
+        Key(client, 13);
+        client.Pass(Step);
+        Assert.Same(layer.Content.GetSurface(background), Assert.IsType<DebriefingState>(client.Battle.Top).Window.Background);
+    }
+
+    /// <summary>A mod's background asks the host for a research, which a session at work does not answer: what another player's finish leads to waits for it.</summary>
+    [Fact]
+    public void AnotherPlayersFinishHeardWhileTheSessionIsAtWorkOpensTheDebriefingAfterIt()
+    {
+        var campaign = Briefing();
+        campaign.Execute(new ConfirmBriefing());
+        campaign.Execute(new StartFirstTurn());
+        var layer = Layer(campaign);
+        var client = Client(campaign, [], out var host, out var local, layer: layer);
+        using var session = local;
+        client.ShowOn(layer);
+        client.Pass(Step);
+        var screen = Assert.IsType<BattlescapeState>(client.Battle.Top);
+        var soldier = Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
+        var heard = campaign.Execute(new AbortMission(soldier.Id)).Events.Concat(campaign.Execute(new FinishBattle()).Events).ToArray();
+        Assert.Contains(heard, static raised => raised is MissionDebriefed);
+        var end = BattleTestSupport.Occupy(host, local);
+        client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, heard));
+        for (var step = 0; step < 3; step++) client.Battle.Tick(Step);
+        Assert.Same(screen, client.Battle.Top);
+        end();
+        client.Battle.Tick(Step);
+        Assert.IsType<DebriefingState>(client.Battle.Top);
+    }
+
+    /// <summary>A client over a campaign whose battle this player has aborted: its debriefing is open.</summary>
+    private static GeoscapeClient Debriefed(out CampaignState campaign, out CampaignSession host, out SessionHandle local)
+    {
+        campaign = Briefing();
+        campaign.Execute(new ConfirmBriefing());
+        campaign.Execute(new StartFirstTurn());
+        var layer = Layer(campaign);
+        var client = Client(campaign, [], out host, out local, layer: layer);
+        client.ShowOn(layer);
+        Key(client, 'a');
+        Key(client, 13);
+        client.Pass(Step);
+        Assert.IsType<DebriefingState>(client.Battle.Top);
+        return client;
+    }
+
+    /// <summary>
+    /// Another player confirms the next landing while this one reads its debriefing: the second battle opens for it once the last window of the first is gone, and not before.
+    /// </summary>
+    [Fact]
+    public void ABattleThatFollowsWhileTheDebriefingIsOpenOpensAfterItsLastWindow()
+    {
+        var client = Debriefed(out var campaign, out var host, out var local);
+        using var session = local;
+        var first = client.BattleContext;
+        ((CampaignBattles)campaign.GetQuery<IBattleQuery>()!).SetBattle(Battle(Briefing()));
+        for (var step = 0; step < 3; step++) client.Pass(Step);
+        Assert.IsType<DebriefingState>(client.Battle.Top);
+        // Its windows cover the geoscape as before, whatever has followed.
+        Assert.True(client.BasesOpen);
+        Assert.False(client.TimeCanRun);
+        client.ShowOn(client.Setup.Layer!);
+        Assert.IsType<DebriefingState>(client.Battle.Top);
+        for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
+        client.Pass(Step);
+        ScreenHarness.LayerTop<BriefingState>(client.Battle);
+        Assert.NotSame(first, client.BattleContext);
+        Assert.True(host.Clock.Covered);
+    }
+
+    /// <summary>
+    /// What another player did while a menu covers this one's battlescape: he finished the battle, and began and finished more. Each debriefing is shown, the first in the battlescape's place and the others after its windows.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheEndingsHeardWithTheEndOfTheBattleOnTheScreenAreShownAfterIt(bool staged)
+    {
+        var campaign = Briefing();
+        campaign.Execute(new ConfirmBriefing());
+        campaign.Execute(new StartFirstTurn());
+        var layer = Layer(campaign);
+        var client = Client(campaign, [], out _, out var local, layer: layer);
+        using var session = local;
+        client.ShowOn(layer);
+        client.Pass(Step);
+        Assert.IsType<BattlescapeState>(client.Battle.Top);
+        var soldier = Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
+        var aborted = campaign.Execute(new AbortMission(soldier.Id)).Events;
+        var finished = campaign.Execute(new FinishBattle()).Events;
+        var first = Assert.Single(finished.OfType<MissionDebriefed>()).Report;
+        var second = first with { DestroyBase = true, SoldiersCommended = [], DeadSoldiersCommended = [], EventOpened = false, Title = "SECOND" };
+        void Heard(params ICampaignEvent[] events) => client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, events));
+        Heard([.. aborted]);
+        // A next stage that began meanwhile is over with the battle.
+        if (staged) Heard(new BattleStarted("STR_UFO_CRASH_RECOVERY", "UFO_CRAFTED"));
+        Heard([.. finished]);
+        Heard(new BattleStarted("STR_UFO_CRASH_RECOVERY", "UFO_CRAFTED"));
+        Heard(new MissionDebriefed(second));
+        client.Pass(Step);
+        Assert.Same(first, Assert.IsType<DebriefingState>(client.Battle.Top).Report);
+        for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
+        Assert.Equal(0, client.Battle.Count);
+        client.Pass(Step);
+        Assert.Same(second, Assert.IsType<DebriefingState>(client.Battle.Top).Report);
+        Key(client, 13);
+        client.Pass(Step);
+        Assert.Equal((0, false, null), (client.Battle.Count, client.BasesOpen, client.BattleContext));
+    }
+
+    /// <summary>
+    /// Two battles that other players begin and end while this one reads its debriefing: their debriefings open one after the other once its last window is gone, and before a battle that runs by then. One that ends
+    /// the campaign shows its ending in the same way.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [InlineData(false, true)]
+    public void TheEndingsHeardWhileTheDebriefingIsOpenAreShownAfterItsLastWindow(bool another, bool ends = false)
+    {
+        var client = Debriefed(out var campaign, out var host, out var local);
+        using var session = local;
+        var own = Assert.IsType<DebriefingState>(client.Battle.Top).Report;
+        var plain = own with { DestroyBase = true, SoldiersCommended = [], DeadSoldiersCommended = [], EventOpened = false };
+        MissionDebriefReport[] reports = [plain with { Title = "SECOND" }, plain with { Title = "THIRD" }];
+        foreach (var report in reports)
+        {
+            client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleStarted("STR_UFO_CRASH_RECOVERY", "UFO_CRAFTED")]));
+            client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new MissionDebriefed(report)]));
+        }
+        var ended = new CampaignEnded(2) { Cutscene = "loseVideo" };
+        if (ends) client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [ended]));
+        // What this player's own command led to was shown when it ran.
+        client.BattleContext!.Feed!.OnEvents(new SessionEvents(PlayerId.Local, null, [new MissionDebriefed(own)]));
+        if (another) ((CampaignBattles)campaign.GetQuery<IBattleQuery>()!).SetBattle(Battle(Briefing()));
+        client.Pass(Step);
+        Assert.Same(own, Assert.IsType<DebriefingState>(client.Battle.Top).Report);
+        for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
+        Assert.Equal(0, client.Battle.Count);
+        var end = BattleTestSupport.Occupy(host, local);
+        client.Pass(Step);
+        Assert.Equal(0, client.Battle.Count);
+        end();
+        client.Pass(Step);
+        foreach (var report in reports)
+        {
+            Assert.Same(report, Assert.IsType<DebriefingState>(client.Battle.Top).Report);
+            Assert.True(client.BasesOpen);
+            Assert.True(host.Clock.Covered);
+            Key(client, 13);
+        }
+        if (ends)
+        {
+            Assert.Same(ended, Assert.IsType<BattleEndingScreen>(client.Battle.Top).Ended);
+            Key(client, 13);
+        }
+        client.Pass(Step);
+        if (another) ScreenHarness.LayerTop<BriefingState>(client.Battle);
+        else Assert.Equal((0, false, null), (client.Battle.Count, client.BasesOpen, client.BattleContext));
+    }
+
+    /// <summary>Another player's end of a turn in a battle that followed: the base screens over the first one's last windows answer a key with the refusal, and take it when the turn is done.</summary>
+    [Theory]
+    [InlineData(27u)]
+    [InlineData((uint)'s')]
+    public void AKeyInTheBaseScreensOverTheLastWindowsIsRefusedWhileTheSessionIsAtWork(uint key)
+    {
+        var client = Debriefed(out var campaign, out var host, out var local);
+        using var session = local;
+        client.BattleContext!.After!.OpenBase(campaign.QueryOverview().Bases[0].Id);
+        var bases = Assert.IsType<CampaignLogisticsClient>(client.Battle.Top);
+        var before = bases.PresentationRevision;
+        var end = BattleTestSupport.Occupy(host, local);
+        Key(client, key);
+        Assert.Same(bases, client.Battle.Top);
+        Assert.Equal((SessionReasons.CommandRunning, false), (bases.Message, bases.ExitRequested));
+        Assert.Null(bases.Screen);
+        Assert.True(bases.PresentationRevision > before);
+        client.Pass(Step);
+        end();
+        client.Pass(Step);
+        Assert.Equal("", bases.Message);
+        Key(client, key);
+        if (key == 27) Assert.IsType<DebriefingState>(client.Battle.Top);
+        else Assert.NotNull(bases.Screen);
+    }
+
+    /// <summary>The same in the geoscape, which this player is in while another plays the battle: what asks the host waits, and nothing throws.</summary>
+    [Fact]
+    public void WhatAsksTheHostInTheGeoscapeIsRefusedWhileTheSessionIsAtWork()
+    {
+        var client = Debriefed(out _, out var host, out var local);
+        using var session = local;
+        for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
+        client.Pass(Step);
+        Assert.False(client.BasesOpen);
+        void Refused(Action act)
+        {
+            var end = BattleTestSupport.Occupy(host, local);
+            act();
+            Assert.Equal(SessionReasons.CommandRunning, client.Status);
+            client.Tick(Step);
+            Assert.Equal(SessionReasons.CommandRunning, client.Status);
+            end();
+            client.Tick(Step);
+            Assert.Equal("", client.Status);
+        }
+        var other = BattleTestSupport.Occupy(host, local);
+        foreach (var key in "acdeghijklmopqrstuvwxyz0123456789.,+-\t") client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
+        other();
+        client.Tick(Step);
+        while (client.Popups.Count != 0) Press(27);
+        void Press(uint key) => client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, InputKeyModifiers.None));
+        void Globe() => client.HandleInput(GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, 200, 200, 1, 1));
+
+        Refused(() => Press('b'));
+        Refused(() => Press('f'));
+        Refused(() => Press('n'));
+        // The press on a window of an interception, which this campaign has none of.
+        Refused(() => typeof(GeoscapeClient).GetMethod("ExecuteInterception", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(client, [new RestoreInterception(1)]));
+        Assert.Equal((0, null), (client.Popups.Count, client.PlacingBase));
+        Press('f');
+        Refused(() => Press(13));
+        Assert.Single(client.Popups);
+        Press(13);
+        Assert.Empty(client.Popups);
+        Press('n');
+        Assert.False(client.PlacingBase);
+        Refused(Globe);
+        Assert.Empty(client.Popups);
+    }
+
+    /// <summary>Options that reach the geoscape while another player's command runs count at once, and what the geoscape names is named again when the host answers.</summary>
+    [Fact]
+    public void NewOptionsNameTheGeoscapeAgainOnceTheSessionIsDone()
+    {
+        var client = Debriefed(out _, out var host, out var local);
+        using var session = local;
+        for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
+        client.Pass(Step);
+        Assert.False(client.BasesOpen);
+        // Another player's window has the time stand still, which would ask for the world too.
+        using var other = host.Attach(new PlayerId(1));
+        other.Execute(new ReportClockCover(true));
+        client.Tick(Step);
+        client.Tick(Step);
+        var world = client.World;
+        var end = BattleTestSupport.Occupy(host, local);
+        client.UseOptions(client.Setup with { Localize = static key => "DE " + key, ShowEtaMode = 2 });
+        Assert.Equal(("DE STR_SAMPLE", 2), (client.Setup.Localize("STR_SAMPLE"), client.Setup.ShowEtaMode));
+        client.Tick(Step);
+        Assert.Same(world, client.World);
+        end();
+        // The command moved nothing: only the options ask for the world again.
+        client.Tick(Step);
+        Assert.NotSame(world, client.World);
+        world = client.World;
+        client.Tick(Step);
+        Assert.Same(world, client.World);
     }
 
     [Fact]
@@ -642,7 +921,7 @@ public sealed class GeoscapeBattleHostTests
         ScreenHarness.LayerTop<BriefingState>(client.Battle);
         Assert.Equal(320, layer.BaseWidth);
         Key(client, 13);
-        Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
+        Assert.IsType<InventoryState>(client.Battle.Top);
         Assert.Equal(640, layer.BaseWidth);
     }
 
@@ -661,10 +940,12 @@ public sealed class GeoscapeBattleHostTests
         using var session = local;
         client.Pass(Step);
         Assert.Equal(firstTurn, client.Battle.Top is BattlescapeState);
-        Assert.Equal(!firstTurn, client.Battle.Top is BattleInventoryScreen);
+        Assert.Equal(!firstTurn, client.Battle.Top is InventoryState);
         Assert.Equal((320, 200), (layer.BaseWidth, layer.BaseHeight));
         layer.Display!.Resize(1000, 600, layer.Screens!.States);
         Assert.Equal((500, 300), (layer.BaseWidth, layer.BaseHeight));
+        // The inventory stays in the middle.
+        if (client.Battle.Top is InventoryState inventory) Assert.Equal((90, 50, 90, 50), (inventory.Items.X, inventory.Items.Y, inventory.Background.X, inventory.Background.Y));
     }
 
     // InventoryState's constructor and destructor with maximizeInfoScreens.
@@ -679,7 +960,7 @@ public sealed class GeoscapeBattleHostTests
         using var session = local;
         client.Pass(Step);
         Key(client, 13);
-        Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
+        Assert.IsType<InventoryState>(client.Battle.Top);
         Assert.Equal(width, layer.BaseWidth);
         Key(client, 27);
         // The turn's screen is made at the battlescape's.
@@ -688,7 +969,7 @@ public sealed class GeoscapeBattleHostTests
         // A battle in progress, too, for a unit that has an inventory.
         Assert.True(client.BattleContext!.Model.Select(Battle(campaign).Units.First(static unit => unit.SoldierId is not null).Id));
         Key(client, 'i');
-        Assert.IsType<BattleInventoryScreen>(client.Battle.Top);
+        Assert.IsType<InventoryState>(client.Battle.Top);
         Assert.Equal(width, layer.BaseWidth);
         Key(client, 27);
         Assert.IsType<BattlescapeState>(client.Battle.Top);

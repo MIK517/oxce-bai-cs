@@ -7,15 +7,17 @@ namespace Oxce.Gameplay.Sessions;
 /// The host's save, load and exit around a session whose background command may be running (ADR 0043): a save or load while the session is busy is refused with
 /// <c>session.command-running</c> before it reads the campaign (the geoscape shows the message as its status), and the exit waits for the run before its save and writes
 /// none after an exception escaped the run. A null session (no campaign attached yet) is never busy. The refusal's text names the AI's turn because
-/// <c>EndTurn</c> is the only <see cref="IBackgroundCommand"/>; a second background command needs its own wording.
+/// both background commands (<see cref="IBackgroundCommand"/>) run the AI: <c>EndTurn</c>, and <c>PlayAutoCombat</c> for the player's own units. Another one needs its own wording.
 /// </summary>
 public static class HostSaveGuard
 {
-    /// <summary>Runs <paramref name="save"/> unless <paramref name="session"/> is busy, which throws <see cref="InvalidOperationException"/>.</summary>
+    /// <summary>Closes the inventories that players have open in the battle and runs <paramref name="save"/>, unless <paramref name="session"/> is busy, which throws <see cref="InvalidOperationException"/>.</summary>
     public static void Save(CampaignSession? session, Action save)
     {
         ArgumentNullException.ThrowIfNull(save);
         ThrowIfRunning(session, "save");
+        // The reference has no way to save under its inventory: an open one settles before the battle is written (ADR 0056).
+        session?.CloseInventories();
         save();
     }
 

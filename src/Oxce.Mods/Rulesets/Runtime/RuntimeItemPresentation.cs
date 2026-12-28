@@ -43,6 +43,9 @@ public sealed record RuntimeItemPresentation
     /// <summary>RuleItem::getFixedShow (<c>fixedWeaponShow</c>): a built-in weapon is drawn in the hand.</summary>
     public bool ShowsFixed { get; init; }
 
+    /// <summary>RuleItem::isHiddenOnMinimap (<c>hiddenOnMinimap</c>): the minimap does not show it on the ground.</summary>
+    public bool HiddenOnMinimap { get; init; }
+
     /// <summary>RuleItem::getPrimeActionMessage and getUnprimeActionMessage: what the battlescape says of an item that was primed or unprimed.</summary>
     public string PrimedMessage { get; init; } = "STR_GRENADE_IS_ACTIVATED";
     public string UnprimedMessage { get; init; } = "STR_GRENADE_IS_DEACTIVATED";
@@ -71,6 +74,7 @@ public sealed record RuntimeItemPresentation
     public RuntimeItemAnimation Psi { get; init; } = RuntimeItemAnimation.None;
     public RuntimeItemAnimation PsiMiss { get; init; } = RuntimeItemAnimation.None;
 
+    public IReadOnlyList<int> ReloadSounds { get; init; } = [];
     public IReadOnlyList<int> FireSounds { get; init; } = [];
     public IReadOnlyList<int> HitSounds { get; init; } = [];
     public IReadOnlyList<int> HitMissSounds { get; init; } = [];
@@ -107,6 +111,7 @@ public sealed record RuntimeItemPresentation
             BigSprite = Sprite(rule.ResourceIndexes["bigSprite"], "BIGOBS.PCK", resources),
             SpecialIconSprite = Sprite(rule.ResourceIndexes["specialIconSprite"], "SPICONS.DAT", resources),
             ShowsFixed = values.Boolean("fixedWeaponShow"),
+            HiddenOnMinimap = values.Boolean("hiddenOnMinimap"),
             PrimedMessage = values.GetString("primeActionMessage"),
             UnprimedMessage = values.GetString("unprimeActionMessage"),
             BulletSprite = Sprite(rule.ResourceIndexes["bulletSprite"], "Projectiles", resources, BulletFrames),
@@ -121,6 +126,7 @@ public sealed record RuntimeItemPresentation
             MeleeMiss = Animation("HIT.PCK", "meleeMissAnimation", "meleeMissAnimFrames"),
             Psi = Animation("HIT.PCK", "psiAnimation", "psiAnimFrames"),
             PsiMiss = Animation("HIT.PCK", "psiMissAnimation", "psiMissAnimFrames"),
+            ReloadSounds = Sounds("reloadSound"),
             FireSounds = Sounds("fireSound"),
             HitSounds = Sounds("hitSound"),
             HitMissSounds = Sounds("hitMissSound"),

@@ -24,7 +24,7 @@ internal readonly record struct BattleDamageResult(int Damage);
 /// morale, time, energy, mana, wounds and armor, pain immunity, overkill, fire and the extinguisher, infection, the attacker's spotting and the AI's
 /// <c>wasHitBy</c>, the self-destruct), <c>TileEngine::hitUnit</c> and <c>awardExperience</c>. The hit family's scripts (<c>hitUnit</c>,
 /// <c>damageUnit</c> and <c>damageSpecialUnit</c>, <c>BattleHitHooks.cs</c>) and the experience hook run where the reference calls them. The hit log
-/// (<c>appendToHitLog</c>) is runtime text for the next turn's screen and the statistics counters are <c>ProjectileFlyBState</c>'s (S7).
+/// (<c>appendToHitLog</c>) is the client's, by <see cref="UnitHit.Size"/>, and the statistics counters are <c>ProjectileFlyBState</c>'s (S7).
 /// </summary>
 internal sealed partial class BattleState
 {
@@ -387,12 +387,14 @@ internal sealed partial class BattleState
         int damage, RuntimeItemDamageRule type, bool rangeAttack)
     {
         if (target is null || target.Health <= 0) return false;
-        var healthOrig = target.Health;
+        var (healthOrig, stunOrig) = (target.Health, target.StunLevel);
         // The hit comes before what it took (ADR 0055).
         var place = Events.Count;
         DamageUnit(target, relative, damage, type, attack);
         var healthDamage = healthOrig - target.Health;
-        Events.Insert(place, new UnitHit(target.Id, attack.Attacker?.Id ?? -1, healthDamage, target.Health) { Burn = StandingBurn(target) });
+        // (Only an attacker's hit goes into the hit log.)
+        BattleHitSize? size = attack.Attacker is null ? null : HitSizeOf(target, healthDamage, target.StunLevel - stunOrig);
+        Events.Insert(place, new UnitHit(target.Id, attack.Attacker?.Id ?? -1, healthDamage, target.Health) { Burn = StandingBurn(target), Size = size });
 
         // single place for firing/throwing/melee experience training
         if (attack.Attacker is { OriginalFaction: BattleFaction.Player }) AwardExperience(attack, target, rangeAttack);
@@ -409,6 +411,16 @@ internal sealed partial class BattleState
         }
         return true;
     }
+
+    /// <summary>The hit log's three results of a hit (<c>TileEngine::hitUnit</c>): the health lost and the stun together as a share of the unit's full health.</summary>
+    private static BattleHitSize HitSizeOf(BattleUnit target, int healthDamage, int stunDamage)
+    {
+        if (healthDamage <= 0 && stunDamage <= 0) return BattleHitSize.None;
+        // (A unit without any health by its statistics would fail the reference's division.)
+        return ((long)healthDamage + stunDamage) * 100 / Math.Max(1, (int)target.Stats.Health) <= SmallHitPercent ? BattleHitSize.Small : BattleHitSize.Big;
+    }
+
+    private const int SmallHitPercent = 20;
 
     // ---- experience ----
 

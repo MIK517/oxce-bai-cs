@@ -21,7 +21,7 @@ internal sealed record CommendationInputs(
 /// </summary>
 internal static class SoldierCommendations
 {
-    private const string NoNoun = "noNoun";
+    private const string NoNoun = Contracts.CommendationAward.NoNoun;
 
     private static readonly string[] BattleTypes =
     [
@@ -189,6 +189,25 @@ internal static class SoldierCommendations
     }
 
     private static bool IsGrenade(int battleType) => battleType is 4 or 5;
+
+    /// <summary>SoldierDiary::getKillTotal.</summary>
+    public static int KillTotal(SoldierDiaryState diary) => KillTotal(diary, SoldierKill.StatusDead);
+
+    /// <summary>
+    /// <c>getDecorationLevelName</c> with the count of <c>CommendationState</c> and <c>CommendationLateState</c>: the levels up to this one whose number, in the first criterion, is that of the level before are left out.
+    /// </summary>
+    public static string LevelName(RuntimeCommendationRule rule, int level)
+    {
+        var skipped = 0;
+        // The reference reads a first criterion that is not there for a medal without any.
+        if (rule.Criteria.Count != 0)
+        {
+            var needed = rule.Criteria[0].Value;
+            for (var index = 0; index < needed.Count && index <= level; index++)
+                if (needed[index] == (index == 0 ? -2 : needed[index - 1])) skipped++;
+        }
+        return "STR_AWARD_" + unchecked(level - skipped).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     private static int KillTotal(SoldierDiaryState diary, int status) =>
         diary.Kills.Count(kill => kill.Status == status && kill.Faction == SoldierKill.FactionHostile);

@@ -11,14 +11,15 @@ public sealed record SelectUnit(int UnitId) : IBattleCommand, IUnitCommand;
 
 /// <summary>
 /// The next or previous soldier button (<c>BattlescapeState::btnNextSoldierClick</c>, <c>btnPrevSoldierClick</c>), walking the unit
-/// list from <see cref="UnitId"/>, the unit the client has selected. <see cref="InventoryOnly"/> is the inventory screen's walk
-/// (<c>InventoryState::btnNextClick</c>: reselect not checked, a unit with an inventory required).
+/// list from <see cref="UnitId"/>, the unit the client has selected, among the units of that unit's slot (ADR 0039).
+/// <see cref="InventoryOnly"/> is the inventory screen's walk (<c>InventoryState::btnNextClick</c>: reselect not checked, a unit
+/// with an inventory required). <see cref="IncludeStopped"/> is the walk of a unit's page over the battlescape (<c>UnitInfoState::btnNextClick</c>): it goes also to units that "next and stop" marked.
 /// </summary>
-public sealed record SelectNextUnit(int UnitId, bool Backwards = false, bool InventoryOnly = false) : IBattleCommand, IUnitCommand;
+public sealed record SelectNextUnit(int UnitId, bool Backwards = false, bool InventoryOnly = false, bool IncludeStopped = false) : IBattleCommand, IUnitCommand;
 
 /// <summary>
 /// "Next and stop" (<c>btnNextStopLClick</c> by list order, <c>btnNextStopMClick</c> by distance): the unit is remembered as the
-/// undo unit, may not be reselected this turn, and the next unit is selected.
+/// undo unit, may not be reselected this turn, and the next unit of its slot is selected.
 /// </summary>
 public sealed record SkipUnit(int UnitId, bool ByDistance = false) : IBattleCommand, IUnitCommand;
 
@@ -26,7 +27,7 @@ public sealed record SkipUnit(int UnitId, bool ByDistance = false) : IBattleComm
 public sealed record ReselectSkippedUnit(int UnitId) : IBattleCommand, IUnitCommand;
 
 /// <summary>
-/// The right click of a visible-unit button (<c>BattlescapeState::btnVisibleUnitClick</c>): of the units of the side that see
+/// The right click of a visible-unit button (<c>BattlescapeState::btnVisibleUnitClick</c>): of the units of <see cref="UnitId"/>'s slot that see
 /// <see cref="TargetUnitId"/> and can be selected, the one with the most time units left (as a percent of its own, list order for a tie) becomes
 /// the selection. <see cref="UnitId"/> is the unit the client has selected.
 /// </summary>
@@ -36,7 +37,11 @@ public sealed record SelectSpotter(int UnitId, int TargetUnitId) : IBattleComman
 /// A unit was selected. <see cref="Saved"/> says whether the battle's saved selection was written (the side-owning slot's) or the
 /// selection stays the client's.
 /// </summary>
-public sealed record UnitSelected(int UnitId, bool Saved) : ICampaignEvent;
+public sealed record UnitSelected(int UnitId, bool Saved) : ICampaignEvent
+{
+    /// <summary>The AI that plays the player's units went on to the unit, which the camera goes to (<c>handleAI</c>).</summary>
+    public bool Centers { get; init; }
+}
 
 /// <summary>
 /// A unit was skipped. <see cref="SelectedUnitId"/> is the unit selected next, or -1 when none could be (the reference then
@@ -74,13 +79,13 @@ public enum BattleActionKind
 
 /// <summary>
 /// The legal actions for a viewer's unit now (only those the rules would accept, none faked for later branches), and the other units
-/// of its side the viewer may select.
+/// of the viewer's slot, which it may select.
 /// </summary>
 public sealed record BattleLegalActions(int UnitId, IReadOnlyList<BattleActionKind> Actions, IReadOnlyList<int> SelectableUnitIds);
 
 /// <summary>
-/// What the selection looks like to a viewer: the saved selection and undo unit (only when they are the viewer's side's, and the undo unit only while it can be selected again), the units
-/// of the side that <c>SavedBattleGame::selectPlayerUnit</c> would pick (live, not flagged <c>dontReselect</c>), in list order, and the
+/// What the selection looks like to a viewer: the saved selection and undo unit (only when the viewer's slot commands them, and the undo unit only while it can be selected again), the units
+/// of the viewer's slot that <c>SavedBattleGame::selectPlayerUnit</c> would pick (live, not flagged <c>dontReselect</c>), in list order, and the
 /// slot whose selection is the saved one, and the side's saved time unit reserve and kneel reserve (<c>TUReserved</c>, <c>kneelReserved</c>).
 /// </summary>
 public sealed record BattleSelectionView(int? SelectedUnitId, int? UndoUnitId, IReadOnlyList<int> SelectableUnitIds, int WritingSlot, long Revision,
@@ -215,7 +220,7 @@ public readonly record struct BattleDarkItem(int Sprite, int TerrainLevel, Battl
 
 /// <summary>
 /// The parts that the viewer's side does not know, of the tiles whose floor it does not know, and the items on them. <c>Map::drawTerrain</c> draws them too, wholly black (shade 16), so that they hide what is behind
-/// and below them; nothing else may use them. They are no part of the level views: a client asks for them with its views, <see cref="BattleDarkTerrainChanged"/> changes them, and one stops counting when the side
+/// and below them, and so does the minimap (<c>MiniMapView::draw</c>); nothing else may use them. They are no part of the level views: a client asks for them with its views, <see cref="BattleDarkTerrainChanged"/> changes them, and one stops counting when the side
 /// is told that it knows the part (<see cref="BattleTileSight.Knows"/>).
 /// </summary>
 /// <param name="DataSets">The terrain data sets' names.</param>
@@ -310,6 +315,9 @@ public sealed record BattleUnitInfo(
     /// <summary>The string of the name of a unit that is no soldier: its type's, or its race's where the type is no string's ID.</summary>
     public string NameId { get; init; } = "";
 
+    /// <summary>A soldier's name without its stat string or its callsign, which the inventory's edit begins with; null for any other unit. As <see cref="Name"/>, never translated.</summary>
+    public string? SoldierName { get; init; }
+
     /// <summary>What the panel draws of a soldier (<c>getGeoscapeSoldier</c>), null for any other unit.</summary>
     public BattleSoldierLook? Soldier { get; init; }
 
@@ -325,6 +333,26 @@ public sealed record BattleUnitInfo(
 
 /// <summary>A soldier's type, rank (0 for a rookie), armor and face (<c>Soldier::getLook</c>, <c>getLookVariant</c>), by which the client's own content has the images.</summary>
 public sealed record BattleSoldierLook(string SoldierType, int Rank, string Armor, bool Female, int Look, int LookVariant);
+
+/// <summary>
+/// What <c>AlienInventoryState</c> shows of a unit that the viewer's side sees now, of any side: its name as the mod lets it be known (an alien's rank only where the rules show it), its armor, whether it
+/// is a big unit, and what is in its hands, in the order in which it carries them.
+/// </summary>
+public sealed record BattleAlienInventoryView(int UnitId, BattleUnitNameView Name, string ArmorId, bool IsBig, IReadOnlyList<BattleHandItemView> Hands)
+{
+    /// <summary>A soldier's look, whose armor is the soldier's own, also where a mod has the unit wear another; null for any other unit.</summary>
+    public BattleSoldierLook? Soldier { get; init; }
+
+    /// <summary>The fatal wounds by body part (<c>UnitBodyPart</c>), and whether it burns; none and not where a script turned the unit's indicators off.</summary>
+    public IReadOnlyList<int> FatalWounds { get; init; } = [];
+    public bool Burns { get; init; }
+
+    /// <summary>What the content's scripts read of the items in the hands, as <see cref="BattleInventoryView.ItemScripts"/>.</summary>
+    public BattleScriptValuesView? ItemScripts { get; init; }
+}
+
+/// <summary>An item in a hand: its section of the inventory.</summary>
+public sealed record BattleHandItemView(int ItemId, string ItemType, string Slot);
 
 /// <summary>
 /// Whom a medikit in the unit's hand, or of its special button, would treat now (<c>BattlescapeState::txtTooltipInExtra</c>): the original side of that unit, whether it lies on the ground, and whether
@@ -390,8 +418,17 @@ public interface IBattleViewQuery
     /// <summary>The unit's soldier info, or null for a unit that is not the viewer's side's, is out, or when there is no battle.</summary>
     BattleUnitInfo? QueryUnitInfo(BattleViewer viewer, int unitId);
 
+    /// <summary>The unit's page of statistics, or null for a unit that is not the viewer's side's, is out, or when there is no battle.</summary>
+    BattleUnitStatsView? QueryUnitStats(BattleViewer viewer, int unitId);
+
+    /// <summary>What a unit holds and how it is (<see cref="BattleAlienInventoryView"/>), or null for a unit that the viewer's side does not see now, is out, or when there is no battle.</summary>
+    BattleAlienInventoryView? QueryAlienInventory(BattleViewer viewer, int unitId);
+
     /// <summary>Whom a medikit would treat (<see cref="BattleMedikitAimView"/>), or null when it is nobody, the item is no medikit in a hand or of the special button of the unit, or the unit is not the viewer's side's live unit.</summary>
     BattleMedikitAimView? QueryMedikitAim(BattleViewer viewer, int unitId, int itemId);
+
+    /// <summary>What the screen shows that the unit opened with the medikit (<see cref="BattleMedikitView"/>), or null when it can go on no more, the medikit is gone, or the unit is not the viewer's side's live unit.</summary>
+    BattleMedikitView? QueryMedikit(BattleViewer viewer, int unitId, int itemId);
 
     /// <summary>The actions the rules accept for the viewer's unit now, or null when the unit is not the viewer's side's live unit.</summary>
     BattleLegalActions? QueryLegalActions(BattleViewer viewer, int unitId);
@@ -431,7 +468,25 @@ public interface IBattleViewQuery
 
     /// <summary>Where X-COM last saw or scanned the other sides' units (<see cref="BattleContactMark"/>), or null for another side's viewer, on another side's turn or without a battle.</summary>
     IReadOnlyList<BattleContactMark>? QueryContacts(BattleViewer viewer);
+
+    /// <summary>The living units that X-COM does not see, which the minimap shows in a bug hunt (<see cref="BattleHuntedUnit"/>), or null for another side's viewer, without a bug hunt or without a battle.</summary>
+    IReadOnlyList<BattleHuntedUnit>? QueryBugHunt(BattleViewer viewer);
+
+    /// <summary>What X-COM's soldiers have learned in this battle (<see cref="BattleExperienceView"/>), or null for another side's viewer or without a battle.</summary>
+    BattleExperienceView? QueryExperience(BattleViewer viewer);
+
+    /// <summary>The viewer's <c>autoCombat</c> switch and which of his units the AI plays (<see cref="BattleAutoCombatView"/>), or null for another side's viewer or without a battle.</summary>
+    BattleAutoCombatView? QueryAutoCombat(BattleViewer viewer);
+
+    /// <summary>
+    /// The damage that a strike with each weapon of the unit does (<see cref="BattleMeleePreview"/>): the left hand's, the right hand's, the special one of an empty hand and the special button's, those that
+    /// there are. Null when the unit is not the viewer's side's live unit on turn. It runs the weapons' bonus rules.
+    /// </summary>
+    IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(BattleViewer viewer, int unitId);
 }
+
+/// <summary>A unit on the minimap of a bug hunt (<c>SavedBattleGame::getBughuntMode</c> in <c>MiniMapView::draw</c>): its first tile, its side and how many tiles it is across. It has no unit's ID.</summary>
+public readonly record struct BattleHuntedUnit(BattlePosition Position, BattleFaction Faction, int Size);
 
 /// <summary>The reasons selection refuses.</summary>
 internal static class BattleSelectionReasons

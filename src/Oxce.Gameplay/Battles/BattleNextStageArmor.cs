@@ -23,7 +23,7 @@ internal sealed partial class BattleState
     internal void TakeLiveUnitState(BattleState live)
     {
         foreach (var unit in _units)
-            if (live.UnitById(unit.Id) is { } theirs) unit.SpecialAbilityAfterArmorChange = theirs.SpecialAbilityAfterArmorChange;
+            if (live.UnitById(unit.Id) is { } theirs) (unit.SpecialAbilityAfterArmorChange, unit.LeeroyJenkins) = (theirs.SpecialAbilityAfterArmorChange, theirs.LeeroyJenkins);
     }
 
     internal void TransformNextStageArmors(IReadOnlyDictionary<string, string> transformations, Func<int, BattleSoldier?> soldiers, UnitEquipment equipment)

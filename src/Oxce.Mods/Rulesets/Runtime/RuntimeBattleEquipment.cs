@@ -64,7 +64,11 @@ public sealed class RuntimeBattleEquipment
             .OrderBy(static rule => rule.Value.ListOrder).ThenBy(static rule => rule.Id, StringComparer.Ordinal)
             .Select(static rule => new RuntimeBattleInventory(rule.Id, rule.Value.Type,
                 List(rule.Value.Slots.Select(static slot => new RuntimeInventorySlot(slot.X, slot.Y))),
-                Map(rule.Value.Costs.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal))));
+                Map(rule.Value.Costs.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal)))
+            {
+                X = rule.Value.X,
+                Y = rule.Value.Y,
+            });
         var soldierWeapons = personnel.Soldiers.Rules.Where(static rule => rule.Value.Strings["specialWeapon"].Length != 0)
             .ToDictionary(static rule => rule.Id, static rule => rule.Value.Strings["specialWeapon"], StringComparer.Ordinal);
         var categories = equipmentProduction.ItemCategories.Rules.Where(static rule => rule.Value.InventoryOrder.Count != 0)
@@ -115,11 +119,13 @@ public sealed class RuntimeBattleEquipment
             PrimeActionName = values.GetString("primeActionName"),
             UnprimeActionName = values.GetString("unprimeActionName"),
             PsiAttackName = values.GetString("psiAttackName"),
+            NameAsAmmo = values.GetString("nameAsAmmo"),
             MedikitActionName = values.GetString("medikitActionName"),
             Consumable = values.Boolean("isConsumable"),
             Medikit = new RuntimeMedikit(values.GetInteger("medikitType"), values.Boolean("medikitTargetSelf"), values.Boolean("medikitTargetImmune"),
                 values.GetInteger("medikitTargetMatrix"), values.GetInteger("woundRecovery"), values.GetInteger("healthRecovery"), values.GetInteger("stunRecovery"),
                 values.GetInteger("energyRecovery"), values.GetInteger("manaRecovery"), values.GetInteger("moraleRecovery"), (float)values.Real("painKillerRecovery")),
+            MedikitLook = new RuntimeMedikitLook(values.GetString("painKillerActionName"), values.GetString("stimulantActionName"), values.GetString("healActionName"), values.GetString("medikitBackground")),
             SpawnUnit = values.NullableName("spawnUnit") ?? "",
             SpawnItem = values.NullableName("spawnItem") ?? "",
             SpawnUnitFaction = values.GetInteger("spawnUnitFaction"),
@@ -225,6 +231,7 @@ public sealed class RuntimeBattleEquipment
             EnergyRecovery = rule.Value.Integers["energyRecovery"],
             SpecialAbility = rule.Value.Integers["specab"],
             AvoidsFire = rule.Value.AvoidsFire,
+            ShowsFullNameInAlienInventory = rule.Value.Integers["showFullNameInAlienInventory"] is not -1 and var shows ? shows != 0 : null,
             IsBrutal = rule.Value.Booleans["isBrutal"],
             IsNotBrutal = rule.Value.Booleans["isNotBrutal"],
             IsLeeroyJenkins = rule.Value.Booleans["isLeeroyJenkins"],
@@ -399,11 +406,21 @@ public sealed record RuntimeBattleInventory(string Id, int Type, IReadOnlyList<R
     public const int Hand = 1;
     public const int Ground = 2;
 
+    /// <summary>RuleInventory::getX and getY: where the section is drawn in the inventory. No rule reads them.</summary>
+    public int X { get; init; }
+    public int Y { get; init; }
+
     public bool IsRightHand => Id == "STR_RIGHT_HAND";
     public bool IsLeftHand => Id == "STR_LEFT_HAND";
 }
 
 public sealed record RuntimeInventorySlot(int X, int Y);
+
+/// <summary>The strings of a medikit's three actions on its screen (<c>painKillerActionName</c>, <c>stimulantActionName</c>, <c>healActionName</c>), and the image behind them (<c>medikitBackground</c>), empty for the game's.</summary>
+public sealed record RuntimeMedikitLook(string PainKiller, string Stimulant, string Heal, string Background)
+{
+    public static readonly RuntimeMedikitLook Default = new("STR_PAIN_KILLER", "STR_STIMULANT", "STR_HEAL", "");
+}
 
 /// <summary>
 /// A medikit's fields (<c>RuleItem</c>): the type (<c>BattleMediKitType</c>: 0 the screen with its three actions, 1 heal, 2 stimulant, 3 painkiller: one use at once), who it may be used on
@@ -501,6 +518,9 @@ public sealed record RuntimeBattleItem(
     /// <summary>RuleItem::getPsiAttackName: the name of a psi amp's use line (the scanner's and the mind probe's own line otherwise).</summary>
     public string PsiAttackName { get; init; } = "";
 
+    /// <summary>RuleItem::getNameAsAmmo: what the inventory adds to the name of a weapon that it is loaded in (empty for nothing).</summary>
+    public string NameAsAmmo { get; init; } = "";
+
     /// <summary>RuleItem::getMedikitActionName: the name of a medikit's use line.</summary>
     public string MedikitActionName { get; init; } = "STR_USE_MEDI_KIT";
 
@@ -509,6 +529,9 @@ public sealed record RuntimeBattleItem(
 
     /// <summary>RuleItem's medikit fields (<c>medikitType</c>, <c>medikitTargetSelf</c>, <c>medikitTargetImmune</c>, <c>medikitTargetMatrix</c> and the recoveries).</summary>
     public RuntimeMedikit Medikit { get; init; } = RuntimeMedikit.Default;
+
+    /// <summary>What a medikit's screen is drawn with.</summary>
+    public RuntimeMedikitLook MedikitLook { get; init; } = RuntimeMedikitLook.Default;
 
     /// <summary>RuleItem::getSpawnUnit and getSpawnItem ("" for none), getSpawnUnitFaction (-1 for the owner's) and the chances (getSpawnUnitChance, getSpawnItemChance: <c>specialChance</c> unless set).</summary>
     public string SpawnUnit { get; init; } = "";
@@ -764,6 +787,9 @@ public sealed record RuntimeBattleUnitRule(
     /// <summary>Unit::isCosmetic (<c>cosmetic</c>): a unit whose kills and deaths the statistics do not count.</summary>
     public bool Cosmetic { get; init; }
     public int MoraleLossWhenKilled { get; init; } = 100;
+
+    /// <summary>Unit::getShowFullNameInAlienInventory: whether a page of what it holds names its rank; null for as the mod has it (<see cref="AlienInventorySettings"/>).</summary>
+    public bool? ShowsFullNameInAlienInventory { get; init; }
 
     /// <summary>Unit::avoidsFire.</summary>
     public bool AvoidsFireOrDefault => AvoidsFire ?? SpecialAbility < 2;

@@ -482,7 +482,7 @@ public sealed class BattleDebriefingRecoveryTests
         var replay = new SplitMix64RandomSource(start);
         replay.NextInclusive(0, 99); // The nationality by country draws first and finds the country of the craft's place (the first name pool).
         var definition = arena.Rules.Soldiers.GetRequiredValue("RECRUIT");
-        var personal = SoldierGeneration.Generate(definition, arena.Rules.Armors.GetExternalId(definition.Armor), 0, names, replay);
+        var personal = SoldierGeneration.Generate(definition, arena.Rules.Armors.GetExternalId(definition.Armor), 0, names, replay, autoCombatDefault: true);
         var template = arena.Rules.Units.GetRequiredValue("ALIEN").SpawnedTemplate!;
         personal = SoldierGeneration.ApplyTemplate(personal, template, definition, arena.Rules, replay);
         var soldier = Assert.Single(recovery.Transfers).Soldier!.Personal!;
@@ -571,7 +571,7 @@ public sealed class BattleDebriefingRecoveryTests
         var replay = new SplitMix64RandomSource(start);
         replay.NextInclusive(0, 99);
         var definition = arena.Rules.Soldiers.GetRequiredValue("RECRUIT");
-        var personal = SoldierGeneration.Generate(definition, arena.Rules.Armors.GetExternalId(definition.Armor), 0, names, replay);
+        var personal = SoldierGeneration.Generate(definition, arena.Rules.Armors.GetExternalId(definition.Armor), 0, names, replay, autoCombatDefault: true);
         SoldierGeneration.ApplyTemplate(personal, SoldierGeneration.EmptyTemplate, definition, arena.Rules, replay);
         Assert.Equal(replay.State, arena.Campaign.Capture().RandomState);
     }

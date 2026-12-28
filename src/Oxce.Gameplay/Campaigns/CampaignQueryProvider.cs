@@ -35,5 +35,7 @@ public sealed partial class CampaignState : ICampaignQueryProvider
         public CampaignBaseManagement QueryBaseManagement(int baseId) => campaign.QueryBaseManagement(baseId);
 
         public CampaignResearchProduction QueryResearchProduction(int baseId) => campaign.QueryResearchProduction(baseId);
+
+        public bool QueryResearched(string id) => campaign.QueryResearched(id);
     }
 }

@@ -12,15 +12,17 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
     private readonly Func<bool> _busy;
     private readonly Func<BattleViewer?> _snapshot;
     private readonly Func<IBattleAiProgressQuery?> _progress;
+    private readonly Func<bool> _hasViewer;
 
     internal BattlePlayerQueries(IBattleHostQueries host, Func<BattleViewer?> viewer, Func<bool>? busy = null, Func<BattleViewer?>? snapshot = null,
-        Func<IBattleAiProgressQuery?>? progress = null)
+        Func<IBattleAiProgressQuery?>? progress = null, Func<bool>? hasViewer = null)
     {
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
         _busy = busy ?? (static () => false);
         _snapshot = snapshot ?? (static () => null);
         _progress = progress ?? (static () => null);
+        _hasViewer = hasViewer ?? (() => _viewer() is not null);
     }
 
     public bool Busy => _busy();
@@ -47,11 +49,14 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleOverview? QueryBattle() => Live is { } viewer ? _host.QueryBattle(viewer) : null;
 
-    public long? QueryBattleRevision() => Live is null ? null : _host.QueryBattleRevision();
+    // Asked at each pass of an open screen, so without working out the viewer, which takes a list of all units.
+    public long? QueryBattleRevision() => Busy || !_hasViewer() ? null : _host.QueryBattleRevision();
 
     public BattleAbortView? QueryAbort() => Live is { } viewer ? _host.QueryAbort(viewer) : null;
 
     public BattleBriefing? QueryBriefing() => Live is null ? null : _host.QueryBriefing();
+
+    public BattleBriefing? QueryBriefingAgain(bool ofCraft) => Live is null ? null : _host.QueryBriefingAgain(ofCraft);
 
     public BattleSelectionView? QuerySelection() => Live is { } viewer ? _host.QuerySelection(viewer) : null;
 
@@ -65,7 +70,13 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public BattleUnitInfo? QueryUnitInfo(int unitId) => Live is { } viewer ? _host.QueryUnitInfo(viewer, unitId) : null;
 
+    public BattleUnitStatsView? QueryUnitStats(int unitId) => Live is { } viewer ? _host.QueryUnitStats(viewer, unitId) : null;
+
+    public BattleAlienInventoryView? QueryAlienInventory(int unitId) => Live is { } viewer ? _host.QueryAlienInventory(viewer, unitId) : null;
+
     public BattleMedikitAimView? QueryMedikitAim(int unitId, int itemId) => Live is { } viewer ? _host.QueryMedikitAim(viewer, unitId, itemId) : null;
+
+    public BattleMedikitView? QueryMedikit(int unitId, int itemId) => Live is { } viewer ? _host.QueryMedikit(viewer, unitId, itemId) : null;
 
     public BattleLegalActions? QueryLegalActions(int unitId) => Live is { } viewer ? _host.QueryLegalActions(viewer, unitId) : null;
 
@@ -84,7 +95,23 @@ public sealed class BattlePlayerQueries : IBattlePlayerQueries
 
     public IReadOnlyList<BattleContactMark>? QueryContacts() => Live is { } viewer ? _host.QueryContacts(viewer) : null;
 
+    public IReadOnlyList<BattleHuntedUnit>? QueryBugHunt() => Live is { } viewer ? _host.QueryBugHunt(viewer) : null;
+
+    public BattleExperienceView? QueryExperience() => Live is { } viewer ? _host.QueryExperience(viewer) : null;
+
+    public BattleAutoCombatView? QueryAutoCombat() => Live is { } viewer ? _host.QueryAutoCombat(viewer) : null;
+
+    public IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(int unitId) => Live is { } viewer ? _host.QueryMeleePreview(viewer, unitId) : null;
+
     public BattleInventoryView? QueryInventory(int unitId) => Live is { } viewer ? _host.QueryInventory(viewer, unitId) : null;
+
+    public BattleInventoryDamageView? QueryInventoryDamage(int unitId, int itemId) => Live is { } viewer ? _host.QueryInventoryDamage(viewer, unitId, itemId) : null;
+
+    public IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(int unitId) => Live is { } viewer ? _host.QueryInventoryLayout(viewer, unitId) : null;
+
+    public IReadOnlyList<GlobalInventoryLayoutView>? QueryGlobalInventoryLayouts() => Live is { } viewer ? _host.QueryGlobalInventoryLayouts(viewer) : null;
+
+    public PersonalInventoryLayoutView? QueryPersonalInventoryLayout(int unitId) => Live is { } viewer ? _host.QueryPersonalInventoryLayout(viewer, unitId) : null;
 
     public string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY) =>
         Live is { } viewer ? _host.CheckInventoryMove(viewer, unitId, itemId, slot, slotX, slotY) : BattleInventoryReasons.UnitUnavailable.Code;

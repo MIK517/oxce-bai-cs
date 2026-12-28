@@ -253,7 +253,7 @@ public sealed partial class BattleScriptBindingTests
         item.HealQuantity = 2;
         item.FuseEnabled = true;
         item.FuseTimer = 4;
-        var right = arena.Battle.HandItem(soldier, right: true);
+        var right = arena.Battle.Inventory.HandItem(soldier, right: true);
         if (right is not null)
         {
             Assert.Equal(right.Id, Answer(arena, "var ptr BattleItem i; observer_unit.getRightHandWeapon i; i.getId current_visibility;"));

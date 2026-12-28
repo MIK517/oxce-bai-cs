@@ -55,13 +55,11 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// <summary>
     /// The host's set-options action (ADR 0054, "One options factory and the set-options action"; the reference's options screens write <c>Options</c>, which the campaign and
     /// the battle read at once): between commands, the campaign takes the new user options, its options read from them again (<see cref="CampaignOptions.WithUserOptions"/>),
-    /// and a running battle the options the one factory builds from them. Refused before any change when the running battle cannot be played with them (a value its rules model
-    /// at one setting only, <c>autoCombat</c> on), with the reason the same battle gives at its start; the campaign then keeps its options. It is no player's command; the battle's
+    /// and a running battle the options the one factory builds from them, which change no player's <c>autoCombat</c> switch (ADR 0056). It is no player's command; the battle's
     /// revision moves once when it changes, and the host moves the session's (<c>CampaignSession.NoteHostChange</c>).
     /// </summary>
     /// <param name="options">The user options, with the mods' recommended and fixed options applied (<see cref="Oxce.Core.Options.ModUserOptions.Apply"/>).</param>
-    /// <returns>The refusal, or null when the options were set.</returns>
-    public CampaignReason? SetOptions(Oxce.Core.Options.UserOptions options)
+    public void SetOptions(Oxce.Core.Options.UserOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         lock (_transactionGate)
@@ -69,10 +67,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             var campaignOptions = Options.WithUserOptions(options);
             var battle = _handlers.Query<Battles.ICampaignBattleOptions>();
             var battleOptions = Battles.BattleOptions.For(_content.RuntimeRules, options, campaignOptions);
-            if (battle?.OptionsRefusal(battleOptions) is { } refusal) return refusal;
             (UserOptions, Options) = (options, campaignOptions);
             battle?.UseOptions(battleOptions);
-            return null;
         }
     }
 
@@ -287,6 +283,18 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         return null;
     }
 
+    /// <summary><c>Craft::getMaxUnitsClamped</c> of the craft that a living soldier is on, or null for one without a craft.</summary>
+    internal int? CrewSpaceOfSoldiersCraft(int soldierId)
+    {
+        var rules = _content.RuntimeRules;
+        foreach (var owner in _bases)
+            foreach (var soldier in owner.Soldiers)
+                if (soldier.Id == soldierId)
+                    return soldier.Personal is { CraftType.Length: > 0 } personal && owner.Crafts.Find(craft => craft.Id == personal.CraftId && rules.Crafts.GetExternalId(craft.Rule) == personal.CraftType) is { } craft
+                        ? CraftLogistics.EffectiveSoldierCapacity(rules.Crafts[craft.Rule].Value, craft.Logistics.Weapons, rules) : null;
+        return null;
+    }
+
     /// <summary>The base with the ID, or null.</summary>
     internal BaseState? BaseById(int id) => _bases.Find(candidate => candidate.Id == id);
 
@@ -305,6 +313,12 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     internal T Read<T>(Func<T> query)
     {
         lock (_transactionGate) return query();
+    }
+
+    /// <summary><see cref="Read{T}(Func{T})"/> without a closure, for what is asked at each pass.</summary>
+    internal T Read<TState, T>(Func<TState, T> query, TState state)
+    {
+        lock (_transactionGate) return query(state);
     }
 
     public CampaignOverview QueryOverview()

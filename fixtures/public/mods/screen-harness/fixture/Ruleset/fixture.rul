@@ -6,6 +6,7 @@
 # BACK01.SCR and BACK05.SCR, the briefing backgrounds the standard UFO and TFTD rules name (base defenses, T'leth),
 # for the private battles whose briefings open on the layer (S16c).
 # The mainMenu, errorMessages, newGameMenu (S5), geoscape (S5), saveMenus (S7), videoMenu (S10), audioMenu, geoscapeMenu, battlescapeMenu and foldersMenu (S11), controlsMenu and advancedMenu (S12) and modsMenu (S14) categories carry colours of the fixture's own for the menus (Phase 8 branch 2 S4).
+# The debriefing category (Phase 8 branch 4 S16) has a background that a research replaces.
 fontName: Fonts.dat
 interfaces:
   - type: harness
@@ -235,6 +236,113 @@ interfaces:
       - id: tooltip
         color: 110
         color2: 111
+  - type: cannotReequip
+    backgroundImage: BACK_HARNESS
+    upgBackgroundImage:
+      - [STR_NEW_BACKGROUND, BACK01.SCR]
+    elements:
+      - id: palette
+        color: 4
+      - id: window
+        color: 130
+      - id: heading
+        color: 131
+      - id: text
+        color: 132
+      - id: list
+        color: 133
+      - id: button
+        color: 134
+  - type: promotions
+    backgroundImage: BACK_HARNESS
+    upgBackgroundImage:
+      - [STR_NEW_BACKGROUND, BACK01.SCR]
+    elements:
+      - id: palette
+        color: 4
+      - id: window
+        color: 135
+      - id: heading
+        color: 136
+      - id: text
+        color: 137
+      - id: list
+        color: 138
+      - id: button
+        color: 139
+  - type: commendations
+    backgroundImage: BACK_HARNESS
+    upgBackgroundImage:
+      - [STR_NEW_BACKGROUND, BACK01.SCR]
+    elements:
+      - id: palette
+        color: 4
+      - id: window
+        color: 140
+      - id: heading
+        color: 141
+      - id: text
+        color: 142
+      - id: list
+        color: 143
+        color2: 144
+      - id: button
+        color: 145
+  - type: commendationsLate
+    backgroundImage: BACK_HARNESS
+    upgBackgroundImage:
+      - [STR_NEW_BACKGROUND, BACK01.SCR]
+    elements:
+      - id: palette
+        color: 4
+      - id: window
+        color: 146
+      - id: text
+        color: 147
+      - id: list
+        color: 148
+        color2: 149
+      - id: button
+        color: 150
+  - type: craftSoldiers
+    backgroundImage: BACK_HARNESS
+    elements:
+      - id: palette
+        color: 4
+      - id: window
+        color: 151
+      - id: text
+        color: 152
+      - id: list
+        color: 153
+        color2: 154
+      - id: button
+        color: 155
+  - type: debriefing
+    backgroundImage: BACK_HARNESS
+    upgBackgroundImage:
+      - [STR_NEW_BACKGROUND, BACK01.SCR]
+    elements:
+      - id: palette
+        color: 1
+      - id: window
+        color: 120
+      - id: heading
+        color: 121
+      - id: text
+        color: 122
+      - id: list
+        color: 123
+        color2: 124
+        custom: 200
+      - id: totals
+        color: 125
+      - id: button
+        color: 126
+      - id: errorPalette
+        color: 2
+      - id: errorMessage
+        color: 127
   - type: errorMessages
     elements:
       - id: geoscapeColor

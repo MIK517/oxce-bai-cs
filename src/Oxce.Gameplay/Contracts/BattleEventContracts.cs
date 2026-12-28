@@ -26,7 +26,27 @@ public sealed record UnitHit(int UnitId, int AttackerId, int HealthLost, int Hea
 {
     /// <summary>How far the damage that was too much burns the sprite from now until the unit collapses (<see cref="UnitCollapsed.Burn"/>), 0 to 16. Whoever sees the unit sees it.</summary>
     public int Burn { get; init; }
+
+    /// <summary>
+    /// How much it did, for the hit log: told to who sees the unit and to the attacker's side, which is told nothing else of a unit it does not see (<see cref="UnitId"/>, <see cref="HealthLost"/> and
+    /// <see cref="Health"/> are -1). Null for a hit without an attacker, as by fire; an attacker that is not seen has its <see cref="AttackerId"/> blanked and leaves the size (ADR 0056).
+    /// </summary>
+    public BattleHitSize? Size { get; init; }
 }
+
+/// <summary>The hit log's results of a hit (<c>HITLOG_NO_DAMAGE</c>, <c>HITLOG_SMALL_DAMAGE</c>, <c>HITLOG_BIG_DAMAGE</c>): health and stun together, small up to a fifth of the unit's full health.</summary>
+public enum BattleHitSize
+{
+    None,
+    Small,
+    Big,
+}
+
+/// <summary>
+/// A unit is about to fire back at another that acted in its sight (<c>TileEngine::tryReaction</c>, <c>HITLOG_REACTION_FIRE</c>), before its shot or strike, which a dead target still cancels. The side of
+/// the target hears of it even when it does not see the reactor, whose ID is -1 then (ADR 0056).
+/// </summary>
+public sealed record ReactionFireBegan(int UnitId, int TargetUnitId) : ICampaignEvent;
 
 /// <summary>
 /// A unit died (<c>checkForCasualties</c>, with the constructor of its death's state): its murderer's ID, or -1 when there is none (bleeding, fire, a terrain blast). One that a blast took is out from here on, any

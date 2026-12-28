@@ -5,6 +5,9 @@ public sealed record BattleUnitController(int UnitId, BattleFaction Faction, int
 {
     /// <summary>For a unit that another side holds by mind control: the side it goes back to and the slot that commands it there, -1 for the AI; null for a unit on its own side.</summary>
     public (BattleFaction Faction, int Slot)? Home { get; init; }
+
+    /// <summary>Whether the unit's slot has the inventory open for it in the running battle (<see cref="OpenInventory"/>), so that the host can close it for a save or a player that leaves.</summary>
+    public bool InventoryOpen { get; init; }
 }
 
 /// <summary>
@@ -15,6 +18,12 @@ public interface IBattleControllerQuery
 {
     /// <summary>Every unit of the battle with its controller, in unit order; empty while there is no battle.</summary>
     IReadOnlyList<BattleUnitController> QueryControllers();
+
+    /// <summary>
+    /// Whether a slot that <paramref name="isPlayers"/> is true of commands a unit of the battle, or gets one back that another side holds by mind control. It is asked at each pass of an open screen
+    /// (<see cref="IBattleQuery.QueryBattleRevision"/> of a player), so it makes nothing.
+    /// </summary>
+    bool AnyController(Func<int, bool> isPlayers);
 }
 
 /// <summary>

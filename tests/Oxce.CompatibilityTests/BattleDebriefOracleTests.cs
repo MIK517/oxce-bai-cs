@@ -188,8 +188,8 @@ public sealed class BattleDebriefOracleTests
             recovered = report.RecoveredItems.Where(static item => item.Quantity != 0).OrderBy(static item => item.Item, StringComparer.Ordinal).Select(static item => new object[] { item.Item, item.Quantity }),
             missing = report.MissingItems.Select(static item => new object[] { item.Item, item.Quantity, item.CraftType + "-" + item.CraftId }),
             containment = report.ContainmentStates.OrderBy(static pair => pair.Key).Select(static pair => new[] { pair.Key, pair.Value }),
-            commended = report.SoldiersCommended.Select(static award => award.SoldierId).Distinct(),
-            deadCommended = report.DeadSoldiersCommended,
+            commended = report.SoldiersCommended.Select(static soldier => soldier.SoldierId),
+            deadCommended = report.DeadSoldiersCommended.Select(static soldier => soldier.SoldierId),
             destroyBase = report.DestroyBase,
             promotions = report.Promotions,
         };
@@ -365,8 +365,8 @@ public sealed class BattleDebriefOracleTests
         {
             Save = CampaignSaveKind.Autosave,
             EventOpened = true,
-            DeadSoldiersCommended = [2],
-            SoldiersCommended = [new CommendationAward(1, "c", "n", 1)],
+            DeadSoldiersCommended = [new CommendedSoldier(2, "n", "r", 0, [])],
+            SoldiersCommended = [new CommendedSoldier(1, "n", "r", 0, [new CommendationAward("c", "n", 1, "STR_AWARD_1")])],
             Promotions = true,
             MissingItems = [new ReportMissingItem("X", 1, "SHIP", 1)],
             ContainmentStates = new Dictionary<int, int> { [2] = 1, [1] = 2, [3] = 0 },

@@ -379,7 +379,7 @@ public sealed class OptionsPageTests
         Drag(page.FireSpeed, left: false);
         _harness.Click(page.Tooltips);
         _harness.Click(page.Deaths);
-        _refusal = "battle.fixed-option-unsupported";
+        _refusal = "session.command-running";
         _harness.Click(page.Ok);
         Assert.Equal((_refusal, true), (Options.Refusal, Assert.Single(_asked).GetBool("battleNotifyDeath")));
         Assert.Empty(_saved);

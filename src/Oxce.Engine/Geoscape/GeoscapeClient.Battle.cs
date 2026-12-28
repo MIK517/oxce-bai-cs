@@ -17,6 +17,8 @@ public sealed partial class GeoscapeClient
 {
     private BattleUiContext? _battle;
     private bool _battleShown;
+    // The battle shown is over, though the windows that follow it are still above the geoscape.
+    private bool _battleOver;
     // A battle in which this player has no unit: no screen opens, but its end lets the world be entered all the same.
     private bool _battleRefused;
     private (string Target, string CraftOrBase) _briefingNames = ("", "");
@@ -45,10 +47,18 @@ public sealed partial class GeoscapeClient
             _session.BattleFeed?.Take();
             return false;
         }
+        // What another player finished while the windows of the last battle were open comes before the next one's.
+        if (!_battleShown && _battle?.ShowEndingsHeard() == true)
+        {
+            _battleShown = true;
+            ReportCover(true);
+            _revision++;
+            return true;
+        }
         if (_session.Battle!.QueryBattleRevision() is null)
         {
             var over = _battle is not null || _battleRefused;
-            _battleShown = false;
+            _battleShown = _battleOver = false;
             _battle = null;
             // The port keeps the player's event stream until it is read, and only a battle shows it: what the geoscape hears is dropped.
             _session.BattleFeed?.Take();
@@ -102,7 +112,12 @@ public sealed partial class GeoscapeClient
         };
         _battle.Menu = _setup.Menu is { } open ? (menu, battle) => open(menu, battle) : null;
         _battle.Feed = _session.BattleFeed;
-        _battle.Ended = _setup.BattleEnded;
+        _battle.Ended = () =>
+        {
+            _battleOver = true;
+            _setup.BattleEnded?.Invoke();
+        };
+        _battle.IsResearched = _session.ResearchProduction is { } research ? research.QueryResearched : null;
         if (_session.Containment is { } containment && _session.EventWindows is { } windows)
         {
             _battle.After = new(containment, windows, id => _session.Queries.QueryOverview().Bases.FirstOrDefault(entry => entry.Id == id)?.Name ?? "", OpenBasesOverBattle, _setup.Rules, () => _session.Queries.QueryOverview().Bases is { Count: > 0 } bases ? bases[0].Id : null);
@@ -110,7 +125,7 @@ public sealed partial class GeoscapeClient
         if (!_battle.Open(_briefingNames.Target, _briefingNames.CraftOrBase)) return;
         // The lines are the briefing's of this battle only: a battle loaded later is named by its save, not by these.
         _briefingNames = ("", "");
-        _battleShown = true;
+        (_battleShown, _battleOver) = (true, false);
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
         ReportCover(true);
@@ -150,7 +165,7 @@ public sealed partial class GeoscapeClient
     private void ForgetBattle()
     {
         _battle = null;
-        _battleShown = _battleRefused = false;
+        _battleShown = _battleOver = _battleRefused = false;
         _briefingNames = ("", "");
     }
 }

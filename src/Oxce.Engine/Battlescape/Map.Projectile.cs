@@ -109,12 +109,12 @@ public sealed partial class Map
             if (cover.ShadowShown && IsOver(shadow))
             {
                 var (x, y) = Camera.ConvertVoxelToScreen(shadow);
-                _itemSprite.DrawShadow(surface, projectile.ItemId, look.ItemType, x - ItemCenterX, y - ItemCenterY, _animationFrame);
+                _itemSprite.DrawShadow(surface, projectile.ItemId, look.ItemType, x - ItemCenterX, y - ItemCenterY, AnimationFrame);
             }
             if (cover.Shown && IsOver(voxel))
             {
                 var (x, y) = Camera.ConvertVoxelToScreen(voxel);
-                _itemSprite.Draw(surface, projectile.ItemId, look.ItemType, x - ItemCenterX, y - ItemCenterY, tileShade, _animationFrame);
+                _itemSprite.Draw(surface, projectile.ItemId, look.ItemType, x - ItemCenterX, y - ItemCenterY, tileShade, AnimationFrame);
             }
             return;
         }

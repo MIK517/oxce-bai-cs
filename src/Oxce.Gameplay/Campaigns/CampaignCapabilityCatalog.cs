@@ -9,6 +9,7 @@ public sealed partial class CampaignState
         new DelegatedCampaignCapability(RegisterBaseConstruction),
         new DelegatedCampaignCapability(RegisterPersonnel),
         new DelegatedCampaignCapability(RegisterLogistics),
+        new DelegatedCampaignCapability(RegisterEquipmentLayouts),
         new DelegatedCampaignCapability(RegisterCraftServicing),
         new DelegatedCampaignCapability(RegisterResearchProduction),
         new World.CampaignWorld(this),

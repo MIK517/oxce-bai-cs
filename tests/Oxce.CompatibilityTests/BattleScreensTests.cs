@@ -4,6 +4,7 @@ using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
@@ -19,7 +20,7 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class BattleScreensTests
 {
-    private const uint Tab = 9, Enter = 13, Escape = 27, Right = 0x4000004f, Down = 0x40000051;
+    private const uint Enter = 13, Escape = 27;
 
     private static (CampaignState Campaign, BattleState Battle, BattleUiContext Context) Open(BattlePhase phase, string? rules = null,
         Func<ICampaignCommandTarget, ICampaignCommandTarget>? wrap = null)
@@ -48,9 +49,9 @@ public sealed class BattleScreensTests
         Press(context.Screens, Enter);
         // Confirming the briefing replaced it with the inventory that is closed by the first turn.
         Assert.Equal(1, context.Screens.Count);
-        var inventory = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
+        var inventory = Assert.IsType<InventoryState>(context.Screens.Top);
         Assert.Equal(BattlePhase.Inventory, battle.Phase);
-        Assert.NotNull(inventory.Inventory);
+        Assert.NotNull(inventory.Items.View);
         // BattlescapeState::init opens the turn-1 save over the battlescape once the turn's screen, which goes above it, has closed.
         object? saved = null;
         context.FirstTurnStarted = () => saved = context.Screens.Top;
@@ -131,7 +132,7 @@ public sealed class BattleScreensTests
         second.Position = first.Position;
         battle.SelectedUnitId = first.Id;
         context.Open();
-        Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
+        Assert.IsType<InventoryState>(context.Screens.Top);
         Assert.Equal(first.Id, context.Model.SelectedUnitId);
         Press(context.Screens, Escape);
         Press(context.Screens, Escape);
@@ -175,46 +176,16 @@ public sealed class BattleScreensTests
     [Fact]
     public void TheBriefingRefusalStaysOnTheScreen()
     {
-        var (campaign, battle, context) = Open(BattlePhase.Briefing);
+        var (_, battle, context) = Open(BattlePhase.Briefing, wrap: static inner => new RefusingTo<ConfirmBriefing>(inner));
         battle.Depth = 2;
         context.Open();
         ScreenHarness.LayerTop<BriefingState>(context.Screens);
-        // Someone else already confirmed it: the rules refuse a second confirmation (the reference has none), and the briefing comes back with the code in an infobox.
-        campaign.Execute(new ConfirmBriefing());
+        // The reference has no refusal: the briefing comes back with the code in an infobox.
         Press(context.Screens, Enter);
         var refused = ScreenHarness.LayerTop<InfoboxState>(context.Screens);
-        Assert.Equal("battle.not-in-briefing", refused.Text.Content);
+        Assert.Equal("battle.test-refusal", refused.Text.Content);
         Assert.Equal(ScreenHarness.PublicContent.GetPalette("PAL_BATTLESCAPE_2").Colors[15], refused.Palette[15]);
         Assert.IsType<BriefingState>(context.Layer.Screens!.States[^2]);
-    }
-
-    [Fact]
-    public void ThePreBattleInventoryDropsItemsWalksSoldiersAndRefusesFeaturesByName()
-    {
-        var (_, _, context) = Open(BattlePhase.Inventory);
-        context.Open();
-        var screen = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
-        var view = screen.Inventory!;
-        var carried = view.Carried.First(static item => !item.Fixed);
-        // Walk the cursor to the carried item and the ground section, then drop the item there.
-        for (var i = 0; i < 20 && screen.CurrentItem?.ItemId != carried.ItemId; i++) Press(context.Screens, Down);
-        Assert.Equal(carried.ItemId, screen.CurrentItem!.ItemId);
-        for (var i = 0; i < 20 && screen.CurrentSlot?.Type != 2; i++) Press(context.Screens, Right);
-        Assert.Equal(2, screen.CurrentSlot!.Type);
-        Press(context.Screens, Enter);
-        Assert.Equal("", screen.Message);
-        Assert.Contains(screen.Inventory!.Ground, item => item.ItemId == carried.ItemId);
-        // Ctrl click on the ground item.
-        for (var i = 0; i < 40 && screen.CurrentItem?.ItemId != carried.ItemId; i++) Press(context.Screens, Down);
-        Press(context.Screens, 'g');
-        // The test rules define no cost for this move: the rules' refusal is shown and nothing moves.
-        Assert.Equal("battle.inventory-cost-unknown", screen.Message);
-        Assert.Contains(screen.Inventory!.Ground, item => item.ItemId == carried.ItemId);
-        // A feature of a later part is refused by the rules' name, and nothing changes.
-        Press(context.Screens, 'r');
-        Assert.Equal("battle.inventory-rename-unsupported", screen.Message);
-        Press(context.Screens, Tab, InputKeyModifiers.LeftShift);
-        Assert.NotNull(screen.Inventory);
     }
 
     [Fact]
@@ -226,7 +197,7 @@ public sealed class BattleScreensTests
         context.Open();
         var map = Assert.IsType<BattlescapeState>(context.Screens.Top);
         Press(context.Screens, 'i');
-        var inventory = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
+        var inventory = Assert.IsType<InventoryState>(context.Screens.Top);
         Assert.Same(map, context.Layer.Screens!.States[^2]);
         // Another player's command changes the battle while the inventory covers the map: the map reads it when revealed.
         var selected = battle.SelectedUnitId!.Value;
@@ -237,7 +208,7 @@ public sealed class BattleScreensTests
         Assert.Equal(1, context.Screens.Count);
         BattleTestSupport.Run(context);
         Assert.Equal(0, map.Map.Model.Units[selected].Values!.TimeUnits);
-        Assert.True(inventory.ExitRequested);
+        Assert.DoesNotContain(inventory, context.Layer.Screens!.States);
     }
 
     [Fact]
@@ -250,42 +221,267 @@ public sealed class BattleScreensTests
         Assert.Equal(("Landing site 7", "Craft SHIP-1"), (screen.Target.Content, screen.Craft.Content));
         Assert.Equal("Craft SHIP-1", battle.CraftOrBaseName);
         Press(context.Screens, Escape);
-        Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
+        Assert.IsType<InventoryState>(context.Screens.Top);
     }
 
     [Fact]
-    public void AnIdleInventoryDoesNotRedrawAndAnUnacceptedDropOrFirstTurnShowsTheRulesCode()
+    public void AFirstTurnThatTheRulesRefuseLeavesTheInventoryOpenWithTheCode()
+    {
+        var (_, battle, context) = Open(BattlePhase.Inventory, wrap: static inner => new RefusingTo<StartFirstTurn>(inner));
+        context.Open();
+        context.Screens.Cycle();
+        var screen = Assert.IsType<InventoryState>(context.Screens.Top);
+        Press(context.Screens, Escape);
+        BattleTestSupport.Step(context);
+        Assert.Same(screen, context.Screens.Top);
+        Assert.Equal(("battle.test-refusal", BattlePhase.Inventory), (screen.Items.Warning, battle.Phase));
+    }
+
+    private sealed class RefusingTo<TCommand>(ICampaignCommandTarget inner) : ICampaignCommandTarget
+    {
+        public CampaignCommandResult Execute(ICampaignCommand command) =>
+            command is TCommand ? new CampaignCommandResult([CampaignActionBlocked.From(new CampaignReason("battle.test-refusal", "No."))]) : inner.Execute(command);
+    }
+
+    /// <summary>What another player's command did, which this client hears.</summary>
+    private static void OfAnother(CampaignState campaign, BattleUiContext context, ICampaignCommand command, params ICampaignEvent[] more) =>
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), command, [.. campaign.Execute(command).Events, .. more]));
+
+    // ADR 0037: another player's first turn takes this client's open inventory along.
+    [Fact]
+    public void AnotherPlayersFirstTurnReplacesTheOpenInventoryByTheBattlescapeWithoutACommandOrASave()
+    {
+        var sent = new List<ICampaignCommand>();
+        var (campaign, battle, context) = Open(BattlePhase.Briefing, wrap: inner => new Refusing(inner, sent, static () => false));
+        var saves = 0;
+        context.FirstTurnStarted = () => saves++;
+        // Another player also started the battle, which this client knows by now.
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleStarted("STR_TEST", "STR_TEST")]));
+        context.Open();
+        Press(context.Screens, Enter);
+        BattleTestSupport.Step(context);
+        Assert.IsType<InventoryState>(context.Screens.Top);
+        OfAnother(campaign, context, new StartFirstTurn());
+        BattleTestSupport.Step(context);
+        // The turn's screen that the briefing left shows, as after an own first turn.
+        ScreenHarness.LayerTop<NextTurnState>(context.Screens);
+        Assert.Null(context.FirstTurnNotice);
+        Press(context.Screens, Escape);
+        BattleTestSupport.Step(context);
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
+        Assert.Equal((1, 0, 0), (context.Screens.Count, saves, sent.OfType<StartFirstTurn>().Count()));
+        Assert.Equal(battle.SelectedUnitId, context.Model.SelectedUnitId);
+    }
+
+    // ADR 0037: another player's OK of the briefing is this one's too.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABriefingThatAnotherPlayerConfirmedOpensTheBattleWhereItIs(bool started)
+    {
+        var sent = new List<ICampaignCommand>();
+        var (campaign, _, context) = Open(BattlePhase.Briefing, wrap: inner => new Refusing(inner, sent, static () => false));
+        var saves = 0;
+        context.FirstTurnStarted = () => saves++;
+        // The battle's own beginning, which this client heard before it opened the briefing, is no next stage.
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleStarted("STR_TEST", "STR_TEST")]));
+        context.Open();
+        OfAnother(campaign, context, new ConfirmBriefing(), new EnvironmentalConditionApplied(BattleFaction.Neutral, "STR_GAS", 3));
+        if (started) OfAnother(campaign, context, new StartFirstTurn());
+        Press(context.Screens, Enter);
+        if (!started)
+        {
+            Assert.IsType<InventoryState>(context.Screens.Top);
+            // The conditions of the first turn came with the other player's confirmation.
+            Assert.Equal("STR_GAS", Assert.Single(context.FirstTurnNotice!.Environment).Message);
+            Press(context.Screens, Escape);
+        }
+        ScreenHarness.LayerTop<NextTurnState>(context.Screens);
+        Assert.Null(context.FirstTurnNotice);
+        Press(context.Screens, Escape);
+        BattleTestSupport.Step(context);
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
+        Assert.Equal((1, started ? 0 : 1, started ? 0 : 1), (context.Screens.Count, saves, sent.OfType<StartFirstTurn>().Count()));
+    }
+
+    [Theory]
+    [InlineData(2, BattleFaction.Player)]
+    [InlineData(1, BattleFaction.Hostile)]
+    public void ABriefingConfirmedInALaterTurnOpensTheBattlescapeWithoutTheFirstTurnsScreen(int turn, BattleFaction side)
+    {
+        var (campaign, battle, context) = Open(BattlePhase.Briefing);
+        context.Open();
+        campaign.Execute(new ConfirmBriefing());
+        campaign.Execute(new StartFirstTurn());
+        (battle.Turn, battle.Side) = (turn, side);
+        battle.MarkChanged();
+        Press(context.Screens, Enter);
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
+        Assert.Null(context.FirstTurnNotice);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void ABattleThatEndedWhileTheBriefingWasReadLeadsToTheDebriefing(bool finished, bool refused)
+    {
+        var refusing = refused;
+        var sent = new List<ICampaignCommand>();
+        var (campaign, battle, context) = Open(BattlePhase.Briefing, wrap: inner => new Refusing(inner, sent, () => refusing));
+        context.Open();
+        OfAnother(campaign, context, new ConfirmBriefing());
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
+        OfAnother(campaign, context, new StartFirstTurn());
+        Assert.NotNull(battle.PendingOutcome);
+        if (finished) OfAnother(campaign, context, new FinishBattle());
+        Press(context.Screens, Enter);
+        if (refused)
+        {
+            Assert.Equal(BattleDebriefing.DebriefingRefusalCode, ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content);
+            Press(context.Screens, Enter);
+            ScreenHarness.LayerTop<BriefingState>(context.Screens);
+            refusing = false;
+            Press(context.Screens, Enter);
+        }
+        Assert.IsType<DebriefingState>(context.Screens.Top);
+        Assert.Equal((1, finished ? 0 : refused ? 2 : 1), (context.Screens.Count, sent.OfType<FinishBattle>().Count()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACrashThatAnotherPlayersConfirmationFoundShowsItsWindowAndTheOthersFinishLeadsOnFromIt(bool finished)
+    {
+        var (campaign, battle, context) = Open(BattlePhase.Briefing);
+        context.Open();
+        foreach (var unit in battle.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+        OfAnother(campaign, context, new ConfirmBriefing());
+        Assert.Equal(BattlePhase.Briefing, battle.Phase);
+        Press(context.Screens, Enter);
+        Assert.IsType<AliensCrashState>(context.Screens.Top);
+        if (finished) OfAnother(campaign, context, new FinishBattle());
+        Press(context.Screens, Enter);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
+        Assert.Equal(1, context.Screens.Count);
+    }
+
+    /// <summary>What follows a finish that is no debriefing, heard with the inventory open: the next stage's briefing and the campaign's end; and a stage that the host does not show this player.</summary>
+    [Fact]
+    public void TheOpenInventoryGoesOnToTheNextStageAndToTheCampaignsEnd()
+    {
+        var (_, _, context) = Open(BattlePhase.Inventory);
+        context.Open();
+        Assert.IsType<InventoryState>(context.Screens.Top);
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new CampaignEnded(2) { Cutscene = "loseVideo" }]));
+        BattleTestSupport.Step(context);
+        Assert.IsType<BattleEndingScreen>(context.Screens.Top);
+        Assert.Equal(1, context.Screens.Count);
+
+        // The stage's battle stands at its briefing by then.
+        (_, var battle, context) = Open(BattlePhase.Inventory);
+        context.Open();
+        battle.Phase = BattlePhase.Briefing;
+        battle.MarkChanged();
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleStarted("STR_TEST", "STR_TEST")]));
+        BattleTestSupport.Step(context);
+        ScreenHarness.LayerTop<BriefingState>(context.Screens);
+        Assert.Equal(1, context.Screens.Count);
+
+        (var campaign, battle, context) = Open(BattlePhase.Inventory);
+        context.Open();
+        var inventory = context.Screens.Top;
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
+        campaign.Execute(new StartFirstTurn());
+        campaign.Execute(new FinishBattle());
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleStarted("STR_TEST", "STR_TEST")]));
+        BattleTestSupport.Step(context);
+        Assert.Same(inventory, context.Screens.Top);
+    }
+
+    /// <summary>The own events come back by the feed: only the player's next OK tries the finish again.</summary>
+    [Fact]
+    public void AnOwnRefusedFinishIsNotTriedAgainByItself()
+    {
+        var sent = new List<ICampaignCommand>();
+        var (_, battle, context) = Open(BattlePhase.Inventory, wrap: inner => new Refusing(inner, sent, static () => true));
+        context.Open();
+        BattleTestSupport.Step(context);
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
+        Press(context.Screens, Escape);
+        for (var step = 0; step < 3; step++) BattleTestSupport.Step(context);
+        Assert.IsType<InventoryState>(context.Screens.Top);
+        Assert.Single(sent.OfType<FinishBattle>());
+    }
+
+    /// <summary>The way back from the fuse's window or an infobox over the inventory.</summary>
+    [Fact]
+    public void AnotherPlayersFirstTurnIsFollowedAlsoWhenTheInventoryComesBackToTheTop()
     {
         var (campaign, _, context) = Open(BattlePhase.Inventory);
         context.Open();
-        context.Screens.Cycle();
-        var screen = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
-        var revision = screen.PresentationRevision;
-        for (var i = 0; i < 3; i++) context.Screens.Tick(TimeSpan.FromMilliseconds(16));
-        Assert.Equal(revision, screen.PresentationRevision);
-        // Walking soldiers and the cursor keys keep a valid unit and cursor.
-        var unit = screen.Inventory!.UnitId;
-        Press(context.Screens, Tab);
-        Press(context.Screens, Tab, InputKeyModifiers.LeftShift);
-        Press(context.Screens, 0x40000052);
-        Press(context.Screens, 0x40000050);
-        Assert.Equal(unit, screen.Inventory!.UnitId);
-        // Every section, tried in turn with the first carried item: whatever the rules refuse shows its code and moves nothing.
-        var item = screen.Inventory.Carried.First(static carried => !carried.Fixed);
-        for (var i = 0; i < 20 && screen.CurrentItem?.ItemId != item.ItemId; i++) Press(context.Screens, Down);
-        var shown = new List<string>();
-        for (var slot = 0; slot < screen.Inventory.Slots.Count; slot++)
-        {
-            Press(context.Screens, Enter);
-            shown.Add(screen.Message);
-            Press(context.Screens, Right);
-        }
-        Assert.All(shown, static message => Assert.True(message.Length == 0 || message.StartsWith("battle.inventory-", StringComparison.Ordinal)));
-        // The first turn is refused by the rules (it already began): the inventory stays open with the code.
+        BattleTestSupport.Step(context);
+        var inventory = Assert.IsType<InventoryState>(context.Screens.Top);
         campaign.Execute(new StartFirstTurn());
+        inventory.Init();
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
+    }
+
+    [Theory]
+    [InlineData(2, BattleFaction.Player)]
+    [InlineData(1, BattleFaction.Hostile)]
+    public void ALaterTurnThanTheFirstOpensWithoutTheFirstTurnsScreen(int turn, BattleFaction side)
+    {
+        var (campaign, battle, context) = Open(BattlePhase.Briefing);
+        context.Open();
+        Press(context.Screens, Enter);
+        BattleTestSupport.Step(context);
+        Assert.NotNull(context.FirstTurnNotice);
+        campaign.Execute(new StartFirstTurn());
+        (battle.Turn, battle.Side) = (turn, side);
+        battle.MarkChanged();
+        BattleTestSupport.Step(context);
+        Assert.IsType<BattlescapeState>(context.Screens.Top);
+        Assert.Null(context.FirstTurnNotice);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABattleThatEndsWithAnotherPlayersFirstTurnLeadsFromTheOpenInventoryToTheDebriefing(bool finished)
+    {
+        var sent = new List<ICampaignCommand>();
+        var (campaign, battle, context) = Open(BattlePhase.Inventory, wrap: inner => new Refusing(inner, sent, static () => false));
+        context.Open();
+        BattleTestSupport.Step(context);
+        Assert.IsType<InventoryState>(context.Screens.Top);
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
+        OfAnother(campaign, context, new StartFirstTurn());
+        Assert.NotNull(battle.PendingOutcome);
+        if (finished) OfAnother(campaign, context, new FinishBattle());
+        BattleTestSupport.Step(context);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
+        Assert.Equal((1, 0, finished ? 0 : 1), (context.Screens.Count, sent.OfType<StartFirstTurn>().Count(), sent.OfType<FinishBattle>().Count()));
+    }
+
+    [Fact]
+    public void ARefusedFinishAfterAnotherPlayersFirstTurnKeepsTheInventoryAndIsTriedAgain()
+    {
+        var refusing = true;
+        var sent = new List<ICampaignCommand>();
+        var (campaign, battle, context) = Open(BattlePhase.Inventory, wrap: inner => new Refusing(inner, sent, () => refusing));
+        context.Open();
+        BattleTestSupport.Step(context);
+        var inventory = Assert.IsType<InventoryState>(context.Screens.Top);
+        foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
+        OfAnother(campaign, context, new StartFirstTurn());
+        BattleTestSupport.Step(context);
+        BattleTestSupport.Step(context);
+        Assert.Same(inventory, context.Screens.Top);
+        Assert.Equal((BattleDebriefing.DebriefingRefusalCode, 1), (inventory.Items.Warning, sent.OfType<FinishBattle>().Count()));
+        refusing = false;
         Press(context.Screens, Escape);
-        Assert.Same(screen, context.Screens.Top);
-        Assert.NotEqual("", screen.Message);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
     }
 
     [Fact]
@@ -293,12 +489,13 @@ public sealed class BattleScreensTests
     {
         var (_, battle, context) = Open(BattlePhase.Inventory);
         context.Open();
-        Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
+        context.Screens.Cycle();
+        Assert.IsType<InventoryState>(context.Screens.Top);
         foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
         Press(context.Screens, Escape);
         // NextTurnState::close finishes the battle (the rules record the outcome) and the client runs the debriefing at once.
         Assert.NotNull(battle.PendingOutcome);
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
     }
 
@@ -309,24 +506,25 @@ public sealed class BattleScreensTests
         var sent = new List<ICampaignCommand>();
         var (_, battle, context) = Open(BattlePhase.Inventory, wrap: inner => new Refusing(inner, sent, () => refusing));
         context.Open();
-        var inventory = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
+        context.Screens.Cycle();
+        var inventory = Assert.IsType<InventoryState>(context.Screens.Top);
         foreach (var unit in battle.Units.Where(static unit => unit.Faction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
 
         Press(context.Screens, Escape);
         Assert.NotNull(battle.PendingOutcome);
         Assert.Same(inventory, context.Screens.Top);
-        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, inventory.Message);
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, inventory.Items.Warning);
 
         // The outcome is recorded and the battle takes no StartFirstTurn: the next close sends the finish again and shows its code, not battle.outcome-pending.
         Press(context.Screens, Escape);
         Assert.Same(inventory, context.Screens.Top);
-        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, inventory.Message);
+        Assert.Equal(BattleDebriefing.DebriefingRefusalCode, inventory.Items.Warning);
         Assert.Single(sent.OfType<StartFirstTurn>());
         Assert.Equal(2, sent.OfType<FinishBattle>().Count());
 
         refusing = false;
         Press(context.Screens, Escape);
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.Equal(3, sent.OfType<FinishBattle>().Count());
     }
 
@@ -339,57 +537,6 @@ public sealed class BattleScreensTests
                 ? new CampaignCommandResult([CampaignActionBlocked.From(new CampaignReason(BattleDebriefing.DebriefingRefusalCode, "The debriefing is refused."))])
                 : inner.Execute(command);
         }
-    }
-
-    private sealed class Recording(ICampaignCommandTarget inner, List<ICampaignCommand> sent) : ICampaignCommandTarget
-    {
-        public CampaignCommandResult Execute(ICampaignCommand command)
-        {
-            sent.Add(command);
-            return inner.Execute(command);
-        }
-    }
-
-    [Fact]
-    public void TheInventoryScreenSendsTheShiftKeyAndTheFuseTurnsItsButtonsAndDropsNeed()
-    {
-        var sent = new List<ICampaignCommand>();
-        var (_, _, context) = Open(BattlePhase.Inventory, wrap: inner => new Recording(inner, sent));
-        context.Open();
-        var screen = Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
-        // The unload button is a plain click or a Shift click (the quick unload); the prime button sends the chosen turns, 0 to 23.
-        context.Screens.HandleInput(Key('u'));
-        context.Screens.HandleInput(Key('u', InputKeyModifiers.LeftShift));
-        Assert.Equal([false, true], sent.OfType<UseInventoryFeature>().Select(static command => command.Shift));
-        sent.Clear();
-        context.Screens.HandleInput(Key('-'));
-        Assert.Equal(0, screen.PrimeTurns);
-        for (var i = 0; i < 30; i++) context.Screens.HandleInput(Key('+'));
-        Assert.Equal(23, screen.PrimeTurns);
-        for (var i = 0; i < 21; i++) context.Screens.HandleInput(Key('-'));
-        context.Screens.HandleInput(Key('p'));
-        Assert.Equal((InventoryFeature.Prime, 2), (sent.OfType<UseInventoryFeature>().Single().Feature, sent.OfType<UseInventoryFeature>().Single().Turns));
-        // A drop with Shift carries it: whichever section accepts the first carried item gets a command with the flag, a plain drop one without.
-        sent.Clear();
-        for (var slot = 0; slot < screen.Inventory!.Slots.Count; slot++)
-        {
-            context.Screens.HandleInput(Key(Enter, InputKeyModifiers.LeftShift));
-            context.Screens.HandleInput(Key(Right));
-        }
-        Assert.NotEmpty(sent.OfType<MoveInventoryItem>());
-        Assert.All(sent.OfType<MoveInventoryItem>(), static command => Assert.True(command.Shift));
-        // A plain drop carries no flag (on a fresh screen, since the drops above moved the items).
-        sent.Clear();
-        var (_, _, plainContext) = Open(BattlePhase.Inventory, wrap: inner => new Recording(inner, sent));
-        plainContext.Open();
-        screen = Assert.IsType<BattleInventoryScreen>(plainContext.Screens.Top);
-        for (var slot = 0; slot < screen.Inventory!.Slots.Count; slot++)
-        {
-            plainContext.Screens.HandleInput(Key(Enter));
-            plainContext.Screens.HandleInput(Key(Right));
-        }
-        Assert.NotEmpty(sent.OfType<MoveInventoryItem>());
-        Assert.All(sent.OfType<MoveInventoryItem>(), static command => Assert.False(command.Shift));
     }
 
     private sealed class NoCommands : ICampaignCommandTarget

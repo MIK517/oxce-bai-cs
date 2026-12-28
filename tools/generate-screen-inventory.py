@@ -33,7 +33,8 @@ BRANCHES = {
 
 # The owner branch of every state, as the Phase 8 plan's branch sections name them. One owner per state: a screen
 # reached from another branch's screen keeps its owner (InventoryState opens branch 8's SoldierDiaryLightState in
-# battle too, so branch 4 needs it built first).
+# battle too, so branch 4 needs it built first; branch 8's lists of soldiers and of a craft open branch 4's
+# SoldiersAIState).
 OWNERS = {
     1: '''AbortMissionState BriefingState ConfirmEndMissionState InfoboxOKState InfoboxState NextTurnState''',
     2: '''AbandonGameState ConfirmLoadState DeleteGameState ErrorMessageState ListGamesState ListLoadState ListSaveState
@@ -47,7 +48,7 @@ OWNERS = {
         CommendationLateState CommendationState DebriefingState ExperienceOverviewState ExtendedBattlescapeLinksState
         ExtendedInventoryLinksState InventoryLoadState InventoryPersonalState InventorySaveState InventoryState
         MedikitState MiniMapState NoExperienceState PrimeGrenadeState PromotionsState ScannerState SkillMenuState
-        TurnDiaryState UnitInfoState''',
+        SoldiersAIState TurnDiaryState UnitInfoState''',
     5: '''SelectMusicTrackState''',
     7: '''AlienBaseState BaseDefenseState BaseDestroyedState BaseNameState BuildNewBaseState ConfirmCydoniaState
         ConfirmDestinationState ConfirmLandingState ConfirmNewBaseState CraftErrorState CraftNotEnoughPilotsState
@@ -64,7 +65,7 @@ OWNERS = {
         SelectStartFacilityState SoldierArmorState SoldierAvatarState SoldierBonusState SoldierDiaryLightState
         SoldierDiaryMissionState SoldierDiaryOverviewState SoldierDiaryPerformanceState SoldierInfoState
         SoldierMemorialState SoldierRankState SoldierTransformState SoldierTransformationListState
-        SoldierTransformationState SoldiersAIState SoldiersState TrainingFinishedState TrainingState''',
+        SoldierTransformationState SoldiersState TrainingFinishedState TrainingState''',
     9: '''GlobalAlienContainmentState GlobalManufactureState GlobalResearchDiaryState GlobalResearchState
         ItemLocationsState ManageAlienContainmentState ManufactureDependenciesTreeState ManufactureInfoState
         ManufactureStartState ManufactureState NewManufactureListState NewResearchListState PurchaseState
@@ -85,23 +86,40 @@ PORTED = {
     'AbandonGameState': ('AbandonGameState', 'AbandonGameStateTests'),
     'AbortMissionState': ('AbortMissionState', 'BattleMessageStateTests'),
     'ActionMenuState': ('ActionMenuState', 'BattlescapePlayTests'),
+    'AlienInventoryState': ('AlienInventoryState', 'AlienInventoryStateTests'),
+    'AliensCrashState': ('AliensCrashState', 'BattleEndScreenTests'),
     'BattlescapeState': ('BattlescapeState', 'BattlescapeStateTests'),
+    'BriefingLightState': ('BriefingLightState', 'BriefingLightStateTests'),
     'BriefingState': ('BriefingState', 'BattleTurnStateTests'),
+    'CannotReequipState': ('CannotReequipState', 'AfterDebriefingStateTests'),
+    'CommendationLateState': ('CommendationLateState', 'AfterDebriefingStateTests'),
+    'CommendationState': ('CommendationState', 'AfterDebriefingStateTests'),
     'ConfirmEndMissionState': ('ConfirmEndMissionState', 'BattleMessageStateTests'),
     'ConfirmLoadState': ('ConfirmLoadState', 'ConfirmLoadStateTests'),
+    'DebriefingState': ('DebriefingState', 'DebriefingStateTests'),
     'DeleteGameState': ('DeleteGameState', 'DeleteGameStateTests'),
     'ErrorMessageState': ('ErrorMessageState', 'ErrorMessageStateTests'),
+    'ExperienceOverviewState': ('ExperienceOverviewState', 'BattleListStateTests'),
+    'ExtendedBattlescapeLinksState': ('ExtendedBattlescapeLinksState', 'BattlescapePlayTests'),
+    'ExtendedInventoryLinksState': ('ExtendedInventoryLinksState', 'InventoryStateTests'),
     'InfoboxOKState': ('InfoboxOKState', 'BattleMessageStateTests'),
     'InfoboxState': ('InfoboxState', 'BattleMessageStateTests'),
+    'InventoryLoadState': ('InventoryLoadState', 'InventoryStateTests'),
+    'InventoryPersonalState': ('InventoryPersonalState', 'InventoryStateTests'),
+    'InventorySaveState': ('InventorySaveState', 'InventoryStateTests'),
+    'InventoryState': ('InventoryState', 'InventoryStateTests'),
     'ListGamesState': ('ListGamesState', 'ListLoadStateTests'),
     'ListLoadState': ('ListLoadState', 'ListLoadStateTests'),
     'ListSaveState': ('ListSaveState', 'ListSaveStateTests'),
     'LoadGameState': ('LoadGameState', 'LoadGameStateTests'),
     'MainMenuState': ('MainMenuState', 'MainMenuStateTests'),
+    'MedikitState': ('MedikitState', 'MedikitStateTests'),
+    'MiniMapState': ('MiniMapState', 'MiniMapStateTests'),
     'ModConfirmExtendedState': ('ModConfirmExtendedState', 'ModListStateTests'),
     'ModListState': ('ModListState', 'ModListStateTests'),
     'NewGameState': ('NewGameState', 'NewGameStateTests'),
     'NextTurnState': ('NextTurnState', 'BattleTurnStateTests'),
+    'NoExperienceState': ('NoExperienceState', 'BattleListStateTests'),
     'OptionsAdvancedState': ('OptionsAdvancedState', 'OptionsListStateTests'),
     'OptionsAudioState': ('OptionsAudioState', 'OptionsPageTests'),
     'OptionsBaseState': ('OptionsBaseState', 'OptionsStateTests'),
@@ -115,10 +133,15 @@ PORTED = {
     'OptionsVideoState': ('OptionsVideoState', 'OptionsVideoStateTests'),
     'PauseState': ('PauseState', 'PauseStateTests'),
     'PrimeGrenadeState': ('PrimeGrenadeState', 'BattleMenuStatesTests'),
+    'PromotionsState': ('PromotionsState', 'AfterDebriefingStateTests'),
     'SaveGameState': ('SaveGameState', 'SaveGameStateTests'),
+    'ScannerState': ('ScannerState', 'ScannerStateTests'),
     'SetWindowedRootState': ('SetWindowedRootState', 'OptionsVideoStateTests'),
     'SkillMenuState': ('ActionMenuState', 'BattlescapePlayTests'),
+    'SoldiersAIState': ('SoldiersAIState', 'SoldiersAIStateTests'),
     'StartState': ('StartState', 'StartStateTests'),
+    'TurnDiaryState': ('TurnDiaryState', 'BattleListStateTests'),
+    'UnitInfoState': ('UnitInfoState', 'UnitInfoStateTests'),
 }
 
 # States that are not screens of their own: the ADR that decides it and the reason.

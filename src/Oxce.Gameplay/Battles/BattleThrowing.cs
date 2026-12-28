@@ -7,15 +7,15 @@ namespace Oxce.Gameplay.Battles;
 /// <summary>
 /// Throwing and priming (Phase 7 branch 5 S8): the fuse rules of a thrown item (<c>BattleItem::fuseThrowEvent</c>, <c>RuleItem::getFuseTimerDefault</c>), and
 /// <c>BattlescapeGame::handleNonTargetAction</c>'s priming and unpriming with the menu's offer of them. The throw itself is <see cref="ThrowAction"/> and the throw branches of
-/// <c>ProjectileFlyBState</c> (in <c>BattleShooting.cs</c>). User options at their defaults: <c>battleInstantGrenade</c> and <c>instantPrime</c> are off.
+/// <c>ProjectileFlyBState</c> (in <c>BattleShooting.cs</c>). Under <c>instantPrime</c> a fuse to set is primed for this turn (<see cref="BattleOptions.FuseTypeOf"/>).
 /// </summary>
 internal sealed partial class BattleState
 {
     /// <summary>BattleFuseType BFT_INSTANT; BFT_NONE is <c>NoFuseType</c> and BFT_SET -1.</summary>
     private const int InstantFuseType = -2;
 
-    private const int SetFuseType = -1;
-    private const int MaximumFuseTurns = 24;
+    internal const int SetFuseType = -1;
+    internal const int MaximumFuseTurns = 24;
 
     /// <summary>The largest fixed fuse (<c>RuleItem::getFuseTimerDefault</c> of a fuse type below 64): a priming skill primes with any value the action can hold.</summary>
     private const int MaximumFixedFuseTurns = 63;
@@ -29,7 +29,7 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// BattleItem::fuseThrowEvent: a throw trigger enables the fuse (an item with no fuse type starts it at 0); an item whose fuse then runs at 0 explodes when it lands if its
-    /// trigger says so (<c>throwExplode</c>, or by default a grenade with an instant fuse), with the item's <c>specialChance</c>.
+    /// trigger says so (<c>throwExplode</c>, or by default a grenade with an instant fuse, any grenade under <c>battleInstantGrenade</c>), with the item's <c>specialChance</c>.
     /// </summary>
     internal bool FuseThrowEvent(BattleItem item)
     {
@@ -49,7 +49,8 @@ internal sealed partial class BattleState
         }
 
         if (!item.FuseEnabled || item.FuseTimer != 0) return false;
-        var explodes = trigger.ThrowExplode || trigger.DefaultBehavior && item.Rule.BattleType == RuntimeBattleItem.GrenadeBattleType && rule.FuseType == InstantFuseType;
+        var explodes = trigger.ThrowExplode || trigger.DefaultBehavior && item.Rule.BattleType == RuntimeBattleItem.GrenadeBattleType
+            && (Options.InstantGrenade || rule.FuseType == InstantFuseType);
         return explodes && RandomPercent(rule.Combat.SpecialChance);
     }
 
@@ -97,7 +98,7 @@ internal sealed partial class BattleState
         if (prime)
         {
             // Only a settable fuse is bounded by the menu's 24 buttons; any other type primes for its default (a fixed fuse may be up to 63).
-            if (rule.FuseType == SetFuseType)
+            if (Options.FuseTypeOf(rule) == SetFuseType)
             {
                 fuse = turns;
                 if (fuse is < 0 or >= MaximumFuseTurns) return BattlePrimeReasons.TurnsInvalid;

@@ -879,8 +879,8 @@ public sealed class BattleEndTurnTests
         });
         Assert.Equal((false, false, false, true, 12, 0), (read.IgnoreDelay, read.AvoidMines, read.AllowPreprime, read.Strafe, read.AiCheatMode, read.ReactionFireThreshold));
         Assert.Equal((false, true, true), (read.Pathing.BrutalAi, read.Pathing.BrutalCivilians, read.Pathing.HostileLeeroyJenkins));
-        Assert.Equal((false, false, true), (BattleOptions.AutoCombatFixed(new Dictionary<string, string> { ["autoCombat"] = "1" }),
-            BattleOptions.AutoCombatFixed(new Dictionary<string, string> { ["autoCombat"] = "True" }), BattleOptions.AutoCombatFixed(new Dictionary<string, string> { ["autoCombat"] = "true" })));
+        foreach (var (text, on) in new[] { ("1", false), ("True", false), ("true", true) })
+            Assert.Equal(on, BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["autoCombat"] = text }).Pathing.AutoCombat);
     }
 
     [Fact]
@@ -923,79 +923,23 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void AModThatFixesABattleOptionOnThatTheRulesModelOnlyOffRefusesTheBriefingAndTheTurnEnd()
+    public void AModThatFixesBattleOptionsPlaysWithThem()
     {
-        foreach (var option in new[] { "battleInstantGrenade", "weaponSelfDestruction", "instantPrime" })
+        var on = Make(global: "fixedUserOptions:\n  battleInstantGrenade: true\n  weaponSelfDestruction: true\n  instantPrime: true");
+        Assert.Equal((true, true, true), (on.Battle.Options.InstantGrenade, on.Battle.Options.WeaponSelfDestruction, on.Battle.Options.InstantPrime));
+        AssertPlayed(End(on, on.Soldier), on);
+        // Each key sets its own option, and a value is read as OptionInfo::load reads it: "1" and "True" read false for a bool.
+        static (bool, bool, bool) Read(string key, string text)
         {
-            var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
-            BattleScenario.Started(campaign);
-            Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
-            var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-            Assert.Equal(BattleFlowReasons.FixedOptionUnsupported.Text, blocked.Reason);
-            AssertTurnEndRefused(campaign, BattleFlowReasons.FixedOptionUnsupported);
+            var options = BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { [key] = text });
+            return (options.InstantGrenade, options.WeaponSelfDestruction, options.InstantPrime);
         }
-        // A value is compared with the one the rules model as OptionInfo::load reads it: "1" and "True" read false for a bool.
-        foreach (var (text, refused) in new[] { ("true", "instantPrime"), ("false", null), ("1", null), ("True", null) })
-            Assert.Equal(refused, BattleOptions.UnportedFixed(new Dictionary<string, string> { ["instantPrime"] = text }));
-        // battleAutoEnd is read (S19j), not refused.
-        Assert.Null(BattleOptions.UnportedFixed(new Dictionary<string, string> { ["battleAutoEnd"] = "true" }));
+        Assert.Equal([(true, false, false), (false, true, false), (false, false, true)], new[] { Read("battleInstantGrenade", "true"), Read("weaponSelfDestruction", "true"), Read("instantPrime", "true") });
+        foreach (var text in new[] { "false", "1", "True" }) Assert.Equal((false, false, false), Read("instantPrime", text));
         Assert.True(BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleAutoEnd"] = "true" }).AutoEnd);
         Assert.False(BattleOptions.Default.WithFixedUserOptions(new Dictionary<string, string> { ["battleAutoEnd"] = "True" }).AutoEnd);
-        // Fixed off (what the rules model) the battle plays.
         var off = Make(global: "fixedUserOptions:\n  battleRealisticAccuracy: false\n  battleInstantGrenade: false");
         AssertPlayed(End(off, off.Soldier), off);
-    }
-
-    [Fact]
-    public void AModThatFixesAutoCombatOnRefusesTheBattleAtTheBriefingAndAnyTurnEnd()
-    {
-        // The player's AI-controlled units are not ported (Phase 8): the first turn is refused before anything changes, as the turn end is.
-        const string Fixed = "\nfixedUserOptions:\n  autoCombat: true\n";
-        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + Fixed, "UFO_SUITED");
-        BattleScenario.Started(campaign);
-        Assert.IsType<BriefingOpened>(Assert.Single(campaign.Execute(new BeginBriefing("T", "C")).Events));
-        var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ConfirmBriefing()).Events));
-        Assert.Equal(BattleFlowReasons.AutoCombatUnsupported.Text, blocked.Reason);
-        AssertTurnEndRefused(campaign, BattleFlowReasons.AutoCombatUnsupported);
-        // Off, the same battle plays its turns.
-        var off = Make(global: "fixedUserOptions:\n  autoCombat: false");
-        AssertPlayed(End(off, off.Soldier), off);
-    }
-
-    /// <summary>
-    /// The briefing-refused battle of <paramref name="campaign"/> put in play on X-COM's first turn (as a save the mod's options changed under): the command gate refuses
-    /// <see cref="EndTurn"/>, and so does the end turn's own check behind it (<c>TurnEndRefusal</c>), with nothing changed.
-    /// </summary>
-    private static void AssertTurnEndRefused(CampaignState campaign, CampaignReason reason)
-    {
-        var battle = BattleScenario.Battle(campaign);
-        battle.Phase = BattlePhase.InProgress;
-        battle.Turn = 1;
-        var soldier = battle.Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut);
-        var frozen = (battle.Revision, battle.Side, battle.Turn);
-        Assert.Equal(reason.Text, Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new EndTurn(soldier.Id)).Events)).Reason);
-        Assert.Equal(reason, battle.EndTurnRefusal(soldier.Id, campaign.Content, BattleRestoreCampaign.From(campaign)));
-        Assert.Equal(frozen, (battle.Revision, battle.Side, battle.Turn));
-    }
-
-    [Theory]
-    [InlineData("autoCombat", "battle.auto-combat-unsupported")]
-    [InlineData("instantPrime", "battle.fixed-option-unsupported")]
-    public void ALoadedBattleUnderAModThatFixesAnUnplayedOptionTakesNoCommand(string option, string code)
-    {
-        // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the visibility script's test makes it)
-        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + $"\nfixedUserOptions:\n  {option}: true\n", "UFO_SUITED");
-        BattleScenario.Started(campaign);
-        var held = BattleScenario.Battle(campaign);
-        held.Phase = BattlePhase.InProgress;
-        held.Turn = 1;
-        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
-        foreach (var each in new[] { campaign, restored })
-            foreach (var command in new IBattleCommand[] { new SelectNextUnit(held.Units[0].Id, false, false), new EndTurn(held.Units[0].Id) })
-            {
-                var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(each.Execute(command).Events));
-                Assert.Equal(code, blocked.Code);
-            }
     }
 
     [Fact]
@@ -1107,25 +1051,25 @@ public sealed class BattleEndTurnTests
     }
 
     [Fact]
-    public void ALoadedBattleKeepsAPanicPendingWhileAGateRefusesItsCommands()
+    public void ALoadedBattleKeepsAPanicPendingWhileItsLineOfFireDataIsBad()
     {
-        // The load's panics are gated like a command: a mod that fixes the autoCombat option under the save is refused, so the soldier's flight waits, and every command is
-        // refused until the battle can play it.
-        // (a battle the briefing refuses cannot be opened: the save is one a mod's options were changed under, as the test of the unplayed options makes it)
-        var (campaign, _) = BattleScenario.Requested(BattleScenario.Rules + "\nfixedUserOptions:\n  autoCombat: true\n", "UFO_SUITED");
+        // The load itself refuses such data, but the battlescape's opening can make a unit of a rule that nobody had: an alien past its health turns into one whose armor names a template that is not there.
+        var rules = Replaced(Replaced(BattleScenario.Rules, "  - type: VEHICLE_ARMOR\n    size: 2\n", "  - type: BAD_ARMOR\n    size: 1\n    corpseBattle: [CORPSE]\n    corpseGeo: CORPSE\n    loftempsSet: [999]\n  - type: VEHICLE_ARMOR\n    size: 2\n"),
+            "  - type: ALIEN\n    armor: ", "  - type: BAD\n    armor: BAD_ARMOR\n  - type: ALIEN\n    armor: ");
+        var (campaign, _) = BattleScenario.Requested(rules, "UFO_SUITED");
         BattleScenario.Started(campaign);
         var held = BattleScenario.Battle(campaign);
-        held.Phase = BattlePhase.InProgress;
-        held.Turn = 2;
+        (held.Phase, held.Turn) = (BattlePhase.InProgress, 2);
         var panicking = held.Units.First(static unit => unit.Faction == BattleFaction.Player);
-        panicking.Status = BattleUnitStatus.Panicking;
-        panicking.TimeUnits = 40;
-        var restored = CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain));
-        var battle = BattleScenario.Battle(restored);
-        var soldier = battle.Units.Single(unit => unit.Id == panicking.Id);
+        (panicking.Status, panicking.TimeUnits) = (BattleUnitStatus.Panicking, 40);
+        var alien = held.Units.First(static unit => unit.Faction == BattleFaction.Hostile);
+        (alien.Health, alien.SpawnUnit) = (0, "BAD");
+        var battle = BattleScenario.Battle(CampaignState.Restore(campaign.Capture(), campaign.Content, new Oxce.Core.Random.SplitMix64RandomSource(3), BattleScenario.TerrainFiles(Terrain)));
+        Assert.Contains(battle.Units, static unit => unit.UnitType == "BAD");
+        Assert.NotNull(battle.Field.VoxelDataFault());
+        var soldier = battle.UnitById(panicking.Id)!;
         Assert.True(battle.PanicsPending);
         Assert.Equal((BattleUnitStatus.Panicking, 40), (soldier.Status, soldier.TimeUnits));
-        Assert.Equal("battle.auto-combat-unsupported", Refusal(restored.Execute(new EndTurn(soldier.Id))));
     }
 
     [Fact]

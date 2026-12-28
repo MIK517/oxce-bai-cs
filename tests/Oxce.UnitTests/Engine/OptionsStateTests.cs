@@ -110,7 +110,7 @@ public sealed class OptionsStateTests
         // applyBattlescapeTheme's colour, on the page's own surfaces too.
         Assert.Equal(((byte)44, (byte)44, (byte)44, battle[1]), (page.Window.Color, page.Ok.Color, page.First.Color, page.Palette[1]));
         Options.Set("strafe", "true");
-        _refusal = "battle.fixed-option-unsupported";
+        _refusal = "session.command-running";
         _harness.Click(page.Ok);
         Assert.Equal(35, Assert.IsType<ErrorMessageState>(_harness.Top).Window.Color);
         _harness.Compositor.Pop();
@@ -202,12 +202,12 @@ public sealed class OptionsStateTests
         Options.Set("strafe", "true");
         Options.Set("displayWidth", "800");
         Options.Set("geoScrollSpeed", "55");
-        _refusal = "battle.fixed-option-unsupported";
+        _refusal = "session.command-running";
         _harness.Cycle();
         Assert.Equal(ScreenHostRequest.None, _harness.Cycle(OkKey()));
         _harness.Cycle();
         var message = Assert.IsType<ErrorMessageState>(_harness.Top);
-        Assert.Equal(("The running campaign cannot play with these options: battle.fixed-option-unsupported", color), (message.Message.Content, message.Window.Color));
+        Assert.Equal(("The running campaign cannot play with these options: session.command-running", color), (message.Message.Content, message.Window.Color));
         // The host was asked before anything was stored or applied, with the display the player chose.
         Assert.Equal((true, 800, 55), (Assert.Single(_asked).GetBool("strafe"), _asked[0].GetInt("displayWidth"), _asked[0].GetInt("geoScrollSpeed")));
         Assert.Same(before, Applied);
@@ -231,7 +231,7 @@ public sealed class OptionsStateTests
     {
         var page = Open();
         Options.Set("strafe", "true");
-        _refusal = "battle.fixed-option-unsupported";
+        _refusal = "session.command-running";
         _harness.Click(page.Ok);
         Assert.Equal((0, null, true), (_asked.Count, Options.Refusal, Assert.Single(_saved).GetBool("strafe")));
     }
@@ -244,9 +244,9 @@ public sealed class OptionsStateTests
         Options.Set("geoscapeScale", "1");
         _harness.Click(page.Defaults);
         ErrorMessageStateTests.OpenWindow(_harness);
-        _refusal = "battle.auto-combat-unsupported";
+        _refusal = "session.command-running";
         _harness.Click(((OptionsDefaultsState)_harness.Top).Yes);
-        Assert.Equal("The running campaign cannot play with these options: battle.auto-combat-unsupported", Assert.IsType<ErrorMessageState>(_harness.Top).Message.Content);
+        Assert.Equal("The running campaign cannot play with these options: session.command-running", Assert.IsType<ErrorMessageState>(_harness.Top).Message.Content);
         Assert.False(Assert.Single(_asked).GetBool("strafe"));
         // The page under the message has not changed.
         Assert.Equal((55, 1, true), (Options.Draft.GetInt("geoScrollSpeed"), Options.Draft.GetInt("geoscapeScale"), Options.Draft.GetBool("strafe")));
@@ -261,7 +261,7 @@ public sealed class OptionsStateTests
     [Theory]
     [InlineData(OptionsOrigin.Menu, null, false, 0)]
     [InlineData(OptionsOrigin.Geoscape, null, false, 1)]
-    [InlineData(OptionsOrigin.Battlescape, "battle.fixed-option-unsupported", true, 1)]
+    [InlineData(OptionsOrigin.Battlescape, "session.command-running", true, 1)]
     public void CancelGivesTheCampaignTheSavedOptionsUnlessItsHostRefusesThem(OptionsOrigin origin, string? refusal, bool strafe, int asked)
     {
         // The file differs from the options in force: it could not be written, or was edited.
@@ -279,7 +279,7 @@ public sealed class OptionsStateTests
     {
         var page = Open(OptionsOrigin.Battlescape, options: UserOptions.Defaults.With("strafe", "true"));
         _stored = UserOptions.Defaults;
-        _refusal = "battle.fixed-option-unsupported";
+        _refusal = "session.command-running";
         Options.Set("soundVolume", "10");
         Options.Set("captureMouse", "true");
         Assert.Equal(10, _harness.App.Volumes.Sound);

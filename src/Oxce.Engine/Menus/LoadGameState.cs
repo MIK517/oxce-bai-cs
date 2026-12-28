@@ -6,7 +6,7 @@ namespace Oxce.Engine.Menus;
 
 /// <summary>
 /// <c>LoadGameState</c>: "loading" over the screen that opened it, in that screen's palette, for the ten passes that show it; then
-/// the application loads the save. After a failure the message is shown and the campaign that was open goes on.
+/// the application loads the save, after the step of X-COM's AI that the host may be at: the campaign's end would wait for it with the window frozen. After a failure the message is shown and the campaign that was open goes on.
 /// </summary>
 public sealed class LoadGameState : ScreenState
 {
@@ -62,6 +62,7 @@ public sealed class LoadGameState : ScreenState
             _passes++;
             return;
         }
+        if (_application.SaveWaits) return;
 
         PopState();
         if (_application.LoadCampaign(_fileName) is { } failure)

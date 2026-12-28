@@ -47,8 +47,9 @@ internal sealed partial class BattleState
     /// SavedBattleGame::selectPlayerUnit: from <paramref name="from"/> (the selected unit) the next unit in the list direction that
     /// <c>isSelectable</c>, wrapping around. Coming back to the start returns the unit itself, or nothing when it may not be reselected.
     /// Nothing is changed but the <c>dontReselect</c> flag of <paramref name="from"/> when <paramref name="setReselect"/>.
+    /// With <paramref name="heldBy"/> only the units of that controller are taken.
     /// </summary>
-    private BattleUnit? SelectPlayerUnit(BattleUnit? from, int direction, bool checkReselect, bool setReselect, bool checkInventory)
+    private BattleUnit? SelectPlayerUnit(BattleUnit? from, int direction, bool checkReselect, bool setReselect, bool checkInventory, BattleController? heldBy = null)
     {
         var selected = from;
         if (selected is not null && setReselect) selected.DontReselect = true;
@@ -74,29 +75,29 @@ internal sealed partial class BattleState
             }
             if (selected is null && index == begin) return null;
         }
-        while (!IsSelectable(_units[index], Side, checkReselect, checkInventory) || !AiThinksFor(_units[index]));
+        while (!IsSelectable(_units[index], Side, checkReselect, checkInventory) || !AiThinksFor(_units[index]) || heldBy is { } holder && _units[index].Controller != holder);
         return _units[index];
     }
 
     /// <summary>
     /// SavedBattleGame::selectNextPlayerUnitByDistance: the selectable unit nearest to <paramref name="from"/> (squared distance in
-    /// three dimensions; ties go to the list order, which <c>std::sort</c> leaves open). With <paramref name="setReselect"/> the
+    /// three dimensions; ties go to the list order, which <c>std::sort</c> leaves open), of the same controller. With <paramref name="setReselect"/> the
     /// selection is first dropped, so none is left when no unit is a candidate.
     /// </summary>
-    private BattleUnit? SelectPlayerUnitByDistance(BattleUnit? from, bool checkReselect, bool setReselect, bool checkInventory)
+    private BattleUnit? SelectPlayerUnitByDistance(BattleUnit from, bool checkReselect, bool setReselect, bool checkInventory)
     {
-        var selected = from;
-        if (selected is not null && setReselect)
+        BattleUnit? selected = from;
+        if (setReselect)
         {
-            selected.DontReselect = true;
+            from.DontReselect = true;
             selected = null;
         }
         BattleUnit? best = null;
         var bestDistance = 0;
         foreach (var unit in _units)
         {
-            if (ReferenceEquals(unit, selected) || !IsSelectable(unit, Side, checkReselect, checkInventory)) continue;
-            var distance = from is null ? 0 : DistanceSquared(from, unit);
+            if (ReferenceEquals(unit, selected) || !IsSelectable(unit, Side, checkReselect, checkInventory) || unit.Controller != from.Controller) continue;
+            var distance = DistanceSquared(from, unit);
             if (best is null || distance < bestDistance)
             {
                 best = unit;
@@ -137,14 +138,19 @@ internal sealed partial class BattleState
         return null;
     }
 
-    /// <summary>Next or previous soldier, the saved selection written when this unit's slot is the writing one.</summary>
-    internal CampaignReason? SelectAdjacent(int unitId, bool backwards, bool inventoryOnly, out BattleUnit? result, out bool saved)
+    /// <summary>
+    /// Next or previous soldier among the units of the unit's own slot, also for a player that holds more than one (ADR 0039), the saved selection written when that slot is the writing one. The inventory's
+    /// walk (<paramref name="inventoryOnly"/>) hands the open inventory on (ADR 0056), and from a unit that may be selected it always has a result: the unit itself when there is no other. The walk of a unit's page
+    /// (<paramref name="includeStopped"/>) does not check the reselect flag either.
+    /// </summary>
+    internal CampaignReason? SelectAdjacent(int unitId, bool backwards, bool inventoryOnly, bool includeStopped, out BattleUnit? result, out bool saved)
     {
         result = null;
         saved = false;
         if (SelectionUnit(unitId, out var from, inventoryOnly) is { } refusal) return refusal;
         saved = WritesSavedSelection(from!);
-        result = SelectPlayerUnit(from, backwards ? -1 : 1, checkReselect: !inventoryOnly, setReselect: false, checkInventory: inventoryOnly);
+        result = SelectPlayerUnit(from, backwards ? -1 : 1, checkReselect: !inventoryOnly && !includeStopped, setReselect: false, checkInventory: inventoryOnly,
+            heldBy: from!.Controller);
         if (saved) SelectedUnitId = result?.Id;
         MarkChanged();
         return null;
@@ -159,25 +165,25 @@ internal sealed partial class BattleState
         saved = WritesSavedSelection(from!);
         if (saved) UndoUnitId = from!.Id;
         result = byDistance
-            ? SelectPlayerUnitByDistance(from, checkReselect: true, setReselect: true, checkInventory: false)
-            : SelectPlayerUnit(from, 1, checkReselect: true, setReselect: true, checkInventory: false);
+            ? SelectPlayerUnitByDistance(from!, checkReselect: true, setReselect: true, checkInventory: false)
+            : SelectPlayerUnit(from, 1, checkReselect: true, setReselect: true, checkInventory: false, heldBy: from!.Controller);
         if (saved) SelectedUnitId = result?.Id;
         MarkChanged();
         return null;
     }
 
     /// <summary>
-    /// <c>btnVisibleUnitClick</c>'s right click: the selectable unit of the side on turn that sees the target with the most time units left (a percent
+    /// <c>btnVisibleUnitClick</c>'s right click: the selectable unit of the unit's own slot that sees the target with the most time units left (a percent
     /// of its base time units) is selected; none that sees it is a refusal (the reference does nothing).
     /// </summary>
     internal CampaignReason? SelectSpotter(int unitId, int targetId, out BattleUnit? result, out bool saved)
     {
         result = null;
         saved = false;
-        if (SelectionUnit(unitId, out _) is { } refusal) return refusal;
+        if (SelectionUnit(unitId, out var from) is { } refusal) return refusal;
         if (UnitById(targetId) is not { } target || !IsShownTo(Side, target)) return BattleSelectionReasons.UnitUnknown;
         var spotter = _units
-            .Where(unit => IsSelectable(unit, Side, false, false) && unit.HasVisibleUnit(target))
+            .Where(unit => IsSelectable(unit, Side, false, false) && unit.Controller == from!.Controller && unit.HasVisibleUnit(target))
             .OrderByDescending(static unit => unit.Stats.TimeUnits > 0 ? unit.TimeUnits * 100 / unit.Stats.TimeUnits : 0)
             .FirstOrDefault();
         if (spotter is null) return BattleSelectionReasons.NoSpotter;
@@ -205,13 +211,16 @@ internal sealed partial class BattleState
 
     private bool IsViewersSide(BattleViewer viewer) => Enum.IsDefined(viewer.Faction) ? viewer.Faction == Side : throw new ArgumentOutOfRangeException(nameof(viewer));
 
+    /// <summary>The unit is on the viewer's side and the viewer's slot commands it.</summary>
+    private static bool IsOfSlot(BattleUnit unit, BattleViewer viewer) => unit.Faction == viewer.Faction && unit.Controller == BattleController.Human(viewer.PlayerSlot);
+
     internal BattleSelectionView SelectionView(BattleViewer viewer)
     {
         var own = IsViewersSide(viewer) && Phase != BattlePhase.Briefing;
-        int? selected = own && SelectedUnitId is { } id && UnitById(id) is { Faction: var faction } && faction == viewer.Faction ? id : null;
-        int? undo = own ? UndoCandidate()?.Id : null;
+        int? selected = own && SelectedUnitId is { } id && UnitById(id) is { } chosen && IsOfSlot(chosen, viewer) ? id : null;
+        int? undo = own && UndoCandidate() is { } skipped && IsOfSlot(skipped, viewer) ? skipped.Id : null;
         var selectable = own
-            ? _units.Where(unit => IsSelectable(unit, Side, true, false)).Select(static unit => unit.Id).ToArray()
+            ? _units.Where(unit => IsSelectable(unit, Side, true, false) && IsOfSlot(unit, viewer)).Select(static unit => unit.Id).ToArray()
             : [];
         return new BattleSelectionView(selected, undo, selectable, own ? WritingSlot() : -1, Revision, own ? ReserveKind : BattleReserveKind.None, own && KneelReserved);
     }
@@ -237,9 +246,9 @@ internal sealed partial class BattleState
             actions.Add(BattleActionKind.SelectPreviousUnit);
             actions.Add(BattleActionKind.SkipUnit);
             actions.Add(BattleActionKind.SkipUnitByDistance);
-            if (UndoCandidate() is not null) actions.Add(BattleActionKind.ReselectSkippedUnit);
+            if (UndoCandidate() is { } skipped && IsOfSlot(skipped, viewer)) actions.Add(BattleActionKind.ReselectSkippedUnit);
             // btnInventoryClick: a selected unit whose armor has an inventory.
-            if (InventoryAvailable(unitId, out _) is null) actions.Add(BattleActionKind.OpenInventory);
+            if (Inventory.Available(unitId, out _) is null) actions.Add(BattleActionKind.OpenInventory);
             // The movement buttons and clicks (S10): what each lists is what the command can start; the time units it needs are the command's refusal.
             if (unit.Position is not null)
             {
@@ -250,7 +259,7 @@ internal sealed partial class BattleState
                 if (UpDownLegal(unit, up: false)) actions.Add(BattleActionKind.MoveDown);
             }
             foreach (var other in _units)
-                if (other.Id != unitId && other.Faction == Side && !other.IsOut && other.Position is not null) others.Add(other.Id);
+                if (other.Id != unitId && IsOfSlot(other, viewer) && !other.IsOut && other.Position is not null) others.Add(other.Id);
         }
         return new BattleLegalActions(unitId, actions, others);
     }
@@ -263,7 +272,7 @@ internal sealed partial class BattleState
         if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
         var unit = UnitById(unitId);
         if (unit is null || unit.Faction != viewer.Faction || unit.IsOut) return null;
-        BattleTileItemView? Hand(bool right) => HandItem(unit, right) is { } held ? new BattleTileItemView(held.Id, held.ItemType) : null;
+        BattleTileItemView? Hand(bool right) => Inventory.HandItem(unit, right) is { } held ? new BattleTileItemView(held.Id, held.ItemType) : null;
         // updateSoldierInfo: the units this unit sees (its visible-unit list, in order), then the hostile units any unit of its side sees.
         var direct = unit.VisibleUnits;
         var visible = direct.Concat(_units.Where(other => other.OriginalFaction == BattleFaction.Hostile && !other.IsOut &&
@@ -278,6 +287,7 @@ internal sealed partial class BattleState
         var passingOut = _units.Where(other => other.OriginalFaction == viewer.Faction && other.Status == BattleUnitStatus.Unconscious && !other.DisableIndicators && HasNegativeHealthRegen(other))
             .Concat(_units.Where(other => other.Faction == viewer.Faction && other is { IsOut: false, Health: > 0, DisableIndicators: false } && other.StunLevel * 100 / other.Health >= PassingOutPercent));
         var soldier = unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId) : null;
+        var name = DisplayNameOf(unit);
         return new BattleUnitInfo(unit.Id, unit.SoldierId, unit.UnitType, unit.TimeUnits, unit.Stats.TimeUnits, unit.Energy, unit.Stats.Stamina,
             unit.Health, unit.Stats.Health, unit.StunLevel, unit.Morale, unit.Mana, unit.Stats.Mana, unit.Kneeled,
             Hand(right: true), Hand(right: false), visible, wounded, burning, unit.FatalWounds.Sum(),
@@ -287,17 +297,73 @@ internal sealed partial class BattleState
             unit.PreferredHandForReactions, unit.ReactionsDisabledForLeftHand, unit.ReactionsDisabledForRightHand,
             EmptyHandSpecialWeapon(unit, shown: true) is { } shown ? new BattleTileItemView(shown.Id, shown.ItemType) : null, HasSkills(unit), PsiButton(unit))
         {
-            Name = soldier is null ? "" : soldier.Personal.Callsign.Length != 0 && !NameDisplay ? $"\"{SoldierNames.Cut(soldier.Personal.Callsign, SoldierNames.MaximumLength)}\"" : SoldierNames.WithStats(soldier, RequiredRules, StatStringPsi()),
-            NameId = soldier is not null || unit.SoldierId is not null ? "" : unit.UnitType.Contains("STR_", StringComparison.Ordinal) ? unit.UnitType : unit.UnitRule?.Race ?? "",
+            Name = name.Name,
+            NameId = name.NameId,
+            SoldierName = soldier?.Personal.Name,
             DirectlyVisibleCount = direct.Count,
             WoundedOrBurningUnitIds = [.. indicated.Where(static other => other.FatalWounds.Sum() > 0 || other.Fire > 0).Select(static other => other.Id)],
             PassingOutUnitIds = [.. passingOut.Select(static other => other.Id)],
-            Soldier = soldier is null ? null : new BattleSoldierLook(soldier.SoldierType, soldier.Personal.Rank, soldier.Personal.Armor, soldier.Personal.Gender != 0, soldier.Personal.Look, soldier.Personal.LookVariant),
+            Soldier = SoldierLookOf(unit),
         };
     }
 
-    /// <summary>The <c>psiStrengthEval</c> of <c>Soldier::calcStatString</c>: the option, once the research of the psi laboratory is done.</summary>
-    private bool StatStringPsi() => CampaignLink is { Campaign.Options.PsiStrengthEval: true } link && RequiredRules.Campaign.Debriefing.PsiRequirements.All(link.Research.IsResearched);
+    internal BattleUnitStatsView? UnitStats(BattleViewer viewer, int unitId)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        return UnitById(unitId) is { IsOut: false } unit && unit.Faction == viewer.Faction ? StatsOf(unit) : null;
+    }
+
+    /// <summary>UnitInfoState::init's values.</summary>
+    private BattleUnitStatsView StatsOf(BattleUnit unit)
+    {
+        var stats = unit.Stats;
+        var psi = InventoryStats(unit);
+        var mana = Rules?.Campaign.Combat is { ManaEnabled: true };
+        return new(unit.Id, DisplayNameOf(unit), unit.SoldierId is { } soldier ? CampaignLink?.DescribeSoldier(soldier)?.Rank ?? "" : "", unit.TimeUnits, stats.TimeUnits, unit.Energy, stats.Stamina,
+            unit.Health, stats.Health, unit.StunLevel, unit.Morale, unit.Mana, stats.Mana, unit.FatalWounds.Sum(), stats.Firing, stats.Throwing, stats.Strength, stats.Reactions, stats.Melee,
+            stats.PsiStrength, stats.PsiSkill, stats.Bravery, unit.CurrentArmor[..(BattleUnit.SideUnder + 1)], unit.MaxArmor[..(BattleUnit.SideUnder + 1)])
+        {
+            ShowsPsiSkill = psi.ShowsPsiSkill,
+            ShowsPsiStrength = psi.ShowsPsiStrength,
+            HasMana = mana,
+            ShowsMana = mana && ManaUnlocked(CampaignLink?.Research ?? BattleResearchGate.Everything),
+        };
+    }
+
+    /// <summary><c>AlienInventoryState</c>'s constructor and <c>AlienInventory::drawItems</c>, for a unit that a click finds (<c>SavedBattleGame::selectUnit</c>) and the side sees (<c>getVisible</c>).</summary>
+    internal BattleAlienInventoryView? AlienInventory(BattleViewer viewer, int unitId)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        if (UnitById(unitId) is not { IsOut: false } unit || !IsShownTo(viewer.Faction, unit)) return null;
+        BattleHandItemView[] hands = [.. OrderedInventoryOf(unit).Where(item => Inventory.Section(item.Slot) is { Type: RuntimeBattleInventory.Hand })
+            .Select(static item => new BattleHandItemView(item.Id, item.ItemType, item.Slot))];
+        // "e.g. Sectoid Leader" or "Sectoid"; a civilian's type, and a soldier's name.
+        var name = unit.OriginalFaction == BattleFaction.Neutral ? new BattleUnitNameView("", unit.UnitType)
+            : unit.SoldierId is null && unit.UnitRule is { } rule && !(rule.ShowsFullNameInAlienInventory ?? RequiredRules.Campaign.AlienInventory.ShowsFullName) ? new BattleUnitNameView("", rule.Race)
+            : DisplayNameOf(unit);
+        return new(unit.Id, name, unit.ArmorId, unit.IsBigUnit, hands)
+        {
+            Soldier = SoldierLookOf(unit),
+            FatalWounds = unit.DisableIndicators ? [] : [.. unit.FatalWounds],
+            Burns = !unit.DisableIndicators && unit.Fire > 0,
+            ItemScripts = ScriptValuesOf(viewer.Faction, hands.Select(static item => item.ItemId)),
+        };
+    }
+
+    private BattleSoldierLook? SoldierLookOf(BattleUnit unit) => unit.SoldierId is { } id && CampaignLink?.SoldierOf(id) is { Personal: var personal } soldier
+        ? new(soldier.SoldierType, personal.Rank, personal.Armor, personal.Gender != 0, personal.Look, personal.LookVariant) : null;
+
+    /// <summary><c>BattleUnit::getName</c>: a soldier's name with its stat string, or its callsign while the battle shows callsigns; the string of any other unit's.</summary>
+    private BattleUnitNameView DisplayNameOf(BattleUnit unit)
+    {
+        var soldier = unit.SoldierId is { } soldierId ? CampaignLink?.SoldierOf(soldierId) : null;
+        return new(soldier is null ? "" : soldier.Personal.Callsign.Length != 0 && !NameDisplay ? $"\"{SoldierNames.Cut(soldier.Personal.Callsign, SoldierNames.MaximumLength)}\"" : SoldierNames.WithStats(soldier, RequiredRules, StatStringPsi()),
+            soldier is not null || unit.SoldierId is not null ? "" : unit.UnitType.Contains("STR_", StringComparison.Ordinal) ? unit.UnitType : unit.UnitRule?.Race ?? "");
+    }
+
+    /// <summary>The <c>psiStrengthEval</c> of <c>Soldier::calcStatString</c>: the option, once the research of the psi laboratory is done, which it is in the debug mode.</summary>
+    private bool StatStringPsi() => CampaignLink is { Campaign.Options.PsiStrengthEval: true, Research: var research } &&
+        (research.DebugMode || RequiredRules.Campaign.Debriefing.PsiRequirements.All(research.IsResearched));
 
     /// <summary>
     /// <c>updateUiButton</c>'s psi button: the unit's psi amp special weapon unless it is the special button's one, when its rule has a panic or a use cost; <c>psiButtonAction</c> aims the panic

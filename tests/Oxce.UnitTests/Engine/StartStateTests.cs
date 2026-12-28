@@ -325,6 +325,8 @@ internal sealed class MenuApplication : IGameApplication
 
     public string? SaveFailure { get; set; }
 
+    public bool SaveWaits { get; set; }
+
     public string? SaveCampaign(SaveRequest request)
     {
         Saved.Add(request);

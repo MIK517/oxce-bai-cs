@@ -27,6 +27,9 @@ public sealed record CampaignStrategicEventRequested(string RuleId, string Sourc
 public interface ICampaignResearchProductionQuery
 {
     CampaignResearchProduction QueryResearchProduction(int baseId);
+
+    /// <summary><c>SavedGame::isResearched</c>: the research is done, or the debug mode is on; false for one that the rules do not have.</summary>
+    bool QueryResearched(string id);
 }
 
 /// <summary>Read-only proof for guards that run before the daily research handler.</summary>
@@ -395,6 +398,9 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         return new([new CampaignProductionChanged(owner.Id, command.RuleId, isNew ? owner.Productions.Count - 1 : index,
             command.AssignedEngineers, nextAmount, false)]);
     }
+
+    public bool QueryResearched(string id) =>
+        Read(() => _content.RuntimeRules.Research.TryGet(id, out _) && (_debugMode || HasCompletedResearch(id)));
 
     public CampaignResearchProduction QueryResearchProduction(int baseId)
     {
@@ -1130,7 +1136,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             _content.RuntimeRules.Armors.GetExternalId(definition.Armor), nationality,
             _bases.SelectMany(baseState => baseState.Soldiers.Select(soldier => soldier.Personal?.Name ?? "")
                 .Concat(baseState.Transfers.Where(transfer => transfer.Soldier is not null)
-                    .Select(transfer => transfer.Soldier!.Personal?.Name ?? ""))).ToHashSet(StringComparer.Ordinal), _random);
+                    .Select(transfer => transfer.Soldier!.Personal?.Name ?? ""))).ToHashSet(StringComparer.Ordinal), _random, Options.AutoCombatDefaultSoldier);
         personal = SoldierGeneration.ApplyTemplate(personal, template ?? SoldierGeneration.EmptyTemplate, definition,
             _content.RuntimeRules, _random, tags: _content.Tags);
         personal = name.Length != 0

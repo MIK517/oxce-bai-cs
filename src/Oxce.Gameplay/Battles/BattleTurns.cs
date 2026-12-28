@@ -76,10 +76,8 @@ internal sealed partial class BattleState
     /// What stops <see cref="EndTurn"/> before it changes anything: a script family the battle does not run yet, or an environmental condition the battle drew that names no item (the
     /// environment step after the side change would fail there, <see cref="EnvironmentalConditionRefusal"/>).
     /// </summary>
-    internal CampaignReason? TurnEndRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
+    internal CampaignReason? TurnEndRefusal()
     {
-        if (AutoCombatRefusal(content, Options) is { } autoCombat) return autoCombat;
-        if (FixedOptionRefusal(content, Options) is { } fixedOption) return fixedOption;
         if (Field.VoxelDataFault() is not null) return BattleFlowReasons.LineOfFireDataInvalid;
         return EnvironmentalConditionRefusal();
     }
@@ -112,6 +110,7 @@ internal sealed partial class BattleState
                 if (!OwnerIgnored(item)) FuseEndTurnUpdate(item);
 
         ChangeSide(campaign);
+        if (Side == BattleFaction.Player) AutoCombatTurnStarts();
         casualties.AddRange(RunAllTerrainExplosions());
 
         casualties.AddRange(CheckForCasualties(null, default));
@@ -181,7 +180,7 @@ internal sealed partial class BattleState
             if (tile is null && unit is not null && item.FuseTimer != -1 && !AllEnemiesNeutralized)
             {
                 var explodeAnyway = item.BattleRule.Combat.ExplodeInventory;
-                if (explodeAnyway >= 2 || explodeAnyway == 1 && Section(item.Slot) is not { Type: RuntimeBattleInventory.Hand }) tile = unit.Position;
+                if (explodeAnyway >= 2 || explodeAnyway == 1 && Inventory.Section(item.Slot) is not { Type: RuntimeBattleInventory.Hand }) tile = unit.Position;
             }
             if (tile is not { } at || !FuseTimeEvent(item)) continue;
             due ??= [];
@@ -222,7 +221,7 @@ internal sealed partial class BattleState
         if (!item.FuseEnabled || item.FuseTimer != 0 || !rule.FuseTrigger.DefaultBehavior || rule.FuseType == InstantFuseType) return false;
         if (RandomPercent(rule.Combat.SpecialChance)) return true;
         // The grenade fails to explode, or the item fails to get removed.
-        item.SetFuseTimer(rule.FuseType == SetFuseType ? 1 : -1, rule);
+        item.SetFuseTimer(Options.FuseTypeOf(rule) == SetFuseType ? 1 : -1, rule);
         return false;
     }
 

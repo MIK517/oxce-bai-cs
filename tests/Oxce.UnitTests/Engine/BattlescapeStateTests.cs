@@ -75,10 +75,18 @@ public sealed class BattlescapeStateTests
 
         public BattleCursorView? QueryCursor(BattleCursorAim aim, BattlePosition target, bool ctrl) => null;
         public IReadOnlyList<BattleContactMark>? QueryContacts() => [];
+        public BattleAutoCombatView? QueryAutoCombat() => throw new NotSupportedException();
+        public IReadOnlyList<BattleHuntedUnit>? QueryBugHunt() => throw new NotSupportedException();
+        public BattleExperienceView? QueryExperience() => throw new NotSupportedException();
+        public IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(int unitId) => throw new NotSupportedException();
+        public BattleMedikitView? QueryMedikit(int unitId, int itemId) => throw new NotSupportedException();
+        public BattleUnitStatsView? QueryUnitStats(int unitId) => throw new NotSupportedException();
+        public BattleAlienInventoryView? QueryAlienInventory(int unitId) => throw new NotSupportedException();
         public BattleOverview? QueryBattle() => throw new NotSupportedException();
         public long? QueryBattleRevision() => throw new NotSupportedException();
         public BattleAbortView? QueryAbort() => throw new NotSupportedException();
         public BattleBriefing? QueryBriefing() => throw new NotSupportedException();
+        public BattleBriefing? QueryBriefingAgain(bool ofCraft) => throw new NotSupportedException();
         public BattleLevelView? QueryLevel(int level) => throw new NotSupportedException();
         public BattleDarkTerrain? QueryDarkTerrain() => throw new NotSupportedException();
         public BattleScriptValuesView? QueryScriptValues() => throw new NotSupportedException();
@@ -90,6 +98,10 @@ public sealed class BattlescapeStateTests
         public BattleSkillMenuView? QuerySkillMenu(int unitId) => throw new NotSupportedException();
         public BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "") => throw new NotSupportedException();
         public BattleInventoryView? QueryInventory(int unitId) => throw new NotSupportedException();
+        public BattleInventoryDamageView? QueryInventoryDamage(int unitId, int itemId) => throw new NotSupportedException();
+        public IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(int unitId) => throw new NotSupportedException();
+        public IReadOnlyList<GlobalInventoryLayoutView>? QueryGlobalInventoryLayouts() => throw new NotSupportedException();
+        public PersonalInventoryLayoutView? QueryPersonalInventoryLayout(int unitId) => throw new NotSupportedException();
         public string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY) => throw new NotSupportedException();
         public BattleAiProgress? QueryRunProgress() => throw new NotSupportedException();
     }
@@ -753,6 +765,19 @@ public sealed class BattlescapeStateTests
         context.ChangedPalettes = new Dictionary<string, System.Collections.Immutable.ImmutableArray<Rgba32>> { ["PAL_BATTLESCAPE"] = content.GetPalette("PAL_BASESCAPE").Colors };
         _ = new BattlescapeState(context, Plain.Value.Sprites, new PlainBattleScripts(), Model(), new Host(), tftd: false);
         Assert.Empty(context.ChangedPalettes);
+    }
+
+    // InventoryState::init: spriteInv alone, as a file, then with the look M0.
+    [Fact]
+    public void ThePaperdollOfAUnitThatIsNoSoldierIsTheFirstImageThatTheModHas()
+    {
+        Assert.Null(Paperdoll());
+        Assert.Equal((byte)211, Paperdoll("WHOLEM0.SPK"));
+        Assert.Equal((byte)211, Paperdoll("WHOLE.SPK", "WHOLEM0.SPK"));
+        Assert.Equal((byte)211, Paperdoll("WHOLE", "WHOLE.SPK", "WHOLEM0.SPK"));
+
+        static byte? Paperdoll(params string[] names) =>
+            BattlePanelFixture.Load([.. names.Select(static (name, index) => (name, 320, 200, (byte)(211 + index)))]).Sprites.UnitImage("STR_WHOLE")?.GetPixel(0, 0);
     }
 
     [Fact]

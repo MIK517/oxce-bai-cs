@@ -52,6 +52,9 @@ public class Text : InteractiveSurface
 
     public TextVerticalAlign VerticalAlign { get; private set; }
 
+    /// <summary>What <see cref="SetHighContrast"/> has set.</summary>
+    public bool HighContrast => _contrast;
+
     public byte Color { get; private set; }
 
     public byte SecondaryColor { get; private set; }

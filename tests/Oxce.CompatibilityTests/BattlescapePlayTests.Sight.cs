@@ -195,7 +195,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void InAnotherSidesTurnTheViewsKeysWorkAndTheChoiceIsKeptAfterIt()
     {
-        var (play, sent) = Listed(Armed());
+        var (play, sent) = Listed(Armed(), NoAiList());
         using var _ = play;
         var (screen, camera) = (play.Screen, play.Screen.Map.Camera);
         play.Hear(new BattleSideChanged(1, BattleFaction.Hostile));
@@ -258,6 +258,9 @@ public sealed partial class BattlescapePlayTests
         Assert.True(play.Screen.IsPlaying);
         play.Key('c', Ctrl);
         Assert.Equal((true, false), (play.Screen.IsPlaying, play.Screen.Map.Camera.ShowSingleLayer));
+        // The two keys of the AI neither: C is that of the list.
+        play.Key("keyToggleAutoPlay", Ctrl);
+        Assert.Equal((play.Screen, false), (play.Top, play.Context.Layer.Ui.AutoCombat));
     }
 
     [Fact]
@@ -351,7 +354,7 @@ public sealed partial class BattlescapePlayTests
     {
         var arena = Armed();
         arena.Battle.EnviroEffectsId = "STR_FOG";
-        using var play = new Playing(mods, arena);
+        using var play = new Playing(mods, arena, NoAiList());
         var (screen, context) = (play.Screen, play.Context.Layer);
         var (camera, fog) = (screen.Map.Camera, screen.Palette);
         Assert.NotEmpty(context.ChangedPalettes);
@@ -373,7 +376,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void CtrlCDrawsTheMapAtOnce()
     {
-        using var play = new Playing(mods, Armed());
+        using var play = new Playing(mods, Armed(), NoAiList());
         play.Screen.Map.Invalidate(false);
         play.Key('c', Ctrl);
         Assert.True(play.Screen.Map.NeedsRedraw);
@@ -386,7 +389,10 @@ public sealed partial class BattlescapePlayTests
     {
         using var play = new Playing(mods, Armed(), With(("battleXcomSpeed", "20"), ("battleAlienSpeed", "25")));
         var ui = play.Context.Layer.Ui;
+        // Without Ctrl it is the key of the unit's page.
         play.Key('s');
+        Assert.IsType<UnitInfoState>(play.Top);
+        play.Key("keyCancel");
         Assert.Equal((20, 25), (ui.PlayerSpeed, ui.AlienSpeed));
         play.Key('s', Ctrl);
         Assert.Equal((1, 25, "STR_QUICK_MODE_ACTIVATED"), (ui.PlayerSpeed, ui.AlienSpeed, play.Warning));
@@ -466,7 +472,7 @@ public sealed partial class BattlescapePlayTests
     [Fact]
     public void WhatGoesOnIsSaidForLongerButForTheAliensQuickMode()
     {
-        using var play = new Playing(mods, Armed());
+        using var play = new Playing(mods, Armed(), NoAiList());
         Assert.Equal((true, false), (Stays('c'), Stays('c')));
         Assert.Equal((true, false), (Stays('s'), Stays('s')));
         play.Hear(new BattleSideChanged(1, BattleFaction.Hostile));
@@ -498,7 +504,7 @@ public sealed partial class BattlescapePlayTests
     {
         var arena = Armed();
         var friend = BattleAbortTests.Xcom(arena, 50, 12, 12);
-        using var play = new Playing(mods, arena);
+        using var play = new Playing(mods, arena, NoAiList());
         foreach (var marker in new[] { 1, 2, 3, 4, 0 })
         {
             Press(12, 12, InputKeyModifiers.Alt);

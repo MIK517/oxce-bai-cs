@@ -24,7 +24,7 @@ public sealed partial class Map
     private const int NumberSize = 15;
 
     // Pathfinding.h's colours, groups of the palette counted from 1. A mod's interface may give the first, the second and the fourth others (_pathColors), but not those of the realistic accuracy's text (TXT_GREEN and the others).
-    private const int Red = 3;
+    internal const int Red = 3;
     private const int Green = 4;
     private const int White = 6;
     private const int Yellow = 10;
@@ -140,7 +140,7 @@ public sealed partial class Map
             return;
         }
         var frame = CursorType switch { CursorType.Psi => 11, CursorType.Waypoint => 13, _ => 15 };
-        if (_cursorSprites!.Frame(frame + _animationFrame / 4 % 2) is { } sprite) surface.BlitShaded(sprite, x, y, 0);
+        if (_cursorSprites!.Frame(frame + AnimationFrame / 4 % 2) is { } sprite) surface.BlitShaded(sprite, x, y, 0);
 
         void DrawText(Text text)
         {
@@ -305,7 +305,7 @@ public sealed partial class Map
     {
         var (x, y) = Camera.ConvertMapToScreen(at);
         x += Camera.MapOffset.X + offsetX + _spriteWidth / 2 - ArrowSize / 2;
-        y += Camera.MapOffset.Y + offsetY + (large ? 4 : 0) + LevelHeight - height - (kneeled ? 2 : 0) - ArrowSize + ArrowBob[_animationFrame % 8];
+        y += Camera.MapOffset.Y + offsetY + (large ? 4 : 0) + LevelHeight - height - (kneeled ? 2 : 0) - ArrowSize + ArrowBob[AnimationFrame % 8];
         surface.BlitShaded(Arrow!, x, y, 0, replacementColorGroup: ColorGroup(color));
     }
 }

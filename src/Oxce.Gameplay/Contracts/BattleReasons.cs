@@ -41,11 +41,11 @@ internal static class BattleFlowReasons
     internal static readonly CampaignReason LineOfFireDataInvalid = new("battle.line-of-fire-data-invalid",
         "A unit's armor or a map object refers to a line of fire template that LOFTEMPS.DAT lacks, where the reference's sight would throw.");
 
-    internal static readonly CampaignReason AutoCombatUnsupported = new("battle.auto-combat-unsupported",
-        "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens.");
+    internal static readonly CampaignReason AutoCombatOff = new("battle.auto-combat-off",
+        "The AI plays none of the player's units: his switch (autoCombat) is off.");
 
-    internal static readonly CampaignReason FixedOptionUnsupported = new("battle.fixed-option-unsupported",
-        "A loaded mod fixes, or the user's own options set, a battle option to a value other than the one the battle rules model (battleInstantGrenade, weaponSelfDestruction or instantPrime on); their rules arrive with Phase 8's options.");
+    internal static readonly CampaignReason AutoCombatUnitPlayed = new("battle.auto-combat-unit-played",
+        "The player plays the selected unit himself (it does not allow autoCombat): the AI goes on once he selects another.");
 
     internal static readonly CampaignReason EnvironmentalConditionItemUnknown = new("battle.environmental-condition-item-unknown",
         "The battle's environmental condition has a chance per turn but names no item of the mod as its weapon or ammunition; the reference would fail applying it.");
@@ -71,6 +71,9 @@ internal static class BattleAttackReasons
 
     /// <summary>A refusal the reference words as a message key (<c>STR_THERE_IS_NO_ONE_THERE</c>, <c>STR_NOT_ENOUGH_TIME_UNITS</c>, ...): the key is the reason's text key.</summary>
     internal static CampaignReason ForMessage(string key) => new("battle.attack-refused", $"The attack is refused: {key}.") { TextKey = key };
+
+    /// <summary>A strike at a unit in front that the weapon's ammunition stops, with the message's key.</summary>
+    internal static CampaignReason StrikeWithoutAmmunition(string key) => new(Attack.StrikeWithoutAmmunitionCode, $"The weapon has no ammunition for the strike: {key}.") { TextKey = key };
 
     internal const string NoOneThere = "STR_THERE_IS_NO_ONE_THERE";
 }
@@ -101,6 +104,32 @@ internal static class BattlePrimeReasons
 
     internal static readonly CampaignReason FuseTypeUnknown = new("battle.prime-fuse-type-unknown",
         "The item's fuse type is not a settable, instant or fixed (0 to 63 turns) fuse, so the item has no default fuse to prime it with.");
+}
+
+/// <summary>The reasons the reload key, the ready keys and the key that clears the left hand refuse; without a text key the reference does nothing and says nothing.</summary>
+internal static class BattleHandKeyReasons
+{
+    internal const string NotEnoughTimeUnitsKey = "STR_NOT_ENOUGH_TIME_UNITS";
+
+    internal static readonly CampaignReason NothingToReload = new("battle.reload-nothing-to-do",
+        "No weapon in the unit's hands lacks ammunition that the unit carries and has the time units to load.");
+
+    internal static readonly CampaignReason ItemKindUnknown = new("battle.ready-item-kind-unknown",
+        "The kind of item to ready is not one of the eight.");
+
+    internal static readonly CampaignReason NoItem = new("battle.ready-item-none",
+        "The unit neither carries nor stands on such an item (STR_NO_ITEM).")
+    { TextKey = "STR_NO_ITEM" };
+
+    internal static readonly CampaignReason ItemReady = new("battle.ready-item-in-hand",
+        "The item is in the left hand, and it is primed or needs no priming.");
+
+    internal static readonly CampaignReason HandEmpty = new("battle.left-hand-empty",
+        "The left hand is empty.");
+
+    internal static readonly CampaignReason NotEnoughTimeUnits = new("battle.hand-key-not-enough-time-units",
+        "The unit lacks the time units or the room (STR_NOT_ENOUGH_TIME_UNITS).")
+    { TextKey = NotEnoughTimeUnitsKey };
 }
 
 /// <summary>The refusals the battle's host layer gives: a faulted battle, an unknown command, the campaign's battle gates and the interim hostile reserve.</summary>

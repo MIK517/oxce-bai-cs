@@ -31,6 +31,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         ["STR_TIME_UNITS_SHORT"] = "TU {0}",
         ["STR_MANA_SHORT"] = "MANA {0}",
         ["STR_TEST_FLASH"] = "ORDER {0} OF {1}",
+        ["STR_TEST_COLD"] = "It is cold\nand dark",
     };
 
     private sealed class Playing : IDisposable
@@ -107,8 +108,11 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         public void Click(int x, int y, byte button = 1)
         {
             Down(x, y, button);
-            Context.Screens.HandleInput(ScreenHarness.LayerPress(Context.Layer, x, y) with { Kind = GameInputEventKind.PointerReleased, PointerButton = button, PointerButtons = 0 });
+            Up(x, y, button);
         }
+
+        public void Up(int x, int y, byte button = 1) =>
+            Context.Screens.HandleInput(ScreenHarness.LayerPress(Context.Layer, x, y) with { Kind = GameInputEventKind.PointerReleased, PointerButton = button, PointerButtons = 0 });
 
         public void Click(Surface surface, byte button = 1) => Click(surface.X + surface.Width / 2, surface.Y + surface.Height / 2, button);
 
@@ -228,16 +232,21 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
     }
 
     [Fact]
-    public void TheRightButtonTurnsAndTheMiddleOneNamesTheAliensInventory()
+    public void TheRightButtonTurnsAndTheMiddleOneShowsWhatAUnitHolds()
     {
         using var play = new Playing(mods, Armed());
         play.ClickTile(10, 13, Right);
         play.Finish();
         Assert.Equal((4, At(10, 10)), (play.Arena.Soldier.Direction, play.Arena.Soldier.Position));
         play.ClickTile(10, 13, Middle);
-        Assert.Equal("", play.Warning);
-        play.ClickTile(15, 10, Middle);
-        Assert.Equal(BattlescapeState.AlienInventoryCode, play.Warning);
+        Assert.Equal(("", play.Screen), (play.Warning, play.Top));
+        foreach (var (x, unit) in new[] { (15, play.Arena.Alien), (10, play.Arena.Soldier) })
+        {
+            play.ClickTile(x, 10, Middle);
+            Assert.Equal(unit.Id, Assert.IsType<AlienInventoryState>(play.Top).Items.View!.UnitId);
+            play.Key("keyCancel");
+            Assert.Same(play.Screen, play.Top);
+        }
     }
 
     [Fact]
@@ -395,11 +404,22 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         Assert.Equal((false, 1u), (screen.Map.Camera.ShowAllLayers, screen.LayerNumber.Value));
 
         play.Click(screen.MinimapButton);
-        Assert.Equal(BattlescapeState.MinimapCode, play.Warning);
+        Assert.IsType<MiniMapState>(play.Top);
+        // The key that opens it closes it.
+        play.Key("keyBattleMap");
+        Assert.Same(screen, play.Top);
+        play.Key("keyBattleMap");
+        Assert.IsType<MiniMapState>(play.Top);
+        play.Key("keyCancel");
+        Assert.Same(screen, play.Top);
         play.Click(screen.StatsButton);
-        Assert.Equal(BattlescapeState.UnitStatsCode, play.Warning);
+        Assert.IsType<UnitInfoState>(play.Top);
+        play.Key("keyCancel");
+        Assert.Same(screen, play.Top);
         play.Key('b', InputKeyModifiers.Control);
-        Assert.Equal(BattlescapeState.BriefingAgainCode, play.Warning);
+        Assert.IsType<BriefingState>(play.Top);
+        play.Key("keyCancel");
+        Assert.Same(screen, play.Top);
         play.Key("keyGeoUfopedia");
         Assert.Equal(BattleViewModel.UfopaediaCode, play.Warning);
         play.Click(screen.OptionsButton);
@@ -409,7 +429,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         play.Key("keyBattleInventory", InputKeyModifiers.Control);
         Assert.Same(screen, play.Top);
         play.Key("keyBattleInventory");
-        Assert.IsType<BattleInventoryScreen>(play.Top);
+        Assert.IsType<InventoryState>(play.Top);
     }
 
     // ---- the action menu ----
@@ -491,6 +511,19 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
     }
 
     [Fact]
+    public void UnderInstantPrimeTheMenuPrimesAtOnceWithoutTheWindow()
+    {
+        var (arena, grenade) = BattleThrowingTests.Load();
+        arena.Battle.Options = arena.Battle.Options with { InstantPrime = true };
+        using var play = new Playing(mods, arena);
+        play.Click(play.Screen.RightHand.Picture);
+        play.Key("keyBattleActionItem1");
+        Assert.Same(play.Screen, play.Top);
+        play.Finish();
+        Assert.Equal((0, "STR_GRENADE_IS_ACTIVATED"), (grenade.FuseTimer, play.Warning));
+    }
+
+    [Fact]
     public void AGrenadeIsPrimedInItsWindowAndSaysSo()
     {
         var (arena, grenade) = BattleThrowingTests.Load();
@@ -550,9 +583,9 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
     }
 
     [Theory]
-    [InlineData(6, "    heal: 3\n    medikitTargetSelf: true\n", typeof(BattleMedikitScreen))]
-    [InlineData(7, "", typeof(BattleScannerScreen))]
-    [InlineData(8, "", typeof(BattleMindProbeScreen))]
+    [InlineData(6, "    heal: 3\n    medikitTargetSelf: true\n", typeof(MedikitState))]
+    [InlineData(7, "", typeof(ScannerState))]
+    [InlineData(8, "", typeof(UnitInfoState))]
     public void AnItemsUseOpensItsScreen(int battleType, string more, Type screen)
     {
         var (arena, held) = BattleThrowingTests.Load(more: rules => BattleTestSupport.Replaced(rules, "- type: GRENADE\n    battleType: 4\n", $"- type: GRENADE\n    battleType: {battleType}\n    costUse: {{time: 10}}\n{more}"));
@@ -790,7 +823,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         play.Key("keyBattleKneel");
         Assert.False(play.Arena.Soldier.Kneeled);
         play.Tick();
-        Assert.IsType<BattleDebriefingScreen>(play.Top);
+        Assert.IsType<DebriefingState>(play.Top);
         Assert.Empty(play.Context.Layer.ChangedPalettes);
         Assert.True(play.Cursor.Visible);
     }
@@ -802,7 +835,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         Assert.NotEmpty(play.Arena.Campaign.Execute(new AbortMission(play.Arena.Soldier.Id)).Events);
         var finished = play.Arena.Campaign.Execute(new FinishBattle()).Events;
         play.Hear([.. finished]);
-        Assert.IsType<BattleDebriefingScreen>(play.Top);
+        Assert.IsType<DebriefingState>(play.Top);
     }
 
     // ---- the options ----

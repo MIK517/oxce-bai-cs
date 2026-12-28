@@ -663,8 +663,8 @@ internal sealed partial class BattleState
         var unit = death.Unit;
         var last = RestingPosition(unit);
         var size = unit.ArmorSize;
-        // Options::weaponSelfDestruction is off, so a unit with an inventory always drops it.
-        var dropItems = HasInventory(unit);
+        // Under weaponSelfDestruction a dead alien, or one that was, keeps what it has: nobody finds it on the ground. A stunned one drops it.
+        var dropItems = HasInventory(unit) && (!Options.WeaponSelfDestruction || unit.OriginalFaction != BattleFaction.Hostile || unit.Status == BattleUnitStatus.Unconscious);
         var tile = unit.Position;
         // Remove the unconscious body item of this unit; a carried unit keeps its body item until it is replaced below.
         if (last is not null) RemoveUnconsciousBodyItem(unit);
@@ -744,15 +744,17 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// TileEngine::itemDropInventory: the unit's items go to the tile, but for the fixed ones, which cannot be dropped (and with
-    /// <paramref name="deleteFixedItems"/> are removed, their ammunition dropped first); the unit's special weapons go with them.
+    /// <paramref name="deleteFixedItems"/> are removed, their ammunition dropped first); the unit's special weapons go with them. <paramref name="unprimeItems"/> switches
+    /// off the fuse of an item that has a time cost to unprime it.
     /// </summary>
-    internal void ItemDropInventory(BattlePosition tile, BattleUnit unit, bool deleteFixedItems)
+    internal void ItemDropInventory(BattlePosition tile, BattleUnit unit, bool deleteFixedItems, bool unprimeItems = false)
     {
         foreach (var item in OrderedInventoryOf(unit).ToArray())
         {
             if (!item.BattleRule.Fixed)
             {
                 MoveToOwner(item, null);
+                if (unprimeItems && item.BattleRule is { FuseType: not NoFuseType } rule && rule.ActionCosts.Of(RuntimeItemActionCosts.Unprime).Cost.Time > 0) item.SetFuseTimer(-1, rule);
                 item.Slot = GroundSlot;
                 AddToTile(item, tile);
                 // An unconscious unit that lies in the inventory comes to lie on the tile.

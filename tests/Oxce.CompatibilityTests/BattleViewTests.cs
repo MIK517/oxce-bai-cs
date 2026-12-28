@@ -127,6 +127,8 @@ public sealed class BattleViewTests
         Unit(battle, SecondVehicle).Status = BattleUnitStatus.Standing;
         Unit(battle, SecondVehicle).DontReselect = true;
         Assert.Equal(soldier, Event<UnitSelected>(campaign, new SelectNextUnit(FirstVehicle)).UnitId);
+        // The walk of a unit's page does not check it, and keeps a flagged unit when there is no other.
+        Assert.Equal(SecondVehicle, Event<UnitSelected>(campaign, new SelectNextUnit(FirstVehicle, IncludeStopped: true)).UnitId);
         // The inventory walk wants an inventory, which the vehicles' armor has none of, and ignores the reselect flag.
         Unit(battle, soldier).DontReselect = true;
         Assert.Equal(soldier, Event<UnitSelected>(campaign, new SelectNextUnit(FirstVehicle, InventoryOnly: true)).UnitId);
@@ -137,6 +139,7 @@ public sealed class BattleViewTests
         Unit(battle, SecondVehicle).Status = BattleUnitStatus.Dead;
         Assert.Equal(soldier, Event<UnitSelected>(campaign, new SelectNextUnit(soldier)).UnitId);
         Unit(battle, soldier).DontReselect = true;
+        Assert.Equal(soldier, Event<UnitSelected>(campaign, new SelectNextUnit(soldier, IncludeStopped: true)).UnitId);
         Assert.Equal(new UnitSelected(-1, true), Event<UnitSelected>(campaign, new SelectNextUnit(soldier)));
         Assert.Null(battle.SelectedUnitId);
         Assert.Null(View(campaign).QuerySelection(BattleViewer.LocalPlayer)!.SelectedUnitId);
@@ -203,10 +206,11 @@ public sealed class BattleViewTests
         // Player 1's unit: the selection is not written, the event says so, and the unit's own flags still change.
         Assert.Equal(new UnitSelected(SecondVehicle, Saved: false), Event<UnitSelected>(campaign, new SelectUnit(SecondVehicle)));
         Assert.Equal(FirstVehicle, battle.SelectedUnitId);
+        // (It has no other unit to go on to: player 0's are not its to command.)
         var skipped = Event<UnitSkipped>(campaign, new SkipUnit(SecondVehicle));
-        Assert.Equal((soldier, false), (skipped.SelectedUnitId, skipped.Saved));
+        Assert.Equal((-1, false), (skipped.SelectedUnitId, skipped.Saved));
         Assert.Equal((FirstVehicle, (int?)null, true), (battle.SelectedUnitId, battle.UndoUnitId, Unit(battle, SecondVehicle).DontReselect));
-        Assert.Equal(new UnitSelected(soldier, false), Event<UnitSelected>(campaign, new SelectNextUnit(SecondVehicle)));
+        Assert.Equal(new UnitSelected(-1, false), Event<UnitSelected>(campaign, new SelectNextUnit(SecondVehicle)));
         // Slot 0's units write.
         Assert.True(Event<UnitSelected>(campaign, new SelectUnit(soldier)).Saved);
         Assert.Equal(soldier, battle.SelectedUnitId);
@@ -218,6 +222,36 @@ public sealed class BattleViewTests
         using var other = session.Attach(new PlayerId(1));
         Assert.Equal("session.unit-not-controlled", Assert.IsType<CampaignActionBlocked>(Assert.Single(other.Execute(new SelectUnit(soldier)).Events)).Code);
         Assert.IsType<UnitSelected>(Assert.Single(other.Execute(new SelectUnit(SecondVehicle)).Events));
+    }
+
+    [Fact]
+    public void TheWalksOfAPlayerStayWithTheUnitsItCommands()
+    {
+        var (campaign, battle, soldier) = Playing();
+        var other = Unit(battle, SecondVehicle);
+        other.Controller = BattleController.Human(1);
+        foreach (var backwards in new[] { false, true })
+        {
+            Assert.Equal(soldier, Event<UnitSelected>(campaign, new SelectNextUnit(FirstVehicle, backwards)).UnitId);
+            Assert.Equal(FirstVehicle, Event<UnitSelected>(campaign, new SelectNextUnit(soldier, backwards)).UnitId);
+        }
+        var view = View(campaign);
+        Assert.Equal(new[] { FirstVehicle, soldier }.Order(), view.QuerySelection(BattleViewer.LocalPlayer)!.SelectableUnitIds.Order());
+        Assert.Equal([SecondVehicle], view.QuerySelection(new BattleViewer(BattleFaction.Player, 1))!.SelectableUnitIds);
+        Assert.Equal([FirstVehicle], view.QueryLegalActions(BattleViewer.LocalPlayer, soldier)!.SelectableUnitIds);
+        Assert.Empty(view.QueryLegalActions(new BattleViewer(BattleFaction.Player, 1), SecondVehicle)!.SelectableUnitIds);
+        // The nearest unit is the other player's.
+        (Unit(battle, FirstVehicle).Position, other.Position, Unit(battle, soldier).Position) = (new BattlePosition(1, 1, 0), new BattlePosition(2, 1, 0), new BattlePosition(9, 9, 0));
+        Assert.Equal(soldier, Event<UnitSkipped>(campaign, new SkipUnit(FirstVehicle, ByDistance: true)).SelectedUnitId);
+        Unit(battle, FirstVehicle).DontReselect = false;
+        Assert.Equal(soldier, Event<UnitSkipped>(campaign, new SkipUnit(FirstVehicle)).SelectedUnitId);
+        // Only the other player's unit sees the alien.
+        var alien = Alien(battle);
+        battle.SetSpotted(alien, BattleFaction.Player, true);
+        foreach (var unit in battle.Units) unit.ClearVisibleUnits();
+        other.AddToVisibleUnits(alien.Id);
+        Assert.Equal("battle.selection-no-spotter", Refusal(campaign, new SelectSpotter(soldier, alien.Id)));
+        Assert.Equal(SecondVehicle, Event<UnitSelected>(campaign, new SelectSpotter(SecondVehicle, alien.Id)).UnitId);
     }
 
     [Fact]
@@ -343,7 +377,7 @@ public sealed class BattleViewTests
         Assert.Contains(BattleActionKind.ReselectSkippedUnit, view.QueryLegalActions(BattleViewer.LocalPlayer, FirstVehicle)!.Actions);
         // An armor without an inventory cannot open one.
         var armorLess = Unit(battle, SecondVehicle);
-        Assert.Equal(battle.InventoryAvailable(armorLess.Id, out _) is null,
+        Assert.Equal(battle.Inventory.Available(armorLess.Id, out _) is null,
             view.QueryLegalActions(BattleViewer.LocalPlayer, armorLess.Id)!.Actions.Contains(BattleActionKind.OpenInventory));
         // Not another side's unit, not an out unit, not before the first turn, not on the enemy's turn.
         Assert.Null(view.QueryLegalActions(BattleViewer.LocalPlayer, Alien(battle).Id));

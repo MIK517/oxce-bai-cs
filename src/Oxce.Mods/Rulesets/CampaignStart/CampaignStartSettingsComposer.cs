@@ -43,6 +43,8 @@ internal static class CampaignStartSettingsComposer
         b.DrawEnemyRadarCircles = Read(root, "drawEnemyRadarCircles", b.DrawEnemyRadarCircles);
         b.MaximumViewDistance = Read(root, "maxViewDistance", b.MaximumViewDistance);
         b.MaximumDarknessToSeeUnits = Read(root, "maxDarknessToSeeUnits", b.MaximumDarknessToSeeUnits);
+        b.AlienInventory = new(Read(root, "showFullNameInAlienInventory", b.AlienInventory.ShowsFullName), Read(root, "alienInventoryOffsetX", b.AlienInventory.OffsetX),
+            Read(root, "alienInventoryOffsetBigUnit", b.AlienInventory.OffsetBigUnit));
         b.HunterKillerFastRetarget = Read(root, "hunterKillerFastRetarget", b.HunterKillerFastRetarget);
         b.AllowAlienBasesOnWrongTextures = Read(root, "allowAlienBasesOnWrongTextures", b.AllowAlienBasesOnWrongTextures);
         b.AllowCountriesToCancelAlienPact = Read(root, "allowCountriesToCancelAlienPact", b.AllowCountriesToCancelAlienPact);

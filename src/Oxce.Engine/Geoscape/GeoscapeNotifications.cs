@@ -239,10 +239,8 @@ public static class GeoscapeNotifications
                 return Cutscene(reportVideo, tr);
             case SoldiersCommended commended:
                 // CommendationState: each soldier's new or raised commendations.
-                return new(tr("STR_MEDALS"), [.. commended.Awards.Select(award =>
-                    "#" + award.SoldierId.ToString(CultureInfo.InvariantCulture) + " " +
-                    (award.Noun == "noNoun" ? tr(award.Commendation) : Format(tr(award.Commendation), tr(award.Noun))) + " " +
-                    tr("STR_AWARD_" + award.DecorationLevel.ToString(CultureInfo.InvariantCulture)))], [Ok()]);
+                return new(tr("STR_MEDALS"), [.. commended.Soldiers.SelectMany(soldier => soldier.Awards.Select(award =>
+                    soldier.Name + " " + (award.Noun == CommendationAward.NoNoun ? tr(award.Commendation) : Format(tr(award.Commendation), tr(award.Noun))) + " " + tr(award.LevelName)))], [Ok()]);
             case PsiTrainingReminder psi:
                 // PsiTrainingState: a button for each base with psi labs; the base screens assign the training.
                 return new(tr("STR_PSIONIC_TRAINING"), [],

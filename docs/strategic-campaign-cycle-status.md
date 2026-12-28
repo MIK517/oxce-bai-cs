@@ -521,8 +521,7 @@ Recorded differences of these text panels (presentation is Phase 8):
 - The requested save is made once no window is open, after the windows the report's OK opens and any queued popup;
   the reference saves at once (`SaveGameState` is pushed last). The save gates (D2) need the wait. Saves go to the
   campaign's save path (ironman) and `_autogeo_.asav` beside it, not to the user folder under the campaign's name.
-- Commendations list each award by soldier ID, without `CommendationState`'s grouping by commendation or the level
-  name's skip count for repeated thresholds; the storage-overfull window opens the HQ's base screens, not `SellState`;
+- Commendations list each award by soldier, without `CommendationState`'s grouping by commendation; the storage-overfull window opens the HQ's base screens, not `SellState`;
   an event naming no region keeps its untranslated title.
 - The controls and pause pass: every window pauses time as `GeoscapeState::popup` does; graphs, Ufopaedia, the options
   screen and the save menus are the Phase 8 assignments above.

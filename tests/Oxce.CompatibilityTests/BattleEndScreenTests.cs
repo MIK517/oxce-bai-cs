@@ -5,6 +5,7 @@ using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
@@ -18,7 +19,7 @@ namespace Oxce.CompatibilityTests;
 
 /// <summary>
 /// Phase 7 branch 7 S9, on the battlescape of Phase 8: the battle's end (<c>btnAbortClick</c>, <c>AbortMissionState</c>, <c>AliensCrashState</c>, <c>DebriefingState</c>): the abort window confirmed and cancelled, a won battle
-/// ending in the debriefing and then the geoscape, the aliens' crash window, the debriefing's pages and buttons, a finish the rules refuse, and the next stage's briefing.
+/// ending in the debriefing and then the geoscape, the aliens' crash window, a finish the rules refuse, and the next stage's briefing.
 /// </summary>
 public sealed class BattleEndScreenTests
 {
@@ -42,10 +43,12 @@ public sealed class BattleEndScreenTests
         public CampaignCommandResult Execute(ICampaignCommand command) => answer(command) ?? inner.Execute(command);
     }
 
+    private static CampaignSession Session(CampaignState campaign) => new(campaign, campaign, static () => TimeSpan.Zero);
+
     private static (SessionHandle Handle, BattleUiContext Context) Attach(CampaignState campaign, string target = "", string craft = "",
-        Func<ICampaignCommand, CampaignCommandResult?>? answer = null, Func<string, string>? localize = null, ScreenContext? layer = null, string[]? others = null)
+        Func<ICampaignCommand, CampaignCommandResult?>? answer = null, Func<string, string>? localize = null, ScreenContext? layer = null, string[]? others = null, CampaignSession? existing = null)
     {
-        var session = new CampaignSession(campaign, campaign, static () => TimeSpan.Zero);
+        var session = existing ?? Session(campaign);
         session.UseCampaign(campaign);
         var handle = session.Attach(PlayerId.Local);
         var feed = new BattleSessionFeed(handle);
@@ -57,22 +60,20 @@ public sealed class BattleEndScreenTests
         return (handle, context);
     }
 
-    private static (SessionHandle Handle, BattleUiContext Context, BattlescapeState Screen) Playing(Arena arena, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, string[]? others = null)
+    private static (SessionHandle Handle, BattleUiContext Context, BattlescapeState Screen) Playing(Arena arena, Func<ICampaignCommand, CampaignCommandResult?>? answer = null, string[]? others = null, CampaignSession? existing = null)
     {
-        var (handle, context) = Attach(arena.Campaign, answer: answer, others: others);
+        var (handle, context) = Attach(arena.Campaign, answer: answer, others: others, existing: existing);
         var screen = Assert.IsType<BattlescapeState>(context.Screens.Top);
         Assert.True(context.Model.Select(arena.Soldier.Id));
         Run(context);
         return (handle, context, screen);
     }
 
-    private static GameInputEvent Click(int x, int y) => GameInputEvent.PointerButtonChange(GameInputEventKind.PointerPressed, 0, 0, x, y, 1, 1);
-
     /// <summary>The last alien dies and X-COM ends its turn: the end check records the win, and the client plays the turn out.</summary>
     private static void WinByEndingTheTurn(Arena arena, BattleUiContext context)
     {
         KillByXcom(arena.Alien);
-        EndTheTurn<BattleDebriefingScreen>(context);
+        EndTheTurn<DebriefingState>(context);
     }
 
     /// <summary>The end of the turn, with the turns' screens closed until <typeparamref name="T"/> or what the rules refuse is reached.</summary>
@@ -102,7 +103,7 @@ public sealed class BattleEndScreenTests
         Assert.Null(arena.Battle.PendingOutcome);
         Press(context, 13);
         // The abort recorded the outcome and the window closed: the battle is finished and the debriefing takes the battlescape's place.
-        var debriefing = Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        var debriefing = Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
         Assert.True(debriefing.Report.Aborted);
         Assert.Null(arena.Campaign.Capture().Battle);
@@ -149,7 +150,7 @@ public sealed class BattleEndScreenTests
         var ok = ScreenHarness.LayerTop<AbortMissionState>(context.Screens).Ok;
         ScreenHarness.LayerClick(context.Screens, ok.X + 10, ok.Y + 4);
         Run(context);
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
 
         var defense = Areas("STR_BASE_DEFENSE");
         var (otherHandle, other, _) = Playing(defense);
@@ -190,7 +191,7 @@ public sealed class BattleEndScreenTests
         Assert.Null(arena.Battle.PendingOutcome);
         arena.Battle.Side = BattleFaction.Player;
         Press(context, 13);
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
     }
 
     [Fact]
@@ -223,32 +224,17 @@ public sealed class BattleEndScreenTests
     // ---- the end of a battle ----
 
     [Fact]
-    public void AWonBattleEndsInTheDebriefingScreenThenTheGeoscapeWithItsPagesAndPhase8Buttons()
+    public void AWonBattleEndsInTheDebriefingThenTheGeoscape()
     {
         var arena = Areas();
         var (handle, context, screen) = Playing(arena);
         using var _ = handle;
         WinByEndingTheTurn(arena, context);
-        var debriefing = Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        var debriefing = Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
         Assert.False(debriefing.Report.Aborted);
         Assert.Contains(debriefing.Report.Rows, static row => row.Item == "STR_ALIENS_KILLED");
         Assert.Null(arena.Campaign.Capture().Battle);
-        // The three pages in turn, the stats button's label naming the page it turns to.
-        Assert.Equal((0, "STR_STATS"), (debriefing.Page, debriefing.StatsLabel));
-        Press(context, BattleDebriefingScreen.StatsKey);
-        Assert.Equal((1, "STR_LOOT"), (debriefing.Page, debriefing.StatsLabel));
-        Press(context, BattleDebriefingScreen.SellKey);
-        Assert.Equal("", debriefing.Message);
-        Press(context, BattleDebriefingScreen.StatsKey);
-        Assert.Equal((2, "STR_SCORE"), (debriefing.Page, debriefing.StatsLabel));
-        // The sell and transfer buttons of the loot page are Phase 8's.
-        Press(context, BattleDebriefingScreen.SellKey);
-        Assert.Equal(BattleDebriefingScreen.SellCode, debriefing.Message);
-        Press(context, BattleDebriefingScreen.TransferKey);
-        Assert.Equal(BattleDebriefingScreen.TransferCode, debriefing.Message);
-        context.Screens.HandleInput(Click(160 + 250, 100 + 184));
-        Assert.Equal((0, ""), (debriefing.Page, debriefing.Message));
         Press(context, 27);
         Assert.Equal(0, context.Screens.Count);
     }
@@ -280,81 +266,6 @@ public sealed class BattleEndScreenTests
         Assert.NotNull(arena.Battle.PendingOutcome);
     }
 
-    // ---- the soldier page ----
-
-    /// <summary>The abort window confirmed: the debriefing screen of the aborted battle, over a context to lay other reports out on.</summary>
-    private static (SessionHandle Handle, BattleUiContext Context, BattleDebriefingScreen Screen) Debriefed(Arena arena)
-    {
-        var (handle, context, _) = Playing(arena);
-        Press(context, AbortKey);
-        Press(context, 13);
-        return (handle, context, Assert.IsType<BattleDebriefingScreen>(context.Screens.Top));
-    }
-
-    [Fact]
-    public void TheSoldierPageShowsAPlusSignedGrowthOrNothingAndTheColumnTheModsManaOptionPicks()
-    {
-        var plain = new ReportSoldierGrowth("A", new Dictionary<string, int> { ["tu"] = 2, ["health"] = 0, ["melee"] = 1, ["psiStrength"] = 3, ["mana"] = 0 });
-        Assert.Equal(["A", "+2", "", "", "", "", "", "", "+1", "", "+3", ""], BattleDebriefingScreen.SoldierRow(plain, mana: false));
-        // With the mana feature the column is the mana's, so a psionic strength growth shows nothing.
-        Assert.Equal(["A", "+2", "", "", "", "", "", "", "+1", "", "", ""], BattleDebriefingScreen.SoldierRow(plain, mana: true));
-        var grown = new ReportSoldierGrowth("B", new Dictionary<string, int> { ["psiStrength"] = 3, ["mana"] = 4, ["psiSkill"] = 5 });
-        Assert.Equal(["B", "", "", "", "", "", "", "", "", "", "+4", "+5"], BattleDebriefingScreen.SoldierRow(grown, mana: true));
-        // Without it a mana growth (the mana training) shows nothing and the psionic strength shows.
-        Assert.Equal(["B", "", "", "", "", "", "", "", "", "", "+3", "+5"], BattleDebriefingScreen.SoldierRow(grown, mana: false));
-        Assert.Equal(11, BattleDebriefingScreen.SoldierColumns.Count);
-
-        var (handle, context, screen) = Debriefed(Areas());
-        using var _ = handle;
-        Assert.Equal("STR_PSIONIC_STRENGTH_ABBREVIATION", screen.ColumnHeading(9));
-        Assert.Equal("STR_MANA_ABBREVIATION", new BattleDebriefingScreen(context, screen.Report with { ManaEnabled = true }).ColumnHeading(9));
-        Assert.Equal("STR_TIME_UNITS_ABBREVIATION", new BattleDebriefingScreen(context, screen.Report with { ManaEnabled = true }).ColumnHeading(0));
-    }
-
-    [Fact]
-    public void TheScorePageSplitsTheRecoveryRowsUnderTheirHeadingOrTheBountyAndTheLootPageFollowsTheReportsSellButtons()
-    {
-        var (handle, context, shown) = Debriefed(Areas());
-        using var _ = handle;
-        var rows = new[] { new ReportRow("STR_A", 1, 2, false), new ReportRow("STR_B", 3, 4, true) };
-        Assert.Equal("STR_BOUNTY", new BattleDebriefingScreen(context, shown.Report with { Rows = rows, RecoveryHeading = "" }).RecoveryHeading);
-        Assert.Equal("STR_RECOVERY", new BattleDebriefingScreen(context, shown.Report with { Rows = rows, RecoveryHeading = "STR_RECOVERY" }).RecoveryHeading);
-        Assert.Equal("", new BattleDebriefingScreen(context, shown.Report with { Rows = [rows[0]], RecoveryHeading = "STR_RECOVERY" }).RecoveryHeading);
-
-        // The buttons come with the loot page only, and only as the report says (a lost craft or a destroyed base hides them).
-        var page = new BattleDebriefingScreen(context, shown.Report with { SellShown = false });
-        Assert.False(page.SellShown);
-        page.HandleInput(Key(BattleDebriefingScreen.StatsKey));
-        page.HandleInput(Key(BattleDebriefingScreen.StatsKey));
-        Assert.Equal(2, page.Page);
-        Assert.False(page.SellShown);
-        page.HandleInput(Key(BattleDebriefingScreen.SellKey));
-        Assert.Equal("", page.Message);
-        var home = new BattleDebriefingScreen(context, shown.Report with { SellShown = true });
-        home.HandleInput(Key(BattleDebriefingScreen.StatsKey));
-        home.HandleInput(Key(BattleDebriefingScreen.StatsKey));
-        Assert.True(home.SellShown);
-
-        // The loot page lists what the stores gained, with the quantity: its frame differs from the empty page's and by the quantity.
-        IReadOnlyList<ReportRecoveredItem>[] lists = [[], [new ReportRecoveredItem("STR_LOOT_ITEM", 7)], [new ReportRecoveredItem("STR_LOOT_ITEM", 8)]];
-        var lootPages = lists
-            .Select(items =>
-            {
-                var page = new BattleDebriefingScreen(context, shown.Report with { RecoveredItems = items });
-                page.HandleInput(Key(BattleDebriefingScreen.StatsKey));
-                page.HandleInput(Key(BattleDebriefingScreen.StatsKey));
-                return page.Frame.Pixels.ToArray();
-            }).ToArray();
-        Assert.NotEqual(lootPages[0], lootPages[1]);
-        Assert.NotEqual(lootPages[1], lootPages[2]);
-        // A cutscene the deployment names shows on the score page.
-        var plain = new BattleDebriefingScreen(context, shown.Report with { Cutscene = "" });
-        var video = new BattleDebriefingScreen(context, shown.Report with { Cutscene = "plainVideo" });
-        plain.Tick(TimeSpan.FromMilliseconds(16));
-        video.Tick(TimeSpan.FromMilliseconds(16));
-        Assert.NotEqual(plain.Frame.Pixels.ToArray(), video.Frame.Pixels.ToArray());
-    }
-
     // ---- the aliens' crash ----
 
     [Fact]
@@ -367,15 +278,43 @@ public sealed class BattleEndScreenTests
         ScreenHarness.LayerTop<BriefingState>(context.Screens);
         foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
         Press(context, 13);
-        Assert.IsType<BattleCrashScreen>(context.Screens.Top);
+        Assert.IsType<AliensCrashState>(context.Screens.Top);
         Assert.Equal(1, context.Screens.Count);
         // BriefingState::btnOkClick: the battlescape's base resolution (640x400), then the geoscape's again for AliensCrashState.
         Assert.Equal((320, 200), (context.Layer.BaseWidth, context.Layer.BaseHeight));
         Assert.NotNull(Battle(campaign).PendingOutcome);
         Press(context, 13);
-        var debriefing = Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        var debriefing = Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.False(debriefing.Report.Aborted);
         Assert.Null(campaign.Capture().Battle);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("keyOk")]
+    [InlineData("keyCancel")]
+    public void TheCrashWindowIsLaidOutAsInTheReferenceAndItsButtonAndBothKeysLeadOn(string key)
+    {
+        var (campaign, _) = Requested(Rules, "UFO_SUITED");
+        Started(campaign);
+        var (handle, context) = Attach(campaign, "T", "C");
+        using var _ = handle;
+        foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+        Press(context, 13);
+        var state = Assert.IsType<AliensCrashState>(context.Screens.Top);
+        Assert.Equal(new Surface[] { state.Window, state.Ok, state.Title }, state.Surfaces);
+        Assert.Equal([(32, 20, 256, 160), (100, 154, 120, 18), (37, 50, 246, 80)], state.Surfaces.Select(static surface => (surface.X, surface.Y, surface.Width, surface.Height)));
+        Assert.Equal(("STR_OK", "STR_ALL_ALIENS_KILLED_IN_CRASH", true, WindowPopup.None), (state.Ok.Content, state.Title.Content, state.IsScreen, state.Window.Popup));
+        Assert.Equal((TextHorizontalAlign.Center, TextVerticalAlign.Middle, true, true, true), (state.Title.Align, state.Title.VerticalAlign, state.Title.WordWrap, state.Title.HighContrast, state.Ok.Label.HighContrast));
+        var content = context.Layer.Content;
+        Assert.Same(content.GetFont("FONT_BIG"), state.Title.Font);
+        Assert.Same(content.GetSurface("TAC00.SCR"), state.Window.Background);
+        var colors = content.GetInterface("battlescape");
+        Assert.Equal((colors.GetElement("messageWindowBorder").Color, colors.GetElement("messageWindowButtons").Color, colors.GetElement("messageWindows").Color), (state.Window.Color, state.Ok.Color, state.Title.Color));
+        Assert.Equal(content.GetPalette("PAL_BATTLESCAPE").Colors[20], state.Palette[20]);
+        if (key.Length == 0) ScreenHarness.LayerClick(context.Screens, state.Ok.X + 5, state.Ok.Y + 5);
+        else Press(context, unchecked((uint)context.Layer.Keys[key]));
+        Assert.IsType<DebriefingState>(context.Screens.Top);
     }
 
     // ---- the next stage ----
@@ -399,7 +338,7 @@ public sealed class BattleEndScreenTests
         Assert.NotSame(arena.Battle, ((CampaignBattles)arena.Campaign.GetQuery<IBattleQuery>()!).Battle);
         // The stage plays on from its briefing as any battle does: the briefing, the inventory, the first turn.
         Press(context, 13);
-        Assert.IsType<BattleInventoryScreen>(context.Screens.Top);
+        Assert.IsType<InventoryState>(context.Screens.Top);
         Press(context, 27);
         // The first turn's screen, which the briefing left under the inventory, shows over the new battlescape.
         ScreenHarness.LayerTop<NextTurnState>(context.Screens);
@@ -409,11 +348,15 @@ public sealed class BattleEndScreenTests
         Assert.NotSame(screen, next);
     }
 
-    [Fact]
-    public void ANextStageAnotherPlayerAlreadyConfirmedOpensInItsCurrentPhaseInsteadOfTheBriefing()
+    /// <param name="busy">Whether the session is at work, as on another player's end of the stage's first turn, when this client hears of the stage: it keeps what it heard until then.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANextStageAnotherPlayerAlreadyConfirmedOpensInItsCurrentPhaseInsteadOfTheBriefing(bool busy)
     {
         var arena = Areas("ABORT_STAGE");
-        var (handle, context, screen) = Playing(arena);
+        var session = Session(arena.Campaign);
+        var (handle, context, screen) = Playing(arena, existing: session);
         using var _ = handle;
         // Another player wins the stage, finishes it and confirms the next stage's briefing and starts its first turn before this client drains the feed.
         KillByXcom(arena.Alien);
@@ -422,8 +365,15 @@ public sealed class BattleEndScreenTests
         arena.Campaign.Execute(new BeginBriefing("", ""));
         Assert.Empty(arena.Campaign.Execute(new ConfirmBriefing()).Events.OfType<CampaignActionBlocked>());
         Assert.Empty(arena.Campaign.Execute(new StartFirstTurn()).Events.OfType<CampaignActionBlocked>());
+        var end = busy ? Occupy(session, handle) : null;
         context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, heard));
         Run(context);
+        if (end is not null)
+        {
+            Assert.Same(screen, context.Screens.Top);
+            end();
+            Run(context);
+        }
         // No briefing is left once the stage's first turn began: the stage opens in its phase, the battlescape, as a loaded battle does.
         Assert.IsType<BattlescapeState>(context.Screens.Top);
         Assert.NotSame(screen, context.Screens.Top);
@@ -478,17 +428,17 @@ public sealed class BattleEndScreenTests
         using var _ = handle;
         foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
         Press(context, 13);
-        var crash = Assert.IsType<BattleCrashScreen>(context.Screens.Top);
+        var crash = Assert.IsType<AliensCrashState>(context.Screens.Top);
+        foreach (var code in new[] { BattleFlowReasons.OutcomePending.Code, "battle.finish-unexpected" })
+        {
+            Press(context, 13);
+            Assert.Equal(code, ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content);
+            Press(context, 13);
+            Assert.Same(crash, context.Screens.Top);
+            mode++;
+        }
         Press(context, 13);
-        Assert.Same(crash, context.Screens.Top);
-        Assert.Equal(BattleFlowReasons.OutcomePending.Code, crash.Message);
-        mode = 1;
-        Press(context, 13);
-        Assert.Same(crash, context.Screens.Top);
-        Assert.Equal("battle.finish-unexpected", crash.Message);
-        mode = 2;
-        Press(context, 13);
-        Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
     }
 
     [Fact]
@@ -506,7 +456,7 @@ public sealed class BattleEndScreenTests
         Assert.NotEqual("", WarningOf(screen));
         context.Feed.OnEvents(new SessionEvents(new PlayerId(1), null, finished));
         Run(context);
-        var debriefing = Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+        var debriefing = Assert.IsType<DebriefingState>(context.Screens.Top);
         Assert.True(debriefing.Report.Aborted);
         Assert.Equal(1, context.Screens.Count);
 
@@ -517,7 +467,141 @@ public sealed class BattleEndScreenTests
         var both = other.Campaign.Execute(new AbortMission(other.Soldier.Id)).Events.Concat(other.Campaign.Execute(new FinishBattle()).Events).ToArray();
         otherContext.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, both));
         Run(otherContext);
-        Assert.IsType<BattleDebriefingScreen>(otherContext.Screens.Top);
+        Assert.IsType<DebriefingState>(otherContext.Screens.Top);
+    }
+
+    /// <summary>While the session is at work, an OK that another player was faster than is refused, and what that player's finish led to is kept for the next one.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOkOfTheBriefingAndOfTheCrashKeepsWhatWasHeardWhileTheSessionIsAtWork(bool crash)
+    {
+        var (campaign, _) = Requested(Rules, "UFO_SUITED");
+        Started(campaign);
+        var session = Session(campaign);
+        var (handle, context) = Attach(campaign, "T", "C", existing: session);
+        using var _ = handle;
+        var opened = ScreenHarness.LayerTop<BriefingState>(context.Screens);
+        List<ICampaignEvent> heard = [];
+        if (crash)
+        {
+            foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+            Press(context, 13);
+            Assert.IsType<AliensCrashState>(context.Screens.Top);
+        }
+        else
+        {
+            heard.AddRange(campaign.Execute(new ConfirmBriefing()).Events);
+            heard.AddRange(campaign.Execute(new StartFirstTurn()).Events);
+            heard.AddRange(campaign.Execute(new AbortMission(Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut).Id)).Events);
+        }
+        heard.AddRange(campaign.Execute(new FinishBattle()).Events);
+        Assert.Contains(heard, static raised => raised is MissionDebriefed);
+        var end = Occupy(session, handle);
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, heard));
+        // The battle after it is left for the geoscape, which shows its end once this debriefing's windows are gone.
+        SessionEvents[] later = [new(new PlayerId(1), null, [new BattleStarted("STR_TEST", "STR_TEST")]), new(new PlayerId(1), null, [.. heard.OfType<MissionDebriefed>()])];
+        foreach (var batch in later) context.Feed.OnEvents(batch);
+        Press(context, 13);
+        Assert.Equal(SessionReasons.CommandRunning, ScreenHarness.LayerTop<InfoboxState>(context.Screens).Text.Content);
+        end();
+        Press(context, 13);
+        if (crash) Assert.IsType<AliensCrashState>(context.Screens.Top);
+        else Assert.Same(opened.Briefing, ScreenHarness.LayerTop<BriefingState>(context.Screens).Briefing);
+        Press(context, 13);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
+        Assert.Equal(later, context.Feed.Take().Where(batch => !context.Feed.IsOwn(batch)));
+    }
+
+    /// <summary>
+    /// Another player finished the battle that this one still reads of, and began the next one: the OK, whose command names no battle, leads to the end of the first and leaves the second as it is
+    /// (the branch audit's F-M1).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOkOfABattleThatIsOverLeavesTheNextOneAlone(bool crash)
+    {
+        CampaignState Open()
+        {
+            var (opened, _) = Requested(Rules, "UFO_SUITED");
+            Started(opened);
+            if (crash) foreach (var unit in Battle(opened).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+            return opened;
+        }
+
+        var campaign = Open();
+        var (handle, context) = Attach(campaign, "T", "C");
+        using var _ = handle;
+        if (crash)
+        {
+            Press(context, 13);
+            Assert.IsType<AliensCrashState>(context.Screens.Top);
+        }
+        else
+        {
+            campaign.Execute(new ConfirmBriefing());
+            campaign.Execute(new StartFirstTurn());
+            campaign.Execute(new AbortMission(Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut).Id));
+        }
+        var heard = campaign.Execute(new FinishBattle()).Events;
+        Assert.Contains(heard, static raised => raised is MissionDebriefed);
+        // The next battle is where the OK's command would be taken: in its briefing, or over by a crash.
+        var other = Open();
+        if (crash) other.Execute(new ConfirmBriefing());
+        var next = Battle(other);
+        ((CampaignBattles)campaign.GetQuery<IBattleQuery>()!).SetBattle(next);
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, heard));
+        SessionEvents later = new(new PlayerId(1), null, [new BattleStarted("STR_TEST", "STR_TEST")]);
+        context.Feed.OnEvents(later);
+        Press(context, 13);
+        Assert.IsType<DebriefingState>(context.Screens.Top);
+        Assert.Equal((next, BattlePhase.Briefing, crash), (Battle(campaign), next.Phase, next.PendingOutcome is not null));
+        Assert.Equal([later], context.Feed.Take().Where(batch => !context.Feed.IsOwn(batch)));
+    }
+
+    /// <summary>
+    /// Another player finished the battle into its next stage, and that one too, while this one still read a screen before the battlescape: the stage is over, so the campaign's ending is shown and
+    /// not the stage's briefing, which there is none of any more.
+    /// </summary>
+    [Theory]
+    [InlineData("briefing")]
+    [InlineData("inventory")]
+    [InlineData("crash")]
+    public void AnEndingHeardWithTheStageBeforeItIsShownOverEveryScreenBeforeTheBattlescape(string on)
+    {
+        var (campaign, _) = Requested(Rules, "UFO_SUITED");
+        Started(campaign);
+        var (handle, context) = Attach(campaign, "T", "C");
+        using var _ = handle;
+        if (on == "crash")
+        {
+            foreach (var unit in Battle(campaign).Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+            Press(context, 13);
+            Assert.IsType<AliensCrashState>(context.Screens.Top);
+        }
+        else
+        {
+            if (on == "inventory")
+            {
+                Press(context, 13);
+                Assert.IsType<InventoryState>(context.Screens.Top);
+            }
+            else campaign.Execute(new ConfirmBriefing());
+            campaign.Execute(new StartFirstTurn());
+            campaign.Execute(new AbortMission(Battle(campaign).Units.First(static unit => unit.Faction == BattleFaction.Player && !unit.IsOut).Id));
+        }
+        Assert.DoesNotContain(campaign.Execute(new FinishBattle()).Events, static raised => raised is CampaignActionBlocked);
+        var ended = new CampaignEnded(2) { Cutscene = "loseVideo" };
+        SessionEvents later = new(new PlayerId(1), null, [new BattleStarted("STR_TEST", "STR_TEST")]);
+        context.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new BattleStarted("STR_UFO_CRASH_RECOVERY", "UFO_CRAFTED")]));
+        context.Feed.OnEvents(new SessionEvents(new PlayerId(1), null, [ended]));
+        context.Feed.OnEvents(later);
+        // The inventory asks at every step, the others at their OK.
+        if (on == "inventory") Run(context);
+        else Press(context, 13);
+        Assert.Same(ended, Assert.IsType<BattleEndingScreen>(context.Screens.Top).Ended);
+        Assert.Equal([later], context.Feed.Take().Where(batch => !context.Feed.IsOwn(batch)));
     }
 
     [Fact]
@@ -536,33 +620,5 @@ public sealed class BattleEndScreenTests
         Assert.Null(model.SelectedUnitId);
         Assert.True(model.Refresh());
         Assert.NotSame(read, model.Overview);
-    }
-
-    // ---- the counts of the abort window ----
-
-    private static IEnumerable<string> Forms(BattleUiContext context, string id, params int[] counts) => counts.Select(count => context.Count(id, count));
-
-    [Fact]
-    public void ACountedStringTakesTheZeroFormThenTheLanguagesFormThenTheOtherFormThenItsId()
-    {
-        var strings = new Dictionary<string, string>
-        {
-            ["STR_N_zero"] = "none",
-            ["STR_N_one"] = "{N} one",
-            ["STR_N_few"] = "{N} few",
-            ["STR_N_other"] = "{N} many",
-            ["STR_ONLY_other"] = "{0} only",
-        };
-        var (handle, context) = Attach(Areas().Campaign, localize: id => strings.GetValueOrDefault(id, id));
-        using var _ = handle;
-        Assert.Equal(["none", "1 one", "2 many", "3 many"], Forms(context, "STR_N", 0, 1, 2, 3));
-        // The layer's language gives the rules (LanguagePlurality): Czech has a few form; the string without a form for it falls to the other form.
-        var arena = Areas();
-        var (other, czech) = Attach(arena.Campaign, localize: id => strings.GetValueOrDefault(id, id),
-            layer: ScreenHarness.BattleLayer(content: BattleScreenMods.Shared.Of(arena).Presentation, language: "cs"));
-        using var second = other;
-        Assert.Equal(["none", "1 one", "2 few", "4 few", "5 many"], Forms(czech, "STR_N", 0, 1, 2, 4, 5));
-        Assert.Equal(["1 only", "0 only"], Forms(czech, "STR_ONLY", 1, 0));
-        Assert.Equal("STR_MISSING", czech.Count("STR_MISSING", 2));
     }
 }

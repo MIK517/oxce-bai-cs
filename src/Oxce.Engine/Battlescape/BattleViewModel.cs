@@ -51,6 +51,9 @@ public sealed class BattleViewModel
     /// <summary>The turns a primed item's fuse is set to (the prime grenade menu's buttons, 0 to 23), used by the menu's priming line and by a priming skill; -1 once that menu was closed without a choice (<c>BattleAction::value</c>).</summary>
     public int PrimeTurns { get; set; }
 
+    /// <summary>Told the weapon of which the player has just chosen an attack, whose line the hit log begins (<c>newHitLog</c> of <c>ActionMenuState::handleAction</c>); before the attack's events are shown.</summary>
+    public Action<int>? WeaponChosen { get; set; }
+
     private readonly List<BattlePosition> _waypoints = [];
     private int _maxWaypoints, _sprayMax, _skillUnit;
 
@@ -59,7 +62,7 @@ public sealed class BattleViewModel
     private bool _spraying;
 
     /// <summary>The hand and special buttons' middle click (Ufopaedia), refused by owner.</summary>
-    public const string UfopaediaCode = "battle.ufopaedia-unsupported (Phase 8)";
+    public const string UfopaediaCode = "battle.ufopaedia-unsupported (Phase 8 branch 10)";
 
     /// <summary>The skills menu (<c>SkillMenuState</c>) of the selected soldier while it is open, or null.</summary>
     public BattleSkillMenuView? SkillMenu { get; private set; }
@@ -127,7 +130,7 @@ public sealed class BattleViewModel
         if (!_gate.TryAccept(revision)) return false;
         Overview = _queries.QueryBattle();
         Selection = _queries.QuerySelection();
-        // The client keeps its own selection while the unit is still the viewer's; otherwise it follows the saved one.
+        // The client keeps its own selection while the unit is still the viewer's; otherwise it follows the saved one, which the query tells only when this slot commands it.
         if (_selected is not { } own || _queries.QueryUnitInfo(own) is null) _selected = Selection?.SelectedUnitId;
         SelectedUnit = _selected is { } id ? _queries.QueryUnitInfo(id) : null;
         Actions = _selected is { } unit ? _queries.QueryLegalActions(unit) : null;
@@ -241,10 +244,25 @@ public sealed class BattleViewModel
             MessageKey = used.Message;
         }
         if (used is not { Kind: { } kind, ItemId: >= 0 and var itemId }) return true;
-        if (kind == BattleAimKind.Hit && !aiming) return SendAction(new Attack(menu.UnitId, itemId, kind, Skill: skillId));
+        if (kind == BattleAimKind.Hit && !aiming) return Strike(new Attack(menu.UnitId, itemId, kind, Skill: skillId));
         AimSkill(menu.UnitId, kind, skillId, used);
         // The rules say when targeting stays set with a click that only turns the unit (a hit, medikit or scanner chosen during an aim, or a result that left the aim on).
         _turnOnly = used.TurnOnly;
+        // handleAction does not get to a priming, uses a medikit or a scanner at once, stops on the research and the use checks, and only for a hit and a launch on the cost. A hit at the terrain has no line.
+        if (kind is not (BattleAimKind.Prime or BattleAimKind.Unprime) && !(kind == BattleAimKind.Use && used.TurnOnly) && !used.AtTerrain &&
+            (used.Message.Length == 0 || kind is not (BattleAimKind.Hit or BattleAimKind.Launch) && used.Message.StartsWith("STR_NOT_ENOUGH_", StringComparison.Ordinal))) WeaponChosen?.Invoke(itemId);
+        return true;
+    }
+
+    /// <summary>A strike from the menu, which begins a line of the hit log when it is at a unit and not at the terrain, also when the ammunition then stops it.</summary>
+    private bool Strike(Attack attack)
+    {
+        if (!SendAction(attack))
+        {
+            if (Message == Attack.StrikeWithoutAmmunitionCode) WeaponChosen?.Invoke(attack.ItemId);
+            return false;
+        }
+        if (LastEvents.OfType<UnitMeleeAttacked>().Any(struck => struck.UnitId == attack.UnitId && struck.TerrainPart == 0)) WeaponChosen?.Invoke(attack.ItemId);
         return true;
     }
 
@@ -310,7 +328,7 @@ public sealed class BattleViewModel
                 if (!menu.FuseSettable && (primed || MessageKey.StartsWith("STR_NOT_ENOUGH_", StringComparison.Ordinal))) PrimeTurns = menu.FuseDefault;
                 return primed;
             case BattleAimKind.Unprime: return SendAction(new UnprimeItem(menu.UnitId, menu.ItemId));
-            case BattleAimKind.Hit: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Hit, alt));
+            case BattleAimKind.Hit: return Strike(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Hit, alt));
             // A medikit's and a scanner's use line takes no target (ActionMenuState::handleAction uses it at once); the psi lines and a mind probe's aim at a unit.
             case BattleAimKind.Use when !menu.UseAims: return SendAction(new Attack(menu.UnitId, menu.ItemId, BattleAimKind.Use));
             case BattleAimKind.Launch when menu.LaunchRefusal.Length != 0:
@@ -322,6 +340,7 @@ public sealed class BattleViewModel
         Message = "";
         _waypoints.Clear();
         (_maxWaypoints, _sprayMax, _spraying) = (menu.Waypoints, menu.SprayWaypoints, false);
+        WeaponChosen?.Invoke(menu.ItemId);
         return true;
     }
 
@@ -474,13 +493,30 @@ public sealed class BattleViewModel
     /// <summary>Ctrl, Shift and Del: this player's units give up their time units.</summary>
     public bool ClearAllTimeUnits() => SendReserve(static unit => new ClearAllTimeUnits(unit));
 
-    private IPendingCommand? _endRun;
+    /// <summary>The player's <c>autoCombat</c> switch in the battle, as his option says. A refusal changes nothing to show.</summary>
+    internal void SetAutoCombat(bool on)
+    {
+        Refresh();
+        _commands.Execute(new SetAutoCombat(_selected ?? SlotUnit(), on));
+        _gate.Reset();
+        Refresh();
+    }
 
-    /// <summary>True from <see cref="BeginEndTurn"/> until <see cref="TryFinishEndTurn"/> takes the result: the client keeps its last view meanwhile.</summary>
-    public bool EndTurnOpen => _endRun is not null;
+    /// <summary>The run of <see cref="BeginEndTurn"/> or <see cref="BeginAutoCombat"/>, and which of the two it is.</summary>
+    private IPendingCommand? _run;
+    private bool _runsAutoCombat;
+
+    /// <summary>True from <see cref="BeginEndTurn"/> or <see cref="BeginAutoCombat"/> until <see cref="TryFinishRun"/> takes the result: the client keeps its last view meanwhile.</summary>
+    public bool RunOpen => _run is not null;
+
+    /// <summary>The run that is open is the end of the turn, as the player asked for it.</summary>
+    public bool EndTurnOpen => _run is not null && !_runsAutoCombat;
+
+    /// <summary>The run that is open is a step of the AI that plays the player's units, which may end the turn too.</summary>
+    public bool AutoCombatOpen => _run is not null && _runsAutoCombat;
 
     /// <summary>The AI's progress through the turn being run, for this viewer (null when nothing is published or running).</summary>
-    public BattleAiProgress? RunProgress => _endRun is null ? null : _queries.QueryRunProgress();
+    public BattleAiProgress? RunProgress => _run is null ? null : _queries.QueryRunProgress();
 
     /// <summary>
     /// The first half of <see cref="EndTurn"/>: the refresh, the end of an aim and the send. Through a session port (ADR 0053) the command is submitted (it may run on a worker, the session busy
@@ -488,23 +524,34 @@ public sealed class BattleViewModel
     /// </summary>
     public void BeginEndTurn()
     {
-        if (_endRun is not null) return;
+        if (_run is null) Begin(() => new EndTurn(_selected ?? SlotUnit()), autoCombat: false);
+    }
+
+    /// <summary>The next step of the AI that plays the player's units (<see cref="PlayAutoCombat"/>), sent and finished as <see cref="BeginEndTurn"/>. With no unit selected it selects one.</summary>
+    internal void BeginAutoCombat()
+    {
+        if (_run is null) Begin(() => new PlayAutoCombat(_selected ?? SlotUnit(), Selected: _selected is not null), autoCombat: true);
+    }
+
+    private void Begin(Func<ICampaignCommand> command, bool autoCombat)
+    {
         Refresh();
-        CancelAim();
+        // A step of the AI's leaves the aim of the unit that stays selected (_currentAction). The host lets a skill's go.
+        if (!autoCombat || AimingSkill.Length != 0) CancelAim();
         Message = "";
         LastEvents = [];
-        var command = new EndTurn(_selected ?? SlotUnit());
-        _endRun = _commands is ISessionPort port ? port.Submit(command) : PendingCommands.Answered(_commands.Execute(command));
+        _runsAutoCombat = autoCombat;
+        _run = _commands is ISessionPort port ? port.Submit(command()) : PendingCommands.Answered(_commands.Execute(command()));
     }
 
     /// <summary>
     /// The second half: takes the run's result when it is complete (false while it is not; the exception that escaped the command is rethrown here, once) and does the rest of
-    /// <see cref="EndTurn"/>. <paramref name="ran"/> is false for a refusal, whose code is <see cref="Message"/>.
+    /// <see cref="EndTurn"/> or of the AI's step. <paramref name="ran"/> is false for a refusal, whose code is <see cref="Message"/>.
     /// </summary>
-    public bool TryFinishEndTurn(out bool ran)
+    public bool TryFinishRun(out bool ran)
     {
         ran = false;
-        if (_endRun is not { } run) return false;
+        if (_run is not { } run) return false;
         CampaignCommandResult result;
         try
         {
@@ -512,25 +559,49 @@ public sealed class BattleViewModel
         }
         catch
         {
-            _endRun = null;
+            _run = null;
             throw;
         }
-        _endRun = null;
-        ran = FinishEndTurn(result);
+        _run = null;
+        ran = Finish(result);
         return true;
     }
 
-    private bool FinishEndTurn(CampaignCommandResult result)
+    private bool Finish(CampaignCommandResult result)
     {
         Refused(result);
         if (Message.Length != 0) return false;
         LastEvents = result.Events;
         _gate.Reset();
+        // A step of the AI's that did not end the turn: the selection is where it went on to, and any other stays, unless the unit is out.
+        if (_runsAutoCombat && !result.Events.Any(static raised => raised is BattleSideChanged))
+        {
+            EndAimAfter(result.Events);
+            foreach (var raised in result.Events)
+                if (raised is UnitSelected selected) _selected = selected.UnitId;
+                else if (raised is AutoCombatFinished) _selected = null;
+            Refresh();
+            return true;
+        }
+        // endTurn: no aim outlives the turn.
+        CancelAim();
         Refresh();
         _selected = Selection?.SelectedUnitId;
         _gate.Reset();
         Refresh();
         return true;
+    }
+
+    /// <summary><c>popState</c> after a throw or a launch of the AI's, which ends the player's aim as his own would; a throw takes back a waypoint or a mark first, if there is one.</summary>
+    private void EndAimAfter(IReadOnlyList<ICampaignEvent> events)
+    {
+        foreach (var raised in events)
+        {
+            if (raised is not UnitFired { Kind: BattleAimKind.Throw or BattleAimKind.Launch } fired || fired.UnitId != _selected) continue;
+            if (fired.Kind == BattleAimKind.Launch) CancelAim();
+            else CancelLast();
+            return;
+        }
     }
 
     /// <summary>A unit of this client's slot (the selected one is better); the reference needs none for the buttons that act on the side.</summary>
@@ -556,10 +627,13 @@ public sealed class BattleViewModel
 
     /// <summary>
     /// Takes the rules' selection as this client's own (<c>BattlescapeState</c> shows <c>getSelectedUnit</c>), for when the rules
-    /// moved it themselves: <c>startFirstTurn</c> selects the unit standing on the inventory tile. A negative ID is no selection.
+    /// moved it themselves: <c>startFirstTurn</c> selects the unit standing on the inventory tile. A negative ID is no selection;
+    /// a unit outside the viewer's slot leaves its own selection (ADR 0039).
     /// </summary>
     public void FollowSelection(int unitId)
     {
+        Refresh();
+        if (unitId >= 0 && Overview?.Units.FirstOrDefault(unit => unit.Id == unitId) is { } other && (other.Faction != Viewer.Faction || other.ControllerSlot != Viewer.PlayerSlot)) return;
         _selected = unitId >= 0 ? unitId : null;
         _gate.Reset();
     }
@@ -567,11 +641,20 @@ public sealed class BattleViewModel
     /// <summary>Clicking a unit: <c>BattlescapeGame::primaryAction</c>'s selection.</summary>
     public bool Select(int unitId) => Send(new SelectUnit(unitId));
 
-    /// <summary>The next soldier button (right click: the previous one).</summary>
-    public bool Next(bool backwards = false) => SendFromSelection(unit => new SelectNextUnit(unit, backwards), backwards);
+    /// <summary>The next soldier button (right click: the previous one); <paramref name="includeStopped"/> is a unit's page, which goes also to units that "next and stop" marked.</summary>
+    public bool Next(bool backwards = false, bool includeStopped = false) =>
+        SendFromSelection(unit => new SelectNextUnit(unit, backwards, IncludeStopped: includeStopped), backwards);
 
-    /// <summary>The inventory screen's previous and next soldier: units with an inventory.</summary>
-    public bool NextInventoryUnit(bool backwards = false) => SendFromSelection(unit => new SelectNextUnit(unit, backwards, InventoryOnly: true), backwards);
+    /// <summary>
+    /// The inventory screen's previous and next soldier: units with an inventory. A client without a selection walks from <paramref name="shown"/>, the unit on the screen: before the first turn it
+    /// cannot select one, as the saved selection may be another slot's (ADR 0039).
+    /// </summary>
+    public bool NextInventoryUnit(bool backwards = false, int? shown = null)
+    {
+        Refresh();
+        CancelAim();
+        return Send(new SelectNextUnit(_selected ?? shown ?? SlotUnit(), backwards, InventoryOnly: true));
+    }
 
     /// <summary>"Next and stop", by list order or by distance.</summary>
     public bool Skip(bool byDistance = false) => SendFromSelection(unit => new SkipUnit(unit, byDistance));
@@ -636,6 +719,15 @@ public sealed class BattleViewModel
     /// <summary>The kneel button (<c>btnKneelClick</c>).</summary>
     public bool Kneel() => SendMovement(static unit => new KneelUnit(unit));
 
+    /// <summary>The reload key (<c>btnReloadClick</c>).</summary>
+    public bool Reload() => SendMovement(static unit => new ReloadWeapon(unit));
+
+    /// <summary>A ready key (<c>readyItem</c>).</summary>
+    public bool Ready(BattleReadyItem item) => SendMovement(unit => new ReadyItem(unit, item));
+
+    /// <summary><c>keyClearLeftHand</c>.</summary>
+    public bool ClearLeftHand() => SendMovement(static unit => new ClearLeftHand(unit));
+
     /// <summary>
     /// The unit up and down buttons (<c>btnUnitUpClick</c>, <c>btnUnitDownClick</c>). A way that is there
     /// ends an aim (<c>cancelAllActions</c> once <c>validateUpDown</c> passed), also when the walk then cannot be paid.
@@ -668,7 +760,7 @@ public sealed class BattleViewModel
         return true;
     }
 
-    /// <summary>A visible-unit button's right click: the rules select the unit of the side that sees it with the most time units left.</summary>
+    /// <summary>A visible-unit button's right click: the rules select the unit of this client's slot that sees it with the most time units left.</summary>
     public bool SelectSpotter(int targetUnitId)
     {
         Refresh();

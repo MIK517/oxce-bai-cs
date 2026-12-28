@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Oxce.Formats.Yaml;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Scripting.Globals;
 
@@ -58,46 +59,72 @@ public static class SoldierNodeReader
     private static string NoItem(string name) => name is "STR_NONE" or "\0" ? "" : name;
 
     /// <summary>
-    /// Soldier::load's <c>equipmentLayout</c> (or <c>personalEquipmentLayout</c>): an entry whose item, section or ammunition does not exist is told to <paramref name="leftOut"/> (with the missing name) and skipped. An entry
-    /// with no item or section is skipped too, where <c>EquipmentLayoutItem::load</c> keeps it with a null type that <c>EquipmentLayoutItem::save</c> dereferences (a crash;
+    /// Soldier::load's <c>equipmentLayout</c> (or <c>personalEquipmentLayout</c>): an entry whose item, section or ammunition does not exist is told to <paramref name="leftOut"/> (with the missing name) and skipped. One that
+    /// cannot be read (it is no mapping, has no item or section, or a value of the wrong type) is told to <paramref name="damaged"/> (with the reason) and skipped too: the reference catches each entry's error. An entry
+    /// whose item or section is an empty name is skipped as well, where <c>EquipmentLayoutItem::load</c> keeps it with a null type that <c>EquipmentLayoutItem::save</c> dereferences (a crash;
     /// ADR 0045, "The return-from-mission script (S10)").
     /// </summary>
     public static ReadOnlyCollection<SoldierLayoutItem> ReadEquipmentLayout(YamlMappingNode soldier, RuntimeRuleCatalog rules, string key = "equipmentLayout",
-        Action<string>? leftOut = null)
+        Action<string>? leftOut = null, Action<string>? damaged = null)
     {
-        var result = new List<SoldierLayoutItem>();
-        foreach (var entry in Maps(soldier, key))
+        if (!soldier.TryGet(key, out var layout)) return Array.AsReadOnly(Array.Empty<SoldierLayoutItem>());
+        // children() of a mapping are its values.
+        IEnumerable<YamlNode> entries = layout switch
         {
-            var item = entry.ReadString("itemType", "");
-            var slot = entry.ReadString("slot", "");
-            if (!rules.Items.TryGet(item, out _) || !rules.Inventories.TryGet(slot, out _))
+            YamlSequenceNode sequence => sequence.Items,
+            YamlMappingNode mapping => mapping.Entries.Select(static entry => entry.Value),
+            _ => [],
+        };
+        var result = new List<SoldierLayoutItem>();
+        foreach (var entry in entries)
+        {
+            try
             {
-                leftOut?.Invoke(rules.Items.TryGet(item, out _) ? slot : item);
-                continue;
+                if (ReadLayoutItem(entry, rules, leftOut) is { } item) result.Add(item);
             }
-            var ammo = new string[4];
-            Array.Fill(ammo, "");
-            if (entry.TryGet("ammoItemSlots", out var slots))
+            catch (YamlFormatException exception)
             {
-                // EquipmentLayoutItem::load takes this branch for any present node (ammoItem is then ignored) and reads up to four slots,
-                // stopping at the first missing one; a node that is no sequence has none; NONE is empty.
-                if (slots is YamlSequenceNode sequence)
-                    for (var index = 0; index < Math.Min(4, sequence.Items.Count); index++)
-                    {
-                        var name = YamlValueReader.ReadString(sequence.Items[index]);
-                        ammo[index] = name == "NONE" ? "" : NoItem(name);
-                    }
+                damaged?.Invoke(exception.Message);
             }
-            else if (entry.TryGet("ammoItem", out var single)) ammo[0] = NoItem(YamlValueReader.ReadString(single!));
-            if (ammo.FirstOrDefault(name => name.Length != 0 && !rules.Items.TryGet(name, out _)) is { } gone)
-            {
-                leftOut?.Invoke(gone);
-                continue;
-            }
-            result.Add(new(item, slot, entry.ReadInt32("slotX", 0), entry.ReadInt32("slotY", 0), Array.AsReadOnly(ammo),
-                entry.ReadInt32("fuseTimer", -1), entry.ReadBoolean("fixed", false)));
         }
         return result.AsReadOnly();
+    }
+
+    /// <summary><c>EquipmentLayoutItem::load</c>; null for an entry whose rules do not exist.</summary>
+    private static SoldierLayoutItem? ReadLayoutItem(YamlNode node, RuntimeRuleCatalog rules, Action<string>? leftOut)
+    {
+        if (node is not YamlMappingNode entry) throw new YamlFormatException("An equipment layout entry is no mapping.", node.Span);
+        var item = Required("itemType");
+        var slot = Required("slot");
+        if (!rules.Items.TryGet(item, out _) || !rules.Inventories.TryGet(slot, out _))
+        {
+            leftOut?.Invoke(rules.Items.TryGet(item, out _) ? slot : item);
+            return null;
+        }
+        var ammo = new string[4];
+        Array.Fill(ammo, "");
+        if (entry.TryGet("ammoItemSlots", out var slots))
+        {
+            // EquipmentLayoutItem::load takes this branch for any present node (ammoItem is then ignored) and reads up to four slots,
+            // stopping at the first missing one; a node that is no sequence has none; NONE is empty.
+            if (slots is YamlSequenceNode sequence)
+                for (var index = 0; index < Math.Min(4, sequence.Items.Count); index++)
+                {
+                    var name = YamlValueReader.ReadString(sequence.Items[index]);
+                    ammo[index] = name == "NONE" ? "" : NoItem(name);
+                }
+        }
+        else if (entry.TryGet("ammoItem", out var single)) ammo[0] = NoItem(YamlValueReader.ReadString(single!));
+        if (ammo.FirstOrDefault(name => name.Length != 0 && !rules.Items.TryGet(name, out _)) is { } gone)
+        {
+            leftOut?.Invoke(gone);
+            return null;
+        }
+        return new(item, slot, entry.ReadInt32("slotX", 0), entry.ReadInt32("slotY", 0), Array.AsReadOnly(ammo),
+            entry.ReadInt32("fuseTimer", -1), entry.ReadBoolean("fixed", false));
+
+        string Required(string key) =>
+            entry.TryGet(key, out var value) ? YamlValueReader.ReadString(value!) : throw new YamlFormatException($"An equipment layout entry has no '{key}'.", entry.Span);
     }
 
     /// <summary>

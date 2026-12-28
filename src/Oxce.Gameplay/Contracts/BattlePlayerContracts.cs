@@ -23,6 +23,9 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
     /// <summary>The abort window's numbers for this player's viewer, or null (see <see cref="IBattleQuery.QueryAbort"/>).</summary>
     BattleAbortView? QueryAbort();
     BattleBriefing? QueryBriefing();
+
+    /// <inheritdoc cref="IBattleBriefingQuery.QueryBriefingAgain"/>
+    BattleBriefing? QueryBriefingAgain(bool ofCraft);
     BattleSelectionView? QuerySelection();
     BattleLevelView? QueryLevel(int level);
     BattleDarkTerrain? QueryDarkTerrain();
@@ -31,14 +34,45 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
     BattleScriptValuesView? QueryScriptValues();
     IReadOnlyList<BattleItemView>? QueryItems();
     BattleUnitInfo? QueryUnitInfo(int unitId);
+    BattleUnitStatsView? QueryUnitStats(int unitId);
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryAlienInventory"/>
+    BattleAlienInventoryView? QueryAlienInventory(int unitId);
     BattleMedikitAimView? QueryMedikitAim(int unitId, int itemId);
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryMedikit"/>
+    BattleMedikitView? QueryMedikit(int unitId, int itemId);
     BattleLegalActions? QueryLegalActions(int unitId);
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryBugHunt"/>
+    IReadOnlyList<BattleHuntedUnit>? QueryBugHunt();
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryExperience"/>
+    BattleExperienceView? QueryExperience();
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryAutoCombat"/>
+    BattleAutoCombatView? QueryAutoCombat();
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryMeleePreview"/>
+    IReadOnlyList<BattleMeleePreview>? QueryMeleePreview(int unitId);
     BattlePathView? QueryPath(int unitId, BattlePosition target, BattleMoveType move = BattleMoveType.Normal);
     BattleReachableView? QueryReachable(int unitId);
     BattleAimMenuView? QueryAimMenu(int unitId, int itemId);
     BattleSkillMenuView? QuerySkillMenu(int unitId);
     BattleAimView? QueryAim(int unitId, int itemId, BattleAimKind kind, BattlePosition target, bool forceFire = false, string skill = "");
     BattleInventoryView? QueryInventory(int unitId);
+
+    /// <inheritdoc cref="IBattleInventoryQuery.QueryInventoryDamage"/>
+    BattleInventoryDamageView? QueryInventoryDamage(int unitId, int itemId);
+
+    /// <inheritdoc cref="IBattleInventoryQuery.QueryInventoryLayout"/>
+    IReadOnlyList<SoldierLayoutItem>? QueryInventoryLayout(int unitId);
+
+    /// <inheritdoc cref="IBattleInventoryQuery.QueryGlobalInventoryLayouts"/>
+    IReadOnlyList<GlobalInventoryLayoutView>? QueryGlobalInventoryLayouts();
+
+    /// <inheritdoc cref="IBattleInventoryQuery.QueryPersonalInventoryLayout"/>
+    PersonalInventoryLayoutView? QueryPersonalInventoryLayout(int unitId);
 
     /// <summary>The refusal code a move would get, or null when it would go through; nothing changes.</summary>
     string? CheckInventoryMove(int unitId, int itemId, string slot, int slotX, int slotY);

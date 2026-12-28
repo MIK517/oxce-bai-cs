@@ -76,6 +76,13 @@ public sealed class BattleItemUseTests
         return unit;
     }
 
+    /// <summary>Puts the soldier in armor of size 2; it takes its tiles when it is put on the map again.</summary>
+    internal static void MakeBig(Arena arena)
+    {
+        (arena.Soldier.ArmorId, arena.Soldier.ArmorSize) = ("VEHICLE_ARMOR", 2);
+        arena.Soldier.BindRules(arena.Rules);
+    }
+
     private static CampaignReason? Run(Arena arena, BattleItem item, BattlePosition target = default) =>
         arena.Battle.UseItemAction(BattleResearchGate.Everything, arena.Soldier.Id, item.Id, target);
 
@@ -102,10 +109,9 @@ public sealed class BattleItemUseTests
         Assert.Equal(100, arena.Soldier.TimeUnits);
         var opened = Assert.IsType<MedikitOpened>(Assert.Single(arena.Battle.Events.Drain()));
         Assert.Equal((arena.Soldier.Id, kit.Id, buddy.Id), (opened.UnitId, opened.ItemId, opened.TargetUnitId));
-        // What the screen shows of the target: its bars, the wounds of each body part and the uses the medikit has left.
+        // What the screen shows: the wounds of each body part and the uses the medikit has left.
         var screen = opened.Screen!;
-        Assert.Equal((buddy.Id, buddy.UnitType, 30, 100, 36, 50, 3, 2, 2), (screen.TargetUnitId, screen.UnitType, screen.Health, screen.MaxHealth, screen.Stun, screen.Morale, screen.HealUses,
-            screen.StimulantUses, screen.PainKillerUses));
+        Assert.Equal((buddy.Id, "GUN", 3, 2, 2), (screen.TargetUnitId, screen.ItemType, screen.HealUses, screen.StimulantUses, screen.PainKillerUses));
         Assert.Equal(buddy.FatalWounds, screen.Wounds);
         Assert.Equal((kit.Id, buddy.Id), arena.Soldier.MedikitScreen);
     }
@@ -136,9 +142,27 @@ public sealed class BattleItemUseTests
         var used = Assert.IsType<MedikitUsed>(Assert.Single(arena.Battle.Events.Drain()));
         Assert.Equal(new MedikitUsed(arena.Soldier.Id, kit.Id, buddy.Id, BattleMedikitAction.Heal, BattleUnit.BodyPartRightArm, false, true), used with { Screen = null });
         // The screen's view is the target after the use: one heal less, the wound gone.
-        Assert.Equal((2, buddy.Health), (used.Screen!.HealUses, used.Screen.Health));
+        Assert.Equal(2, used.Screen!.HealUses);
         Assert.Equal(buddy.FatalWounds, used.Screen.Wounds);
         Assert.Equal((kit.Id, buddy.Id), arena.Soldier.MedikitScreen);
+    }
+
+    // SavedBattleGame::placeUnitNearPosition puts who wakes on a big unit's tile two tiles to the east or south of its position.
+    [Fact]
+    public void AUnitThatWakesOnABigUsersTileKeepsTheScreen()
+    {
+        var (arena, kit, buddy) = Use();
+        MakeBig(arena);
+        arena.Stand(arena.Soldier, 10, 10, 2);
+        // The first place, to the north, is taken.
+        arena.Stand(arena.Alien, 10, 9, 2);
+        buddy.StunLevel = 31;
+        buddy.FatalWounds[BattleUnit.BodyPartRightArm] = 3;
+        Assert.Null(Run(arena, kit));
+        Assert.Null(Press(arena, kit, BattleMedikitAction.Stimulant, 0));
+        Assert.Equal((BattleUnitStatus.Standing, new BattlePosition(12, 9, 0)), (buddy.Status, buddy.Position));
+        Assert.Null(Press(arena, kit, BattleMedikitAction.Heal, BattleUnit.BodyPartRightArm));
+        Assert.Equal((2, 80), (buddy.FatalWounds[BattleUnit.BodyPartRightArm], arena.Soldier.TimeUnits));
     }
 
     [Fact]
@@ -781,7 +805,7 @@ public sealed class BattleItemUseTests
     [Fact]
     public void TheMindProbePaysAndTellsThePageOfTheSpottedUnitOfAnotherFaction()
     {
-        var (arena, probe, _) = Use(item: Probe);
+        var (arena, probe, _) = Use(item: Probe, unitExtra: "    race: RACE_TEST\n");
         arena.Alien.Morale = 61;
         arena.Alien.Stats = arena.Alien.Stats with { Firing = 33, Reactions = 44, PsiSkill = 5 };
         arena.Alien.FatalWounds[BattleUnit.BodyPartHead] = 2;
@@ -790,9 +814,12 @@ public sealed class BattleItemUseTests
         var probed = Assert.IsType<MindProbed>(Assert.Single(arena.Battle.Events.Drain()));
         Assert.Equal((arena.Soldier.Id, probe.Id, arena.Alien.Id), (probed.UnitId, probed.ItemId, probed.TargetUnitId));
         var page = probed.Probe;
-        Assert.Equal((arena.Alien.Id, BattleFaction.Hostile, 61, 33, 44, 5, 2), (page.UnitId, page.Faction, page.Morale, page.Firing, page.Reactions, page.PsiSkill, page.FatalWounds));
+        Assert.Equal((arena.Alien.Id, 61, 33, 44, 5, 2), (page.UnitId, page.Morale, page.Firing, page.Reactions, page.PsiSkill, page.FatalWounds));
         Assert.Equal((arena.Alien.Health, arena.Alien.Stats.Health, arena.Alien.Energy, arena.Alien.TimeUnits), (page.Health, page.MaxHealth, page.Energy, page.TimeUnits));
         Assert.Equal(arena.Alien.CurrentArmor.Take(BattleUnit.SideUnder + 1), page.Armor);
+        Assert.Equal(arena.Alien.MaxArmor.Take(BattleUnit.SideUnder + 1), page.MaxArmor);
+        // Its name is a string of the mod, with its rank in it.
+        Assert.Equal((new("", "RACE_TEST"), ""), (page.Name, page.Rank));
     }
 
     [Fact]

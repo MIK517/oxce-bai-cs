@@ -137,8 +137,8 @@ internal sealed partial class BattleDebriefing
             {
                 // A player unit that is no soldier is a tank: it goes back to the stores with the ammunition of its fixed weapons.
                 if (_rules.Items.TryGet(unit.UnitType, out var tank)) AddItemsToBaseStores(tank, owner, 1, false);
-                UnloadVehicleWeapon(_battle.HandItem(unit, right: true), owner);
-                UnloadVehicleWeapon(_battle.HandItem(unit, right: false), owner);
+                UnloadVehicleWeapon(_battle.Inventory.HandItem(unit, right: true), owner);
+                UnloadVehicleWeapon(_battle.Inventory.HandItem(unit, right: false), owner);
             }
             return;
         }

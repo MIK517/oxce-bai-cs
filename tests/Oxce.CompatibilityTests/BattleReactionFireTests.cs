@@ -57,6 +57,29 @@ public sealed class BattleReactionFireTests
     }
 
     [Fact]
+    public void AReactionIsToldWhenItIsDecidedAlsoOneThatADeadTargetCancels()
+    {
+        var arena = Make(rules => Replaced(rules, "power: 10", "power: 200"));
+        arena.Alien.Stats = arena.Alien.Stats with { Firing = 1000 };
+        var events = Kneel(arena).Events;
+        var began = events.OfType<ReactionFireBegan>().ToArray();
+        Assert.All(began, raised => Assert.Equal(new ReactionFireBegan(arena.Alien.Id, arena.Soldier.Id), raised));
+        // The soldier is dead after the first shot, and more than one was decided.
+        Assert.True(began.Length > 1);
+        var shot = Assert.Single(events.OfType<UnitFired>());
+        var order = events.ToList();
+        Assert.True(order.IndexOf(began[0]) < order.IndexOf(shot));
+        // A reactor with nothing to react with (the target is out of its range) is none, nor is a reaction that the AI's score (a shot that cannot hit) or the roll refuses.
+        var refused = Make(rules => Replaced(rules, "tuSnap: 20", "tuSnap: 20\n    maxRange: 3"));
+        Assert.DoesNotContain(Kneel(refused).Events, static raised => raised is ReactionFireBegan);
+        var hopeless = Make(rules => Replaced(rules, "accuracySnap: 100", "accuracySnap: 0"));
+        Assert.DoesNotContain(Kneel(hopeless).Events, static raised => raised is ReactionFireBegan);
+        var scripted = Make();
+        scripted.Battle.Hooks = new RecordingHooks();
+        Assert.DoesNotContain(Kneel(scripted).Events, static raised => raised is ReactionFireBegan);
+    }
+
+    [Fact]
     public void AReactionThatKillsTheMoverCancelsTheShotsBehindIt()
     {
         var arena = Make(rules => Replaced(rules, "power: 10", "power: 200"));

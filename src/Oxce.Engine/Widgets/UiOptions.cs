@@ -92,6 +92,24 @@ public sealed class UiOptions
     /// <summary>Options::oxceLinks: the panel's button for the levels shown opens the extended links.</summary>
     public bool ExtendedLinks { get; set; }
 
+    /// <summary>Options::oxceLinksDisableTextEdit: the inventory's name is no edit field.</summary>
+    public bool LinksDisableTextEdit { get; private set; }
+
+    /// <summary>Options::oxceFatFingerLinks: the extended links' buttons are large, in two columns.</summary>
+    public bool FatFingerLinks { get; private set; }
+
+    /// <summary>Options::oxceReplaceNotesLink: the battle's extended links have the soldiers without experience in the notes' place.</summary>
+    public bool ReplacesNotesLink { get; private set; }
+
+    /// <summary>Options::debug.</summary>
+    public bool Debug { get; private set; }
+
+    /// <summary>Options::oxceMaxEquipmentLayoutTemplates: how many of the campaign's equipment layouts the windows list and the number keys reach.</summary>
+    public int EquipmentLayoutsShown { get; private set; } = ModUserOptions.DefaultEquipmentLayoutTemplates;
+
+    /// <summary>Options::oxcePersonalLayoutIncludingArmor: a soldier's personal layout is saved and shown with its armor.</summary>
+    public bool PersonalLayoutWithArmor { get; private set; } = true;
+
     /// <summary>Options::oxceNightVisionColor: the colour of the battle's night vision, a group of the palette counted from 1.</summary>
     public int NightVisionColor { get; private set; } = 5;
 
@@ -122,11 +140,55 @@ public sealed class UiOptions
     /// <summary>Options::oxceDisableThinkingProgressBar: the hidden movement's message has no bar that tells how far the AI is.</summary>
     public bool HidesAiProgress { get; private set; }
 
+    /// <summary>Options::oxceDisableInventoryTuCost: the inventory's labels do not tell what a move of the held item costs.</summary>
+    public bool HidesInventoryCosts { get; private set; }
+
+    /// <summary>Options::oxceSmartCtrlEquip: the inventory's Ctrl click looks for the section that is the cheapest to reach a hand from.</summary>
+    public bool SmartCtrlEquip { get; private set; } = true;
+
+    /// <summary>Options::oxceInventoryUnloadFixedWeapons: the inventory's unload button with nothing held unloads a built-in weapon in a hand.</summary>
+    public bool UnloadsBuiltInWeapons { get; private set; }
+
+    /// <summary>Options::showMoreStatsInInventoryView: the inventory shows what the unit carries against its strength.</summary>
+    public bool MoreInventoryStats { get; private set; }
+
+    /// <summary>Options::oxceInventoryShowUnitSlot: the inventory tells which of the craft's places the unit takes.</summary>
+    public bool ShowsUnitSlot { get; private set; }
+
+    /// <summary>Options::oxceInventorySplitScrollButton: the left half of the ground's button turns the pages back.</summary>
+    public bool SplitScrollButton { get; private set; }
+
+    /// <summary>Options::oxceInventoryDropItemOverPaperdoll: a click on the paperdoll drops the held item.</summary>
+    public bool DropsOverPaperdoll { get; private set; }
+
+    /// <summary>Options::oxceQuickSearchButton: a list's quick search is there from the start, not only after its key.</summary>
+    public bool QuickSearchButton { get; private set; }
+
+    /// <summary>Options::oxceDisableAlienInventory: the window with what a unit holds says that a mod has turned it off.</summary>
+    public bool DisablesAlienInventory { get; private set; }
+
+    /// <summary>Options::oxceDisableHitLog: the hit log's and the turn diary's keys say that a mod has turned them off.</summary>
+    public bool DisablesHitLog { get; private set; }
+
+    /// <summary>Options::isPasswordCorrect: the option <c>password</c> has the word of the reference's developers, with which the minimap shows the space outside the map without Alt, and hides it with Alt.</summary>
+    public bool HasDebugPassword { get; private set; }
+
     internal const int QuickSpeed = 1;
 
     /// <summary>The port's option of what a press does while others play in a battle.</summary>
     public OthersPlayPress OthersPlayPress { get; private set; }
     private int _playerSpeed = 30, _alienSpeed = 30;
+
+    /// <summary>Options::autoCombat: the AI plays the player's units in the battle (<see cref="Battlescape.AutoCombatSwitch"/>).</summary>
+    public bool AutoCombat { get; private set; }
+
+    /// <summary>The option as its key or a battle changed it: kept and written back, as the reference sets the global.</summary>
+    public void SetAutoCombat(bool on)
+    {
+        if (AutoCombat == on) return;
+        AutoCombat = on;
+        OptionWritten?.Invoke("autoCombat", on ? "true" : "false");
+    }
 
     /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
     public int SaveOrder { get; private set; } = 3;
@@ -176,15 +238,38 @@ public sealed class UiOptions
         ThumbButtons = options.GetBool("oxceThumbButtons");
         BattleTooltips = options.GetBool("battleTooltips");
         ExtendedLinks = options.GetBool("oxceLinks");
+        LinksDisableTextEdit = options.GetBool("oxceLinksDisableTextEdit");
+        FatFingerLinks = options.GetBool("oxceFatFingerLinks");
+        ReplacesNotesLink = options.GetBool("oxceReplaceNotesLink");
+        Debug = options.GetBool("debug");
+        EquipmentLayoutsShown = ModUserOptions.EquipmentLayoutTemplates(options);
+        PersonalLayoutWithArmor = options.GetBool("oxcePersonalLayoutIncludingArmor");
         NightVisionColor = options.GetInt("oxceNightVisionColor");
         AutoNightVisionThreshold = options.GetInt("oxceAutoNightVisionThreshold");
         ShowBurningAsWounded = options.GetBool("oxceShowBurningAsWounded");
         (_playerSpeed, _alienSpeed) = (options.GetInt("battleXcomSpeed"), options.GetInt("battleAlienSpeed"));
         (FireSpeed, ThrownSpeed, SmoothCamera) = (options.GetInt("battleFireSpeed"), options.GetInt("battleThrownSpeed"), options.GetBool("battleSmoothCamera"));
         HidesAiProgress = options.GetBool("oxceDisableThinkingProgressBar");
+        HidesInventoryCosts = options.GetBool("oxceDisableInventoryTuCost");
+        SmartCtrlEquip = options.GetBool("oxceSmartCtrlEquip");
+        MoreInventoryStats = options.GetBool("showMoreStatsInInventoryView");
+        ShowsUnitSlot = options.GetBool("oxceInventoryShowUnitSlot");
+        SplitScrollButton = options.GetBool("oxceInventorySplitScrollButton");
+        DropsOverPaperdoll = options.GetBool("oxceInventoryDropItemOverPaperdoll");
+        QuickSearchButton = options.GetBool("oxceQuickSearchButton");
+        DisablesAlienInventory = options.GetBool("oxceDisableAlienInventory");
+        DisablesHitLog = options.GetBool("oxceDisableHitLog");
+        HasDebugPassword = IsDebugPassword(options.GetString("password"));
+        UnloadsBuiltInWeapons = options.GetBool("oxceInventoryUnloadFixedWeapons");
+        AutoCombat = options.GetBool("autoCombat");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");
     }
+
+    /// <summary>Whether <paramref name="password"/> is the word of <paramref name="hash"/>, by default the only form in which the reference has its own. It guards nothing.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5351", Justification = "The reference's own hash.")]
+    public static bool IsDebugPassword(string password, string hash = "52bd8e15118862c40fc0d6107e197f42") =>
+        Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(password))) == hash;
 }
 
 /// <summary>What a press does while others play in a battle (<see cref="UserOptionCatalog.OthersPlayPressId"/>). Any other number is as none.</summary>

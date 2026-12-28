@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-using Oxce.Core.Graphics;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
@@ -31,7 +29,7 @@ public sealed partial class BattlescapeState : ScreenState
     private const byte HoleColor = 8;
 
     private readonly BattleSprites _sprites;
-    private readonly IBattleSceneScripts _scene;
+    private readonly BigItemSprite _bigItems;
     private readonly IBattlePlayerQueries _queries;
     private readonly WidgetGroup<BattlescapeButton> _reserve = new();
     private readonly WidgetTimer _animationTimer;
@@ -61,7 +59,7 @@ public sealed partial class BattlescapeState : ScreenState
         ArgumentNullException.ThrowIfNull(model);
         var (screenWidth, screenHeight) = (context.BaseWidth, context.BaseHeight);
         Map = new Map(context, sprites, scripts, model, tftd, screenWidth, screenHeight) { Queries = queries };
-        _scene = Map.Scripts;
+        _bigItems = new BigItemSprite(sprites, Map.Scripts);
         var (x, y) = (screenWidth / 2 - Map.IconWidth / 2, screenHeight - Map.IconHeight);
 
         (_twoHandedRed, _twoHandedGreen, _tooltipColor) = (Color("twoHandedRed"), Color("twoHandedGreen"), Color("textTooltip"));
@@ -86,7 +84,7 @@ public sealed partial class BattlescapeState : ScreenState
         Debug = new Text(300, 10, 20, 0);
         Tooltip = new Text(300, 10, x + 2, y - 10);
 
-        ChangePalettes(model.EnviroEffectsId);
+        sprites.ChangePalettes(context, model.EnviroEffectsId);
         SetPaletteByDepth(model.Depth);
 
         Add(Map);
@@ -387,14 +385,8 @@ public sealed partial class BattlescapeState : ScreenState
     {
         var display = Context.Display ?? throw new InvalidOperationException("A window is resized with the application's display.");
         var (oldWidth, oldHeight) = (display.BaseWidth, display.BaseHeight);
-        if (display.ResizedBattlescapeBase is not { } size)
-        {
-            (deltaX, deltaY) = (0, 0);
-            return;
-        }
-        (display.BaseWidth, display.BaseHeight) = size;
-        (deltaX, deltaY) = (size.Width - oldWidth, size.Height - oldHeight);
-        Fit(size.Width, size.Height, oldWidth, oldHeight);
+        (deltaX, deltaY) = display.ResizeBattlescape();
+        if ((deltaX, deltaY) != (0, 0)) Fit(display.BaseWidth, display.BaseHeight, oldWidth, oldHeight);
     }
 
     private void Fit(int width, int height, int oldWidth, int oldHeight)
@@ -417,21 +409,6 @@ public sealed partial class BattlescapeState : ScreenState
 
     /// <summary>BattlescapeState::resetPalettes: the battle's end puts back the palettes that its environment changed.</summary>
     public void ResetPalettes() => Context.ResetPalettes();
-
-    /// <summary>The palette transformations of the battle's enviro effects, one after the other: a palette that took another's colours passes them on. One that does not exist changes nothing.</summary>
-    private void ChangePalettes(string enviroEffectsId)
-    {
-        var changed = new Dictionary<string, ImmutableArray<Rgba32>>(StringComparer.Ordinal);
-        foreach (var (name, source) in _sprites.EnviroPalettes(enviroEffectsId))
-        {
-            if (Colors(name) is not { } old || Colors(source) is not { } taken) continue;
-            // Palette::copyFrom: a longer palette keeps the rest of its colours.
-            changed[name] = taken.Length >= old.Length ? taken : [.. taken, .. old.AsSpan()[taken.Length..]];
-        }
-        Context.ChangedPalettes = changed;
-
-        ImmutableArray<Rgba32>? Colors(string name) => changed.TryGetValue(name, out var now) ? now : Context.Content.Palettes.TryGetValue(name, out var palette) ? palette.Colors : null;
-    }
 
     /// <summary>The bottom of <c>ICONS.PCK</c>, with the reserve buttons of <c>TFTDReserve</c> and the button of the extended links where a mod has them.</summary>
     private void DrawIcons()

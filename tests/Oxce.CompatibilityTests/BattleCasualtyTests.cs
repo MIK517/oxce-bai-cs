@@ -268,6 +268,35 @@ public sealed class BattleCasualtyTests
         Assert.Equal(Noticed(arena, BattleCasualtyNotice.FatalWound), Assert.Single(arena.Battle.Events.Of<UnitCasualtyNoticed>()));
     }
 
+    [Theory]
+    // A dead unit that was an alien from the start keeps its things, whoever controls it; a stunned one and any other unit drop them.
+    [InlineData(BattleFaction.Hostile, BattleFaction.Hostile, false, true)]
+    [InlineData(BattleFaction.Hostile, BattleFaction.Player, false, true)]
+    [InlineData(BattleFaction.Hostile, BattleFaction.Hostile, true, false)]
+    [InlineData(BattleFaction.Player, BattleFaction.Hostile, false, false)]
+    [InlineData(BattleFaction.Neutral, BattleFaction.Neutral, false, false)]
+    public void UnderWeaponSelfDestructionADeadAlienDropsNothing(BattleFaction original, BattleFaction now, bool stunned, bool keeps)
+    {
+        foreach (var option in new[] { false, true })
+        {
+            var arena = Duel();
+            arena.Battle.Options = arena.Battle.Options with { WeaponSelfDestruction = option };
+            var alien = arena.Alien;
+            // (Whether it can be captured is not asked here.)
+            alien.ArmorId = arena.Soldier.ArmorId;
+            alien.BindRules(arena.Rules);
+            (alien.OriginalFaction, alien.Faction) = (original, now);
+            var gun = GunFor(arena.Battle, alien);
+            if (stunned) alien.StunLevel = 200;
+            else alien.Health = 0;
+            Check(arena);
+            Assert.Equal(stunned ? BattleUnitStatus.Unconscious : BattleUnitStatus.Dead, alien.Status);
+            Assert.Equal(option && keeps ? ((BattlePosition?)null, (int?)alien.Id) : (At(15, 10), null), (gun.Tile, gun.OwnerUnitId));
+            // The corpse lies there either way.
+            Assert.Single(arena.Battle.Items, item => item.CorpseUnitId == alien.Id && item.Tile == At(15, 10));
+        }
+    }
+
     private static UnitCasualtyNoticed Noticed(Arena arena, BattleCasualtyNotice notice) =>
         new(arena.Soldier.Id, notice) { UnitType = arena.Soldier.SoldierId is null ? arena.Soldier.UnitType : "", Name = "Alex Example", Gender = arena.Soldier.Gender };
 
@@ -621,13 +650,17 @@ public sealed class BattleCasualtyTests
     [Fact]
     public void AFriendlyInfectedUnitSpawnsOnItsSideAndASpawnUnitTheModLacksIsNoConversion()
     {
-        var arena = Duel();
+        // Both grenades are over its strength, which holds X-COM's own units alone.
+        var arena = Duel(grenade: "weight: 200", alienExtra: "    builtInWeapons: [GRENADE, GRENADE]\n",
+            more: static rules => Replaced(rules, "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: false", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: true"));
         arena.Alien.SpawnUnit = "ALIEN";
         arena.Alien.SpawnUnitFaction = (int)BattleFaction.Player;
         arena.Alien.Health = 0;
         Check(arena);
         var spawned = arena.Battle.Units[^1];
         Assert.Equal((BattleFaction.Player, true, arena.Alien.SpawnUnitFaction), (spawned.Faction, spawned.SummonedPlayerUnit, spawned.SpawnUnitFaction));
+        // What a summoned unit brings is not X-COM's (BattleUnit::addItem).
+        Assert.Equal([("GRENADE", false), ("GRENADE", false)], arena.Battle.InventoryOf(spawned).Where(static item => !item.IsSpecialWeapon).Select(static item => (item.ItemType, item.XcomProperty)));
 
         // A spawn unit that does not exist converts nothing; the unit dies as any other (the reference would dereference a missing rule).
         var missing = Duel();

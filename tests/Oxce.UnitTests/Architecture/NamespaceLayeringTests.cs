@@ -132,6 +132,11 @@ public sealed class NamespaceLayeringTests
         "Oxce.Mods.Rulesets.Runtime.RuntimeAvatarLook",
         "Oxce.Mods.Rulesets.Runtime.RuntimeHandItemLook",
         "Oxce.Mods.Rulesets.Runtime.RuntimeSoldierLook",
+        // Where the inventory's sections are drawn (branch 4 S6).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeInventorySectionLook",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeInventorySlot",
+        // What a medikit's screen is drawn with (branch 4 S12).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeMedikitLook",
         // What the screen base and its surfaces read (branch 1 S8).
         "Oxce.Mods.Rulesets.Runtime.RuntimeFont",
         "Oxce.Mods.Rulesets.Runtime.RuntimeInterface",

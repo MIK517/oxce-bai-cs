@@ -166,6 +166,16 @@ public sealed class Display
     /// </summary>
     public (int Width, int Height)? ResizedBattlescapeBase => DividesScreen(Settings.BattlescapeScale) ? BattlescapeBase : null;
 
+    /// <summary><c>BattlescapeState::resize</c>: the base resolution is <see cref="ResizedBattlescapeBase"/>, if there is one.</summary>
+    /// <returns>How much wider and higher it is than before.</returns>
+    internal (int X, int Y) ResizeBattlescape()
+    {
+        if (ResizedBattlescapeBase is not { } size) return (0, 0);
+        var delta = (size.Width - BaseWidth, size.Height - BaseHeight);
+        (BaseWidth, BaseHeight) = size;
+        return delta;
+    }
+
     /// <summary><c>GeoscapeState::resize</c>'s, by the same rule with the geoscape's scale; the state leaves the base alone while there is a battle.</summary>
     public (int Width, int Height)? ResizedGeoscapeBase => DividesScreen(Settings.GeoscapeScale) ? GeoscapeBase : null;
 

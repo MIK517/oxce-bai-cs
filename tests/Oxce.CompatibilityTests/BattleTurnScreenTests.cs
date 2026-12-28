@@ -482,7 +482,7 @@ public sealed class BattleTurnScreenTests
         arena.Battle.Side = BattleFaction.Hostile;
         arena.Battle.MarkChanged();
         context.Model.BeginEndTurn();
-        Assert.True(context.Model.TryFinishEndTurn(out var ran));
+        Assert.True(context.Model.TryFinishRun(out var ran));
         Assert.False(ran);
         Assert.NotEqual("", context.Model.Message);
         Press(context, EndTurnKey);
@@ -540,7 +540,7 @@ public sealed class BattleTurnScreenTests
             Assert.NotNull(arena.Battle.PendingOutcome);
             Assert.Equal(limit ? 2 : 1, arena.Battle.Turn);
             // Once the turn has been shown the client sends FinishBattle and the debriefing takes the battlescape's place; the battle is gone.
-            Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+            Assert.IsType<DebriefingState>(context.Screens.Top);
             Assert.Equal(1, context.Screens.Count);
             Assert.Null(context.Queries.QueryBattle());
         }

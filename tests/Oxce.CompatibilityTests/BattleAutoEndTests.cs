@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.TestSupport;
@@ -172,13 +173,41 @@ public sealed class BattleAutoEndTests
     public void ABattleWhoseEndOfTheTurnWouldBeRefusedRefusesTheCommandBeforeItChangesAnything()
     {
         var (arena, gun) = Armed();
-        var fixedAutoCombat = arena.Battle.Options with { AutoCombat = true };
-        arena.Battle.Options = fixedAutoCombat;
+        arena.Battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
         var revision = arena.Battle.Revision;
         var result = Shoot(arena, gun, BattleAimKind.SnapShot);
-        Assert.Equal(BattleFlowReasons.AutoCombatUnsupported.Code, Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events)).Code);
+        Assert.Equal(BattleFlowReasons.LineOfFireDataInvalid.Code, Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events)).Code);
         Assert.Equal(revision, arena.Battle.Revision);
         Assert.Equal(BattleUnitStatus.Standing, arena.Alien.Status);
+    }
+
+    /// <summary>What takes no unit out is not refused then: the unload and the priming neither, as the moves of the inventory.</summary>
+    [Fact]
+    public void ABattleWhoseEndOfTheTurnWouldBeRefusedStillUnloadsAndPrimes()
+    {
+        const string Suits = "    armorTransformations: {ARMOR: SUIT}\n";
+        foreach (var (done, primed, order) in new (Type, bool, Func<BattleUnit, BattleItem, BattleItem, IBattleCommand>)[]
+        {
+            (typeof(ItemPrimed), false, static (soldier, _, grenade) => new PrimeItem(soldier.Id, grenade.Id)),
+            (typeof(ItemUnprimed), true, static (soldier, _, grenade) => new UnprimeItem(soldier.Id, grenade.Id)),
+            (typeof(InventoryItemUnloaded), false, static (soldier, gun, _) => new UseInventoryFeature(soldier.Id, gun.Id, InventoryFeature.UnloadAmmo)),
+        })
+        {
+            // A grenade that may be unprimed again.
+            var (arena, gun) = Armed(more: static rules => Replaced(Replaced(rules, GrenadeText, GrenadeText + "\n    unprimeActionName: STR_UNPRIME"), Suits,
+                Suits + BattleEndTurnTests.EnviroOf("STR_FRIENDLY", "chancePerTurn: 100, weaponOrAmmo: NO_SUCH_ITEM")));
+            arena.Soldier.TimeUnits = 100;
+            var grenade = new BattleItem(arena.Battle.TakeItemId(), "GRENADE") { OwnerUnitId = arena.Soldier.Id, Slot = "STR_LEFT_HAND" };
+            if (done != typeof(InventoryItemUnloaded)) arena.Battle.AddItem(grenade);
+            if (primed) grenade.SetFuseTimer(3, arena.Rules.BattleItem("GRENADE"));
+            var command = order(arena.Soldier, gun, grenade);
+            // Not by the data of the lines of fire, without which the close of the inventory fails.
+            (arena.Battle.EnviroEffectsId, arena.Battle.EnvironmentalConditions) = ("ENV_SUIT", (true, false, false));
+            Assert.Equal(BattleFlowReasons.EnvironmentalConditionItemUnknown.Code, arena.Battle.TurnEndRefusal()?.Code);
+            var events = arena.Campaign.Execute(command).Events;
+            Assert.Empty(events.OfType<CampaignActionBlocked>());
+            Assert.Single(events, raised => raised.GetType() == done);
+        }
     }
 
     /// <summary>An AI decision that does nothing, and runs <paramref name="first"/> at its first think.</summary>

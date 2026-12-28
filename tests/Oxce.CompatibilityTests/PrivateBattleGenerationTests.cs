@@ -368,7 +368,7 @@ public sealed class PrivateBattleGenerationTests
         if (battle.PendingOutcome is { Crash: true })
         {
             Assert.Equal(BattlePhase.Briefing, battle.Phase);
-            Assert.IsType<BattleCrashScreen>(context.Screens.Top);
+            Assert.IsType<AliensCrashState>(context.Screens.Top);
             Assert.NotNull(campaign.QuerySaveRefusal());
             // The crash is the outcome: the battle is finished (S9) like any other, with its debriefing checked.
             FinishTheBattle(loaded, label, campaign, battle);
@@ -541,7 +541,7 @@ public sealed class PrivateBattleGenerationTests
             var abort = Assert.IsType<AbortMissionState>(context.Screens.Top);
             Click(abort.Ok.X + 5, abort.Ok.Y + 5);
             Finish();
-            Assert.IsType<BattleDebriefingScreen>(context.Screens.Top);
+            Assert.IsType<DebriefingState>(context.Screens.Top);
 
             void Tick()
             {

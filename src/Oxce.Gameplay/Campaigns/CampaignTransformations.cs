@@ -114,7 +114,7 @@ public sealed partial class CampaignState
 
         var generated = createsClone || transformation.StatSets["rerollStats"].Any(pair => pair.Value != 0)
             ? SoldierGeneration.Generate(destinationRule, _content.RuntimeRules.Armors.GetExternalId(destinationRule.Armor), sourcePersonal.Nationality,
-                _bases.SelectMany(b => b.Soldiers).Select(s => s.Personal?.Name).OfType<string>().ToHashSet(StringComparer.Ordinal), _random)
+                _bases.SelectMany(b => b.Soldiers).Select(s => s.Personal?.Name).OfType<string>().ToHashSet(StringComparer.Ordinal), _random, Options.AutoCombatDefaultSoldier)
             : null;
         var result = createsClone ? generated! : sourcePersonal;
         result = ApplyTransformationStats(result, sourcePersonal, transformation, destinationRule,

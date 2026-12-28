@@ -4,11 +4,14 @@ using Oxce.Rendering;
 
 namespace Oxce.Engine.Battlescape;
 
-/// <summary>Frame, palette, revision and message handling the battle screens share.</summary>
+/// <summary>
+/// What the last two 640x400 screens of the battle share, frame, palette, revision and message: <see cref="BattleAfterScreen"/>, whose windows branches 7 and 9 of Phase 8 replace, and
+/// <see cref="BattleEndingScreen"/>, which branch 11 does. It goes with the last of them.
+/// </summary>
 public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopClient
 {
-    protected const uint KeyEscape = 27, KeyEnter = 13, KeyTab = 9, KeyRight = 0x4000004f, KeyLeft = 0x40000050, KeyDown = 0x40000051,
-        KeyUp = 0x40000052, KeyPageUp = 0x4000004b, KeyPageDown = 0x4000004e;
+    protected const uint KeyEscape = 27, KeyEnter = 13, KeyRight = 0x4000004f, KeyLeft = 0x40000050, KeyDown = 0x40000051,
+        KeyUp = 0x40000052;
 
     private long _revision;
 
@@ -34,11 +37,6 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
     {
         // The battle changes only through commands: nothing here advances by itself.
         if (Poll()) Changed();
-    }
-
-    /// <summary>The screen asked to exit and its state has left the stack.</summary>
-    internal virtual void LeftStack()
-    {
     }
 
     /// <summary>Handles one input; true when the screen needs drawing again.</summary>
@@ -69,20 +67,6 @@ public abstract class BattleScreenBase(BattleUiContext context) : IIndexedLoopCl
         Text(label, x + 4, y + textDy);
     }
 
-    /// <summary>Whether the pointer of the input lies in the rectangle.</summary>
-    protected static bool Inside(in GameInputEvent input, int x, int y, int width, int height) =>
-        input.X >= x && input.X < x + width && input.Y >= y && input.Y < y + height;
-
-    /// <summary>
-    /// <c>BattleEnding.Finish</c>: the debriefing (or the next stage's briefing, or the ending) takes this screen's place; a refusal stays as the message and the next input tries again.
-    /// </summary>
-    protected void FinishBattleOrShowRefusal()
-    {
-        if (!BattleEnding.Finish(Context, out var refusal)) Message = refusal;
-    }
-
     protected static string Code(CampaignCommandResult result) =>
         result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Code ?? "";
-
-    protected static bool Shift(in GameInputEvent input) => (input.Modifiers & InputKeyModifiers.Shift) != 0;
 }

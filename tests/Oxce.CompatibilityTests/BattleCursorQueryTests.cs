@@ -132,6 +132,35 @@ public sealed class BattleCursorQueryTests
         }
     }
 
+    /// <summary>
+    /// What the campaign's own debug mode opens, by the host's queries: the cursor's numbers, the damage of a strike and the inventory's search by category. <c>isArticleAvailable</c> asks for <c>disabledBy</c> without
+    /// the debug mode, so an article is closed only once all of it is really researched.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true, "RES_GUN")]
+    [InlineData(true, true)]
+    [InlineData(true, true, "RES_END")]
+    [InlineData(true, false, "RES_END", "RES_OVER")]
+    public void TheDebugModeOpensAnArticleButDoesNotCloseIt(bool debug, bool open, params string[] researched)
+    {
+        var arena = Duel(gun: Rifle + "\ncategories: [CAT_GUNS]", global: """
+            research:
+              - {name: RES_GUN, cost: 1}
+              - {name: RES_END, cost: 1}
+              - {name: RES_OVER, cost: 1}
+            ufopaedia:
+              - {id: GUN, type_id: 4, section: STR_WEAPONS, requires: [RES_GUN], disabledBy: [RES_END, RES_OVER]}
+            """, adjust: snapshot => snapshot with { DebugMode = debug, CompletedResearch = [.. snapshot.CompletedResearch, .. researched] });
+        foreach (var item in arena.Battle.InventoryOf(arena.Soldier).ToArray()) arena.Battle.RemoveItem(item);
+        var gun = GunFor(arena.Battle, arena.Soldier);
+        arena.See();
+        var host = arena.Campaign.GetQuery<IBattleHostQueries>()!;
+        Assert.Equal(open, host.QueryCursor(Player, Aimed(arena, gun), Alien, false)!.NumbersKnown);
+        Assert.Equal(open, Assert.Single(host.QueryMeleePreview(Player, arena.Soldier.Id)!).Range is not null);
+        Assert.Equal(open ? ["CAT_GUNS"] : [], host.QueryInventory(Player, arena.Soldier.Id)!.Carried.Single(item => item.ItemId == gun.Id).SearchNames);
+    }
+
     [Fact]
     public void TheDamageIsThatOfTheAmmunitionOrOfAWeaponThatIgnoresItsPower()
     {

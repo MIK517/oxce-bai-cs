@@ -58,6 +58,23 @@ public sealed class SaveGameStateTests
         Assert.Equal(0, _application.Closes);
     }
 
+    /// <summary>The reference saves between two steps of X-COM's AI; one may be running when the ten passes are over.</summary>
+    [Theory]
+    [InlineData(5)]
+    [InlineData(40)]
+    public void TheSaveWaitsForAStepOfTheAi(int passes)
+    {
+        _application.SaveWaits = true;
+        var state = Open(SaveKind.Quick);
+        _harness.Advance(10, passes);
+        Assert.Same(state, _harness.Top);
+        Assert.Empty(_application.Saved);
+        _application.SaveWaits = false;
+        _harness.Advance(10, Math.Max(1, 10 - passes));
+        Assert.Equal(new SaveRequest(SaveKind.Quick), Assert.Single(_application.Saved));
+        Assert.Same(_below, _harness.Top);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

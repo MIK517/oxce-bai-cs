@@ -11,8 +11,8 @@ namespace Oxce.Gameplay.Battles;
 internal sealed partial class BattleDebriefing
 {
     private bool _statisticsProcessed;
-    private readonly List<CommendationAward> _soldiersCommended = [];
-    private readonly List<int> _deadSoldiersCommended = [];
+    private readonly List<CommendedSoldier> _soldiersCommended = [];
+    private readonly List<CommendedSoldier> _deadSoldiersCommended = [];
 
     /// <summary>The mission's score (the total of the lists' rows) and its rating text (<c>STR_RATING_OK</c>, the mod's own or "" for none).</summary>
     public int Total { get; private set; }
@@ -26,9 +26,9 @@ internal sealed partial class BattleDebriefing
     public MissionStatisticSnapshot? MissionEntry { get; private set; }
 
     /// <summary>The commendations the living soldiers earned (<c>_soldiersCommended</c>, with what each was awarded) and the dead soldiers whose diaries were handled (<c>_deadSoldiersCommended</c>).</summary>
-    public IReadOnlyList<CommendationAward> SoldiersCommended => _soldiersCommended;
+    public IReadOnlyList<CommendedSoldier> SoldiersCommended => _soldiersCommended;
 
-    public IReadOnlyList<int> DeadSoldiersCommended => _deadSoldiersCommended;
+    public IReadOnlyList<CommendedSoldier> DeadSoldiersCommended => _deadSoldiersCommended;
 
     /// <summary>Some soldiers were promoted by the debriefing (<c>_promotions</c>: the promotions window shows).</summary>
     public bool Promotions { get; private set; }
@@ -126,13 +126,7 @@ internal sealed partial class BattleDebriefing
     /// <summary><c>Soldier::getWoundRecovery(0, 0)</c>: the days left, rounded up.</summary>
     private static int DaysWounded(SoldierPersonalState personal) => (int)Math.Ceiling(personal.Recovery);
 
-    /// <summary><c>BattleUnit::hasGainedAnyExperience</c>: throwing counts only with the extended award system.</summary>
-    private bool HasGainedAnyExperience(BattleUnit unit)
-    {
-        var experience = unit.Experience;
-        return experience.Bravery != 0 || experience.Reactions != 0 || experience.Firing != 0 || experience.PsiSkill != 0 || experience.PsiStrength != 0 || experience.Melee != 0 ||
-            _rules.Campaign.Combat.ExtendedExperienceAwardSystem && experience.Throwing != 0 || experience.Mana != 0;
-    }
+    private bool HasGainedAnyExperience(BattleUnit unit) => BattleState.HasGainedAnyExperience(unit, _rules);
 
     /// <summary>The post-mortem kills of the dead soldiers, and the best of each rank and overall among the dead (<c>DebriefingState.cpp:611-701</c>).</summary>
     private void AwardBestOf(int total)
@@ -239,9 +233,8 @@ internal sealed partial class BattleDebriefing
             _campaign.ChangeSoldier(id, personal => personal with { Diary = SoldierDiaryUpdates.Update(personal.Diary, statistics, outcome, _campaign.MissionStatistics, counts) });
 
             var awarded = _campaign.ManageCommendations(id, soldier.SoldierType);
-            if (!outcome.MissingInAction && !outcome.KilledInAction)
-                _soldiersCommended.AddRange(awarded.Select(award => new CommendationAward(id, award.RuleId, award.Noun, award.DecorationLevel)));
-            else _deadSoldiersCommended.Add(id);
+            if (outcome.MissingInAction || outcome.KilledInAction) _deadSoldiersCommended.Add(_campaign.Commend(id, awarded));
+            else if (awarded.Count != 0) _soldiersCommended.Add(_campaign.Commend(id, awarded));
         }
     }
 }

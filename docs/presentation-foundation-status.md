@@ -1110,7 +1110,7 @@ By slice, newest first:
 Left to build on from S17: `ScreenContext.InitCursor`, `ScreenState.SetPaletteByDepth`, `KeyBindings.Warning`,
 `DesktopQuitShortcut.CurrentPlatform`, `CampaignComposition` (`AttachLocal`, `LoadAssets`,
 `CreateSetup`: what the game and the smoke run share; its tests in `tests/Oxce.UnitTests/App`),
-`RuntimeSurfaceCatalog`, `UnicodeText.Flatten`, `BattleUiContext.LayerText` and `FactionName`,
+`RuntimeSurfaceCatalog`, `UnicodeText.Flatten`, `BattleUiContext.LayerText`,
 `GeoscapeClientSetup.CurrencySymbol`, and `ScreenHarness.BattleLayer`'s `language`. Open refusal (ADR 0049): a
 selectable `TextList` under the cursor, or its arrows drawn, without a font throws `InvalidOperationException`.
 

@@ -811,13 +811,8 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Contains(Log, static line => line.StartsWith("[ERROR]\tThe save could not be loaded: ", StringComparison.Ordinal));
     }
 
-    /// <summary>LoadGameState::think has the battlescape and its terrain's sprites in its try: what a mod lacks there fails the load, not the game.</summary>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("a picture of the panel")]
-    [InlineData("the terrain's PCK")]
-    [InlineData("the terrain's TAB")]
-    public void ABattleThatCannotBeShownFailsTheLoadAndTheGameGoesOnFromTheMainMenu(string? fault)
+    /// <summary>What a battle's screen and its terrain need, but for what is at <paramref name="fault"/>.</summary>
+    private void InstallBattle(string? fault = null)
     {
         InstallCampaign();
         var rules = BattlePanelFixture.Rules([]).Replace("armors:\n", "armors:\n  - {type: STR_HULL, corpseBattle: [STR_BROKEN], loftempsSet: [0], spriteSheet: SMOKE.PCK, drawingRoutine: 4}\n", StringComparison.Ordinal) + """
@@ -833,18 +828,32 @@ public sealed class GameApplicationTests : IDisposable
         File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.MCD"), new byte[62]);
         if (fault != "the terrain's PCK") File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.PCK"), [0, 255]);
         if (fault != "the terrain's TAB") File.WriteAllBytes(Path.Combine(root, "TERRAIN", "YARD.TAB"), [0, 0]);
-        var game = Open();
-        RunToMenu();
-        WriteSave(game, "plain.sav", "Plain");
-        WriteSave(game, "battle.sav", "Battle", static snapshot => snapshot with
+    }
+
+    private void WriteBattleSave(GameApplication game, int tanks = 1) =>
+        WriteSave(game, "battle.sav", "Battle", snapshot => snapshot with
         {
             Battle = new BattleSnapshot(10, 10, 1, "STR_UFO_CRASH_RECOVERY")
             {
                 Turn = 5,
                 MapDataSets = ["YARD"],
-                Units = [new BattleUnitSnapshot(1_000_001, "STR_TANK", "STR_HULL", BattleFaction.Player) { Position = new(3, 3, 0), Controller = BattleController.Human(0) }],
+                Units = [.. Enumerable.Range(0, tanks).Select(static index => new BattleUnitSnapshot(1_000_001 + index, "STR_TANK", "STR_HULL", BattleFaction.Player) { Position = new(3 + 2 * index, 3, 0), Controller = BattleController.Human(0) })],
             },
         });
+
+    /// <summary>LoadGameState::think has the battlescape and its terrain's sprites in its try: what a mod lacks there fails the load, not the game.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("a picture of the panel")]
+    [InlineData("the terrain's PCK")]
+    [InlineData("the terrain's TAB")]
+    public void ABattleThatCannotBeShownFailsTheLoadAndTheGameGoesOnFromTheMainMenu(string? fault)
+    {
+        InstallBattle(fault);
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "plain.sav", "Plain");
+        WriteBattleSave(game);
         Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
         Cycle();
         var session = game.Session!;
@@ -869,6 +878,153 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Null(game.LoadCampaign("plain.sav"));
         Cycle();
         Assert.Equal("Plain", game.Session!.Campaign.Identity.Name);
+    }
+
+    /// <summary>A quick save while the aliens' turn is shown has X-COM's new turn, in which <c>autoCombatEachTurn</c> has ended the option: a load must not play it by the AI (ADR 0056).</summary>
+    [Fact]
+    public void ASaveOfABattleTakesWhatTheRulesDidToAutoCombatBeforeItIsShown()
+    {
+        InstallBattle();
+        var game = Open();
+        RunToMenu();
+        WriteBattleSave(game);
+        Assert.Null(game.LoadCampaign("battle.sav"));
+        for (var pass = 0; pass < 12; pass++) Cycle();
+        Assert.IsType<BattlescapeState>(game.App.Compositor.Top);
+        game.App.Context.Ui.SetAutoCombat(true);
+        Assert.True(game.App.Options.GetBool("autoCombat"));
+        game.Session!.Client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new AutoCombatChanged(0, false)]));
+        Assert.Null(game.SaveCampaign(new SaveRequest(SaveKind.Quick)));
+        Assert.Equal((false, false), (game.App.Context.Ui.AutoCombat, game.App.Options.GetBool("autoCombat")));
+    }
+
+    public enum StepEnd { GoesOn, EndsTheBattle, Fails }
+
+    /// <summary>The reference saves and loads between two steps of X-COM's AI: a key pressed during one waits for its end, also where the battle is over then or the rules threw (the branch audit's G-M2).</summary>
+    [Theory]
+    [InlineData(StepEnd.GoesOn, false)]
+    [InlineData(StepEnd.GoesOn, true)]
+    [InlineData(StepEnd.EndsTheBattle, false)]
+    [InlineData(StepEnd.Fails, false)]
+    [InlineData(StepEnd.Fails, true)]
+    public void AQuickSaveOrLoadDuringAStepOfTheAiHappensAfterIt(StepEnd end, bool load)
+    {
+        InstallBattle();
+        var game = Open();
+        RunToMenu();
+        // The step of a tank that is alone ends the turn, and without an alien the battle.
+        WriteBattleSave(game, tanks: end == StepEnd.EndsTheBattle ? 1 : 2);
+        Assert.Null(game.LoadCampaign("battle.sav"));
+        for (var pass = 0; pass < 12; pass++) Cycle();
+        var screen = Assert.IsType<BattlescapeState>(game.App.Compositor.Top);
+        Assert.Null(game.SaveCampaign(new SaveRequest(SaveKind.Quick)));
+        var file = Path.Combine(User, "xcom1", "_quick_.asav");
+        if (!load) File.Delete(file);
+        var session = game.Session!;
+        var decider = new Decides(end == StepEnd.Fails);
+        Battle(session.Campaign)!.AiDecider = decider;
+        var scheduler = new ManualSessionScheduler();
+        session.Host.Scheduler = scheduler;
+        Assert.False(game.SaveWaits);
+        game.App.Context.Ui.SetAutoCombat(true);
+        for (var pass = 0; pass < 50 && !session.Host.Busy; pass++) Cycle();
+        Assert.IsType<PlayAutoCombat>(session.Host.Running);
+        Cycle(Key(load ? 0x40000042 : 0x4000003Eu));
+        Settle();
+        var waited = (game.SaveWaits, game.App.Compositor.Top is LoadGameState, game.App.Compositor.Top is SaveGameState, game.Session, File.Exists(file));
+        // Before anything is asserted: the end of the game waits for a command that still runs, which would hang a test that failed.
+        Assert.True(scheduler.RunNext());
+        Assert.Equal((true, load, !load, session, load), waited);
+        Assert.Equal(1, decider.Thinks);
+        Assert.Equal(end == StepEnd.EndsTheBattle, session.Campaign.GetQuery<IBattleOutcomeQuery>()!.OutcomePending());
+        _now += 50;
+        Cycle();
+        Assert.False(session.Host.Busy);
+        Assert.Equal(load, !ReferenceEquals(session, game.Session));
+        Assert.DoesNotContain(Log, static line => line.StartsWith("[ERROR]\t", StringComparison.Ordinal) && line.Contains(SessionReasons.CommandRunning, StringComparison.Ordinal));
+        if (load) return;
+        // A battle that is over, or that the rules have given up, is not saved, as at any other time, and that is told.
+        Assert.Equal(end == StepEnd.GoesOn, File.Exists(file));
+        if (end == StepEnd.GoesOn) Assert.Same(screen, game.App.Compositor.Top);
+        else Assert.Contains(end == StepEnd.Fails ? "after an internal error" : "over", Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
+    }
+
+    /// <summary>Another player's end of the turn runs through the aliens' turn, in which both are refused (ADR 0054), as is any other command.</summary>
+    [Fact]
+    public void ASaveDoesNotWaitForAnotherCommand()
+    {
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        Assert.False(game.SaveWaits);
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Cycle();
+        var scheduler = new ManualSessionScheduler();
+        var host = game.Session!.Host;
+        host.Scheduler = scheduler;
+        using var other = host.Attach(new PlayerId(2));
+        other.Submit(new Background());
+        Assert.Equal((true, false), (host.Busy, game.SaveWaits));
+        scheduler.RunNext();
+        host.Pump(TimeSpan.Zero);
+        Assert.Null(host.Running);
+    }
+
+    /// <summary>An AI that leaves its unit where it is, or throws.</summary>
+    private sealed class Decides(bool throws) : IBattleAiDecider
+    {
+        public int Thinks { get; private set; }
+
+        public void Think(BattleState battle, BattleAiAction action)
+        {
+            Thinks++;
+            if (throws) throw new InvalidOperationException("The AI failed.");
+            action.Type = BattleActionType.None;
+            action.Target = action.Actor.RequiredPosition;
+        }
+    }
+
+    /// <summary>The same at the end of <c>--campaign-sdl</c>, whose last save comes before the options are written.</summary>
+    [Fact]
+    public void TheCampaignCommandWritesTheOptionsAfterTheSaveThatChangesThem()
+    {
+        InstallBattle();
+        var game = Open();
+        RunToMenu();
+        WriteBattleSave(game);
+        using var extensions = ManagedExtensionHost.LoadFromDirectory(Path.Combine(_root, "extensions"), new DiagnosticCollector(), cancellationToken: TestContext.Current.CancellationToken);
+        using var session = GameSession.Load(game.Content!, extensions, _log, SaveSlot.At(Path.Combine(User, "xcom1", "battle.sav"), game.Content!, _log));
+        session.Show(game.App);
+        for (var pass = 0; pass < 12; pass++) Cycle();
+        Assert.IsType<BattlescapeState>(game.App.Compositor.Top);
+        var code = CampaignSdlCommand.Play(game.App, session, AppUserFolder.Resolve(User)!, _log, () =>
+        {
+            game.App.Context.Ui.SetAutoCombat(true);
+            session.Client.BattleContext!.Feed!.OnEvents(new SessionEvents(new PlayerId(1), null, [new AutoCombatChanged(0, false)]));
+            return 0;
+        });
+        Assert.Equal((0, false, false), (code, game.App.Options.GetBool("autoCombat"), Saved.Load().GetBool("autoCombat")));
+    }
+
+    /// <summary>An exception out of the save's finish of a battle ends the command, but not before the options are written.</summary>
+    [Fact]
+    public void TheCampaignCommandWritesTheOptionsAlsoWhenTheSaveThrows()
+    {
+        InstallBattle();
+        var game = Open();
+        RunToMenu();
+        WriteBattleSave(game);
+        using var extensions = ManagedExtensionHost.LoadFromDirectory(Path.Combine(_root, "extensions"), new DiagnosticCollector(), cancellationToken: TestContext.Current.CancellationToken);
+        using var session = GameSession.Load(game.Content!, extensions, _log, SaveSlot.At(Path.Combine(User, "xcom1", "battle.sav"), game.Content!, _log));
+        session.Show(game.App);
+        Assert.Throws<ObjectDisposedException>(() => CampaignSdlCommand.Play(game.App, session, AppUserFolder.Resolve(User)!, _log, () =>
+        {
+            game.App.Context.Ui.SetAutoCombat(true);
+            // A closed session's save throws what no save's failure does.
+            session.Dispose();
+            return 0;
+        }));
+        Assert.True(Saved.Load().GetBool("autoCombat"));
     }
 
     [Fact]
@@ -964,6 +1120,26 @@ public sealed class GameApplicationTests : IDisposable
     [InlineData(2, false, true, false, false, 2)]
     public void AnUnattendedRunFailsWhenTheCampaignOrTheSaveWasNotReached(int host, bool failed, bool campaign, bool loading, bool loaded, int expected) =>
         Assert.Equal(expected, GameCommand.SmokeResult(host, failed, campaign, loading, loaded));
+
+    /// <summary>An unattended run takes Enter through what follows a battle; the debriefing and the windows after it stopped it for as long as it did not know them (the branch audit's X-M1).</summary>
+    [Fact]
+    public void AnUnattendedRunClosesWhatFollowsABattleAndNamesWhatStoppedIt()
+    {
+        foreach (var type in new[] { typeof(DebriefingState), typeof(CannotReequipState), typeof(PromotionsState), typeof(CommendationState), typeof(CommendationLateState), typeof(InfoboxState), typeof(InfoboxOKState) })
+            Assert.True(GameCommand.SmokeClosesAfterBattle((ScreenState)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type)), type.Name);
+        InstallCampaign();
+        var game = Open();
+        RunToMenu();
+        Assert.Equal(nameof(MainMenuState), GameCommand.SmokeTop(game.App.Compositor.Top!));
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Cycle();
+        // The geoscape is what the run ends at.
+        Assert.False(GameCommand.SmokeClosesAfterBattle(game.App.Compositor.Top!));
+        Assert.Equal("LegacyLoopState with GeoscapeClient", GameCommand.SmokeTop(game.App.Compositor.Top!));
+        game.App.Compositor.Push(ErrorMessageState.ForMenu(game.App.Context, "BROKEN", game.App.Compositor.Top!.Palette, OptionsOrigin.Geoscape));
+        Assert.False(GameCommand.SmokeClosesAfterBattle(game.App.Compositor.Top!));
+        Assert.Equal("ErrorMessageState \"BROKEN\"", GameCommand.SmokeTop(game.App.Compositor.Top!));
+    }
 
     /// <summary>The menus have one limit for all of them; a battle has it anew whenever it shows something or its host is further, also where the clock wraps.</summary>
     [Fact]
@@ -1352,24 +1528,9 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal((640, false, 9), (Saved.Load().GetInt("displayWidth"), game.App.Options.GetBool("keepAspectRatio"), Saved.Load().GetInt("battleScrollSpeed")));
         AssertPlaysOn();
 
-        // A value the battle's rules model at one setting only is refused by the battle's reason, and nothing changes.
         page = OpenOptions();
-        if (inBattle)
-        {
-            (played, battleOptions) = (campaign.UserOptions, battle!.Options);
-            game.Options.Set("battleInstantGrenade", "true");
-            game.Options.Set("language", "de");
-            Click(page.Ok);
-            Assert.EndsWith("battle.fixed-option-unsupported", Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
-            Assert.Equal(("en-US", "English", "en-US"), (game.App.Options.GetString("language"), game.App.Context.Language!.GetString("STR_SAMPLE").Text,
-                Saved.Load().GetString("language")));
-            Assert.Same(played, campaign.UserOptions);
-            Assert.Same(battleOptions, battle.Options);
-            Settle();
-            Cycle(Key(13));
-            Assert.Same(page, game.App.Compositor.Top);
-            game.Options.Set("battleInstantGrenade", "false");
-        }
+        // autoCombat is taken in a battle too, whose switches stay.
+        game.Options.Set("autoCombat", "true");
 
         // OK with the language, a key and an option of the campaign's: the host takes them, and the campaign's clients follow.
         game.Options.Set("language", "de");
@@ -1390,7 +1551,12 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Same(layer, Setup(session).Layer);
         Assert.Equal(("Deutsch", "Deutsch", 8), (Setup(session).Localize("STR_SAMPLE"), layer!.Language!.GetString("STR_SAMPLE").Text, layer.Keys["keyCancel"]));
         Assert.Same(battle, Battle(campaign));
-        if (inBattle) Assert.NotSame(battleOptions, battle!.Options);
+        Assert.True(campaign.UserOptions.GetBool("autoCombat"));
+        if (inBattle)
+        {
+            Assert.NotSame(battleOptions, battle!.Options);
+            Assert.False(battle.Options.Pathing.AutoCombat);
+        }
         // The geoscape's craft and target windows show the ETA as the advanced page sets it.
         Assert.Equal(2, Setup(session).ShowEtaMode);
         // The layer's widgets read its interface options live.
@@ -1432,10 +1598,86 @@ public sealed class GameApplicationTests : IDisposable
         }
     }
 
+    private sealed record Running : IBackgroundCommand;
+
+    /// <summary>
+    /// Another player's end of a turn runs while this one, in the geoscape, has the options open: OK is refused with the draft kept and nothing applied or saved, and pressed again takes them whole. Options that the
+    /// campaign has taken before such a turn began, as while the display is asked about, reach the geoscape in it, whose labels follow when the session answers again.
+    /// </summary>
+    [Fact]
+    public void TheOptionsOverASessionAtWorkAreTakenWholeOnceItIsDone()
+    {
+        InstallCampaign();
+        Write("common/Language/en-US.yml", "en-US:\n  STR_SAMPLE: \"English\"\n");
+        Write("common/Language/de.yml", "de:\n  STR_SAMPLE: \"Deutsch\"\n");
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Cycle();
+        var session = game.Session!;
+        using var other = session.Host.Attach(new PlayerId(1));
+        var (campaign, content, played, saved) = (session.Campaign, game.Content, session.Campaign.UserOptions, Saved.Load().GetString("language"));
+        Setup(session).Menu!(CampaignMenu.Pause, null);
+        Settle();
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Options);
+        var page = Assert.IsType<OptionsGeoscapeState>(game.App.Compositor.Top);
+        game.Options.Set("language", "de");
+        game.Options.Set("canSellLiveAliens", "true");
+        game.Options.Set("displayWidth", "800");
+
+        During(() =>
+        {
+            Click(page.Ok);
+            Assert.EndsWith(SessionReasons.CommandRunning, Assert.IsType<ErrorMessageState>(game.App.Compositor.Top).Message.Content, StringComparison.Ordinal);
+            Assert.Same(played, campaign.UserOptions);
+            Assert.Same(content, game.Content);
+            Assert.Equal(("en-US", saved, "English"), (game.App.Options.GetString("language"), Saved.Load().GetString("language"), Setup(session).Localize("STR_SAMPLE")));
+            Assert.Equal(("de", "true"), (game.Options.Draft.GetString("language"), game.Options.Draft.Get("canSellLiveAliens")));
+        });
+        Settle();
+        Cycle(Key(13));
+        Assert.Same(page, game.App.Compositor.Top);
+
+        Click(page.Ok);
+        Settle();
+        var question = Assert.IsType<OptionsConfirmState>(game.App.Compositor.Top);
+        Assert.True(campaign.Options.CanSellLiveAliens);
+        During(() =>
+        {
+            question.Yes.MouseClick(InterfaceAction.MouseButton(false, 1, 0, 0));
+            Cycle();
+            Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+            Assert.Equal(("de", "de", "Deutsch"), (campaign.UserOptions!.GetString("language"), Saved.Load().GetString("language"), Setup(session).Localize("STR_SAMPLE")));
+            Assert.Same(game.App.Options, game.Content!.Options);
+        });
+        Cycle();
+        Assert.Equal("", session.Client.Status);
+
+        // The end of the game waits for a command that still runs, which would hang a test that failed.
+        void During(Action act)
+        {
+            var scheduler = new ManualSessionScheduler();
+            session.Host.Scheduler = scheduler;
+            other.Submit(new Running());
+            try
+            {
+                Assert.True(session.Host.Busy);
+                act();
+            }
+            finally
+            {
+                scheduler.RunNext();
+                session.Host.Pump(TimeSpan.Zero);
+            }
+            Assert.False(session.Host.Busy);
+        }
+    }
+
     [Fact]
     public void TheDefaultsOverARunningCampaignKeepTheModsFixedOptionsInTheHostAndTheSessionsContent()
     {
-        InstallCampaign("fixedUserOptions:\n  strafe: true\n  oxceMaxEquipmentLayoutTemplates: 15\n");
+        InstallCampaign("fixedUserOptions:\n  strafe: true\n  oxceMaxEquipmentLayoutTemplates: 15\n  autoCombat: true\n");
         var game = Open();
         RunToMenu();
         WriteSave(game, "a.sav", "Alpha");
@@ -1443,6 +1685,7 @@ public sealed class GameApplicationTests : IDisposable
         Cycle();
         var session = game.Session!;
         Assert.True(session.Campaign.UserOptions!.GetBool("strafe"));
+        Assert.True(session.Campaign.UserOptions!.GetBool("autoCombat"));
 
         Setup(session).Menu!(CampaignMenu.Pause, null);
         Settle();
@@ -1458,6 +1701,23 @@ public sealed class GameApplicationTests : IDisposable
         var content = (GameContent)typeof(GameSession).GetField("_content", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session)!;
         Assert.Equal((true, true, 20), (played.GetBool("strafe"), content.Options.GetBool("strafe"), played.GetInt("oxceMaxEquipmentLayoutTemplates")));
         Assert.Same(content, game.Content);
+        // But autoCombat, which the battle's key changes after the mods have fixed it, is the application's.
+        Assert.Equal((false, false, false), (game.App.Options.GetBool("autoCombat"), played.GetBool("autoCombat"), content.Options.GetBool("autoCombat")));
+    }
+
+    [Fact]
+    public void AnAutoCombatThatTheModsFixIsNotTurnedOnAgainByALoad()
+    {
+        InstallCampaign("fixedUserOptions:\n  strafe: true\n  autoCombat: true\n");
+        var game = Open();
+        RunToMenu();
+        WriteSave(game, "a.sav", "Alpha");
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Assert.True(game.Session!.Campaign.UserOptions!.GetBool("autoCombat"));
+        // The battle's key.
+        game.App.Context.Ui.SetAutoCombat(false);
+        Assert.Null(game.LoadCampaign("a.sav"));
+        Assert.Equal((false, true), (game.Session!.Campaign.UserOptions!.GetBool("autoCombat"), game.Session.Campaign.UserOptions!.GetBool("strafe")));
     }
 
     [Fact]

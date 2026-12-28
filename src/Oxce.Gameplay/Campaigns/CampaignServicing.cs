@@ -42,7 +42,8 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
                 {
                     var weaponRule = _content.RuntimeRules.CraftWeapons.GetRequiredValue(weapon.RuleId);
                     var clipSize = weaponRule.Clip.Length == 0 ? 0 : _content.RuntimeRules.Items.GetRequiredValue(weaponRule.Clip).ClipSize;
-                    if (weaponRule.RearmRate < 0 || weaponRule.AmmoMaximum < 0 || weapon.Ammo > weaponRule.AmmoMaximum ||
+                    // More rounds than the maximum are legal: CraftWeapon::load does not clamp, only setAmmo does.
+                    if (weaponRule.RearmRate < 0 || weaponRule.AmmoMaximum < 0 ||
                         (long)weapon.Ammo + weaponRule.RearmRate > int.MaxValue || (long)weaponRule.AmmoMaximum + Math.Max(0, clipSize - 1) > int.MaxValue)
                         return ForecastLimits.CraftWeaponServiceValuesRange;
                 }

@@ -259,7 +259,7 @@ internal static partial class BattleScriptBindings
 
     // ---- BattleUnit ----
 
-    private static BattleItem? Hand(BattleScriptHost host, BattleUnit unit, bool right) => host.Battle.HandItem(unit, right);
+    private static BattleItem? Hand(BattleScriptHost host, BattleUnit unit, bool right) => host.Battle.Inventory.HandItem(unit, right);
 
     private static int StatOf(BattleUnitStats stats, string name) => name switch
     {

@@ -43,4 +43,5 @@ public static class ModDiagnosticCodes
     public const string PluralString = "OXCE-MOD-0039";
     public const string OutdatedGameData = "OXCE-MOD-0040";
     public const string CompiledCacheNotWritten = "OXCE-MOD-0041";
+    public const string StartingAmmoAboveMaximum = "OXCE-MOD-0042";
 }

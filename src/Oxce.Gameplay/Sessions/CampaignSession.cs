@@ -38,6 +38,9 @@ public sealed class CampaignSession
     /// </summary>
     public bool Busy => _busy;
 
+    /// <summary>The background command that keeps the session <see cref="Busy"/>, for the frame thread; null for none.</summary>
+    public ICampaignCommand? Running => _run?.Command;
+
     /// <summary>Starts the work of background commands: inline by default (the command runs before the submit returns), a thread in the app, a manual queue in tests.</summary>
     public ISessionCommandScheduler Scheduler
     {
@@ -208,7 +211,7 @@ public sealed class CampaignSession
             if (_battle is not { } battle || _ownership is not { } ownership) return null;
             if (!_playerQueries.TryGetValue(player, out var queries))
                 _playerQueries[player] = queries = new BattlePlayerQueries(battle, () => ownership.ViewerOf(player),
-                    () => _busy, () => _snapshot.GetValueOrDefault(player), () => _progress);
+                    () => _busy, () => _snapshot.GetValueOrDefault(player), () => _progress, ownership.HasViewer(player));
             return queries;
         }
     }
@@ -576,9 +579,43 @@ public sealed class CampaignSession
     {
         lock (_gate)
         {
-            _attachments.Remove(attachment);
+            // A second dispose of a handle must not close what the player's next attachment has opened.
+            if (!_attachments.Remove(attachment)) return;
             // A player that left no longer covers anything; its cover must not pause the others for good.
             Clock.SetCovered(attachment.Player, false);
+            _left.Add(attachment.Player);
+            CloseInventoriesOfLeft();
+        }
+    }
+
+    /// <summary>The players that left while their open inventory could not be closed yet (from an event's callback, or while a command runs).</summary>
+    private readonly List<PlayerId> _left = [];
+
+    private void CloseInventoriesOfLeft()
+    {
+        if (_dispatching || _busy || _left.Count == 0) return;
+        PlayerId[] left = [.. _left];
+        _left.Clear();
+        CloseInventories(left);
+    }
+
+    /// <summary>
+    /// Closes every inventory that a player has open in the battle, as that player's own command (ADR 0056), and tells the players what came of it: the host does it before a save.
+    /// It does nothing while a command runs, whose end of the turn closes them, and from an event's callback.
+    /// </summary>
+    public void CloseInventories() => CloseInventories(null);
+
+    private void CloseInventories(IReadOnlyCollection<PlayerId>? players)
+    {
+        lock (_gate)
+        {
+            if (_busy || _dispatching || _battle is not { } battle || _ownership is not { } ownership) return;
+            foreach (var unit in battle.QueryControllers())
+            {
+                if (!unit.InventoryOpen || ownership.ControllerOf(unit.UnitId) is not { } owner || players?.Contains(owner) == false) continue;
+                var command = new CloseInventory(unit.UnitId);
+                Broadcast(new SessionEvents(owner, command, _commands.Execute(owner, command).Events));
+            }
         }
     }
 
@@ -598,6 +635,12 @@ public sealed class CampaignSession
 
     private void Broadcast(SessionEvents batch)
     {
+        Dispatch(batch);
+        CloseInventoriesOfLeft();
+    }
+
+    private void Dispatch(SessionEvents batch)
+    {
         // A refusal changed nothing, so it is the sender's answer only (ADR 0037 rule 3).
         if (batch.Events.All(static e => e is CampaignActionBlocked)) return;
         // The revision counts the players' commands: the host's own (clock chunks, dogfight steps, extension commands) reach clients as notices once a step
@@ -613,6 +656,9 @@ public sealed class CampaignSession
                 // Each client hears the events its viewer may see; one with nothing left to hear is not called. The sender's command goes to
                 // the sender (and to everyone for a host command), not to the other players.
                 var shown = ViewFor(attachment.Player, batch.Events);
+                // A command that is refused after it closed the sender's inventory has both to tell; the refusal is still the sender's alone.
+                if (batch.Actor != PlayerId.Host && batch.Actor != attachment.Player && shown.Any(static e => e is CampaignActionBlocked))
+                    shown = [.. shown.Where(static e => e is not CampaignActionBlocked)];
                 if (shown.Count == 0) continue;
                 var own = batch.Actor == attachment.Player || batch.Actor == PlayerId.Host;
                 var heard = ReferenceEquals(shown, batch.Events) && (own || batch.Command is null) ? batch : new SessionEvents(batch.Actor, own ? batch.Command : null, shown);
@@ -624,6 +670,7 @@ public sealed class CampaignSession
                     // A broken observer must not undo a committed command or starve the other clients.
                     _attachments.Remove(attachment);
                     Clock.SetCovered(attachment.Player, false);
+                    _left.Add(attachment.Player);
                     _faults.Add($"{attachment.Player} detached: {exception.GetType().Name}: {exception.Message}");
                 }
             }
@@ -760,6 +807,7 @@ public static class SessionClientQueries
         typeof(IContainmentQuery),
         typeof(Campaigns.World.ICampaignWorldQuery),
         typeof(Campaigns.World.ICampaignLandingQuery),
+        typeof(Campaigns.World.ICampaignMissionInfoQuery),
         typeof(Campaigns.World.ICampaignBaseDefenseQuery),
         typeof(Campaigns.World.ICampaignInterceptionQuery),
     ];

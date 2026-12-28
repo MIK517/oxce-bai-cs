@@ -332,6 +332,7 @@ public static class RuntimeRuleLinker
             {
                 MovementType = rule.Value.Integers["movementType"],
                 Type = rule.Id,
+                Article = rule.Value.Strings["ufopediaType"] is { Length: > 0 } article ? article : rule.Id,
                 Group = rule.Value.Integers["group"],
                 CorpseGeoscape = OptionalItem(itemHandles, rule.Value.Strings["corpseGeo"]),
                 Stats = rule.Value.Stats.Values,
@@ -402,6 +403,7 @@ public static class RuntimeRuleLinker
                 rule.Id, rule.Value.LabelLongitude, rule.Value.LabelLatitude, rule.Value.LabelColor, rule.Value.ZoomLevel)).ToArray()),
             MaximumViewDistance = content.CampaignStart.Settings.MaximumViewDistance,
             MaximumDarknessToSeeUnits = content.CampaignStart.Settings.MaximumDarknessToSeeUnits,
+            AlienInventory = content.CampaignStart.Settings.AlienInventory,
             HunterKillerFastRetarget = content.CampaignStart.Settings.HunterKillerFastRetarget,
             AllowAlienBasesOnWrongTextures = content.CampaignStart.Settings.AllowAlienBasesOnWrongTextures,
             AllowCountriesToCancelAlienPact = content.CampaignStart.Settings.AllowCountriesToCancelAlienPact,
@@ -912,6 +914,7 @@ public static class RuntimeRuleLinker
                 StartingCondition = source.Strings["startingCondition"],
                 Race = source.Strings["race"],
                 AlienBaseDiscoveredMessage = source.Strings["alienBaseDiscoveredMessage"],
+                AlertDescription = source.Strings["alertDescription"],
                 Debriefing = BuildDeploymentDebriefing(id, source, origin),
                 Battle = new RuntimeDeploymentBattle(source.Integers["width"], source.Integers["length"],
                     source.Integers["height"], source.Integers["turnLimit"], source.Integers["chronoTrigger"],
@@ -1038,7 +1041,7 @@ public static class RuntimeRuleLinker
             var crafts = Sequence(node, "crafts").Select(entry => new RuntimeStartingCraft(
                 RequiredId(craftHandles, Type(entry), "startingBase", variant.ToString(), "crafts"),
                 Integer(entry, "id"))
-            { Template = RuntimeCraftTemplateLoader.Read(entry as YamlMappingNode) }).ToArray();
+            { Template = WarnOfAmmo(entry, RuntimeCraftTemplateLoader.Read(entry as YamlMappingNode)) }).ToArray();
             var soldiers = Sequence(node, "soldiers").Select(entry => new RuntimeStartingSoldier(
                 RequiredId(soldierHandles, Type(entry, defaultSoldier), "startingBase", variant.ToString(),
                     "soldiers"), Integer(entry, "id"))
@@ -1067,7 +1070,9 @@ public static class RuntimeRuleLinker
             }
 
             // Mod::newSave gives both to the new campaign.
-            DeferStartingBaseKey("globalTemplates", "the equipment templates are Phase 8 branch 4's and the craft loadouts branch 8's (SavedGame::loadTemplates)");
+            var templates = node.TryGet("globalTemplates", out var templatesNode) ? templatesNode as YamlMappingNode : null;
+            if (templates?.Entries.Any(static entry => entry.ScalarKey?.StartsWith("globalCraftLoadout", StringComparison.Ordinal) == true) == true)
+                DeferStartingBaseKey("globalTemplates", "its craft loadouts are Phase 8 branch 8's (SavedGame::loadTemplates); its equipment layouts are given");
             DeferStartingBaseKey("ufopediaRuleStatus", "the articles' status is Phase 8 branch 10's (SavedGame::loadUfopediaRuleStatus)");
             // Base::load reads these of the starting base too (Mod::newSave).
             DeferStartingBaseKey("transfers", "the base's transfers are Phase 8 branch 9's (Base::load)");
@@ -1092,7 +1097,26 @@ public static class RuntimeRuleLinker
                 Latitude = YamlValueReader.ReadDouble(node, "lat", 0),
                 Name = node.TryGet("name", out var baseName) ? YamlValueReader.ReadString(baseName!) : string.Empty,
                 FakeUnderwater = Flag(node, "fakeUnderwater"),
+                GlobalTemplates = templates,
             };
+
+            // Legal in the reference, as CraftWeapon::load does not clamp, but most likely a mistake of the mod.
+            RuntimeCraftTemplate? WarnOfAmmo(YamlNode entry, RuntimeCraftTemplate? craft)
+            {
+                foreach (var weapon in craft?.Weapons ?? [])
+                {
+                    if (weapon is null || !content.EquipmentProduction.CraftWeapons.TryGet(weapon.RuleId, out var rule)) continue;
+                    var maximum = rule!.Value.Integers["ammoMax"];
+                    if (weapon.Ammo <= maximum) continue;
+                    diagnostics.Report(new DiagnosticEvent(
+                        ModDiagnosticCodes.StartingAmmoAboveMaximum,
+                        DiagnosticSeverity.Warning,
+                        $"The starting craft '{Type(entry)}' {Integer(entry, "id")} ({variant}) carries {weapon.Ammo} rounds in '{weapon.RuleId}', whose ammoMax is {maximum}; they are cut to it when it fires or rearms.",
+                        entry.Span,
+                        new DiagnosticContext(RuleType: "startingBase", RuleId: variant.ToString(), RelatedId: weapon.RuleId)));
+                }
+                return craft;
+            }
 
             void DeferStartingBaseKey(string key, string reason)
             {

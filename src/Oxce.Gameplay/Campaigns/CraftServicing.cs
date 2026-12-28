@@ -123,7 +123,8 @@ public static class CraftServicing
     {
         for (var slot = 0; slot < state.Weapons.Count; slot++)
         {
-            if (state.Weapons[slot] is not { Rearming: true } weapon) continue;
+            // CraftWeapon::isRearming: a disabled weapon keeps its flag but waits for nothing.
+            if (state.Weapons[slot] is not { Rearming: true, Disabled: false } weapon) continue;
             var rule = rules.CraftWeapons.GetRequiredValue(weapon.RuleId);
             var available = stores.GetValueOrDefault(rule.Clip);
             var result = rule.Clip.Length == 0 || available > 0

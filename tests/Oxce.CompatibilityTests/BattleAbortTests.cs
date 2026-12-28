@@ -1,5 +1,6 @@
 using Oxce.Formats.Terrain;
 using Oxce.Gameplay.Battles;
+using Oxce.Gameplay.Battles.Terrain;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
@@ -60,7 +61,7 @@ public sealed class BattleAbortTests
         return arena;
     }
 
-    internal static BattleUnit Xcom(Arena arena, int id, int x, int y, bool summoned = false, bool vip = false, string? unitType = null)
+    internal static BattleUnit Xcom(Arena arena, int id, int x, int y, bool summoned = false, bool vip = false, string? unitType = null, int? soldierId = null)
     {
         var unit = new BattleUnit(id, BattleFaction.Player, BattleController.Human(0))
         {
@@ -71,6 +72,7 @@ public sealed class BattleAbortTests
             Health = 100,
             SummonedPlayerUnit = summoned,
             IsVip = vip,
+            SoldierId = soldierId,
         };
         arena.Battle.AddUnit(unit);
         arena.Battle.SetTile(unit, At(x, y));
@@ -383,13 +385,15 @@ public sealed class BattleAbortTests
     [Fact]
     public void ACrashIsDecidedBeforeTheScriptAndWaveRefusalsAndRecordsTheSurrenderTheTallyMade()
     {
-        // A mod that fixes autoCombat on refuses a first turn it could run (FirstTurnRefusal, which the crash path does not ask); with no live alien the battle never gets there.
-        var rules = SightRules(0, unitExtra: "    autoSurrender: true\n") + "\nfixedUserOptions:\n  autoCombat: true\n";
+        // Unusable line of fire data refuses a first turn (FirstTurnRefusal, which the crash path does not ask); with no live alien the battle never gets there.
+        var rules = SightRules(0, unitExtra: "    autoSurrender: true\n");
         var (campaign, _) = Requested(rules + "\nsurrenderMode: 1\n", "UFO_SUITED");
         Started(campaign);
         campaign.Execute(new BeginBriefing("T", "C"));
         var battle = Battle(campaign);
         foreach (var unit in battle.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Hostile)) unit.Status = BattleUnitStatus.Dead;
+        battle.Field.VoxelData = new BattleVoxelData(new ushort[16]);
+        Assert.NotNull(battle.FirstTurnRefusal());
         var events = campaign.Execute(new ConfirmBriefing()).Events;
         Assert.Contains(events, static raised => raised is BattleOutcomePending { Crash: true });
         Assert.DoesNotContain(events, static raised => raised is CampaignActionBlocked);
@@ -445,6 +449,27 @@ public sealed class BattleAbortTests
         second.Battle.FinishBattleUnits();
         Assert.DoesNotContain(downBody, second.Battle.Items);
         Assert.DoesNotContain(special, second.Battle.Items);
+    }
+
+    /// <summary>
+    /// BattleUnit::addItem: a unit that an item spawned for X-COM is equipped as an alien is, two of a kind and over its strength, and what it brings is not X-COM's, so that it leaves the battle with it
+    /// (the branch audit's A-H1).
+    /// </summary>
+    [Fact]
+    public void ASpawnedPlayerUnitBringsItsOwnThingsAndTakesThemAway()
+    {
+        var arena = Duel(grenade: "spawnUnit: ALIEN\nspawnUnitFaction: 0\nspawnUnitChance: 100\nweight: 200", alienExtra: "    builtInWeapons: [GRENADE, GRENADE]\n",
+            more: static rules => rules.Replace("  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: false", "  - type: SMALL_VEHICLE_ARMOR\n    size: 1\n    allowInv: true", StringComparison.Ordinal));
+        var spawner = new BattleItem(arena.Battle.TakeItemId(), "GRENADE");
+        arena.Battle.AddItem(spawner);
+        arena.Battle.PushExplosion(new BattleAttack(BattleActionType.Throw, arena.Soldier, spawner, spawner), BattleCreationScriptTests.Center(22, 22), BattleCreationScriptTests.Center(22, 23));
+        arena.Battle.RunStates();
+        var spawned = arena.Battle.Units[^1];
+        Assert.Equal((BattleFaction.Player, true), (spawned.Faction, spawned.SummonedPlayerUnit));
+        var own = arena.Battle.InventoryOf(spawned).Where(static item => !item.IsSpecialWeapon).ToArray();
+        Assert.Equal([("GRENADE", false), ("GRENADE", false)], own.Select(static item => (item.ItemType, item.XcomProperty)));
+        arena.Battle.FinishBattleUnits();
+        Assert.All(own, item => Assert.DoesNotContain(item, arena.Battle.Items));
     }
 
     [Fact]

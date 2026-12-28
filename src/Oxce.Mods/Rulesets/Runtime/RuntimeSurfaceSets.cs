@@ -113,6 +113,9 @@ public sealed record RuntimeTerrainObject(IReadOnlyList<int> Sprites, int YOffse
     /// <summary><c>isNoFloor</c>: as a floor it holds nothing, and shows what stands below it.</summary>
     public bool HasNoFloor { get; init; }
 
+    /// <summary><c>getMiniMapIndex</c>: its frame of <c>SCANG.DAT</c>, counted from the 35th, on the minimap; 0 for none.</summary>
+    public int MiniMapIndex { get; init; }
+
     /// <summary><c>getTerrainLevel</c>: how high it lifts what stands on it, 0 to -24.</summary>
     public int TerrainLevel { get; init; }
 
@@ -204,7 +207,7 @@ public sealed class RuntimeSurfaceSetLoader(Func<string, byte[]?> readFile, Func
             var record = records[index];
             int[] frames = [.. record.Frames.Span];
             // The offset is kept in a signed byte (TileObjectCache).
-            objects[index] = new(Array.AsReadOnly(frames), unchecked((sbyte)record.PositionLevel), record.BigWall, record.IsDoor, record.IsUfoDoor, record.TargetType) { HasNoFloor = record.HasNoFloor, TerrainLevel = record.TerrainLevel };
+            objects[index] = new(Array.AsReadOnly(frames), unchecked((sbyte)record.PositionLevel), record.BigWall, record.IsDoor, record.IsUfoDoor, record.TargetType) { HasNoFloor = record.HasNoFloor, TerrainLevel = record.TerrainLevel, MiniMapIndex = record.MiniMapIndex };
         }
         foreach (var entry in patch?.Entries ?? [])
         {

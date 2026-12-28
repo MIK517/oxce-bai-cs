@@ -114,7 +114,7 @@ internal static class BattleOracleRecord
             foreach (var corner in corners.Skip(1)) if (BattleSight.DistanceSquared(unit, corner) > BattleSight.DistanceSquared(unit, farthest)) farthest = corner;
             aimTargets.Add(farthest);
             var realistic = battle.Options.RealisticAccuracy;
-            var hands = new[] { (Name: "right", Item: battle.HandItem(unit, right: true)), (Name: "left", Item: battle.HandItem(unit, right: false)) }
+            var hands = new[] { (Name: "right", Item: battle.Inventory.HandItem(unit, right: true)), (Name: "left", Item: battle.Inventory.HandItem(unit, right: false)) }
                 .Where(static hand => hand.Item is not null)
                 .Select(hand => new
                 {
@@ -212,7 +212,7 @@ internal static class BattleOracleRecord
                 else if (step == "prime")
                 {
                     // The first hand (right, then left) of the first unit whose action menu offers the priming.
-                    foreach (var held in new[] { battle.HandItem(unit, right: true), battle.HandItem(unit, right: false) })
+                    foreach (var held in new[] { battle.Inventory.HandItem(unit, right: true), battle.Inventory.HandItem(unit, right: false) })
                         if (held is not null && battle.AimMenu(battle.ResearchGate, viewer, unit.Id, held.Id)!.Items.Any(static line => line.Kind == BattleAimKind.Prime)) { primed = held; break; }
                     if (primed is not null) { actor = unit; break; }
                 }

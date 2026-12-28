@@ -53,7 +53,7 @@ public sealed class MapDragScroll(Map map, Action restoreCursor)
         ArgumentNullException.ThrowIfNull(action);
         if (action.Button != Options.BattleDragScrollButton) return;
         (IsScrolling, IsScrolled) = (true, false);
-        _pointerBefore = ToWindow(action);
+        _pointerBefore = ToWindow(Display, action);
         _offsetBefore = _map.Camera.MapOffset;
         if (!Options.BattleDragScrollInvert && !_cursorKept) (_cursor, _cursorKept) = (_pointerBefore, true);
         (_movedX, _movedY) = (0, 0);
@@ -172,9 +172,10 @@ public sealed class MapDragScroll(Map map, Action restoreCursor)
         Context.Screens?.Cursor.MoveTo(pointer.X, pointer.Y);
     }
 
-    private (int X, int Y) ToWindow(InterfaceAction action) =>
-        ((int)Math.Round(action.PointerX * Display.ScaleX) + Display.CursorLeftBlackBand,
-            (int)Math.Round(action.PointerY * Display.ScaleY) + Display.CursorTopBlackBand);
+    /// <summary>The place of the window's pixel that an action's pointer is on.</summary>
+    internal static (int X, int Y) ToWindow(Display display, InterfaceAction action) =>
+        ((int)Math.Round(action.PointerX * display.ScaleX) + display.CursorLeftBlackBand,
+            (int)Math.Round(action.PointerY * display.ScaleY) + display.CursorTopBlackBand);
 
     // The cursor goes with the map, within the picture. The reference's Round is away from zero at a half.
     private static int Follow(int cursor, int moved, double scale, int band, int size)

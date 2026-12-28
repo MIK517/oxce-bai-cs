@@ -3,8 +3,9 @@ using Oxce.Engine.Widgets;
 namespace Oxce.Engine.Menus;
 
 /// <summary>
-/// <c>ListSaveState</c>: the player's saves, one of which a new save replaces, under a row for a new one. A left click on a row
-/// opens the edit for its name; Enter or the button saves. An ironman campaign, which is named here once, has no Cancel.
+/// <c>ListSaveState</c>: the player's saves, one of which a new save replaces, under a row for a new one. A left press on a row,
+/// and no other, chooses it and opens the edit for its name; Enter or the button saves. An ironman campaign, which is named here
+/// once, has no Cancel.
 /// </summary>
 public sealed class ListSaveState : ListGamesState
 {
@@ -77,7 +78,8 @@ public sealed class ListSaveState : ListGamesState
         DisableSort();
     }
 
-    // The reference keeps the row chosen after a right click took the edit away: its Save then renames that save to an empty name.
+    // A right press ends the choice with the edit, a deliberate difference: only a left press chooses a row in the reference too, but there the row stays chosen after a right press took the edit
+    // away, and its Save then renames that save to an empty name. The window for the inventory's layouts (InventorySaveState) keeps to the same rule.
     private void Deselect()
     {
         if (_selectedRow != -1) List.SetCellText(_selectedRow, 0, _selectedText);

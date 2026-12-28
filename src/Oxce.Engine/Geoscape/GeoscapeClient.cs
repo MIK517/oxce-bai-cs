@@ -151,8 +151,9 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
             battle.HideUnseenPanics = _setup.HideUnseenPanics;
             battle.HiddenMovementBackgroundChangeFrequency = _setup.HiddenMovementBackgroundChangeFrequency;
         }
-        // The globe's labels and targets are named again.
-        Refresh();
+        // The globe's labels and targets are named again: at the first step after a command that still runs, during which the host answers nothing.
+        if (SessionBusy) _hostRevision = -1;
+        else Refresh();
         Redraw();
         _revision++;
     }
@@ -194,6 +195,14 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
 
     /// <summary>True while a background command (the AI's turn) runs: nothing reads the campaign and no clock request is sent (ADR 0043); the cover stays as it was.</summary>
     private bool SessionBusy => Port.Busy;
+
+    /// <summary>An input that asks the host is refused while a command runs, with its code as the status until that is done; it is given again then.</summary>
+    private bool RefusedWhileBusy()
+    {
+        if (!SessionBusy) return false;
+        _status = SessionReasons.CommandRunning;
+        return true;
+    }
 
     private void ReportCover(bool covered)
     {
@@ -277,8 +286,14 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     public void Tick(TimeSpan fixedInterval)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(fixedInterval, TimeSpan.Zero);
-        // The battle's screens cover the geoscape from the moment they open: it does not tick again until they are gone.
+        // The battle's screens cover the geoscape from the moment they open: it does not tick again until they are gone. Another player may have started the next battle by then.
+        if (_battleOver) _battleShown = _battleOver = false;
         if (PollBattle()) return;
+        if (_status == SessionReasons.CommandRunning && !SessionBusy)
+        {
+            _status = "";
+            Redraw();
+        }
         SyncScreens();
         // Base screens above the geoscape cover it for the host clock even though this client stops ticking it.
         if (ForeignScreens != 0) ReportCover(true);
@@ -497,6 +512,8 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
                 _options = _options with { RadarLines = !_options.RadarLines };
                 _globeDirty = true;
                 break;
+            case 'b' or 'f' or 'n' when RefusedWhileBusy():
+                break;
             case 'b':
                 OpenBases();
                 break;
@@ -606,7 +623,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         if (input.PointerButton != 1) return;
         if (_placing is not null)
         {
-            ChooseBaseSite(longitude, latitude);
+            if (!RefusedWhileBusy()) ChooseBaseSite(longitude, latitude);
             return;
         }
         if (_selecting is not null)
@@ -656,7 +673,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         else if (input.Kind == GameInputEventKind.PointerPressed && input.PointerButton == 1)
             choice = PopupButtonAt(popup, (int)input.X, (int)input.Y);
         else return;
-        if (choice < 0) return;
+        if (choice < 0 || RefusedWhileBusy()) return;
         Choose(choice, _shift || (input.Modifiers & InputKeyModifiers.Shift) != 0,
             _control || (input.Modifiers & InputKeyModifiers.Control) != 0);
     }

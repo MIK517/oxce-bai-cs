@@ -15,7 +15,7 @@ internal sealed partial class BattleState
     /// move cost percentage of it, at least 1). A move with no cost entry is 0 (ADR 0042).
     /// </summary>
     private int GrenadeToHandMoveCost(BattleItem grenade) =>
-        Section(grenade.Slot) is { } from && Section(LeftHand) is { } to && MoveToCost(grenade, from, to) is { } move ? move : 0;
+        Inventory.Section(grenade.Slot) is { } from && Inventory.Section(LeftHand) is { } to && BattleInventory.MoveToCost(grenade, from, to) is { } move ? move : 0;
 
     private static readonly BattleActionType[] DamageActionTypes =
         [BattleActionType.AimedShot, BattleActionType.SnapShot, BattleActionType.AutoShot, BattleActionType.Throw, BattleActionType.Hit];

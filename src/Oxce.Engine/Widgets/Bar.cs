@@ -70,7 +70,8 @@ public class Bar(int width, int height, int x = 0, int y = 0) : Surface(width, h
         ushort w = unchecked((ushort)(ToUInt16(Scale * Max) + 1));
         ushort h = unchecked((ushort)Height);
         DrawRect(0, 0, w, h, BorderColor != 0 ? BorderColor : unchecked((byte)(Color + 4)));
-        w--;
+        // SDL_FillRect cuts the rectangle to the surface, so a bar that is too long keeps a border at its right end.
+        w = (ushort)(Math.Min(w, Width) - 1);
         h = unchecked((ushort)(h - 2));
         DrawRect(0, 1, w, h, 0);
         var (first, firstColor, second, secondColor) = SecondValueOnTop

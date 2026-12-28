@@ -3,6 +3,7 @@
 # read and left unused, as in the reference. The inventory's weight colour, which the base fixture leaves unset, is the
 # next turn screen's warning colour (S16b). The briefing is recoloured as well: its lines are the ones the base fixture's
 # deployment moves by textOffset, so one screen is moved and recoloured (S17). The emptied hiddenMovementBackgrounds leaves the screen TAC00.SCR (S16d).
+# The debriefing's lists have another colour and a narrower column than the screen allows (Phase 8 branch 4 S16).
 hiddenMovementBackgrounds: []
 interfaces:
   - type: battlescape
@@ -25,3 +26,8 @@ interfaces:
       - id: text
         color: 38
         color2: 39
+  - type: debriefing
+    elements:
+      - id: list
+        color: 40
+        custom: 10

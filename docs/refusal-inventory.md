@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 10, hold 18, invariant 137, bound 191, action 184, mark 78, input 498; 1116 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 136, bound 193, action 203, mark 78, input 497; 1128 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -19,15 +19,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 
 ## Phase 8 boundaries (options, screens and inventory flows the implementation plan gives to Phase 8)
 
-- "A loaded mod fixes the autoCombat option on, which hands the player's units to the AI; the player's AI turn, its per-unit flag and its toggles arrive with Phase 8's options and soldier screens." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
-- "A loaded mod fixes, or the user's own options set, a battle option to a value other than the one the battle rules model (battleInstantGrenade, weaponSelfDestruction or instantPrime on); their rules arrive with Phase 8's options." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "A memorial soldier cannot be transformed yet." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8)." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
-- "Applying and creating inventory templates, which write the soldier's personal layout, is not ported yet (Phase 8, the soldiers' layouts and the remaining inventory flows)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
-- "Automatic equipping from the inventory screen is not ported yet (Phase 8, the remaining inventory flows)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
-- "Clearing a unit's inventory to the ground is not ported yet (Phase 8, the remaining inventory flows)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
-- "Renaming a soldier from the inventory screen is not ported yet (Phase 8, the remaining inventory flows)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
-- "Saving and loading named inventory layouts is not ported yet (Phase 8, the remaining inventory flows)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The craft deployment preview needs its own battle mode, which arrives with the craft screens (Phase 8)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 
 ## Modal holds and the ended campaign (reference behaviour: the windows and the game over stop time and input; the port's faulted battle, ADR 0038)
@@ -78,7 +71,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "An operation must have a unique interface registration." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "Arrival provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Base detection changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
-- "Battle command '{typeof(TCommand).Name}' has more than one handler." — `Oxce.Gameplay/Battles/BattleRuntime.cs`
+- "Battle command '{typeof(TCommand).Name}' has more than one handler." — `Oxce.Gameplay/Battles/BattleCommandTable.cs` (+1)
 - "Battle unit {Id} has no AI module." — `Oxce.Gameplay/Battles/BattleUnitState.cs`
 - "Battle unit {Id} is not on the map." — `Oxce.Gameplay/Battles/BattleMovement.cs`
 - "Battle unit {unit.Id} already exists." — `Oxce.Gameplay/Battles/BattleState.cs`
@@ -146,7 +139,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The battle does not know this command." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The battle has no campaign link to read the difficulty from." — `Oxce.Gameplay/Battles/BattleFirstTurn.cs`
 - "The battle has no rules to see by." — `Oxce.Gameplay/Battles/BattleSight.cs`
-- "The battle has no rules." — `Oxce.Gameplay/Battles/BattleField.cs` (+1)
+- "The battle has no rules." — `Oxce.Gameplay/Battles/BattleField.cs` (+2)
 - "The battle's rules are not the campaign's." — `Oxce.Gameplay/Battles/BattleRuntime.cs`
 - "The clock cannot be pumped from a session event callback." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "The command was refused with '{refusal.Code}' after it had changed the battle." — `Oxce.Gameplay/Battles/BattleRuntime.cs`
@@ -156,7 +149,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The debriefing's units loop runs once." — `Oxce.Gameplay/Battles/BattleDebriefingLoop.cs`
 - "The deployment request was not checked before generation." — `Oxce.Gameplay/Battles/BattleGenerator.cs`
 - "The falling units do not come to rest." — `Oxce.Gameplay/Battles/BattleGravity.cs`
-- "The feature runs; it has no refusal of its own." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The mark '{reason}' is not a decided mark." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "The parser {Parser} has no input {name}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
 - "The parser {parser} has no input {name}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
@@ -357,6 +349,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The UFO waiting on the mission site cannot take off again." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDebriefing.cs`
 - "The battle map size is outside the supported range." — `Oxce.Gameplay/Battles/BattleMap.cs`
 - "The deployment's event weights exceed the supported range." — `Oxce.Gameplay/Battles/BattleDebriefing.cs`
+- "The global equipment layouts exceed their supported size." — `Oxce.Gameplay/Campaigns/CampaignEquipmentLayouts.cs`
+- "The layout is missing or has too many entries." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The logistics catalog exceeds the bounded row limit." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "The sale exceeds the supported funds range." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The scientists freed by the cleanup would exceed the supported staff range." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
@@ -442,6 +436,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "No unit of another faction that the player has spotted stands on the tile." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "No unit the attacker may target with this psi action stands on the tile: nobody the attacker's side knows of, a unit the weapon's target matrix leaves out, an ally for a mind control, or a unit whose rules forbid a panic or a mind control." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "No unit {unitId} is available to command." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
+- "No weapon in the unit's hands lacks ammunition that the unit carries and has the time units to load." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "Not enough fuel to reach the destination base." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "Order contains a duplicate or invalid row." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Place the starting base before using logistics." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -488,6 +483,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Soldier type is not allowed." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "That base is not under attack." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "That landing confirmation is not the one shown." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
+- "The AI plays none of the player's units: his switch (autoCombat) is off." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The UFO contact no longer exists or is not visible." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The attack could not start: the unit cannot act, or the target tile is not on the map." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The attack is not the action the skill targets." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
@@ -497,6 +493,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The battle is past its briefing." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The body part to heal is not one of the six (0 head, 1 torso, 2 right arm, 3 left arm, 4 right leg, 5 left leg)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The briefing has already named the mission." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
+- "The campaign has no equipment layout of that number." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The craft cannot fly the final mission." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The craft carries armor forbidden by its rules." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The craft carries too many items." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -510,27 +507,39 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The first step would use the time units reserved for the unit's weapon or for kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "The first turn starts when the pre-battle inventory closes after the briefing." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The interception does not offer that mode." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
+- "The inventory has no such feature." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
+- "The inventory is cleared, equipped automatically or by a layout, and a personal layout saved, only before the first turn." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The inventory opens after the briefing, and in the battle only on X-COM's turn." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The inventory primes only before the battle (the right click closes the battle's inventory); the action menu primes in the battle." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The item cannot be placed into this inventory section (STR_CANNOT_PLACE_ITEM_INTO_THIS_SECTION)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The item does not fit there, or another item is in the way (STR_NOT_ENOUGH_SPACE)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The item does not offer this action to this unit: it has no fuse, no time cost or no action name for it, it is already primed (or not primed for the unprime), or the unit lacks the psi skill or the mana feature the item needs." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The item has no fuse, or no time cost to prime or unprime it." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
+- "The item is in the left hand, and it is primed or needs no priming." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The item is neither carried by the unit nor lying on its tile." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The item is no ammunition for this weapon (STR_WRONG_AMMUNITION_FOR_THIS_WEAPON)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The item is no medikit of the normal type: a medikit of a heal, stimulant or painkiller type is used at once by its use line." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The item is no weapon with a loaded slot nor a primed grenade that can be unprimed; the reference does nothing." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The item's fuse type is not a settable, instant or fixed (0 to 63 turns) fuse, so the item has no default fuse to prime it with." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
+- "The kind of item to ready is not one of the eight." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The landing target no longer offers a mission." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
+- "The layout has a fuse below -1 (not primed)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
+- "The layout names an item that the mod does not have, or has the wrong word on whether it is a fixed one." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
+- "The layout puts an item on the ground." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
+- "The left hand is empty." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The medikit action is none of the three (heal, stimulant, painkiller)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The mod does not let live aliens be sold (canSellLiveAliens)." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The mod has no such inventory section." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
+- "The name is too long or has characters that cannot be typed into the name's field." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The player controls no unit of the battle, so it has no view of it." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
+- "The player has no inventory open." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
+- "The player plays the selected unit himself (it does not allow autoCombat): the AI goes on once he selects another." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The prison type would still not hold the aliens that remain: the screen hides OK and Sell until it does." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The reference saves no battle side (SavedBattleGame::save has no side) and loads every battle on X-COM's turn, and its pause menu saves only on X-COM's turn; a battle on a hostile or neutral side's turn, which a human plays, is not saved." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The screen shows the cleanup button only for an overcrowded prison type with prisoners under interrogation or on their way that exceed its space." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The screen's OK sells the aliens when the mod lets live aliens be sold and keeps no corpses: they cannot be killed then." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The session has no battle whose units can be commanded." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
+- "The soldier has no personal layout (STR_PERSONAL_EQUIPMENT_NOT_DEFINED)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The soldier is not at that base." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The starting base is already placed." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The target tile is not on the map." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
@@ -543,15 +552,19 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The unit has not enough time units to turn." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "The unit has too few time units for the move (STR_NOT_ENOUGH_TIME_UNITS)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The unit is no soldier, or the skill is not one of the first five the soldier offers (its soldier bonuses, a cost in time units or mana, and the psi skill it needs)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
+- "The unit is no soldier, so it has no name to change and no layout of its own." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The unit is no unit of the side on turn that can do this." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs`
 - "The unit is not a live X-COM unit on the map whose armor has an inventory." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The unit is not the last one skipped, or it cannot be selected again." — `Oxce.Gameplay/Contracts/BattleViewContracts.cs`
+- "The unit lacks the time units or the room (STR_NOT_ENOUGH_TIME_UNITS)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
+- "The unit neither carries nor stands on such an item (STR_NO_ITEM)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The unit that ends the turn is not a unit of the side on turn." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The unit's armor does not allow kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "The unit's armor does not allow moving." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "The way of moving is none of those that a player can ask for." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "The weapon does not offer this action to this unit (a hit costs no time units, or the weapon needs a psi skill or the mana feature the unit lacks)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The weapon does not offer this shot to this unit (it is no firearm, it has no cost for the shot, a launcher offers no aimed shot, or the unit lacks the psi skill or the mana feature the weapon needs)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
+- "The weapon has no ammunition for the strike: {key}." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The weapon holds no ammunition (STR_NO_AMMUNITION_LOADED)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The weapon is loaded; a Shift drop swaps the clips (STR_WEAPON_IS_ALREADY_LOADED)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The weapon is not in the hand of the unit, or in its special weapons." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
@@ -925,7 +938,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Invalid craft weapon maintenance values." — `Oxce.Gameplay/Campaigns/CraftServicing.cs`
 - "Invalid facility refund item." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Invalid or duplicate transfer ID." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
-- "Inventory {from.Id} has no move cost to {to.Id}." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
 - "Inventory {id} does not exist." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
 - "Item '{pair.Key}' has a non-positive quantity." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Item flight fuel refunds require a positive refuel rate." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs` (+1)
@@ -1156,6 +1168,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 
 ## Sentences that are not refusals (diagnostics that report and go on, restore notes; outside the counts)
 
+- "An equipment layout entry has no '{key}'." — `Oxce.Gameplay/Campaigns/SoldierNodeReader.cs`
+- "An equipment layout entry is no mapping." — `Oxce.Gameplay/Campaigns/SoldierNodeReader.cs`
 - "Failed to load {kind} {id}: the active mods do not have it." — `Oxce.Savegames/Oxce/OxceSaveMissingRules.cs`
 - "Loaded managed extension '{identity.Id}' version {identity.Version}." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "No save was written on this exit." — `Oxce.Gameplay/Sessions/HostCrashReport.cs`

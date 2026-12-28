@@ -12,7 +12,7 @@ internal sealed partial class BattleState
     /// <summary>TileEngine.cpp's unitFireLightPowerStunned: the light of a burning unit lying as an item.</summary>
     private const int StunnedFireLightPower = 10;
 
-    private const int NoFuseType = -3;
+    internal const int NoFuseType = -3;
 
     /// <summary>
     /// TileEngine::TileEngine's personal light: the battle's saved toggle under <c>oxceTogglePersonalLightType</c> 1, the campaign's under 2

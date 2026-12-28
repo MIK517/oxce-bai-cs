@@ -1167,6 +1167,36 @@ public sealed class BattleFirstTurnTests
             fake.GetQuery<IBattleBriefingQuery>()!.QueryBriefing()!.Description));
     }
 
+    /// <summary>BriefingState with infoOnly: Ctrl and B names the craft in the battle, whose UFO has a briefing when the mission has none; the extended links name none.</summary>
+    [Fact]
+    public void TheBriefingIsReadAgainInTheBattleWithOrWithoutItsCraft()
+    {
+        var (begun, _) = Begun(WithBriefing(Rules));
+        Event<BriefingOpened>(begun, new BeginBriefing("UFO-1", "SHIP"));
+        var campaign = Reloaded(begun, static battle => battle with { MissionType = "STR_NO_DEPLOYMENT", AlienCustomMission = "UFO_ALIENS" });
+        var query = campaign.GetQuery<IBattleBriefingQuery>()!;
+        Assert.Equal(query.QueryBriefing(), query.QueryBriefingAgain(ofCraft: true));
+        Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
+        Event<BattleFirstTurnStarted>(campaign, new StartFirstTurn());
+        // Also after a load, which leaves the battle without the craft that brought it.
+        foreach (var played in new[] { campaign, CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(3), TerrainFiles()) })
+        {
+            query = played.GetQuery<IBattleBriefingQuery>()!;
+            Assert.Null(query.QueryBriefing());
+            var (byKey, byLink) = (query.QueryBriefingAgain(ofCraft: true)!, query.QueryBriefingAgain(ofCraft: false)!);
+            Assert.Equal(("STR_FAKE", "STR_FAKE_DESC", "UFO-1", "SHIP", BattlePhase.InProgress), (byKey.Title, byKey.Description, byKey.TargetName, byKey.CraftOrBaseName, byKey.Phase));
+            Assert.Equal(("STR_NO_DEPLOYMENT", "STR_NO_DEPLOYMENT_BRIEFING", "UFO-1", "SHIP"), (byLink.Title, byLink.Description, byLink.TargetName, byLink.CraftOrBaseName));
+        }
+        // No craft is in a base defense's battle.
+        var defense = Reloaded(begun, static battle => battle with { MissionType = "STR_NO_DEPLOYMENT", AlienCustomMission = "UFO_ALIENS" });
+        var snapshot = defense.Capture();
+        var crafts = snapshot.Bases[0].Crafts.Select(static craft => craft with { Logistics = craft.Logistics! with { InBattlescape = false } });
+        var without = CampaignState.Restore(snapshot with { Bases = [snapshot.Bases[0] with { Crafts = [.. crafts] }, .. snapshot.Bases.Skip(1)] }, defense.Content, new SplitMix64RandomSource(3), TerrainFiles());
+        Assert.Equal("STR_NO_DEPLOYMENT", without.GetQuery<IBattleBriefingQuery>()!.QueryBriefingAgain(ofCraft: true)!.Title);
+        var (none, _) = Requested(Rules);
+        Assert.Null(none.GetQuery<IBattleBriefingQuery>()!.QueryBriefingAgain(ofCraft: true));
+    }
+
     [Fact]
     public void TheBriefingCommandEndsABaseDefensesRetaliationTarget()
     {
@@ -1187,10 +1217,12 @@ public sealed class BattleFirstTurnTests
         Assert.False(defense.Capture().Bases[0].RetaliationTarget);
     }
 
-    [Fact]
-    public void ATankSpawnedByAGrenadeIsArmedWithItsWeaponAndClip()
+    [Theory]
+    [InlineData(BattleFaction.Player)]
+    [InlineData(BattleFaction.Hostile)]
+    public void ATankSpawnedByAGrenadeIsArmedWithItsWeaponAndClip(BattleFaction faction)
     {
-        var (campaign, battle) = Begun(SpawnRules(unit: "VEHICLE"), "UFO_ARMORY");
+        var (campaign, battle) = Begun(SpawnRules(unit: "VEHICLE", faction: (int)faction), "UFO_ARMORY");
         var next = battle.Units[^1].Id + 1;
         var clipSize = new UnitEquipment(battle, campaign.Content.RuntimeRules, battle.Seedless).VehicleClipSize("VEHICLE");
         Event<BriefingConfirmed>(campaign, new ConfirmBriefing());
@@ -1200,6 +1232,9 @@ public sealed class BattleFirstTurnTests
         // The clip is loaded into the weapon.
         var ammo = battle.Items.Single(item => item.Id == weapon.AmmoSlots[0]);
         Assert.Equal(("VEHICLE_AMMO", clipSize), (ammo.ItemType, ammo.AmmoQuantity));
+        // createTempUnit marks X-COM's as summoned before it is armed, so that its fixed weapon and the clip are not X-COM's either (BattleUnit::addItem).
+        Assert.Equal((faction, faction == BattleFaction.Player), (tank.Faction, tank.SummonedPlayerUnit));
+        Assert.Equal((true, false, false), (weapon.BattleRule.Fixed, weapon.XcomProperty, ammo.XcomProperty));
     }
 
     [Fact]

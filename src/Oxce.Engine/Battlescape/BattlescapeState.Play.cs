@@ -9,23 +9,14 @@ namespace Oxce.Engine.Battlescape;
 /// <summary>What the player does: the clicks on the map, the panel's buttons and the keys, each a command of <see cref="BattleViewModel"/> or a change of what the screen shows.</summary>
 public sealed partial class BattlescapeState
 {
-    /// <summary>What a button of the panel opens that Phase 8 branch 4 brings; the screen shows the text where the reference opens the window.</summary>
-    public const string MinimapCode = "battle.minimap-unsupported (Phase 8, MiniMapState)";
-    public const string UnitStatsCode = "battle.unit-stats-unsupported (Phase 8, UnitInfoState)";
-    public const string ExtendedLinksCode = "battle.extended-links-unsupported (Phase 8, ExtendedBattlescapeLinksState)";
-
-    /// <summary>What other keys and clicks of the reference ask for that the port has no window for yet, or that needs what the battle has not.</summary>
-    public const string BriefingAgainCode = "battle.briefing-info-unsupported (Phase 8)";
-    public const string AlienInventoryCode = "battle.alien-inventory-unsupported (Phase 8, AlienInventoryState)";
+    /// <summary>What needs something that the battle has not.</summary>
     public const string OptionsCode = "battle.options-unsupported (a developer command, which has no menus)";
     public const string AbortUnavailableCode = "battle.abort-unavailable (the abort window opens on X-COM's turn with no outcome recorded)";
 
-    /// <summary>What a key asks for that another branch of Phase 8 brings, with the reload, the logs and the preview in 4 and the music in 5.</summary>
-    public const string ReloadCode = "battle.reload-key-unsupported (Phase 8 branch 4)";
-    public const string HitLogCode = "battle.hit-log-unsupported (Phase 8 branch 4, TurnDiaryState)";
-    public const string ExperienceCode = "battle.experience-list-unsupported (Phase 8 branch 4, ExperienceOverviewState)";
-    public const string MeleePreviewCode = "battle.melee-preview-unsupported (Phase 8 branch 4)";
+    /// <summary>What a key or a link asks for that another branch of Phase 8 brings; the notes are <see cref="InventoryState.NotesCode"/>.</summary>
     public const string MusicTrackCode = "battle.music-track-unsupported (Phase 8 branch 5, SelectMusicTrackState)";
+    public const string VoxelViewCode = "battle.voxel-view-unsupported (Phase 8 branch 11, saveVoxelView)";
+    public const string DebugModeCode = "battle.debug-mode-unsupported (Phase 8 branch 11, the debug mode of ExtendedBattlescapeLinksState)";
 
     private const byte MiddleMouseButton = 2;
 
@@ -48,6 +39,7 @@ public sealed partial class BattlescapeState
         if (Map.Vision != Model.Vision) _unkept = Map.Vision;
         Map.VisionChosen = ChooseVision;
         Map.MessageBackground = () => battle.HiddenMovementBackground;
+        Commands.WeaponChosen = item => battle.HitLog.ChooseWeapon(Model.Items.GetValueOrDefault(item) is { } weapon ? Tr(weapon.ItemType).Text : "");
     }
 
     private static BattleScreenContent ContentOf(BattleUiContext battle) => battle.Content ?? throw new InvalidOperationException("The battlescape needs the content it is drawn with.");
@@ -57,6 +49,7 @@ public sealed partial class BattlescapeState
         // What the feed heard before this screen existed is in what the host answers now.
         (battle.Feed ?? throw new InvalidOperationException("The battlescape follows the session's events.")).Take();
         battle.Model.Refresh();
+        battle.AutoCombat.Compare();
         return BattlePresentationModel.From(battle.Queries) ?? throw new InvalidOperationException("The battlescape opens on a battle that the host answers for.");
     }
 
@@ -72,19 +65,32 @@ public sealed partial class BattlescapeState
     /// <summary>Game::isCtrlPressed and the others with <c>considerTouchButtons</c>.</summary>
     private bool Held(InputKeyModifiers key) => ((Context.Modifiers | TouchModifiers) & key) != 0;
 
+    /// <summary>The buttons whose last press did something to what others or the AI play (<see cref="InterfaceAction.ButtonMask"/>): their release is no click on the map, whose order the battle may take by then.</summary>
+    private uint _spentPresses;
+
     private void HookMap(MapDragScroll drag)
     {
         Map.OnMouseOver(drag.Over);
         Map.OnMousePress(action =>
         {
+            _spentPresses &= ~InterfaceAction.ButtonMask(action.Button);
             if (!Map.MouseOverIcons) drag.Press(action);
         });
         Map.OnMouseClick(action =>
         {
-            if (!drag.Click(action)) MapClick(action.Button);
+            var spent = (_spentPresses & InterfaceAction.ButtonMask(action.Button)) != 0;
+            if (!drag.Click(action) && !spent) MapClick(action.Button);
         }, 0);
         Map.OnMouseIn(_ => drag.In());
     }
+
+    /// <summary>The keys that ready an item, given to the statistics' button after its others, so that they win a key they share with one of them.</summary>
+    private static readonly (string Option, BattleReadyItem Item)[] ReadyKeys =
+    [
+        ("keyReadyLightGrenade", BattleReadyItem.LightGrenade), ("keyReadyHeavyGrenade", BattleReadyItem.HeavyGrenade), ("keyReadyProximityGrenade", BattleReadyItem.ProximityGrenade),
+        ("keyReadySmokeGrenade", BattleReadyItem.SmokeGrenade), ("keyReadyStunGrenade", BattleReadyItem.StunGrenade), ("keyReadyFlare", BattleReadyItem.Flare),
+        ("keyReadyScanner", BattleReadyItem.Scanner), ("keyReadyMedikit", BattleReadyItem.Medikit),
+    ];
 
     private void HookButtons()
     {
@@ -94,7 +100,9 @@ public sealed partial class BattlescapeState
         On(MapDownButton, () => ChangeLevel(up: false), "keyBattleLevelDown");
         On(MinimapButton, () =>
         {
-            if (AllowsButtons) WarnRaw(MinimapCode);
+            if (!AllowsButtons) return;
+            Battle.Screens.OpenInfoScreen();
+            Battle.Screens.Push(new MiniMapState(Battle, Map.Camera, Model, () => Held(InputKeyModifiers.Alt)));
         }, "keyBattleMap");
         On(KneelButton, () =>
         {
@@ -115,7 +123,7 @@ public sealed partial class BattlescapeState
         // btnShowLayersClick and, for the key, btnShowLayersClickOrig: neither asks allowButtons.
         On(LayersButton, () =>
         {
-            if (Context.Ui.ExtendedLinks) WarnRaw(ExtendedLinksCode);
+            if (Context.Ui.ExtendedLinks) Push(new ExtendedBattlescapeLinksState(Context, Links(), Model.Depth));
             else ToggleLayers();
         }, null);
         OnKey("keyBattleShowLayers", LayersButton, ToggleLayers);
@@ -133,24 +141,24 @@ public sealed partial class BattlescapeState
         OnKey("keyBattleStats", StatsButton, ShowStats);
         OnKey("keyBattleReload", StatsButton, () =>
         {
-            if (UnitPlayable) WarnRaw(ReloadCode);
+            if (UnitPlayable) Act(static commands => commands.Reload());
         });
-        OnKey("keySelectMusicTrack", StatsButton, () =>
-        {
-            if (AllowsButtons) WarnRaw(MusicTrackCode);
-        });
-        OnKey("keyBattlePersonalLighting", StatsButton, () =>
-        {
-            if (AllowsButtons) Act(static commands => commands.TogglePersonalLight());
-        });
-        OnKey("keyNightVisionToggle", StatsButton, () =>
-        {
-            if (AllowsButtons) Map.ToggleNightVision();
-        });
+        OnKey("keySelectMusicTrack", StatsButton, SelectMusicTrack);
+        OnKey("keyBattlePersonalLighting", StatsButton, TogglePersonalLighting);
+        OnKey("keyNightVisionToggle", StatsButton, ToggleNightVision);
         StatsButton.OnMouseClick(_ =>
         {
             if (UnitPlayable) Act(static commands => commands.ToggleNames());
         }, InteractiveSurface.RightButton);
+        foreach (var (key, item) in ReadyKeys)
+            OnKey(key, StatsButton, () =>
+            {
+                if (UnitPlayable) Act(commands => commands.Ready(item));
+            });
+        OnKey("keyClearLeftHand", StatsButton, () =>
+        {
+            if (UnitPlayable) Act(static commands => commands.ClearLeftHand());
+        });
         Reserve(ReserveNoneButton, BattleReserveKind.None, "keyBattleReserveNone");
         Reserve(ReserveSnapButton, BattleReserveKind.SnapShot, "keyBattleReserveSnap");
         Reserve(ReserveAimedButton, BattleReserveKind.AimedShot, "keyBattleReserveAimed");
@@ -187,11 +195,18 @@ public sealed partial class BattlescapeState
 
         void ShowStats()
         {
-            if (!UnitPlayable) return;
+            if (!UnitPlayable || Commands.SelectedUnitId is not { } unit || Battle.Queries.QueryUnitStats(unit) is not { } stats) return;
             RemovePreview();
             Commands.CancelAim();
             SetupCursor();
-            WarnRaw(UnitStatsCode);
+            Battle.Screens.OpenInfoScreen();
+            Battle.Screens.Push(new UnitInfoState(Battle, stats, backwards =>
+            {
+                // What the host tells of it waits until this screen is on top again, as over the inventory.
+                if (!Commands.Next(backwards, includeStopped: true)) return null;
+                FollowScreenAbove();
+                return Commands.SelectedUnitId;
+            }, overInventory: false));
         }
 
         void UseSkills()
@@ -258,13 +273,18 @@ public sealed partial class BattlescapeState
             // A notch of the wheel is no press either: it changes the level where the cursor stays, and is nothing where an action of the player's hides it.
             if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: Text.WheelUp or Text.WheelDown })
             {
-                if (!OthersPlay) return;
+                if (!OthersPlay && !PlaysAuto) return;
                 base.Handle(action);
                 _drag?.Handled();
                 return;
             }
-            // The mouse's cursor, and with it these keys, stays in another side's turn; the night vision's key is only held.
-            if (action.Kind == InterfaceActionKind.KeyDown && (OthersPlay && PressViewKey(action) || Context.Keys.Is(action, "keyNightVisionHold"))) return;
+            if (PlaysAuto && PressWhileAiPlays(action)) return;
+            // The mouse's cursor, and with it these keys, stays in another side's turn and while the AI plays; the night vision's key is only held.
+            if (action.Kind == InterfaceActionKind.KeyDown)
+            {
+                var viewed = (OthersPlay || PlaysAuto) && PressViewKey(action);
+                if (!PlaysOwn && (PressAutoCombatKey(action) | PressVoxelViewKey(action)) || viewed || Context.Keys.Is(action, "keyNightVisionHold")) return;
+            }
             if (action is { Kind: InterfaceActionKind.MouseButtonDown, Button: InteractiveSurface.RightButton } && _walk is not null)
             {
                 CancelWalk();
@@ -286,11 +306,24 @@ public sealed partial class BattlescapeState
         base.Handle(action);
         _drag?.Handled();
         if (!pressed || !IsTop) return;
-        if (action.Kind == InterfaceActionKind.KeyDown) HandleKey(action);
+        if (action.Kind == InterfaceActionKind.KeyDown)
+        {
+            if (!HandleKey(action) && IsTop) PressAutoCombatKey(action);
+            PressVoxelViewKey(action);
+        }
         else if (Context.Ui.ThumbButtons && action.Button is FirstThumbButton or SecondThumbButton) SelectNext(backwards: action.Button == SecondThumbButton);
     }
 
-    private void HandleKey(InterfaceAction action)
+    /// <summary><c>keyBattleVoxelView</c>, which the reference takes whenever the mouse's cursor is there, whatever else the key does. A window that the same key has opened would hide the warning, so nothing is said under one.</summary>
+    private bool PressVoxelViewKey(InterfaceAction action)
+    {
+        if (!IsTop || !Context.Keys.Is(action, "keyBattleVoxelView")) return false;
+        WarnRaw(VoxelViewCode);
+        return true;
+    }
+
+    /// <returns>Whether a surface kept the key from the rest.</returns>
+    private bool HandleKey(InterfaceAction action)
     {
         const InputKeyModifiers blocking = InputKeyModifiers.Control | InputKeyModifiers.Alt | InputKeyModifiers.Shift;
         if ((action.Modifiers & blocking) == 0)
@@ -301,9 +334,9 @@ public sealed partial class BattlescapeState
             {
                 if (Surfaces[index] is not InteractiveSurface { Visible: true } surface) continue;
                 var bound = _keys.FindLastIndex(key => key.Surface == surface && Context.Keys.Is(action, key.Option));
-                if (bound >= 0 && (_keys[bound].Press() || !IsTop)) return;
+                if (bound >= 0 && (_keys[bound].Press() || !IsTop)) return true;
             }
-            return;
+            return false;
         }
         if ((action.Modifiers & InputKeyModifiers.Shift) != 0)
         {
@@ -314,18 +347,28 @@ public sealed partial class BattlescapeState
         if ((action.Modifiers & InputKeyModifiers.Control) == 0)
         {
             if (action.Key == 'c' && (action.Modifiers & InputKeyModifiers.Alt) != 0 && !IsBusy) Act(commands => commands.MarkUnit(Map.SelectorPosition));
-            return;
+            return false;
         }
-        if (PressViewKey(action)) return;
+        if (PressViewKey(action)) return false;
         if (action.Key == TextEdit.KeyDelete)
         {
-            if ((action.Modifiers & InputKeyModifiers.Shift) != 0 && AllowsButtons) Act(static commands => commands.ClearAllTimeUnits());
+            if ((action.Modifiers & InputKeyModifiers.Shift) == 0) return false;
+            if (PlaysAuto)
+            {
+                _clearsIn = Model.Turn;
+                ShowAsked();
+            }
+            else if (AllowsButtons) Act(static commands => commands.ClearAllTimeUnits());
         }
-        else if (action.Key == 'b') WarnRaw(BriefingAgainCode);
+        else if (action.Key == 'b') ShowFromHost(() => ShowBriefing(ofCraft: true));
         else if (action.Key == 'f') ShowFatalWounds();
-        else if (action.Key == 'h' && Model.Side == BattleFaction.Player) WarnRaw(HitLogCode);
-        else if (action.Key == 'e') WarnRaw(ExperienceCode);
-        else if (action.Key == 'm' && PlayableUnit is not null) WarnRaw(MeleePreviewCode);
+        else if (action.Key == 'h')
+        {
+            if (!OthersPlay) ShowHitLog(diary: (action.Modifiers & InputKeyModifiers.Alt) != 0);
+        }
+        else if (action.Key == 'e') ShowFromHost(() => ShowExperience(list: (action.Modifiers & InputKeyModifiers.Alt) != 0, overview: (action.Modifiers & InputKeyModifiers.Shift) != 0));
+        else if (action.Key == 'm') ShowFromHost(ShowMeleePreview);
+        return false;
     }
 
     /// <summary>BattlescapeState::mapClick, once the click is no end of a drag.</summary>
@@ -351,7 +394,9 @@ public sealed partial class BattlescapeState
         {
             if (!CancelPreview()) Commands.CancelLast();
             SetupCursor();
-            if (Model.Tile(at)?.UnitId is not null) WarnRaw(AlienInventoryCode);
+            if (Model.Tile(at)?.UnitId is not { } unit || Battle.Queries.QueryAlienInventory(unit) is not { } view) return;
+            Battle.Screens.OpenInfoScreen();
+            Battle.Screens.Push(new AlienInventoryState(Battle, Model, view));
         }
     }
 
@@ -391,10 +436,12 @@ public sealed partial class BattlescapeState
     }
 
     /// <summary>The reference's own result, or what the port cannot do yet. Any other refusal is one of which the reference says nothing.</summary>
-    private void ShowRefusal()
+    private void ShowRefusal() => ShowRefusal(Commands.Message, Commands.MessageKey);
+
+    private void ShowRefusal(string code, string textKey)
     {
-        if (Commands.MessageKey.Length != 0) Warn(Commands.MessageKey);
-        else if (Commands.Message.Contains("unsupported", StringComparison.Ordinal) || Commands.Message.Contains("unavailable", StringComparison.Ordinal)) WarnRaw(Commands.Message);
+        if (textKey.Length != 0) Warn(textKey);
+        else if (code.Contains("unsupported", StringComparison.Ordinal) || code.Contains("unavailable", StringComparison.Ordinal)) WarnRaw(code);
     }
 
     private void MoveUpDown(bool up)
@@ -452,6 +499,13 @@ public sealed partial class BattlescapeState
         Map.RefreshSelectorPosition();
     }
 
+    /// <summary>The open inventory or unit's page went to another unit, by selectNextPlayerUnit and selectPreviousPlayerUnit as the panel's buttons do.</summary>
+    internal void FollowScreenAbove()
+    {
+        ShowSelection();
+        if (!Held(InputKeyModifiers.Shift)) Center();
+    }
+
     private void OpenInventory()
     {
         // hasInventory, which the host answers with the other things the unit may do.
@@ -459,7 +513,8 @@ public sealed partial class BattlescapeState
         RemovePreview();
         Commands.CancelAim();
         SetupCursor();
-        Battle.Screens.Push(new BattleInventoryScreen(Battle, preBattle: false));
+        Battle.Screens.OpenInfoScreen();
+        Battle.Screens.Push(new InventoryState(Battle, this));
     }
 
     /// <summary>A button that is shown pressed by its key too (<c>mousePress</c> of the sender).</summary>

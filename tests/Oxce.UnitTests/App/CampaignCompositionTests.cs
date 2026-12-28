@@ -116,7 +116,7 @@ public sealed class CampaignCompositionTests
     {
         var log = new DiagnosticCollector();
         var (assets, _, _) = Load("de", warnings: CampaignComposition.CreateLanguageWarnings(log));
-        Assert.Equal("No inventory", PortStrings.Get(assets.Localize, "PORT_NO_INVENTORY"));
+        Assert.Equal("Any key: OK", PortStrings.Get(assets.Localize, "PORT_ANY_KEY_OK"));
         Assert.Equal("STR_NONE", assets.Localize("STR_NONE"));
         Assert.Equal("STR_NONE not found in de", Assert.Single(log.Snapshot()).Message);
     }

@@ -90,7 +90,7 @@ installation. The reference's text (a DOS imitation) is ported with its terminal
 - *Differences.* A starting base with a name and no site loses the name, since the player gives it one; the reference starts the
   world with it before the base has a site. A longitude is brought into one turn (a whole turn on the equator becomes the last
   value below it, since 0, 0 is no site), and a latitude beyond the poles or a value that is not finite starts no campaign. A
-  starting base's `globalTemplates`, `ufopediaRuleStatus`, `transfers`, `research`, `productions`, `inBattlescape` and
+  starting base's `globalTemplates` (since branch 4 S5 only its craft loadouts), `ufopediaRuleStatus`, `transfers`, `research`, `productions`, `inBattlescape` and
   `retaliationTarget` are left out with a warning until the branches that own them. A
   campaign that cannot be opened shows its reason over the difficulties and is logged; the reference has no such
   case.
@@ -162,7 +162,8 @@ reference asks.
   returns), discovered research, missions, UFOs, events, sites, alien bases, a region's missions in the alien strategy, equipment layout entries
   and script tags. A craft weapon leaves its slot empty, and a soldier's armor becomes the first soldier type's. A mission whose region or
   race is gone stays, interrupted, with the first one. Each is a warning in the log (`OXCE-SAVE-RULE`), also when the save's mods are all
-  active, and the next save no longer has it. The links to what is left out are dropped in silence, as are commendations and research
+  active, and the next save no longer has it. An equipment layout entry that cannot be read (a value of the wrong type, no item or section)
+  is left out with the same warning, as the reference catches the error of each entry alone. The links to what is left out are dropped in silence, as are commendations and research
   diary entries, which the reference does not log either.
 - *Rules that changed.* What the rules still have but no longer allow follows the reference too: a craft has the weapon slots of its rule
   (more weapons are left out, missing ones are empty slots), items that a craft's inventory does not take are left out with a warning
@@ -210,7 +211,9 @@ reference asks.
   the menu; only the right click cancels an aim, as `BattlescapeState::mapClick` (the port's earlier Esc cancel is gone). While the AI's
   turn runs the pause menu opens without its save and options, as in the reference; a quick save, an instant save or a quick load is
   refused with the reason (ADR 0043's guard), where the reference, whose cursor stays visible in the aliens' turn, opens them between the
-  AI's steps and writes the save.
+  AI's steps and writes the save. In X-COM's own turn a save or a load that meets a step of the AI that plays X-COM's units
+  (`autoCombat`, any player's) waits for its end instead (Phase 8 branch 4 S21); a battle that is over after the step is not
+  saved, and that is told. A player's end of the turn is no such step: a save during it is refused as above.
 - *Developer commands* have no menus: `--campaign-sdl` keeps its one file, its keys save to it and load from it at once, and the options key ends it.
 - *Differences.* A right click in the list of saves ends the choice of a row; the reference keeps the row, and its Save then gives that
   save an empty name. Saving in the aliens' turn under the reference's debug mode waits for that mode. Closing the window saves nothing,
@@ -337,10 +340,12 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
 
 **One options factory and the set-options action.** `BattleOptions` is built in one place from the user options, the
 mods' fixed options and the campaign's psi strength option (BA4). When the options change, the host gives the campaign
-its new `UserOptions` and a running battle its new `BattleOptions`, between commands. It refuses before any change
-when the battle cannot be played with them (a value the rules model at one setting only), with the reason the same
-battle gives at its start, and the player keeps the old options. It is an action of the host, not a command of a
-player: a remote client will not set the host's rules options. This replaces the set-options battle command that the
+its new `UserOptions` and a running battle its new `BattleOptions`, between commands. While the session runs a command
+it is refused at once, before any change (`session.command-running`, Phase 8 branch 4 S17): the campaign would make the
+frame wait for the rest of the command. After a refused OK the page keeps its draft; a refused Cancel drops it and leaves
+the options in force. A battle refuses no options: until branch 4 S18 it refused `autoCombat`, which its rules did not
+play, and now the action leaves each player's `autoCombat` switch as it is ([ADR 0056](0056-battle-screens-and-inventory.md)).
+It is an action of the host, not a command of a player: a remote client will not set the host's rules options. This replaces the set-options battle command that the
 audit (BA4) and the phase plan named. The change is observable (ADR 0037, rule 3): the action moves the session's
 revision once, and the battle's once when one is running, so every attached client refreshes from its queries.
 

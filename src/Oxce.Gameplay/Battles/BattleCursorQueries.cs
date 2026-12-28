@@ -50,7 +50,7 @@ internal sealed partial class BattleState
         var psi = weapon.Rule.BattleType == RuntimeBattleItem.PsiAmpBattleType;
         var damageItem = psi || weapon.Rule.BattleType is RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType ? weapon : AmmoForActionType(weapon, type);
         // The item whose rule tells the damage: the ammunition, or a weapon that needs none for the action.
-        var source = !psi && ActionIndex(type) is { } action && weapon.BattleRule.ActionAmmoSlots[action] is >= 0 and < BattleItem.AmmoSlotCount and var slot && NeedsAmmoForSlot(weapon, slot) ? damageItem : weapon;
+        var source = !psi && ActionIndex(type) is { } action && weapon.BattleRule.ActionAmmoSlots[action] is >= 0 and < BattleItem.AmmoSlotCount and var slot && BattleInventory.NeedsAmmoForSlot(weapon, slot) ? damageItem : weapon;
         if (source is null || !ArticlesOpen(research, source, weapon)) return view;
 
         view = view with { NumbersKnown = true };
@@ -96,5 +96,16 @@ internal sealed partial class BattleState
             if (unit.ScannedTurn == Turn && unit.Position is { } at) marks.Add(new(at with { Z = 0 }, true, unit.IsBigUnit, unit.Kneeled, 0));
         }
         return marks;
+    }
+
+    /// <summary>What <c>MiniMapView::draw</c> shows for <c>getBughuntMode</c> alone.</summary>
+    internal IReadOnlyList<BattleHuntedUnit>? HuntedUnits(BattleViewer viewer)
+    {
+        if (!Enum.IsDefined(viewer.Faction)) throw new ArgumentOutOfRangeException(nameof(viewer));
+        if (viewer.Faction != BattleFaction.Player || !BughuntMode) return null;
+        var hunted = new List<BattleHuntedUnit>();
+        foreach (var unit in Units)
+            if (!unit.IsOut && unit.Position is { } at && !IsShownTo(viewer.Faction, unit)) hunted.Add(new(at, unit.Faction, unit.ArmorSize));
+        return hunted;
     }
 }

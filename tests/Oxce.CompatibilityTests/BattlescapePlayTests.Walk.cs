@@ -126,6 +126,8 @@ public sealed partial class BattlescapePlayTests
         play.Finish();
         Gone(() => play.ClickTile(13, 13, Middle));
         Gone(() => play.Click(screen.StatsButton));
+        Assert.IsType<UnitInfoState>(play.Top);
+        play.Key("keyCancel");
         // mapClick gets the right button over the panel too.
         Gone(() => play.Click(screen.StatsButton, Right));
         Gone(() => play.Key("keyBattleDeselectUnit"));
@@ -585,7 +587,7 @@ public sealed partial class BattlescapePlayTests
         Assert.Equal((true, false), (screen.RightButton.Inverted, screen.MiddleButton.Inverted));
         // The numbers ask for the real button.
         play.Click(screen.StatsButton);
-        Assert.Equal(BattlescapeState.UnitStatsCode, play.Warning);
+        Assert.IsType<UnitInfoState>(play.Top);
     }
 
     [Fact]

@@ -8,66 +8,62 @@ using Oxce.Gameplay.Contracts;
 namespace Oxce.Engine.Battlescape;
 
 /// <summary>
-/// The windows <c>DebriefingState::btnOkClick</c> pushes under the debriefing (Phase 7 branch 7 S10b), shown in the order the reference displays them (the reverse of its pushes): the storage error and the
-/// stores, for each prison type from the highest its containment error and screen or the no-containment message, the missing items (<c>CannotReequipState</c>), the promotions (<c>PromotionsState</c>), the event;
-/// then the autosave the report asks for. The first four need the base to stand (<c>!_destroyBase</c>). One screen shows each window in turn: OK (Enter, Esc or the button) goes to the next, and the containment
-/// window stays until the rules close its decision. The commendations are Phase 8's screens; the stores' sell screen and the containment's transfer screen are Phase 6's, opened on the base.
+/// The windows after the debriefing (<see cref="BattleUiContext.CreateDebriefing"/>) that wait for their own branches: first (<see cref="StoresAndContainment"/>) the storage error and the stores and, for each prison
+/// type from the highest, its containment error and screen or the no-containment message (Phase 8 branch 9), and last (<see cref="Event"/>) the event (branch 7) with what its OK opens.
+/// One screen shows each window in turn: OK (Enter, Esc or the button) goes to the next, and the containment window stays until the rules close its decision. The stores' sell screen and the containment's transfer
+/// screen are Phase 6's, opened on the base.
 /// </summary>
 public sealed class BattleAfterScreen : BattleScreenBase
 {
-    public const string GlobalCode = "containment.global-unsupported (Phase 8, GlobalAlienContainmentState)";
-    public const string FollowUpCode = "event.follow-ups-unsupported (Phase 8, the event's cutscene and Ufopaedia articles)";
+    public const string GlobalCode = "containment.global-unsupported (Phase 8 branch 9, GlobalAlienContainmentState)";
+    public const string FollowUpCode = "event.follow-ups-unsupported (Phase 8 branch 11, the event's cutscene, and branch 10, its Ufopaedia articles)";
     public const char CancelKey = '\u001b', SellKey = 'v', TransferKey = 't', CleanupKey = 'c', GlobalKey = 'g', KillKey = 'k';
 
     private const int WindowX = 160, WindowY = 100, ButtonsY = 180, ButtonHeight = 12, FirstRow = 56;
 
     /// <summary>A window of the sequence.</summary>
-    public enum Window { Notice, Stores, Containment, MissingItems, Promotions, Event }
+    public enum Window { Notice, Stores, Containment, Event }
 
     private sealed record Step(Window Kind, string Text = "", int DecisionId = 0, int BaseId = 0);
 
-    private readonly MissionDebriefReport _report;
-    private readonly List<Step> _steps = [];
+    private readonly List<Step> _steps;
     private readonly Dictionary<string, int> _selected = new(StringComparer.Ordinal);
     private int _index = -1, _row;
     private CampaignEventWindow? _event;
     private bool _waitingForBase;
 
-    private BattleAfterScreen(BattleUiContext context, MissionDebriefReport report) : base(context)
+    private BattleAfterScreen(BattleUiContext context, List<Step> steps) : base(context)
     {
-        _report = report;
-        var hooks = context.After!;
-        if (!report.DestroyBase)
-        {
-            if (report.StoresOverfull) _steps.Add(new(Window.Stores, Format(Context.Localize("STR_STORAGE_EXCEEDED"), hooks.BaseName(report.BaseId)), BaseId: report.BaseId));
-            var decisions = hooks.Containment.QueryContainmentDecisions();
-            foreach (var (type, state) in report.ContainmentStates.OrderByDescending(static pair => pair.Key).Select(static pair => (pair.Key, pair.Value)))
-            {
-                // A state of 2 has a decision exactly when the rules list one; the screen the reference opens for one that fits has nothing to answer.
-                if (state == 2 && decisions.FirstOrDefault(decision => decision.BaseId == report.BaseId && decision.PrisonType == type) is { } pending)
-                {
-                    _steps.Add(new(Window.Notice, Format(Alternative("STR_CONTAINMENT_EXCEEDED", type), pending.BaseName)));
-                    _steps.Add(new(Window.Containment, DecisionId: pending.Id));
-                }
-                else if (state == 1) _steps.Add(new(Window.Notice, Alternative("STR_ALIEN_DIES_NO_ALIEN_CONTAINMENT_FACILITY", type)));
-            }
-            if (report.MissingItems.Any(static item => item.Quantity > 0)) _steps.Add(new(Window.MissingItems));
-            if (report.Promotions) _steps.Add(new(Window.Promotions));
-        }
-        if (report.EventOpened) _steps.Add(new(Window.Event));
+        _steps = steps;
         Advance();
         Changed();
     }
 
-    /// <summary>
-    /// The screen of the first window the report opens, or null when it opens none (the debriefing then requests the autosave as it closes) or the host gave the context no hooks.
-    /// </summary>
-    public static IIndexedLoopClient? Begin(BattleUiContext context, MissionDebriefReport report)
+    /// <summary>The windows of the stores and the prisons, or null when the report opens none; a base that is lost has none.</summary>
+    internal static BattleAfterScreen? StoresAndContainment(BattleUiContext context, MissionDebriefReport report)
     {
-        if (context.After is null) return null;
-        var screen = new BattleAfterScreen(context, report);
-        return screen.ExitRequested ? null : screen;
+        if (report.DestroyBase) return null;
+        var hooks = context.After!;
+        List<Step> steps = [];
+        if (report.StoresOverfull) steps.Add(new(Window.Stores, Format(context.Localize("STR_STORAGE_EXCEEDED"), hooks.BaseName(report.BaseId)), BaseId: report.BaseId));
+        var decisions = hooks.Containment.QueryContainmentDecisions();
+        foreach (var (type, state) in report.ContainmentStates.OrderByDescending(static pair => pair.Key))
+        {
+            // A state of 2 has a decision exactly when the rules list one; the screen the reference opens for one that fits has nothing to answer.
+            if (state == 2 && decisions.FirstOrDefault(decision => decision.BaseId == report.BaseId && decision.PrisonType == type) is { } pending)
+            {
+                steps.Add(new(Window.Notice, Format(Alternative(context, "STR_CONTAINMENT_EXCEEDED", type), pending.BaseName)));
+                steps.Add(new(Window.Containment, DecisionId: pending.Id));
+            }
+            else if (state == 1) steps.Add(new(Window.Notice, Alternative(context, "STR_ALIEN_DIES_NO_ALIEN_CONTAINMENT_FACILITY", type)));
+        }
+        return Begin(context, steps);
     }
+
+    /// <summary>The event's window, or null when another player has answered it.</summary>
+    internal static BattleAfterScreen? Event(BattleUiContext context) => Begin(context, [new(Window.Event)]);
+
+    private static BattleAfterScreen? Begin(BattleUiContext context, List<Step> steps) => new BattleAfterScreen(context, steps) is { ExitRequested: false } screen ? screen : null;
 
     /// <summary>The window being shown, or null when the sequence is over.</summary>
     public Window? Current => _index >= 0 && _index < _steps.Count ? _steps[_index].Kind : null;
@@ -83,7 +79,9 @@ public sealed class BattleAfterScreen : BattleScreenBase
     /// <summary>How many of each alien item the player selected, by item.</summary>
     public IReadOnlyDictionary<string, int> Selected => _selected;
 
-    private string Alternative(string id, int alternative) => Context.Localize(alternative > 0 ? id + "_" + alternative.ToString(CultureInfo.InvariantCulture) : id);
+    private string Alternative(string id, int alternative) => Alternative(Context, id, alternative);
+
+    private static string Alternative(BattleUiContext context, string id, int alternative) => context.Localize(alternative > 0 ? id + "_" + alternative.ToString(CultureInfo.InvariantCulture) : id);
 
     private static string Format(string text, string argument) => PortStrings.Format(text, argument);
 
@@ -92,7 +90,7 @@ public sealed class BattleAfterScreen : BattleScreenBase
     /// <summary><c>updateStrings</c>: the buttons show while the prison type holds what remains after the selection.</summary>
     public bool Overcrowded => Containment is { } view && view.Overcrowded && view.Available - (view.Used - Taken) < 0;
 
-    /// <summary>Moves to the next window that has something to show; the end of the sequence closes the screen, which requests the autosave (<see cref="LeftStack"/>).</summary>
+    /// <summary>Moves to the next window that has something to show; the end of the sequence closes the screen.</summary>
     private void Advance()
     {
         while (++_index < _steps.Count)
@@ -100,14 +98,6 @@ public sealed class BattleAfterScreen : BattleScreenBase
             if (Open(_steps[_index])) return;
         }
         ExitRequested = true;
-    }
-
-    /// <summary><c>btnOkClick</c> pushes the save right above the geoscape, below every window: it opens when the last of them is gone.</summary>
-    internal override void LeftStack() => RequestSave(Context, _report);
-
-    internal static void RequestSave(BattleUiContext context, MissionDebriefReport report)
-    {
-        if (report.Save is { } kind) context.SaveRequested?.Invoke(kind, false);
     }
 
     private bool Open(Step step)
@@ -124,15 +114,6 @@ public sealed class BattleAfterScreen : BattleScreenBase
                 return true;
             case Window.Containment:
                 return RefreshContainment(step);
-            case Window.MissingItems:
-                Title = tr("STR_NOT_ENOUGH_EQUIPMENT_TO_FULLY_RE_EQUIP_SQUAD");
-                Lines = [.. _report.MissingItems.Where(static item => item.Quantity > 0).Select(item =>
-                    tr(item.Item) + "  " + item.Quantity.ToString(CultureInfo.InvariantCulture) + "  " + (item.CraftName.Length != 0 ? item.CraftName : GeoscapeScreens.DefaultCraftName(item.CraftType, item.CraftId, tr)))];
-                return true;
-            case Window.Promotions:
-                Title = tr("STR_PROMOTIONS");
-                Lines = [.. (_report.PromotedSoldiers ?? []).Select(soldier => soldier.Name + "  " + tr(soldier.Rank) + "  " + soldier.BaseName)];
-                return true;
             default:
                 var windows = Context.After!.EventWindows.QueryEventWindows();
                 _event = windows.Count == 0 ? null : windows[0];
@@ -255,7 +236,7 @@ public sealed class BattleAfterScreen : BattleScreenBase
             if (input.PointerButton != 1 || input.Y < WindowY + ButtonsY || input.Y >= WindowY + ButtonsY + ButtonHeight) return false;
             foreach (var button in buttons.Where(button => x >= WindowX + button.X && x < WindowX + button.X + button.Width))
             {
-                button.Act();
+                Press(button.Act);
                 return true;
             }
             return false;
@@ -279,10 +260,17 @@ public sealed class BattleAfterScreen : BattleScreenBase
         return input.KeyCode is KeyEnter or KeyEscape && Act(buttons, 0);
     }
 
-    private static bool Act(List<(string Label, int X, int Width, char Key, Action Act)> buttons, int index)
+    /// <summary>A button. What each does asks the host, so while a command runs it is refused and given again when that is done.</summary>
+    private void Press(Action act)
+    {
+        if (Context.Queries.Busy) Message = SessionReasons.CommandRunning;
+        else act();
+    }
+
+    private bool Act(List<(string Label, int X, int Width, char Key, Action Act)> buttons, int index)
     {
         if (index < 0 || index >= buttons.Count) return false;
-        buttons[index].Act();
+        Press(buttons[index].Act);
         return true;
     }
 
@@ -299,6 +287,10 @@ public sealed class BattleAfterScreen : BattleScreenBase
 
     protected override bool Poll()
     {
+        // Nothing is asked of a host that runs a command, which another player may have sent in a battle that followed.
+        if (Context.Queries.Busy) return false;
+        var answered = Message == SessionReasons.CommandRunning;
+        if (answered) Message = "";
         // The sell screen of the stores window was closed: the sequence goes on, and its autosave waits for it.
         if (_waitingForBase && Context.Screens.Top == this)
         {
@@ -313,7 +305,7 @@ public sealed class BattleAfterScreen : BattleScreenBase
             return true;
         }
         // A transfer (or another client's command) may have closed the decision since the window was drawn.
-        if (Containment is null || _index < 0 || _index >= _steps.Count) return false;
+        if (Containment is null || _index < 0 || _index >= _steps.Count) return answered;
         var step = _steps[_index];
         // The cheap question every frame: is the decision still open. The view (the item rules, the prices) is rebuilt now and then, for what another client or a transfer changed.
         var due = ++_polls % ContainmentRefreshFrames == 0;
@@ -322,7 +314,7 @@ public sealed class BattleAfterScreen : BattleScreenBase
             Advance();
             return true;
         }
-        return false;
+        return answered;
     }
 
     private const int ContainmentRefreshFrames = 30;

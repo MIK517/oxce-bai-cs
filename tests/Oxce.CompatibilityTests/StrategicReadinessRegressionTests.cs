@@ -1,5 +1,6 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.TestSupport;
 using Xunit;
@@ -171,6 +172,20 @@ public sealed class StrategicReadinessRegressionTests
         var state = campaign.Capture().Bases[0];
         Assert.Equal(int.MaxValue, Assert.Single(state.Soldiers).Personal!.TransformationBonuses["PILOT_BONUS"]);
         Assert.Equal(1, Assert.Single(state.Transfers).Soldier!.Personal!.TransformationBonuses["PILOT_BONUS"]);
+    }
+
+    /// <summary><c>Soldier</c>'s constructor, for the clone too, whatever its source has; a soldier that is changed keeps his own.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACloneStartsWithTheOptionOfTheAi(bool option)
+    {
+        var content = StrategicReadinessTestContent.Load();
+        var campaign = CreateCampaign(content, Personal() with { AllowAutoCombat = !option });
+        campaign = CampaignState.Restore(campaign.Capture() with { Options = campaign.Options with { AutoCombatDefaultSoldier = option } }, content, new SplitMix64RandomSource(42));
+        Assert.IsType<CampaignSoldierTransformed>(Assert.Single(campaign.Execute(new TransformCampaignSoldier(0, 1, "CLONE_BONUS_TRANSFORMATION")).Events));
+        var state = campaign.Capture().Bases[0];
+        Assert.Equal((!option, option), (Assert.Single(state.Soldiers).Personal!.AllowAutoCombat, Assert.Single(state.Transfers).Soldier!.Personal!.AllowAutoCombat));
     }
 
     [Fact]

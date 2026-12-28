@@ -98,6 +98,7 @@ public sealed class CampaignStartSettings
         Interception = builder.Interception.Build();
         Monthly = builder.Monthly.Build();
         Combat = builder.Combat;
+        AlienInventory = builder.AlienInventory;
         Debriefing = builder.Debriefing;
     }
 
@@ -318,6 +319,9 @@ public sealed class CampaignStartSettings
     /// <summary>The combat globals (<c>Mod::loadFile</c>): accuracy, close quarters, hit chances, reaction fire, AI use delays.</summary>
     public CampaignCombatSettings Combat { get; init; } = CampaignCombatSettings.Default;
 
+    /// <summary>What the alien's inventory shows and where (<c>Mod::loadFile</c>).</summary>
+    public AlienInventorySettings AlienInventory { get; init; } = AlienInventorySettings.Default;
+
     /// <summary>The debriefing's globals (<c>Mod::loadFile</c>): the mission ratings, the artifact score, the replenish and mana training switches and the stat strings.</summary>
     public CampaignDebriefingSettings Debriefing { get; init; } = CampaignDebriefingSettings.Default;
 
@@ -418,8 +422,18 @@ internal sealed class CampaignStartSettingsBuilder
     public Dictionary<string, string> RecommendedUserOptions { get; } = new(StringComparer.Ordinal);
     public CampaignInterceptionSettingsBuilder Interception { get; } = new();
     public CampaignCombatSettings Combat { get; set; } = CampaignCombatSettings.Default;
+    public AlienInventorySettings AlienInventory { get; set; } = AlienInventorySettings.Default;
     public CampaignDebriefingSettings Debriefing { get; set; } = CampaignDebriefingSettings.Default;
     public CampaignMonthlySettingsBuilder Monthly { get; } = new();
+}
+
+/// <summary>
+/// The globals of the window with what a unit of the battle holds: whether an alien is named with its rank (<c>showFullNameInAlienInventory</c>, which a unit's own rule may replace) or by its race
+/// alone, how far right of the inventory's hands everything lies (<c>alienInventoryOffsetX</c>), and how much farther apart a big unit's hands are (<c>alienInventoryOffsetBigUnit</c>).
+/// </summary>
+public sealed record AlienInventorySettings(bool ShowsFullName, int OffsetX, int OffsetBigUnit)
+{
+    public static AlienInventorySettings Default { get; } = new(false, 80, 32);
 }
 
 /// <summary>StatAdjustment without its growth multiplier: percentage and absolute stat growth, aim and armor multipliers.</summary>

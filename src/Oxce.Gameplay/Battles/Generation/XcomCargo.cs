@@ -7,15 +7,12 @@ namespace Oxce.Gameplay.Battles.Generation;
 /// <summary>
 /// The end of BattlescapeGenerator::deployXCOM: the craft's cargo on the craft inventory tile goes to the soldiers by
 /// their equipment layouts (placeItemByLayout, reloadFixedWeaponsByLayout), ground weapons load (loadWeapons), extra
-/// ammunition follows the layouts, and soldiers without a layout take the rest (autoEquip).
+/// ammunition follows the layouts, and soldiers without a layout take the rest (<see cref="AutomaticEquipment"/>).
 /// </summary>
 internal sealed class XcomCargo
 {
     /// <summary>BattleFuseType BFT_NONE.</summary>
     private const int NoFuse = -3;
-
-    /// <summary>ItemDamageType DT_SMOKE.</summary>
-    private const int Smoke = 9;
 
     private readonly BattleState _battle;
     private readonly UnitEquipment _equipment;
@@ -58,7 +55,7 @@ internal sealed class XcomCargo
         items = TileItems(tile);
         foreach (var item in items)
             if (Type(item) == RuntimeBattleItem.AmmoBattleType) PlaceItemByLayout(item, items);
-        AutoEquip(TileItems(tile));
+        AutomaticEquipment.Equip(_battle, _equipment, _rules, [.. _battle.Units.Where(unit => Layout(unit).Count == 0)], TileItems(tile), _worldShade, !_options.DisableAutoEquip, _options.PreprimeGrenades);
     }
 
     /// <summary>Tile::getInventory: the items on the tile, in the order they arrived (creation order here).</summary>
@@ -161,73 +158,4 @@ internal sealed class XcomCargo
                 if (OnGround(ammo) && _equipment.SetAmmoPreMission(weapon, ammo) && UnitEquipment.HaveAllAmmo(weapon)) break;
         }
     }
-
-    /// <summary>
-    /// BattlescapeGenerator::autoEquip: soldiers without a layout, strongest first, take the heaviest-first ground items one
-    /// best-scoring item per pass until nobody takes anything (std::sort's order for equal strengths and weights is
-    /// unspecified; the port keeps the battle's and the tile's order). Then pre-primed grenades, by the user option.
-    /// </summary>
-    private void AutoEquip(List<BattleItem> craftItems)
-    {
-        var units = _battle.Units.OrderByDescending(static unit => unit.Stats.Strength).ToArray();
-        var items = craftItems.OrderByDescending(_equipment.TotalWeight).ToArray();
-        var allowAutoLoadout = !_options.DisableAutoEquip;
-        bool someoneGotSomething;
-        do
-        {
-            someoneGotSomething = false;
-            foreach (var unit in units)
-            {
-                if (!Eligible(unit)) continue;
-                BattleItem? best = null;
-                var highest = -1.0;
-                foreach (var candidate in items)
-                {
-                    var type = Type(candidate);
-                    if (type == RuntimeBattleItem.FlareBattleType && _worldShade <= _rules.Campaign.MaximumDarknessToSeeUnits) continue;
-                    var rule = candidate.BattleRule;
-                    if (rule.InventoryHeight == 0 || rule.InventoryWidth == 0 || !OnGround(candidate)) continue;
-                    var count = 0;
-                    var baseScore = 1.0;
-                    var name = candidate.Rule.Name;
-                    foreach (var carried in _battle.InventoryOf(unit))
-                    {
-                        // Ammo for an item the unit has doubles the score; more of a kind lowers it.
-                        if (_equipment.SlotForAmmo(carried, candidate.ItemType) != -1) baseScore = 2.0;
-                        else if (type == Type(carried))
-                        {
-                            if (type is RuntimeBattleItem.FirearmBattleType or RuntimeBattleItem.MeleeBattleType or RuntimeBattleItem.MindProbeBattleType or RuntimeBattleItem.PsiAmpBattleType or RuntimeBattleItem.ScannerBattleType) count += 10;
-                            else if (carried.Rule.Name == name) count++;
-                        }
-                    }
-                    var score = baseScore / (1.0 + count);
-                    if (_equipment.AddItem(candidate, unit, allowSecondClip: true, allowAutoLoadout, allowUnloadedWeapons: true,
-                            allowInfinite: true, testMode: true) && score > highest)
-                    {
-                        highest = score;
-                        best = candidate;
-                    }
-                }
-                if (best is not null && _equipment.AddItem(best, unit, allowSecondClip: true, allowAutoLoadout, allowUnloadedWeapons: true,
-                        allowInfinite: true, testMode: false))
-                    someoneGotSomething = true;
-            }
-        } while (someoneGotSomething);
-
-        if (_options.PreprimeGrenades <= 0) return;
-        foreach (var unit in units)
-        {
-            if (!Eligible(unit)) continue;
-            foreach (var item in _battle.InventoryOf(unit))
-            {
-                var type = Type(item);
-                if (type is not (RuntimeBattleItem.GrenadeBattleType or RuntimeBattleItem.ProximityGrenadeBattleType)) continue;
-                if (_options.PreprimeGrenades < 2 && item.Rule.Damage.ResistType != Smoke) continue;
-                if (_options.PreprimeGrenades < 3 && type == RuntimeBattleItem.ProximityGrenadeBattleType) continue;
-                item.SetFuseTimer(0, item.BattleRule);
-            }
-        }
-    }
-
-    private bool Eligible(BattleUnit unit) => _equipment.HasInventory(unit) && unit.SoldierId is not null && Layout(unit).Count == 0;
 }

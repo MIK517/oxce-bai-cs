@@ -69,9 +69,9 @@ internal sealed partial class BattleState
     /// What stops a command of a battle with <see cref="BattleOptions.AutoEnd"/> on before it changes anything: the end of the turn it may lead to would be refused
     /// (<see cref="TurnEndRefusal"/>, a wave the reference could not deploy), and a command that ends the battle on the spot has no way to refuse afterwards.
     /// </summary>
-    internal CampaignReason? AutoEndRefusal(RuntimeContent content, BattleRestoreCampaign campaign)
+    internal CampaignReason? AutoEndRefusal(BattleRestoreCampaign campaign)
     {
-        if (TurnEndRefusal(content, campaign) is { } refusal) return refusal;
+        if (TurnEndRefusal() is { } refusal) return refusal;
         return ReinforcementsRefusal(campaign.Difficulty, endTurnSpan: true);
     }
 

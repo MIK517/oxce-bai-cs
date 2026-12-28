@@ -32,7 +32,7 @@ public sealed class BattleSkillTests
         "  - type: MEDH\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n    medikitType: 1\n    medikitTargetSelf: true\n" +
         "  - type: AMP\n    battleType: 9\n    weight: 1\n    accuracyPanic: 100\n    accuracyMindControl: 100\n    costPanic: {time: 0}\n" +
         "  - type: AMPR\n    battleType: 9\n    weight: 1\n    accuracyPanic: 100\n    costPanic: {time: 0}\n    requires: [STR_ALIEN_ALLOYS]\n" +
-        "  - type: PROBE\n    battleType: 8\n    weight: 1\n    costUse: {time: 9}\n  - type: PROBER\n    battleType: 8\n    weight: 1\n    costUse: {time: 9}\n    requires: [STR_ALIEN_ALLOYS]\n  - type: MEDN\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n  ";
+        "  - type: MEDI\n    battleType: 6\n    weight: 1\n    stimulant: 2\n    medikitTargetImmune: true\n  - type: PROBE\n    battleType: 8\n    weight: 1\n    costUse: {time: 9}\n  - type: PROBER\n    battleType: 8\n    weight: 1\n    costUse: {time: 9}\n    requires: [STR_ALIEN_ALLOYS]\n  - type: MEDN\n    battleType: 6\n    weight: 1\n    costUse: {time: 9}\n    heal: 3\n  ";
 
     internal const string Rifle = "costAimed: {time: 30}\ncostSnap: {time: 20}\ncostAuto: {time: 40}\naccuracyAimed: 100\naccuracySnap: 100\naccuracyAuto: 100";
 
@@ -43,9 +43,11 @@ public sealed class BattleSkillTests
         return rules => Replaced(shade == 0 ? rules : Replaced(rules, "  - type: UFO_SUITED\n    shade: 0\n", $"  - type: UFO_SUITED\n    shade: {shade}\n"), "- type: GRENADE\n    battleType: 4", Items + "- type: GRENADE\n    battleType: 4") + Extra + extra + "\nsoldiers:\n  - type: RECRUIT\n    skills: [" + names + "]\nskills:\n" + skills + unlisted;
     }
 
-    internal static (Arena Arena, BattleItem Gun) Open(string skills, string extra = "", string gun = Rifle, int distance = 5, int shade = 0, string unlisted = "")
+    internal static (Arena Arena, BattleItem Gun) Open(string skills, string extra = "", string gun = Rifle, int distance = 5, int shade = 0, string unlisted = "", bool big = false)
     {
-        var (arena, armed, _) = BattleShootingTests.Load(gun: gun, distance: distance, more: Rules(skills, extra, unlisted, shade));
+        var more = Rules(skills, extra, unlisted, shade);
+        var (arena, armed, _) = BattleShootingTests.Load(gun: gun, distance: distance,
+            more: big ? rules => Replaced(more(rules), "  - type: ALIEN\n    armor: SMALL_VEHICLE_ARMOR\n", "  - type: ALIEN\n    armor: VEHICLE_ARMOR\n") : more);
         return Opened(arena, armed);
     }
 
@@ -514,6 +516,35 @@ public sealed class BattleSkillTests
         Assert.Equal(91, plain.Soldier.TimeUnits);
     }
 
+    // A big unit's position is its north-west tile, two tiles from who stands to its east or south; a big user strikes from each of its tiles.
+    [Theory]
+    [InlineData(1, 2, 8, 10, 6)]
+    [InlineData(1, 2, 10, 8, 0)]
+    [InlineData(1, 2, 11, 10, 2)]
+    [InlineData(2, 1, 12, 10, 2)]
+    [InlineData(2, 1, 10, 12, 4)]
+    [InlineData(2, 1, 12, 12, 3)]
+    [InlineData(2, 1, 9, 10, 6)]
+    [InlineData(2, 1, 10, 9, 0)]
+    [InlineData(2, 2, 12, 10, 2)]
+    [InlineData(2, 2, 10, 12, 4)]
+    [InlineData(2, 2, 8, 10, 6)]
+    [InlineData(2, 2, 10, 8, 0)]
+    public void ASkillsMedikitScreenAnswersOnEverySideOfABigUnit(int userSize, int targetSize, int x, int y, int direction)
+    {
+        var (arena, gun) = Open("  - type: SKILL_MED\n    targetMode: 11\n    battleType: 6\n    costUse: {time: 6}\n", big: targetSize == 2);
+        arena.Battle.RemoveItem(gun);
+        if (userSize == 2) BattleItemUseTests.MakeBig(arena);
+        arena.Stand(arena.Alien, x, y, 2);
+        arena.Stand(arena.Soldier, 10, 10, direction);
+        var kit = Carry(arena, "MEDI", "STR_BACK_PACK");
+        kit.StimulantQuantity = 2;
+        Assert.Null(Choose(arena, "SKILL_MED"));
+        Assert.Equal((targetSize, arena.Alien.Id), (arena.Alien.ArmorSize, arena.Battle.Events.Drain().OfType<MedikitOpened>().Single().TargetUnitId));
+        Assert.Null(arena.Battle.MedikitAction(BattleResearchGate.Everything, arena.Soldier.Id, kit.Id, BattleMedikitAction.Stimulant, 0));
+        Assert.Equal((94, 1), (arena.Soldier.TimeUnits, kit.StimulantQuantity));
+    }
+
     [Fact]
     public void ASkillsMedikitScreenOnAKitInThePackAnswersEveryButtonAtTheSkillsCostAndAPlainUseOfThePackKitIsRefused()
     {
@@ -935,6 +966,23 @@ public sealed class BattleSkillTests
         Assert.Null(ChooseAiming(arena, "SKILL_HIT"));
         used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
         Assert.Equal((BattleAimKind.Hit, "STR_NOT_ENOUGH_TIME_UNITS", true, true), (used.Kind, used.Message, used.TurnOnly, used.NoAction));
+    }
+
+    [Fact]
+    public void AHitChosenDuringAnAimTellsWhetherOnlyTheTerrainIsInFront()
+    {
+        // ActionMenuState::handleAction writes the weapon's line of the hit log only for a unit.
+        var (arena, _) = Open(HitSkill, gun: Rifle + "\nmeleePower: 30\nmeleeType: 3\ncostMelee: {time: 20}", extra: "\nconstants:\n  - extendedTerrainMelee: 1\n");
+        arena.Put(11, 10, 0, BattleTilePart.ObjectPart, Wall);
+        arena.See();
+        Assert.Null(ChooseAiming(arena, "SKILL_HIT"));
+        var used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal((BattleAimKind.Hit, "", true, false, true), (used.Kind, used.Message, used.TurnOnly, used.NoAction, used.AtTerrain));
+        arena.Stand(arena.Alien, 10, 11, 0);
+        arena.Soldier.SetDirection(4);
+        Assert.Null(ChooseAiming(arena, "SKILL_HIT"));
+        used = Assert.IsType<SkillUsed>(Assert.Single(arena.Battle.Events.Drain()));
+        Assert.Equal(("", true, false), (used.Message, used.TurnOnly, used.AtTerrain));
     }
 
     [Fact]

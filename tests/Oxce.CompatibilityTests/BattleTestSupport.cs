@@ -3,6 +3,7 @@ using Oxce.Engine.Input;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
+using Oxce.Gameplay.Sessions;
 using Oxce.TestSupport;
 using Xunit;
 
@@ -18,6 +19,10 @@ internal static class BattleTestSupport
         Assert.NotEqual(rules, result);
         return result;
     }
+
+    /// <summary>The soldiers' own psi skill, for a battle's campaign.</summary>
+    public static Func<CampaignSnapshot, CampaignSnapshot> WithPsiSkill(short skill) =>
+        BattleOutcomeTestSupport.WithSoldier(personal => personal with { CurrentStats = new Dictionary<string, short>(personal.CurrentStats) { ["psiSkill"] = skill } });
 
     /// <summary>The code of a command's refusal, which must be its only event.</summary>
     public static string Refusal(CampaignCommandResult result) => Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events)).Code;
@@ -66,6 +71,38 @@ internal static class BattleTestSupport
 
     /// <summary>A pressed key.</summary>
     public static GameInputEvent Key(uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) => GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers);
+
+    /// <summary>A command that a session runs in the background, as the end of a turn is.</summary>
+    private sealed record Running : IBackgroundCommand;
+
+    /// <summary>Has the session at work on a command until the returned action ends it.</summary>
+    public static Action Occupy(CampaignSession session, SessionHandle handle)
+    {
+        var scheduler = new ManualSessionScheduler();
+        session.Scheduler = scheduler;
+        handle.Submit(new Running());
+        Assert.True(handle.Busy);
+        return () =>
+        {
+            Assert.True(scheduler.RunNext());
+            session.Pump(TimeSpan.Zero);
+            Assert.False(handle.Busy);
+        };
+    }
+
+    /// <summary>The same for a context over a session with this scheduler, whose commands go to the <paramref name="port"/>.</summary>
+    public static Action Occupy(ISessionPort port, ManualSessionScheduler scheduler)
+    {
+        var run = port.Submit(new Running());
+        Assert.True(port.Busy);
+        return () =>
+        {
+            Assert.True(scheduler.RunNext());
+            // The campaign knows no such command, which its sender hears.
+            Assert.Throws<ArgumentException>(() => run.TryTake(out _));
+            Assert.False(port.Busy);
+        };
+    }
 
     /// <summary>A step of the application, 16 milliseconds later.</summary>
     public static void Step(BattleUiContext context)

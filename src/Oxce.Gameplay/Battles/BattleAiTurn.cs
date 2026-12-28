@@ -71,8 +71,11 @@ internal sealed partial class BattleState
     /// <summary>The AI's turn runs for the AI-controlled units of a human-played side only: a unit a player slot controls is never selected, waited for or reactivated (<see cref="RunAiUnitsOfHumanSide"/>).</summary>
     internal bool AiUnitsOnly { get; set; }
 
-    /// <summary>Whether the AI thinks for the unit: always on a side the AI plays, and on a human-played side only for a unit whose controller is the AI.</summary>
-    private bool AiThinksFor(BattleUnit unit) => !AiUnitsOnly || unit.Controller.Kind == BattleControllerKind.Ai;
+    /// <summary>
+    /// Whether the AI's selection takes the unit: always on a side the AI plays, and on a human-played side only for a unit whose controller is the AI. In an <c>autoCombat</c> step it takes all of the player's units,
+    /// also those that he plays himself (<see cref="RunAutoCombat"/>).
+    /// </summary>
+    private bool AiThinksFor(BattleUnit unit) => _autoCombat is { } player ? unit.Controller == player : !AiUnitsOnly || unit.Controller.Kind == BattleControllerKind.Ai;
 
     private ClassicAiDecider? _classicDecider;
 
@@ -122,7 +125,8 @@ internal sealed partial class BattleState
     private void SelectAiUnit(BattleUnit? unit, bool centers = true)
     {
         SelectedUnitId = unit?.Id;
-        if (_aiPlays) TellAiUnit(centers && unit is not null);
+        if (_autoCombat is { } player) Events.Add(unit is null ? new AutoCombatFinished(player.PlayerSlot) : new UnitSelected(unit.Id, _autoCombatSaves) { Centers = centers });
+        else if (_aiPlays) TellAiUnit(centers && unit is not null);
     }
 
     /// <summary>The classic AI over the moves and attacks of S18 to S20.</summary>
@@ -313,8 +317,12 @@ internal sealed partial class BattleState
     /// it does here: the flag only makes the last compatible item the choice (at the cheapest one's cost) and returns true when some ammunition was found though the time units
     /// could not be paid. <see cref="HandleAi"/>'s gate asks it that way, so the gate reloads.
     /// </summary>
-    internal bool ReloadAmmo(BattleUnit unit, bool justCheckIfICould)
+    internal bool ReloadAmmo(BattleUnit unit, bool justCheckIfICould) => ReloadAmmo(unit, justCheckIfICould, out _);
+
+    /// <summary><see cref="ReloadAmmo(BattleUnit, bool)"/>, with what was loaded and what it cost; null when nothing was.</summary>
+    private bool ReloadAmmo(BattleUnit unit, bool justCheckIfICould, out (BattleItem Weapon, BattleItem Ammo, int Slot, int Cost)? loaded)
     {
+        loaded = null;
         for (var hand = 0; hand < 2; hand++)
         {
             var weapon = HandWeapon(unit, hand == 0 ? RightHand : LeftHand);
@@ -329,8 +337,8 @@ internal sealed partial class BattleState
                 if (slot == -1 || weapon.AmmoSlots[slot] is not null) continue;
                 var temp = 0;
                 // A move with no cost entry is 0 (ADR 0042: the reference reads past the end of its cost map).
-                if (RequiredRules.Campaign.ExtendedItemReloadCost && Section(item.Slot) is { Type: not RuntimeBattleInventory.Hand } from &&
-                    Section(weapon.Slot) is { } to && MoveToCost(item, from, to) is { } move)
+                if (RequiredRules.Campaign.ExtendedItemReloadCost && Inventory.Section(item.Slot) is { Type: not RuntimeBattleInventory.Hand } from &&
+                    Inventory.Section(weapon.Slot) is { } to && BattleInventory.MoveToCost(item, from, to) is { } move)
                     temp = move;
                 temp += weapon.BattleRule.Combat.TimeUnitsToLoad[slot];
                 if (temp < tuCost)
@@ -343,7 +351,8 @@ internal sealed partial class BattleState
             }
             if (ammo is not null && unit.SpendTimeUnits(tuCost))
             {
-                SetAmmoForSlot(weapon, slotAmmo, ammo);
+                Inventory.SetAmmoForSlot(weapon, slotAmmo, ammo);
+                loaded = (weapon, ammo, slotAmmo, tuCost);
                 return true;
             }
             if (ammo is not null && justCheckIfICould) return true;
@@ -366,7 +375,7 @@ internal sealed partial class BattleState
             if (pathfinder.StartDirection != -1)
             {
                 // The unit is told about the units it sees only through the walk's own stop; a refusal here is a first step that could not be paid.
-                RunWalk(unit, pathfinder, move, false, action.IgnoreSpotted, Events, finalFacing: action.FinalFacing, finalAction: action.FinalAction, desperate: action.Desperate);
+                WarnOf(unit, RunWalk(unit, pathfinder, move, false, action.IgnoreSpotted, Events, finalFacing: action.FinalFacing, finalAction: action.FinalAction, desperate: action.Desperate));
                 RunStates();
                 NoteNoChange(unit, tuBefore, action.Type);
                 return;
@@ -390,6 +399,7 @@ internal sealed partial class BattleState
             var psi = new PsiAttackState(this, unit, weapon, action.Type, action.Target, cost);
             PushNext(psi);
             RunStates();
+            if (!psi.Performed) WarnOf(unit, psi.Result);
             NoteNoChange(unit, tuBefore, action.Type);
             return;
         }
@@ -403,13 +413,13 @@ internal sealed partial class BattleState
         }
         if (action.Type == BattleActionType.Hit)
         {
-            StrikeMelee(unit, weapon, action.Target, 0, cost);
+            WarnOf(unit, StrikeMelee(unit, weapon, action.Target, 0, cost));
         }
         else
         {
             var aim = new BattleAimAction(unit, action.Type, weapon, action.Target);
             aim.Waypoints.AddRange(action.Waypoints);
-            RunProjectileAction(unit, weapon, AimKindOf(action.Type), aim, turned);
+            WarnOf(unit, RunProjectileAction(unit, weapon, AimKindOf(action.Type), aim, turned));
         }
         NoteNoChange(unit, tuBefore, action.Type);
     }
@@ -515,6 +525,7 @@ internal sealed partial class BattleState
         }
         if (eighths != 0 || door.Changed)
             Events.Insert(place, new UnitTurned(unit.Id, unit.Direction, eighths, spent + door.TimeUnitsSpent, stop, door.Result, door.DoorsOpened, door.Centre) { Sound = DoorSound(unit, door.Result) });
+        WarnOf(unit, result);
         RunStates();
         return new(changed, result);
     }

@@ -143,6 +143,19 @@ public sealed class BattlePanicTests
     }
 
     [Fact]
+    public void AFleeingUnitWhoseArmorMayNotMoveStaysWhereItIs()
+    {
+        // The flight finds its path and drops the weapons; UnitWalkBState::think then pops at once.
+        var arena = Make(soldierExtra: "    allowsMoving: false\n");
+        var gun = Arm(arena);
+        var events = Panic(arena, arena.Soldier, BattleUnitStatus.Panicking, 10, -5, 0);
+        Assert.Equal(Panicked(arena, false, true), Assert.Single(events));
+        Assert.Equal(3, ((ScriptedDraws)arena.Battle.Random).Calls.Count);
+        Assert.Equal((At(10, 10), BattleUnitStatus.Standing, 0, 65), (arena.Soldier.RequiredPosition, arena.Soldier.Status, arena.Soldier.TimeUnits, arena.Soldier.Morale));
+        Assert.Null(gun.OwnerUnitId);
+    }
+
+    [Fact]
     public void AFleeingUnitWithNoPathInTwentyTriesFreezesAfterDroppingItsWeapons()
     {
         var arena = Make();

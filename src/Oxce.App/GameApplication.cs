@@ -187,9 +187,17 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         _campaignOptions = App.Options;
         return Loaded with
         {
-            Options = ModUserOptions.WithFixed(App.Options, Loaded.Content.RuntimeRules.Campaign.FixedUserOptions),
+            Options = CampaignOptions(App.Options),
             Assets = new CampaignUiAssets(Loaded.Assets.Font, App.Context.Language!),
         };
+    }
+
+    // autoCombat stays as the application has it: the mods fix it when they load, and then the battle's key and the battle itself change it (ADR 0056).
+    private UserOptions CampaignOptions(UserOptions options)
+    {
+        const string autoCombat = "autoCombat";
+        var played = ModUserOptions.WithFixed(options, Loaded.Content.RuntimeRules.Campaign.FixedUserOptions);
+        return played.GetBool(autoCombat) == options.GetBool(autoCombat) ? played : played.With(autoCombat, options.GetBool(autoCombat) ? "true" : "false");
     }
 
     public string? StartCampaign(CampaignDifficulty difficulty, bool ironman)
@@ -303,6 +311,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         }
     }
 
+    public bool SaveWaits => Session?.Host.Running is PlayAutoCombat;
+
     public string? SaveCampaign(SaveRequest request)
     {
         var session = Session ?? throw new InvalidOperationException("There is no campaign to save.");
@@ -372,8 +382,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     }
 
     // The host's set-options action (ADR 0054), with the mods' fixed options over the draft, which the defaults may have taken them from.
-    private string? SetCampaignOptions(UserOptions options) => Session?.SetOptions(
-        ModUserOptions.WithFixed(options, Loaded.Content.RuntimeRules.Campaign.FixedUserOptions))?.Code;
+    private string? SetCampaignOptions(UserOptions options) => Session?.SetOptions(CampaignOptions(options))?.Code;
 
     public void CloseCampaign()
     {
@@ -651,6 +660,7 @@ internal static class GameCommand
         string? battleSave = null;
         int battleStep = 0, battleTurn = 0;
         BattlescapeState? savedBattle = null;
+        string? failedAt = null;
         var hiddenMovement = false;
         var limit = new SmokeLimit(SdlScreenHost.Ticks());
         var host = new SdlScreenHost(game.App, new SdlWindowOptions(GameVersion.Title)
@@ -660,7 +670,7 @@ internal static class GameCommand
         })
         {
             WindowOpened = game.Open,
-            ExitRequested = () => game.QuitRequested || smoke && (SmokeStalled() || SmokeEnded()),
+            ExitRequested = () => game.QuitRequested || smoke && SmokeDone(),
         };
         var result = Play(start, game, () => host.Run(), out var crashed);
         if (!smoke || crashed) return result;
@@ -669,7 +679,15 @@ internal static class GameCommand
         if (released is { } free)
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Managed memory before the restart: {memoryBefore / 1048576.0:F1} MB; after it: {memoryAfter / 1048576.0:F1} MB; the old content released: {free}"));
         if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign, its save or a load failed; openxcom.log has the reason.");
+        if (failed) Console.Error.WriteLine($"On top then: {failedAt}.");
         return SmokeResult(result, failed, geoscape, load, loaded && battleLoad == battleEnded);
+
+        bool SmokeDone()
+        {
+            var done = SmokeStalled() || SmokeEnded();
+            if (failed) failedAt ??= game.App.Compositor is { Initialized: true, Top: { } top } ? SmokeTop(top) : "nothing";
+            return done;
+        }
 
         bool SmokeStalled()
         {
@@ -838,8 +856,8 @@ internal static class GameCommand
                     aborted = true;
                     Click(abort.Ok);
                     return false;
-                case InfoboxState or InfoboxOKState or LegacyLoopState { Client: not GeoscapeClient } when aborted:
-                    // The infoboxes, the debriefing and the windows after it, a few for each battle.
+                case var after when aborted && SmokeClosesAfterBattle(after):
+                    // A few for each battle.
                     if (++battleWindows > 30) return failed = true;
                     PressKey(ScreenApp.ReturnKey);
                     return false;
@@ -981,6 +999,18 @@ internal static class GameCommand
             return unchecked(now - _since) >= Seconds * 1000;
         }
     }
+
+    /// <summary>What an unattended run closes by Enter after a battle: the infoboxes, the debriefing, the windows after it and what still is a 640x400 client.</summary>
+    internal static bool SmokeClosesAfterBattle(ScreenState top) => top is InfoboxState or InfoboxOKState or DebriefingWindowState or LegacyLoopState { Client: not GeoscapeClient };
+
+    /// <summary>What an unattended run that failed had on top: the state's type, the client of a 640x400 one, and the text of a message.</summary>
+    internal static string SmokeTop(ScreenState top) => top switch
+    {
+        LegacyLoopState { Client: var client } => $"{nameof(LegacyLoopState)} with {client.GetType().Name}",
+        ErrorMessageState error => $"{nameof(ErrorMessageState)} \"{error.Message.Content}\"",
+        InfoboxState box => $"{nameof(InfoboxState)} \"{box.Text.Content}\"",
+        _ => top.GetType().Name,
+    };
 
     // The name of the unattended run's save and base.
     private const string SmokeSave = "smoke";

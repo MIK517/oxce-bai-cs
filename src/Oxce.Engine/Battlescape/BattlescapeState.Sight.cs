@@ -127,7 +127,7 @@ public sealed partial class BattlescapeState
         if (_unkept is not null || _queries.Busy || _queries.QueryBattle() is not { } battle) return;
         Map.Camera.ResetLayers();
         LayerNumber.SetValue(1);
-        ChangePalettes(Model.EnviroEffectsId);
+        _sprites.ChangePalettes(Context, Model.EnviroEffectsId);
         ShowPalette();
         StartVision(battle.Vision);
     }
@@ -135,7 +135,7 @@ public sealed partial class BattlescapeState
     /// <summary>The choice goes to the host as soon as that takes commands: at once, also while what it did is still shown, but not while it thinks through another side's turn.</summary>
     private void KeepVision()
     {
-        if (_unkept is not { } vision || Commands.EndTurnOpen || _queries.Busy || _queries.QueryBattle()?.Side != Model.Viewer.Faction) return;
+        if (_unkept is not { } vision || Commands.RunOpen || _queries.Busy || _queries.QueryBattle()?.Side != Model.Viewer.Faction) return;
         _unkept = null;
         Commands.KeepVision(vision);
     }
@@ -149,7 +149,7 @@ public sealed partial class BattlescapeState
     // ---- the keys with Ctrl ----
 
     /// <summary>Whether another side plays, also while the host still thinks through its turn.</summary>
-    private bool OthersPlay => Model.Side != Model.Viewer.Faction || _battle is { Model.EndTurnOpen: true };
+    private bool OthersPlay => Model.Side != Model.Viewer.Faction || _battle is { Model.EndTurnOpen: true } || Map.Thinking is not null;
 
     /// <summary>The keys that change only what this player sees, which work in another side's turn too.</summary>
     private bool PressViewKey(InterfaceAction action)

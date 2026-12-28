@@ -44,51 +44,31 @@ internal static class BattleEnding
     public static ScreenState? Next(BattleUiContext context, IReadOnlyList<ICampaignEvent> events)
     {
         // ~BattlescapeState, whose place the screen that follows takes.
-        if (events.Any(static raised => raised is MissionDebriefed or BattleStarted or CampaignEnded)) context.Layer.ResetPalettes();
-        if (events.OfType<MissionDebriefed>().FirstOrDefault() is { } debriefed) return Over(context, new BattleDebriefingScreen(context, debriefed.Report));
+        if (IsOver(events)) context.Layer.ResetPalettes();
+        if (events.OfType<MissionDebriefed>().FirstOrDefault() is { } debriefed)
+        {
+            Over(context);
+            return context.CreateDebriefing(debriefed.Report);
+        }
         if (events.OfType<BattleStarted>().Any())
         {
             // The next stage is another battle: nothing the client held of the last one is its.
             context.Model.Forget();
             return context.CreateBriefing();
         }
-        return events.OfType<CampaignEnded>().FirstOrDefault() is { } ended ? Over(context, new BattleEndingScreen(context, ended)) : null;
+        if (events.OfType<CampaignEnded>().FirstOrDefault() is not { } ended) return null;
+        Over(context);
+        return context.Screens.State(new BattleEndingScreen(context, ended));
     }
 
+    /// <summary>Whether the events are those of a finished battle. <see cref="Next"/> has a screen for them, but for a next stage that this player has no part in.</summary>
+    internal static bool IsOver(IReadOnlyList<ICampaignEvent> events) => events.Any(static raised => raised is MissionDebriefed or BattleStarted or CampaignEnded);
+
     // DebriefingState's constructor: the geoscape's base resolution, and the battle is gone.
-    private static LegacyLoopState Over(BattleUiContext context, IIndexedLoopClient screen)
+    private static void Over(BattleUiContext context)
     {
         context.Screens.UseGeoscapeBase();
         context.Ended?.Invoke();
-        return context.Screens.State(screen);
-    }
-}
-
-/// <summary>
-/// <c>AliensCrashState</c>: the briefing found every alien dead in the crash. OK (Enter, Esc or the button) runs the debriefing (<see cref="FinishBattle"/>, which for this outcome runs the debriefing alone)
-/// and the debriefing screen takes its place.
-/// </summary>
-public sealed class BattleCrashScreen : BattleScreenBase
-{
-    private const int WindowX = 192, WindowY = 120, ButtonX = 100, ButtonY = 154, ButtonWidth = 120, ButtonHeight = 18;
-
-    public BattleCrashScreen(BattleUiContext context) : base(context) => Changed();
-
-    protected override bool Handle(in GameInputEvent input)
-    {
-        var ok = input.Kind == GameInputEventKind.KeyPressed && !input.IsRepeat && input.KeyCode is KeyEnter or KeyEscape
-            || input.Kind == GameInputEventKind.PointerPressed && input.PointerButton == 1 && Inside(input, WindowX + ButtonX, WindowY + ButtonY, ButtonWidth, ButtonHeight);
-        if (!ok) return false;
-        FinishBattleOrShowRefusal();
-        return true;
-    }
-
-    protected override void Draw()
-    {
-        Frame.FillRectangle(WindowX, WindowY, 256, 160, BattleUiContext.Color.Panel);
-        Text(Context.Localize("STR_ALL_ALIENS_KILLED_IN_CRASH"), WindowX + 37, WindowY + 80, BattleUiContext.Color.White);
-        DrawButton(WindowX + ButtonX, WindowY + ButtonY, ButtonWidth, ButtonHeight, Context.Localize("STR_OK"), 5);
-        if (Message.Length != 0) Text(Message, 16, 388, BattleUiContext.Color.Orange);
     }
 }
 

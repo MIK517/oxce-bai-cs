@@ -24,9 +24,7 @@ public sealed class BattleScreens(ScreenContext layer)
     /// <param name="closed">Runs once the screen asked to exit and has left the stack.</param>
     public void Push(IIndexedLoopClient screen, Action? closed = null)
     {
-        var state = State(screen, closed);
-        if (IsInfoScreen(screen)) OpenInfoScreen();
-        Push(state);
+        Push(State(screen, closed));
     }
 
     /// <summary>The top state leaves and <paramref name="state"/> takes its place; what is below is not revealed.</summary>
@@ -42,21 +40,11 @@ public sealed class BattleScreens(ScreenContext layer)
     /// <summary>The state a 640x400 screen of the battle is on the stack as.</summary>
     internal LegacyLoopState State(IIndexedLoopClient screen, Action? closed = null) => new(Layer, screen)
     {
-        Closed = () =>
-        {
-            if (IsInfoScreen(screen)) CloseInfoScreen();
-            (screen as BattleScreenBase)?.LeftStack();
-            closed?.Invoke();
-        },
-        // BattlescapeState::resize, whose state is on the stack from the inventory before the first turn on.
-        ResizedBase = screen is BattleInventoryScreen ? static display => display.ResizedBattlescapeBase : null,
+        Closed = closed,
     };
 
-    private static bool IsInfoScreen(IIndexedLoopClient screen) =>
-        screen is BattleInventoryScreen or BattleMedikitScreen or BattleScannerScreen or BattleMindProbeScreen;
-
     /// <summary>
-    /// <c>maximizeInfoScreens</c> in the constructors of <c>InventoryState</c>, <c>MedikitState</c>, <c>ScannerState</c> and <c>UnitInfoState</c>:
+    /// <c>maximizeInfoScreens</c> in the constructors of <c>AlienInventoryState</c>, <c>InventoryState</c>, <c>MedikitState</c>, <c>MiniMapState</c>, <c>ScannerState</c> and <c>UnitInfoState</c>:
     /// 320x200 while the screen is open.
     /// </summary>
     internal void OpenInfoScreen()

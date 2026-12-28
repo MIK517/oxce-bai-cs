@@ -153,6 +153,8 @@ internal sealed partial class BattleState
     {
         var sight = Sight();
         var armor = ArmorOf(unit);
+        // UnitWalkBState::think pops first of all for an armor that may not move: the AI plans walks for a turret too, down a lift for one.
+        if (!armor.AllowsMoving) return BattleMovementReasons.WalkNotAllowed;
         // (What was seen through a door that ended the part before is still to be judged.)
         var numUnitsSpotted = unit.UnitsSpottedThisTurn.Count - spottedCount;
         var startDirection = pathfinder.StartDirection;

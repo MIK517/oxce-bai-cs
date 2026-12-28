@@ -135,13 +135,13 @@ public sealed record RuntimeArmorPresentation(string SpriteSheet, int ForcedTors
 
 /// <summary>
 /// What the battle's panel reads of a soldier's type (<c>RuleSoldier</c>): the first frames of the rank in <c>SMOKE.PCK</c> and in <c>TinyRanks</c>, the frame of <c>SPICONS.DAT</c> of the skills'
-/// button, the armor whose images the avatar is cut from (empty for the soldier's own) and the avatar's place in them.
+/// button, the armor whose images the avatar is cut from (empty for the soldier's own), the avatar's place in them, and whether the inventory names the type before the armor (<c>showTypeInInventory</c>).
 /// </summary>
-public sealed record RuntimeSoldierLook(int RankSprite, int TinyRankSprite, int SkillIconSprite, string AvatarArmor, int AvatarX, int AvatarY)
+public sealed record RuntimeSoldierLook(int RankSprite, int TinyRankSprite, int SkillIconSprite, string AvatarArmor, int AvatarX, int AvatarY, bool ShowsType = false)
 {
     internal static RuntimeSoldierLook Default { get; } = new(20, 0, 1, "", 67, 48);
 
     internal static RuntimeSoldierLook Of(SoldierRule rule, ResolvedResourceCatalog resources) => new(RuntimeItemPresentation.Sprite(rule.Sprites["rankBattleSprite"], "SMOKE.PCK", resources),
         RuntimeItemPresentation.Sprite(rule.Sprites["rankTinySprite"], "TinyRanks", resources), RuntimeItemPresentation.Sprite(rule.Sprites["skillIconSprite"], "SPICONS.DAT", resources),
-        rule.Strings["armorForAvatar"], rule.Integers["avatarOffsetX"], rule.Integers["avatarOffsetY"]);
+        rule.Strings["armorForAvatar"], rule.Integers["avatarOffsetX"], rule.Integers["avatarOffsetY"], rule.Booleans["showTypeInInventory"]);
 }

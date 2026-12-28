@@ -35,9 +35,10 @@ public sealed record UseSkill(int UnitId, string SkillId, int Fuse = 0, bool Aim
 /// scanner screen opened, a priming or unpriming skill, or a shot, throw, turn-mode or other use whose time units fell short. A psi amp's or mind probe's aim and a launch stay the real
 /// action: a psi or probe click fails on the cost without turning (<c>PsiAttackBState</c>, the probe branch); a launch's launch turns the unit first and fails in the projectile state. So
 /// does a shot whose result was the research or <c>canUseWeapon</c> check: its click fires as <c>ProjectileFlyBState</c> does, without those checks. <see cref="NoAction"/>: a hit that found
-/// nobody to strike, or any hit with a result, turns the action into none, whose click tests no cost.
+/// nobody to strike, or any hit with a result, turns the action into none, whose click tests no cost. <see cref="AtTerrain"/>: a hit chosen while an aim was in progress has no unit in front, only a part of the terrain.
 /// </summary>
-public sealed record SkillUsed(int UnitId, string SkillId, BattleAimKind? Kind, int ItemId, bool SpentCost, string Message = "", int Waypoints = 0, int SprayWaypoints = 0, bool TurnOnly = false, bool NoAction = false) : Campaigns.ICampaignEvent;
+public sealed record SkillUsed(int UnitId, string SkillId, BattleAimKind? Kind, int ItemId, bool SpentCost, string Message = "", int Waypoints = 0, int SprayWaypoints = 0, bool TurnOnly = false, bool NoAction = false,
+    bool AtTerrain = false) : Campaigns.ICampaignEvent;
 
 /// <summary>
 /// The right click or Esc that ends an aim (<c>cancelCurrentAction</c> while targeting), and the psi button that replaces one: the aim a skill's choice left the unit (<see cref="SkillUsed"/>),

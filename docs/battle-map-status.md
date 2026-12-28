@@ -815,7 +815,7 @@ What a blast took is out at once and no longer drawn (`UnitSprite::draw` returns
 
 **No place for what is not seen in the AI's turn.** The reference has its camera on the AI's unit then, so its sounds come from about the middle; the port's camera stays, and the column would tell where the unit is. So in a turn that the AI plays the filter takes the place from every sound of something that the side does not see (`BattleEventStamp.AiPlays`, `Viewing.FromUnseen`), S6's doors, hits, blows, deaths and shots too. On X-COM's turn they keep it, and so do a hit and a landing out of sight when the side sees who fired. What an unseen unit hits far away the reference hears from its side, the port from the middle (ADR 0055).
 
-A medikit is heard when it is used, in its window (`BattleMedikitScreen`), and not again when the battlescape shows what it did.
+A medikit is heard when it is used, in its window (`MedikitState`), and not again when the battlescape shows what it did.
 ## S22 — The other side's turn (2026-12-25)
 
 **What the host tells.** `AiUnitSelected` has the unit that the AI is at, -1 for one that the side does not see, the progress of `BattlescapeGame::think`, and whether the camera goes there. It comes when a side's turn begins that no player plays, at each selection (before an idle unit's last turn, as `handleAI` selects first), when the last unit is done, and when the progress changed.
@@ -850,13 +850,15 @@ The private battles (`PrivateBattleGenerationTests`, `PrivateBattleSaveTests`) o
 | Options | Owner |
 |---|---|
 | Scrolling, speeds, previews, tooltips, night vision, brightness, fog of war, the accuracy on the cursor, `battleHairBleach`, `battleSmoothCamera`, the thumb and touch buttons, the hidden movement's, the keys but those below | Applied (S7 to S22), and read again when they change (`UiOptions.Revision`); `battleHairBleach` when the game loads, as in the reference |
-| The rules' (`BattleOptions`), but `autoCombat`, `battleInstantGrenade`, `weaponSelfDestruction` and `instantPrime` | Applied since Phase 7 |
-| `battleInstantGrenade`, `weaponSelfDestruction` and `instantPrime` (a battle with one on is refused until then, `battle.fixed-option-unsupported`); `autoCombat` and the `autoCombat*`, `keyAIList`, `keyToggleAutoPlay`; the inventory's options and keys (`oxceInventory*`, `keyInv*`, `keyInventory*`, `oxceSmartCtrlEquip`, `oxceDisableInventoryTuCost`, `oxcePersonalLayoutIncludingArmor`, `showMoreStatsInInventoryView`, the quick search's); `keyReady*`, `keyClearLeftHand`; `oxceDisableAlienInventory`, `oxceDisableHitLog`, `oxceFatFingerLinks`, `oxceLinksDisableTextEdit`, `oxceReplaceNotesLink` | Branch 4 |
+| The rules' (`BattleOptions`), but `autoCombat` | Applied since Phase 7; `battleInstantGrenade`, `weaponSelfDestruction` and `instantPrime` since branch 4 S3 |
+| `autoCombat` and the `autoCombat*` (since branch 4 S18 and S19), `keyAIList`, `keyToggleAutoPlay` (S19); the inventory's options and keys (`oxceInventory*`, `keyInv*`, `keyInventory*`, `oxceSmartCtrlEquip`, `oxceDisableInventoryTuCost`, `oxcePersonalLayoutIncludingArmor`, `showMoreStatsInInventoryView`, the quick search's); `keyReady*`, `keyClearLeftHand`; `oxceDisableAlienInventory`, `oxceDisableHitLog`, `oxceFatFingerLinks`, `oxceLinksDisableTextEdit`, `oxceReplaceNotesLink`, `oxceMaxEquipmentLayoutTemplates` | Branch 4, applied, but for the next two rows ([its S20](battle-screens-inventory-status.md#s20--the-old-screens-the-options-the-acceptance-2026-12-27) has the tests) |
+| `keyInventoryArmor` with no item held, `keyInventoryAvatar` (they need a base), `keyInventoryDiaryLight` (named by its code) | Branch 8; with an item held `keyInventoryArmor` drops it by `oxceInventoryDropItemOverPaperdoll` since branch 4 |
+| `autoCombatDefaultRemain` | None: no unit has no side, so the reference's branch for it is never taken |
 | `oxcePlayBriefingMusicDuringEquipment`, `oxceEnableUnitResponseSounds` | Branch 5 |
 | `soldierDiaries` | Branch 8 |
 | `oxceAutoSell` | Branch 9 |
 | `oxceDisableStatsForNerds` | Branch 10 |
-| `keyBattleVoxelView`, `oxceFirstPersonViewFisheyeProjection`, the display of the accuracy's rolls, `traceAI`'s markers | Branch 11 |
+| `keyBattleVoxelView` (named by its code), `oxceFirstPersonViewFisheyeProjection`, the display of the accuracy's rolls, `traceAI`'s markers | Branch 11 |
 | `touchEnabled` | None: not ported (ADR 0051) |
 
 **The acceptance.** `PrivateBattleScreenPlayTests` plays a UFO, a TFTD and a Rosigma battle for two turns through a session, with the screen open: a walk, shots, grenades thrown at walls that go off at the turn's end, deaths, the aliens' turns, and the save, which opens again. Only the end of the turn is a key press; the walk and the priming go through `BattleViewModel`, and the shots and throws are commands sent to the session (the clicks for them are tested in `BattlescapePlayTests`). After each command and turn all is shown and drawn, and the model is the host's next view. The walls that went: 3, 10 and 1; the dead: 1, 7 and 16. The TFTD save's soldiers have only their craft's hull in reach, which nothing breaks, so the test puts a few of the map's own weakest walls around them first.
@@ -963,8 +965,8 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **Host and stack (S9, S17):** `ScreenApp`, `ScreenCompositor`, `LegacyLoopState`, `Display.UpdateBattlescapeScale`,
   `GameApplication` (`ShowCampaign`, `OpenMenu`), `GameSession`, `CampaignComposition` (`AttachLocal`, `UseOptions`).
 - **S9:** `BattleUiContext.Screens` (`BattleScreens`): `Push` and `Replace` for a state or a 640x400 screen, `Top`, `UseBattlescapeBase`; `BattleUiContext.Layer`, the application's context.
-  `maximizeInfoScreens` is still to come in the screens that the port lacks (`UnitInfoState` from the battlescape, `MiniMapState`, `AlienInventoryState`: branch 4), which call
-  `OpenInfoScreen` and `CloseInfoScreen` as the present ones do. `BattleScreensInput` (tests) drives the stack; `ScreenHarness.BattleLayer` makes its application.
+  Every information screen of the battle has `maximizeInfoScreens` (`MiniMapState`, `AlienInventoryState` and `UnitInfoState` since branch 4), by
+  `OpenInfoScreen` and `CloseInfoScreen`. `BattleScreensInput` (tests) drives the stack; `ScreenHarness.BattleLayer` makes its application.
 - **The battle's client (S9, S16 to S23):** `BattleUiContext` (`HideUnseenPanics`, `Menu`, `Feed`, `Content`), `BattleViewModel` (commands, selection, aim, the end turn's run; `ViewLevel` before a command that needs a level),
   `BattleInfobox`, `BattleTurnNotice`, `BattleOverview.Depth` and `MapBackgroundColor`.
 - **Events and queries (S3 to S8):** `BattleEventAudience`, `BattleEvents`, `BattleEventFilterTests`,

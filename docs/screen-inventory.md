@@ -8,17 +8,17 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 37, not ported 10, not started 158.
+States: 205; ported 59, not ported 10, not started 136.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
 | 1 `claude/presentation-foundation` | 6 | 6 | 0 | 0 |
 | 2 `claude/menus-saves-options` | 27 | 27 | 0 | 0 |
 | 3 `claude/battle-map` | 11 | 1 | 10 | 0 |
-| 4 `claude/battle-screens-inventory` | 24 | 3 | 0 | 21 |
+| 4 `claude/battle-screens-inventory` | 25 | 25 | 0 | 0 |
 | 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
 | 7 `claude/geoscape-screens` | 39 | 0 | 0 | 39 |
-| 8 `claude/base-personnel-craft-screens` | 40 | 0 | 0 | 40 |
+| 8 `claude/base-personnel-craft-screens` | 39 | 0 | 0 | 39 |
 | 9 `claude/economy-screens` | 21 | 0 | 0 | 21 |
 | 10 `claude/ufopaedia-records` | 29 | 0 | 0 | 29 |
 | 11 `claude/cutscenes-debug` | 6 | 0 | 0 | 6 |
@@ -170,7 +170,7 @@ States: 205; ported 37, not ported 10, not started 158.
 | `SoldierTransformState` | 8 | not started |
 | `SoldierTransformationListState` | 8 | not started |
 | `SoldierTransformationState` | 8 | not started |
-| `SoldiersAIState` | 8 | not started |
+| `SoldiersAIState` | 4 | ported: `SoldiersAIState`, tested by `SoldiersAIStateTests` |
 | `SoldiersState` | 8 | not started |
 | `StoresState` | 9 | not started |
 | `TechTreeSelectState` | 10 | not started |
@@ -186,42 +186,42 @@ States: 205; ported 37, not ported 10, not started 158.
 |---|---|---|
 | `AbortMissionState` | 1 | ported: `AbortMissionState`, tested by `BattleMessageStateTests` |
 | `ActionMenuState` | 4 | ported: `ActionMenuState`, tested by `BattlescapePlayTests` |
-| `AlienInventoryState` | 4 | not started |
-| `AliensCrashState` | 4 | not started |
+| `AlienInventoryState` | 4 | ported: `AlienInventoryState`, tested by `AlienInventoryStateTests` |
+| `AliensCrashState` | 4 | ported: `AliensCrashState`, tested by `BattleEndScreenTests` |
 | `BattleState` | 3 | not ported: the base class of the battle's animation states, which become the sequencer's steps ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `BattlescapeState` | 3 | ported: `BattlescapeState`, tested by `BattlescapeStateTests` |
-| `BriefingLightState` | 4 | not started |
+| `BriefingLightState` | 4 | ported: `BriefingLightState`, tested by `BriefingLightStateTests` |
 | `BriefingState` | 1 | ported: `BriefingState`, tested by `BattleTurnStateTests` |
-| `CannotReequipState` | 4 | not started |
-| `CommendationLateState` | 4 | not started |
-| `CommendationState` | 4 | not started |
+| `CannotReequipState` | 4 | ported: `CannotReequipState`, tested by `AfterDebriefingStateTests` |
+| `CommendationLateState` | 4 | ported: `CommendationLateState`, tested by `AfterDebriefingStateTests` |
+| `CommendationState` | 4 | ported: `CommendationState`, tested by `AfterDebriefingStateTests` |
 | `ConfirmEndMissionState` | 1 | ported: `ConfirmEndMissionState`, tested by `BattleMessageStateTests` |
-| `DebriefingState` | 4 | not started |
-| `ExperienceOverviewState` | 4 | not started |
+| `DebriefingState` | 4 | ported: `DebriefingState`, tested by `DebriefingStateTests` |
+| `ExperienceOverviewState` | 4 | ported: `ExperienceOverviewState`, tested by `BattleListStateTests` |
 | `ExplosionBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
-| `ExtendedBattlescapeLinksState` | 4 | not started |
-| `ExtendedInventoryLinksState` | 4 | not started |
+| `ExtendedBattlescapeLinksState` | 4 | ported: `ExtendedBattlescapeLinksState`, tested by `BattlescapePlayTests` |
+| `ExtendedInventoryLinksState` | 4 | ported: `ExtendedInventoryLinksState`, tested by `InventoryStateTests` |
 | `InfoboxOKState` | 1 | ported: `InfoboxOKState`, tested by `BattleMessageStateTests` |
 | `InfoboxState` | 1 | ported: `InfoboxState`, tested by `BattleMessageStateTests` |
-| `InventoryLoadState` | 4 | not started |
-| `InventoryPersonalState` | 4 | not started |
-| `InventorySaveState` | 4 | not started |
-| `InventoryState` | 4 | not started |
-| `MedikitState` | 4 | not started |
+| `InventoryLoadState` | 4 | ported: `InventoryLoadState`, tested by `InventoryStateTests` |
+| `InventoryPersonalState` | 4 | ported: `InventoryPersonalState`, tested by `InventoryStateTests` |
+| `InventorySaveState` | 4 | ported: `InventorySaveState`, tested by `InventoryStateTests` |
+| `InventoryState` | 4 | ported: `InventoryState`, tested by `InventoryStateTests` |
+| `MedikitState` | 4 | ported: `MedikitState`, tested by `MedikitStateTests` |
 | `MeleeAttackBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
-| `MiniMapState` | 4 | not started |
+| `MiniMapState` | 4 | ported: `MiniMapState`, tested by `MiniMapStateTests` |
 | `NextTurnState` | 1 | ported: `NextTurnState`, tested by `BattleTurnStateTests` |
-| `NoExperienceState` | 4 | not started |
+| `NoExperienceState` | 4 | ported: `NoExperienceState`, tested by `BattleListStateTests` |
 | `PrimeGrenadeState` | 4 | ported: `PrimeGrenadeState`, tested by `BattleMenuStatesTests` |
 | `ProjectileFlyBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
-| `PromotionsState` | 4 | not started |
+| `PromotionsState` | 4 | ported: `PromotionsState`, tested by `AfterDebriefingStateTests` |
 | `PsiAttackBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
-| `ScannerState` | 4 | not started |
+| `ScannerState` | 4 | ported: `ScannerState`, tested by `ScannerStateTests` |
 | `SkillMenuState` | 4 | ported: `ActionMenuState`, tested by `BattlescapePlayTests` |
-| `TurnDiaryState` | 4 | not started |
+| `TurnDiaryState` | 4 | ported: `TurnDiaryState`, tested by `BattleListStateTests` |
 | `UnitDieBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `UnitFallBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
-| `UnitInfoState` | 4 | not started |
+| `UnitInfoState` | 4 | ported: `UnitInfoState`, tested by `UnitInfoStateTests` |
 | `UnitPanicBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `UnitTurnBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |
 | `UnitWalkBState` | 3 | not ported: a step of the battle presentation sequencer, not a screen ([ADR 0050](decisions/0050-battle-presentation.md)) |

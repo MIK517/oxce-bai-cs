@@ -37,6 +37,12 @@ commands and indexed UI actions and survive fresh/cache creation plus OXCE save 
   after soldier-type changes, and apply reset/clone transformation counters to the
   destination state. Facility queries now share construction availability rules, while
   craft capacity, fuel and shield bonuses use one effective-stat calculation.
+- A craft weapon may hold more rounds than its rule's `ammoMax`, as `CraftWeapon::load` does not clamp them: 40k
+  lowers `STR_CANNON_UC` to 50 while its starting interceptors carry 100. Time goes on, and the first shot or rearming
+  brings the rounds down to the maximum (`CraftWeapon::setAmmo`). As it is most likely a mistake of the mod, the load
+  warns of it in both input modes (`OXCE-MOD-0042`).
+- A disabled craft weapon is not rearmed, holds up no other weapon and does not keep its craft from being ready, though
+  it keeps its rearming flag (`CraftWeapon::isRearming`).
 - The indexed client provides legal site selection, second-base creation, layout and
   facility actions, personnel training/assignment/armor actions, craft weapon/vehicle
   actions, readiness state, maintenance, save/load and time controls.

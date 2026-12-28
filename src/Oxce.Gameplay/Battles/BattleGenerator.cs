@@ -56,6 +56,7 @@ internal static class BattleGenerator
         // run's last steps: a crashed UFO's power sources explode, then the grenades the map primed. The units they take out are the battlescape's
         // opening casualty check (OpenBattlescape).
         state.Options = options;
+        state.DeriveAutoCombatDefaults();
         if (inputs.UfoCrashed) state.ExplodePowerSources();
         state.ExplodeOtherJunk();
         return state;

@@ -9,7 +9,7 @@ namespace Oxce.Gameplay.Battles;
 /// change of the map, the factions that know its place; the session asks for the form a viewer may see. An event about a unit the
 /// viewer has not spotted is dropped, or leaves its sound and its time in a <see cref="BattleSoundHeard"/> when it has one of them (a death, a strike, a psi attack, a hit, an opened door, a medikit),
 /// but for a panic, which X-COM's viewers get with the unit's ID and flight left out (ADR 0042); an impact's voxel and animation show only where the viewer's side sees its tile; a unit an event only mentions (a shooter, a killer, an attacker) the viewer has not spotted is
-/// blanked to -1, with its items, and a shot shows the voxels of its trajectory over the tiles the viewer's side saw at the stamp (a tile one of
+/// blanked to -1, with its items (a hit on an unseen unit leaves its size to the attacker's side), and a shot shows the voxels of its trajectory over the tiles the viewer's side saw at the stamp (a tile one of
 /// its units saw then, not one it explored before), all of them on the viewer's own turn (<c>Map::draw</c> draws the projectile while X-COM is on
 /// turn or its tile is visible), so the tile of a shooter no unit of the viewer's side sees stays hidden. What a
 /// seen unit of another side has in hand stays hidden: its health, the time units and energy it spent and why it stopped (the
@@ -132,9 +132,11 @@ internal static class BattleEventAudience
 
     static BattleEventAudience()
     {
-        // Only the target's own side learns what it has left and what it lost.
-        Add<UnitHit>(e => [e.UnitId, e.AttackerId], show: (e, v) => v.Id(e.UnitId) < 0 ? null
+        // Only the target's own side learns what it has left and what it lost. The attacker's side learns how much its hit did, also to a unit it does not see (the hit log), and nothing else of that one.
+        Add<UnitHit>(e => [e.UnitId, e.AttackerId], show: (e, v) => v.Id(e.UnitId) < 0 ? v.Owns(e.AttackerId) ? new UnitHit(-1, e.AttackerId, -1, -1) { Size = e.Size } : null
             : v.Owns(e.UnitId) ? e with { AttackerId = v.Id(e.AttackerId) } : e with { AttackerId = v.Id(e.AttackerId), HealthLost = -1, Health = -1 });
+        // The side that is fired back at hears of it, whoever does it.
+        Add<ReactionFireBegan>(e => [e.UnitId, e.TargetUnitId], show: (e, v) => v.Id(e.UnitId) < 0 && !v.Owns(e.TargetUnitId) ? null : new ReactionFireBegan(v.Id(e.UnitId), v.Id(e.TargetUnitId)));
         Add<UnitDied>(e => [e.UnitId, e.KillerId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { KillerId = v.Id(e.KillerId) });
         Add<UnitKnockedOut>(e => [e.UnitId, e.KillerId], show: (e, v) => v.Id(e.UnitId) < 0 ? null : e with { KillerId = v.Id(e.KillerId) });
         Add<UnitCollapsed>(e => [e.UnitId], show: (e, v) => v.Id(e.UnitId) < 0 ? Heard(v, e.Sound, time: e.Time) : e);
@@ -241,7 +243,14 @@ internal static class BattleEventAudience
         Add<ItemUnprimed>(e => [e.UnitId], own: true);
         Add<InventoryItemMoved>(e => [e.UnitId], own: true);
         Add<InventoryAmmoLoaded>(e => [e.UnitId], own: true);
+        Add<HandKeyStopped>(e => [e.UnitId], own: true);
         Add<InventoryItemUnloaded>(e => [e.UnitId], own: true);
+        Add<InventoryCleared>(e => [e.UnitId], own: true);
+        Add<InventoryAutoEquipped>(e => [e.UnitId], own: true);
+        Add<InventoryLayoutApplied>(e => [e.UnitId], own: true);
+        Add<SoldierRenamed>(e => [e.UnitId], own: true);
+        Add<GlobalInventoryLayoutSaved>(e => [e.UnitId], own: true);
+        Add<PersonalInventoryLayoutSaved>(e => [e.UnitId], own: true);
         Add<HandForReactionsChanged>(e => [e.UnitId], own: true);
         Add<ActiveHandChanged>(e => [e.UnitId], own: true);
         Add<TimeUnitReserveChanged>(e => [e.UnitId], own: true);
@@ -249,6 +258,11 @@ internal static class BattleEventAudience
         Add<UnitMarked>(e => [e.UnitId], own: true);
         Add<TimeUnitsCleared>(e => [e.UnitId], own: true);
         Add<UnitSelected>(e => [e.UnitId], own: true);
+        Add<AiActionStopped>(e => [e.UnitId], own: true);
+        Add<UnitAutoCombatChanged>(e => [e.UnitId], own: true);
+        // A switch and the end of the units it plays are its player's alone.
+        Add<AutoCombatFinished>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player && v.PlayerSlot == e.PlayerSlot ? e : null);
+        Add<AutoCombatChanged>(_ => [], show: (e, v) => v.Faction == BattleFaction.Player && v.PlayerSlot == e.PlayerSlot ? e : null);
         Add<UnitSkipped>(e => [e.UnitId, e.SelectedUnitId], own: true);
         // The first turn starts for everyone; which unit the player has selected and how many soldiers' layouts the closing inventory saved are its own side's (-1 stays "no unit").
         Add<BattleFirstTurnStarted>(e => [e.SelectedUnitId], show: (e, v) =>

@@ -30,12 +30,12 @@ internal sealed partial class BattleState
     /// may fall in its own turn, and the reference's button asks for none), and nothing stops any side change the command
     /// would run (<see cref="TurnEndRefusal"/>, the recovery scripts of each later side's units, a wave the reference could not deploy).
     /// </summary>
-    internal CampaignReason? EndTurnRefusal(int unitId, RuntimeContent content, BattleRestoreCampaign campaign)
+    internal CampaignReason? EndTurnRefusal(int unitId, BattleRestoreCampaign campaign)
     {
         if (Phase != BattlePhase.InProgress) return BattleSelectionReasons.Unavailable;
         if (UnitById(unitId) is not { } unit || unit.Faction != Side)
             return BattleFlowReasons.TurnEndUnitUnknown;
-        if (TurnEndRefusal(content, campaign) is { } refusal) return refusal;
+        if (TurnEndRefusal() is { } refusal) return refusal;
         var next = NextSide;
         // NextTurnState::determineReinforcements at the aliens' turn start (only X-COM's turn ending leads there): what its deployment would throw.
         // The end of X-COM's turn (fire, terrain explosions) can destroy the last objective before the waves read it: such a wave counts as one that could come.

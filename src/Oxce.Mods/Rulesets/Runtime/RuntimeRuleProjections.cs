@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.ObjectModel;
+using Oxce.Formats.Yaml;
 using Oxce.Mods.Resources;
 using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Content;
@@ -434,6 +435,9 @@ public sealed record RuntimeArmorRule(
     public int MovementType { get; init; }
 
     public string Type { get; init; } = "";
+
+    /// <summary>Armor::getUfopediaType: its article in the Ufopaedia, its own ID unless the rule names another.</summary>
+    public string Article { get; init; } = "";
     public RuntimeArmorVision Vision { get; init; } = RuntimeArmorVision.Default;
     public RuleHandle<ItemRuleFamily>? CorpseGeoscape { get; init; }
     public int Group { get; init; }
@@ -620,6 +624,9 @@ public sealed record RuntimeStartingBaseTemplate(
 
     /// <summary>Base::load's <c>fakeUnderwater</c>.</summary>
     public bool FakeUnderwater { get; init; }
+
+    /// <summary>The <c>globalTemplates</c> node (<c>SavedGame::loadTemplates</c>), whose equipment layouts a new campaign reads with the rules of the whole content; null without one.</summary>
+    public YamlMappingNode? GlobalTemplates { get; init; }
 }
 
 public sealed record RuntimeCampaignSettings(
@@ -704,6 +711,7 @@ public sealed record RuntimeCampaignSettings(
     public IReadOnlyList<RuntimeGlobeLabel> GlobeLabels { get; init; } = [];
     public int MaximumViewDistance { get; init; } = 20;
     public int MaximumDarknessToSeeUnits { get; init; } = 9;
+    public AlienInventorySettings AlienInventory { get; init; } = AlienInventorySettings.Default;
     public bool HunterKillerFastRetarget { get; init; } = true;
     public bool AllowAlienBasesOnWrongTextures { get; init; } = true;
     public bool AllowCountriesToCancelAlienPact { get; init; }

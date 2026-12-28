@@ -48,7 +48,7 @@ public sealed record MonthlyReportAcknowledged(string? Cutscene) : ICampaignEven
 /// CommendationState: the soldiers medalled for this month's service, with what each was given. The windows the
 /// acknowledgement opens stack in the order of its events, so the last one (a save) is on top and shows first.
 /// </summary>
-public sealed record SoldiersCommended(IReadOnlyList<CommendationAward> Awards) : ICampaignEvent;
+public sealed record SoldiersCommended(IReadOnlyList<CommendedSoldier> Soldiers) : ICampaignEvent;
 
 /// <summary>PsiTrainingState: a base has a psi lab and soldiers train only at the month boundary.</summary>
 public sealed record PsiTrainingReminder(IReadOnlyList<int> BaseIds) : ICampaignEvent;
@@ -251,7 +251,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         List<ICampaignEvent> events = [new MonthlyReportAcknowledged(null)];
         // Medals for service time: every soldier at a base, in base and soldier order.
         var inputs = CommendationInputs();
-        List<CommendationAward> awards = [];
+        List<CommendedSoldier> commended = [];
         var commendations = new List<SoldierCommendation>();
         foreach (var owner in _bases)
         {
@@ -264,16 +264,17 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
                 commendations.Clear();
                 commendations.AddRange(personal.Commendations);
                 var type = _content.RuntimeRules.Soldiers.GetExternalId(soldier.Rule);
+                SoldierCommendation[] awarded = [];
                 if (SoldierCommendations.Manage(type, personal, commendations, inputs))
                 {
-                    awards.AddRange(commendations.Where(commendation => !personal.Commendations.Contains(commendation))
-                        .Select(commendation => new CommendationAward(soldier.Id, commendation.RuleId, commendation.Noun, commendation.DecorationLevel)));
+                    awarded = [.. commendations.Where(commendation => !personal.Commendations.Contains(commendation))];
                     personal = personal with { Commendations = commendations.ToArray().AsReadOnly() };
                 }
                 owner.Soldiers[index] = soldier with { Personal = personal };
+                if (awarded.Length != 0) commended.Add(Commend(soldier.Id, awarded));
             }
         }
-        if (awards.Count != 0) events.Add(new SoldiersCommended(awards));
+        if (commended.Count != 0) events.Add(new SoldiersCommended(commended));
         // Base::getAvailablePsiLabs as a truth value: any non-zero capacity.
         if (!Options.AnytimePsiTraining && _bases.Where(owner => AvailablePsi(owner) != 0).Select(static owner => owner.Id).ToArray() is { Length: > 0 } psiBases)
             events.Add(new PsiTrainingReminder(psiBases));
