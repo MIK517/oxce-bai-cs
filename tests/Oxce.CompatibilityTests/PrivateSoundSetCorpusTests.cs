@@ -50,6 +50,7 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         Assert.Empty(diagnostics.Snapshot());
 
         long largest = 0;
+        var streamed = 0;
         var found = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var set in library.Sets.Names)
         {
@@ -60,9 +61,14 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
                 // What cannot be decoded goes by its file's format, so a damaged WAV file would show as a wave.
                 var outcome = sound.Status == SoundStatus.NotDecodable ? Format(library.Sets.Find(set, index)!).ToString() : sound.Status.ToString();
                 found[outcome] = found.GetValueOrDefault(outcome) + 1;
+                if (sound.Audio is { } audio && library.Sets.Find(set, index) is { CatEntry: null } source)
+                {
+                    AssertStreamed(audio, source, $"{set} {index}");
+                    streamed++;
+                }
             }
         }
-        output.WriteLine($"{name}: {library.Telemetry}, the largest {largest}");
+        output.WriteLine($"{name}: {library.Telemetry}, the largest {largest}, {streamed} read in pieces");
         Assert.Equal(format, library.Sets.Format);
         Assert.Equal(sets.Split(", ").Order(StringComparer.Ordinal), library.Sets.Names.Select(set => $"{set} {library.Sets.IndexesOf(set).Count}").Order(StringComparer.Ordinal));
         Assert.Equal(outcomes.Split(", ").Order(StringComparer.Ordinal), found.Select(static pair => $"{pair.Key} {pair.Value}").Order(StringComparer.Ordinal));
@@ -72,6 +78,24 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         int[] sounds = [named.ButtonPress, .. named.WindowPopup, named.UfoFire, named.UfoHit, named.UfoCrash, named.UfoExplode, named.InterceptorHit, named.InterceptorExplode,
             .. presentation.Interfaces.Values.Select(static rule => rule.Sound).Where(static sound => sound != RuntimeInterfaceSounds.None)];
         Assert.All(sounds, sound => Assert.NotNull(library.Sets.Find("GEO.CAT", sound)));
+    }
+
+    /// <summary>The file read in pieces has the samples of the one that is decoded whole.</summary>
+    private static void AssertStreamed(PcmAudioData audio, RuntimeSoundSource source, string name)
+    {
+        using var stream = SoundFileCodec.OpenStream(source.File.OpenRead);
+        Assert.Equal((audio.SampleRate, audio.Channels), (stream.SampleRate, stream.Channels));
+        var piece = new short[4_096 * stream.Channels];
+        var rest = audio.Samples.Span;
+        int read;
+        do
+        {
+            read = stream.Read(piece);
+            Assert.True(read <= rest.Length && rest[..read].SequenceEqual(piece.AsSpan(0, read)), name);
+            rest = rest[read..];
+        }
+        while (read == piece.Length);
+        Assert.True(rest.IsEmpty, name);
     }
 
     private static SoundFileFormat Format(RuntimeSoundSource source)

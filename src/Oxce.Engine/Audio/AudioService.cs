@@ -8,7 +8,7 @@ namespace Oxce.Engine.Audio;
 /// The client's audio service (ADR 0057): the screens name sounds, it finds, decodes and plays them on the buses of <c>Game::initAudio</c>'s channels and logs each cue with what became of it. A sound that is not decoded yet is
 /// loaded beside the loop and starts at the first <see cref="Update"/> after it is ready. All members belong to the thread of the application's loop.
 /// </summary>
-public sealed class AudioService : IDisposable
+public sealed partial class AudioService : IDisposable
 {
     public const string DeviceLostCode = "OXCE-UI-0003";
     public const string LoadFailedCode = "OXCE-UI-0004";
@@ -46,8 +46,9 @@ public sealed class AudioService : IDisposable
     /// <param name="diagnostics">Told of a device that is lost.</param>
     /// <param name="random">A number from 0 to below its argument, for the choices that are the client's own (<c>RNG::seedless</c>).</param>
     /// <param name="loggedCues">How many cues the log keeps.</param>
-    /// <param name="loads">Runs the loads of the sounds beside the loop; null for the thread pool, which the loop's thread is none of.</param>
-    public AudioService(Func<IAudioDevice?> open, IDiagnosticSink? diagnostics = null, Func<int, int>? random = null, int loggedCues = DefaultLoggedCues, TaskScheduler? loads = null)
+    /// <param name="loads">Runs the loads of the sounds and the openings of the tracks beside the loop; null for the thread pool, which the loop's thread is none of.</param>
+    /// <param name="decode">Has <see cref="StreamedAudio.Run"/> called beside the loop for a track that starts; null for a thread of its own.</param>
+    public AudioService(Func<IAudioDevice?> open, IDiagnosticSink? diagnostics = null, Func<int, int>? random = null, int loggedCues = DefaultLoggedCues, TaskScheduler? loads = null, Action<StreamedAudio>? decode = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(loggedCues, 1);
         _open = open ?? throw new ArgumentNullException(nameof(open));
@@ -55,6 +56,7 @@ public sealed class AudioService : IDisposable
         _random = random ?? Random.Shared.Next;
         _loggedCues = loggedCues;
         _scheduler = loads ?? TaskScheduler.Default;
+        _decode = decode ?? DecodeOnItsOwnThread;
         OpenDevice();
     }
 
@@ -96,12 +98,13 @@ public sealed class AudioService : IDisposable
         _sounds = sounds ?? throw new ArgumentNullException(nameof(sounds));
     }
 
-    /// <summary>The content is gone, and with it the cues that wait for a sound. What plays goes on until <see cref="StopSounds"/>.</summary>
+    /// <summary>The content is gone, and with it the cues that wait for a sound. What plays goes on until <see cref="StopSounds"/> and <see cref="StopMusic"/>.</summary>
     public void DropContent()
     {
         foreach (var waiting in _waiting) waiting.Cue.Outcome = AudioCueOutcome.Dropped;
         _waiting.Clear();
         _loads.Clear();
+        DropOpening(AudioCueOutcome.Dropped);
         _library = null;
         _sounds = RuntimeInterfaceSounds.Default;
     }
@@ -110,6 +113,8 @@ public sealed class AudioService : IDisposable
     public void Reopen()
     {
         if (Mute) return;
+        DropOpening(AudioCueOutcome.Dropped);
+        EndTrack();
         _device?.Dispose();
         OpenDevice();
     }
@@ -178,8 +183,12 @@ public sealed class AudioService : IDisposable
             Mute = true;
             foreach (var waiting in _waiting) waiting.Cue.Outcome = AudioCueOutcome.Muted;
             _waiting.Clear();
+            DropOpening(AudioCueOutcome.Muted);
+            EndTrack();
         }
-        if (_waiting.Count == 0 && _running.Count == 0) return;
+        UpdateMusic();
+        // An entry that is left alone here would hold its samples outside the cache's bound.
+        if (_waiting.Count == 0 && _running.Count == 0 && _loads.Count == 0) return;
         for (var index = 0; index < _waiting.Count;)
         {
             var (cue, wanted, load) = _waiting[index];
@@ -201,17 +210,19 @@ public sealed class AudioService : IDisposable
         _running.RemoveAll(static load => load.IsCompleted);
     }
 
-    /// <summary>Closes the device and waits for the sounds that are being read.</summary>
+    /// <summary>Closes the device and waits for the sounds that are being read and for the tracks' files to be closed.</summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         DropContent();
+        EndTrack();
         _device?.Dispose();
         _device = null;
         Mute = true;
         foreach (var load in _running) load.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult();
         _running.Clear();
+        CloseTracks();
     }
 
     private void OpenDevice()

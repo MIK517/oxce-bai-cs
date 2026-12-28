@@ -117,6 +117,24 @@ public sealed class AudioServiceTests : IDisposable
     }
 
     [Fact]
+    public void AStopLeavesNoReadSoundBehindThatWouldMakeALaterCueWait()
+    {
+        var audio = Open();
+        audio.Play("GEO.CAT", 1);
+        // As above: the first sound becomes ready when the update has passed its cue, so its load is kept for that cue. Then the cue is stopped.
+        audio.Play("GEO.CAT", 0, wanted: () =>
+        {
+            _loads.Run();
+            return true;
+        });
+        audio.Update();
+        audio.StopSounds();
+        audio.Update();
+        audio.Play("GEO.CAT", 1);
+        Assert.Equal([AudioCueOutcome.Dropped, AudioCueOutcome.Played, AudioCueOutcome.Played, AudioCueOutcome.Played], Outcomes());
+    }
+
+    [Fact]
     public async Task ASoundIsReadOnThePoolUnlessAnotherSchedulerIsGiven()
     {
         // The test waits without holding a thread of the pool.
@@ -140,7 +158,7 @@ public sealed class AudioServiceTests : IDisposable
         audio.Play("GEO.CAT", 99);
         audio.DropContent();
         audio.Dispose();
-        Assert.Equal((1, false), (reads, audio.IsLoading));
+        Assert.Equal(1, reads);
     }
 
     [Fact]

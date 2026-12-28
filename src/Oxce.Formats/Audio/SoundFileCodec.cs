@@ -32,6 +32,23 @@ public static class SoundFileCodec
         var format => throw new InvalidDataException($"There is no decoder for the sound format {format}."),
     };
 
+    /// <summary>A sound file read in pieces.</summary>
+    /// <param name="open">Opens the file; it is asked more than once.</param>
+    /// <exception cref="InvalidDataException">The file is damaged or of a format without a decoder.</exception>
+    public static PcmAudioSource OpenStream(Func<Stream> open)
+    {
+        ArgumentNullException.ThrowIfNull(open);
+        Span<byte> start = stackalloc byte[4];
+        int read;
+        using (var file = open()) read = file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
+        return Identify(start[..read]) switch
+        {
+            SoundFileFormat.Wave => new WavePcmSource(open),
+            SoundFileFormat.Unknown => throw new InvalidDataException("The file is of no known sound format."),
+            var format => throw new InvalidDataException($"There is no decoder for the sound format {format}."),
+        };
+    }
+
     // The header of an MPEG audio frame: the sync bits, a layer, a bit rate and a sample rate that exist.
     private static bool IsMp3Frame(ReadOnlySpan<byte> data) =>
         data.Length >= 4 && data[0] == 0xFF && (data[1] & 0xF0) == 0xF0 && (data[1] & 0x06) != 0 && (data[2] & 0xF0) is not (0 or 0xF0) && (data[2] & 0x0C) != 0x0C;

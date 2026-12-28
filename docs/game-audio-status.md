@@ -13,8 +13,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S0 planning | Done (2026-12-28): the slices, ADR 0057, this record |
 | S1 the sound sets, headless | Done (2026-12-28) |
 | S2 the service in the app, the interface's sounds | Done (2026-12-28) |
-| S3 streamed voices, WAV | Next |
-| S4 OGG Vorbis, MP3 | Open |
+| S3 streamed voices, WAV | Done (2026-12-28) |
+| S4 OGG Vorbis, MP3 | Next |
 | S5 FLAC | Open |
 | S6 the music's lookup and its callers outside the battle | Open |
 | S7 the battle heard: cues, music, ambience | Open |
@@ -99,7 +99,6 @@ fades that ADR 0052 names to branch 11, since only `VideoState` fades. ADR 0057 
 - Which sound font, if any, the port may ship: the maintainer's choice, after a look at its licence. Until then MIDI needs the player's own, and the original TFTD has no music without it.
 - Whether NVorbis (0.10.5 of 2022; its 1.0 is a release candidate), NLayer and MeltySynth pass their reviews (S4, S4, S11). One that does not is replaced by an
   owned decoder in the same slice (ADR 0052), which may then need a second part.
-- The bound of the decoded-ahead buffer: S3 measures it on Rosigma. (S1 set the sound cache's.)
 
 ## S1 — The sound sets (2026-12-28)
 
@@ -155,6 +154,31 @@ SDL_mixer 1.2.
 - **Left out:** `audioBitDepth` (the output has always 16 bits; 8 turns AdLib off, S10); the current music format (S6). `LoopAmbience`, `PlayAmbience`, `PlayResponse` and `AmbientVolume` have no caller yet (S7, S12), and no state sets `CustomSound` (S14).
 - **Not shown by the smoke runs:** how it sounds, and a device that is really lost. Nobody has listened to a real device yet (S15).
 
+## S3 — Streamed voices, WAV (2026-12-28)
+
+Reference: `Music::play`, `stop`, `pause`, `resume`, `isPlaying` (`Music.cpp`), the music line of `StartState::init`. `isPlaying` asks `Mix_Playing(-1)`, which counts the sound channels and not the music, and nobody calls it; `IsMusicPlaying` tells of the music, and is false while the first track is still being opened. How a track is streamed is the port's own (ADR 0057, "Music is streamed"). Nothing in the game asks for a track yet (S6).
+
+- **The source** (`PcmAudioSource`, in `Oxce.Formats.Audio`): the rate, the channels, `Read`, `Rewind`. `SoundFileCodec.OpenStream` chooses it by the content. `WavePcmSource` reads what `WavePcmCodec` does, ADPCM too, in pieces of 16 KiB;
+  a file that cannot seek (an archive's entry) is opened again at each loop, and a cut in it shows only when it is reached.
+- **The buffer** (`StreamedAudio`): one thread for each track ("Music decoder") decodes ahead and closes the source (one that is stopped before its thread began is closed by whoever stops it), the mixer reads; they share two counters and no lock. The callback signals nothing, so the thread looks for room every eighth of the buffer. A track is repeated without a gap, also one of a few frames, which is kept in memory when it is shorter than a piece.
+- **The voice:** `IAudioOutput.PlayStream`, with a clip's rate conversion; `IAudioPlayback.SetPaused`. Where the decoder is late there is silence, the track stays where it is, and each such buffer of the device is counted once (`AudioService.EmptyMusicBuffers`).
+- **The service** (`AudioService.Music.cs`): `PlayMusic(name, open, loop)`, `StopMusic`, `PauseMusic`, `ResumeMusic`, `IsMusicPlaying`; the cues `Track` and `LoopedTrack`. The track is opened beside the loop with its first piece decoded; until then the old one plays on, and it stays if the new one cannot be opened
+  (`OXCE-UI-0005`). Only the last track asked for counts. `StopSounds` leaves the music, `StartState` stops it, and a restart, a lost device and the end of the service close it.
+- **Limits:** 384,000 Hz, 8 channels, 16 MiB before the samples, 65,553 bytes of a format; a track without samples ends also when it is endless.
+- **S2's review:** a load whose cue was stopped just as it was ready leaves the service at the next update (F1), and the half of an assertion that could not fail is gone (G1).
+- **Differences:** [ADR 0057](decisions/0057-game-audio-playback.md), "As built in S3".
+- **Checked:** each branch above was undone once to see its test fail; what waits for another thread has a limit (`WithinLimit`), so that a broken decoder fails its test and does not hang the run. Three have no test, since they change nothing that a test can see without a clock: how often the thread looks for room and that a stop wakes it, the bound on the frames that the mixer gives back (without it the counters agree again by themselves), and the check that leaves the shared stopped voice unpaused.
+
+**The buffer** is 2 s (352 KiB for stereo at 44,100 Hz), looked after every quarter of a second, so a hold-up of 1.75 s is not heard. Measured in Release on the 2,303 WAV files of the private mods, 5,416 s in 35,124 pieces of 4,096 frames; the system may have held
+some of the files in memory already:
+
+| | Median | 99.9% | Worst |
+|---|---|---|---|
+| A piece, first pass | 0.011 ms | 0.63 ms | 4.4 ms |
+| A piece, second pass | 0.011 ms | 0.23 ms | 0.3 ms |
+| A piece of the largest file (13.9 MB, 1,703 pieces), first pass | 0.010 ms | | 0.29 ms |
+| Opening, first pass | 6.6 ms | | 20 ms |
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on":
@@ -173,20 +197,20 @@ From this branch:
   resolves a rule's sound of `GEO.CAT` with the reference's limits (S13, S14), but `startDogfightSound` (S13) and `selectBaseSound` (S14) take the offsets of `BATTLE.CAT` and so `RuntimeItemPresentation.Sound(reference, resources)`. S4 and S5 add their decoder to `SoundFileCodec.Decode` and take the format out of `PrivateSoundSetCorpusTests`' numbers; S4 measures the cache's bound again with the OGG sounds.
   Fixtures: `SoundLibraryTests` (made CATs), `SoundFileCodecTests.Wave`.
 - **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayAmbience`, `LoopAmbience`, `StopAmbience`, `AmbientVolume` (S7; null again after the battle), `PlayResponse`
-  (S12), `StopSounds`. The bus `Music` has its volume already (S3, S6). `ScreenState.CustomSound` is set in a constructor (S14); a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
+  (S12), `StopSounds`. `ScreenState.CustomSound` is set in a constructor (S14); a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
+- **S3:** `PcmAudioSource` with `SoundFileCodec.OpenStream` for a format's source (S4, S5, S9, S11): `Read` gives fewer samples than there is room for only at the end, a damaged file throws `InvalidDataException` or `IOException`, and the source is closed by the decoder's thread, or by another one if the track was never started: the loop's (dropped, silent or without a voice) or the opening's (damaged in its first piece). `Dispose` may throw. `Rewind` is not called for a track shorter than a piece.
+  `AudioService.PlayMusic(name, open, loop)` (S6, S14): `open` runs on another thread, is where the lookup goes, and answers null for no track; `loop: false` for `GMSTORY`, `GMWIN` and `GMLOSE`. `IAudioPlayback.SetPaused` holds a voice, as AdLib has to be at volume 0 (S9). Tests: `MadeAudioSource`,
+  `RecordingAudioDevice.Streams`, `WavePcmSourceTests.All`; `HeldLoads` and `decode:` of the service's constructor, so that the test opens and decodes itself; `WithinLimit` where it waits for a real thread.
 
 ## Next
 
-**S3, streamed voices, WAV first** ([scope](phase-8-plan.md#branch-5--game-audio); about 1,050 lines).
+**S4, OGG Vorbis and MP3** ([scope](phase-8-plan.md#branch-5--game-audio); about 700 lines).
 
-- **Reference:** `Music::play`, `stop`, `pause`, `resume`, `isPlaying` (`Music.cpp`); SDL_mixer's part is the port's own design (ADR 0006, ADR 0007).
-- **In the port:** `ManagedAudioMixer` (a voice reads a `PcmAudioClip`; `Mix` runs under its lock on the device's callback), `WavePcmCodec` (decodes a whole file), "S2" above for the service, whose `Music` bus has its volume and no voice.
-- **To do:** the contract of a source (rate, channels, read, seek or open again); a worker that decodes ahead into a buffer; a voice in the mixer that only copies from it, with the same rate conversion as a clip; loops without a gap; pause, resume, stop; the count of
-  empty buffers in the service's telemetry; WAV as the first source, read in pieces.
-- **Traps:** the callback never reads a file, decodes, allocates or waits for the worker. At volume 0 a stream goes on unheard (only AdLib stands still, S10). A stop or a restart ends the worker before the file is closed. `StopSounds` does not stop the music, a
-  restart does. Files are a mod's and so untrusted: bounds on rate, channels, length and header sizes, with cut and damaged ones tested.
-- **To measure:** the bound of the buffer, on Rosigma (S0, "Not settled here"); its largest WAV has 13.9 MB.
-- **Decisions:** ADR 0057, "Music is streamed", "How often a track plays".
-- **Tests:** a made source with a known sequence of samples through the mixer; `RecordingAudioDevice` where the service is enough; `ManagedAudioMixerFixtureTests` for what must stay.
+- **Packages:** NVorbis and NLayer are reviewed first (ADR 0052, "Decoders"; ADR 0057, "Packages"): the licence from the package itself, maintenance, allocation, Native AOT, damaged input. `Directory.Packages.props`, `NOTICE.md`. One that does not pass is replaced by an owned decoder in this slice, which may then need a second part. No type of a
+  package leaves `Oxce.Formats`.
+- **To do:** a `PcmAudioSource` for each ("S3" above) in `SoundFileCodec.OpenStream`, and the same decoders for whole sounds in `SoundFileCodec.Decode` with a limit of frames ("S1" above). Loops without a gap; a file that cannot seek is opened again.
+- **Traps:** files are a mod's and so untrusted: whatever a package throws on them becomes `InvalidDataException`; bounds on rate, channels, length and header sizes, with cut and damaged files tested. A package that never returns cannot be stopped from outside. An OGG file of several streams may change its rate or channels, which the
+  contract forbids. An MP3 may begin with tags.
+- **To measure:** `PrivateSoundSetCorpusTests` with the OGG sounds decoded (991 of 40k, 1,655 with Rosigma): its numbers change, and with them perhaps the bound of the sound cache (128 MiB now). It also compares each file in pieces with the whole one (`AssertStreamed`). A piece's decoding time against S3's buffer.
 
-After it, S4: OGG Vorbis and MP3.
+After it, S5: the owned FLAC decoder.

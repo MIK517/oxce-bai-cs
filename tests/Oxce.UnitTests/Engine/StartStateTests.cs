@@ -118,7 +118,8 @@ public sealed class StartStateTests
         Open(Everything with { Restart = restart }, UserOptions.Defaults.With("StereoSound", restart ? "true" : "false"), audio);
         Assert.Equal(restart, audio.Stereo);
         Assert.Equal((restart ? 2 : 1, 4, 1), (devices.Count, devices[0].Stopped.Count, _load.Starts));
-        Assert.Equal(AudioCueKind.Stop, Assert.Single(audio.Cues).Kind);
+        // Sound::stop and Music::stop.
+        Assert.Equal([(AudioCueKind.Stop, null), (AudioCueKind.Stop, AudioBus.Music)], audio.Cues.Select(static cue => (cue.Kind, cue.Bus)));
     }
 
     [Theory]

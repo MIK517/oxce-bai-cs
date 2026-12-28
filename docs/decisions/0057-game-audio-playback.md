@@ -130,6 +130,15 @@ leaves the service on `NullAudioOutput`, and `OptionsNoAudioState` stands in for
 - A second loop of the ambience, or a second response, finds the channel in use also while the first one's sound is still being loaded.
 - The unattended runs of the game, `--sdl-menu-smoke` and `--campaign-sdl-smoke`, use SDL's dummy driver, whatever the environment asks for, and fail without a device. `--sdl-audio-smoke` is there to test a device: it plays a tone on the system's unless the environment names the dummy driver, as CI does.
 
+**As built in S3.** How a track is streamed, where this record left it open:
+
+- Each track has a thread of its own that decodes 2 s ahead and closes the file; one that never got its thread is closed by whoever drops it. The device's callback shares two counters with it and no lock. It does not wake the thread, which looks for room every quarter of a second.
+- A track is opened on another thread, with its first piece decoded. The one that plays goes on until then, where the reference changes them at once, and stays if the new one cannot be opened. Of several tracks asked for meanwhile only the last is played; the others are logged as dropped. A pause meanwhile holds the new track too.
+- A track shorter than a piece (4,096 frames) is kept in memory and read once: an archive's entry is opened again at each repeat, which for a track of a few frames would be thousands of times a second. A longer one is opened again at most once in a piece.
+- Damage further on in a file ends the track there: the pieces before it are heard, and one diagnostic tells of it, when the end is reached or the track is stopped before. What lies before the damage in the same piece is lost, 16 KiB of a WAV file, which is up to 1.5 s of mono ADPCM at 22,050 Hz. A track whose first piece is damaged counts as one that cannot be opened. In an archive a cut file shows only when the cut is reached, since the length of an entry is not relied on.
+- Where the decoder is late, the track waits for it and loses nothing. Such buffers are counted from the first frame heard on.
+- A WAV track may have any encoding that a WAV sound may, ADPCM too. One whose samples lie before their format is refused as a track, though not as a sound: an archive's entry could not go back to them.
+
 ## Consequences
 
 - Loading a mod costs no decoding of audio; memory is bounded by the cache, and the first use pays.

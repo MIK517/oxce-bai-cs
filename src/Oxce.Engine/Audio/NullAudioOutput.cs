@@ -39,6 +39,13 @@ public sealed class NullAudioOutput : IAudioOutput
         return NullAudioPlayback.Instance;
     }
 
+    public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus)
+    {
+        ArgumentNullException.ThrowIfNull(audio);
+        ValidateBus(bus);
+        return NullAudioPlayback.Instance;
+    }
+
     public void PauseAll()
     {
     }
@@ -70,6 +77,10 @@ public sealed class NullAudioOutput : IAudioOutput
         public bool Started => false;
 
         public bool IsPlaying => false;
+
+        public void SetPaused(bool paused)
+        {
+        }
 
         public void Halt()
         {

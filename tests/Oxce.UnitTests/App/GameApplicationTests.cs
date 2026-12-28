@@ -1417,16 +1417,16 @@ public sealed class GameApplicationTests : IDisposable
         Assert.False(game.Mute);
         var device = Assert.Single(_devices).Device;
         Assert.Equal(44100, _devices[0].Options.GetInt("audioSampleRate"));
-        // StartState::init's Sound::stop, before there is anything to hear.
-        Assert.Equal(new AudioCue(AudioCueKind.Stop, "", 0, null, 0, AudioCueOutcome.Played), Assert.Single(game.Audio.Cues));
+        // StartState::init's Sound::stop and Music::stop, before there is anything to hear.
+        Assert.Equal([new AudioCue(AudioCueKind.Stop, "", 0, null, 0, AudioCueOutcome.Played), new AudioCue(AudioCueKind.Stop, "", 0, AudioBus.Music, 0, AudioCueOutcome.Played)], game.Audio.Cues);
         var menu = RunToMenu();
         Settle();
         // One popup, though more than one pass was made since the window opened; it was read with the content, so it was heard at once.
-        Assert.Equal(new AudioCue(AudioCueKind.Sound, "GEO.CAT", 2, AudioBus.UserInterface, 0, AudioCueOutcome.Played), Assert.Single(game.Audio.Cues.Skip(1)));
+        Assert.Equal(new AudioCue(AudioCueKind.Sound, "GEO.CAT", 2, AudioBus.UserInterface, 0, AudioCueOutcome.Played), Assert.Single(game.Audio.Cues.Skip(2)));
         Click(menu.Options);
         Settle();
         // The options' window opens without a popup.
-        Assert.Equal([2, 4], game.Audio.Cues.Skip(1).Select(static cue => cue.Index));
+        Assert.Equal([2, 4], game.Audio.Cues.Skip(2).Select(static cue => cue.Index));
         Assert.All(game.Audio.Cues, static cue => Assert.Equal(AudioCueOutcome.Played, cue.Outcome));
         Assert.Equal([(short)SoundLibraryTests.Ufo(2), (short)SoundLibraryTests.Ufo(4)], device.Played.Select(static played => played.FirstSample));
         Assert.Equal((false, RuntimeSoundFormat.Version10), (game.Audio.Stereo, game.Audio.SoundFormat));
@@ -1474,8 +1474,8 @@ public sealed class GameApplicationTests : IDisposable
         Settle();
         Click(menu.Options);
         Settle();
-        Assert.Equal([AudioCueKind.Stop, AudioCueKind.Sound, AudioCueKind.Sound], game.Audio.Cues.Select(static cue => cue.Kind));
-        Assert.Equal(RuntimeInterfaceSounds.Default.ButtonPress, game.Audio.Cues[2].Index);
+        Assert.Equal([AudioCueKind.Stop, AudioCueKind.Stop, AudioCueKind.Sound, AudioCueKind.Sound], game.Audio.Cues.Select(static cue => cue.Kind));
+        Assert.Equal(RuntimeInterfaceSounds.Default.ButtonPress, game.Audio.Cues[3].Index);
         Assert.All(game.Audio.Cues, static cue => Assert.Equal(AudioCueOutcome.Muted, cue.Outcome));
         // The fixture has no sound files, which a game with a device tells of.
         Assert.DoesNotContain(Log, static line => line.Contains("GEO.CAT", StringComparison.Ordinal));

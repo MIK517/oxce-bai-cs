@@ -93,7 +93,11 @@ public interface IAudioPlayback : IDisposable
     /// <summary>Whether the output took the clip; false when no voice was free or nothing plays at all.</summary>
     bool Started { get; }
 
+    /// <summary>Whether it is not over yet; one that is paused still plays.</summary>
     bool IsPlaying { get; }
+
+    /// <summary>Holds it where it is, or lets it go on from there.</summary>
+    void SetPaused(bool paused);
 
     void Halt();
 }
@@ -109,6 +113,9 @@ public interface IAudioOutput : IDisposable
     void StopBus(AudioBus bus);
 
     IAudioPlayback Play(PcmAudioClip clip, AudioPlaybackOptions options);
+
+    /// <summary>Plays a track while it is decoded; it repeats by itself. It can be played once, and whoever halts it stops it too.</summary>
+    IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus);
 
     void PauseAll();
 

@@ -9,6 +9,9 @@ internal sealed class RecordingAudioDevice : IAudioDevice, IAudioOutput
 
     public List<(short FirstSample, AudioPlaybackOptions Options)> Played { get; } = [];
 
+    /// <summary>The tracks, with what was done to each: "paused", "resumed", "halted", or "halted late" when its source was closed under the voice.</summary>
+    public List<(StreamedAudio Audio, AudioBus Bus, List<string> Done)> Streams { get; } = [];
+
     public Dictionary<AudioBus, double> Gains { get; } = [];
 
     public List<AudioBus> Stopped { get; } = [];
@@ -45,6 +48,15 @@ internal sealed class RecordingAudioDevice : IAudioDevice, IAudioOutput
         return new Playback(true);
     }
 
+    public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus)
+    {
+        if (Full) return new Playback(false);
+        var done = new List<string>();
+        Streams.Add((audio, bus, done));
+        _playing.Add(bus);
+        return new StreamPlayback(this, audio, bus, done);
+    }
+
     public void PauseAll() => throw new NotSupportedException();
 
     public void ResumeAll() => throw new NotSupportedException();
@@ -57,6 +69,8 @@ internal sealed class RecordingAudioDevice : IAudioDevice, IAudioOutput
     {
         public bool IsPlaying => Started;
 
+        public void SetPaused(bool paused) => throw new NotSupportedException();
+
         public void Halt()
         {
         }
@@ -64,5 +78,18 @@ internal sealed class RecordingAudioDevice : IAudioDevice, IAudioOutput
         public void Dispose()
         {
         }
+    }
+
+    private sealed class StreamPlayback(RecordingAudioDevice device, StreamedAudio audio, AudioBus bus, List<string> done) : IAudioPlayback
+    {
+        public bool Started => true;
+
+        public bool IsPlaying => !done.Exists(static what => what.StartsWith("halted", StringComparison.Ordinal)) && device.IsBusPlaying(bus);
+
+        public void SetPaused(bool paused) => done.Add(paused ? "paused" : "resumed");
+
+        public void Halt() => done.Add(audio.IsClosed ? "halted late" : "halted");
+
+        public void Dispose() => Halt();
     }
 }
