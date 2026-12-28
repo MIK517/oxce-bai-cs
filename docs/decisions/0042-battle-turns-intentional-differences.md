@@ -34,6 +34,8 @@ sound, and nothing otherwise. The reference picks a sound with `RNG::generate(0,
 when the unit's or soldier's rule lists more than one, a draw of the game generator before the flight roll. The battle's rules keep only whether the panic and berserk sound lists are
 empty, and the port draws nothing there (the sound is the client's, ADR 0050): the flight roll and every later draw of a battle whose rules list several sounds differ from
 the reference's stream (as with the animation draws of ADR 0040 and 0041; the stream is not compared).
+Amended by [ADR 0057](0057-game-audio-playback.md) ("Who chooses a sound"), to be implemented by Phase 8 branch 5 S12: the host chooses the sound, still without a draw,
+and the event carries it in place of `SoundPlayed`, also for a unit the viewer does not see. The rest of this entry stands.
 With `extendedBerserkWithAimed` at 1, a berserk unit with nothing in its hands makes the reference read its weapon's waypoints through a null pointer (undefined);
 the port goes on to try the aimed shot, which it cannot pay for.
 

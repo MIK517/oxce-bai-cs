@@ -4,8 +4,9 @@ Plan date: 2026-12-13. Baseline: `main` at `573f8594` (the audit's housekeeping 
 Reference: `../oxce-bai` (`4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`).
 Status: branch 1 is complete and audited: [presentation foundation status](presentation-foundation-status.md).
 Branch 2 is complete and audited: [menus, saves and options status](menus-saves-options-status.md). Branch 3 is complete and
-audited: [battle map status](battle-map-status.md). Branch 4 is in progress: [battle screens and inventory
-status](battle-screens-inventory-status.md). Branches 5 to 14 are planned.
+audited: [battle map status](battle-map-status.md). Branch 4 is complete and audited: [battle screens and inventory
+status](battle-screens-inventory-status.md). Branch 5 is in progress: [game audio status](game-audio-status.md). Branches 6
+to 14 are planned.
 
 ## Goal and scope
 
@@ -69,6 +70,7 @@ Each is an ADR written by this planning slice; the branch that implements it rec
 | D7 | The game on one application stack with a start screen; menu services; saves as the host's action; options edited as a draft; the mod list and the log (branch 2) | [0054](decisions/0054-menus-saves-and-options.md) | BA4 |
 | D8 | The battle's screens on the application's stack; the event list, payload fields and views that drawing needs; the scripts' runner; the map and sight component (branch 3) | [0055](decisions/0055-battle-map.md) | BA1, BA2, BA8 |
 | D9 | The inventory open on the host while its screen is; layouts as data and as campaign state; the hit log on the client; auto combat as a switch of each player's slot; the inventory component (branch 4) | [0056](decisions/0056-battle-screens-and-inventory.md) | BA1, BA5 |
+| D10 | One audio service with a cue log; sounds decoded on demand, music streamed; a lookup that goes on until a track opens; the player's own sound font; who chooses a sound (branch 5) | [0057](decisions/0057-game-audio-playback.md) | UI5 |
 
 Later branches add their own ADRs at their S0: the scalers, shaders and display scaling, packaging and the updater
 strategy, accessibility (branch 12), the original save import's differences (branch 13), and each area's intentional
@@ -87,7 +89,7 @@ whose test is missing; CI runs it. The inventory is the screen count's one sourc
 Sequential feature branches, each from the previous merged `main`, each with a status record (Progress table, "Left to
 build on", and "Next" as its last section) and slices sized for one worker (about 1,200 changed lines of source and
 tests together, working and testable alone, reference files named). A branch's S0 writes its slices' scope into this
-plan; the status record keeps their state, audits and evidence. The slices of branches 1 to 4 are below. A screen is
+plan; the status record keeps their state, audits and evidence. The slices of branches 1 to 5 are below. A screen is
 ported with its commands and queries; gameplay a screen needs that is missing is ported in the same branch, headless
 first. An options page is ported in branch 2 and stores its values; the branch that owns the behaviour applies them
 (audio in 5, display scaling and scalers in 12).
@@ -210,6 +212,11 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The main menu's update check and button (`MainMenuState`, `oxceUpdateCheck`), part of the updater strategy; the local check of the `standard` and `common` folders' versions beside it is branch 2's (S4) | 12 |
 | `customInitialBase`: the first base without its template's facilities, built from `PlaceLiftState` on (`Base::load`, `NewGameState`, `BaseNameState`); branch 2 shows and stores the option | 8 |
 | The audio page's values heard: volumes, formats, the sample played at a change (`OptionsAudioState`) | 5 |
+| The button and popup sounds and the interfaces' sound and music on the screens that replace the 640x400 ones (they come with the widgets); the sounds of branch 5's S13 and S14 moved to the new windows | 7, 8, 9 |
+| A facility's `placeSound`: placed (`PlaceFacilityState.cpp:371`, `PlaceLiftState.cpp:154`, `PlaceStartFacilityState.cpp:74`) and left behind by a dismantled one (`DismantleFacilityState.cpp:164-171`); the craft deployment preview's and the memorial's `GMGEO` (`BattlescapeState.cpp:3647`, `SoldierMemorialState.cpp:146`) | 8 |
+| The sound of a sale (`SellState.cpp:1071`) | 9 |
+| The articles' return to `GMGEO` (`ArticleState.cpp:235-264`) | 10 |
+| The sound of videos and the music of slideshows through branch 5's service (`VideoState`, `SlideshowState.cpp:74`); the fades of the channels and of the music at a video's end (`VideoState.cpp:486-506`, AdLib's `func_fade`), which the service gets then; the quick battle's `GMGEO1` (`GeoscapeState.cpp:733`) | 11 |
 | The video page's filters and shaders applied (`OptionsVideoState`, stored from branch 2) | 12 |
 | `CampaignUiAssets`, the legacy screens' font and one-line strings, removed with the last of them (after branches 3, 7, 8 and 9) | 9 |
 | `ScreenApp`: a late resize event handled after leaving fullscreen might overwrite the saved windowed size (read from the code, not reproduced): test it, and fix it if real | 2 (real, fixed in S3) |
@@ -415,7 +422,39 @@ before any change, and what may not be where it says is left on the ground and t
 
 Reference: `src/Engine/` `Sound`, `SoundSet`, `Music`, `AdlibMusic`, `Adlib/` (`fmopl`, `adlplayer`), `GMCat`,
 `Game.cpp` (the audio set-up), `Mod.cpp` (sounds, music lookup), `src/Geoscape/SelectMusicTrackState`, the sound
-calls of the screens and the battle. ADR 0052 and ADR 0007; package reviews in the slices that add them.
+calls of the screens and the battle. The hand-off rows owned by 5. The decisions are in [ADR 0052](decisions/0052-game-audio.md),
+[ADR 0007](decisions/0007-music-decoding-and-synthesis.md) and, for this branch's own, [ADR
+0057](decisions/0057-game-audio-playback.md); packages are reviewed in the slices that add them.
+
+| Slice | Scope |
+|---|---|
+| S0 | This section, [ADR 0057](decisions/0057-game-audio-playback.md), the status record |
+| S1 | The sound sets, headless: `Mod::loadVanillaResources`' sounds (`Mod.cpp:5620-5715`: `GEO.CAT`, `BATTLE.CAT`, `BATTLE2.CAT`, `SAMPLE3.CAT`, `INTRO.CAT`; `preferredSound` first, then the Windows and the DOS files; `soundDefs` by `SoundSet::loadCatByIndex` with their consecutive indices) with the format found (`Options::currentSound`), `extraSounds` over them (`ExtraSounds::loadSoundSet`, `loadSound`), `Mod::getSound`, `getSoundByDepth` with the rule `disableUnderwaterSounds`, the sound constants (`Mod.cpp:2701-2711`: `BUTTON_PRESS`, `WINDOW_POPUP`, `ufoFire`, `ufoHit`, `ufoCrash`, `ufoExplode`, `interceptorHit`, `interceptorExplode`) and the interfaces' `sound` resolved; a sound decoded when first asked for, in a cache bounded by bytes, from CAT and WAV; another format is a diagnostic until S4 and S5 |
+| S2 | The service in the app (ADR 0057): the device (`Game::initAudio`) or `NullAudioOutput` with `Mute` and `OptionsNoAudioState`, the reopening at a restart (`StartState::init`, its sound lines), `Game::setVolume` from `ScreenApp.VolumesChanged`, `backgroundMute`, `StereoSound`, the buses by the reference's channels (`Sound::play`, `loop`, `stopLoop`, `stop`; the third interface sound), the cue log; the button press (`TextButton::soundPress`), the popup (`Window::popup`) and the sound of `State::init` (`State.cpp:285-329`, once per state, the windows muted); the audio page's samples at a slider's release (`UFO_FIRE` for the sound volume) and its current sound format |
+| S3 | Streamed voices in the mixer: the source contract, the worker that decodes ahead, loops without a gap, pause and stop, silence at an empty buffer; streamed WAV as the first source; limits and damaged files |
+| S4 | OGG Vorbis (review of NVorbis) and MP3 (review of NLayer), each for streams and for sounds, with `NOTICE.md`; limits and damaged files |
+| S5 | The owned FLAC decoder, for streams and for sounds; limits and damaged files |
+| S6 | The music: the lookup (`Mod.cpp:6101-6160`, `loadMusic` `:6429-6493`, ADR 0057) over the files, `preferredMusic`, the way on after a failure, `playMusic` with `getRandomMusic`, `musicAlwaysLoop` and the tracks that play once (`:930-1013`); the callers outside the battle: the interfaces' `music` (`State::init`), the geoscape's `GMGEO` and `GMINTER` (`GeoscapeState.cpp:733-742`, `:1043`, `:1360`) and `GMLOSE` on the present client, the event's music, `BriefingState::init`, `DebriefingState.cpp:807-814` (`goodDebriefingMusic`, `badDebriefingMusic`); the page's current music format |
+| S7 | The battle heard: `BattleUiContext.PlaySound`'s cues by depth and angle (`Map::getSoundAngle`); its music (`BattlescapeState.cpp:702-718`, `:822-835`, `oxcePlayBriefingMusicDuringEquipment`, `SavedBattleGame::getMusic`); the terrain's ambience looped with its volume (`:793-797`), started only when nothing plays on its channel, and stopped at the battle's end, a load and an abandon (`:3546`, `LoadGameState.cpp:110`, `AbandonGameState.cpp:110`); the random one (`Map.cpp:2310-2320`, `SavedBattleGame.cpp:3117-3134`), which replaces what plays there, the loop included, until the next `BattlescapeState::init` starts the loop again (ADR 0057; no corpus rule has one, so a made-up terrain tests it); these facts told by the host's view |
+| S8 | AdLib, the chip's state: `fmopl.cpp` as the YM3812 (tables, registers, key on and off, envelopes and phases, timers, reset; not the Y8950 parts), with a reference capture of the slots' state after register writes |
+| S9 | AdLib, the chip's output: the channels, the rhythm and `YM3812UpdateOne`, with a reference capture of the output's envelope; `AdlibMusic.cpp` as a source (two chips, left and right, the tick of 629 frames, `normalization`), driven by a test's register writes until S10; it stands still while the music volume is 0 and goes on from the same place (`AdlibMusic::player`, ADR 0057) |
+| S10 | AdLib, the player: `adlplayer.cpp` on S9's source; the track's own loop opcode and end (`:597-600`, `:681-685`, `func_play_tick`), the loop count ignored, also for `GMSTORY`, `GMWIN` and `GMLOSE`, and the restart by `musicAlwaysLoop` (ADR 0057); `ADLIB.CAT` and `AINTRO.CAT` in the lookup with `audioBitDepth`; a capture of the events |
+| S11 | MIDI: the review of MeltySynth, a source over it, `portSoundFont` and the `SoundFonts` folder (ADR 0057), `.mid` files and `GM.CAT` by `GmCatMusicCodec` in the lookup; tests with a tiny font made in the test |
+| S12 | The unit responses: the rules (`enableUnitResponseSounds`, `unitResponseSounds`, `unitResponseSoundsFrequency`, the units', soldiers' and armors' lists), the lists resolved by the host for own units (`BattleUnit::prepareUnitResponseSounds`, `BattleUnit.cpp:313-390`: any unit's name first, which ends the search for all four lists), `BattlescapeGame::playUnitResponseSound` (`:3384-3428`) at its four callers, Ctrl and X (`BattlescapeState.cpp:2885-2891`); the panic and berserk sounds chosen by the host on `UnitPanicked` (`BattlescapeGame.cpp:1577-1615`; ADR 0057 amends ADR 0042 here, whose entry is then brought up to date) |
+| S13 | The geoscape's fights heard on the present client: the rules' sounds (`startDogfightSound`; the raw ones of UFOs, craft weapons and facilities resolved), the dogfight's facts at the places of `DogfightState.cpp` (`:765`, `:1204`, `:1306`, `:1378`, `:1595`, `:1705`, `:1714`, `:1876`, `:1915-1919`) and the base defence's (`BaseDefenseState.cpp:310`, `:375`, `:398`) |
+| S14 | The geoscape's windows heard on the present client: a deployment's `alertSound`, `selectBaseSound` and the crafts' `selectSound` and `takeoffSound`, the last three chosen by the client (ADR 0057); the alerts (`UfoDetectedState`, `MissionDetectedState`, `BaseDestroyedState`, `GeoscapeState.cpp:1678`), `GeoscapeCraftState`, `InterceptState`, `ConfirmDestinationState.cpp:386-388`; `SelectMusicTrackState` from the battlescape (`keySelectMusicTrack`, the extended links' button) and the geoscape, `BattlescapeState.MusicTrackCode` gone |
+| S15 | The acceptance below: every sound and music rule of the private corpus looked up and opened, the unattended runs with the cue log, a sound and a track on the dummy device in the packaged smoke, the callback's cost and allocations measured, the matrices, the options' table, the screen inventory |
+| S16 | Branch audit: every slice and the branch as a whole, and the reviews of its fixes |
+
+Each slice is planned at no more than about 1,200 changed lines of source and tests together; the estimates, and where the fullest slices may be
+cut, are in the [status record](game-audio-status.md#s0--planning-2026-12-28).
+
+Acceptance: a UFO, a TFTD and a Rosigma campaign played from the main menu through a dogfight and a battle to the debriefing leave in the cue log the
+sounds and the tracks that the reference plays at the same places; UFO's music plays from `ADLIB.CAT` and, with a sound font, from `GM.CAT`, TFTD's with a
+sound font, 40k's and Rosigma's from their files; every sound and music rule of the private corpus opens or is a named diagnostic; the volumes, `backgroundMute` and
+the chosen track act at once; a cut or damaged file of each format is a diagnostic and never stops the game; without a device the game plays on muted, with the same cue log; the device's
+callback neither allocates nor waits for a decoder; no view or event of this branch tells of a unit its viewer's side does not know, but for the panic message with its sound (ADRs 0042 and 0057); `SelectMusicTrackState` is ported in the screen
+inventory; no client code refuses what the hand-off table gives branch 5; the routine suite passes.
 
 ### Branch 6 — Strategic promotion
 

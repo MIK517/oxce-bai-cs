@@ -1,8 +1,10 @@
 # ADR 0052: Game audio: a client audio service, music sources, MIDI and AdLib
 
 Status: accepted for Phase 8 (planning slice, 2026-12-13). Implemented by Phase 8 branch 5
-([Phase 8 plan](../phase-8-plan.md)). Builds on [ADR 0006](0006-sdl3-audio-and-owned-mixer.md) (SDL3 device, owned
-mixer) and [ADR 0007](0007-music-decoding-and-synthesis.md) (streamed music sources, corpus-driven formats).
+([Phase 8 plan](../phase-8-plan.md)), whose own decisions are in [ADR 0057](0057-game-audio-playback.md); the fades named
+below come with the videos, their only caller, in branch 11. Builds on [ADR 0006](0006-sdl3-audio-and-owned-mixer.md)
+(SDL3 device, owned mixer) and [ADR 0007](0007-music-decoding-and-synthesis.md) (streamed music sources, corpus-driven
+formats).
 
 ## Context
 
