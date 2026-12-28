@@ -131,6 +131,20 @@ public sealed class SoundLibraryTests
     }
 
     [Theory]
+    [InlineData(InputValidationMode.Strict)]
+    [InlineData(InputValidationMode.Compatibility)]
+    public void ASoundDefinitionWhoseFileLiesNowhereStopsTheLoad(InputValidationMode mode)
+    {
+        // The reference logs it and goes on; here a file that a rule declares has to be there (assets.md, "Resource resolution and lifetime").
+        using var game = new Game("soundDefs: [{type: GEO.CAT, file: NONE.CAT, soundRanges: [[0, 1]]}]", metadata: "resourceConfig: Ruleset/master.rul\n");
+        var content = game.Build(mode);
+        Assert.False(content.Capabilities.Has(ContentLoadStage.ResourcesResolved));
+        var missing = Assert.Single(content.Diagnostics, static item => item.Code == ModDiagnosticCodes.MissingDeclaredResource);
+        Assert.Equal((DiagnosticSeverity.Error, "Rule 'GEO.CAT' in section 'soundDefs' declares missing resource 'NONE.CAT'."), (missing.Severity, missing.Message));
+    }
+
+    // The build itself counts every rule, before a sound is asked for.
+    [Theory]
     [InlineData("GEO.CAT")]
     [InlineData("OWN.CAT")]
     public void ASoundDefinitionOfMoreSoundsThanACatFileMayHaveStopsTheLoad(string set)
@@ -142,10 +156,10 @@ public sealed class SoundLibraryTests
 
         using var more = Made(65536);
         more.Write("SOUND/SAMPLE.CAT", Cat(Raw(1)));
-        Assert.Contains("65537 sounds", Assert.Throws<InvalidDataException>(() => more.Library()).Message);
+        Assert.Contains("65537 sounds", Assert.Throws<InvalidDataException>(() => more.Build()).Message);
         using var widest = Made(int.MaxValue);
         widest.Write("SOUND/SAMPLE.CAT", Cat(Raw(1)));
-        Assert.Contains("2147483648 sounds", Assert.Throws<InvalidDataException>(() => widest.Library()).Message);
+        Assert.Contains("2147483648 sounds", Assert.Throws<InvalidDataException>(() => widest.Build()).Message);
     }
 
     [Fact]
@@ -310,12 +324,12 @@ public sealed class SoundLibraryTests
     private static IEnumerable<int?> Firsts(SoundLibrary library, string set) => library.Sets.IndexesOf(set).Select(index => First(library.Load(set, index)));
 
     /// <summary>UFO's samples of six bits, scaled as the reference does.</summary>
-    private static int Ufo(int sample) => (sample * 4 - 128) * 256;
+    internal static int Ufo(int sample) => (sample * 4 - 128) * 256;
 
     /// <summary>An entry without a WAV header: an empty name, five bytes of header, seven equal samples and the last byte, which is left out.</summary>
-    private static byte[] Raw(byte sample) => [0, 0, 0, 0, 0, 0, .. Enumerable.Repeat(sample, 7), 0];
+    internal static byte[] Raw(byte sample) => [0, 0, 0, 0, 0, 0, .. Enumerable.Repeat(sample, 7), 0];
 
-    private static byte[] Cat(params byte[][] entries)
+    internal static byte[] Cat(params byte[][] entries)
     {
         var table = new byte[entries.Length * 8];
         var offset = table.Length;
@@ -329,7 +343,7 @@ public sealed class SoundLibraryTests
     }
 
     /// <summary>A master with a mod over it, whose indices start at 1000.</summary>
-    private sealed class Game : IDisposable
+    internal sealed class Game : IDisposable
     {
         private readonly string _root = Directory.CreateTempSubdirectory("oxce-sounds-").FullName;
 
@@ -352,9 +366,12 @@ public sealed class SoundLibraryTests
 
         private void Write(string path, string text, bool addOn = false) => Write(path, System.Text.Encoding.UTF8.GetBytes(text), addOn);
 
+        public ContentSnapshot Build(InputValidationMode mode = InputValidationMode.Strict) =>
+            ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(_root, "sound-master", ["sound-master", "sound-addon"], mode));
+
         public SoundLibrary Library(int preferred = 0, SoundLibraryOptions? options = null, InputValidationMode mode = InputValidationMode.Strict)
         {
-            var snapshot = ContentSnapshotBuilder.Build(TestFixtures.CreatePlan(_root, "sound-master", ["sound-master", "sound-addon"], mode));
+            var snapshot = Build(mode);
             Assert.True(snapshot.Capabilities.Has(ContentLoadStage.RuntimeLinked), string.Join("\n", snapshot.Diagnostics.Select(static item => item.Message)));
             var sets = snapshot.Content.Presentation.LoadSoundSets(UserOptions.Defaults.With("preferredSound", preferred.ToString(System.Globalization.CultureInfo.InvariantCulture)), Diagnostics);
             return new SoundLibrary(sets, Diagnostics, options);

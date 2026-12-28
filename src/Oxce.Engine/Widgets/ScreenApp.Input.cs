@@ -56,7 +56,8 @@ public sealed partial class ScreenApp
 
     /// <summary>
     /// Game::run's <c>setVolume</c> under <c>backgroundMute</c>: <see langword="true"/> when the window is minimised or
-    /// loses the focus, <see langword="false"/> when it has the focus again. The audio branch sets it.
+    /// loses the focus; <see langword="false"/> when it has the focus again, whatever the option is by then, so that no
+    /// game stays silent whose option was turned off meanwhile. <see cref="UseAudio"/> sets it.
     /// </summary>
     public Action<bool>? BackgroundMute { get; set; }
 
@@ -278,7 +279,8 @@ public sealed partial class ScreenApp
         var mode = PauseMode(Options);
         var running = _minimized ? MinimizedRun[mode] : !Focused ? KeyboardFocusRun[mode] : ScreenRunningState.Running;
         RunningState = running;
-        if (Options.GetBool("backgroundMute")) BackgroundMute?.Invoke(_minimized || !Focused);
+        var background = _minimized || !Focused;
+        if (!background || Options.GetBool("backgroundMute")) BackgroundMute?.Invoke(background);
     }
 
     private ScreenHostRequest PointerMoved(in GameInputEvent input)

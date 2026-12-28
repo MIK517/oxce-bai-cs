@@ -67,6 +67,8 @@ public sealed class NullAudioOutput : IAudioOutput
     {
         internal static NullAudioPlayback Instance { get; } = new();
 
+        public bool Started => false;
+
         public bool IsPlaying => false;
 
         public void Halt()

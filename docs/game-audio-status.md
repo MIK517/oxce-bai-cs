@@ -12,8 +12,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 |---|---|
 | S0 planning | Done (2026-12-28): the slices, ADR 0057, this record |
 | S1 the sound sets, headless | Done (2026-12-28) |
-| S2 the service in the app, the interface's sounds | Next |
-| S3 streamed voices, WAV | Open |
+| S2 the service in the app, the interface's sounds | Done (2026-12-28) |
+| S3 streamed voices, WAV | Next |
 | S4 OGG Vorbis, MP3 | Open |
 | S5 FLAC | Open |
 | S6 the music's lookup and its callers outside the battle | Open |
@@ -112,8 +112,10 @@ Reference: `Mod::loadVanillaResources` (`Mod.cpp:5620-5715`, `:5774-5792`), `get
   each sound (`OXCE-MOD-0043`, `-0044`). The decoder is chosen by the content (`SoundFileCodec`). `ByteBoundedCache` is `ResourceRuntime`'s cache taken out, now used by both.
 - **The rules:** `RuntimePresentationContent.InterfaceSounds` (button, popups, the six of the dogfight) and `RuntimeInterface.Sound` are in their mod's range, -1 for none; `disableUnderwaterSounds` decides `BattleSet`. An index
   that names a mod not loaded, is below -1 or is past the mod's size refuses the content, as `Mod::loadOffsetNode` does; the battle's sounds go without the last two checks
-  ([ADR 0039](decisions/0039-battle-save-intentional-differences.md), "The sound index's mod size limit"). The compiled cache is at `CompilerRevision` 90.
-- **A set without sounds:** one diagnostic when neither of its files is there or the one found has no sounds; a `soundDefs` rule without `file`, or whose file is not in `SOUND`, is one too and shares no sounds. A `soundDefs` rule of more than
+  ([ADR 0039](decisions/0039-battle-save-intentional-differences.md), "The sound index's mod size limit"). Only the value that is left after all rules is checked, where the reference checks each as it reads it: a wrong one that a later rule replaces stops
+  the reference's load and not the port's. The compiled cache is at `CompilerRevision` 90.
+- **A set without sounds:** one diagnostic when neither of its files is there or the one found has no sounds; a `soundDefs` rule without `file`, or whose file
+  lies in the mod's root and not in `SOUND`, is one too and shares no sounds. One whose file lies in neither refuses the content in both input modes (`OXCE-MOD-0023`, a declared resource that is missing), where the reference logs it and goes on. A `soundDefs` rule of more than
   65,536 sounds, the limit of a CAT file here, stops the load; the reference has no limit.
 - **Left out:** AIFF and VOC files, which SDL_mixer can read too, are "of no known sound format". The corpus has none.
 - **Fixed on the way:** the shared count of a `soundDefs` set took a range that ends before it starts for a negative number, and a second rule's ranges were put before the first one's single sounds.
@@ -132,6 +134,27 @@ Reference: `Mod::loadVanillaResources` (`Mod.cpp:5620-5715`, `:5774-5792`), `get
 
 The largest decoded sound has 5.4 MiB, the average of Rosigma's 128 KiB. The cache's bound is 128 MiB (`SoundLibraryOptions`). No rule of the corpus names an MP3 or FLAC sound: Rosigma's files of these formats lie unused.
 
+## S2 — The service in the app and the interface's sounds (2026-12-28)
+
+Reference: `Game::initAudio`, `setVolume`, `volumeExponent` and the focus in `Game::run`, `Sound.cpp`, `State::init` (`State.cpp:285-329`), `TextButton::soundPress`, `Window::popup`, `StartState::init`, `OptionsAudioState`, `Mix_SetPosition` of
+SDL_mixer 1.2.
+
+- **The service** (`AudioService`, in `Oxce.Engine.Audio`): sounds by set and index on the reference's channels, the volumes in the mixer's whole steps, `StereoSound`, `backgroundMute`, the log of the last 1,024 cues (`Cues`). A sound that is not in the cache is
+  loaded by a worker, once however many cues wait for it, and starts in `Update`, which `ScreenApp.Think` calls; the cue is dropped if its state has left the stack by then, except a button's press, which mostly closes its screen. The press and the three popups
+  are read with the content, so they are heard at once. The loads run on the thread pool, or on the scheduler that the service is given: the tests give `HeldLoads` and run them themselves, as a test that holds a pool
+  thread and waits for another can wait for minutes on a busy machine.
+- **The device** (`SdlAudioDevice`): `audioSampleRate` and `audioChunkSize`, at least 512 frames for each 11,025 Hz, by SDL's hint. `CampaignComposition.OpenAudioDevice` opens it, `UseAudio` gives it to the application, `GameApplication` and
+  `CampaignSdlCommand` use both.
+- **Mute** (no device, or one that stopped working): no sound file is read, the cues are logged as `Muted`, and the audio page is `OptionsNoAudioState`. It stays for the process, as `Options::mute` does.
+- **The mixer:** a third interface sound takes a free effect voice with the effects' volume, or is dropped.
+- **The screens:** a state's own sound (`ScreenState.CustomSound`, else its interface's, also when the custom one is -1) once, its windows then silent; the button press, the popups, the samples of the audio page and the sounds' edition on it; a restart stops the sounds and opens the device again.
+- **Unattended runs are never heard:** `--sdl-menu-smoke` and `--campaign-sdl-smoke` force SDL's dummy driver over the environment, refuse any other, print what became of the cues and fail without a device; the second plays the button's press once and fails unless it is played. `--sdl-audio-smoke` still plays a tone on the system's device unless the environment names the dummy driver. The tests of the app use `RecordingAudioDevice`.
+- **S1's review:** its five findings are closed: the refusal of a `soundDefs` file that lies nowhere (with a test) and the check of the final value only (both in S1 above), the sounds that have the checks (ADR 0039), the two sounds with `BATTLE.CAT`'s offsets
+  ("Left to build on"), and the test of too many sounds, which now fails at the build.
+- **Differences:** [ADR 0057](decisions/0057-game-audio-playback.md), "As built in S2".
+- **Left out:** `audioBitDepth` (the output has always 16 bits; 8 turns AdLib off, S10); the current music format (S6). `LoopAmbience`, `PlayAmbience`, `PlayResponse` and `AmbientVolume` have no caller yet (S7, S12), and no state sets `CustomSound` (S14).
+- **Not shown by the smoke runs:** how it sounds, and a device that is really lost. Nobody has listened to a real device yet (S15).
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on":
@@ -147,22 +170,23 @@ From earlier branches, by the name of the entry in their own "Left to build on":
 From this branch:
 
 - **S1:** `SoundLibrary` (`Load`, `LoadByDepth`, `TryGetLoaded`; any thread), `RuntimeSoundSets.Format` for the audio page, `RuntimePresentationContent.InterfaceSounds` and `RuntimeInterface.Sound`; `RuntimeItemPresentation.GeoSound(reference, resources)`
-  resolves a rule's sound of `GEO.CAT` with the reference's limits (S13, S14). S4 and S5 add their decoder to `SoundFileCodec.Decode` and take the format out of `PrivateSoundSetCorpusTests`' numbers; S4 measures the cache's bound again with the OGG sounds.
+  resolves a rule's sound of `GEO.CAT` with the reference's limits (S13, S14), but `startDogfightSound` (S13) and `selectBaseSound` (S14) take the offsets of `BATTLE.CAT` and so `RuntimeItemPresentation.Sound(reference, resources)`. S4 and S5 add their decoder to `SoundFileCodec.Decode` and take the format out of `PrivateSoundSetCorpusTests`' numbers; S4 measures the cache's bound again with the OGG sounds.
   Fixtures: `SoundLibraryTests` (made CATs), `SoundFileCodecTests.Wave`.
+- **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayAmbience`, `LoopAmbience`, `StopAmbience`, `AmbientVolume` (S7; null again after the battle), `PlayResponse`
+  (S12), `StopSounds`. The bus `Music` has its volume already (S3, S6). `ScreenState.CustomSound` is set in a constructor (S14); a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
 
 ## Next
 
-**S2, the service in the app and the interface's sounds** ([scope](phase-8-plan.md#branch-5--game-audio); about 1,200 lines). If it grows, the audio page's samples and format
-with the reopening at a restart become the next part.
+**S3, streamed voices, WAV first** ([scope](phase-8-plan.md#branch-5--game-audio); about 1,050 lines).
 
-- **Reference:** `Game::initAudio`, `Game::setVolume`, `volumeExponent`, `backgroundMute` in `Game::run`, `Sound::play`, `loop`, `stopLoop`, `stop`; `State::init` (`State.cpp:285-329`), `TextButton::soundPress`,
-  `Window::popup`; `OptionsAudioState`'s slider releases; `StartState::init`'s sound lines.
-- **In the port:** "S1" above (`SoundLibrary`, `InterfaceSounds`, `RuntimeInterface.Sound`), `ManagedAudioMixer`, `SdlAudioPlaybackDevice`, `NullAudioOutput`, `AudioVolumeCurve`; the hooks that wait (S0, "Found in the code while
-  planning"): `ScreenContext.WindowPopupSound` and `ButtonPressSound`, `Window.Mute`, `ScreenApp.VolumesChanged`, `Volumes`, `BackgroundMute`, `GameApplication.Mute`, `OptionsAudioState.NoSoundFormat`.
-- **Traps:** a third interface sound takes a free effect voice, a new effect without one is dropped (today's mixer stops the oldest). An interface's own sound comes once per state and mutes its windows' popups. With `Mute` no
-  sound set is loaded (`Mod.cpp:5627`) and `getSound` is silent without a diagnostic. `SoundLibrary.Load` reads and decodes on the caller's thread: the frame loop asks `TryGetLoaded` and has the rest loaded by a worker; a cue whose
-  screen is gone by then is dropped. The 640x400 screens get no button and popup sounds. The mixer refuses a gain above 1.
-- **Decisions:** ADR 0057, "One service, named sounds", "A cue log", "Buses follow the reference's channels", "A restart of the content".
-- **Tests:** through `CampaignComposition` or `GameApplication` for the wiring; the smoke run, since `src/Oxce.App` changes.
+- **Reference:** `Music::play`, `stop`, `pause`, `resume`, `isPlaying` (`Music.cpp`); SDL_mixer's part is the port's own design (ADR 0006, ADR 0007).
+- **In the port:** `ManagedAudioMixer` (a voice reads a `PcmAudioClip`; `Mix` runs under its lock on the device's callback), `WavePcmCodec` (decodes a whole file), "S2" above for the service, whose `Music` bus has its volume and no voice.
+- **To do:** the contract of a source (rate, channels, read, seek or open again); a worker that decodes ahead into a buffer; a voice in the mixer that only copies from it, with the same rate conversion as a clip; loops without a gap; pause, resume, stop; the count of
+  empty buffers in the service's telemetry; WAV as the first source, read in pieces.
+- **Traps:** the callback never reads a file, decodes, allocates or waits for the worker. At volume 0 a stream goes on unheard (only AdLib stands still, S10). A stop or a restart ends the worker before the file is closed. `StopSounds` does not stop the music, a
+  restart does. Files are a mod's and so untrusted: bounds on rate, channels, length and header sizes, with cut and damaged ones tested.
+- **To measure:** the bound of the buffer, on Rosigma (S0, "Not settled here"); its largest WAV has 13.9 MB.
+- **Decisions:** ADR 0057, "Music is streamed", "How often a track plays".
+- **Tests:** a made source with a known sequence of samples through the mixer; `RecordingAudioDevice` where the service is enough; `ManagedAudioMixerFixtureTests` for what must stay.
 
-After it, S3: streamed voices in the mixer, WAV first.
+After it, S4: OGG Vorbis and MP3.

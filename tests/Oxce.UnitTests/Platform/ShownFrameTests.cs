@@ -10,6 +10,7 @@ using Xunit;
 namespace Oxce.UnitTests.Platform;
 
 /// <summary>When a frame is another than the one the window shows, and so presented: each thing it is judged by alone, then the host's own loop.</summary>
+[Collection(NativeSdl.Name)]
 public sealed class ShownFrameTests
 {
     private static readonly FramePlace Place = new(10, 20, 640, 400, 660, 440);
@@ -94,11 +95,8 @@ public sealed class ShownFrameTests
     [Fact]
     public void TheHostPresentsAChangedOrLostFrameOnceAndAnIdleScreenNever()
     {
-        // SDL's own library is beside the tests only where a pinned one is staged for the application, on Windows; the tests above need none.
-        Assert.SkipUnless(OperatingSystem.IsWindows() && File.Exists(Path.Combine(AppContext.BaseDirectory, "SDL3.dll")), "SDL3.dll is not staged beside the tests.");
-        // No window on the screen. SDL reads the variables when it is first used, and nothing else in these tests opens its video.
-        Environment.SetEnvironmentVariable("SDL_VIDEO_DRIVER", "dummy");
-        Environment.SetEnvironmentVariable("SDL_RENDER_DRIVER", "software");
+        // The tests above need no SDL.
+        NativeSdl.Require();
         var surface = new IndexedSurface(320, 200);
         var app = SdlIndexedFramePresenter.CreateApp(surface, Gray, 2, SdlScreenHost.Ticks);
         var changed = Gray.WithColors(0, [new Rgba32(1, 2, 3)]);

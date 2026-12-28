@@ -352,6 +352,11 @@ public sealed class ScreenInputTests
         app.HandleInput(GameInputEvent.Simple(GameInputEventKind.FocusGained, 0, 1));
         Assert.Equal(ScreenRunningState.Running, app.RunningState);
         Assert.Equal([true, true, true, false], mutes);
+        // Turned off while the window is in the background, the option still ends the silence that it began.
+        app.HandleInput(GameInputEvent.Simple(GameInputEventKind.FocusLost, 0, 1));
+        app.ApplyOptions(app.Options.With("backgroundMute", "false"));
+        app.HandleInput(GameInputEvent.Simple(GameInputEventKind.FocusGained, 0, 1));
+        Assert.Equal([true, true, true, false, true, false], mutes);
 
         var plain = NewApp(UserOptions.Defaults);
         plain.BackgroundMute = _ => throw new InvalidOperationException();

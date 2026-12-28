@@ -4,6 +4,7 @@ using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Engine;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
 using Oxce.Extensions;
@@ -14,6 +15,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Loading;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Platform.Sdl;
 
 internal static class CampaignSdlCommand
@@ -88,6 +90,15 @@ internal static class CampaignSdlCommand
         }
     }
 
+    /// <summary>The command's sounds over its loaded content, which it closes after its window.</summary>
+    private static AudioService UseAudio(ScreenApp app, GameContent content, GameLog log, bool silent)
+    {
+        var audio = CampaignComposition.UseAudio(app, options => CampaignComposition.OpenAudioDevice(options, log, silent), log.Diagnostics);
+        var presentation = content.Content.Presentation;
+        audio.SetContent(CampaignComposition.LoadSounds(presentation, app.Options, audio.Mute, log.Diagnostics), presentation.InterfaceSounds);
+        return audio;
+    }
+
     internal static SdlWindowOptions WindowOptions(GameContent content) => new(GameVersion.Title) { Icon = content.Icon };
 
     /// <summary>The game's window over the application until it quits or its stack is empty; the geoscape is shown once the window's size is known.</summary>
@@ -123,6 +134,7 @@ internal static class CampaignSdlCommand
             installationRoot, masterId, addOnId, GameVersion.Engine, validationMode);
         var content = LoadContent(request, userFolder, log);
         if (CreateApp(content, log) is not { } app) return 2;
+        using var audio = UseAudio(app, content, log, silent: false);
         var extensionDiagnostics = new DiagnosticCollector();
         using var extensions = ManagedExtensionHost.LoadFromDirectory(
             Path.Combine(Path.GetFullPath(installationRoot), "extensions"), extensionDiagnostics);
@@ -205,6 +217,7 @@ internal static class CampaignSdlCommand
             installationRoot, masterId, addOnId, GameVersion.Engine, validationMode);
         var content = LoadContent(request, userFolder, log);
         if (CreateApp(content, log) is not { } app) return 2;
+        using var audio = UseAudio(app, content, log, silent: true);
         var campaign = GameSession.CreateCampaign(content, "SDL smoke", 0x534D4F4BUL);
         var site = campaign.QueryBaseSites(true).FirstOrDefault(candidate => candidate.Longitude != 0 || candidate.Latitude != 0)
             ?? throw new InvalidDataException("The globe has no legal starting-base site.");
@@ -231,6 +244,10 @@ internal static class CampaignSdlCommand
         var host = CreateHost(app, content, () => session.Show(app, inner =>
             scripted = new ScriptedLoopClient(inner, script, TimeSpan.FromSeconds(8)) { Send = input => app.SendInput(input) }), TimeSpan.FromSeconds(20));
         var result = host.Run();
+        // The screens at 640x400 ask for no sound, so the run shows by one press that the content's sounds reach the device.
+        var press = content.Content.Presentation.InterfaceSounds.ButtonPress != RuntimeInterfaceSounds.None;
+        if (press) audio.PlayButtonPress();
+        var heard = !press || audio.Cues[^1].Outcome == AudioCueOutcome.Played;
         GameContent.SaveOptions(app.Options, new FileUserOptionsStore(userFolder.OptionsFilePath), log);
         PrintWarnings(extensionDiagnostics, log);
         var run = host.LastRunDiagnostics;
@@ -245,8 +262,9 @@ internal static class CampaignSdlCommand
             $"maximum us: {scripted.TickDurationPercentile(100).TotalMicroseconds.ToString("F3", CultureInfo.InvariantCulture)}");
         Console.WriteLine($"Scripted inputs replayed: {scripted.Replayed}; campaign time {start} -> {campaign.QueryOverview().Time}; " +
             $"popups open: {client.Popups.Count}; status: {client.Time.HaltReason ?? client.Status}");
-        // A window closed early, a run cut by the time limit or a popup left open is a failed smoke.
-        if (result == 0 && (scripted.Replayed < script.Length || client.Popups.Count != 0 || client.ExitRequested))
+        Console.WriteLine(CampaignComposition.DescribeSounds(audio));
+        // A window closed early, a run cut by the time limit, a popup left open, no sound device or a button's press that is not played is a failed smoke.
+        if (result == 0 && (audio.Mute || !heard || scripted.Replayed < script.Length || client.Popups.Count != 0 || client.ExitRequested))
         {
             Console.Error.WriteLine("The scripted geoscape run did not complete.");
             return 1;

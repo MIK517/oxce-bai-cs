@@ -33,7 +33,7 @@ public class TextButton : InteractiveSurface
 
     /// <summary>
     /// TextButton::soundPress: played when a button outside a group is pressed with a handled button other than the
-    /// wheel. <c>State::add</c> hands every button <see cref="ScreenContext.ButtonPressSound"/>; the audio branch sets it.
+    /// wheel. <c>State::add</c> hands every button <see cref="ScreenContext.ButtonPressSound"/>.
     /// </summary>
     public Action? PressSound { get; set; }
 

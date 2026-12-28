@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Oxce.Core.Options;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
+using Oxce.UnitTests.Resources;
 using Xunit;
 
 namespace Oxce.UnitTests.Engine;
@@ -323,6 +325,33 @@ public sealed class OptionsPageTests
         Assert.Equal((ok ? 128 : 50, ok ? 1 : 0), (_harness.App.Options.GetInt("musicVolume"), _saved.Count));
     }
 
+    [Fact]
+    public void ASliderOfTheSoundsPlaysItsSampleWhenItIsLetGoAndThePageNamesTheSoundsEdition()
+    {
+        using var game = new SoundLibraryTests.Game();
+        game.Write("SOUND/SOUND2.CAT", SoundLibraryTests.Cat(SoundLibraryTests.Raw(1), SoundLibraryTests.Raw(2)));
+        game.Write("SOUND/SOUND1.CAT", SoundLibraryTests.Cat(SoundLibraryTests.Raw(3)));
+        var device = new RecordingAudioDevice();
+        var loads = new HeldLoads();
+        using var audio = new AudioService(() => device, loads: loads);
+        audio.SetContent(game.Library(), RuntimeInterfaceSounds.Default with { ButtonPress = 0, UfoFire = 1 });
+        var page = Open(Audio, audio: audio);
+        Assert.Equal("NOW 1.0", page.CurrentSound.Content);
+        AudioServiceTests.Settle(audio, loads);
+        var before = audio.Cues.Count;
+        Drag(page.MusicVolume, left: true);
+        Assert.Equal(before, audio.Cues.Count);
+        _harness.Press(page.SoundVolume.X + 20, page.SoundVolume.Y + 8);
+        Assert.Equal(before, audio.Cues.Count);
+        _harness.Release(page.SoundVolume.X + 20, page.SoundVolume.Y + 8);
+        Drag(page.InterfaceVolume, left: true);
+        Assert.Equal([(1, AudioBus.Effects), (0, AudioBus.UserInterface)], audio.Cues.Skip(before).Select(static cue => (cue.Index, cue.Bus!.Value)));
+        AudioServiceTests.Settle(audio, loads);
+        Assert.Equal([SoundLibraryTests.Ufo(2), SoundLibraryTests.Ufo(1)], device.Played.TakeLast(2).Select(static played => (int)played.FirstSample));
+        // Moved to its left end, the interface's slider has taken its own sound away.
+        Assert.Equal(0, device.Gains[AudioBus.UserInterface]);
+    }
+
     [Theory]
     [InlineData("music", true)]
     [InlineData("sound", true)]
@@ -450,7 +479,7 @@ public sealed class OptionsPageTests
     }
 
     private T Open<T>(Func<ScreenContext, OptionsOrigin, int?, T> create, UserOptions? options = null, OptionsOrigin origin = OptionsOrigin.Menu,
-        int? battleDepth = null, RuntimePresentationContent? content = null) where T : OptionsBaseState
+        int? battleDepth = null, RuntimePresentationContent? content = null, AudioService? audio = null) where T : OptionsBaseState
     {
         _saved.Clear();
         _asked.Clear();
@@ -458,6 +487,7 @@ public sealed class OptionsPageTests
         _stored = options ?? UserOptions.Defaults;
         _harness = new ScreenHarness(content, _stored, Strings);
         _harness.App.VolumesChanged = _volumes.Add;
+        if (audio is not null) _harness.App.UseAudio(audio);
         _application.Options = new GameOptions(_harness.App, () => _stored, _saved.Add, SetCampaign);
         _harness.Push(context => new MainMenuState(context, _application));
         Options.Begin();

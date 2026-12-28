@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Oxce.Engine.Audio;
@@ -24,9 +25,16 @@ internal readonly struct SdlAudioSpec
 
 internal interface ISdlAudioApi
 {
+    /// <summary>The driver in use after <see cref="InitializeAudio"/>.</summary>
+    string Driver { get; }
+
     bool InitializeAudio();
 
-    IntPtr OpenDefaultPlaybackStream(SdlAudioSpec specification, IntPtr callback, IntPtr userData);
+    /// <param name="specification">The format of the samples.</param>
+    /// <param name="bufferFrames">How many frames the device should ask for at a time; the system may take another number.</param>
+    /// <param name="callback">Gives the samples.</param>
+    /// <param name="userData">Handed to the callback.</param>
+    IntPtr OpenDefaultPlaybackStream(SdlAudioSpec specification, int bufferFrames, IntPtr callback, IntPtr userData);
 
     bool PutStreamData(IntPtr stream, IntPtr buffer, int length);
 
@@ -41,30 +49,62 @@ internal interface ISdlAudioApi
 
 internal sealed class SdlNativeAudioApi : ISdlAudioApi
 {
-    internal static SdlNativeAudioApi Instance { get; } = new();
+    internal static SdlNativeAudioApi Instance { get; } = new(silent: false);
+
+    /// <summary>SDL's dummy driver and no other: it takes the samples in time, and nobody hears them.</summary>
+    internal static SdlNativeAudioApi Silent { get; } = new(silent: true);
+
+    internal const string SilentDriver = "dummy";
+    private const string DriverHint = "SDL_AUDIO_DRIVER";
+    internal const string SampleFramesHint = "SDL_AUDIO_DEVICE_SAMPLE_FRAMES";
+
+    // SDL_HINT_NORMAL, below the environment, and SDL_HINT_OVERRIDE, above it.
+    private const int NormalPriority = 1;
+    private const int OverridePriority = 2;
 
     private const uint DefaultPlaybackDevice = uint.MaxValue;
     private const uint AudioSigned16LittleEndian = 0x8010;
     private const uint AudioSigned16BigEndian = 0x9010;
 
-    private SdlNativeAudioApi()
-    {
-    }
+    private readonly bool _silent;
+    private string? _error;
+
+    private readonly Func<string?> _driver;
+
+    /// <param name="silent">Whether only the dummy driver will do.</param>
+    /// <param name="driver">Tells the driver in use, SDL's own by default; a test names another.</param>
+    internal SdlNativeAudioApi(bool silent, Func<string?>? driver = null) => (_silent, _driver) = (silent, driver ?? (static () => SdlRuntimeInfo.CurrentAudioDriver));
+
+    public string Driver => _driver() ?? "unknown";
 
     internal static uint NativeSigned16Format =>
         BitConverter.IsLittleEndian ? AudioSigned16LittleEndian : AudioSigned16BigEndian;
 
-    public bool InitializeAudio() => SdlNative.SDL_InitSubSystem(SdlNative.InitAudio);
+    public bool InitializeAudio()
+    {
+        _error = null;
+        if (_silent) SdlNative.SDL_SetHintWithPriority(DriverHint, SilentDriver, OverridePriority);
+        if (!SdlNative.SDL_InitSubSystem(SdlNative.InitAudio)) return false;
+        if (!_silent || Driver == SilentDriver) return true;
+        // Another part of the process has the audio open with a driver that is heard.
+        _error = $"The audio driver is {Driver} and not {SilentDriver}.";
+        QuitAudio();
+        return false;
+    }
 
     public unsafe IntPtr OpenDefaultPlaybackStream(
         SdlAudioSpec specification,
+        int bufferFrames,
         IntPtr callback,
-        IntPtr userData) =>
-        SdlNative.SDL_OpenAudioDeviceStream(
+        IntPtr userData)
+    {
+        SdlNative.SDL_SetHintWithPriority(SampleFramesHint, bufferFrames.ToString(CultureInfo.InvariantCulture), NormalPriority);
+        return SdlNative.SDL_OpenAudioDeviceStream(
             DefaultPlaybackDevice,
             &specification,
             callback,
             userData);
+    }
 
     public bool PutStreamData(IntPtr stream, IntPtr buffer, int length) =>
         SdlNative.SDL_PutAudioStreamData(stream, buffer, length);
@@ -75,7 +115,7 @@ internal sealed class SdlNativeAudioApi : ISdlAudioApi
 
     public void QuitAudio() => SdlNative.SDL_QuitSubSystem(SdlNative.InitAudio);
 
-    public string GetError() => SdlNative.GetError();
+    public string GetError() => _error ?? SdlNative.GetError();
 }
 
 internal sealed class SdlAudioCallbackState
@@ -175,6 +215,7 @@ internal static class SdlAudioCallback
 public sealed class SdlAudioPlaybackDevice : IDisposable
 {
     public const int DefaultBufferFrames = 1_024;
+    public const int MaximumBufferFrames = 65_536;
 
     private readonly object _sync = new();
     private readonly ISdlAudioApi _api;
@@ -258,7 +299,7 @@ public sealed class SdlAudioPlaybackDevice : IDisposable
             throw new ArgumentException("SDL playback requires an interleaved stereo sample source.", nameof(source));
         }
 
-        if (bufferFrames is < 1 or > 65_536)
+        if (bufferFrames is < 1 or > MaximumBufferFrames)
         {
             throw new ArgumentOutOfRangeException(nameof(bufferFrames));
         }
@@ -279,6 +320,7 @@ public sealed class SdlAudioPlaybackDevice : IDisposable
                 source.SampleRate);
             stream = api.OpenDefaultPlaybackStream(
                 specification,
+                bufferFrames,
                 SdlAudioCallback.Pointer,
                 GCHandle.ToIntPtr(callbackHandle));
             if (stream == IntPtr.Zero)

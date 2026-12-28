@@ -118,6 +118,18 @@ as the mods are written for them.
 **A restart of the content** (`StartState`) stops everything and opens the device again, since the sample rate may have changed. A device that fails or is lost
 leaves the service on `NullAudioOutput`, and `OptionsNoAudioState` stands in for the audio page.
 
+**As built in S2.** Where the service differs from the reference, or this record left it open:
+
+- A button's press is heard also when its screen is gone before the sound is ready, unlike other cues: most presses close their screen. It and the popups are read with the content, so this matters only after the cache has dropped them.
+- A game that is mute logs the cues with the same names and the outcome "muted", and reads no sound file. It stays mute until the program ends, as `Options::mute` does.
+- A device counts as lost when its callback fails. SDL itself moves the stream when the system's default device changes.
+- `audioChunkSize` is a wish that the system may not follow, and the raised value (512 frames for each 11,025 Hz) is not written back into the options, as the reference does. A sample rate that the port does not support leaves the game mute.
+- The output has always 16 bits. `audioBitDepth` 8 only turns AdLib off.
+- The window's regained focus always ends the silence of `backgroundMute`. In the reference a game whose option is turned off in the background stays silent.
+- `StereoSound` counts from the next sound, not only after a restart.
+- A second loop of the ambience, or a second response, finds the channel in use also while the first one's sound is still being loaded.
+- The unattended runs of the game, `--sdl-menu-smoke` and `--campaign-sdl-smoke`, use SDL's dummy driver, whatever the environment asks for, and fail without a device. `--sdl-audio-smoke` is there to test a device: it plays a tone on the system's unless the environment names the dummy driver, as CI does.
+
 ## Consequences
 
 - Loading a mod costs no decoding of audio; memory is bounded by the cache, and the first use pays.

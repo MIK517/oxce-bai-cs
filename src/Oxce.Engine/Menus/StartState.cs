@@ -96,10 +96,15 @@ public sealed class StartState : ScreenState
     /// <summary>Whether a failure is shown and a key quits.</summary>
     public bool Failed { get; private set; }
 
-    /// <summary>Starts the load. Stopping the sound and opening the audio device again are the audio branch's.</summary>
+    /// <summary>Stops the sounds, opens the device again at a restart, since its options may have changed, and starts the load.</summary>
     public override void Init()
     {
         base.Init();
+        if (Context.Audio is { } audio)
+        {
+            audio.StopSounds();
+            if (_text.Restart) audio.Reopen();
+        }
         _load.Start();
     }
 

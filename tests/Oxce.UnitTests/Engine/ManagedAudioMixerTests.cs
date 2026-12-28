@@ -85,23 +85,31 @@ public sealed class ManagedAudioMixerTests
     [Fact]
     public void BusPoliciesReplaceReservedVoicesAndRejectExcessEffects()
     {
-        using var mixer = new ManagedAudioMixer(8_000, maximumEffectVoices: 1);
+        using var mixer = new ManagedAudioMixer(8_000, maximumEffectVoices: 2);
+        mixer.SetBusGain(AudioBus.UserInterface, 0);
+        mixer.SetBusGain(AudioBus.Ambient, 0);
         var clip = new PcmAudioClip(new short[] { 100 }, 8_000, 1);
         using var effect1 = mixer.Play(clip, new AudioPlaybackOptions(AudioBus.Effects, LoopCount: -1));
-        using var effect2 = mixer.Play(clip, new AudioPlaybackOptions(AudioBus.Effects));
         using var ambient1 = mixer.Play(clip, new AudioPlaybackOptions(AudioBus.Ambient, LoopCount: -1));
         using var ambient2 = mixer.Play(clip, new AudioPlaybackOptions(AudioBus.Ambient, LoopCount: -1));
         using var ui1 = mixer.Play(clip, new AudioPlaybackOptions(AudioBus.UserInterface, LoopCount: -1));
         using var ui2 = mixer.Play(clip, new AudioPlaybackOptions(AudioBus.UserInterface, LoopCount: -1));
+        // Mix_GroupAvailable is -1 for the full group, so the third takes an effect's channel with its volume, and the fourth finds none.
         using var ui3 = mixer.Play(clip, new AudioPlaybackOptions(AudioBus.UserInterface, LoopCount: -1));
+        using var ui4 = mixer.Play(clip, new AudioPlaybackOptions(AudioBus.UserInterface));
+        using var effect2 = mixer.Play(clip, new AudioPlaybackOptions(AudioBus.Effects));
 
         Assert.True(effect1.IsPlaying);
+        Assert.Equal((true, true, false, false), (effect1.Started, ui3.Started, ui4.Started, effect2.Started));
         Assert.False(effect2.IsPlaying);
         Assert.False(ambient1.IsPlaying);
         Assert.True(ambient2.IsPlaying);
-        Assert.False(ui1.IsPlaying);
+        Assert.True(ui1.IsPlaying);
         Assert.True(ui2.IsPlaying);
         Assert.True(ui3.IsPlaying);
+        var output = new short[2];
+        mixer.Mix(output);
+        Assert.Equal(new short[] { 200, 200 }, output);
     }
 
     [Fact]

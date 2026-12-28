@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Core.Random;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
@@ -20,7 +21,9 @@ using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Savegames.Oxce;
 using Oxce.TestExtension;
 using Oxce.TestSupport;
+using Oxce.UnitTests.Engine;
 using Oxce.UnitTests.Extensions;
+using Oxce.UnitTests.Resources;
 using Xunit;
 
 namespace Oxce.UnitTests.App;
@@ -34,6 +37,10 @@ public sealed class GameApplicationTests : IDisposable
     private GameApplication? _game;
     private GameStart? _start;
     private uint _now;
+    // The sound devices opened, with the options each was opened by; none for a game that is mute.
+    private readonly List<(UserOptions Options, RecordingAudioDevice Device)> _devices = [];
+    private readonly HeldLoads _soundLoads = new();
+    private bool _noDevice;
 
     private string Data => Path.Combine(_root, "data");
 
@@ -1402,6 +1409,95 @@ public sealed class GameApplicationTests : IDisposable
     }
 
     [Fact]
+    public void TheMenusAreHeardWithTheGamesSoundsAndARestartOpensTheDeviceAgain()
+    {
+        Install("constants:\n  buttonPress: 4\n  windowPopup: [2, 2, 2]\n  ufoFire: 3\n");
+        InstallSounds();
+        var game = Open("-audioSampleRate", "44100", "-backgroundMute", "true", "-StereoSound", "false", "-soundVolume", "42", "-uiVolume", "84", "-musicVolume", "128");
+        Assert.False(game.Mute);
+        var device = Assert.Single(_devices).Device;
+        Assert.Equal(44100, _devices[0].Options.GetInt("audioSampleRate"));
+        // StartState::init's Sound::stop, before there is anything to hear.
+        Assert.Equal(new AudioCue(AudioCueKind.Stop, "", 0, null, 0, AudioCueOutcome.Played), Assert.Single(game.Audio.Cues));
+        var menu = RunToMenu();
+        Settle();
+        // One popup, though more than one pass was made since the window opened; it was read with the content, so it was heard at once.
+        Assert.Equal(new AudioCue(AudioCueKind.Sound, "GEO.CAT", 2, AudioBus.UserInterface, 0, AudioCueOutcome.Played), Assert.Single(game.Audio.Cues.Skip(1)));
+        Click(menu.Options);
+        Settle();
+        // The options' window opens without a popup.
+        Assert.Equal([2, 4], game.Audio.Cues.Skip(1).Select(static cue => cue.Index));
+        Assert.All(game.Audio.Cues, static cue => Assert.Equal(AudioCueOutcome.Played, cue.Outcome));
+        Assert.Equal([(short)SoundLibraryTests.Ufo(2), (short)SoundLibraryTests.Ufo(4)], device.Played.Select(static played => played.FirstSample));
+        Assert.Equal((false, RuntimeSoundFormat.Version10), (game.Audio.Stereo, game.Audio.SoundFormat));
+
+        // The loop starts a sound that had to be loaded.
+        game.Audio.Play("GEO.CAT", 9);
+        Cycle();
+        Assert.Equal(AudioCueOutcome.Loading, game.Audio.Cues[^1].Outcome);
+        _soundLoads.Run();
+        Cycle();
+        Assert.Equal(AudioCueOutcome.Played, game.Audio.Cues[^1].Outcome);
+
+        (double, double, double) Gains() => (128 * device.Gains[AudioBus.Effects], 128 * device.Gains[AudioBus.UserInterface], 128 * device.Gains[AudioBus.Music]);
+        Assert.Equal((15, 48, 128), Gains());
+        Cycle(GameInputEvent.Simple(GameInputEventKind.FocusLost, 0, 1));
+        Assert.Equal((0, 0, 0), Gains());
+        Cycle(GameInputEvent.Simple(GameInputEventKind.FocusGained, 0, 1));
+        Assert.Equal((15, 48, 128), Gains());
+
+        game.App.ApplyOptions(game.App.Options.With("audioSampleRate", "22050").With("StereoSound", "true"));
+        Assert.True(game.Audio.Stereo);
+        game.Restart();
+        Assert.Equal(RuntimeSoundFormat.Automatic, game.Audio.SoundFormat);
+        Cycle();
+        Assert.Equal((2, true, 22050), (_devices.Count, device.Disposed, _devices[1].Options.GetInt("audioSampleRate")));
+        Assert.Equal(AudioCueKind.Stop, game.Audio.Cues[^1].Kind);
+        device = _devices[1].Device;
+        Assert.Equal((15, 48, 128), Gains());
+        RunToMenu();
+        Settle();
+        Assert.Equal((short)SoundLibraryTests.Ufo(2), Assert.Single(device.Played).FirstSample);
+        game.Close();
+        Assert.True(device.Disposed);
+    }
+
+    [Fact]
+    public void AGameWithoutASoundDeviceLogsTheSameCuesAndLoadsNoSounds()
+    {
+        Install();
+        _noDevice = true;
+        var game = OpenLoading();
+        Assert.True(game.Mute);
+        Assert.True(Assert.IsType<StartState>(game.App.Compositor.Top).StartText.Mute);
+        var menu = RunToMenu();
+        Settle();
+        Click(menu.Options);
+        Settle();
+        Assert.Equal([AudioCueKind.Stop, AudioCueKind.Sound, AudioCueKind.Sound], game.Audio.Cues.Select(static cue => cue.Kind));
+        Assert.Equal(RuntimeInterfaceSounds.Default.ButtonPress, game.Audio.Cues[2].Index);
+        Assert.All(game.Audio.Cues, static cue => Assert.Equal(AudioCueOutcome.Muted, cue.Outcome));
+        // The fixture has no sound files, which a game with a device tells of.
+        Assert.DoesNotContain(Log, static line => line.Contains("GEO.CAT", StringComparison.Ordinal));
+        Click(((OptionsBaseState)game.App.Compositor.Top!).Audio);
+        Assert.IsType<OptionsNoAudioState>(game.App.Compositor.Top);
+    }
+
+    [Fact]
+    public void MissingSoundFilesAreToldInTheLogAndTheGameGoesOnInSilence()
+    {
+        Install();
+        var game = Open();
+        RunToMenu();
+        Settle();
+        Assert.Contains("[ERROR]\tOXCE-MOD-0043: GEO.CAT not found: SOUND/SAMPLE.CAT or SOUND/SOUND2.CAT required", Log);
+        // Each of the interface's sounds is one line, at the load.
+        Assert.Equal(4, Log.Count(static line => line.StartsWith("[WARN]\tOXCE-MOD-0043: Sound ", StringComparison.Ordinal)));
+        Assert.Equal(AudioCueOutcome.Missing, game.Audio.Cues[^1].Outcome);
+        Assert.Empty(_devices[0].Device.Played);
+    }
+
+    [Fact]
     public void ARestartForAnOptionKeepsItAndForgetsTheRequest()
     {
         Install();
@@ -2174,7 +2270,12 @@ public sealed class GameApplicationTests : IDisposable
     {
         var start = GameStart.Begin(["-user", User, "-data", Data, .. arguments], _log, _console, _console, out _)!;
         _start = start;
-        _game = new GameApplication(start, () => _now, _root, seed, openFolder);
+        _game = new GameApplication(start, () => _now, _root, seed, openFolder, options =>
+        {
+            if (_noDevice) return null;
+            _devices.Add((options, new RecordingAudioDevice()));
+            return _devices[^1].Device;
+        }, _soundLoads);
         _game.App.WindowSized(640, 400);
         _game.Open();
     }
@@ -2353,6 +2454,14 @@ public sealed class GameApplicationTests : IDisposable
         // GameFolders takes a common folder of at least six files.
         for (var index = 0; index < 6; index++) Write($"common/file{index}", "data");
         if (common is not null) Write("common/dont-touch.me", common);
+    }
+
+    // The DOS edition's files, whose sounds are known by their first samples.
+    private void InstallSounds()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Data, "standard", "xcom1", "SOUND")).FullName;
+        File.WriteAllBytes(Path.Combine(folder, "SOUND2.CAT"), SoundLibraryTests.Cat([.. Enumerable.Range(0, 14).Select(static sample => SoundLibraryTests.Raw((byte)sample))]));
+        File.WriteAllBytes(Path.Combine(folder, "SOUND1.CAT"), SoundLibraryTests.Cat(SoundLibraryTests.Raw(60)));
     }
 
     private void Write(string path, string text)

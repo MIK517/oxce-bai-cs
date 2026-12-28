@@ -148,6 +148,10 @@ public sealed class NamespaceLayeringTests
         "Oxce.Mods.Rulesets.Runtime.RuntimeFontImage",
         "Oxce.Mods.Rulesets.Runtime.TextDirection",
         "Oxce.Mods.Rulesets.Runtime.TextWrapping",
+        // The sounds that the audio service names and the edition they are from (branch 5 S2).
+        "Oxce.Mods.Rulesets.Runtime.RuntimeInterfaceSounds",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeSoundFormat",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeSoundSets",
     ];
 
     [Fact]

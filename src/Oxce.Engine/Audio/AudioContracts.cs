@@ -41,9 +41,15 @@ public readonly record struct AudioPlaybackOptions(
 
 public sealed class PcmAudioClip
 {
-    private readonly short[] _samples;
+    private readonly ReadOnlyMemory<short> _samples;
 
+    /// <summary>A clip with a copy of the samples.</summary>
     public PcmAudioClip(ReadOnlySpan<short> interleavedSamples, int sampleRate, int channels)
+        : this((ReadOnlyMemory<short>)interleavedSamples.ToArray(), sampleRate, channels)
+    {
+    }
+
+    private PcmAudioClip(ReadOnlyMemory<short> interleavedSamples, int sampleRate, int channels)
     {
         if (interleavedSamples.IsEmpty)
         {
@@ -65,7 +71,7 @@ public sealed class PcmAudioClip
             throw new ArgumentException("Interleaved sample count must be divisible by the channel count.", nameof(interleavedSamples));
         }
 
-        _samples = interleavedSamples.ToArray();
+        _samples = interleavedSamples;
         SampleRate = sampleRate;
         Channels = channels;
     }
@@ -77,10 +83,16 @@ public sealed class PcmAudioClip
     public int FrameCount => _samples.Length / Channels;
 
     public ReadOnlyMemory<short> Samples => _samples;
+
+    /// <summary>A clip over samples that nobody changes any more, without a copy.</summary>
+    public static PcmAudioClip Over(ReadOnlyMemory<short> interleavedSamples, int sampleRate, int channels) => new(interleavedSamples, sampleRate, channels);
 }
 
 public interface IAudioPlayback : IDisposable
 {
+    /// <summary>Whether the output took the clip; false when no voice was free or nothing plays at all.</summary>
+    bool Started { get; }
+
     bool IsPlaying { get; }
 
     void Halt();
@@ -103,6 +115,15 @@ public interface IAudioOutput : IDisposable
     void ResumeAll();
 
     void StopAll();
+}
+
+/// <summary>An open device of the system, with the output that is heard on it.</summary>
+public interface IAudioDevice : IDisposable
+{
+    IAudioOutput Output { get; }
+
+    /// <summary>Whether the device has stopped working since it was opened.</summary>
+    bool HasFailed { get; }
 }
 
 public interface IAudioSampleSource

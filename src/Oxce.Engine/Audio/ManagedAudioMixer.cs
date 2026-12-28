@@ -4,11 +4,13 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
 {
     public const int DefaultMaximumEffectVoices = 11;
 
+    /// <summary>The channels of the group 0 of <c>Game::initAudio</c>.</summary>
+    private const int InterfaceVoices = 2;
+
     private readonly object _sync = new();
     private readonly List<Voice> _voices = [];
     private readonly double[] _busGains = Enumerable.Repeat(1d, Enum.GetValues<AudioBus>().Length).ToArray();
     private readonly int _maximumEffectVoices;
-    private long _nextSequence;
     private bool _paused;
     private bool _disposed;
 
@@ -87,12 +89,12 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!PrepareBusForVoice(options.Bus))
+            if (!PrepareBusForVoice(ref options))
             {
                 return new ManagedAudioPlayback(this, Voice.Stopped);
             }
 
-            var voice = new Voice(clip, options, _nextSequence++);
+            var voice = new Voice(clip, options);
             _voices.Add(voice);
             return new ManagedAudioPlayback(this, voice);
         }
@@ -204,35 +206,46 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
         }
     }
 
-    private bool PrepareBusForVoice(AudioBus bus)
+    private bool PrepareBusForVoice(ref AudioPlaybackOptions options)
     {
-        var active = _voices.Where(voice => voice.Playing && voice.Options.Bus == bus).ToArray();
-        switch (bus)
+        switch (options.Bus)
         {
             case AudioBus.Effects:
-                return active.Length < _maximumEffectVoices;
+                return CountPlaying(AudioBus.Effects) < _maximumEffectVoices;
             case AudioBus.UserInterface:
-                if (active.Length >= 2)
+                if (CountPlaying(AudioBus.UserInterface) < InterfaceVoices)
                 {
-                    active.MinBy(voice => voice.Sequence)!.Playing = false;
+                    return true;
                 }
 
-                break;
+                // Mix_GroupAvailable answers -1 for a full group, which Mix_PlayChannel takes for any free channel: an effect's, with its volume.
+                options = options with { Bus = AudioBus.Effects };
+                return CountPlaying(AudioBus.Effects) < _maximumEffectVoices;
             case AudioBus.Ambient:
             case AudioBus.UnitResponse:
             case AudioBus.Music:
-                foreach (var voice in active)
-                {
-                    voice.Playing = false;
-                }
-
+                HaltBus(options.Bus);
                 break;
             default:
-                throw new ArgumentOutOfRangeException(nameof(bus));
+                throw new ArgumentOutOfRangeException(nameof(options));
         }
 
         RemoveStoppedVoices();
         return true;
+    }
+
+    private int CountPlaying(AudioBus bus)
+    {
+        var count = 0;
+        foreach (var voice in _voices)
+        {
+            if (voice.Playing && voice.Options.Bus == bus)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private bool NormalizePosition(Voice voice)
@@ -350,20 +363,17 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
             Playing = false;
         }
 
-        internal Voice(PcmAudioClip clip, AudioPlaybackOptions options, long sequence)
+        internal Voice(PcmAudioClip clip, AudioPlaybackOptions options)
         {
             Clip = clip;
             Options = options;
             RemainingLoops = options.LoopCount;
-            Sequence = sequence;
             Playing = true;
         }
 
         internal PcmAudioClip Clip { get; }
 
         internal AudioPlaybackOptions Options { get; }
-
-        internal long Sequence { get; }
 
         internal long SourcePhase { get; set; }
 
@@ -383,6 +393,8 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
             _owner = owner;
             _voice = voice;
         }
+
+        public bool Started => _voice != Voice.Stopped;
 
         public bool IsPlaying => !_disposed && _owner.IsVoicePlaying(_voice);
 
