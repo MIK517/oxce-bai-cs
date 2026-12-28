@@ -380,7 +380,7 @@ public static class CraftLogistics
             }
         }
         if (state.Fuel >= maximum)
-            state = state with { Status = state.Weapons.Any(w => w is { Rearming: true }) ? "STR_REARMING" : "STR_READY" };
+            state = state with { Status = state.Weapons.Any(w => w is { Rearming: true, Disabled: false }) ? "STR_REARMING" : "STR_READY" };
         return (state, itemChange, missing);
     }
 

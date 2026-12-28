@@ -212,6 +212,38 @@ public sealed class CraftServicingTests
         Assert.Equal((new CraftWeaponSnapshot("FIXED", 50, false), clipsUsed), result);
     }
 
+    /// <summary>CraftWeapon::isRearming is false for a disabled weapon: Craft::rearm goes on to the next weapon, and
+    /// the disabled one keeps its flag and takes no clips.</summary>
+    [Fact]
+    public void ADisabledWeaponIsNotRearmedAndDoesNotHoldUpTheNextOne()
+    {
+        var rules = CampaignLogisticsTests.LoadFixture().RuntimeRules;
+        var disabled = new CraftWeaponSnapshot("FIXED", 2, true, true);
+        var state = new CraftLogisticsState(100, 0, "STR_REARMING", [disabled, new("FIXED", 9, true)], new Dictionary<string, int>(), []);
+        var stores = new Dictionary<string, int> { ["BULKY"] = 1 };
+
+        var next = CraftServicing.Rearm(state, rules, stores, new SplitMix64RandomSource(0));
+        Assert.Equal([disabled, new CraftWeaponSnapshot("FIXED", 10)], next.State.Weapons);
+
+        var alone = CraftServicing.Rearm(state with { Weapons = [disabled, null] }, rules, new Dictionary<string, int>(), new SplitMix64RandomSource(0));
+        Assert.Equal("STR_REFUELLING", alone.State.Status);
+        Assert.Equal(disabled, alone.State.Weapons[0]);
+        Assert.Equal(0, alone.ClipsUsed);
+        Assert.False(alone.MissingAmmo);
+    }
+
+    /// <summary>Craft::refuel asks isRearming too, so a full craft is ready with a disabled weapon short of ammunition.</summary>
+    [Theory]
+    [InlineData(true, "STR_READY")]
+    [InlineData(false, "STR_REARMING")]
+    public void AFullCraftWaitsOnlyForAnEnabledWeapon(bool disabled, string expected)
+    {
+        var rules = CampaignLogisticsTests.LoadFixture().RuntimeRules;
+        var rule = rules.Crafts[rules.Crafts.GetRequired("SHIP")].Value;
+        var state = new CraftLogisticsState(100, 0, "STR_REFUELLING", [new("FIXED", 2, true, disabled), null], new Dictionary<string, int>(), []);
+        Assert.Equal(expected, CraftLogistics.Refuel(state, rule, rules, 0).State.Status);
+    }
+
     [Fact]
     public void InvalidServiceValuesStopBeforeTickAndStockMutation()
     {
