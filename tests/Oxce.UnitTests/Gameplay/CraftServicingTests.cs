@@ -175,6 +175,43 @@ public sealed class CraftServicingTests
         Assert.True(arrived.Crafts[0].Logistics!.Weapons[0]!.Rearming);
     }
 
+    /// <summary>CraftWeapon::load does not clamp, so a starting craft may carry more than a mod's lowered ammoMax (40k's
+    /// STR_CANNON_UC: 100 rounds of 50). Only setAmmo, by a rearming or a shot, brings it down.</summary>
+    [Theory]
+    [InlineData("STR_READY", false, 20)]
+    [InlineData("STR_REARMING", true, 10)]
+    public void AWeaponAboveItsMaximumKeepsItsRoundsUntilItIsRearmed(string status, bool rearming, int expected)
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        var snapshot = CampaignLogisticsTests.Create(content).Capture();
+        var ship = CraftLogistics.Purchase(content.RuntimeRules.Crafts[content.RuntimeRules.Crafts.GetRequired("SHIP")].Value,
+            content.RuntimeRules, 0, 0) with
+        { Weapons = [new("FIXED", 20, rearming), null], Status = status, Fuel = 100 };
+        var campaign = CampaignState.Restore(snapshot with
+        {
+            Bases = [snapshot.Bases[0] with
+            { Crafts = [new("SHIP", 1) { Logistics = ship }], Items = new Dictionary<string, int> { ["BULKY"] = 1 } }]
+        }, content, new SplitMix64RandomSource(0));
+
+        Assert.Empty(campaign.Execute(new AdvanceCampaignTime(720)).Events.OfType<CampaignActionBlocked>());
+
+        var weapon = campaign.Capture().Bases[0].Crafts[0].Logistics!.Weapons[0]!;
+        Assert.Equal(expected, weapon.Ammo);
+        Assert.False(weapon.Rearming);
+    }
+
+    /// <summary>CraftWeapon::rearm on such a weapon counts the clips above the maximum as used below zero.</summary>
+    [Theory]
+    [InlineData(50, 0)]
+    [InlineData(10, -4)]
+    public void RearmingAWeaponAboveItsMaximumFollowsTheReferenceArithmetic(int clipSize, int clipsUsed)
+    {
+        var rules = CampaignLogisticsTests.LoadFixture().RuntimeRules;
+        var rule = rules.CraftWeapons.GetRequiredValue("FIXED") with { AmmoMaximum = 50, RearmRate = 100 };
+        var result = CraftServicing.RearmWeapon(new("FIXED", 100, true), rule, 5, clipSize, new SplitMix64RandomSource(0));
+        Assert.Equal((new CraftWeaponSnapshot("FIXED", 50, false), clipsUsed), result);
+    }
+
     [Fact]
     public void InvalidServiceValuesStopBeforeTickAndStockMutation()
     {
