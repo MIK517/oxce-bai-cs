@@ -342,6 +342,10 @@ public sealed partial class BattlescapeState
                 Warned(heard, ended.UnitId, ended.Result);
                 if (heard.Own) WalkEnded(ended);
                 return false;
+            // handlePanickingUnit: the sound, and then the infobox, or nothing of an unseen one.
+            case UnitPanicked { Sound: >= 0 and var scream }:
+                Play(new BattleSound(scream, null));
+                break;
             case UnitTurned turned:
                 Warned(heard, turned.UnitId, turned.Result);
                 if (turned.Sound is { } sound) Play(sound);

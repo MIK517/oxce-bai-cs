@@ -86,16 +86,19 @@ loop opcode), those three get no special treatment, and one that reaches its end
 reference. The port of `fmopl` is a derived work of LGPL 2.1+ code and that of `adlplayer` of GPL 3 code: both keep their notices, and `NOTICE.md` names them; `LICENSE-LGPL-2.1.txt` is the text of the first licence. The chip's
 state belongs to a source, not to the process, so two sources can exist at once.
 
-**MIDI needs a sound font: the port's own, the user's or the system's.** Decided by the maintainer on 2026-12-29, in place of a font that only the user brings:
+**MIDI needs a sound font: the system's or the player's own.** Decided by the maintainer on 2026-12-29. The port ships none; S11b builds what differs from S11.
 
-- **The default** is a sound font of medium size that the port ships. S11 reviewed the candidates and recommends GeneralUser GS 2.0.3 ("The sound fonts reviewed in S11" below); the maintainer has not yet approved the file, so the port has none.
-- **In the settings** the player can choose a font file of their own instead, or the instruments that the operating system provides.
+- **The default** is the instruments that the operating system provides, where there are any.
+- **In the settings** the player can choose a font file of their own instead. The instructions for players name [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) as recommended, and the player decides.
+- **What was decided before, and why it changed:** first only the player was to bring a font; then, earlier on the same day, the port was to ship one of medium size as the default, with the player's own file or the system's instruments as the other choices.
+  GeneralUser GS 2.0.3 was the candidate ("The sound fonts reviewed in S11" below), and the maintainer heard a TFTD battle with it and found its music very alike. But its licence only implies that the file may be passed on, and the origin of some of its samples is uncertain. So the port only recommends it.
 - **The system's instruments** (S11b): reading an installed SF2 on Linux, and converting the system's DLS file in memory (Windows' `System32\drivers\gm.dls`, macOS's built-in one), so that they play through the port's own synthesizer and
   mixer. The port never ships or copies the system's file.
-- The option is `portSoundFont` (the port's own list, ADR 0046). Empty is the port's own font, `SoundFonts/default.sf2` beside the program. Anything else is the name of a file in the user folder's `SoundFonts`, or a whole path. `system` is kept for the system's instruments and is refused by name until S11b. The audio page lists the `.sf2` files of that folder; none is taken by itself.
+- The option is `portSoundFont` (the port's own list, ADR 0046). Empty, the default, is the system's instruments from S11b on. Anything else is the name of a file in the user folder's `SoundFonts`, or a whole path. The audio page lists the `.sf2` files of that folder; none is taken by itself.
+  Until S11b, empty still looks for a font beside the program, where none lies, and the name `system` is refused.
   The option has no category, so that no mod can recommend or fix it, and with it a path that the game would open.
 
-Without a font that can be read, MIDI and GM CAT are passed over with one diagnostic that names the option. UFO then still has AdLib; **the original TFTD has no music**, since it has
+Without the system's instruments and without a file that can be read, MIDI and GM CAT are passed over with one diagnostic that names the option. UFO then still has AdLib; **the original TFTD has no music**, since it has
 MIDI only. The font is read once, bounded in size, and a damaged one counts as none.
 
 **Packages** are reviewed in the slice that adds them (ADR 0052). As of 2026-12-28 NuGet has NVorbis 0.10.5 (from 2022; 1.0 is a release
@@ -310,37 +313,50 @@ build scripts, targets or native files; no network, processes, reflection or nat
 
 - **The synthesizer passes.** Its voices and loops are bounded. It trusts the loops of the samples, and one that is too short ends in an exception, which the port takes for a damaged track.
 - **The reader of sound fonts (`SoundFont`) fails alone and passes behind a check of the port's.** It follows a negative size of a part back and reads the same part for ever, allocates up to 2 GiB that a size claims, and copies the zones of lists that overlap, up to billions from a small file.
-  `SoundFontBank` therefore checks the file first: 256 MiB at most, the three lists in their order, every part inside its list and there once, indexes that only rise, 256 generators in a zone, 16,384 regions in a preset and 64 of them for one key and loudness at most. The last limit bounds what a note costs, since each region starts a voice: a made font with 16,384 regions for every note took 28.7 s for the first 93 ms of a track with 4,000 notes at once, and the worst one that is still read takes 0.6 s (Debug builds).
+  `SoundFontBank` therefore checks the file first: 256 MiB at most, the three lists in their order, every part inside its list and there once, indexes that only rise, 256 generators in a zone, 16,384 regions in a preset (one of an instrument without any counts too, as it is searched for each note) and 64 of them for one key and loudness at most. The last limit bounds what a note costs, since each region starts a voice: a made font with 16,384 regions for every note took 28.7 s for the first 93 ms of a track with 4,000 notes at once,
+  and one with 64 for every note, the most that is still read, about 0.6 s (Debug builds). A track may have twice as many messages in that time, 4,096 at once and 64 in each block, which was not measured.
+  The 64 are counted where the ranges of the preset and of its instruments meet, so that a drum kit whose keys stand only in its instruments is read. That exact count is made only for presets that a quick bound does not pass, and for 1,048,576 regions over all of them at most.
   The synthesizer plays 64 voices at once, so no more could be heard.
 - **It leaves the modulators of a font out** (`pmod` and `imod` are read over), with which a font ties its filters, loudness and vibrato to the velocity and the controllers. A font that needs them sounds otherwise than its author meant; how much so was not heard.
 - **The reader of MIDI files (`MidiFile`) and its sequencer fail** and are not used. They allocate what a message claims, take time by messages times tracks, misread the time unit of films and may repeat a loop without a length for ever. The port has its own, `MidiSequence`.
 - SF3, whose samples are OGG Vorbis, is refused.
 - A test holds the port to the reviewed types. Another version of the package needs the review again.
 
-**The sound fonts reviewed in S11** (2026-12-29), by reading only; none was downloaded or heard:
+**The sound fonts reviewed in S11** (2026-12-29), by reading only; none was downloaded or heard for the review:
 
 | | Size | Licence | Samples | Result |
 |---|---|---|---|---|
-| [GeneralUser GS 2.0.3](https://github.com/mrbumpy409/GeneralUser-GS) (2026-02-22), `GeneralUser-GS.sf2` | 32,319,396 bytes | GeneralUser GS License v2.0 (`documentation/LICENSE.txt`): use in software projects and changes to the bank and its packaging are allowed; free "without restriction" for one's own music, private or commercial; it warns of the samples' origin for commercial software. No sentence grants passing the file on; "provide your own local copy" on a website implies it. It asks not to link to the download files directly | many are the author's own, others come from freely available banks; by the author none from commercial packages, no complaint since 2000, but not certain for every one | **the candidate, if a listening test passes** |
+| [GeneralUser GS 2.0.3](https://github.com/mrbumpy409/GeneralUser-GS) (2026-02-22), `GeneralUser-GS.sf2` | 32,319,396 bytes | GeneralUser GS License v2.0 (`documentation/LICENSE.txt`): use in software projects and changes to the bank and its packaging are allowed; free "without restriction" for one's own music, private or commercial; it warns of the samples' origin for commercial software. No sentence grants passing the file on; "provide your own local copy" on a website implies it. It asks not to link to the download files directly | many are the author's own, others come from freely available banks; by the author none from commercial packages, no complaint since 2000, but not certain for every one | not shipped, **recommended to the players** ("MIDI needs a sound font" above); heard once, below |
 | FluidR3 GM (Frank Wen) | about 145 MB | MIT | the author's own recordings and public domain | too large |
 | FluidR3Mono GM (Michael Cowgill), SF3 | 14,563,174 bytes | MIT | from FluidR3 | not playable without a conversion |
 | MuseScore General | 208 MB; SF3 35.9 MB | MIT, parts public domain or CC0 | from FluidR3 and others | too large; SF3 as above |
 | TimGM6mb | 5.7 MB | GPL-2 | | the licence, and smaller than asked for |
 
-GeneralUser GS is the only one of medium size whose format the synthesizer reads as it is. **Whether it sounds right here is not known.** Its documentation (`documentation/README.md`) says that it depends on a synthesizer that keeps to the standard and that most others "will not properly render many of the presets and should be avoided".
-It rates TinySoundFont "Poor", for "no modulator support" among other things; MeltySynth, which it does not name, comes from TinySoundFont and has none either. So the file is only to be shipped after a person has heard TFTD's tracks and `GM.CAT` with it through `MidiSource`. If it fails, the choices are to apply the modulators in the port (a synthesizer of its own or a changed MeltySynth),
-or another font that does without them. The other weak points are the origin of some samples, which its author states openly, and that the right to pass the file on is only implied; the author could be asked. The page of the author's own site could not be read; the facts are from the repository's files. The file has git's blob hash `298b552d2e9d1307e03e5c5c99d2c046aaed9ec3`.
+GeneralUser GS is the only one of medium size whose format the synthesizer reads as it is. **It may sound wrong here.** Its documentation (`documentation/README.md`) says that it depends on a synthesizer that keeps to the standard and that most others "will not properly render many of the presets and should be avoided".
+It rates TinySoundFont "Poor", for "no modulator support" among other things; MeltySynth, which it does not name, comes from TinySoundFont and has none either. So it had to be heard through `MidiSource` first. The maintainer heard a TFTD battle with it on a real device (2026-12-29): "mostly fine; not exactly how it was, but very alike". The other tracks of TFTD and `GM.CAT` were not judged one by one. If one of them fails, the choices are to apply the modulators in the port (a synthesizer of its own or a changed MeltySynth),
+or another font that does without them. The other weak points are the origin of some samples, which its author states openly, and that the right to pass the file on is only implied; the author could be asked. For these two the port does not ship it. The page of the author's own site could not be read; the facts are from the repository's files. The file has git's blob hash `298b552d2e9d1307e03e5c5c99d2c046aaed9ec3`.
 
 **As built in S11.** `MidiSource` plays a `.mid` file, or an entry of `GM.CAT` through `GmCatMusicCodec`, by the synthesizer, at 44,100 Hz. The lookup has `GM.CAT` by the rules' positions and then `.mid`, behind AdLib or first when preferred.
 
 - **The font** (`SoundFontFile`) is read when the first MIDI track asks for it, on the thread that opens the track. Without one there is a single diagnostic, `OXCE-MOD-0047`, with the path and the option's name, and a name whose tracks have only MIDI is not told as missing again.
-- **Shipping:** the build and the publish copy `assets/SoundFonts/*.sf2` as `SoundFonts/default.sf2` beside the program, and the `.txt` files there with it; more than one font is an error of the build. The folder is not in the repository yet.
+- **Shipping:** the build and the publish copy `assets/SoundFonts/*.sf2` as `SoundFonts/default.sf2` beside the program, and the `.txt` files there with it; more than one font is an error of the build. The folder never came into the repository, and S11b removes all this, as the port ships no font.
 - **What it sounds like is the port's own:** the reference leaves MIDI to SDL_mixer, which gives it to the system's synthesizer or to Timidity. No test compares the two.
 - **A message** is heard at the next of the blocks of 64 frames, at most 1.5 ms late.
 - **The end** is the last tick of the longest track. A track that is repeated lets its notes go there; they fade into the new beginning, whose channels are as at the start. One that plays once is cut there.
 - **Refused files:** format 2 (tracks that are songs of their own), a tempo of 0, a time unit of 0, a message without a status, more than 4 MiB, and a file that is cut. The lookup goes on behind them. More than 4,096 messages at once, or 44,100 in a second over a longer time, end the track with a diagnostic, as each costs time.
-- **The audio page** has a list for the font under the reference's own, in the main menu only, and a change restarts the content like another format. Without the port's own font its entry is "None (no MIDI)", and the tooltip says what to do; both tooltips say that the system's instruments cannot be chosen yet. A font that lies elsewhere is shown with its folder.
-- **A loop that is too short for a high note** ends the whole track with a diagnostic, not only the note: with 8 frames 39 semitones above the sample's key are enough, with 32 no key is.
+- **The audio page** has a list for the font under the reference's own, in the main menu only, and a change restarts the content like another format. Without the port's own font its entry is "None (no MIDI)", and the tooltip says what to do; both tooltips say that the system's instruments cannot be chosen yet, and so does the entry of an option that already names them. A font that lies elsewhere is shown with its folder.
+- **A loop that is too short for a high note**, whose step is longer than the loop, lets the note run on through the samples that lie behind it in the font: it sounds as noise of other instruments, without a diagnostic. Only at the end of all the font's samples does the whole track end with one: at once in the tests' tiny font, after minutes in a font of 30 MB unless the sample lies near its end.
+  How high is too high depends on the sample's key, rate and tuning: in the tests' font (key 69, 44,100 Hz) a loop of 8 frames is too short 39 semitones higher and one of 32 for no key, while a sample of key 36 steps 192 frames at key 127.
+
+**As built in S12.** The host resolves a unit's lists when a client asks (`IBattleViewQuery.QueryUnitResponses`), and the client draws the chance and the sound from its own source.
+
+- **The panic's sound** is on `UnitPanicked.Sound`: null when the rules have none, and -1 for an entry that names none, which is silent but still makes the short pause that `noAlienPanicMessages` leaves of an unseen unit, as there.
+- **What the soldier's name and stats say now, not when the unit was made:** the reference looks the lists up once, when the unit is made or loaded, with the soldier's name and stat string of that moment. Here they are those of the question. So two changes in a battle are heard at once that the reference hears only after a load:
+  a soldier whom the inventory renames answers by the new name, or no longer by the old one, where the reference changes the unit's name but not its sounds; and one whose stat string becomes another, as when a script writes the soldier's stats, answers by the new string.
+  The stat string itself is already worked out at each question by [ADR 0055](0055-battle-map.md) ("A soldier's stat string"), and the reason is the same: a copy would be state of the host that no save has, and a battle that goes on would differ from the same battle loaded. After a load both answer the same.
+- **A walk that the host refuses at its first step** (time units, energy, the reserve, a unit in the way, a step that cannot be taken) is answered, as there, where the walk begins before it asks. One without a way is not. A walk of several steps, each a command (ADR 0055), is answered once.
+- **A muted or unopened device** counts for nothing: the choice is made all the same, as it takes no draw from the game.
+- **What another player does with a unit** is not answered here, as only the client that sent the order plays the answer.
 
 ## Consequences
 

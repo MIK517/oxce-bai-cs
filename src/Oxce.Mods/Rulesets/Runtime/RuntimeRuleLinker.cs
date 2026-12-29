@@ -36,8 +36,6 @@ public sealed record RuntimeRuleLinkOptions
 /// </summary>
 public static class RuntimeRuleLinker
 {
-    private static readonly string[] PanicSoundKeys = ["panicMale", "panicFemale", "berserkMale", "berserkFemale"];
-
     public static RuntimeRuleLinkResult Link(
         Phase3ContentCatalog content,
         ResolvedResourceCatalog resources,
@@ -382,8 +380,6 @@ public static class RuntimeRuleLinker
                 RankStrings = rule.Value.RankStrings,
                 StatStrings = Array.AsReadOnly(CampaignStartSettingsComposer.ReadStatStrings(rule.Value.StatStrings).ToArray()),
                 Look = RuntimeSoldierLook.Of(rule.Value, resources),
-                PanicSounds = Array.AsReadOnly(PanicSoundKeys
-                    .Where(key => rule.Value.Sounds[key].Count != 0).ToArray()),
                 Salaries = Array.AsReadOnly(new[] { rule.Value.Integers["costSalary"], rule.Value.Integers["costSalarySquaddie"],
                     rule.Value.Integers["costSalarySergeant"], rule.Value.Integers["costSalaryCaptain"],
                     rule.Value.Integers["costSalaryColonel"], rule.Value.Integers["costSalaryCommander"] }),

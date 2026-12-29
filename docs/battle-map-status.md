@@ -855,7 +855,7 @@ The private battles (`PrivateBattleGenerationTests`, `PrivateBattleSaveTests`) o
 | `keyInventoryArmor` with no item held, `keyInventoryAvatar` (they need a base), `keyInventoryDiaryLight` (named by its code) | Branch 8; with an item held `keyInventoryArmor` drops it by `oxceInventoryDropItemOverPaperdoll` since branch 4 |
 | `autoCombatDefaultRemain` | None: no unit has no side, so the reference's branch for it is never taken |
 | `oxcePlayBriefingMusicDuringEquipment` | Branch 5 S7 (done) |
-| `oxceEnableUnitResponseSounds` | Branch 5 S12 |
+| `oxceEnableUnitResponseSounds` | `BattleUiContext.Respond`, turned over by Ctrl and X (branch 5 S12) |
 | `soldierDiaries` | Branch 8 |
 | `oxceAutoSell` | Branch 9 |
 | `oxceDisableStatsForNerds` | Branch 10 |
@@ -995,7 +995,7 @@ own](menus-saves-options-status.md#left-to-build-on)):
 - **S17:** `BattlescapeState.Show` for what an event does. `IsBusy` and `SetupCursor` follow by themselves after `Act`, which every command goes through. `BattlescapePlayTests.Playing` for a test that plays, `BattlePanelFixture` for its mod.
 - **S17b:** `BattlescapeState.Held` and `TouchedButton` for a key or button that a touch button may stand for, `RemovePreview` for whatever calls `cancelAllActions`, `CancelPreview` for `cancelCurrentAction`; `ShowTouchButtons(Toggle)` for the extended links (branch 4).
 - **S18:** `UiOptions.PlayerSpeed` and `AlienSpeed` for the interval of every state that `battleXcomSpeed` and `battleAlienSpeed` time (S21): they hold the quick mode, so nothing reads the two options themselves. `ScreenContext.IsHeld` for a key option that is held down.
-  `Map.Vision` for the player's night vision and brightness; `BattlescapeState.PressViewKey` for a key that works in another side's turn too. `BattleViewModel.SendReserve` for a command that asks for no selected unit. Branch 5: Ctrl and X turns `oxceEnableUnitResponseSounds` over where the mod has such sounds.
+  `Map.Vision` for the player's night vision and brightness; `BattlescapeState.PressViewKey` for a key that works in another side's turn too. `BattleViewModel.SendReserve` for a command that asks for no selected unit.
 - **S18b, S19:** `BattleAnimator`: a further state is an `Animation`, begun in `Begin` for its event, with `Think` for a call, `Finish` for a press and `ThinksOn` where the next event begins in its last call. `Begin` returning false shows an event at once; `BattlescapeState.Played` applies it after its animation, unless the animation did. `BattleUiContext.PlaySound` through `BattlescapeState.Play` for a sound, `Model.Pose` for a direction that the host has not told, put back at the end.
   `BattlescapePlayTests.Steps.cs`: `Paced` makes every tick one call, `Poses` lists what is drawn, `AssertShowsTheBattle` compares the end with the host.
 - **S20, S21:** `Map.Projectile` while something flies, `Map.Explosions` while something is hit. `BattleAnimator.BeginAttack` and `EndAttack` are around an attack with all it does (`EndsAttack` says which events end it): the weapon, the camera's way back and whether it follows; `Rest` when nothing is left to play. `IsEffect` lists what shows with the impact before it: an event that a rule raises there belongs in it.

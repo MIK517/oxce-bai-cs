@@ -421,16 +421,19 @@ public sealed class InstallationContentLoaderTests
         var cat = Path.Combine(installation.Root, "standard", "runtime-master", "SOUND", "SAMPLE2.CAT");
         Directory.CreateDirectory(Path.GetDirectoryName(cat)!);
         File.WriteAllBytes(cat, [16, 0, 0, 0, 1, 0, 0, 0, 17, 0, 0, 0, 1, 0, 0, 0, 0xAA, 0xBB]);
+        IReadOnlyList<int> chances = [];
         RuntimeRuleCatalog Load(CompiledContentCacheStatus? status = null)
         {
             var result = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
             Assert.True(result.IsSuccess, result.DescribeFailure());
             if (status is { } expected) Assert.Equal(expected, result.CacheStatus);
-            return result.Content!.RuntimeRules;
+            chances = result.Content!.Presentation.UnitResponseChances;
+            return result.Content.RuntimeRules;
         }
 
         // Mod::resetGlobalStatics.
         Assert.Equal(new RuntimeBattlePresentation(), Load().Battle.Presentation);
+        Assert.Equal([100, 100, 100, 20], chances);
         Assert.Equal((3, 20, 21, 2, 5, 38, 39, 17, 22, 15), Load().Battle.Presentation is var none
             ? (none.DoorOpenSound, none.SlidingDoorOpenSound, none.SlidingDoorCloseSound, none.SmallExplosionSound, none.LargeExplosionSound, none.ItemDropSound, none.ItemThrowSound, none.ItemReloadSound,
                 none.WalkSound, none.FlyingSound) : default);
@@ -457,12 +460,28 @@ public sealed class InstallationContentLoaderTests
                 armor: QUIET_ARMOR
                 deathMale: [1, 11]
                 deathFemale: 12
+                panicMale: 19
+                berserkFemale: [1, 20]
+                selectUnitMale: [1, 21]
+                annoyedFemale: 22
+            enableUnitResponseSounds: true
+            unitResponseSoundsFrequency: [90, 80]
+            unitResponseSounds:
+              - name: A Soldier
+                selectUnitSound: [1, 23]
+                selectWeaponSound: 24
+              - name: A Soldier
+                selectWeaponSound: 25
+                annoyedSound: []
             units:
               - type: NOISY_UNIT
                 armor: NOISY_ARMOR
                 deathSound: [1, 13]
                 aggroSound: [1, 18]
                 moveSound: 14
+                panicSound: [1, 26]
+                berserkSound: 27
+                startMovingSound: 28
               - type: QUIET_UNIT
                 armor: QUIET_ARMOR
             armors:
@@ -475,6 +494,7 @@ public sealed class InstallationContentLoaderTests
                 moveSound: 15
                 deathMale: 16
                 deathFemale: [1, 17]
+                selectWeaponFemale: 29
               - type: QUIET_ARMOR
                 corpseBattle: [NOISY_CORPSE]
                 corpseGeo: NOISY_CORPSE
@@ -515,6 +535,24 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal([1, 1013], unit.DeathSounds);
             Assert.Equal([1, 1018], unit.AggroSounds);
             Assert.Equal((1014, -1), (unit.MoveSound, rules.BattleUnit("QUIET_UNIT").MoveSound));
+            Assert.Equal([1, 1026], unit.PanicSounds);
+            Assert.Equal([1027], unit.BerserkSounds);
+            Assert.Equal([0, 1, 0, 0], unit.Responses.Select(static list => list.Count));
+            Assert.Equal([1028], unit.Responses[1]);
+            var equipment = rules.Battle.Equipment;
+            Assert.Equal([1019], equipment.SoldierPanicSounds["NOISY_SOLDIER"].Male);
+            Assert.Equal([1, 1020], equipment.SoldierBerserkSounds["NOISY_SOLDIER"].Female);
+            Assert.Empty(equipment.SoldierPanicSounds["NOISY_SOLDIER"].Female);
+            Assert.Equal([1, 1021], equipment.SoldierResponses["NOISY_SOLDIER"][0].Male);
+            Assert.Equal([1022], equipment.SoldierResponses["NOISY_SOLDIER"][3].Female);
+            Assert.Equal([1029], rules.BattleArmor("NOISY_ARMOR").Presentation.Responses[2].Female);
+            Assert.True(rules.Battle.Responses.Enabled);
+            // A list that is too short leaves the rest as they were.
+            Assert.Equal([90, 80, 100, 20], chances);
+            var (name, named) = Assert.Single(rules.Battle.Responses.ByName);
+            // The second entry replaces only what it has; a missing list is none, and an empty one is one.
+            Assert.Equal(("A Soldier", "1 1023||1025|"), (name, string.Join('|', named.Select(static list => list is null ? "" : string.Join(' ', list)))));
+            Assert.Equal([false, true, false, false], named.Select(static list => list is null));
             var armor = rules.BattleArmor("NOISY_ARMOR").Presentation;
             Assert.Equal(("NOISY.PCK", 2, 1015), (armor.SpriteSheet, armor.ForcedTorso, armor.MoveSound));
             Assert.Equal([1016], armor.DeathSounds.Male);

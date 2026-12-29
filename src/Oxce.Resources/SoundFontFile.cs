@@ -30,15 +30,18 @@ public sealed class SoundFontFile
     public SoundFontBank? Load() => _bank.Value;
 
     /// <summary>The file that <see cref="Oxce.Core.Options.UserOptionCatalog.SoundFontId"/> names.</summary>
-    /// <param name="option">Empty for the game's own font, a file in the user folder's <see cref="FolderName"/>, a whole path, or <see cref="SystemOption"/>, which is no file and stays as it is.</param>
+    /// <param name="option">Empty for the game's own font, a file in the user folder's <see cref="FolderName"/>, a whole path, or <see cref="SystemOption"/>, which is no file and the answer itself.</param>
     /// <param name="programFolder">The program's folder.</param>
     /// <param name="userFolder">The user folder.</param>
     public static string Find(string option, string programFolder, string userFolder)
     {
         ArgumentNullException.ThrowIfNull(option);
-        if (option == SystemOption) return option;
+        if (IsSystem(option)) return SystemOption;
         return option.Length == 0 ? System.IO.Path.Combine(programFolder, FolderName, ShippedName) : System.IO.Path.Combine(userFolder, FolderName, option);
     }
+
+    /// <summary>Whether the option asks for the system's instruments, in any case, as names of files are told apart by it on some systems only.</summary>
+    public static bool IsSystem(string option) => string.Equals(option, SystemOption, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether the game has its own font beside the program.</summary>
     public static bool IsShipped(string programFolder) => File.Exists(Find("", programFolder, ""));

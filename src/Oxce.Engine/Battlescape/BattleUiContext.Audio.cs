@@ -43,6 +43,17 @@ public sealed partial class BattleUiContext
         Layer.Audio?.PlayAmbience(Layer.Content.BattleSoundSet(_depth), _ambience.Random[Seedless.NextExclusive(_ambience.Random.Count)], IsShown);
     }
 
+    /// <summary><c>playUnitResponseSound</c>: a unit of the player's answers, or not, by the rules' chance and this client's own choices. One that still speaks lets no other begin.</summary>
+    internal void Respond(int unitId, BattleUnitResponse response)
+    {
+        if (!Layer.Content.HasUnitResponses || !Layer.Ui.UnitResponses || Layer.Audio is not { } audio) return;
+        var chance = Layer.Content.UnitResponseChances[(int)response];
+        if (chance < 100 && Seedless.NextInclusive(0, 99) >= chance) return;
+        if (Queries.QueryUnitResponses(unitId, response) is not { Count: > 0 } sounds) return;
+        var sound = sounds[sounds.Count == 1 ? 0 : Seedless.NextExclusive(sounds.Count)];
+        if (sound >= 0) audio.PlayResponse(Layer.Content.BattleSoundSet(_depth), sound, IsShown);
+    }
+
     private void Hear(BattleSoundCue cue) => Layer.Audio?.Play(Layer.Content.BattleSoundSet(cue.OnSurface ? 0 : _depth), cue.Sound, cue.Angle, IsShown);
 
     /// <summary>Whether a sound that had to be loaded first is still wanted: not once the battle's screens are gone. A window that closes with its own sound, as the medikit's, leaves the battlescape.</summary>

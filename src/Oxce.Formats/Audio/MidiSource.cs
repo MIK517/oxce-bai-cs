@@ -96,7 +96,7 @@ public sealed class MidiSource : PcmAudioSource
         }
         catch (Exception error) when (error is IndexOutOfRangeException or ArgumentException)
         {
-            // MeltySynth trusts the loops of the samples, which may be too short for a high note.
+            // MeltySynth trusts the loops of the samples. A note that is too high for its loop runs through the samples behind it, and only fails here at the end of them all (ADR 0057).
             throw new InvalidDataException("The sound font has an instrument that cannot play a note of the track.", error);
         }
         _frame += BlockFrames;

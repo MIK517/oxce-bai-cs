@@ -193,6 +193,16 @@ public sealed class UiOptions
         OptionWritten?.Invoke("autoCombat", on ? "true" : "false");
     }
 
+    /// <summary>Options::oxceEnableUnitResponseSounds: the units answer the player, where the rules have such sounds.</summary>
+    public bool UnitResponses { get; private set; } = true;
+
+    /// <summary>Ctrl and X in the battle: the option turned over and written back, as the reference sets the global.</summary>
+    public void ToggleUnitResponses()
+    {
+        UnitResponses = !UnitResponses;
+        OptionWritten?.Invoke("oxceEnableUnitResponseSounds", UnitResponses ? "true" : "false");
+    }
+
     /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
     public int SaveOrder { get; private set; } = 3;
 
@@ -266,6 +276,7 @@ public sealed class UiOptions
         HasDebugPassword = IsDebugPassword(options.GetString("password"));
         UnloadsBuiltInWeapons = options.GetBool("oxceInventoryUnloadFixedWeapons");
         AutoCombat = options.GetBool("autoCombat");
+        UnitResponses = options.GetBool("oxceEnableUnitResponseSounds");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");
     }

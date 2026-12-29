@@ -44,6 +44,9 @@ public sealed class PresentationSpecialRules
     /// <summary><c>Mod::_disableUnderwaterSounds</c>: a battle under water takes its sounds from <c>BATTLE.CAT</c> too.</summary>
     public bool DisableUnderwaterSounds { get; init; }
 
+    /// <summary>What the units answer the player with.</summary>
+    public UnitResponseRules UnitResponses { get; init; } = UnitResponseRules.Default;
+
     /// <summary>The tints of the projectiles' vapour, by mod in load order.</summary>
     public IReadOnlyList<ModTransparencies> Transparencies { get; init; } = Array.AsReadOnly(Array.Empty<ModTransparencies>());
 
@@ -83,6 +86,15 @@ public sealed class PresentationSpecialRules
     public IReadOnlyDictionary<string, IReadOnlyList<ExtraSpriteDeclaration>> Sprites { get; }
 
     public IReadOnlyList<ExtraSoundDeclaration> Sounds { get; }
+}
+
+/// <summary>The rules of the units' responses that belong to no unit (<c>Mod::loadFile</c>).</summary>
+/// <param name="Enabled"><c>enableUnitResponseSounds</c>.</param>
+/// <param name="Frequencies"><c>unitResponseSoundsFrequency</c> (<c>Mod::UNIT_RESPONSE_SOUNDS_FREQUENCY</c>): the chance of each response in percent, in the order of <see cref="Runtime.RuntimeUnitResponses.Keys"/>.</param>
+/// <param name="ByName"><c>unitResponseSounds</c>: the sounds by the soldier's name and those keys, before their mod's offset. A key that the rules leave out is missing, one with an empty list is not.</param>
+public sealed record UnitResponseRules(bool Enabled, IReadOnlyList<int> Frequencies, IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<RuleIndexReference>>> ByName)
+{
+    public static UnitResponseRules Default { get; } = new(false, Array.AsReadOnly([100, 100, 100, 20]), ReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<RuleIndexReference>>>.Empty);
 }
 
 /// <summary>

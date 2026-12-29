@@ -34,7 +34,7 @@ public sealed class BattleScreenMods : IDisposable
     /// <summary>The content of the campaign's battle, or of one that <see cref="BattleScenario.Requested"/> asks for; <paramref name="others"/> are the terrains of a later stage.</summary>
     internal (RuntimePresentationContent Presentation, BattleScreenContent Screen) Of(CampaignState campaign, params IEnumerable<string> others) => With(campaign, "", others);
 
-    private (RuntimePresentationContent Presentation, BattleScreenContent Screen) With(CampaignState campaign, string changes, IEnumerable<string> others)
+    internal (RuntimePresentationContent Presentation, BattleScreenContent Screen) With(CampaignState campaign, string changes, IEnumerable<string> others)
     {
         var battle = (campaign.GetQuery<IBattleQuery>() as CampaignBattles)?.Battle;
         var sets = (battle?.Map.DataSets.Select(static set => set.Name) ?? ScenarioSets.Where(set => Terrain(campaign, set) is not null)).Concat(others).Distinct().ToArray();

@@ -1533,7 +1533,11 @@ public sealed class GameApplicationTests : IDisposable
         var folder = Directory.CreateDirectory(Path.Combine(User, SoundFontFile.FolderName)).FullName;
         if (there) File.WriteAllBytes(Path.Combine(folder, "made.sf2"), new SoundFontTestFile().ToArray());
         Assert.Equal(there ? ["made.sf2"] : [], game.SoundFonts);
-        Assert.Equal(File.Exists(Path.Combine(AppContext.BaseDirectory, "SoundFonts", "default.sf2")), game.HasShippedSoundFont);
+        Assert.Equal((AppContext.BaseDirectory, false), (game.ProgramFolder, File.Exists(Path.Combine(User, "SoundFonts", "default.sf2"))));
+        game.ProgramFolder = User;
+        Assert.False(game.HasShippedSoundFont);
+        File.WriteAllBytes(Path.Combine(folder, "default.sf2"), [1]);
+        Assert.True(game.HasShippedSoundFont);
         RunToMenu();
         _soundLoads.Run();
         Cycle();

@@ -96,7 +96,10 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 
     public IReadOnlyList<string> SoundFonts => SoundFontFile.List(_start.UserFolder.Folder);
 
-    public bool HasShippedSoundFont => SoundFontFile.IsShipped(AppContext.BaseDirectory);
+    public bool HasShippedSoundFont => SoundFontFile.IsShipped(ProgramFolder);
+
+    /// <summary>Where the game's own files lie; only a test names another folder.</summary>
+    internal string ProgramFolder { get; set; } = AppContext.BaseDirectory;
 
     public FolderPaths GetFolders()
     {

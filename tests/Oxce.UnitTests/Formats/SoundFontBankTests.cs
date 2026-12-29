@@ -94,6 +94,14 @@ public sealed class SoundFontBankTests
         Load(font.ToArray());
         font.SetPresets([[.. regions, [new(SoundFontTestFile.Instrument, 1)]]]);
         Assert.Contains("more than 16384 regions", Assert.Throws<InvalidDataException>(() => Load(font.ToArray())).Message, StringComparison.Ordinal);
+
+        // Those of an instrument without any count too, as each is looked at for a note.
+        font.SetInstruments([[[zone[0]]], [zone]]);
+        SoundFontTestFile.Generator[] silent = [new(SoundFontTestFile.Instrument, 0)];
+        font.SetPresets([[.. Enumerable.Repeat(silent, 16_384)]]);
+        Load(font.ToArray());
+        font.SetPresets([[.. Enumerable.Repeat(silent, 16_385)]]);
+        Assert.Contains("more than 16384 regions", Assert.Throws<InvalidDataException>(() => Load(font.ToArray())).Message, StringComparison.Ordinal);
     }
 
     /// <summary>A note starts a voice for each region that covers it, so that a font with many of them could hold its thread for half a minute with the notes that a track may have at once.</summary>
@@ -160,6 +168,56 @@ public sealed class SoundFontBankTests
         font.SetPresets([[.. Enumerable.Repeat(new SoundFontTestFile.Generator[] { new(SoundFontTestFile.Instrument, 0) }, ofPreset)]]);
         if (plays) Load(font.ToArray());
         else Assert.Contains("more than 64 regions for one note", Assert.Throws<InvalidDataException>(() => Load(font.ToArray())).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A drum kit whose preset has a region for each drum and no ranges, as the keys stand in the instruments: a note starts the two voices of one drum.</summary>
+    [Theory]
+    [InlineData(128, 2, true)]
+    [InlineData(1, 64, true)]
+    [InlineData(1, 65, false)]
+    public void OnlyTheRegionsThatOneNoteReachesCount(int drums, int voices, bool plays)
+    {
+        foreach (var kind in new[] { SoundFontTestFile.Keys, SoundFontTestFile.Velocities })
+        {
+            var font = new SoundFontTestFile();
+            font.SetInstruments([.. Enumerable.Range(0, drums).Select(drum => Enumerable.Repeat(new SoundFontTestFile.Generator[] { new(kind, SoundFontTestFile.Range(drum, drum)), new(SoundFontTestFile.Sample, 0) }, voices).ToArray())]);
+            font.SetPresets([[.. Enumerable.Range(0, drums).Select(static drum => new SoundFontTestFile.Generator[] { new(SoundFontTestFile.Instrument, (short)drum) })]]);
+            if (plays) Load(font.ToArray());
+            else Assert.Contains("more than 64 regions for one note", Assert.Throws<InvalidDataException>(() => Load(font.ToArray())).Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>A region that a preset cuts to a range which its instrument's do not have starts nothing.</summary>
+    [Theory]
+    [InlineData(0, 59, true)]
+    [InlineData(0, 60, false)]
+    [InlineData(61, 127, false)]
+    [InlineData(62, 127, true)]
+    public void ARegionOfAPresetTakesOnlyWhatItsInstrumentHasThere(int low, int high, bool plays)
+    {
+        // 65 voices for the keys, or the loudnesses, 60 and 61.
+        foreach (var kind in new[] { SoundFontTestFile.Keys, SoundFontTestFile.Velocities })
+        {
+            var font = new SoundFontTestFile();
+            font.SetInstruments([[.. Enumerable.Repeat(new SoundFontTestFile.Generator[] { new(kind, SoundFontTestFile.Range(60, 61)), new(SoundFontTestFile.Sample, 0) }, 65)]]);
+            font.SetPresets([[[new(kind, SoundFontTestFile.Range(low, high)), new(SoundFontTestFile.Instrument, 0)]]]);
+            if (plays) Load(font.ToArray());
+            else Assert.Throws<InvalidDataException>(() => Load(font.ToArray()));
+        }
+    }
+
+    /// <summary>Many presets may share one large instrument, each of which would be compared with every key.</summary>
+    [Fact]
+    public void WhatAllPresetsHaveToCompareHasALimit()
+    {
+        // The presets take none of the instrument's regions, as their keys are others.
+        var font = new SoundFontTestFile();
+        font.SetInstruments([[.. Enumerable.Repeat(new SoundFontTestFile.Generator[] { new(SoundFontTestFile.Keys, SoundFontTestFile.Range(0, 63)), new(SoundFontTestFile.Sample, 0) }, 8_192)]]);
+        SoundFontTestFile.Generator[][] preset = [[new(SoundFontTestFile.Keys, SoundFontTestFile.Range(64, 127)), new(SoundFontTestFile.Instrument, 0)]];
+        font.SetPresets([.. Enumerable.Repeat(preset, 128)]);
+        Load(font.ToArray());
+        font.SetPresets([.. Enumerable.Repeat(preset, 129)]);
+        Assert.Contains("more than 1048576 regions to compare", Assert.Throws<InvalidDataException>(() => Load(font.ToArray())).Message, StringComparison.Ordinal);
     }
 
     [Fact]

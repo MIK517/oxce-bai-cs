@@ -412,12 +412,16 @@ public sealed partial class BattlescapeState
                 && Battle.Queries.QueryAim(aim.UnitId, aim.ItemId, aim.Kind, at, ctrl, aim.Skill) is { } stopped) ShowObstacles(stopped.Obstacles);
             return;
         }
-        if (Model.Tile(at)?.UnitId is { } id && id != Model.Screen.SelectedUnitId && Model.Units.TryGetValue(id, out var unit))
+        if (Model.Tile(at)?.UnitId is { } id && Model.Units.TryGetValue(id, out var unit))
         {
-            if (unit.Faction != Model.Side) return;
-            RemovePreview();
-            Act(commands => commands.Select(id));
-            return;
+            if (id != Model.Screen.SelectedUnitId)
+            {
+                if (unit.Faction != Model.Side) return;
+                RemovePreview();
+                if (Act(commands => commands.Select(id))) Battle.Respond(id, BattleUnitResponse.SelectUnit);
+                return;
+            }
+            Battle.Respond(id, BattleUnitResponse.Annoyed);
         }
         if (UnitPlayable) WalkTo(at, ctrl, alt, shift);
     }
@@ -557,6 +561,7 @@ public sealed partial class BattlescapeState
         {
             var thrownPrimed = Model.Items.GetValueOrDefault(menu.ItemId) is { } item && ContentOf(Battle).Look.IsThrownPrimed(item.ItemType);
             Show(ActionMenuState.LinesOf(this, menu, thrownPrimed), (state, line) => Choose(state, menu, menu.Items[line]), Commands.CancelAim);
+            if (menu.IsFirearm) Battle.Respond(menu.UnitId, BattleUnitResponse.SelectWeapon);
         }
         else if (Commands.SkillMenu is { } skills)
         {

@@ -22,6 +22,9 @@ public sealed class SoundFontBank
     // The voices that a note may start, each of which takes time, also when a later one of the same note replaces it. The synthesizer plays no more at once.
     private const int MaximumNoteVoices = 64;
 
+    // The regions that are compared key by key, over all presets, as many of them may share one large instrument.
+    private const int MaximumComparedRegions = 1_048_576;
+
     private SoundFontBank(SoundFont font) => (Font, Name) = (font, font.Info.BankName);
 
     /// <summary>The name that the font gives itself.</summary>
@@ -57,12 +60,19 @@ public sealed class SoundFontBank
         var voices = new Dictionary<Instrument, int>(ReferenceEqualityComparer.Instance);
         foreach (var instrument in font.Instruments)
             voices[instrument] = MostAtOnce([.. instrument.Regions.Select(static region => new Area(region.KeyRangeStart, region.KeyRangeEnd, region.VelocityRangeStart, region.VelocityRangeEnd, 1))]);
+        var compared = 0L;
         foreach (var preset in font.Presets)
         {
-            if (preset.Regions.Sum(static region => (long)region.Instrument.Regions.Count) > MaximumPresetRegions)
+            // One of an instrument without any is looked at for each note too.
+            var regions = preset.Regions.Sum(static region => Math.Max(1L, region.Instrument.Regions.Count));
+            if (regions > MaximumPresetRegions)
                 throw new InvalidDataException($"The preset '{preset.Name}' of the sound font has more than {MaximumPresetRegions} regions.");
-            // The most voices of each instrument, which may be more than one note starts when its own keys are divided too.
-            if (MostAtOnce([.. preset.Regions.Select(region => new Area(region.KeyRangeStart, region.KeyRangeEnd, region.VelocityRangeStart, region.VelocityRangeEnd, voices[region.Instrument]))]) > MaximumNoteVoices)
+            // The most voices of each instrument are never fewer than a note starts, and mostly few enough. They are more where the instruments have keys of their own, as in a drum kit with one for each drum.
+            if (MostAtOnce([.. preset.Regions.Select(region => new Area(region.KeyRangeStart, region.KeyRangeEnd, region.VelocityRangeStart, region.VelocityRangeEnd, voices[region.Instrument]))]) <= MaximumNoteVoices) continue;
+            compared += regions;
+            if (compared > MaximumComparedRegions) throw new InvalidDataException($"The presets of the sound font have more than {MaximumComparedRegions} regions to compare.");
+            if (MostAtOnce([.. preset.Regions.SelectMany(static region => region.Instrument.Regions, static (region, inner) => new Area(Math.Max(region.KeyRangeStart, inner.KeyRangeStart), Math.Min(region.KeyRangeEnd, inner.KeyRangeEnd),
+                Math.Max(region.VelocityRangeStart, inner.VelocityRangeStart), Math.Min(region.VelocityRangeEnd, inner.VelocityRangeEnd), 1))]) > MaximumNoteVoices)
                 throw new InvalidDataException($"The preset '{preset.Name}' of the sound font has more than {MaximumNoteVoices} regions for one note.");
         }
     }

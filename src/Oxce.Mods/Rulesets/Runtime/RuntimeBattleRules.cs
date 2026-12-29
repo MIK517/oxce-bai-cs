@@ -87,6 +87,9 @@ public sealed class RuntimeBattleRules
     /// <summary>The sounds and sprites of the <c>constants</c> section.</summary>
     public RuntimeBattlePresentation Presentation { get; private init; } = RuntimeBattlePresentation.Default;
 
+    /// <summary>The sounds with which the units answer the player.</summary>
+    public RuntimeUnitResponses Responses { get; private init; } = RuntimeUnitResponses.None;
+
     internal static RuntimeBattleRules Link(TerrainDeploymentRuleCatalog content, ResolvedResourceCatalog resources,
         RuntimeBattleEquipment? equipment = null, PresentationSpecialRules? special = null, IReadOnlyDictionary<string, UfopaediaArticleRule>? articles = null)
     {
@@ -130,6 +133,7 @@ public sealed class RuntimeBattleRules
                     !article.Value.HiddenCommendation ? null : article.Value.Section == "STR_COMMENDATIONS_UC" ? article.Value.Pages[0].Title : ""))),
             Equipment = equipment ?? RuntimeBattleEquipment.Empty,
             Presentation = RuntimeBattlePresentation.Of(special, resources),
+            Responses = RuntimeUnitResponses.Of(special, resources),
         };
     }
 

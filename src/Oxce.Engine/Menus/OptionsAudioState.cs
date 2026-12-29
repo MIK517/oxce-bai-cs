@@ -1,6 +1,7 @@
 using Oxce.Core.Options;
 using Oxce.Engine.Widgets;
 using Oxce.Mods.Rulesets.Runtime;
+using Oxce.Resources;
 
 namespace Oxce.Engine.Menus;
 
@@ -117,7 +118,7 @@ public sealed class OptionsAudioState : OptionsBaseState
         var chosen = draft.GetString(UserOptionCatalog.SoundFontId);
         string[] fonts = ["", .. application.SoundFonts.Append(chosen).Where(static font => font.Length != 0).Distinct(names)];
         var shipped = application.HasShippedSoundFont;
-        SetList(SoundFont, [OptionText(shipped ? "PORT_SOUND_FONT_SHIPPED" : "PORT_SOUND_FONT_NONE"), .. fonts.Skip(1).Select(NameOfFont)], Array.FindIndex(fonts, font => names.Equals(font, chosen)), selected =>
+        SetList(SoundFont, [OptionText(shipped ? "PORT_SOUND_FONT_SHIPPED" : "PORT_SOUND_FONT_NONE"), .. fonts.Skip(1).Select(font => SoundFontFile.IsSystem(font) ? OptionText("PORT_SOUND_FONT_SYSTEM") : NameOfFont(font))], Array.FindIndex(fonts, font => names.Equals(font, chosen)), selected =>
         {
             Application.Options.Set(UserOptionCatalog.SoundFontId, fonts[selected]);
             Application.Options.RestartNeeded = true;

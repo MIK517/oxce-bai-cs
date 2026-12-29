@@ -424,6 +424,12 @@ public interface IBattleViewQuery
     /// <summary>What a unit holds and how it is (<see cref="BattleAlienInventoryView"/>), or null for a unit that the viewer's side does not see now, is out, or when there is no battle.</summary>
     BattleAlienInventoryView? QueryAlienInventory(BattleViewer viewer, int unitId);
 
+    /// <summary>
+    /// The sounds of <c>BATTLE.CAT</c> of which the unit answers the player with one (<c>BattleUnit::prepareUnitResponseSounds</c>), none when it has no such or the rules have no responses at all. Which one is heard, and whether, is each
+    /// client's own choice (ADR 0057). Null for a unit that is not the viewer's side's, or when there is no battle.
+    /// </summary>
+    IReadOnlyList<int>? QueryUnitResponses(BattleViewer viewer, int unitId, BattleUnitResponse response);
+
     /// <summary>Whom a medikit would treat (<see cref="BattleMedikitAimView"/>), or null when it is nobody, the item is no medikit in a hand or of the special button of the unit, or the unit is not the viewer's side's live unit.</summary>
     BattleMedikitAimView? QueryMedikitAim(BattleViewer viewer, int unitId, int itemId);
 

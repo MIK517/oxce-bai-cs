@@ -172,6 +172,10 @@ public sealed partial class BattlescapeState
             case 's':
                 SwitchQuickMode();
                 return true;
+            case 'x':
+                // Nothing tells the player, as in the reference.
+                if (Context.Content.HasUnitResponses) Context.Ui.ToggleUnitResponses();
+                return true;
             default:
                 return false;
         }

@@ -27,8 +27,11 @@ public sealed record UnitPanicked(int UnitId, bool Berserk, bool Flees) : ICampa
     /// <summary>Where the unit was when its panic was handled: the camera centres there before the infobox. Null only for an event made without it.</summary>
     public BattlePosition? Position { get; init; }
 
-    /// <summary>The unit's rule, or its soldier's, has a panic (or berserk) sound: with <c>noAlienPanicMessages</c> an unseen unit's panic is then a short pause.</summary>
-    public bool SoundPlayed { get; init; }
+    /// <summary>
+    /// The sound of the panic (or berserk) that the host chose among the unit's rule's, or its soldier's, as an index of <c>BATTLE.CAT</c>, heard from the middle; every viewer hears the same one, also one that does not see the unit
+    /// (ADR 0057). Null when the rules have none, -1 when they name none (<c>panicSound: -1</c>). Both are silent, but with <c>noAlienPanicMessages</c> an unseen unit's panic is a short pause unless this is null.
+    /// </summary>
+    public int? Sound { get; init; }
 
     /// <summary>The viewer sees the unit (<c>BattleUnit::getVisible</c>), which <c>noAlienPanicMessages</c> asks; the host's filter clears it.</summary>
     public bool Seen { get; init; } = true;

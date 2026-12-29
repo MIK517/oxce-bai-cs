@@ -292,6 +292,13 @@ public sealed class OptionsPageTests
         Assert.Equal(["Standard", "a.sf2", "b.sf2", "folder/a.sf2"], Fonts(Open(Audio, UserOptions.Defaults.With("portSoundFont", Path.Combine("folder", "a.sf2")))));
         var root = Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, "a.sf2");
         Assert.Equal(["Standard", "a.sf2", "b.sf2", root], Fonts(Open(Audio, UserOptions.Defaults.With("portSoundFont", root))));
+        // The system's instruments are no file, and are not there yet.
+        foreach (var system in new[] { "system", "System" })
+        {
+            page = Open(Audio, UserOptions.Defaults.With("portSoundFont", system));
+            Assert.Equal(["Standard", "a.sf2", "b.sf2", "System (no MIDI yet)"], Fonts(page));
+            Assert.Equal((3, "System (no MIDI yet)"), (page.SoundFont.Selected, page.SoundFont.Button.Content));
+        }
         // The same file where the system does not tell the cases apart, else one that is not there.
         page = Open(Audio, UserOptions.Defaults.With("portSoundFont", "B.SF2"));
         if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) Assert.Equal((2, "b.sf2", 3), (page.SoundFont.Selected, page.SoundFont.Button.Content, page.SoundFont.List.TextRowCount));

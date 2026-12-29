@@ -24,18 +24,16 @@ in S16, so a flight of a hostile unit a human plays through a door is no longer 
 
 **The panic message (S11).** `handlePanickingUnit` pushes an `InfoboxState` ("... has panicked" or "... has gone berserk") when the unit is visible or
 `Options::noAlienPanicMessages` is off, which is the default, so the reference shows it for every unit, seen or not, with the camera where the unit stands; it also plays the
-panic and berserk sounds. The port raises `UnitPanicked(unit, berserk, flees)` with the unit's name, place and gender and whether its rules have a sound (`SoundPlayed`).
+panic and berserk sounds. The port raises `UnitPanicked(unit, berserk, flees)` with the unit's name, place and gender and the sound that the host chose (`Sound`; ADR 0057, "Who chooses a sound", Phase 8 branch 5 S12).
 Decided in Phase 8 branch 1 S16d (until then a viewer that did not see the unit got nothing): X-COM's viewers receive it for every unit, an exception to ADR 0037's rule
 that an unseen unit's events are not sent, because the reference's player is told. For a unit they do not see, the host's filter sends only what the reference's screen
-gives away: the kind of unit, its gender (the message's form), where it was, that it panicked or went berserk and whether its rules have a sound for it, with `Seen` false, the unit's ID blanked (-1, but for X-COM's own soldier) and the flight left
+gives away: the kind of unit, its gender (the message's form), where it was, that it panicked or went berserk and its sound, which the reference's player hears too, with `Seen` false, the unit's ID blanked (-1, but for X-COM's own soldier) and the flight left
 out. Another side's viewer, which the reference does not have, still receives only the units its side sees. The option is the client's
 (`BattleUiContext.HideUnseenPanics`): with it on, an unseen unit's panic is the reference's empty infobox, a 500 ms pause with the camera left alone, when the rules have a
 sound, and nothing otherwise. The reference picks a sound with `RNG::generate(0, sounds.size() - 1)`
-when the unit's or soldier's rule lists more than one, a draw of the game generator before the flight roll. The battle's rules keep only whether the panic and berserk sound lists are
-empty, and the port draws nothing there (the sound is the client's, ADR 0050): the flight roll and every later draw of a battle whose rules list several sounds differ from
+when the unit's or soldier's rule lists more than one, a draw of the game generator before the flight roll. The port's host chooses
+one without a draw (`BattleState.DrawSound`): the flight roll and every later draw of a battle whose rules list several sounds differ from
 the reference's stream (as with the animation draws of ADR 0040 and 0041; the stream is not compared).
-Amended by [ADR 0057](0057-game-audio-playback.md) ("Who chooses a sound"), to be implemented by Phase 8 branch 5 S12: the host chooses the sound, still without a draw,
-and the event carries it in place of `SoundPlayed`, also for a unit the viewer does not see. The rest of this entry stands.
 With `extendedBerserkWithAimed` at 1, a berserk unit with nothing in its hands makes the reference read its weapon's waypoints through a null pointer (undefined);
 the port goes on to try the aimed shot, which it cannot pay for.
 

@@ -51,6 +51,7 @@ public sealed class RuntimePresentationContent
         _soundDefinitions = catalog.ResourceConfigSoundDefinitions;
         _music = catalog.Music;
         _disableUnderwaterSounds = source.DisableUnderwaterSounds;
+        (HasUnitResponses, UnitResponseChances) = (source.UnitResponses.Enabled, source.UnitResponses.Frequencies);
         HasSoundDefinitions = catalog.ResourceConfigSoundDefinitions.Rules.Count != 0;
         RefusedRules = context.RefusedRules;
     }
@@ -71,6 +72,12 @@ public sealed class RuntimePresentationContent
 
     /// <summary>Told of a folder's image that cannot be read and is left out, when a set is first asked for; the application gives it its log.</summary>
     public Action<string>? ImageWarning { get; set; }
+
+    /// <summary>Mod::getEnableUnitResponseSounds: the units answer the player.</summary>
+    public bool HasUnitResponses { get; }
+
+    /// <summary><c>Mod::UNIT_RESPONSE_SOUNDS_FREQUENCY</c>: the chance in percent of each of a unit's responses (<see cref="RuntimeUnitResponses"/>).</summary>
+    public IReadOnlyList<int> UnitResponseChances { get; }
 
     /// <summary>The rules the families refused, reported to the build's diagnostics.</summary>
     public int RefusedRules { get; }

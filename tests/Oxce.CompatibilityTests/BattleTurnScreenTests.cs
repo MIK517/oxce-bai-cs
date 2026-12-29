@@ -221,7 +221,7 @@ public sealed class BattleTurnScreenTests
     {
         ICampaignEvent[] panics =
         [
-            new UnitPanicked(-1, false, false) { UnitType = "STR_SECTOID", Seen = false, SoundPlayed = true, Position = new(1, 2, 0) },
+            new UnitPanicked(-1, false, false) { UnitType = "STR_SECTOID", Seen = false, Sound = 5, Position = new(1, 2, 0) },
             new UnitPanicked(-1, true, false) { UnitType = "STR_SECTOID", Seen = false, Position = new(1, 2, 0) },
             new UnitPanicked(7, false, false) { UnitType = "STR_SECTOID", Position = new(1, 2, 0) },
         ];

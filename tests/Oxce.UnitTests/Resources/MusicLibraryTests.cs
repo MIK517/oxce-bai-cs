@@ -278,12 +278,14 @@ public sealed class MusicLibraryTests
     }
 
     /// <summary>They are Phase 8 branch 5's S11b; until then the value is refused by its name, also when a file of the user's folder has it.</summary>
-    [Fact]
-    public void TheSystemsInstrumentsAreRefusedByName()
+    [Theory]
+    [InlineData("system")]
+    [InlineData("System")]
+    public void TheSystemsInstrumentsAreRefusedByName(string option)
     {
         using var game = new SoundLibraryTests.Game();
         game.Write("user/SoundFonts/system", new SoundFontTestFile().ToArray());
-        var font = new SoundFontFile(SoundFontFile.Find("system", "program", game.PathOf("user")), game.Diagnostics);
+        var font = new SoundFontFile(SoundFontFile.Find(option, "program", game.PathOf("user")), game.Diagnostics);
         Assert.Null(font.Load());
         Assert.Null(font.Load());
         Assert.Equal((ModDiagnosticCodes.MissingSoundFont, "MIDI music and GM.CAT are not played: the system's instruments, which the option portSoundFont names, are not supported yet (Phase 8 branch 5, S11b)"),
