@@ -19,8 +19,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S5 FLAC, an owned decoder | Done (2026-12-29) |
 | S6 the music's lookup and its callers outside the battle | Done (2026-12-29) |
 | S7 the battle heard: cues, music, ambience | Done (2026-12-29) |
-| S8 AdLib, the chip's state | Next |
-| S9 AdLib, the chip's output and the source | Open |
+| S8 AdLib, the chip's state | Done (2026-12-29) |
+| S9 AdLib, the chip's output and the source | Next |
 | S10 AdLib, the player | Open |
 | S11 MIDI and the sound font | Open |
 | S12 the unit responses, panic and berserk | Open |
@@ -257,6 +257,18 @@ Reference: `BattlescapeState`'s constructor, `init` and `finishBattle`, `Briefin
 - **The audit** (2 Medium, 5 Low): all closed. The unload's sound (F1); the inventory before the battle wants its sounds (F2); the options' Cancel (F3); a delay below an int's range has a test, and the two conditions that did nothing, the loop's own check and the one of the music's two places in `init`, are gone (F4); the run's own line for missing music (F5) and its count from the battle's load (F6); S2's section (F7).
 - **Not heard by a person** yet: a battle on a real device.
 
+## S8 — AdLib, the chip's state (2026-12-29)
+
+Reference: `src/Engine/Adlib/fmopl.cpp`. What it does and what is left out: ADR 0057, "As built in S8". Nothing plays it yet.
+
+- **The parts** (internal, in `Oxce.Formats.Audio`): `OplTables` (shared by all chips), `OplOperator` (a slot: registers, envelope, phase), `OplChip` with `OplChannel` (the registers, the keys, the rhythm's instruments, the timers, the reset). The unit tests see the project's internal types now.
+- **Held against the reference:** `tools/capture-opl-state-reference.ps1` compiles its own `fmopl.cpp` and drives it through 20,000 random writes, resets and timers with up to 1,500 samples of every channel after each; every field of all 24 slots is in the hash (manifest `opl-state`), but for the modulator's outputs, which S9 makes. The tables are compared one by one.
+  Another system's `sin` or `pow` should cut no entry of the tables differently. Some are whole numbers before the cut (the first of `TL_TABLE`, `ENV_CURVE[2047]` with 16, the sines' zeros and peaks) and come out exactly with every usual `pow`, or with a
+  `sin` that is off in its last digit too; the attack's curve ends just above 0, which is cut to 0 either way; and no other entry is nearer to a whole number than 0.0002.
+- **Notices:** the three files keep `fmopl`'s, and `NOTICE.md` names it. The repository has no copy of the LGPL's own text, only the GPL's (`LICENSE.txt`); whether one is added is the maintainer's to say.
+- **Tests:** 38 deliberate faults were made one by one, and 34 fail `OplChipTests`. Three branches that nothing could tell apart are gone, as something else does the same: the check for an unchanged frequency, the wave at a reset (the register 0x01 has set it) and the second look at the interrupt after a new mask. The fourth, the order of the registers at a reset, makes no difference either and stays as there.
+- **S7's review of the fixes:** its two findings are closed. The options' Cancel leaves the battle's view as it is; only their OK starts it anew (`BattlescapeState.Remake`), also when the host is busy until later (G1, from branch 3, ADR 0055). The application's test says what its Cancel half holds (G2).
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on":
@@ -282,13 +294,17 @@ From this branch:
 - **S6:** `Context.Audio?.PlayMusic(name)` for any caller, with a number for one exact track; nothing has to be asked before, as a name that plays already or has no track changes nothing. `MusicLibrary.Tracks` and `AudioService.CurrentTrack` (S14). A source of S10 or S11 joins `RuntimeMusicTracks.Priority`, where a source without a file of its own needs another kind of `RuntimeMusicSource`, `MusicRule.CatalogPosition` is read already, and `AudioService.FormatOf` names it.
   Tests: `MusicLibraryTests.Library(game)` over `SoundLibraryTests.Game` with made WAV files; an `AudioService` without a device logs the names, which is enough for a screen's test.
 - **S7:** `BattleUiContext.Hear` is where every sound of the battle ends, and `IsShown` says whether it is still wanted (S12); the choices of the client alone come from `BattleUiContext.Seedless`. A new fact for the ears goes into `BattleOverview` and `MakeBattlescape`. Tests: `BattleHeardTests` (the cue log of a service without a device, `ScriptedDraws` for the client's choices).
+- **S8:** `OplChip.Write(register, value)`, `Channels`, `IsRhythmOn`, `IsTremoloDeep` and `IsVibratoDeep` (the halves of `OplTables.Tremolo` and `Vibrato`, whose 32-bit counters S9 keeps, stepped by `TremoloStep` and `VibratoStep`); `OplOperator.StepEnvelope` and `StepPhase` for each sample (not the phase of three rhythm instruments, see the traps of S9), `Wave` with `OplTables.Waves` and `Outputs`; `OplChannel.Feedback`, `FeedbackShift` and `IsAdditive`. Tests: `OplChipTests.Drive`.
 
 ## Next
 
-**S8, AdLib: the chip's state** ([scope](phase-8-plan.md#branch-5--game-audio)).
+**S9, AdLib: the chip's output and the source** ([scope](phase-8-plan.md#branch-5--game-audio)).
 
-- **The work:** `fmopl.cpp` as the YM3812: tables, registers, key on and off, envelopes and phases, timers, reset; not the Y8950 parts. The output and the source are S9, the player S10.
-- **Against the reference:** a capture of the slots' state after register writes, compared exactly. The reference stays unchanged: the probe is built beside it, as the earlier branches' probes are.
-- **Read first:** ADR 0007 and ADR 0057 on AdLib; the plan's rows of S8 to S10 against the code, and the licence notes of `fmopl.cpp` for `NOTICE.md`.
-- **Traps:** no caller changes, and the original games stay without music until S10. The chip stands still while the music volume is 0 (S9).
-- **Uses:** nothing of S7. "S3" above for the source that S9 makes of it.
+- **The work:** `OPL_CALC_CH`, `OPL_CALC_RH` and `YM3812UpdateOne` over S8's state, then `AdlibMusic.cpp` as a `PcmAudioSource`: two chips, left and right, and a tick of 629 frames, given by the test until S10 has the player.
+- **Against the reference:** a capture of the output beside S8's probe (`opl_state_probe.cpp`). `WHITE_NOISE_db` takes `RNG::seedless`, which the probe's stub answers with its lowest number: give both sides the same draws.
+- **Traps:** `YM3812UpdateOne` plays the channels 0 to 8 only, or 0 to 5 and the rhythm: the channels 9 to 11 are never heard. An operator at the last level or beyond keeps its phase (`env_out < EG_ENT-1`), but only in `OPL_CALC_CH` and for the bass drum.
+  The other four instruments step their phase at every sample, whatever their level, and three of them not by their own step: the hi-hat (channel 7's modulator) by twice its `Incr`, the snare (7's carrier) by the channel's `fc*8`, the cymbal
+  (8's carrier) by `fc*48`, only the tom (8's modulator) by its `Incr`. `OplOperator.StepPhase` knows only the operator's own step and needs another one for them; the vibrato is applied to the whole product.
+  `YM3812UpdateOne` takes the halves of the tremolo and the vibrato only when another chip than at the last call is played. The game's two chips take turns, so they are always up to date there; a probe that plays one chip alone keeps the old halves after a write to 0xBD. The volume is a factor on the
+  sum of all channels before the limit, by the option's own curve; the port's mixer applies the music's volume, so settle where the factor goes. The chip stands still while the music volume is 0 (ADR 0057).
+- **Uses:** "S8" and "S3" above. No caller changes, and the original games stay without music until S10.

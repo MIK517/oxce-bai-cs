@@ -1,0 +1,79 @@
+{
+  "runs": [
+    {
+      "hashes": [
+        "02AC7CBBD22EB56C",
+        "2B7BF526107F3D11",
+        "738D6A359A6F3490",
+        "BE165785F71734B5",
+        "5E9814FCD6E8C115",
+        "38C90AD54248AA39",
+        "3AC521F895FFE6EA",
+        "8AD24E1C69CE986D",
+        "562CED047C627BC0",
+        "98DEE3A48DEF9CE1"
+      ],
+      "seed": 1
+    },
+    {
+      "hashes": [
+        "36FF2CA3479954ED",
+        "8C8AFCD3081CA2D7",
+        "242592C89F45379D",
+        "B15FCEA65873CBD4",
+        "5E5D420C9D69C86F",
+        "C1D3B2E006A310E1",
+        "8D0765DEFC14ED8F",
+        "64ECEA64A88A987C",
+        "5D309F52853AF283",
+        "6D3D53E4658D1FFC"
+      ],
+      "seed": 2
+    },
+    {
+      "hashes": [
+        "11841E4C2937B09D",
+        "D5B4C3D12D0B4FC3",
+        "6D8CFE094D5A19A9",
+        "F062E8163CC67100",
+        "D8C4215D9C47A02B",
+        "784398DA58C2E897",
+        "487AF297D17BFD26",
+        "AB9E2BD39683DEDC",
+        "2E92127AC147312B",
+        "3862A42E3C9B89D9"
+      ],
+      "seed": 3
+    },
+    {
+      "hashes": [
+        "D7F8E05AF9D43341",
+        "DFB340BFA63D1A35",
+        "0E5F8C1CD1D3DC5B",
+        "2AF0FE00B538113D",
+        "2FEE1D74E9C54321",
+        "2227CB68E75FA31E",
+        "75E699F60525E2AA",
+        "7A5AC658B41CCDF7",
+        "97C87C591F6ADC46",
+        "F7C11109D09E82D4"
+      ],
+      "seed": 4
+    }
+  ],
+  "tables": {
+    "attackSteps": "ABACBD4FDA774CB0",
+    "decaySteps": "3E1672E47E0B517D",
+    "envelopeLevels": "51583F1AD96C7FD4",
+    "keyLevels": "56859C8D549729D8",
+    "multiples": "718162AAD4F6A366",
+    "outputs": "D67F4A1B114D0984",
+    "phaseSteps": "7CD7AD24BB2C1DD4",
+    "sustainLevels": "B7CA9E22E6ED827D",
+    "tremolo": "450F0DA9988B9D23",
+    "vibrato": "E1FD310BF2C21575",
+    "waves": "4C631EE733B59DF7"
+  },
+  "tremoloStep": 358301,
+  "vibratoStep": 619764
+}

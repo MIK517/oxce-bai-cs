@@ -1691,11 +1691,14 @@ public sealed class GameApplicationTests : IDisposable
         game.Options.Set("battleScrollSpeed", "5");
         game.Options.Set("oxceShowETAMode", "2");
         game.Options.Set("mousewheelSpeed", "7");
-        // OptionsBaseState::restart: a new BattlescapeState plays the battle's music again.
+        // OptionsBaseState::restart: a new BattlescapeState plays the battle's music again, and its view starts anew.
+        Camera? camera = game.App.Compositor.States.OfType<BattlescapeState>().SingleOrDefault()?.Map.Camera;
         string[] Tracks() => [.. game.Audio.Cues.Where(static cue => cue.Bus == AudioBus.Music).Select(static cue => cue.Set)];
         game.Audio.PlayMusic("OTHER");
+        camera?.ToggleShowSingleLayer();
         Click(page.Ok);
         Cycle();
+        Assert.NotEqual(true, camera?.ShowSingleLayer);
         if (inBattle) Assert.Equal(["OTHER", "GMTACTIC"], Tracks()[^2..]);
         Assert.Equal(("de", "de", 5), (game.App.Options.GetString("language"), Saved.Load().GetString("language"), Saved.Load().GetInt("battleScrollSpeed")));
         Assert.Equal(("de", 8), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetKey("keyCancel")));
@@ -1725,6 +1728,7 @@ public sealed class GameApplicationTests : IDisposable
         store.Save(store.Load().With("language", "en-US").With("oxceShowETAMode", "1").With("mousewheelSpeed", "4"));
         page = OpenOptions();
         game.Audio.PlayMusic("OTHER");
+        camera?.ToggleShowSingleLayer();
         Click(page.Cancel);
         Cycle();
         Assert.Equal(("en-US", 1), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetInt("oxceShowETAMode")));
@@ -1732,11 +1736,12 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal(4, layer.Ui.MousewheelSpeed);
         Assert.Equal(("en-US", 1), (game.Content!.Options.GetString("language"), game.Content.Options.GetInt("oxceShowETAMode")));
         if (inBattle) Assert.Equal("English", session.Client.BattleContext!.Localize("STR_SAMPLE"));
-        // It leads back to the pause menu, and from there the same battlescape goes on with what plays.
+        // It leads back to the pause menu, and from there the same battlescape goes on with what plays, seen as before. The click closes the menu before the battlescape thinks and only then is
+        // initialised, so the music holds here only that Cancel asks for no Remake; that new options alone play none is BattleHeardTests.OnlyTheOptionsOkPlaysTheBattlesMusicAgain's.
         Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Cancel);
         Settle();
         Assert.Equal(shown, Clients());
-        if (inBattle) Assert.Equal("OTHER", Tracks()[^1]);
+        if (inBattle) Assert.Equal(("OTHER", true), (Tracks()[^1], camera!.ShowSingleLayer));
 
         OptionsBaseState OpenOptions()
         {

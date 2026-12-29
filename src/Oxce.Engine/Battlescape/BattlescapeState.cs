@@ -329,8 +329,8 @@ public sealed partial class BattlescapeState : ScreenState
 
     private readonly List<(InteractiveSurface Button, NumberText Number)> _visibleUnits = [];
 
-    /// <summary>The options' OK makes a new <c>BattlescapeState</c> in the reference (<c>OptionsBaseState::restart</c>), which plays the battle's music again; here the screen stays, and its next <see cref="Init"/> does it. Cancel makes none.</summary>
-    public void Remake() => _remade = true;
+    /// <summary>The options' OK makes a new <c>BattlescapeState</c> in the reference (<c>OptionsBaseState::restart</c>), which plays the battle's music again and has a view of its own; here the screen stays, and its next <see cref="Init"/> plays the music, while the view starts anew as soon as the host can say what it kept. Cancel makes none.</summary>
+    public void Remake() => _remade = _restartsView = true;
 
     /// <summary>BattlescapeState::init.</summary>
     public override void Init()

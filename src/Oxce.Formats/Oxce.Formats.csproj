@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="Oxce.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="NLayer" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>

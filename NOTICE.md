@@ -19,6 +19,12 @@ The start screen's terminal font (`src/Oxce.Mods/Rulesets/Runtime/DosFont.bmp`) 
 image embedded in the GPL source of OpenXcom (`src/Engine/DosFont.h`), copyright the
 OpenXcom Developers, unchanged. It is not one of the original games' assets.
 
+The AdLib synthesis (`src/Oxce.Formats/Audio/OplTables.cs`, `OplOperator.cs`, `OplChip.cs`) is a
+port to C# of `fmopl.c`, a software implementation of an FM sound generator, copyright (C) 1999,
+2000 Tatsuyuki Satoh, MultiArcadeMachineEmurator development, modified for X-COM by Volutar, in the
+version that OpenXcom Extended has under the GNU Lesser General Public License, version 2.1 or
+(at your option) any later version. The three files keep its notice and that license.
+
 The managed YAML parsing layer uses YamlDotNet, copyright Antoine Aubry and
 contributors, under the MIT License. YamlDotNet is used through its low-level event API;
 OXCE-compatible data semantics are implemented by this project.

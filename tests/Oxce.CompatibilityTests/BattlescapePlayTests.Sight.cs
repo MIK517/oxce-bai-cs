@@ -303,11 +303,43 @@ public sealed partial class BattlescapePlayTests
         play.Screen.Init();
         Assert.Equal(new BattleMapVision(false, 1), play.Screen.Map.Vision);
         play.Context.Layer.Ui.Apply(UserOptions.Defaults);
+        play.Screen.Remake();
         play.Screen.Init();
         Assert.Equal((new BattleMapVision(false, 0), 0), (play.Screen.Map.Vision, play.Screen.Map.Model.Screen.DebugVision));
         play.Context.Layer.Ui.Apply(With(("oxceAutoNightVisionThreshold", "3")));
+        play.Screen.Remake();
         play.Screen.Init();
         Assert.Equal((new BattleMapVision(true, 0), true), (play.Screen.Map.Vision, arena.Battle.ToggleNightVision));
+    }
+
+    /// <summary>OptionsBaseState::btnCancelClick reads the saved options and goes back to the same BattlescapeState: nothing of the view starts anew.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AfterTheOptionsCancelTheViewIsAsItWas(bool nightVision)
+    {
+        var arena = Armed();
+        arena.Battle.EnviroEffectsId = "STR_FOG";
+        arena.Battle.GlobalShade = 9;
+        using var play = new Playing(mods, arena, NoAiList());
+        var (screen, context) = (play.Screen, play.Context.Layer);
+        if (nightVision) play.Key("keyNightVisionToggle");
+        else play.Key(TextEdit.KeyEnd, Ctrl);
+        play.Tick(10);
+        var map = screen.Map;
+        play.Key('c', Ctrl);
+        play.Click(screen.LayersButton);
+        play.Key(TextEdit.KeyHome, Ctrl);
+        var seen = View();
+        Assert.Equal((new BattleMapVision(nightVision, nightVision ? 0 : 1), nightVision, true, true, 2u, 0), seen);
+        // With this threshold a new BattlescapeState would turn the night vision on.
+        context.Ui.Apply(With(("oxceAutoNightVisionThreshold", "3")));
+        screen.Init();
+        play.Tick(2);
+        Assert.Equal(seen, View());
+
+        (BattleMapVision, bool, bool, bool, uint, int) View() =>
+            (map.Vision, map.NightVisionFade < 16, map.Camera.ShowSingleLayer, map.Camera.ShowAllLayers, screen.LayerNumber.Value, context.ChangedPalettes.Count);
     }
 
     /// <summary>oxceToggleBrightnessType 0 keeps nothing, whenever the brightness was chosen; while the host thinks, what it keeps is not known, and the view waits.</summary>
@@ -327,6 +359,7 @@ public sealed partial class BattlescapePlayTests
         }
         play.Key(TextEdit.KeyEnd, Ctrl);
         play.Context.Layer.Ui.Apply(UserOptions.Defaults);
+        play.Screen.Remake();
         play.Screen.Init();
         Assert.Equal(new BattleMapVision(false, thinking ? 1 : 0), play.Screen.Map.Vision);
         while (scheduler.RunNext()) { }
@@ -344,6 +377,7 @@ public sealed partial class BattlescapePlayTests
         play.Tick(10);
         Assert.NotEqual((16, 0), (map.NightVisionFade, map.NightVisionColor));
         play.Context.Layer.Ui.Apply(UserOptions.Defaults);
+        play.Screen.Remake();
         play.Screen.Init();
         Assert.Equal((new BattleMapVision(true, 0), 16, 0, false), (map.Vision, map.NightVisionFade, map.NightVisionColor, map.Model.Screen.NightVision));
     }
@@ -362,10 +396,11 @@ public sealed partial class BattlescapePlayTests
         play.Click(screen.LayersButton);
         play.Key(TextEdit.KeyHome, Ctrl);
         Assert.Equal((true, true, 2u, 0), (camera.ShowSingleLayer, camera.ShowAllLayers, screen.LayerNumber.Value, context.ChangedPalettes.Count));
-        // Only new options do it.
+        // Only the options' OK does it.
         screen.Init();
         Assert.True(camera.ShowSingleLayer);
         context.Ui.Apply(UserOptions.Defaults);
+        screen.Remake();
         screen.Init();
         Assert.Equal((false, false, 1u), (camera.ShowSingleLayer, camera.ShowAllLayers, screen.LayerNumber.Value));
         Assert.NotEmpty(context.ChangedPalettes);

@@ -20,8 +20,8 @@ public sealed partial class BattlescapeState
     private int _direct, _enemies, _withWounded;
     private int _directColor = DirectColor, _directStep = 1;
 
-    /// <summary>The options that the view started with, and what the player chose since that the host has not kept.</summary>
-    private int _viewOptions;
+    /// <summary>Whether the view has yet to start anew after <see cref="Remake"/>, and what the player chose that the host has not kept.</summary>
+    private bool _restartsView;
     private BattleMapVision? _unkept;
 
     // ---- the buttons ----
@@ -111,18 +111,18 @@ public sealed partial class BattlescapeState
     /// <summary>What a new BattlescapeState starts with: the vision that the host kept, and in a night darker than the player's threshold the night vision.</summary>
     private void StartVision(BattleMapVision kept)
     {
-        _viewOptions = Context.Ui.Revision;
+        _restartsView = false;
         Map.StartVision(kept);
         if (Model.GlobalShade > Context.Ui.AutoNightVisionThreshold && !Model.IgnoresAutoNightVision && kept != new BattleMapVision(true, 0)) Map.EnableNightVision();
     }
 
     /// <summary>
-    /// After the options the reference makes a new BattlescapeState: its vision, levels and palettes start anew. What the options keep of the vision is the host's to say, so while that
+    /// After the options' OK the reference makes a new BattlescapeState: its vision, levels and palettes start anew. What the options keep of the vision is the host's to say, so while that
     /// thinks through another side's turn this waits for it.
     /// </summary>
     private void RestartView()
     {
-        if (_battle is null || _viewOptions == Context.Ui.Revision) return;
+        if (_battle is null || !_restartsView) return;
         KeepVision();
         if (_unkept is not null || _queries.Busy || _queries.QueryBattle() is not { } battle) return;
         Map.Camera.ResetLayers();

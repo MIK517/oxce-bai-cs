@@ -266,6 +266,15 @@ What differs from the reference:
 - **At the battle's end** the volume outside a battle holds at once. The looped sound is stopped then, as there; a random one of a terrain without a loop is heard to its end, as there, but at that volume.
 - **While a battle's end is still shown** (its last steps, the aliens' crash window), the music and the ambience are those that the host told when the screens were made, as it may have no battle any more.
 
+**As built in S8.** The chip's state: `OplTables`, `OplOperator` and `OplChip` in `Oxce.Formats.Audio` are `fmopl.cpp` as the reference compiles it, for its one clock (3,579,545 Hz) and 44,100 Hz. All of its state after random writes, resets, timers and envelope steps is the reference's, and so is each table.
+
+- **There are 12 channels**, as in the reference's version of `fmopl`. The registers of the last three are the ones that a real chip leaves free.
+- **The register 0x08 does nothing.** The reference compiles it only with the parts of the Y8950, so that the chip's composite mode and its other split of the keyboard are never on there. Neither is ported.
+- **The timers** have their registers, their flags and the interrupt's flag. The reference sets no handler for them, and its player asks for no status.
+- **The highest rate with the highest key** (rate 15, the highest octave, the upper half of its frequencies, with the key's scaling) reads one entry behind the reference's tables, which is undefined. A 0 of the next table lies there in its memory, so that an attack never rises, and a decay and a release never fall: a note that is let go with such a release stays as loud as it was then. The port has this 0 in its tables.
+- **A rhythm instrument** whose key is down when the rhythm ends, or at a reset, is not released, as there.
+- **Write takes bytes.** The reference's takes integers; what its player gives beyond a byte is S10's to look at.
+
 ## Consequences
 
 - Loading a mod costs no decoding of audio; memory is bounded by the cache, and the first use pays.
