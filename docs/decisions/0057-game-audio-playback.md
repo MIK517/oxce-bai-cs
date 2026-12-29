@@ -249,7 +249,7 @@ What differs from the reference:
 - **A track that fails when it is opened** was found at the load there, so it never was one. Here the name counts as not asked for once that is known, and the one before it as the last one again.
 - **A number out of range** in `preferredMusic` counts as a preferred format without a file here. The reference would read beside its table of extensions.
 - **A tracker module** beside other files is passed over with a diagnostic at the load, also when it is the preferred format.
-- **AdLib, GM CAT and MIDI** are passed over until their sources are there (S10, S11). Until then the original games have no music, and a track of a mod that has only such a file is told as missing when it is asked for.
+- **GM CAT and MIDI** are passed over until their source is there (S11). Until then the original TFTD has no music, and a track of a mod that has only such a file is told as missing when it is asked for.
 - **The interfaces of the geoscape's own screens** (the geoscape, its windows as the monthly report, the events and the research, and the base screens): a mod's `music` on them is silent, since the present client draws them without a `ScreenState`, which alone plays it. Of the private mods' rules only `soldierMemorial` names music there. Each screen gets it when it becomes a `ScreenState` (branches 7 to 10).
 - **The debriefing's cutscene and the briefing's** are not played yet (branch 11). The briefing's music plays at once instead of after its cutscene.
 
@@ -273,7 +273,7 @@ What differs from the reference:
 - **The timers** have their registers, their flags and the interrupt's flag. The reference sets no handler for them, and its player asks for no status.
 - **The highest rate with the highest key** (rate 15, the highest octave, the upper half of its frequencies, with the key's scaling) reads one entry behind the reference's tables, which is undefined. A 0 of the next table lies there in its memory, so that an attack never rises, and a decay and a release never fall: a note that is let go with such a release stays as loud as it was then. The port has this 0 in its tables.
 - **A rhythm instrument** whose key is down when the rhythm ends, or at a reset, is not released, as there.
-- **Write takes bytes.** The reference's takes integers; what its player gives beyond a byte is S10's to look at.
+- **Write takes bytes.** The reference's takes integers. Its player gives more than a byte only for the key of a note that is bent below 0, of which the chip takes the low bits alone, so it makes no difference.
 
 **As built in S9.** The chip's output is `OplChip.Step`, and `OplSource` is `AdlibMusic::player` with two chips and a tick of the player before each 629 frames. Every sample of two chips that take turns is the reference's, also with the rhythm, before the volume and the limit.
 
@@ -286,7 +286,24 @@ What differs from the reference:
 - **The channels 9 to 11** are never heard, as there: `YM3812UpdateOne` plays nine.
 - **A track starts with a tick at once.** In the reference the rest of the last track's tick, at most 14 ms, passes first.
 - **A track starts on silent chips**, as each source has its own. The reference has one pair for all tracks. Its player lets the keys go at a change of tracks and sets the registers to 0, but then puts the levels of the last notes back (`func_set_music_volume`): an operator that still sounded
-  stays at a constant output, neither fading nor swinging, until its channel gets its next key, and shifts the new track by it. The slow oscillators go on from where they were there, and start again here. Only a track that is started again (`Rewind`) meets the chips as it left them, as there.
+  stays at a constant output, neither fading nor swinging, until its channel gets its next key, and shifts the new track by it. The slow oscillators go on from where they were there, and start again here. Only a track that is over and starts again (`musicAlwaysLoop`, S10) meets the chips as it left them, as there.
+
+**As built in S10.** The player is `AdlibPlayer`, `adlplayer.cpp` for `OplSource`, and `OplSource.Open` is what a track is opened with. All of both chips' state is the reference's after each tick of six made tracks, and every 50 ticks over four minutes of each track of `ADLIB.CAT` and `AINTRO.CAT`.
+
+- **The lookup** counts the entries of both files at the load and opens a track's when it is asked for. `AINTRO.CAT` goes on where `ADLIB.CAT` ends and is not looked for without it, as there; `audioBitDepth` other than 16 leaves AdLib out.
+- **The volume** of a track (`normalization`) goes into the level of each note.
+- **The end:** a track that is over lets no key go, as there: what its last notes leave goes on until other music comes. For the service such a track still plays (`IsMusicPlaying`); the reference's `AdlibMusic::isPlaying` would say no, but nobody asks it.
+- **`musicAlwaysLoop`** starts a track that is over again, on chips that still sound, and counts at once, also for a track that is over already. In the original files only `GMSTORY`, `GMWIN`, `GMLOSE` and the three of the intro have an end; all others repeat by themselves.
+- **The fade** (`func_fade`) has only the videos for a caller, so it comes with them (branch 11). The saved states and the tempo's factor have no caller there.
+
+What differs from the reference:
+
+- **What the last track told an instrument** (its sample, its volume, the command that is repeated without being named) is still known to the next track there, and is 0 here, as at the start of the game. It matters only for a track that plays notes before it sets them. A track that starts again has its own, as there.
+- **A track that starts again** does so at the next tick, at most 14 ms after its end. There it is the next of the device's buffers, which is silent itself.
+- **A track is a mod's, and the reference reads it without looking for its end.** Here a list that does not lie inside the track refuses it, so that the lookup goes on, and damage further on ends it with a diagnostic, like a damaged file: the end of its bytes, a subtrack or an instrument that there is not,
+  a note outside the player's tables (above the 108th, or the lowest one bent down), a delay of more than five bytes, and more than 4,096 commands in one tick, as a track that never waits would hold its thread. The original tracks have 29 at most.
+  A track may have 128 subtracks and, without a title, 16 instruments, which are the sizes of the reference's arrays; one that counts more instruments but ends before the 17th plays, as there. A file of more than 16 MiB is not opened.
+- **A sample beyond the track's list** is read from what lies behind it, as there, while that is inside the track.
 
 ## Consequences
 

@@ -98,7 +98,7 @@ internal static class CampaignComposition
         return library;
     }
 
-    /// <summary>The music of the content by the option <c>preferredMusic</c>, of which no file is opened yet; null for a mute game. Any thread may call it.</summary>
+    /// <summary>The music of the content by the option <c>preferredMusic</c>, of which no track is opened yet; null for a mute game. Any thread may call it.</summary>
     public static MusicLibrary? LoadMusic(RuntimePresentationContent presentation, UserOptions options, bool mute, IDiagnosticSink log)
     {
         ArgumentNullException.ThrowIfNull(presentation);

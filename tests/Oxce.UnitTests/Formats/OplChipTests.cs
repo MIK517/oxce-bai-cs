@@ -1,4 +1,3 @@
-using System.Globalization;
 using Oxce.Core.Random;
 using Oxce.Formats.Audio;
 using Oxce.TestSupport;
@@ -35,7 +34,7 @@ public sealed class OplChipTests
 
         static string HashOf(IEnumerable<int> values)
         {
-            var hash = new Hash();
+            var hash = new OplStateHash();
             foreach (var value in values) hash.Add(value);
             return hash.ToString();
         }
@@ -61,11 +60,11 @@ public sealed class OplChipTests
     private static List<string> Drive(OplChip chip, uint seed, int steps, int pieces)
     {
         var random = new ProbeRandom { State = seed };
-        var hash = new Hash();
+        var hash = new OplStateHash();
         var hashes = new List<string>();
         Feed();
         chip.Reset();
-        Add(hash, chip);
+        hash.Add(chip);
         for (var step = 1; step <= steps; step++)
         {
             Feed();
@@ -77,7 +76,7 @@ public sealed class OplChipTests
                 var register = Register(random, Next(16));
                 chip.Write((byte)register, (byte)Next(256));
             }
-            Add(hash, chip);
+            hash.Add(chip);
             var tremolo = OplTables.Tremolo[Next(2 * OplTables.OscillatorSteps)];
             var vibrato = OplTables.Vibrato[Next(2 * OplTables.OscillatorSteps)];
             var samples = Next(10) == 0 ? 1500 : Next(30);
@@ -137,7 +136,7 @@ public sealed class OplChipTests
 
     private static List<string> Play(OplChip[] chips, ProbeRandom random, int steps, int pieces)
     {
-        var hash = new Hash();
+        var hash = new OplStateHash();
         var hashes = new List<string>();
         foreach (var chip in chips) chip.Reset();
         for (var step = 1; step <= steps; step++)
@@ -156,7 +155,7 @@ public sealed class OplChipTests
                 // The reference multiplies with a volume of 1, a float, which rounds what is loud.
                 foreach (var chip in chips) hash.Add((int)(float)chip.Step());
             }
-            foreach (var chip in chips) Add(hash, chip);
+            foreach (var chip in chips) hash.Add(chip);
             if (step % pieces == 0) hashes.Add(hash.ToString());
         }
         return hashes;
@@ -166,24 +165,6 @@ public sealed class OplChipTests
     {
         // What is not heard keeps its phase.
         if (slot.StepEnvelope(tremolo) < OplTables.LevelSteps - 1) slot.StepPhase(vibrato);
-    }
-
-    private static void Add(Hash hash, OplChip chip)
-    {
-        foreach (var channel in chip.Channels)
-        {
-            hash.Add(channel.IsAdditive ? 1 : 0, channel.FeedbackShift, channel.Feedback.Last, channel.Feedback.Before);
-            hash.Add(channel.Frequency, channel.KeyCode, (int)channel.PhaseStep, channel.KeyLevel, channel.IsKeyOn ? 1 : 0);
-            foreach (var slot in new[] { channel.Modulator, channel.Carrier })
-            {
-                hash.Add(slot.TotalLevel, slot.KeyedLevel, slot.KeyLevelShift, slot.KeyRateShift, slot.KeyRate, (int)slot.Multiple);
-                hash.Add(slot.Holds ? 1 : 0, slot.HasTremolo ? 1 : 0, slot.HasVibrato ? 1 : 0, slot.Wave);
-                hash.Add(slot.SustainLevel, slot.AttackStep, slot.DecayStep, slot.ReleaseStep);
-                hash.Add(unchecked((int)slot.Phase), unchecked((int)slot.PhaseStep), (int)slot.EnvelopePhase, slot.Envelope, slot.EnvelopeEnd, slot.EnvelopeStep);
-            }
-        }
-        hash.Add(chip.Rhythm, chip.IsTremoloDeep ? 1 : 0, chip.IsVibratoDeep ? 1 : 0, chip.SelectsWaves ? 1 : 0);
-        hash.Add(chip.TimerSteps.First, chip.TimerSteps.Second, chip.TimersRun.First ? 1 : 0, chip.TimersRun.Second ? 1 : 0, chip.StatusMask, chip.Status);
     }
 
     [Fact]
@@ -269,10 +250,10 @@ public sealed class OplChipTests
     public void TwoChipsShareNoState()
     {
         var (first, second) = (new OplChip(), new OplChip());
-        var (fresh, untouched) = (new Hash(), new Hash());
-        Add(fresh, second);
+        var (fresh, untouched) = (new OplStateHash(), new OplStateHash());
+        fresh.Add(second);
         for (var register = 0; register < 256; register++) first.Write((byte)register, 0xFF);
-        Add(untouched, second);
+        untouched.Add(second);
         Assert.Equal(fresh.ToString(), untouched.ToString());
     }
 
@@ -304,21 +285,5 @@ public sealed class OplChipTests
         public int NextInclusive(int minimum, int maximum) => minimum + Next(maximum - minimum + 1);
 
         public double NextUnit() => throw new NotSupportedException();
-    }
-
-    /// <summary>FNV-1a over the numbers' bytes, as in the probe.</summary>
-    private sealed class Hash
-    {
-        private ulong _value = 14695981039346656037UL;
-
-        public void Add(params ReadOnlySpan<int> values)
-        {
-            foreach (var value in values)
-            {
-                for (var shift = 0; shift < 32; shift += 8) _value = unchecked((_value ^ (byte)(value >> shift)) * 1099511628211UL);
-            }
-        }
-
-        public override string ToString() => _value.ToString("X16", CultureInfo.InvariantCulture);
     }
 }

@@ -117,11 +117,87 @@ public sealed class MusicLibraryTests
         Assert.Equal(3, game.Diagnostics.Snapshot().Count);
     }
 
-    internal static RuntimeMusicTracks Tracks(SoundLibraryTests.Game game, RuntimeMusicFormat preferred = RuntimeMusicFormat.Automatic)
+    private const string AdlibTracks = """
+        musics:
+          - type: GMFIRST
+            catPos: 0
+            normalization: 1.25
+          - type: GMINTRO
+            catPos: 3
+          - type: GMLAST
+            catPos: 1
+          - type: GMNONE
+          - type: GMNOWHERE
+            catPos: 4
+          - type: GMWRONG
+            catPos: -1
+        """;
+
+    /// <summary><c>Mod::loadMusic</c>: the second file's tracks are counted on from the first one's.</summary>
+    [Fact]
+    public void AnAdlibTrackIsTheEntryOfItsRulesPosition()
+    {
+        using var game = new SoundLibraryTests.Game(AdlibTracks);
+        game.Write("SOUND/ADLIB.CAT", AdlibTestTrack.Cat([1], [2]));
+        game.Write("SOUND/AINTRO.CAT", AdlibTestTrack.Cat([3], [4]));
+        game.Write("SOUND/gmlast.wav", [1]);
+        Assert.Equal(["GMFIRST Adlib sound/adlib.cat 0 1.25", "GMINTRO Adlib sound/aintro.cat 1 0.76", "GMLAST Wave sound/gmlast.wav  1", "GMLAST Adlib sound/adlib.cat 1 0.76"], Describe(Tracks(game)));
+        Assert.Equal(RuntimeMusicFormat.Adlib, Tracks(game, RuntimeMusicFormat.Adlib).SourcesOf("GMLAST")[0].Format);
+        Assert.Equal(2, Tracks(game, RuntimeMusicFormat.Adlib).SourcesOf("GMLAST").Count);
+        // Any other number of bits than 16 turns AdLib off.
+        foreach (var bits in new[] { "8", "24" }) Assert.Equal(["GMLAST"], Tracks(game, bits: bits).Names);
+        Assert.Empty(game.Diagnostics.Snapshot());
+    }
+
+    [Fact]
+    public void TheIntrosFileAloneIsNotLookedForAndADamagedOneIsTold()
+    {
+        using var game = new SoundLibraryTests.Game(AdlibTracks);
+        game.Write("SOUND/AINTRO.CAT", AdlibTestTrack.Cat([3], [4]));
+        Assert.Empty(Tracks(game).Names);
+        Assert.Empty(game.Diagnostics.Snapshot());
+        game.Write("SOUND/ADLIB.CAT", [9, 0, 0, 0, 1, 0, 0, 0, 1, 1]);
+        Assert.Empty(Tracks(game).Names);
+        Assert.StartsWith("The music of 'SOUND/adlib.cat' cannot be read: ", Assert.Single(game.Diagnostics.Snapshot()).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAdlibTrackPlaysAndADamagedOneLeavesTheOthersOfItsFile()
+    {
+        using var game = new SoundLibraryTests.Game("musics:\n  - type: GMGEO1\n    catPos: 0\n    normalization: 1\n  - type: GMGEO2\n    catPos: 1\n  - type: GMGEO3\n    catPos: 2\n    normalization: 0\n");
+        game.Write("SOUND/ADLIB.CAT", AdlibTestTrack.Cat(AdlibTestTrack.Ending, [0, 1], AdlibTestTrack.Ending));
+        var library = Library(game);
+        Assert.Null(library.Open("GMGEO2", static source => source));
+        Assert.Equal("Music track GMGEO2 ('sound/adlib.cat#1') cannot be played: The AdLib track is cut.", Assert.Single(game.Diagnostics.Snapshot()).Message);
+        Assert.Equal(["GMGEO1", "GMGEO3"], library.Tracks);
+        // The modulator is heard beside the carrier, and only the carrier has the volume.
+        Assert.True(Loudest("GMGEO1", null) > 5 * Loudest("GMGEO3", null));
+        var asked = 0;
+        Loudest("GMGEO1", () =>
+        {
+            asked++;
+            return false;
+        });
+        Assert.NotEqual(0, asked);
+
+        int Loudest(string track, Func<bool>? startsAgain)
+        {
+            using var source = library.Open(track, static source => source, startsAgain);
+            Assert.IsType<OplSource>(source);
+            var samples = new short[2 * 150 * 629];
+            source.Read(samples);
+            return samples.Max(static sample => Math.Abs((int)sample));
+        }
+    }
+
+    private static IEnumerable<string> Describe(RuntimeMusicTracks tracks) => tracks.Names.SelectMany(track => tracks.SourcesOf(track).Select(source =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{track} {source.Format} {source.File.CanonicalPath.ToLowerInvariant()} {source.CatEntry} {source.Normalization}")));
+
+    internal static RuntimeMusicTracks Tracks(SoundLibraryTests.Game game, RuntimeMusicFormat preferred = RuntimeMusicFormat.Automatic, string bits = "16")
     {
         var snapshot = game.Build();
         Assert.True(snapshot.Capabilities.Has(ContentLoadStage.RuntimeLinked), string.Join("\n", snapshot.Diagnostics.Select(static item => item.Message)));
-        return snapshot.Content.Presentation.LoadMusicTracks(UserOptions.Defaults.With("preferredMusic", ((int)preferred).ToString(System.Globalization.CultureInfo.InvariantCulture)), game.Diagnostics);
+        return snapshot.Content.Presentation.LoadMusicTracks(UserOptions.Defaults.With("preferredMusic", ((int)preferred).ToString(System.Globalization.CultureInfo.InvariantCulture)).With("audioBitDepth", bits), game.Diagnostics);
     }
 
     internal static MusicLibrary Library(SoundLibraryTests.Game game) => new(Tracks(game), game.Diagnostics);

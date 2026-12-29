@@ -26,6 +26,11 @@ version that OpenXcom Extended has under the GNU Lesser General Public License, 
 (at your option) any later version. The three files keep its notice and that license.
 See `LICENSE-LGPL-2.1.txt` for its complete text.
 
+The player of the AdLib tracks (`src/Oxce.Formats/Audio/AdlibPlayer.cs`) is a port to C# of
+`adlplayer.cpp` of OpenXcom Extended, the X-COM Adlib Player by Volutar, copyright 2010-2016 the
+OpenXcom Developers, under the GNU General Public License, version 3 or (at your option) any
+later version. The file keeps its notice.
+
 The managed YAML parsing layer uses YamlDotNet, copyright Antoine Aubry and
 contributors, under the MIT License. YamlDotNet is used through its low-level event API;
 OXCE-compatible data semantics are implemented by this project.

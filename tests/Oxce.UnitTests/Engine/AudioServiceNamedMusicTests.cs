@@ -153,6 +153,43 @@ public sealed class AudioServiceNamedMusicTests : IDisposable
         Assert.Equal([RuntimeMusicFormat.Flac, RuntimeMusicFormat.Ogg, RuntimeMusicFormat.Mp3], formats);
     }
 
+    /// <summary>AdLib repeats by its own data, whatever the name is. <c>musicAlwaysLoop</c> counts for a track that plays already, as the reference asks for it at each of the device's buffers.</summary>
+    [Fact]
+    public void AnAdlibTrackThatIsOverStartsAgainWhileTheOptionIsOn()
+    {
+        using var game = new SoundLibraryTests.Game("musics:\n  - type: GMLOSE\n    catPos: 0\n  - type: GMGEO1\n    catPos: 1\n");
+        game.Write("SOUND/ADLIB.CAT", AdlibTestTrack.Cat(AdlibTestTrack.Ending, AdlibTestTrack.Looping));
+        _audio.SetContent(null, RuntimeInterfaceSounds.Default, MusicLibraryTests.Library(game));
+        var once = Hear("GMLOSE", always: false);
+        var again = Hear("GMLOSE", always: true);
+        Assert.Equal((RuntimeMusicFormat.Adlib, true), (_audio.MusicFormat, _audio.IsMusicPlaying));
+        // The option is turned on behind the end, which is after 1.7 s.
+        Assert.Equal(once.Take(2 * 80_000), again.Take(2 * 80_000));
+        Assert.NotEqual(once, again);
+        Assert.Equal(Hear("GMGEO", always: false), Hear("GMGEO", always: true));
+        Assert.Empty(game.Diagnostics.Snapshot());
+
+        short[] Hear(string name, bool always)
+        {
+            _audio.MusicAlwaysLoops = false;
+            _audio.PlayMusic("GMLOSE" == name ? "GMGEO" : "GMLOSE");
+            Play(name);
+            var audio = _devices[0].Streams[^1].Audio;
+            using var mixer = new ManagedAudioMixer(44_100);
+            mixer.PlayStream(audio, AudioBus.Music);
+            var heard = new List<short>();
+            var piece = new short[2 * StreamedAudio.PieceFrames];
+            for (var count = 0; count < 60; count++)
+            {
+                _audio.MusicAlwaysLoops = always && count >= 25;
+                audio.Fill();
+                mixer.Mix(piece);
+                heard.AddRange(piece);
+            }
+            return [.. heard];
+        }
+    }
+
     private void Give(params string[] waves)
     {
         foreach (var name in waves) _game.Write($"SOUND/{name}.wav", SoundFileCodecTests.Wave(1, 2, 3));

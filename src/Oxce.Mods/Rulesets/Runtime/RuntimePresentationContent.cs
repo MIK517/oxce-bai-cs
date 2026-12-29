@@ -117,13 +117,13 @@ public sealed class RuntimePresentationContent
     /// <param name="depth">The battle's depth, 0 on the surface.</param>
     public string BattleSoundSet(int depth) => RuntimeSoundSets.BattleSet(depth, _disableUnderwaterSounds);
 
-    /// <summary>The files of the <c>musics</c> rules' tracks in the order of the lookup, by the option <c>preferredMusic</c>. No file is opened.</summary>
+    /// <summary>The files of the <c>musics</c> rules' tracks in the order of the lookup, by the option <c>preferredMusic</c>, and without AdLib if <c>audioBitDepth</c> is not 16. No track is opened.</summary>
     /// <param name="options">The user options.</param>
     /// <param name="diagnostics">Told of files that are passed over.</param>
     public RuntimeMusicTracks LoadMusicTracks(UserOptions options, IDiagnosticSink? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return RuntimeMusicTracks.Load(_files, _music.Rules, (RuntimeMusicFormat)options.GetInt("preferredMusic"), diagnostics ?? NullDiagnosticSink.Instance);
+        return RuntimeMusicTracks.Load(_files, _music.Rules, (RuntimeMusicFormat)options.GetInt("preferredMusic"), options.GetInt("audioBitDepth") == 16, diagnostics ?? NullDiagnosticSink.Instance);
     }
 
     /// <summary><c>Language::getList</c>: the IDs and names of the languages, which are the files of the first layer, <c>common</c>.</summary>

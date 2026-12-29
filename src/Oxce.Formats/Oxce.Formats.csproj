@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="Oxce.UnitTests" />
+    <InternalsVisibleTo Include="Oxce.CompatibilityTests" />
   </ItemGroup>
 
   <ItemGroup>

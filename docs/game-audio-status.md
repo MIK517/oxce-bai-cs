@@ -21,8 +21,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S7 the battle heard: cues, music, ambience | Done (2026-12-29) |
 | S8 AdLib, the chip's state | Done (2026-12-29) |
 | S9 AdLib, the chip's output and the source | Done (2026-12-29) |
-| S10 AdLib, the player | Next |
-| S11 MIDI and the sound font | Open |
+| S10 AdLib, the player | Done (2026-12-29) |
+| S11 MIDI and the sound font | Next |
 | S12 the unit responses, panic and berserk | Open |
 | S13 the geoscape's fights heard | Open |
 | S14 the geoscape's windows heard, `SelectMusicTrackState` | Open |
@@ -280,6 +280,24 @@ Reference: `OPL_CALC_CH`, `OPL_CALC_RH` and `YM3812UpdateOne` (`fmopl.cpp`), `Ad
 - **Tests:** 48 deliberate faults were made one by one in the output, the source, the mixer and the service. 45 failed at once, and one more, a file's track that is held at the volume 0, fails since a test for it was added. Two make no difference: the snare and the tom at the very last level, whose output is 0 anyway.
 - **The audit** (3 Medium, 2 Low): all closed. ADR 0057 names the silent chips of a new track, and a test holds them (A1); a test of the limit of the source's own samples (A2); where S10 writes down that AdLib was not heard (A3); the largest difference is 4 (A4); the chip's summary (A5).
 
+## S10 — AdLib, the player (2026-12-29)
+
+Reference: `adlplayer.cpp`, `AdlibMusic::play` and `player`, the AdLib part of `Mod::loadExtraResources` and `loadMusic`. What it does and where it differs: ADR 0057, "As built in S10".
+
+- **The parts:** `AdlibPlayer` (an `IOplPlayer`, with its notice; `NOTICE.md` names it), `OplSource.Open`; `RuntimeMusicSource.CatEntry` and `Normalization`, `RuntimeMusicTracks` with `ADLIB.CAT` and `AINTRO.CAT` behind WAV or first when preferred; `MusicLibrary.Open` with `startsAgain`, which `AudioService.MusicAlwaysLoops` answers.
+- **Held against the reference:** `tools/capture-adlib-player-reference.ps1` compiles its own `adlplayer.cpp` with its `fmopl.cpp` (manifest `adlib-player`): six made tracks of both formats, whose bytes are in the fixture, with all of both chips' state after each of 6,000 ticks.
+  With `-CatPath` it plays a file of the original game: `PrivateAdlibCorpusTests` keeps one hash for each of the 25 entries of UFO's two files, over 17,000 ticks (four minutes).
+- **Settled:** a track that is over still counts as playing (`IsMusicPlaying`), as its last notes may sound and `musicAlwaysLoop` may start it again.
+- **Left out:** the fade, which only the videos ask for (branch 11).
+- **The corpus** (`EveryTrackWithAFileOpens`): UFO has 14 tracks, and no name that its screens ask for is silent. 40k, with Rosigma or without, gets the three of UFO's intro (`GMINTRO1` to `3`) from AdLib and has files for all others. TFTD has no music before S11.
+- **The unattended runs:** in UFO's geoscape `GMGEO2` plays as AdLib, and in its battle `GMTACTIC`, both without an empty buffer. The runs fail by themselves if a UFO without mods has no music now. TFTD's have none, and tell each name once.
+- **Not heard by a person yet:** AdLib's music, on a real device. For S15.
+- **The audit:** its three findings are closed: the longest title, the longest delay and `audioBitDepth` above 16 have tests (A1); a track without a title that counts more than 16 instruments but ends before the 17th plays, as in the reference (A2); `Read`, not `Rewind`, is named as what starts a track again (A3).
+- **Tests:** 72 deliberate faults were made one by one in the player, the source, the lookup and the service, and 65 fail a test, some only since a test was added or the made tracks were changed. The seven others make no difference: the keys let go before the registers are set to 0, and once more behind that, as those writes do the same; the registers of a sample that its channel has already;
+  the choice between two notes of the same age, which there are none of; a byte of a note's frequency on the right chip that it has already; and the count of `AINTRO.CAT`'s entries without `ADLIB.CAT`, but for a damaged one's diagnostic.
+
+Measured in Release on UFO's 22 entries, a minute of each: a piece of 4,096 frames takes 0.78 ms (median), 14 ms (99.9%) and 20 ms at worst, against the 1.75 s that S3's buffer bridges. A made track with 4,000 notes in every tick or two takes 9 ms for a piece, which is 93 ms of sound.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on":
@@ -297,26 +315,25 @@ From this branch:
   Fixtures: `SoundLibraryTests` (made CATs), `SoundFileCodecTests.Wave`.
 - **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayResponse`
   (S12), `StopSounds`. `ScreenState.CustomSound` is set in a constructor (S14); a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
-- **S3:** `PcmAudioSource` with `SoundFileCodec.OpenStream` for a format's source (S9, S11): `Read` gives fewer samples than there is room for only at the end, a damaged file throws `InvalidDataException` or `IOException`, and the source is closed by the decoder's thread, or by another one if the track was never started: the loop's (dropped, silent or without a voice) or the opening's (damaged in its first piece). `Dispose` may throw. `Rewind` is not called for a track shorter than a piece.
-  `AudioService.PlayMusic(name, open, loop)` (S14, a chosen track, by `MusicLibrary.Open`): `open` runs on another thread and answers null for no track. `IAudioPlayback.SetPaused` holds a voice, as AdLib has to be at volume 0 (S9). Tests: `MadeAudioSource`,
+- **S3:** `PcmAudioSource` with `SoundFileCodec.OpenStream` for a format's source (S11): `Read` gives fewer samples than there is room for only at the end, a damaged file throws `InvalidDataException` or `IOException`, and the source is closed by the decoder's thread, or by another one if the track was never started: the loop's (dropped, silent or without a voice) or the opening's (damaged in its first piece). `Dispose` may throw. `Rewind` is not called for a track shorter than a piece.
+  `AudioService.PlayMusic(name, open, loop)` (S14, a chosen track, by `MusicLibrary.Open`): `open` runs on another thread and answers null for no track. `IAudioPlayback.SetPaused` holds a voice. Tests: `MadeAudioSource`,
   `RecordingAudioDevice.Streams`, `WavePcmSourceTests.All`; `HeldLoads` and `decode:` of the service's constructor, so that the test opens and decodes itself; `WithinLimit` where it waits for a real thread.
 
 - **S4, S4b, S5:** `SoundFileCodec.OpenStream` and `Decode` know all file formats of the lookup but MOD; a file of no known format is an `InvalidDataException` like a damaged one. Tests: `WavePcmSourceTests.Open` with `Opened` (a file, or an archive's entry), `FlacTestFile` for a made file of given samples (`Head`, `Frame`).
-- **S6:** `Context.Audio?.PlayMusic(name)` for any caller, with a number for one exact track; nothing has to be asked before, as a name that plays already or has no track changes nothing. `MusicLibrary.Tracks` and `AudioService.CurrentTrack` (S14). A source of S10 or S11 joins `RuntimeMusicTracks.Priority`, where a source without a file of its own needs another kind of `RuntimeMusicSource`, `MusicRule.CatalogPosition` is read already, and `AudioService.FormatOf` names it.
+- **S6:** `Context.Audio?.PlayMusic(name)` for any caller, with a number for one exact track; nothing has to be asked before, as a name that plays already or has no track changes nothing. `MusicLibrary.Tracks` and `AudioService.CurrentTrack` (S14). S11's sources join `RuntimeMusicTracks.Priority` as S10's did: `RuntimeMusicSource.CatEntry` for an entry of `GM.CAT`, `CountEntries` for its size, `MusicLibrary.Open` for the source and `AudioService.FormatOf` for its name; `MusicLibrary.ReportMissing` names S11 until then.
   Tests: `MusicLibraryTests.Library(game)` over `SoundLibraryTests.Game` with made WAV files; an `AudioService` without a device logs the names, which is enough for a screen's test.
 - **S7:** `BattleUiContext.Hear` is where every sound of the battle ends, and `IsShown` says whether it is still wanted (S12); the choices of the client alone come from `BattleUiContext.Seedless`. A new fact for the ears goes into `BattleOverview` and `MakeBattlescape`. Tests: `BattleHeardTests` (the cue log of a service without a device, `ScriptedDraws` for the client's choices).
-- **S8:** `OplChip.Write(register, value)`, `Reset`; a new chip is silent. Tests: `OplChipTests.Drive`.
-- **S9:** `OplSource` over an `IOplPlayer` (`Start` for a track's beginning, on a new source's silent chips or, after a `Rewind`, on chips that may still sound, and `Tick`); both run on the thread that opens the track and then on the decoder's, one after the other. `PcmAudioSource.Scale` for a source that is louder than its samples (S11's synthesizer, if it needs it). Tests: `OplSourceTests.MadePlayer`, `MadeAudioSource.Louder` and `OwnVolume`.
+- **S9:** `PcmAudioSource.Scale` for a source that is louder than its samples (S11's synthesizer, if it needs it). Tests: `MadeAudioSource.Louder` and `OwnVolume`.
+- **S10:** the fade of `func_fade` for AdLib comes with the videos (branch 11). Tests: `AdlibTestTrack` (made tracks and the CAT file around them).
 
 ## Next
 
-**S10, AdLib: the player** ([scope](phase-8-plan.md#branch-5--game-audio)).
+**S11, MIDI and the sound font** ([scope](phase-8-plan.md#branch-5--game-audio); ADR 0057, "MIDI needs a sound font" and "Packages"; ADR 0007, ADR 0052).
 
-- **The work:** `adlplayer.cpp` (880 lines, GPL 3 like the rest of the reference, so its notice stays and `NOTICE.md` names it) as an `IOplPlayer` of S9's `OplSource`, whose constructor is internal: S10 adds what the engine calls. Then `ADLIB.CAT` and `AINTRO.CAT` in the lookup by `MusicRule.CatalogPosition`, not with `audioBitDepth` 8, and `RuntimeMusicFormat` and `AudioService.FormatOf` for it.
-- **The start** (`func_setup_music`): `adlib_init` writes the registers 1 to 0xF4; it is no reset. A new track has silent chips here, so only a restart (`Rewind`) meets chips that still sound (ADR 0057, "As built in S9"). The track's `normalization` is the player's master volume, `127 * normalization` cut to a whole number.
-- **The two sides:** `adlib_reg` writes each register to both chips, but `Transpose` makes the right one's notes a little higher, with a further write at times, and takes the tremolo, the vibrato and some waves away. It remembers the registers in static arrays, which must belong to the player here.
-- **The end:** the opcode 0xFF ends the track, 0xC0 with 0x7E is its own loop. `OplSource` never ends by itself, so settle what `IsMusicPlaying` says of a track that is over (`AdlibMusic::isPlaying` asks the player; nobody calls it). With `musicAlwaysLoop` the reference starts it again, and leaves that one buffer of the device silent.
-- **A mod's file is untrusted:** the reference reads the track by pointers without a bound. Offsets, subtracks, samples and an endless run of opcodes without a delay need limits. Registers and values beyond a byte: see "As built in S8" in ADR 0057.
-- **Against the reference:** a capture of the player's writes over the tracks of `ADLIB.CAT` is of private data; a made track can be committed. S9's scratch run of the reference's player over all 22 tracks worked with the stubs of `opl_state_probe.cpp` and `adlplayer.cpp` compiled beside it. None uses the rhythm.
-- **Then heard:** the original UFO has music for the first time. The unattended runs check it by themselves (S6, S7). S10's own section gets an entry "Not heard by a person yet" with AdLib, for S15.
-- **Uses:** "S6", "S8" and "S9" above.
+- **Two reviews first**, before anything is added: MeltySynth 2.4.1 as S4 did it for NVorbis and NLayer (the package's metadata and decompiled code, damaged and hostile files), and the font that the port ships: its licence, the provenance of its samples and its size (candidates: GeneralUser GS, the FluidR3 family).
+  If no font passes, the question goes back to the maintainer. `ProjectDependencyTests` holds the port to the reviewed types of a package.
+- **The source:** a MIDI file, or an entry of `GM.CAT` through `GmCatMusicCodec`, played by the synthesizer as a `PcmAudioSource`. It loops like a file's track (`musicAlwaysLoop` and the three names as in S6). An entry that cannot be converted is passed over (ADR 0057).
+- **The lookup:** `GM.CAT` by `MusicRule.CatalogPosition`, then `.mid`, behind AdLib or first when preferred (`RuntimeMusicFormat.GeneralMidi`, `Midi`); then TFTD has music for the first time, and `MusicLibrary.ReportMissing` needs another text.
+- **The option** `portSoundFont` (the port's own list, ADR 0046): the shipped font, a file of the player's own, or the system's instruments. How it names them, and whether a font in the user folder's `SoundFonts` is found by itself, is to be settled. The font is read once, bounded in size; without one that can be read, MIDI is passed over with one diagnostic that names the option.
+- **The system's instruments** (an installed SF2 on Linux, a DLS file converted in memory) become a part of their own if S11 grows past one.
+- **Uses:** "S3", "S6" and "S9" above.

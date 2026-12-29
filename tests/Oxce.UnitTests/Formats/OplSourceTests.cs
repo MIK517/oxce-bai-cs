@@ -121,6 +121,8 @@ public sealed class OplSourceTests
 
     private sealed class MadePlayer : IOplPlayer
     {
+        public bool IsOver => false;
+
         public int Starts { get; private set; }
 
         /// <summary>The ticks since the last start.</summary>
@@ -155,6 +157,8 @@ public sealed class OplSourceTests
     /// <summary>Both operators of all nine channels at their loudest and in step: 18 times the loudest sample.</summary>
     private sealed class LimitPlayer : IOplPlayer
     {
+        public bool IsOver => false;
+
         public void Start(OplChip left, OplChip right)
         {
             foreach (var chip in new[] { left, right })
@@ -171,6 +175,8 @@ public sealed class OplSourceTests
     /// <summary>The probe's <c>hear</c>.</summary>
     private sealed class LoudPlayer : IOplPlayer
     {
+        public bool IsOver => false;
+
         public void Start(OplChip left, OplChip right)
         {
             for (var channel = 0; channel < 6; channel++)

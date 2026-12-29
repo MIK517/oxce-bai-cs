@@ -21,14 +21,20 @@ public sealed partial class AudioService
     private string _openedMusic = "";
     private bool _openingPaused;
     private bool _trackPaused;
+    // The thread that decodes asks for it too.
+    private volatile bool _musicAlwaysLoops;
     private (string Name, StreamedAudio Audio, IAudioPlayback Playback, RuntimeMusicFormat? Format)? _track;
     private long _endedEmptyBuffers;
 
-    /// <summary>Whether a track plays, also one that is paused or unheard.</summary>
+    /// <summary>Whether a track plays, also one that is paused or unheard, and an AdLib track that is over: its last notes may still sound, and it may start again.</summary>
     public bool IsMusicPlaying => _track is { } track && track.Playback.IsPlaying;
 
-    /// <summary><c>Options::musicAlwaysLoop</c>: <c>GMSTORY</c>, <c>GMWIN</c> and <c>GMLOSE</c> are repeated like all others. It counts from the next track.</summary>
-    public bool MusicAlwaysLoops { get; set; }
+    /// <summary><c>Options::musicAlwaysLoop</c>: <c>GMSTORY</c>, <c>GMWIN</c> and <c>GMLOSE</c> are repeated like all others, from the next track on, and an AdLib track that is over starts again, also the one that plays.</summary>
+    public bool MusicAlwaysLoops
+    {
+        get => _musicAlwaysLoops;
+        set => _musicAlwaysLoops = value;
+    }
 
     /// <summary><c>Mod::getCurrentMusicTrack</c>: the last track that was opened for a name, empty for none.</summary>
     public string CurrentTrack { get; private set; } = "";
@@ -71,7 +77,7 @@ public sealed partial class AudioService
         Open(cue, () =>
         {
             while (library.Draw(name, number, _random) is { } track)
-                if (library.Open(track, source => Prepare(source, loop, track)) is { } opened) return opened;
+                if (library.Open(track, source => Prepare(source, loop, track), () => _musicAlwaysLoops) is { } opened) return opened;
             return null;
         });
     }
@@ -160,6 +166,7 @@ public sealed partial class AudioService
         VorbisSource => RuntimeMusicFormat.Ogg,
         Mp3Source => RuntimeMusicFormat.Mp3,
         FlacSource => RuntimeMusicFormat.Flac,
+        OplSource => RuntimeMusicFormat.Adlib,
         _ => null,
     };
 

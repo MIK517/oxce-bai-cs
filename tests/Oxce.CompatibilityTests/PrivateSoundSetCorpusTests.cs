@@ -145,12 +145,12 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         ], sums);
     }
 
-    /// <summary>The tracks of the rules, by the lookup of the game: which have a file, and that each file opens with its first piece. The original games' music waits for AdLib, GM.CAT and MIDI, so that their names are silent (Phase 8 branch 5 S6).</summary>
+    /// <summary>The tracks of the rules, by the lookup of the game: which have a file, and that each file opens with its first piece. The original UFO has AdLib's; TFTD's waits for MIDI, so that its names are silent (Phase 8 branch 5 S6 and S10).</summary>
     [Theory]
-    [InlineData("xcom1", "-", "; silent: GMDEFEND GMENBASE GMGEO GMINTER GMLOSE GMMARS GMNEWMAR GMSTORY")]
+    [InlineData("xcom1", "-", "OplSource 14; silent: ")]
     [InlineData("xcom2", "-", "; silent: GMATTBAS GMBIGMAR GMDEBGOO GMDEBPOR GMDEFBAS GMDEFEND GMGEO GMINTER GMISPOSH GMLOSE GMWAITLO")]
-    [InlineData("40k", "-", "Mp3Source 1, VorbisSource 41; silent: ")]
-    [InlineData("40k", "40k_ROSIGMA_edits", "VorbisSource 103; silent: ")]
+    [InlineData("40k", "-", "Mp3Source 1, OplSource 3, VorbisSource 41; silent: ")]
+    [InlineData("40k", "40k_ROSIGMA_edits", "OplSource 3, VorbisSource 103; silent: ")]
     public void EveryTrackWithAFileOpens(string master, string addOn, string formats)
     {
         var loaded = InstallationContentLoader.Load(InstallationLoadRequest.ForMasterAndAddOn(TestFixtures.RequirePrivateInstallation(), master, addOn, TestFixtures.Engine), cancellationToken: TestContext.Current.CancellationToken);
@@ -164,6 +164,7 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         {
             foreach (var source in tracks.SourcesOf(track))
             {
+                if (source.CatEntry is not null) continue;
                 using var file = SoundFileCodec.OpenStream(source.File.OpenRead);
                 Assert.NotEqual(0, file.Read(new short[4_096 * file.Channels]));
             }
