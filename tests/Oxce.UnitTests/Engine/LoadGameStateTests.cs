@@ -1,4 +1,5 @@
 using Oxce.Core.Options;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
@@ -162,6 +163,20 @@ public sealed class LoadGameStateTests
             Kinds.Add(action.Kind);
             base.Handle(action);
         }
+    }
+
+    /// <summary>LoadGameState::LoadGameState: a load over a battle stops its ambience, whatever becomes of the load.</summary>
+    [Theory]
+    [InlineData(OptionsOrigin.Battlescape, true)]
+    [InlineData(OptionsOrigin.Geoscape, false)]
+    public void ALoadOverABattleStopsItsAmbience(OptionsOrigin origin, bool stops)
+    {
+        using var audio = new AudioService(static () => null);
+        _harness.Context.Audio = audio;
+        audio.LoopAmbience("BATTLE.CAT", 1);
+        audio.AmbientVolume = 0.8;
+        Open("a.sav", origin);
+        Assert.Equal((stops ? 2 : 1, stops ? null : 0.8), (audio.Cues.Count(static cue => cue.Bus == AudioBus.Ambient), audio.AmbientVolume));
     }
 
     private LoadGameState Open(string file, OptionsOrigin origin = OptionsOrigin.Menu) =>

@@ -66,7 +66,9 @@ public sealed class RuntimeSoundSets
 
     /// <summary>Mod::getSoundByDepth: the set of a battle's sounds, which is another one under water unless the rules have <c>disableUnderwaterSounds</c>.</summary>
     /// <param name="depth">The battle's depth, 0 on the surface.</param>
-    public string BattleSet(int depth) => depth == 0 || _disableUnderwaterSounds ? LandSet : UnderwaterSet;
+    public string BattleSet(int depth) => BattleSet(depth, _disableUnderwaterSounds);
+
+    internal static string BattleSet(int depth, bool disableUnderwaterSounds) => depth == 0 || disableUnderwaterSounds ? LandSet : UnderwaterSet;
 
     internal static RuntimeSoundSets Load(VirtualFileCatalog? files, ResolvedResourceCatalog? resources, IReadOnlyList<TypedRule<SoundDefinitionRule>> definitions,
         RuntimeSoundFormat preferred, bool disableUnderwaterSounds, IDiagnosticSink diagnostics)

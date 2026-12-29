@@ -18,8 +18,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S4b OGG Vorbis, an owned decoder | Done (2026-12-29) |
 | S5 FLAC, an owned decoder | Done (2026-12-29) |
 | S6 the music's lookup and its callers outside the battle | Done (2026-12-29) |
-| S7 the battle heard: cues, music, ambience | Next |
-| S8 AdLib, the chip's state | Open |
+| S7 the battle heard: cues, music, ambience | Done (2026-12-29) |
+| S8 AdLib, the chip's state | Next |
 | S9 AdLib, the chip's output and the source | Open |
 | S10 AdLib, the player | Open |
 | S11 MIDI and the sound font | Open |
@@ -75,7 +75,7 @@ Beside the mods: TFTD's 20 MIDI files, UFO's `ADLIB.CAT`, `AINTRO.CAT` and `GM.C
   `GameApplication.Mute` (always false; `OptionsBaseState` opens `OptionsNoAudioState` by it), `OptionsAudioState.NoMusicFormat` and `NoSoundFormat` (S2, S6).
 - `ResourceDescriptorResolver.MusicExtensions` takes the first file that exists and knows no catalog and no preferred format (S6).
 - `BriefingState` has its `playMusic` parameter, which nobody passes (S6). `BattleState.Music`, `Ambience`, `AmbientVolume` and `AmbienceRandom` with its delays are kept and
-  saved, but no query tells them (S7).
+  saved, but no query tells them (S7: `BattleOverview` does).
 - `BattleUiContext.PlaySound` gets every cue of the battle and the inventory with its angle, and nobody sets it (S7).
 - Not read from the rules at all: `goodDebriefingMusic`
   and `badDebriefingMusic` (S6), `enableUnitResponseSounds`, `unitResponseSounds`, `unitResponseSoundsFrequency` (S12), `startDogfightSound` (S13),
@@ -153,7 +153,7 @@ SDL_mixer 1.2.
 - **S1's review:** its five findings are closed: the refusal of a `soundDefs` file that lies nowhere (with a test) and the check of the final value only (both in S1 above), the sounds that have the checks (ADR 0039), the two sounds with `BATTLE.CAT`'s offsets
   ("Left to build on"), and the test of too many sounds, which now fails at the build.
 - **Differences:** [ADR 0057](decisions/0057-game-audio-playback.md), "As built in S2".
-- **Left out:** `audioBitDepth` (the output has always 16 bits; 8 turns AdLib off, S10); the current music format (S6). `LoopAmbience`, `PlayAmbience`, `PlayResponse` and `AmbientVolume` have no caller yet (S7, S12), and no state sets `CustomSound` (S14).
+- **Left out:** `audioBitDepth` (the output has always 16 bits; 8 turns AdLib off, S10); the current music format (S6). `PlayResponse` has no caller yet (S12), and no state sets `CustomSound` (S14).
 - **Not shown by the smoke runs:** how it sounds, and a device that is really lost. On 2026-12-29 the maintainer listened to the build of `416770cd` on a real device under Windows: the interface's sounds (button presses, popups, the audio page's samples) seem to work fine.
   Still unheard there: music, the battle's sounds, and a device that is really lost (S15).
 
@@ -238,9 +238,24 @@ Reference: `Mod::loadExtraResources`, `loadMusic`, `getRandomMusic`, `playMusic`
 - **Found while building:** the plan had `GMGEO1` as the quick battle's alone; a new campaign starts with it. The plan is corrected.
 - **S5's review of the fixes:** its three findings are closed: the plan and ADR 0052 name the shipped font, the player's own and the system's instruments (G1); ADR 0057 tells apart a track and a sound that end before the first frame (G2); a test's comment has the right size (G3).
 - **The unattended runs** print the last track, whether it plays, its format and the empty buffers; `--campaign-sdl-smoke` fails when the content has a track for `GMGEO` and none plays at the end. No run reaches a briefing, a dogfight, an event or the failure's window.
-- **The fixture `resource-resolution`** has the track's file under `music`, from the new lookup, where it had the descriptor `music/TRACK`: its expected file was written by hand from the reference's sources, not captured.
+- **The fixture `resource-resolution`** has the track's file under `music`, from the new lookup, where it had the descriptor `music/TRACK`: its expected file was written by hand from the reference's sources, not captured. It is the file that the lookup tries, not one that opens: the fixture's `SOUND/track.ogg` is no music, and the reference's `Music::load` would throw for it.
 - **The audit** (3 Medium, 5 Low): all closed. The fixture (F1); tests of the option `preferredMusic` and of the log in the game's own load (F2, F8) and of four branches of the geoscape's music (F3); the runs' output and check (F4); ADR 0057 names the interfaces whose music waits for their screens (F5); the assets matrix (F6); the briefings in the corpus test (F7).
 - **Not heard by a person** yet: music on a real device.
+
+## S7 — The battle heard: cues, music, ambience (2026-12-29)
+
+Reference: `BattlescapeState`'s constructor, `init` and `finishBattle`, `BriefingState::btnOkClick`, `Map::animate`, `SavedBattleGame::getMusic`, `playRandomAmbientSound` and `resetCurrentAmbienceDelay`, `Mod::getSoundByDepth`, the constructor of `LoadGameState`, `AbandonGameState::btnYesClick`. What it does and where it differs: ADR 0057, "As built in S7".
+
+- **The parts:** `BattleOverview.Music` and `Ambience` (`BattleAmbience`, whose `DrawDelay` the save's restore uses too); `BattleUiContext.Audio.cs`; `RuntimePresentationContent.BattleSoundSet(depth)`; `AudioService.LeaveBattle`, called at a battle's end, by a load and by an abandon that come from the battlescape.
+- **Heard now:** all cues of the battle and the inventory that branches 3 and 4 told, from their side of the screen, and in the set of the depth; the battle's music; the terrain's looped and random ambience.
+- **Left out:** the sounds of panic and berserk and the units' responses (S12); the unload's sound in a base's inventory, which comes with that screen.
+- **No battle play changed:** the host draws what it drew, and the saved `currentAmbienceDelay` stays as it is.
+- **The corpus** has no terrain with random ambience, so a made battle tests it. The original games have no music in a battle before S10.
+- **The unattended runs:** `--sdl-menu-smoke` prints what was heard in the battle, from its load until the end of its turn, and fails, with a line of its own, when the content has a file for the battle's music and none plays. A UFO and a TFTD save each play dozens of the battle's sounds without music; one of Rosigma has `GMTACTIC8`, no missing sound and no empty buffer. No run reaches the inventory or the next stage of a battle.
+- **S6's review of the fixes:** its three findings are closed: the summary of `LacksMusic` says that a file that cannot be opened counts (G1), the fixture's comment and this record say that the file is the one tried (G2), and the rulesets' matrix has no number of descriptors that goes stale (G3).
+- **Two differences gone after the audit:** the inventory's unload button is heard as on the surface also under water, which branch 4 had kept as a difference (`BattleSoundCue.OnSurface`); and only the options' OK plays the battle's music again (`BattlescapeState.Remake`, called by `GameSession.Reopen`).
+- **The audit** (2 Medium, 5 Low): all closed. The unload's sound (F1); the inventory before the battle wants its sounds (F2); the options' Cancel (F3); a delay below an int's range has a test, and the two conditions that did nothing, the loop's own check and the one of the music's two places in `init`, are gone (F4); the run's own line for missing music (F5) and its count from the battle's load (F6); S2's section (F7).
+- **Not heard by a person** yet: a battle on a real device.
 
 ## Left to build on
 
@@ -248,8 +263,6 @@ From earlier branches, by the name of the entry in their own "Left to build on":
 
 - **Every screen and test:** [branch 3](battle-map-status.md#left-to-build-on)'s "Host and stack", "Widgets and input", "Tests" and "Tests (S23)"
   (`ScreenHarness`, `BattleScreenMods`, `BattleTestSupport`).
-- **The battle heard (S7):** branch 3's "S5" (`RuntimeItemPresentation`), "S6" and "S22" (`BattleSoundHeard`), "S10" (`Map.SoundAngle`; Ctrl and X) and "S18b, S19"
-  (`BattleUiContext.PlaySound` through `BattlescapeState.Play`).
 - **The unit responses and panic (S12):** branch 3's "S6" (`BattleState.DrawSound`, `SoundAt`), "Events and queries"; `BattleEventFilterTests` for who is told.
 - **The track window (S14):** [branch 4](battle-screens-inventory-status.md#left-to-build-on)'s "S16", "S15"; "S20" for a new key of the battlescape.
 - **To repeat when a battle screen is touched:** branch 4's "S21" (`--sdl-menu-smoke` with a UFO and a TFTD battle save).
@@ -259,22 +272,23 @@ From this branch:
 - **S1:** `SoundLibrary` (`Load`, `LoadByDepth`, `TryGetLoaded`; any thread), `RuntimeSoundSets.Format` for the audio page, `RuntimePresentationContent.InterfaceSounds` and `RuntimeInterface.Sound`; `RuntimeItemPresentation.GeoSound(reference, resources)`
   resolves a rule's sound of `GEO.CAT` with the reference's limits (S13, S14), but `startDogfightSound` (S13) and `selectBaseSound` (S14) take the offsets of `BATTLE.CAT` and so `RuntimeItemPresentation.Sound(reference, resources)`.
   Fixtures: `SoundLibraryTests` (made CATs), `SoundFileCodecTests.Wave`.
-- **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayAmbience`, `LoopAmbience`, `StopAmbience`, `AmbientVolume` (S7; null again after the battle), `PlayResponse`
+- **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayResponse`
   (S12), `StopSounds`. `ScreenState.CustomSound` is set in a constructor (S14); a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
 - **S3:** `PcmAudioSource` with `SoundFileCodec.OpenStream` for a format's source (S9, S11): `Read` gives fewer samples than there is room for only at the end, a damaged file throws `InvalidDataException` or `IOException`, and the source is closed by the decoder's thread, or by another one if the track was never started: the loop's (dropped, silent or without a voice) or the opening's (damaged in its first piece). `Dispose` may throw. `Rewind` is not called for a track shorter than a piece.
   `AudioService.PlayMusic(name, open, loop)` (S14, a chosen track, by `MusicLibrary.Open`): `open` runs on another thread and answers null for no track. `IAudioPlayback.SetPaused` holds a voice, as AdLib has to be at volume 0 (S9). Tests: `MadeAudioSource`,
   `RecordingAudioDevice.Streams`, `WavePcmSourceTests.All`; `HeldLoads` and `decode:` of the service's constructor, so that the test opens and decodes itself; `WithinLimit` where it waits for a real thread.
 
 - **S4, S4b, S5:** `SoundFileCodec.OpenStream` and `Decode` know all file formats of the lookup but MOD; a file of no known format is an `InvalidDataException` like a damaged one. Tests: `WavePcmSourceTests.Open` with `Opened` (a file, or an archive's entry), `FlacTestFile` for a made file of given samples (`Head`, `Frame`).
-- **S6:** `Context.Audio?.PlayMusic(name)` for any caller, with a number for one exact track (S7); nothing has to be asked before, as a name that plays already or has no track changes nothing. `MusicLibrary.Tracks` and `AudioService.CurrentTrack` (S14). A source of S10 or S11 joins `RuntimeMusicTracks.Priority`, where a source without a file of its own needs another kind of `RuntimeMusicSource`, `MusicRule.CatalogPosition` is read already, and `AudioService.FormatOf` names it.
+- **S6:** `Context.Audio?.PlayMusic(name)` for any caller, with a number for one exact track; nothing has to be asked before, as a name that plays already or has no track changes nothing. `MusicLibrary.Tracks` and `AudioService.CurrentTrack` (S14). A source of S10 or S11 joins `RuntimeMusicTracks.Priority`, where a source without a file of its own needs another kind of `RuntimeMusicSource`, `MusicRule.CatalogPosition` is read already, and `AudioService.FormatOf` names it.
   Tests: `MusicLibraryTests.Library(game)` over `SoundLibraryTests.Game` with made WAV files; an `AudioService` without a device logs the names, which is enough for a screen's test.
+- **S7:** `BattleUiContext.Hear` is where every sound of the battle ends, and `IsShown` says whether it is still wanted (S12); the choices of the client alone come from `BattleUiContext.Seedless`. A new fact for the ears goes into `BattleOverview` and `MakeBattlescape`. Tests: `BattleHeardTests` (the cue log of a service without a device, `ScriptedDraws` for the client's choices).
 
 ## Next
 
-**S7, the battle heard: cues, music, ambience** ([scope](phase-8-plan.md#branch-5--game-audio); about 1,050 lines).
+**S8, AdLib: the chip's state** ([scope](phase-8-plan.md#branch-5--game-audio)).
 
-- **The cues:** the battle's sounds come to the client already (`BattleSoundHeard`, the presentation's own), and `BattleUiContext.PlaySound` is where they end; they go to `AudioService.Play` with the set by the battle's depth and the angle of `Map.SoundAngle`. Branch 3's "S5", "S6", "S10", "S18b, S19" and "S22" tell what is there.
-- **The music:** the battle's own by its deployment and terrain, through `AudioService.PlayMusic` ("S6" above); the geoscape and the debriefing take over by themselves afterwards.
-- **The ambience:** `PlayAmbience`, `LoopAmbience`, `StopAmbience` and `AmbientVolume` ("S2" above), null again after the battle.
-- **Traps:** the plan's rows of the reference's lines are to be read against the code first, as S6 found one wrong. The original games have no music before S10, so tests need mods with files. No battle play may change: the clients only hear.
-- **Uses:** "S1", "S2" and "S6" above; the scope's row in the plan has the reference's places.
+- **The work:** `fmopl.cpp` as the YM3812: tables, registers, key on and off, envelopes and phases, timers, reset; not the Y8950 parts. The output and the source are S9, the player S10.
+- **Against the reference:** a capture of the slots' state after register writes, compared exactly. The reference stays unchanged: the probe is built beside it, as the earlier branches' probes are.
+- **Read first:** ADR 0007 and ADR 0057 on AdLib; the plan's rows of S8 to S10 against the code, and the licence notes of `fmopl.cpp` for `NOTICE.md`.
+- **Traps:** no caller changes, and the original games stay without music until S10. The chip stands still while the music volume is 0 (S9).
+- **Uses:** nothing of S7. "S3" above for the source that S9 makes of it.

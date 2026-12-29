@@ -645,7 +645,7 @@ internal static class GameCommand
     /// pause menu, changes a geoscape option over it, abandons it, loads its save from the main menu, then, when the master has a battle
     /// save, abandons again and loads one of them (the folder's first, not the load screen's order), whose battle has to be on the stack at its own base resolution, saves and loads it there, ends its turn, aborts the battle in the next and
     /// closes the debriefing and the windows after it, and ends one second after the last geoscape opened; a save of the command line is
-    /// loaded alone. Its sounds go to SDL's dummy driver, so nobody hears them. It fails when a load, the campaign, its save, the restart's release or the sound device did or it took too long.
+    /// loaded alone. Its sounds go to SDL's dummy driver, so nobody hears them. It fails when a load, the campaign, its save, the restart's release or the sound device did, the battle had no music though the content has a file for it, or it took too long.
     /// </param>
     public static int Run(GameStart start, bool smoke = false)
     {
@@ -674,6 +674,7 @@ internal static class GameCommand
         WeakReference? oldContent = null;
         string? battleSave = null;
         int battleStep = 0, battleTurn = 0;
+        var cuesBeforeBattle = 0L;
         BattlescapeState? savedBattle = null;
         string? failedAt = null;
         var hiddenMovement = false;
@@ -687,7 +688,7 @@ internal static class GameCommand
             WindowOpened = game.Open,
             ExitRequested = () => game.QuitRequested || smoke && SmokeDone(),
         };
-        var sounds = "";
+        string sounds = "", battleSounds = "";
         var result = Play(start, game, () =>
         {
             var code = host.Run();
@@ -698,10 +699,11 @@ internal static class GameCommand
         if (!smoke || crashed) return result;
         var run = host.LastRunDiagnostics;
         Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; mod list restart: {restarted}; new campaign reached: {geoscape}; saved: {saved}; options over it: {optionsChanged}; save loaded: {loaded}; battle save: {battleSave ?? "(none)"}, loaded: {battleLoaded}, played to turn {battleTurn + 1}, ended after {battleWindows} windows: {battleEnded}");
+        if (battleSounds.Length != 0) Console.WriteLine($"In the battle: {battleSounds}");
         Console.WriteLine(sounds);
         if (released is { } free)
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Managed memory before the restart: {memoryBefore / 1048576.0:F1} MB; after it: {memoryAfter / 1048576.0:F1} MB; the old content released: {free}"));
-        if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign, its save, a load or the sound device failed; openxcom.log has the reason.");
+        if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign, its save, a load, the battle or the sound device failed; openxcom.log or a line above has the reason.");
         if (failed) Console.Error.WriteLine($"On top then: {failedAt}.");
         return SmokeResult(result, failed, geoscape, load, loaded && battleLoad == battleEnded);
 
@@ -837,6 +839,8 @@ internal static class GameCommand
                         var row = Enumerable.Range(0, list.List.TextRowCount).FirstOrDefault(row => list.List.GetCellText(row, 0) == name, -1);
                         if (row < 0) return failed = true;
                         list.List.ScrollTo(row);
+                        // The battle's music begins with the load.
+                        cuesBeforeBattle = game.Audio.CuesLogged;
                         ClickAt(list.List.X + 50, list.List.GetRowY(row) + 2);
                         return false;
                     }
@@ -955,10 +959,19 @@ internal static class GameCommand
                     // The other sides are done, with the hidden movement's message for what they did unseen, and it is the player's turn again.
                     if (model.Turn <= battleTurn || model.Side != BattleFaction.Player) break;
                     failed |= !hiddenMovement;
+                    battleSounds = CampaignComposition.DescribeSounds(game.Audio, cuesBeforeBattle);
+                    if (LacksBattleMusic())
+                    {
+                        failed = true;
+                        Console.Error.WriteLine("The battle's music does not play, though the content has a file for it.");
+                    }
                     Click(battlescape.AbortButton);
                     break;
             }
         }
+
+        bool LacksBattleMusic() => game.Session!.Campaign.GetQuery<IBattleQuery>()?.QueryBattle(BattleViewer.LocalPlayer) is not { } battle ||
+            CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, battle.Music.Length == 0 ? "GMTACTIC" : battle.Music);
 
         // BuildNewBaseState: the globe centred on a site the rules give, clicked in its middle, and the base's name.
         void PlaceBase(GameSession session)

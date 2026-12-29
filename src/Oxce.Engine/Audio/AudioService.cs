@@ -41,6 +41,8 @@ public sealed partial class AudioService : IDisposable
     private int _musicVolume = AudioVolumeCurve.MaximumSetting;
     private int _interfaceVolume = AudioVolumeCurve.MaximumSetting;
     private bool _background;
+    // Whether the ambience was asked to be repeated since it was last stopped.
+    private bool _loopsAmbience;
     private bool _disposed;
 
     /// <param name="open">Opens the device with the options of the moment, at once and at each <see cref="Reopen"/>; null when there is none, which it has logged.</param>
@@ -69,6 +71,9 @@ public sealed partial class AudioService : IDisposable
 
     /// <summary><c>Options::currentSound</c>: the edition whose sound files were found.</summary>
     public RuntimeSoundFormat SoundFormat => _library?.Sets.Format ?? RuntimeSoundFormat.Automatic;
+
+    /// <summary>How many cues were logged since the service was made, also those that the log has dropped.</summary>
+    public long CuesLogged { get; private set; }
 
     /// <summary>The last cues, the oldest first.</summary>
     public IReadOnlyList<AudioCue> Cues => [.. _log.Select(static cue => cue.ToCue())];
@@ -112,6 +117,7 @@ public sealed partial class AudioService : IDisposable
         _music = null;
         _library = null;
         _sounds = RuntimeInterfaceSounds.Default;
+        AmbientVolume = null;
     }
 
     /// <summary><c>StartState::init</c> at a restart: the device is opened again with the options as they are now, but a game that is mute stays so.</summary>
@@ -169,13 +175,35 @@ public sealed partial class AudioService : IDisposable
     public void PlayAmbience(string set, int index, Func<bool>? wanted = null) => Start(AudioCueKind.Sound, set, index, AudioBus.Ambient, 0, wanted);
 
     /// <summary><c>Sound::loop</c>: the ambience repeated, unless its channel is in use.</summary>
-    public void LoopAmbience(string set, int index, Func<bool>? wanted = null) => Start(AudioCueKind.Loop, set, index, AudioBus.Ambient, 0, wanted);
+    public void LoopAmbience(string set, int index, Func<bool>? wanted = null)
+    {
+        _loopsAmbience = true;
+        Start(AudioCueKind.Loop, set, index, AudioBus.Ambient, 0, wanted);
+    }
 
     /// <summary><c>Sound::stopLoop</c>.</summary>
-    public void StopAmbience() => Stop(AudioBus.Ambient);
+    public void StopAmbience()
+    {
+        _loopsAmbience = false;
+        Stop(AudioBus.Ambient);
+    }
+
+    /// <summary>
+    /// The battle is left: its end, a load over it and its abandoning stop the ambience of a battle that has a repeated one (<c>getAmbientSound() != Mod::NO_SOUND</c>); a random one is heard to its end. A battle that goes on
+    /// all the same asks for its ambience again.
+    /// </summary>
+    public void LeaveBattle()
+    {
+        if (_loopsAmbience) StopAmbience();
+        AmbientVolume = null;
+    }
 
     /// <summary><c>Sound::stop</c>: every sound, not the music.</summary>
-    public void StopSounds() => Stop(null);
+    public void StopSounds()
+    {
+        _loopsAmbience = false;
+        Stop(null);
+    }
 
     /// <summary>Once in each pass of the loop: the cues whose sounds are ready start in the order they were asked for, and a device that has stopped working is given up.</summary>
     public void Update()
@@ -352,6 +380,7 @@ public sealed partial class AudioService : IDisposable
     {
         if (_log.Count == _loggedCues) _log.Dequeue();
         _log.Enqueue(cue);
+        CuesLogged++;
         return cue;
     }
 

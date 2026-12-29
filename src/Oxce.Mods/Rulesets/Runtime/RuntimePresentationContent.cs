@@ -113,6 +113,10 @@ public sealed class RuntimePresentationContent
             diagnostics ?? NullDiagnosticSink.Instance);
     }
 
+    /// <summary><see cref="RuntimeSoundSets.BattleSet"/>, which a game without sounds logs its cues by too.</summary>
+    /// <param name="depth">The battle's depth, 0 on the surface.</param>
+    public string BattleSoundSet(int depth) => RuntimeSoundSets.BattleSet(depth, _disableUnderwaterSounds);
+
     /// <summary>The files of the <c>musics</c> rules' tracks in the order of the lookup, by the option <c>preferredMusic</c>. No file is opened.</summary>
     /// <param name="options">The user options.</param>
     /// <param name="diagnostics">Told of files that are passed over.</param>

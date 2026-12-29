@@ -1691,8 +1691,12 @@ public sealed class GameApplicationTests : IDisposable
         game.Options.Set("battleScrollSpeed", "5");
         game.Options.Set("oxceShowETAMode", "2");
         game.Options.Set("mousewheelSpeed", "7");
+        // OptionsBaseState::restart: a new BattlescapeState plays the battle's music again.
+        string[] Tracks() => [.. game.Audio.Cues.Where(static cue => cue.Bus == AudioBus.Music).Select(static cue => cue.Set)];
+        game.Audio.PlayMusic("OTHER");
         Click(page.Ok);
         Cycle();
+        if (inBattle) Assert.Equal(["OTHER", "GMTACTIC"], Tracks()[^2..]);
         Assert.Equal(("de", "de", 5), (game.App.Options.GetString("language"), Saved.Load().GetString("language"), Saved.Load().GetInt("battleScrollSpeed")));
         Assert.Equal(("de", 8), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetKey("keyCancel")));
         // The menus are gone, and the battle's screen and the geoscape below stay as they were.
@@ -1720,6 +1724,7 @@ public sealed class GameApplicationTests : IDisposable
         var store = ((GameStart)typeof(GameApplication).GetField("_start", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(game)!).Options;
         store.Save(store.Load().With("language", "en-US").With("oxceShowETAMode", "1").With("mousewheelSpeed", "4"));
         page = OpenOptions();
+        game.Audio.PlayMusic("OTHER");
         Click(page.Cancel);
         Cycle();
         Assert.Equal(("en-US", 1), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetInt("oxceShowETAMode")));
@@ -1727,6 +1732,11 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal(4, layer.Ui.MousewheelSpeed);
         Assert.Equal(("en-US", 1), (game.Content!.Options.GetString("language"), game.Content.Options.GetInt("oxceShowETAMode")));
         if (inBattle) Assert.Equal("English", session.Client.BattleContext!.Localize("STR_SAMPLE"));
+        // It leads back to the pause menu, and from there the same battlescape goes on with what plays.
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Cancel);
+        Settle();
+        Assert.Equal(shown, Clients());
+        if (inBattle) Assert.Equal("OTHER", Tracks()[^1]);
 
         OptionsBaseState OpenOptions()
         {

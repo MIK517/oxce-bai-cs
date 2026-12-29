@@ -388,6 +388,57 @@ public sealed class AudioServiceTests : IDisposable
         Settle();
     }
 
+    /// <summary>finishBattle, LoadGameState and AbandonGameState stop the loop of a battle that has one; a random ambience is heard to its end.</summary>
+    [Fact]
+    public void LeavingABattleStopsOnlyAnAmbienceThatIsRepeatedAndItsVolumeIsGone()
+    {
+        var audio = Open();
+        audio.AmbientVolume = 0.7;
+        audio.PlayAmbience("BATTLE.CAT", 0);
+        Settle();
+        audio.LeaveBattle();
+        Assert.Equal((0, null), (Device.Stopped.Count, audio.AmbientVolume));
+
+        audio.LoopAmbience("BATTLE.CAT", 0);
+        audio.LeaveBattle();
+        audio.LeaveBattle();
+        Assert.Equal([AudioBus.Ambient], Device.Stopped);
+
+        // What stopped it already leaves nothing to stop.
+        audio.LoopAmbience("BATTLE.CAT", 0);
+        audio.StopSounds();
+        var stopped = Device.Stopped.Count;
+        audio.LeaveBattle();
+        audio.LoopAmbience("BATTLE.CAT", 0);
+        audio.StopAmbience();
+        audio.LeaveBattle();
+        Assert.Equal(stopped + 1, Device.Stopped.Count);
+
+        // The content's end is the battle's too.
+        audio.AmbientVolume = 0.7;
+        audio.DropContent();
+        Assert.Null(audio.AmbientVolume);
+    }
+
+    /// <summary>What an unattended run tells of a battle: the cues from a moment on, though the log has dropped the oldest.</summary>
+    [Fact]
+    public void TheCuesAreToldFromAMomentOnAlsoWhenTheLogHasDroppedSome()
+    {
+        using var audio = new AudioService(static () => null, loggedCues: 3);
+        audio.PlayMusic("BEFORE");
+        audio.PlayMusic("BEFORE2");
+        var since = audio.CuesLogged;
+        audio.PlayAmbience("BATTLE.CAT", 1);
+        audio.PlayAmbience("BATTLE.CAT", 2);
+        Assert.Equal((2, 4, 3), (since, audio.CuesLogged, audio.Cues.Count));
+        Assert.Contains("sound cues: Muted 2;", CampaignComposition.DescribeSounds(audio, since), StringComparison.Ordinal);
+        Assert.Contains("sound cues: Muted 3;", CampaignComposition.DescribeSounds(audio), StringComparison.Ordinal);
+        audio.PlayAmbience("BATTLE.CAT", 3);
+        audio.PlayAmbience("BATTLE.CAT", 4);
+        Assert.Contains("sound cues: Muted 3;", CampaignComposition.DescribeSounds(audio, since), StringComparison.Ordinal);
+        Assert.Contains("sound cues: none;", CampaignComposition.DescribeSounds(audio, audio.CuesLogged), StringComparison.Ordinal);
+    }
+
     private int _opened;
     private SoundLibrary? _library;
 

@@ -44,7 +44,11 @@ internal static class BattleEnding
     public static ScreenState? Next(BattleUiContext context, IReadOnlyList<ICampaignEvent> events)
     {
         // ~BattlescapeState, whose place the screen that follows takes.
-        if (IsOver(events)) context.Layer.ResetPalettes();
+        if (IsOver(events))
+        {
+            context.Layer.ResetPalettes();
+            context.Layer.Audio?.LeaveBattle();
+        }
         if (events.OfType<MissionDebriefed>().FirstOrDefault() is { } debriefed)
         {
             Over(context);

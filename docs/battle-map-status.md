@@ -854,7 +854,8 @@ The private battles (`PrivateBattleGenerationTests`, `PrivateBattleSaveTests`) o
 | `autoCombat` and the `autoCombat*` (since branch 4 S18 and S19), `keyAIList`, `keyToggleAutoPlay` (S19); the inventory's options and keys (`oxceInventory*`, `keyInv*`, `keyInventory*`, `oxceSmartCtrlEquip`, `oxceDisableInventoryTuCost`, `oxcePersonalLayoutIncludingArmor`, `showMoreStatsInInventoryView`, the quick search's); `keyReady*`, `keyClearLeftHand`; `oxceDisableAlienInventory`, `oxceDisableHitLog`, `oxceFatFingerLinks`, `oxceLinksDisableTextEdit`, `oxceReplaceNotesLink`, `oxceMaxEquipmentLayoutTemplates` | Branch 4, applied, but for the next two rows ([its S20](battle-screens-inventory-status.md#s20--the-old-screens-the-options-the-acceptance-2026-12-27) has the tests) |
 | `keyInventoryArmor` with no item held, `keyInventoryAvatar` (they need a base), `keyInventoryDiaryLight` (named by its code) | Branch 8; with an item held `keyInventoryArmor` drops it by `oxceInventoryDropItemOverPaperdoll` since branch 4 |
 | `autoCombatDefaultRemain` | None: no unit has no side, so the reference's branch for it is never taken |
-| `oxcePlayBriefingMusicDuringEquipment`, `oxceEnableUnitResponseSounds` | Branch 5 |
+| `oxcePlayBriefingMusicDuringEquipment` | Branch 5 S7 (done) |
+| `oxceEnableUnitResponseSounds` | Branch 5 S12 |
 | `soldierDiaries` | Branch 8 |
 | `oxceAutoSell` | Branch 9 |
 | `oxceDisableStatsForNerds` | Branch 10 |

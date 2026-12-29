@@ -106,16 +106,19 @@ internal static class CampaignComposition
     }
 
     /// <summary>What an unattended run tells of the sounds: how many of the last cues came to what, and the last track with whether it plays.</summary>
-    public static string DescribeSounds(AudioService audio)
+    /// <param name="audio">The audio service.</param>
+    /// <param name="since">Its <see cref="AudioService.CuesLogged"/> from which on the cues count.</param>
+    public static string DescribeSounds(AudioService audio, long since = 0)
     {
         ArgumentNullException.ThrowIfNull(audio);
-        var outcomes = audio.Cues.GroupBy(static cue => cue.Outcome).OrderBy(static group => group.Key).Select(static group => $"{group.Key} {group.Count()}");
+        var cues = audio.Cues;
+        var outcomes = cues.Skip((int)Math.Max(0, since - (audio.CuesLogged - cues.Count))).GroupBy(static cue => cue.Outcome).OrderBy(static group => group.Key).Select(static group => $"{group.Key} {group.Count()}");
         return $"SDL audio driver: {(audio.Mute ? "(none)" : SdlRuntimeInfo.CurrentAudioDriver)}; sound cues: {string.Join(", ", outcomes.DefaultIfEmpty("none"))}; " +
             (audio.CurrentTrack.Length == 0 ? "music: none" : $"music: {audio.CurrentTrack}, {(audio.IsMusicPlaying ? $"playing as {audio.MusicFormat}" : "not playing")}") +
             $"; empty music buffers: {audio.EmptyMusicBuffers}";
     }
 
-    /// <summary>Whether an unattended run is without music that it should have: the content has a track for <paramref name="name"/>, and none of them plays.</summary>
+    /// <summary>Whether an unattended run is without music that it should have: the content has a file for a track of <paramref name="name"/>, also one that cannot be opened, and none of them plays.</summary>
     public static bool LacksMusic(AudioService audio, RuntimePresentationContent presentation, UserOptions options, string name)
     {
         ArgumentNullException.ThrowIfNull(audio);

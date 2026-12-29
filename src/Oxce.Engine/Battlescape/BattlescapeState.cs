@@ -39,6 +39,7 @@ public sealed partial class BattlescapeState : ScreenState
     private readonly int[] _specialPositions = new int[SpecialButtonCount];
     private readonly byte _twoHandedRed, _twoHandedGreen, _tooltipColor, _medikitRed, _medikitGreen, _medikitBlue, _medikitOrange, _healthColor;
     private bool _firstInit = true;
+    private bool _remade;
 
     /// <summary>The option <c>oxceLinks</c> as the panel is drawn.</summary>
     private bool _links;
@@ -328,9 +329,13 @@ public sealed partial class BattlescapeState : ScreenState
 
     private readonly List<(InteractiveSurface Button, NumberText Number)> _visibleUnits = [];
 
+    /// <summary>The options' OK makes a new <c>BattlescapeState</c> in the reference (<c>OptionsBaseState::restart</c>), which plays the battle's music again; here the screen stays, and its next <see cref="Init"/> does it. Cancel makes none.</summary>
+    public void Remake() => _remade = true;
+
     /// <summary>BattlescapeState::init.</summary>
     public override void Init()
     {
+        _battle?.LoopAmbience();
         base.Init();
         // The options screens or an information screen may have changed the base resolution meanwhile.
         if ((Map.Width, Map.Height) != (Context.BaseWidth, Context.BaseHeight)) Fit(Context.BaseWidth, Context.BaseHeight, Map.Width, Map.Height);
@@ -343,6 +348,9 @@ public sealed partial class BattlescapeState : ScreenState
         _animationTimer.Start();
         _animator.Start();
         Map.SetFocus(true);
+        // The new state's constructor plays the music in the reference, or with the option its first init: the battlescape has no interface whose music could come between.
+        if (_remade || _firstInit && Context.Ui.BriefingMusicDuringEquipment) _battle?.PlayMusic();
+        _remade = false;
         if (_firstInit)
         {
             foreach (var button in new[] { ReserveNoneButton, ReserveSnapButton, ReserveAimedButton, ReserveAutoButton }) button.SetGroup(_reserve);
@@ -371,6 +379,7 @@ public sealed partial class BattlescapeState : ScreenState
     public void Animate()
     {
         Map.Animate(redraw: true);
+        _battle?.StepAmbience();
         BlinkVisibleUnits();
         BlinkHealthBar();
         // The hands stay as they are while something flies.

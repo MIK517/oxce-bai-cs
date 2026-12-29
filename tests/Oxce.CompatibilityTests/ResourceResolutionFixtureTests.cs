@@ -33,7 +33,7 @@ public sealed class ResourceResolutionFixtureTests
                 SharedSoundCounts = new Dictionary<string, int> { ["SET.CAT"] = 1 },
             },
         });
-        // Mod::_musics is looked up on its own, by the options (ADR 0057).
+        // Mod::loadMusic's lookup is on its own, by the options (ADR 0057): the file that it tries. This one is no music, so that Mod::_musics would stay without the track.
         var tracks = snapshot.Content.Presentation.LoadMusicTracks(UserOptions.Defaults);
         var actual = JsonSerializer.SerializeToUtf8Bytes(new
         {

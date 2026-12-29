@@ -1,3 +1,4 @@
+using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 
 namespace Oxce.Gameplay.Contracts;
@@ -291,6 +292,40 @@ public sealed record BattleOverview(
 
     /// <summary><c>RuleEnviroEffects::ignoreAutoNightVisionUserSetting</c>: the battle's environment does not let the night vision go on by itself.</summary>
     public bool IgnoresAutoNightVision { get; init; }
+
+    /// <summary><c>SavedBattleGame::getMusic</c>: the name of the battle's own music, empty for none.</summary>
+    public string Music { get; init; } = "";
+
+    /// <summary>What is heard of the battle's terrain.</summary>
+    public BattleAmbience Ambience { get; init; } = BattleAmbience.None;
+}
+
+/// <summary>What is heard of a battle's terrain, by the indices of <c>BATTLE.CAT</c>; each client chooses its random sounds and their times by itself (ADR 0057).</summary>
+/// <param name="Loop">The sound that is repeated (<c>getAmbientSound</c>), <see cref="NoSound"/> for none.</param>
+/// <param name="Volume">What the sound volume is multiplied by (<c>getAmbientVolume</c>).</param>
+/// <param name="Random">The sounds that come now and then (<c>getAmbienceRandom</c>).</param>
+/// <param name="MinimumDelay">The shortest time between two of them in seconds.</param>
+/// <param name="MaximumDelay">The longest time between two of them in seconds.</param>
+/// <param name="CurrentDelay">The steps of the animation, tenths of a second, until the first one, as the battle was made or saved (<c>getCurrentAmbienceDelay</c>).</param>
+public sealed record BattleAmbience(int Loop, double Volume, IReadOnlyList<int> Random, int MinimumDelay, int MaximumDelay, int CurrentDelay)
+{
+    public const int NoSound = -1;
+
+    public static BattleAmbience None { get; } = new(NoSound, 0.5, [], 20, 60, 0);
+
+    /// <summary>
+    /// <c>resetCurrentAmbienceDelay</c>: <c>RNG::seedless(min * 10, max * 10)</c>, at least one second. A reversed range is undefined in the reference (a modulo by a wrapped or zero range), and so is a delay whose tenths
+    /// overflow an int; the port takes the minimum, clamped to the int range (ADR 0039).
+    /// </summary>
+    public static int DrawDelay(int minimumSeconds, int maximumSeconds, IRandomSource seedless)
+    {
+        ArgumentNullException.ThrowIfNull(seedless);
+        var (minimum, maximum) = (minimumSeconds * 10L, maximumSeconds * 10L);
+        var delay = maximum < minimum || minimum < int.MinValue || maximum > int.MaxValue
+            ? (int)Math.Clamp(minimum, int.MinValue, int.MaxValue)
+            : seedless.NextInclusive((int)minimum, (int)maximum);
+        return Math.Max(delay, 10);
+    }
 }
 
 /// <summary>How a player sees the map: with night vision (<c>_nightVisionOn</c>), and the brightness mode (<c>_debugVisionMode</c>), 0 for none.</summary>

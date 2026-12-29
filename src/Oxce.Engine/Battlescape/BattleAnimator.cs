@@ -5,7 +5,10 @@ using Oxce.Gameplay.Contracts;
 namespace Oxce.Engine.Battlescape;
 
 /// <summary>A sound of what the battlescape shows: its index in <c>BATTLE.CAT</c> (<c>BATTLE2.CAT</c> in the depths) and the angle it is heard from (<see cref="Map.SoundAngle"/>).</summary>
-public readonly record struct BattleSoundCue(int Sound, int Angle);
+/// <param name="Sound">The index.</param>
+/// <param name="Angle">The angle.</param>
+/// <param name="OnSurface">Whether it is the one of <c>BATTLE.CAT</c> in the depths too.</param>
+public readonly record struct BattleSoundCue(int Sound, int Angle, bool OnSurface = false);
 
 /// <summary>
 /// The sequencer of ADR 0050: plays one event of a battle at a time as the reference's state for it does (<c>UnitWalkBState</c>, <c>UnitTurnBState</c>, <c>UnitFallBState</c>, <c>ProjectileFlyBState</c>, <c>ExplosionBState</c>, <c>UnitDieBState</c>), a step at each call of the

@@ -116,6 +116,9 @@ public sealed class UiOptions
     /// <summary>Options::oxceAutoNightVisionThreshold: a battle opens with the night vision when its shade is above this.</summary>
     public int AutoNightVisionThreshold { get; private set; } = 15;
 
+    /// <summary>Options::oxcePlayBriefingMusicDuringEquipment: the battle's own music waits until the inventory before it is closed.</summary>
+    public bool BriefingMusicDuringEquipment { get; private set; }
+
     /// <summary>Options::oxceShowBurningAsWounded: the battle's buttons for the wounded show those that burn too.</summary>
     public bool ShowBurningAsWounded { get; private set; }
 
@@ -246,6 +249,7 @@ public sealed class UiOptions
         PersonalLayoutWithArmor = options.GetBool("oxcePersonalLayoutIncludingArmor");
         NightVisionColor = options.GetInt("oxceNightVisionColor");
         AutoNightVisionThreshold = options.GetInt("oxceAutoNightVisionThreshold");
+        BriefingMusicDuringEquipment = options.GetBool("oxcePlayBriefingMusicDuringEquipment");
         ShowBurningAsWounded = options.GetBool("oxceShowBurningAsWounded");
         (_playerSpeed, _alienSpeed) = (options.GetInt("battleXcomSpeed"), options.GetInt("battleAlienSpeed"));
         (FireSpeed, ThrownSpeed, SmoothCamera) = (options.GetInt("battleFireSpeed"), options.GetInt("battleThrownSpeed"), options.GetBool("battleSmoothCamera"));

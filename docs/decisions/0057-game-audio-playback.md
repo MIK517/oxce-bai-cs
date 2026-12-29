@@ -253,6 +253,19 @@ What differs from the reference:
 - **The interfaces of the geoscape's own screens** (the geoscape, its windows as the monthly report, the events and the research, and the base screens): a mod's `music` on them is silent, since the present client draws them without a `ScreenState`, which alone plays it. Of the private mods' rules only `soldierMemorial` names music there. Each screen gets it when it becomes a `ScreenState` (branches 7 to 10).
 - **The debriefing's cutscene and the briefing's** are not played yet (branch 11). The briefing's music plays at once instead of after its cutscene.
 
+**As built in S7.** How a battle is heard: the host tells the battle's music and its terrain's ambience with the rest of `BattleOverview`, and `BattleUiContext` (`BattleUiContext.Audio.cs`) does what `BattlescapeState`, `Map::animate` and `finishBattle` do.
+
+- The music plays where the reference makes a `BattlescapeState`: when the briefing is confirmed, before the inventory, also when no alien is left to fight; at a load; and again after the OK of the options, though not after their Cancel, which makes none. With `oxcePlayBriefingMusicDuringEquipment` it waits for the battlescape's first `init`. Without a name of its own the battle plays `GMTACTIC`.
+- `BATTLE.CAT` or `BATTLE2.CAT` goes by the battle's depth for the inventory too, but for the drop of its unload button, which is the surface's there as in the reference (`getSoundByDepth(0, Mod::ITEM_DROP)`); the Shift click's goes by the depth.
+- What counts as over: the battlescape and the inventory are both gone from the stack. A sound that is loaded only then is dropped.
+- New options leave the time until the next random ambience as it is.
+
+What differs from the reference:
+
+- **The ambience's volume** is set at each `init` of the battlescape, where the reference sets it only with a looped sound. A terrain with random sounds alone so has its own `ambientVolume` here; there it has the volume that was set last, by the options or by another battle.
+- **At the battle's end** the volume outside a battle holds at once. The looped sound is stopped then, as there; a random one of a terrain without a loop is heard to its end, as there, but at that volume.
+- **While a battle's end is still shown** (its last steps, the aliens' crash window), the music and the ambience are those that the host told when the screens were made, as it may have no battle any more.
+
 ## Consequences
 
 - Loading a mod costs no decoding of audio; memory is bounded by the cache, and the first use pays.

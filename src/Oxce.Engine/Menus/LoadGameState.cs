@@ -34,9 +34,12 @@ public sealed class LoadGameState : ScreenState
 
         SetStatePalette(palette);
 
-        // The battle's ambient sound, which stops here, is the audio branch's (Phase 8 branch 5).
         Add(Status, "textLoad", origin == OptionsOrigin.Battlescape ? "battlescape" : "geoscape");
-        if (origin == OptionsOrigin.Battlescape) Status.SetHighContrast(true);
+        if (origin == OptionsOrigin.Battlescape)
+        {
+            Status.SetHighContrast(true);
+            context.Audio?.LeaveBattle();
+        }
 
         CenterAllSurfaces();
 

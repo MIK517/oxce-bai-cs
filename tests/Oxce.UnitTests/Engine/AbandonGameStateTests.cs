@@ -1,3 +1,4 @@
+using Oxce.Engine.Audio;
 using Oxce.Engine.Menus;
 using Oxce.TestSupport;
 using Xunit;
@@ -99,6 +100,24 @@ public sealed class AbandonGameStateTests
         _harness.Advance(10, 12);
         Assert.IsType<MainMenuState>(Assert.Single(_harness.Compositor.States));
         Assert.Equal((1, 320), (_application.Closes, _harness.Context.BaseWidth));
+    }
+
+    /// <summary>AbandonGameState::btnYesClick: also of an ironman campaign, which is saved first.</summary>
+    [Theory]
+    [InlineData(OptionsOrigin.Battlescape, false, true)]
+    [InlineData(OptionsOrigin.Battlescape, true, true)]
+    [InlineData(OptionsOrigin.Geoscape, false, false)]
+    public void YesOverABattleStopsItsAmbience(OptionsOrigin origin, bool ironman, bool stops)
+    {
+        using var audio = new AudioService(static () => null);
+        _harness.Context.Audio = audio;
+        _application.Ironman = ironman;
+        audio.LoopAmbience("BATTLE.CAT", 1);
+        audio.AmbientVolume = 0.8;
+        Open(origin);
+        Assert.Equal(0.8, audio.AmbientVolume);
+        _harness.Key("keyOk");
+        Assert.Equal((stops ? 2 : 1, stops ? null : 0.8), (audio.Cues.Count(static cue => cue.Bus == AudioBus.Ambient), audio.AmbientVolume));
     }
 
     private AbandonGameState Open(OptionsOrigin origin)
