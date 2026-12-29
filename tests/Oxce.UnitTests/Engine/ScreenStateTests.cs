@@ -98,6 +98,21 @@ public sealed class ScreenStateTests
         Assert.Equal(sound is null ? 1 : 0, popups);
     }
 
+    [Fact]
+    public void AStatePlaysItsInterfacesMusicEachTimeItIsOnTop()
+    {
+        using var audio = new AudioService(static () => null);
+        var context = Context("  - type: loud\n    sound: 5\n    music: GMHARNESS\n");
+        context.Audio = audio;
+        var state = new SoundState(context, "loud", null);
+        Assert.Empty(audio.Cues);
+        state.Init();
+        audio.PlayMusic("GMOTHER");
+        new SoundState(context, "plain", null).Init();
+        state.Init();
+        Assert.Equal(["GMHARNESS", "GMOTHER", "GMHARNESS"], audio.Cues.Where(static cue => cue.Bus == AudioBus.Music).Select(static cue => cue.Set));
+    }
+
     [Theory]
     [InlineData("loud", true)]
     [InlineData("loud", false)]

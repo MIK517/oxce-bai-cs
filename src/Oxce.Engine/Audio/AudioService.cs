@@ -34,6 +34,7 @@ public sealed partial class AudioService : IDisposable
     private readonly List<Task> _running = [];
     private IAudioDevice? _device;
     private SoundLibrary? _library;
+    private MusicLibrary? _music;
     private RuntimeInterfaceSounds _sounds = RuntimeInterfaceSounds.Default;
     // SDL_mixer's channels start at the maximum.
     private int _soundVolume = AudioVolumeCurve.MaximumSetting;
@@ -90,12 +91,13 @@ public sealed partial class AudioService : IDisposable
 
     private IAudioOutput Output => _device?.Output ?? NullAudioOutput.Instance;
 
-    /// <summary>The sounds of the loaded content; null when it was loaded without any, as there is no device.</summary>
-    public void SetContent(SoundLibrary? library, RuntimeInterfaceSounds sounds)
+    /// <summary>The sounds and the music of the loaded content; null when it was loaded without any, as there is no device.</summary>
+    public void SetContent(SoundLibrary? library, RuntimeInterfaceSounds sounds, MusicLibrary? music = null)
     {
         DropContent();
         _library = library;
         _sounds = sounds ?? throw new ArgumentNullException(nameof(sounds));
+        _music = music;
     }
 
     /// <summary>The content is gone, and with it the cues that wait for a sound. What plays goes on until <see cref="StopSounds"/> and <see cref="StopMusic"/>.</summary>
@@ -105,6 +107,9 @@ public sealed partial class AudioService : IDisposable
         _waiting.Clear();
         _loads.Clear();
         DropOpening(AudioCueOutcome.Dropped);
+        // Mod's own, and the next content is another one.
+        (_playingMusic, _openedMusic, CurrentTrack) = ("", "", "");
+        _music = null;
         _library = null;
         _sounds = RuntimeInterfaceSounds.Default;
     }
@@ -358,8 +363,11 @@ public sealed partial class AudioService : IDisposable
         public AudioBus? Bus => bus;
         public int Angle => angle;
         public AudioCueOutcome Outcome { get; set; }
+        // Whether it is a name's, for which a track is drawn.
+        public bool Named { get; init; }
+        public string? Track { get; set; }
 
-        public AudioCue ToCue() => new(kind, set, index, bus, angle, Outcome);
+        public AudioCue ToCue() => new(kind, set, index, bus, angle, Outcome, Track);
     }
 
     private readonly record struct WaitingCue(LoggedCue Cue, Func<bool>? Wanted, Task<SoundLookup> Load);

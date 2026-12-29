@@ -17,8 +17,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S4 the packages' reviews, MP3 | Done (2026-12-28); NVorbis is not added |
 | S4b OGG Vorbis, an owned decoder | Done (2026-12-29) |
 | S5 FLAC, an owned decoder | Done (2026-12-29) |
-| S6 the music's lookup and its callers outside the battle | Next |
-| S7 the battle heard: cues, music, ambience | Open |
+| S6 the music's lookup and its callers outside the battle | Done (2026-12-29) |
+| S7 the battle heard: cues, music, ambience | Next |
 | S8 AdLib, the chip's state | Open |
 | S9 AdLib, the chip's output and the source | Open |
 | S10 AdLib, the player | Open |
@@ -226,6 +226,22 @@ Reference: `Mod::loadMusic` and `ExtraSounds::loadSound` leave the format to SDL
 
 Measured in Release: a piece of 4,096 stereo frames takes 0.09 to 0.2 ms by the kind of its subframes, and 1.1 ms on average, 19 ms at worst, with the largest frames of 8 channels and 24 bits, against the 1.75 s that S3's buffer bridges.
 
+## S6 — The music's lookup and its callers outside the battle (2026-12-29)
+
+Reference: `Mod::loadExtraResources`, `loadMusic`, `getRandomMusic`, `playMusic`, `State::init`, `GeoscapeState::init` and its dogfights' start, `MonthlyReportState`, `GeoscapeEventState`, `BriefingState`, `DebriefingState`. What it does and where it differs: ADR 0057, "As built in S6".
+
+- **The parts:** `RuntimeMusicTracks` (`RuntimePresentationContent.LoadMusicTracks`, no file opened), `MusicLibrary` (`Draw`, `Open`, `Tracks`), `AudioService.PlayMusic(name, number)` with `CurrentTrack`, `MusicFormat` and `MusicAlwaysLoops`, and `CampaignComposition.LoadMusic` for the game and the campaign's own command. `AudioCue.Track` tells which track a name became.
+- **The callers:** `ScreenState.Init` for the interface's `music`; `GeoscapeClient.Music` for the globe (`GMGEO1` before the first base, `GMGEO`, `GMINTER`), a dogfight that starts, `GeoscapePopup.Music` (the event's, and `GMLOSE` of the failure's window); the briefing, a reinforcement wave's too; the debriefing; the audio page's current format.
+- **Compiled fields:** `goodDebriefingMusic`, `badDebriefingMusic` and the event's `music`; the compiler's revision is 91.
+- **Gone:** the resource descriptors `music/...`, which took the first file that exists and which nothing read; `BriefingState`'s parameter `playMusic`.
+- **The corpus** (`EveryTrackWithAFileOpens`): 40k has 42 tracks with files (41 OGG, one MP3) and Rosigma 103, all OGG; every file opens, and no name that the screens ask for, the briefings' of deployments and reinforcement waves among them, is without a track. The original games have none before S10.
+- **Found while building:** the plan had `GMGEO1` as the quick battle's alone; a new campaign starts with it. The plan is corrected.
+- **S5's review of the fixes:** its three findings are closed: the plan and ADR 0052 name the shipped font, the player's own and the system's instruments (G1); ADR 0057 tells apart a track and a sound that end before the first frame (G2); a test's comment has the right size (G3).
+- **The unattended runs** print the last track, whether it plays, its format and the empty buffers; `--campaign-sdl-smoke` fails when the content has a track for `GMGEO` and none plays at the end. No run reaches a briefing, a dogfight, an event or the failure's window.
+- **The fixture `resource-resolution`** has the track's file under `music`, from the new lookup, where it had the descriptor `music/TRACK`: its expected file was written by hand from the reference's sources, not captured.
+- **The audit** (3 Medium, 5 Low): all closed. The fixture (F1); tests of the option `preferredMusic` and of the log in the game's own load (F2, F8) and of four branches of the geoscape's music (F3); the runs' output and check (F4); ADR 0057 names the interfaces whose music waits for their screens (F5); the assets matrix (F6); the briefings in the corpus test (F7).
+- **Not heard by a person** yet: music on a real device.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on":
@@ -235,7 +251,7 @@ From earlier branches, by the name of the entry in their own "Left to build on":
 - **The battle heard (S7):** branch 3's "S5" (`RuntimeItemPresentation`), "S6" and "S22" (`BattleSoundHeard`), "S10" (`Map.SoundAngle`; Ctrl and X) and "S18b, S19"
   (`BattleUiContext.PlaySound` through `BattlescapeState.Play`).
 - **The unit responses and panic (S12):** branch 3's "S6" (`BattleState.DrawSound`, `SoundAt`), "Events and queries"; `BattleEventFilterTests` for who is told.
-- **The debriefing's music (S6), the track window (S14):** [branch 4](battle-screens-inventory-status.md#left-to-build-on)'s "S16", "S15"; "S20" for a new key of the battlescape.
+- **The track window (S14):** [branch 4](battle-screens-inventory-status.md#left-to-build-on)'s "S16", "S15"; "S20" for a new key of the battlescape.
 - **To repeat when a battle screen is touched:** branch 4's "S21" (`--sdl-menu-smoke` with a UFO and a TFTD battle save).
 
 From this branch:
@@ -246,18 +262,19 @@ From this branch:
 - **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayAmbience`, `LoopAmbience`, `StopAmbience`, `AmbientVolume` (S7; null again after the battle), `PlayResponse`
   (S12), `StopSounds`. `ScreenState.CustomSound` is set in a constructor (S14); a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
 - **S3:** `PcmAudioSource` with `SoundFileCodec.OpenStream` for a format's source (S9, S11): `Read` gives fewer samples than there is room for only at the end, a damaged file throws `InvalidDataException` or `IOException`, and the source is closed by the decoder's thread, or by another one if the track was never started: the loop's (dropped, silent or without a voice) or the opening's (damaged in its first piece). `Dispose` may throw. `Rewind` is not called for a track shorter than a piece.
-  `AudioService.PlayMusic(name, open, loop)` (S6, S14): `open` runs on another thread, is where the lookup goes, and answers null for no track; `loop: false` for `GMSTORY`, `GMWIN` and `GMLOSE`. `IAudioPlayback.SetPaused` holds a voice, as AdLib has to be at volume 0 (S9). Tests: `MadeAudioSource`,
+  `AudioService.PlayMusic(name, open, loop)` (S14, a chosen track, by `MusicLibrary.Open`): `open` runs on another thread and answers null for no track. `IAudioPlayback.SetPaused` holds a voice, as AdLib has to be at volume 0 (S9). Tests: `MadeAudioSource`,
   `RecordingAudioDevice.Streams`, `WavePcmSourceTests.All`; `HeldLoads` and `decode:` of the service's constructor, so that the test opens and decodes itself; `WithinLimit` where it waits for a real thread.
 
 - **S4, S4b, S5:** `SoundFileCodec.OpenStream` and `Decode` know all file formats of the lookup but MOD; a file of no known format is an `InvalidDataException` like a damaged one. Tests: `WavePcmSourceTests.Open` with `Opened` (a file, or an archive's entry), `FlacTestFile` for a made file of given samples (`Head`, `Frame`).
+- **S6:** `Context.Audio?.PlayMusic(name)` for any caller, with a number for one exact track (S7); nothing has to be asked before, as a name that plays already or has no track changes nothing. `MusicLibrary.Tracks` and `AudioService.CurrentTrack` (S14). A source of S10 or S11 joins `RuntimeMusicTracks.Priority`, where a source without a file of its own needs another kind of `RuntimeMusicSource`, `MusicRule.CatalogPosition` is read already, and `AudioService.FormatOf` names it.
+  Tests: `MusicLibraryTests.Library(game)` over `SoundLibraryTests.Game` with made WAV files; an `AudioService` without a device logs the names, which is enough for a screen's test.
 
 ## Next
 
-**S6, the music: its lookup and its callers outside the battle** ([scope](phase-8-plan.md#branch-5--game-audio); about 1,000 lines). All file formats have a decoder now.
+**S7, the battle heard: cues, music, ambience** ([scope](phase-8-plan.md#branch-5--game-audio); about 1,050 lines).
 
-- **The lookup** (ADR 0057, "The lookup goes on until a track opens", "How often a track plays"): which files each track of the rules has, noted at the load; `preferredMusic` first, then FLAC, OGG, MP3, WAV; the way on after a file that cannot be opened; a track without any file is in neither `getRandomMusic` nor the track window. AdLib, GM CAT and MIDI are passed over until S10 and S11, whose sources join the same order.
-- **`playMusic`** with `getRandomMusic`, `musicAlwaysLoop` and the three tracks that play once, over `AudioService.PlayMusic` ("S3" above).
-- **The callers:** the interfaces' `music`, the geoscape's `GMGEO` and `GMINTER` and `GMLOSE`, the event's music, the briefing, the debriefing with `goodDebriefingMusic` and `badDebriefingMusic`, and the audio page's current music format. New compiled fields raise the compiled cache's format.
-- **Found while planning** (S0, "Found in the code while planning"): `RuntimeInterface.Music` is read and not resolved; `ResourceDescriptorResolver.MusicExtensions` takes the first file that exists; `BriefingState` has a `playMusic` parameter that nobody passes; `OptionsAudioState.NoMusicFormat` waits.
-- **Trap:** the original games' music is AdLib, GM CAT and MIDI only, so until S10 they have none: tests need mods with files, and a name without a track must leave what plays.
-- **Uses:** "S3" and "S2" above, branch 4's "S16".
+- **The cues:** the battle's sounds come to the client already (`BattleSoundHeard`, the presentation's own), and `BattleUiContext.PlaySound` is where they end; they go to `AudioService.Play` with the set by the battle's depth and the angle of `Map.SoundAngle`. Branch 3's "S5", "S6", "S10", "S18b, S19" and "S22" tell what is there.
+- **The music:** the battle's own by its deployment and terrain, through `AudioService.PlayMusic` ("S6" above); the geoscape and the debriefing take over by themselves afterwards.
+- **The ambience:** `PlayAmbience`, `LoopAmbience`, `StopAmbience` and `AmbientVolume` ("S2" above), null again after the battle.
+- **Traps:** the plan's rows of the reference's lines are to be read against the code first, as S6 found one wrong. The original games have no music before S10, so tests need mods with files. No battle play may change: the clients only hear.
+- **Uses:** "S1", "S2" and "S6" above; the scope's row in the plan has the reference's places.

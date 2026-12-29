@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Oxce.Core.Options;
 using Oxce.FixtureSupport;
 using Oxce.Mods.Discovery;
 using Oxce.Mods.Loading;
@@ -32,6 +33,8 @@ public sealed class ResourceResolutionFixtureTests
                 SharedSoundCounts = new Dictionary<string, int> { ["SET.CAT"] = 1 },
             },
         });
+        // Mod::_musics is looked up on its own, by the options (ADR 0057).
+        var tracks = snapshot.Content.Presentation.LoadMusicTracks(UserOptions.Defaults);
         var actual = JsonSerializer.SerializeToUtf8Bytes(new
         {
             stage = snapshot.Capabilities.Has(ContentLoadStage.ResourcesResolved) ? "resources-resolved" : "failed",
@@ -48,6 +51,13 @@ public sealed class ResourceResolutionFixtureTests
                 descriptor.OwnerSection,
                 descriptor.OwnerId,
             }),
+            music = tracks.Names.SelectMany(track => tracks.SourcesOf(track).Select(source => new
+            {
+                track,
+                format = source.Format.ToString(),
+                source.File.CanonicalPath,
+                source.File.Provenance.ModId,
+            })),
         });
         var expected = File.ReadAllBytes(Path.GetFullPath(manifest.Expected, root));
 

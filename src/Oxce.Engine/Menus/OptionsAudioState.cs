@@ -14,8 +14,15 @@ public sealed class OptionsAudioState : OptionsBaseState
     /// <summary><c>SDL_MIX_MAXVOLUME</c>.</summary>
     private const int MaximumVolume = 128;
 
-    // musFormats of MUS_NONE: nothing plays before the audio branch's S6.
-    private const string NoMusicFormat = "Adlib";
+    // musFormats by Mix_GetMusicType, whose MUS_NONE stands for AdLib too, which SDL_mixer does not know of.
+    private static string NameOf(RuntimeMusicFormat? format) => format switch
+    {
+        RuntimeMusicFormat.Flac => "FLAC",
+        RuntimeMusicFormat.Ogg => "OGG",
+        RuntimeMusicFormat.Mp3 => "MP3",
+        RuntimeMusicFormat.Wave => "WAV",
+        _ => "Adlib",
+    };
 
     // sndFormats, by RuntimeSoundFormat.
     private static readonly string[] SoundFormats = ["?", "1.4", "1.0"];
@@ -82,7 +89,7 @@ public sealed class OptionsAudioState : OptionsBaseState
         var automatic = Tr("STR_PREFERRED_FORMAT_AUTO").Text;
         musicFormatTitle.SetText(Tr("STR_PREFERRED_MUSIC_FORMAT").Text);
         SetFormat(MusicFormat, "preferredMusic", [automatic, "FLAC", "OGG", "MP3", "MOD", "WAV", "Adlib", "GM", "MIDI"], "STR_PREFERRED_MUSIC_FORMAT_DESC", reload: true);
-        CurrentMusic.SetText(Tr("STR_CURRENT_FORMAT").Arg(NoMusicFormat).Text);
+        CurrentMusic.SetText(Tr("STR_CURRENT_FORMAT").Arg(NameOf(Context.Audio?.MusicFormat)).Text);
 
         soundFormatTitle.SetText(Tr("STR_PREFERRED_SFX_FORMAT").Text);
         SetFormat(SoundFormat, "preferredSound", [automatic, "1.4", "1.0"], "STR_PREFERRED_SFX_FORMAT_DESC", reload: true);

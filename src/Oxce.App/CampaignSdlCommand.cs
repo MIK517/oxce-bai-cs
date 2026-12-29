@@ -95,7 +95,8 @@ internal static class CampaignSdlCommand
     {
         var audio = CampaignComposition.UseAudio(app, options => CampaignComposition.OpenAudioDevice(options, log, silent), log.Diagnostics);
         var presentation = content.Content.Presentation;
-        audio.SetContent(CampaignComposition.LoadSounds(presentation, app.Options, audio.Mute, log.Diagnostics), presentation.InterfaceSounds);
+        audio.SetContent(CampaignComposition.LoadSounds(presentation, app.Options, audio.Mute, log.Diagnostics), presentation.InterfaceSounds,
+            CampaignComposition.LoadMusic(presentation, app.Options, audio.Mute, log.Diagnostics));
         return audio;
     }
 
@@ -263,8 +264,11 @@ internal static class CampaignSdlCommand
         Console.WriteLine($"Scripted inputs replayed: {scripted.Replayed}; campaign time {start} -> {campaign.QueryOverview().Time}; " +
             $"popups open: {client.Popups.Count}; status: {client.Time.HaltReason ?? client.Status}");
         Console.WriteLine(CampaignComposition.DescribeSounds(audio));
-        // A window closed early, a run cut by the time limit, a popup left open, no sound device or a button's press that is not played is a failed smoke.
-        if (result == 0 && (audio.Mute || !heard || scripted.Replayed < script.Length || client.Popups.Count != 0 || client.ExitRequested))
+        // The globe is on top at the end, with its music when the content has any.
+        var silent = CampaignComposition.LacksMusic(audio, content.Content.Presentation, app.Options, "GMGEO");
+        if (silent) Console.Error.WriteLine("The geoscape's music does not play.");
+        // A window closed early, a run cut by the time limit, a popup left open, no sound device, a button's press that is not played or missing music is a failed smoke.
+        if (result == 0 && (audio.Mute || !heard || silent || scripted.Replayed < script.Length || client.Popups.Count != 0 || client.ExitRequested))
         {
             Console.Error.WriteLine("The scripted geoscape run did not complete.");
             return 1;

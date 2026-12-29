@@ -46,4 +46,6 @@ public static class ModDiagnosticCodes
     public const string StartingAmmoAboveMaximum = "OXCE-MOD-0042";
     public const string MissingSound = "OXCE-MOD-0043";
     public const string UndecodableSound = "OXCE-MOD-0044";
+    public const string MissingMusic = "OXCE-MOD-0045";
+    public const string UndecodableMusic = "OXCE-MOD-0046";
 }

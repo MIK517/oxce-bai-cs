@@ -49,6 +49,7 @@ public sealed class RuntimePresentationContent
         _files = files;
         _resources = resources;
         _soundDefinitions = catalog.ResourceConfigSoundDefinitions;
+        _music = catalog.Music;
         _disableUnderwaterSounds = source.DisableUnderwaterSounds;
         HasSoundDefinitions = catalog.ResourceConfigSoundDefinitions.Rules.Count != 0;
         RefusedRules = context.RefusedRules;
@@ -60,6 +61,7 @@ public sealed class RuntimePresentationContent
     private readonly VirtualFileCatalog? _files;
     private readonly ResolvedResourceCatalog? _resources;
     private readonly TypedRuleSection<SoundDefinitionRule> _soundDefinitions;
+    private readonly TypedRuleSection<MusicRule> _music;
     private readonly bool _disableUnderwaterSounds;
     private readonly Lazy<FrozenDictionary<string, RuntimeFont>> _fonts;
     private readonly Func<string, RuntimeImage?> _surfaces;
@@ -109,6 +111,15 @@ public sealed class RuntimePresentationContent
         ArgumentNullException.ThrowIfNull(options);
         return RuntimeSoundSets.Load(_files, _resources, _soundDefinitions.Rules, (RuntimeSoundFormat)options.GetInt("preferredSound"), _disableUnderwaterSounds,
             diagnostics ?? NullDiagnosticSink.Instance);
+    }
+
+    /// <summary>The files of the <c>musics</c> rules' tracks in the order of the lookup, by the option <c>preferredMusic</c>. No file is opened.</summary>
+    /// <param name="options">The user options.</param>
+    /// <param name="diagnostics">Told of files that are passed over.</param>
+    public RuntimeMusicTracks LoadMusicTracks(UserOptions options, IDiagnosticSink? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return RuntimeMusicTracks.Load(_files, _music.Rules, (RuntimeMusicFormat)options.GetInt("preferredMusic"), diagnostics ?? NullDiagnosticSink.Instance);
     }
 
     /// <summary><c>Language::getList</c>: the IDs and names of the languages, which are the files of the first layer, <c>common</c>.</summary>

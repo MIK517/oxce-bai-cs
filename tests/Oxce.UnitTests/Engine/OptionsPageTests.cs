@@ -8,6 +8,7 @@ using Oxce.Engine.Widgets;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
+using Oxce.UnitTests.Formats;
 using Oxce.UnitTests.Resources;
 using Xunit;
 
@@ -350,6 +351,25 @@ public sealed class OptionsPageTests
         Assert.Equal([SoundLibraryTests.Ufo(2), SoundLibraryTests.Ufo(1)], device.Played.TakeLast(2).Select(static played => (int)played.FirstSample));
         // Moved to its left end, the interface's slider has taken its own sound away.
         Assert.Equal(0, device.Gains[AudioBus.UserInterface]);
+    }
+
+    [Theory]
+    [InlineData("wav", "NOW WAV")]
+    [InlineData("", "NOW Adlib")]
+    public void ThePageNamesTheFormatOfTheMusicThatPlays(string extension, string text)
+    {
+        using var game = new SoundLibraryTests.Game("musics:\n  - type: GMGEO1\n");
+        if (extension.Length != 0) game.Write($"SOUND/gmgeo1.{extension}", SoundFileCodecTests.Wave(1, 2, 3));
+        var loads = new HeldLoads();
+        using var audio = new AudioService(static () => new RecordingAudioDevice(), loads: loads, decode: static _ => { });
+        audio.SetContent(null, RuntimeInterfaceSounds.Default, MusicLibraryTests.Library(game));
+        audio.PlayMusic("GMGEO");
+        AudioServiceTests.Settle(audio, loads);
+        var page = Open(Audio, audio: audio, options: UserOptions.Defaults.With("musicAlwaysLoop", "true"));
+        Assert.Equal(text, page.CurrentMusic.Content);
+        Assert.True(audio.MusicAlwaysLoops);
+        _harness.App.ApplyOptions(UserOptions.Defaults);
+        Assert.False(audio.MusicAlwaysLoops);
     }
 
     [Theory]

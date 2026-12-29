@@ -50,6 +50,8 @@ public sealed record GeoscapePopup(string Title, IReadOnlyList<string> Lines, IR
 {
     /// <summary>The reference resets the speed when it queues this popup (research completion).</summary>
     public bool ResetsSpeedWhenShown { get; init; }
+    /// <summary>What the window plays when it is shown, empty for nothing of its own.</summary>
+    public string Music { get; init; } = "";
 }
 
 /// <summary>
@@ -324,7 +326,7 @@ public static class GeoscapeNotifications
         // A failed month: the first OK hides the report for the failure screen, whose OK plays the lose cutscene.
         var ok = report.GameOver == 0 ? acknowledge : new GeoscapePopupAction(tr("STR_OK"), OkKey: true, CancelKey: true)
         {
-            Next = new(tr("STR_YOU_HAVE_FAILED"), [], [acknowledge]) { ResetsSpeedWhenShown = true },
+            Next = new(tr("STR_YOU_HAVE_FAILED"), [], [acknowledge]) { ResetsSpeedWhenShown = true, Music = "GMLOSE" },
         };
         var month = report.Month is >= 1 and <= 12 ? tr(Months[report.Month - 1]) : "";
         var change = (report.FundingChange > 0 ? "+" : "") + Money(report.FundingChange);
@@ -380,7 +382,7 @@ public static class GeoscapeNotifications
         // GeoscapeState resets the speed before an event pops up.
         return new(place is null ? tr(window.RuleId) : Format(tr(window.RuleId), place), lines,
             [new(tr("STR_OK"), OkKey: true, CancelKey: true) { Command = new AcknowledgeCampaignEvent() }])
-        { ResetsSpeedWhenShown = true };
+        { ResetsSpeedWhenShown = true, Music = payload?.Music ?? "" };
     }
 
     /// <summary>

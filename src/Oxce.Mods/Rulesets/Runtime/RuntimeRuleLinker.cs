@@ -1283,7 +1283,8 @@ public static class RuntimeRuleLinker
             Array.AsReadOnly(rule.EveryItems.ToArray()), Array.AsReadOnly(rule.RandomItems.ToArray()),
             Array.AsReadOnly(rule.RandomMultiItems.Select(Ordered).ToArray()), Ordered(rule.WeightedItems),
             Array.AsReadOnly(rule.Research.ToArray()), rule.Booleans["invert"], Ordered(rule.EveryMultiSoldiers),
-            Array.AsReadOnly(rule.RandomMultiSoldiers.Select(Ordered).ToArray()));
+            Array.AsReadOnly(rule.RandomMultiSoldiers.Select(Ordered).ToArray()))
+        { Music = rule.Strings["music"] };
     }
 
     // std::map<std::string> order: UTF-8 bytes, which differs from UTF-16 ordinal order above the BMP.

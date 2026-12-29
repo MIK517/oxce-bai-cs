@@ -36,6 +36,9 @@ public sealed record RuntimeEventPayload(
     IReadOnlyList<KeyValuePair<string, int>> EveryMultiSoldiers,
     IReadOnlyList<IReadOnlyList<KeyValuePair<string, int>>> RandomMultiSoldiers)
 {
+    /// <summary>RuleEvent::getMusic: what the event's window plays, empty for none.</summary>
+    public string Music { get; init; } = "";
+
     public static RuntimeEventPayload Empty { get; } = new("", "", [], false, 0, 0, "", 0, "", "", null,
         [], [], [], [], [], [], false, [], []);
 }

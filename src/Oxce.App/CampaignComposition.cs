@@ -98,12 +98,30 @@ internal static class CampaignComposition
         return library;
     }
 
-    /// <summary>What an unattended run tells of the sounds: how many of the last cues came to what.</summary>
+    /// <summary>The music of the content by the option <c>preferredMusic</c>, of which no file is opened yet; null for a mute game. Any thread may call it.</summary>
+    public static MusicLibrary? LoadMusic(RuntimePresentationContent presentation, UserOptions options, bool mute, IDiagnosticSink log)
+    {
+        ArgumentNullException.ThrowIfNull(presentation);
+        return mute ? null : new MusicLibrary(presentation.LoadMusicTracks(options, log), log);
+    }
+
+    /// <summary>What an unattended run tells of the sounds: how many of the last cues came to what, and the last track with whether it plays.</summary>
     public static string DescribeSounds(AudioService audio)
     {
         ArgumentNullException.ThrowIfNull(audio);
         var outcomes = audio.Cues.GroupBy(static cue => cue.Outcome).OrderBy(static group => group.Key).Select(static group => $"{group.Key} {group.Count()}");
-        return $"SDL audio driver: {(audio.Mute ? "(none)" : SdlRuntimeInfo.CurrentAudioDriver)}; sound cues: {string.Join(", ", outcomes.DefaultIfEmpty("none"))}";
+        return $"SDL audio driver: {(audio.Mute ? "(none)" : SdlRuntimeInfo.CurrentAudioDriver)}; sound cues: {string.Join(", ", outcomes.DefaultIfEmpty("none"))}; " +
+            (audio.CurrentTrack.Length == 0 ? "music: none" : $"music: {audio.CurrentTrack}, {(audio.IsMusicPlaying ? $"playing as {audio.MusicFormat}" : "not playing")}") +
+            $"; empty music buffers: {audio.EmptyMusicBuffers}";
+    }
+
+    /// <summary>Whether an unattended run is without music that it should have: the content has a track for <paramref name="name"/>, and none of them plays.</summary>
+    public static bool LacksMusic(AudioService audio, RuntimePresentationContent presentation, UserOptions options, string name)
+    {
+        ArgumentNullException.ThrowIfNull(audio);
+        ArgumentNullException.ThrowIfNull(presentation);
+        return presentation.LoadMusicTracks(options).Names.Any(track => track.Contains(name, StringComparison.Ordinal)) &&
+            !(audio.IsMusicPlaying && audio.CurrentTrack.Contains(name, StringComparison.Ordinal));
     }
 
     /// <summary>The geoscape client's setup over the loaded content; persistence is the caller's.</summary>

@@ -96,6 +96,7 @@ public sealed class GeoscapeNotificationsTests
         Assert.Null(failed.Actions[0].Command);
         var screen = failed.Actions[0].Next!;
         Assert.Equal(("STR_YOU_HAVE_FAILED", 0), (screen.Title, screen.Lines.Count));
+        Assert.Equal(("", "GMLOSE"), (failed.Music, screen.Music));
         Assert.Equal([new AcknowledgeMonthlyReport()], screen.Actions.Select(static action => action.Command));
         Assert.Equal("Cutscene unavailable", Describe(new MonthlyReportAcknowledged("loseGame"))!.Title);
         Assert.Null(Describe(new MonthlyReportAcknowledged(null)));

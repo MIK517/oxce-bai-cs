@@ -128,7 +128,7 @@ internal static class PresentationSpecialRulesComposer
                 ? value : throw new YamlFormatException("transparencyLUTs: value outside allowed range", values.Span);
     }
 
-    // Mod::loadConstants: the cursor colours, the GEO.CAT interface sounds, the currency symbol and the battle's sounds and sprites.
+    // Mod::loadConstants: the cursor colours, the GEO.CAT interface sounds, the currency symbol, the debriefing's music and the battle's sounds and sprites.
     private static PresentationConstants ReadConstants(YamlMappingNode node, PresentationConstants current, string modId)
     {
         var popup = current.WindowPopup.ToArray();
@@ -148,6 +148,8 @@ internal static class PresentationSpecialRulesComposer
             WindowPopup = Array.AsReadOnly(popup),
             CurrencySymbol = YamlValueReader.ReadString(node, "extendedCurrencySymbol", current.CurrencySymbol),
             ExtendedSmokeOffset = YamlValueReader.ReadInt32(node, "extendedSmokeOffset", current.ExtendedSmokeOffset),
+            GoodDebriefingMusic = YamlValueReader.ReadString(node, "goodDebriefingMusic", current.GoodDebriefingMusic),
+            BadDebriefingMusic = YamlValueReader.ReadString(node, "badDebriefingMusic", current.BadDebriefingMusic),
             BattleIndexes = Indexes(PresentationConstants.BattleKeys, current.BattleIndexes),
             DogfightSounds = Indexes(PresentationConstants.DogfightKeys, current.DogfightSounds),
         };

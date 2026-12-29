@@ -1,3 +1,4 @@
+using Oxce.Engine.Audio;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
@@ -89,6 +90,21 @@ public sealed class DebriefingStateTests
         Assert.All(state.Columns.Concat([state.Quantity, state.Score]), static text => Assert.Equal(TextHorizontalAlign.Right, text.Align));
         // The geoscape's palette with the debriefing's block.
         Assert.Equal(ScreenHarness.PublicContent.GetPalette("BACKPALS.DAT").Colors[16], state.Palette[224]);
+    }
+
+    [Theory]
+    [InlineData(true, "GMGOOD")]
+    [InlineData(false, "GMBAD")]
+    public void TheMusicIsThatOfTheScoreOnce(bool positive, string music)
+    {
+        using var audio = new AudioService(static () => null);
+        var harness = new ScreenHarness(strings: Strings);
+        harness.Context.Audio = audio;
+        // The fixture's rules name both.
+        var state = harness.Push(context => new DebriefingState(context, Report() with { PositiveScore = positive }, static () => { }));
+        audio.PlayMusic("GMOTHER");
+        state.Init();
+        Assert.Equal([music, "GMOTHER"], audio.Cues.Where(static cue => cue.Bus == AudioBus.Music).Select(static cue => cue.Set));
     }
 
     /// <summary>The rows' heading and the total, which are placed below the rows, move with the rest.</summary>

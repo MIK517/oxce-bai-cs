@@ -299,6 +299,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         if (ForeignScreens != 0) ReportCover(true);
         _screens.Tick(fixedInterval);
         SyncScreens();
+        FollowMusic();
     }
 
     /// <summary>
@@ -323,6 +324,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
         HoldModifiers((held & InputKeyModifiers.Shift) != 0, (held & InputKeyModifiers.Control) != 0);
+        HearAgain();
         if (!SessionBusy) (_screens.Top as IRevealedScreen)?.Revealed(held);
     }
 
@@ -740,7 +742,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     {
         // GeoscapeState::popup pauses time and stops the globe rotating.
         if (front) _popups.Insert(0, new(popup, chosen, 0));
-        else _popups.Add(new(popup, chosen, 0));
+        else _popups.Add(new(popup, chosen, 0, Queued: true));
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
         InterruptForCover();
@@ -817,6 +819,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         Send(new InterruptClock());
         _pendingSaves.Clear();
         ForgetBattle();
+        ForgetMusic();
         _popups.Clear();
         _selected = null;
         _selecting = null;

@@ -357,7 +357,7 @@ public sealed class FlacSourceTests
         var made = new FlacTestFile { Channels = 8, BlockSize = 65_535 };
         var damaged = made.Frame([.. Enumerable.Repeat(new long[65_535], 8)], [new(1)]);
         damaged[^1] ^= 1;
-        // Each has almost 1 MiB.
+        // Each has 2 bytes more than 1 MiB, so 16 are over the limit already.
         byte[] Damaged(int count) => Join([made.Head(), .. Enumerable.Repeat(damaged, count)]);
         Assert.Equal(15 * 65_535, SoundFileCodec.Decode(Damaged(15)).FrameCount);
         Assert.Contains("without an undamaged frame", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode(Damaged(17))).Message);

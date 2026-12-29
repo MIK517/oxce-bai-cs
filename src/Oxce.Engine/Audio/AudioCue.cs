@@ -49,4 +49,5 @@ public enum AudioCueOutcome
 /// <param name="Bus">The bus asked for; null for a stop of every sound.</param>
 /// <param name="Angle">The direction it comes from in degrees, 0 for the middle.</param>
 /// <param name="Outcome">What became of it.</param>
-public sealed record AudioCue(AudioCueKind Kind, string Set, int Index, AudioBus? Bus, int Angle, AudioCueOutcome Outcome);
+/// <param name="Track">The track that <see cref="AudioService.PlayMusic(string, int)"/> chose and opened for the name; null for any other cue.</param>
+public sealed record AudioCue(AudioCueKind Kind, string Set, int Index, AudioBus? Bus, int Angle, AudioCueOutcome Outcome, string? Track = null);

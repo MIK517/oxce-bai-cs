@@ -27,7 +27,8 @@ public sealed partial class GeoscapeClient
 
     private sealed record InterceptState(List<CraftKey> Wing, WorldTargetReference? Target, int? BaseId, int Page, int Group);
 
-    private readonly record struct PopupEntry(GeoscapePopup Popup, Action<int>? Chosen, int Group);
+    /// <param name="Queued">Whether it waits in <c>GeoscapeState::_popups</c>, so that the globe is the top for a moment before it opens; else it is pushed over what is there.</param>
+    private readonly record struct PopupEntry(GeoscapePopup Popup, Action<int>? Chosen, int Group, bool Queued = false);
 
     private bool _shift;
     private bool _control;
@@ -88,7 +89,7 @@ public sealed partial class GeoscapeClient
                 // UfoDetectedState, MissionDetectedState and TargetInfoState stay below InterceptState
                 // (a vanished target leaves nothing to return to).
                 if (intercept.Target is not null && source.Popup.Actions.Any(action => action.Intent is InterceptIntent))
-                    _popups.Insert(0, source with { Group = group });
+                    _popups.Insert(0, source with { Group = group, Queued = false });
                 OpenIntercept(intercept, group);
                 break;
             case InterceptRowIntent row when _intercept is { } state:

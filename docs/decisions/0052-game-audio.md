@@ -37,6 +37,8 @@ the next format with a diagnostic, and the assets matrix records it as out of sc
 **MIDI** (TFTD's files, UFO's `GM.CAT` through the existing converter) feeds a managed SF2 synthesizer (candidate
 MeltySynth, MIT). The sound font is the user's choice in the options; the port ships a default only if one with a
 documented redistribution licence is found, and without a font MIDI tracks fall to the next format in the lookup.
+(As decided on 2026-12-29: the port ships a font of medium size as the default, once S11 has checked it, and the player can choose a file of their own or the system's
+instruments instead; [ADR 0057](0057-game-audio-playback.md), "MIDI needs a sound font".)
 
 **AdLib** (`ADLIB.CAT`, `AINTRO.CAT`) is a managed port of the reference's `src/Engine/Adlib` (`fmopl`, `adlplayer`),
 under the reference's licence terms, producing PCM through the same source contract. Tests pin event progression,

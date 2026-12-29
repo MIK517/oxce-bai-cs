@@ -23,6 +23,7 @@ using Oxce.TestExtension;
 using Oxce.TestSupport;
 using Oxce.UnitTests.Engine;
 using Oxce.UnitTests.Extensions;
+using Oxce.UnitTests.Formats;
 using Oxce.UnitTests.Resources;
 using Xunit;
 
@@ -1463,6 +1464,62 @@ public sealed class GameApplicationTests : IDisposable
     }
 
     [Fact]
+    public void TheMainMenuPlaysItsInterfacesMusicAndAgainAfterARestart()
+    {
+        InstallStory();
+        var game = Open();
+        for (var start = 0; start < 2; start++)
+        {
+            if (start != 0) game.Restart();
+            RunToMenu();
+            _soundLoads.Run();
+            Cycle();
+            Assert.Equal([new AudioCue(AudioCueKind.Track, "GMSTORY", 0, AudioBus.Music, 0, AudioCueOutcome.Played, "GMSTORY")], game.Audio.Cues.Where(static cue => cue.Kind == AudioCueKind.Track).Skip(start));
+            Assert.Single(_devices[start].Device.Streams);
+        }
+    }
+
+    [Theory]
+    [InlineData("0", RuntimeMusicFormat.Flac)]
+    [InlineData("5", RuntimeMusicFormat.Wave)]
+    public void TheGameOpensTheFileOfThePreferredMusicFormat(string preferred, RuntimeMusicFormat format)
+    {
+        InstallStory();
+        var flac = new FlacTestFile();
+        WriteTrack("gmstory.flac", [.. flac.Head(), .. flac.Frame(flac.Samples(192, 1), [new(1), new(1)])]);
+        var game = Open("-preferredMusic", preferred);
+        RunToMenu();
+        bool Lacks(string name) => CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, name);
+        Assert.True(Lacks("GMSTORY"));
+        Assert.False(Lacks("GMGEO"));
+        Assert.EndsWith("; music: none; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);
+        _soundLoads.Run();
+        Cycle();
+        Assert.Equal(format, game.Audio.MusicFormat);
+        Assert.False(Lacks("GMSTORY"));
+        Assert.EndsWith($"; music: GMSTORY, playing as {format}; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);
+        game.Audio.StopMusic();
+        Assert.True(Lacks("GMSTORY"));
+        Assert.EndsWith("; music: GMSTORY, not playing; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATrackThatIsPassedOverOrDamagedReachesTheLog()
+    {
+        InstallStory();
+        WriteTrack("gmstory.mod", "a module"u8.ToArray());
+        WriteTrack("gmstory.ogg", "no sound"u8.ToArray());
+        var game = Open();
+        RunToMenu();
+        _soundLoads.Run();
+        Cycle();
+        Assert.Equal(RuntimeMusicFormat.Wave, game.Audio.MusicFormat);
+        // The first is told by the load, the second by the library when the track is opened.
+        Assert.Contains(Log, static line => line.Contains("'SOUND/gmstory.mod' is passed over", StringComparison.Ordinal));
+        Assert.Contains(Log, static line => line.Contains("'sound/gmstory.ogg') cannot be played", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AGameWithoutASoundDeviceLogsTheSameCuesAndLoadsNoSounds()
     {
         Install();
@@ -2463,6 +2520,16 @@ public sealed class GameApplicationTests : IDisposable
         File.WriteAllBytes(Path.Combine(folder, "SOUND2.CAT"), SoundLibraryTests.Cat([.. Enumerable.Range(0, 14).Select(static sample => SoundLibraryTests.Raw((byte)sample))]));
         File.WriteAllBytes(Path.Combine(folder, "SOUND1.CAT"), SoundLibraryTests.Cat(SoundLibraryTests.Raw(60)));
     }
+
+    // The main menu's music as a WAV file.
+    private void InstallStory()
+    {
+        Install("musics:\n  - type: GMSTORY\ninterfaces:\n  - type: mainMenu\n    music: GMSTORY\n");
+        InstallSounds();
+        WriteTrack("gmstory.wav", SoundFileCodecTests.Wave(1, 2, 3));
+    }
+
+    private void WriteTrack(string name, byte[] data) => File.WriteAllBytes(Path.Combine(Data, "standard", "xcom1", "SOUND", name), data);
 
     private void Write(string path, string text)
     {

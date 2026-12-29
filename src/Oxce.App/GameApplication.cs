@@ -501,11 +501,11 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         return options;
     }
 
-    private void Publish(GameContent content, SoundLibrary? sounds)
+    private void Publish(GameContent content, SoundLibrary? sounds, MusicLibrary? music)
     {
         // A mod sets options of the game's lists only, so none that the port refuses (ModUserOptions).
         App.SetContent(content.Content.Presentation, WithChanges(content.Options), options => content.LoadLanguage(options, _start.Log.Diagnostics));
-        Audio.SetContent(sounds, content.Content.Presentation.InterfaceSounds);
+        Audio.SetContent(sounds, content.Content.Presentation.InterfaceSounds, music);
         Content = content with { Options = App.Options };
         // The load has warned of a master whose ID names no folder.
         Saves = new SaveCatalogue(
@@ -525,6 +525,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         private Task? _worker;
         private GameContent? _content;
         private SoundLibrary? _sounds;
+        private MusicLibrary? _music;
         private bool _disposed;
         private volatile string _stage = "";
         private volatile string _failure = "";
@@ -541,7 +542,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         public void Start() =>
             _worker ??= Task.Factory.StartNew(Load, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-        public void Publish() => game.Publish(_content!, _sounds);
+        public void Publish() => game.Publish(_content!, _sounds, _music);
 
         public void Dispose()
         {
@@ -586,6 +587,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
                     game._languageWarnings ??= CampaignComposition.CreateLanguageWarnings(log.Diagnostics));
                 RequireResources(content);
                 _sounds = CampaignComposition.LoadSounds(content.Content.Presentation, content.Options, game.Mute, log.Diagnostics);
+                _music = CampaignComposition.LoadMusic(content.Content.Presentation, content.Options, game.Mute, log.Diagnostics);
                 // They stay loaded for the process, also over a restart.
                 game._extensions ??= ManagedExtensionHost.LoadFromDirectory(Path.Combine(game._start.DataFolder!, "extensions"), log.Diagnostics, cancellationToken: _stop.Token);
                 log.Write(LogLevel.Information, "Language loaded successfully.");

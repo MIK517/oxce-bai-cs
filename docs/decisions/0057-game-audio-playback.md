@@ -218,7 +218,7 @@ Samples of more than 16 bits lose the lowest ones. The reference leaves the form
 in 5 of these 6 the reference's library gives up at the damage. In the sixth a changed bit tells more partitions than the samples can be shared among: the port gives up that frame, as RFC 9639 has it, while the library rounds, reads on and loses the next three frames too.
 
 - As in the reference, a frame with a wrong checksum is silent for its time, a frame that cannot be read is missing, and the sound goes on at the next one. A track that is cut ends with its last whole frame. None of this has a diagnostic.
-- A file that is cut before its first frame cannot be opened, as in the reference, so the lookup goes on to the next format. One that ends just there opens in both and has no sound.
+- A file that is cut before its first frame cannot be opened, as in the reference, so the lookup goes on to the next format. As a track, one that ends just there opens in both and has no sound; as a sound the port refuses it ("The sound has no samples."), and what the reference does with one was not asked.
 - Nothing is read behind the frame that has the last sample by the stream's information. That frame is heard whole.
 
 What differs from the reference:
@@ -234,6 +234,24 @@ What differs from the reference:
 - **A frame of another rate or number of channels** ends the track with a diagnostic, or the sound is refused, since a source has one of each. One of other bits is played with its own.
 - **The limits:** 384,000 Hz; 64 MiB before the first frame and 16 MiB for an ID3 tag; 16 MiB in a row without an undamaged frame, which also holds for the length of a frame; and 4,194,304 samples of all channels, eight of the largest frames, decoded in frames that are then given up. The samples that are heard pay for as many of these, and they begin anew when a track is repeated.
   The reference has none of these limits.
+
+**As built in S6.** How a track is found and asked for: `RuntimeMusicTracks` notes at the load which files each track of the `musics` rules has, `MusicLibrary` draws a track and opens its first file that can be opened, and `AudioService.PlayMusic(name, number)` is `Mod::playMusic`.
+
+- The files are looked up by name in the folder `SOUND` itself, without its subfolders, whatever the case of the letters. Without a preferred format, a rule's name that has its extension already is looked up first, as `MUSIC_AUTO` does there.
+- The name asked for last is kept, not the track: asking for it again changes nothing, also after a stop of the music. The next content begins without a name.
+- The track is drawn where it is opened, by the thread that opens it. A file that fails, its first piece included, is told once and not tried again before the content is loaded again. A track without another file is gone, and another one is drawn.
+- `GeoscapeState::init` before the first base stands plays the exact track `GMGEO1`; a new campaign starts with it, not only the quick battle.
+- The geoscape of the present client has no states. So each tick looks at what is on top: the globe is initialised when it becomes the top, and between two windows of the queue, but not between a window and the one that its button pushes.
+
+What differs from the reference:
+
+- **An exact track that is missing** (`GMGEO1`) ends the reference's program with an exception. Here it is a diagnostic, and what plays goes on, as for any name without a track.
+- **A track that fails when it is opened** was found at the load there, so it never was one. Here the name counts as not asked for once that is known, and the one before it as the last one again.
+- **A number out of range** in `preferredMusic` counts as a preferred format without a file here. The reference would read beside its table of extensions.
+- **A tracker module** beside other files is passed over with a diagnostic at the load, also when it is the preferred format.
+- **AdLib, GM CAT and MIDI** are passed over until their sources are there (S10, S11). Until then the original games have no music, and a track of a mod that has only such a file is told as missing when it is asked for.
+- **The interfaces of the geoscape's own screens** (the geoscape, its windows as the monthly report, the events and the research, and the base screens): a mod's `music` on them is silent, since the present client draws them without a `ScreenState`, which alone plays it. Of the private mods' rules only `soldierMemorial` names music there. Each screen gets it when it becomes a `ScreenState` (branches 7 to 10).
+- **The debriefing's cutscene and the briefing's** are not played yet (branch 11). The briefing's music plays at once instead of after its cutscene.
 
 ## Consequences
 

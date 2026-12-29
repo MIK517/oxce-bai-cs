@@ -116,6 +116,7 @@ public sealed class NamespaceLayeringTests
         // The presentation projection the geoscape's images read (branch 1 S5).
         "Oxce.Mods.Rulesets.Runtime.RuntimeImage",
         "Oxce.Mods.Rulesets.Runtime.RuntimePalette",
+        "Oxce.Mods.Rulesets.Runtime.RuntimeMusicFormat",
         "Oxce.Mods.Rulesets.Runtime.RuntimePresentationContent",
         "Oxce.Mods.Rulesets.Runtime.RuntimeSurfaceSet",
         // The table of the battle's vapour (branch 3 S7).

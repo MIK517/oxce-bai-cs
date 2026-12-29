@@ -21,6 +21,7 @@ public sealed class DebriefingState : DebriefingWindowState
     private int _page;
     private string _currentTooltip = "";
     private bool _cutsceneNamed;
+    private bool _musicPlayed;
 
     /// <param name="context">The screen context.</param>
     /// <param name="report">What is shown.</param>
@@ -173,6 +174,13 @@ public sealed class DebriefingState : DebriefingWindowState
     public override void Init()
     {
         base.Init();
+        if (!_musicPlayed)
+        {
+            // The end of prepareDebriefing, which init runs once.
+            _musicPlayed = true;
+            var constants = Context.Content.Constants;
+            Context.Audio?.PlayMusic(Report.PositiveScore ? constants.GoodDebriefingMusic : constants.BadDebriefingMusic);
+        }
         if (_cutsceneNamed || Report.Cutscene.Length == 0) return;
         _cutsceneNamed = true;
         Refuse($"{CutsceneCode}: {Report.Cutscene}");

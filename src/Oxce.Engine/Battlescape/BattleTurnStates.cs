@@ -9,8 +9,8 @@ namespace Oxce.Engine.Battlescape;
 /// reads from the deployment (the custom deployment of a base defense and a UFO's deployment included), the target and
 /// craft lines the briefing set and whether the rules have operation names. OK (the button, <c>keyOk</c> or
 /// <c>keyCancel</c>) closes it at the battlescape's base resolution and, unless it only shows information, hands over to
-/// the battlescape (<c>btnOkClick</c>'s next states, the client's). The cutscene and music are the client's presentation:
-/// <see cref="Init"/> hands them to it. The preview's description suffixes are the craft deployment preview's, which
+/// the battlescape (<c>btnOkClick</c>'s next states, the client's). The cutscene is the client's presentation:
+/// <see cref="Init"/> hands it to it, and plays the music. The preview's description suffixes are the craft deployment preview's, which
 /// opens no battle in the port.
 /// </summary>
 public sealed class BriefingState : ScreenState
@@ -18,7 +18,6 @@ public sealed class BriefingState : ScreenState
     private readonly bool _infoOnly;
     private readonly Action? _confirmed;
     private readonly Action<string>? _playCutscene;
-    private readonly Action<string>? _playMusic;
     private string _cutscene;
 
     /// <param name="context">The screen context, with its <see cref="ScreenContext.Display"/>.</param>
@@ -26,17 +25,15 @@ public sealed class BriefingState : ScreenState
     /// <param name="confirmed">The battlescape's start after OK (the pre-battle inventory or the aliens' crash); not called when <paramref name="infoOnly"/>.</param>
     /// <param name="infoOnly">The briefing reopened in the battle, or a reinforcement wave's: OK only closes it.</param>
     /// <param name="customBriefing">A reinforcement wave's briefing, which plays its cutscene and music even when <paramref name="infoOnly"/>.</param>
-    /// <param name="playCutscene">The client's <c>CutsceneState</c> for the briefing's cutscene.</param>
-    /// <param name="playMusic">The client's <c>Mod::playMusic</c> for the briefing's music.</param>
+    /// <param name="playCutscene">The client's <c>CutsceneState</c> for the briefing's cutscene, after which the briefing is initialised again; without one (branch 11) the music plays at once.</param>
     public BriefingState(ScreenContext context, BattleBriefing briefing, Action? confirmed = null, bool infoOnly = false,
-        bool customBriefing = false, Action<string>? playCutscene = null, Action<string>? playMusic = null)
+        bool customBriefing = false, Action<string>? playCutscene = null)
         : base(context)
     {
         Briefing = briefing ?? throw new ArgumentNullException(nameof(briefing));
         _infoOnly = infoOnly;
         _confirmed = confirmed;
         _playCutscene = playCutscene;
-        _playMusic = playMusic;
         RequireDisplay().UseBase(static display => display.GeoscapeBase);
 
         Window = new Window(this, 320, 200);
@@ -103,15 +100,15 @@ public sealed class BriefingState : ScreenState
     {
         base.Init();
         if (DisablesCutsceneAndMusic) return;
-        if (_cutscene.Length != 0)
+        if (_cutscene.Length != 0 && _playCutscene is not null)
         {
             var cutscene = _cutscene;
             _cutscene = "";
-            _playCutscene?.Invoke(cutscene);
+            _playCutscene(cutscene);
         }
         else
         {
-            _playMusic?.Invoke(Briefing.Music);
+            Context.Audio?.PlayMusic(Briefing.Music);
         }
     }
 

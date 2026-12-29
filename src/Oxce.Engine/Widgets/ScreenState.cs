@@ -225,7 +225,7 @@ public abstract class ScreenState
     /// State::init: the screen takes the state's palette (<see cref="ScreenContext.ScreenPalette"/>, also when another
     /// state calls this directly), the cursor its palette and colour (<see cref="ScreenContext.InitCursor"/>) and every window
     /// is invalidated. The first time the state's own sound is played (<see cref="CustomSound"/>, else its interface's), and its windows then open
-    /// without theirs. The fps counter's palette is branch 11's, the interface's music S6's of the audio branch.
+    /// without theirs. Then its interface's music, each time. The fps counter's palette is branch 11's.
     /// </summary>
     public virtual void Init()
     {
@@ -250,6 +250,7 @@ public abstract class ScreenState
             if (muteWindows) window.Mute();
             window.Invalidate();
         }
+        if (Interface is { Music.Length: > 0 }) Context.Audio?.PlayMusic(Interface.Music);
     }
 
     /// <summary>Whether the state is still open, for a sound of its own that has to be loaded first (ADR 0057).</summary>

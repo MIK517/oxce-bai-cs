@@ -145,6 +145,43 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         ], sums);
     }
 
+    /// <summary>The tracks of the rules, by the lookup of the game: which have a file, and that each file opens with its first piece. The original games' music waits for AdLib, GM.CAT and MIDI, so that their names are silent (Phase 8 branch 5 S6).</summary>
+    [Theory]
+    [InlineData("xcom1", "-", "; silent: GMDEFEND GMENBASE GMGEO GMINTER GMLOSE GMMARS GMNEWMAR GMSTORY")]
+    [InlineData("xcom2", "-", "; silent: GMATTBAS GMBIGMAR GMDEBGOO GMDEBPOR GMDEFBAS GMDEFEND GMGEO GMINTER GMISPOSH GMLOSE GMWAITLO")]
+    [InlineData("40k", "-", "Mp3Source 1, VorbisSource 41; silent: ")]
+    [InlineData("40k", "40k_ROSIGMA_edits", "VorbisSource 103; silent: ")]
+    public void EveryTrackWithAFileOpens(string master, string addOn, string formats)
+    {
+        var loaded = InstallationContentLoader.Load(InstallationLoadRequest.ForMasterAndAddOn(TestFixtures.RequirePrivateInstallation(), master, addOn, TestFixtures.Engine), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+        var presentation = loaded.Content!.Presentation;
+        var diagnostics = new DiagnosticCollector();
+        var tracks = presentation.LoadMusicTracks(UserOptions.Defaults, diagnostics);
+        var library = new MusicLibrary(tracks, diagnostics);
+        var found = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var track in tracks.Names)
+        {
+            foreach (var source in tracks.SourcesOf(track))
+            {
+                using var file = SoundFileCodec.OpenStream(source.File.OpenRead);
+                Assert.NotEqual(0, file.Read(new short[4_096 * file.Channels]));
+            }
+            using var opened = library.Open(track, static source => source);
+            Assert.NotNull(opened);
+            found[opened.GetType().Name] = found.GetValueOrDefault(opened.GetType().Name) + 1;
+        }
+        var deployments = loaded.Content.RuntimeRules.AlienDeployments.Rules.Select(static rule => rule.Value.Battle).ToArray();
+        string[] named = [.. presentation.Interfaces.Values.Select(static rule => rule.Music), .. loaded.Content.RuntimeRules.Events.Rules.Select(static rule => rule.Value.Payload.Music),
+            .. deployments.Select(static rule => rule.Briefing.Music), .. deployments.SelectMany(static rule => rule.Reinforcements).Select(static wave => wave.Briefing?.Music ?? ""),
+            presentation.Constants.GoodDebriefingMusic, presentation.Constants.BadDebriefingMusic, "GMGEO", "GMINTER", "GMLOSE"];
+        var silent = named.Where(static name => name.Length != 0).Distinct().Where(name => library.Draw(name, 0, static _ => 0) is null).Order(StringComparer.Ordinal);
+        var text = string.Join(", ", found.Select(static pair => $"{pair.Key} {pair.Value}")) + "; silent: " + string.Join(' ', silent);
+        output.WriteLine(text);
+        Assert.Empty(diagnostics.Snapshot());
+        Assert.Equal(formats, text);
+    }
+
     private void Check(RuntimePresentationContent presentation, string name, int preferred, RuntimeSoundFormat format, string sets, string outcomes, bool streams)
     {
         var diagnostics = new DiagnosticCollector();

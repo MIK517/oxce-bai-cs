@@ -1,6 +1,7 @@
 using Oxce.Core.Graphics;
 using Oxce.Core.Options;
 using Oxce.Engine;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
@@ -693,6 +694,30 @@ public sealed class GeoscapeBattleHostTests
         client.Pass(Step);
         Assert.IsType<DebriefingState>(client.Battle.Top);
         return client;
+    }
+
+    [Fact]
+    public void TheGlobesMusicComesBackAfterTheBattlesLastWindow()
+    {
+        var client = Debriefed(out var campaign, out _, out var local);
+        using var session = local;
+        using var audio = new AudioService(static () => null);
+        client.Setup.Layer!.Audio = audio;
+        for (var battle = 0; battle < 2; battle++)
+        {
+            for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
+            client.Pass(Step);
+            Assert.Equal("GMGEO", audio.Cues[^1].Set);
+            if (battle != 0) break;
+            // The next one begins straight from the globe, and is over without a debriefing.
+            ((CampaignBattles)campaign.GetQuery<IBattleQuery>()!).SetBattle(Battle(Briefing()));
+            client.Pass(Step);
+            Assert.True(client.BasesOpen);
+            audio.PlayMusic("BATTLE");
+            ((CampaignBattles)campaign.GetQuery<IBattleQuery>()!).SetBattle(null);
+            while (client.Battle.Count != 0) client.Setup.Layer!.Screens!.Pop();
+        }
+        Assert.Equal(["GMGEO", "BATTLE", "GMGEO"], audio.Cues.Where(static cue => cue.Set is "GMGEO" or "BATTLE").Select(static cue => cue.Set));
     }
 
     /// <summary>

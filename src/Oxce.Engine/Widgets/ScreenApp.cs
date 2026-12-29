@@ -155,7 +155,7 @@ public sealed partial class ScreenApp
         Context.Ui.Apply(options);
         ApplyInputOptions(options);
         SetVolumes(options);
-        if (Context.Audio is { } audio) audio.Stereo = options.GetBool("StereoSound");
+        if (Context.Audio is { } audio) TakeOptions(audio);
         Context.Language = _loadLanguage?.Invoke(options);
         if (Context.Language is { } language) Options = Options.With("language", language.Id);
     }
@@ -180,7 +180,7 @@ public sealed partial class ScreenApp
     public void UseAudio(AudioService audio)
     {
         Context.Audio = audio ?? throw new ArgumentNullException(nameof(audio));
-        audio.Stereo = Options.GetBool("StereoSound");
+        TakeOptions(audio);
         VolumesChanged = volumes => audio.SetVolumes(volumes.Sound, volumes.Music, volumes.Interface);
         BackgroundMute = audio.SetBackground;
         Context.ButtonPressSound = audio.PlayButtonPress;
@@ -191,6 +191,9 @@ public sealed partial class ScreenApp
             audio.PlayWindowPopup(() => top is null || Compositor.States.Contains(top));
         };
     }
+
+    private void TakeOptions(AudioService audio) =>
+        (audio.Stereo, audio.MusicAlwaysLoops) = (Options.GetBool("StereoSound"), Options.GetBool("musicAlwaysLoop"));
 
     /// <summary>Takes the volumes of the options, which need not be the application's yet.</summary>
     public void SetVolumes(UserOptions options)

@@ -32,8 +32,6 @@ public static class ResourceDescriptorResolver
     /// </summary>
     internal static int SharedSounds(IReadOnlyDictionary<string, int> counts, string set) => counts.TryGetValue(set, out var count) ? count : int.MaxValue;
 
-    private static readonly string[] MusicExtensions = [".flac", ".ogg", ".mp3", ".mod", ".wav", ".mid"];
-
     public static ResourceResolutionResult Resolve(
         ModLoadPlan plan,
         Phase3ContentCatalog content,
@@ -240,16 +238,6 @@ public static class ResourceDescriptorResolver
             cancellationToken.ThrowIfCancellationRequested();
             AddDirect(ResourceKind.Font, $"font/{fontFile}", "Language/" + fontFile,
                 ResourceLoadPolicy.Preload, "fonts", fontFile);
-        }
-        foreach (var rule in content.Presentation.Music.Rules)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var name = rule.Value.ResolveName(rule.Id);
-            var candidates = MusicExtensions
-                .Select(extension => "SOUND/" + name + extension)
-                .ToArray();
-            AddOptionalCandidate(ResourceKind.Music, $"music/{rule.Id}", candidates, ResourceLoadPolicy.Stream,
-                "musics", rule.Id, rule.LastUpdateSource);
         }
         foreach (var rule in content.Presentation.Videos.Rules)
         {

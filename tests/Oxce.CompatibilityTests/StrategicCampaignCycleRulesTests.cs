@@ -1,5 +1,8 @@
 using Oxce.Core.Random;
+using Oxce.Engine.Geoscape;
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
@@ -112,6 +115,7 @@ public sealed class StrategicCampaignCycleRulesTests
                 spawnedPersons: 2
                 spawnedPersonType: RECRUIT
                 spawnedPersonName: STR_HERO
+                music: GMEVENT
                 spawnedSoldier: {rank: 2}
                 everyMultiItemList: {SUPPLY: 2, CORPSE: 1}
                 everyItemList: [SUPPLY, SUPPLY]
@@ -132,6 +136,9 @@ public sealed class StrategicCampaignCycleRulesTests
         Assert.Equal(("STR_GIFT_DESC", "WIN_VIDEO", true, 5, -10), (payload.Description, payload.Cutscene, payload.CitySpecific,
             payload.Points, payload.Funds));
         Assert.Equal(["REGION"], payload.Regions);
+        Assert.Equal("GMEVENT", payload.Music);
+        var window = GeoscapeNotifications.Describe(new CampaignEventOpened(new CampaignEventWindow("STR_GIFT", "REGION", "", [], "", "")), new CampaignWorldOverview([], 0, 0), static key => key, rules);
+        Assert.Equal("GMEVENT", window!.Music);
         Assert.Equal(("CARRIER", 2, "RECRUIT", "STR_HERO"), (payload.SpawnedCraftType, payload.SpawnedPersons,
             payload.SpawnedPersonType, payload.SpawnedPersonName));
         Assert.Equal(2, payload.SpawnedSoldierTemplate!.Integers["rank"]);

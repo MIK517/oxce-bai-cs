@@ -1,0 +1,173 @@
+using Oxce.Core.Diagnostics;
+using Oxce.Engine.Audio;
+using Oxce.Mods;
+using Oxce.Mods.Rulesets.Runtime;
+using Oxce.UnitTests.Formats;
+using Oxce.UnitTests.Resources;
+using Xunit;
+
+namespace Oxce.UnitTests.Engine;
+
+/// <summary>The music that is asked for by name (<c>Mod::playMusic</c>), over a content of its own.</summary>
+public sealed class AudioServiceNamedMusicTests : IDisposable
+{
+    private const string Rules = "musics:\n  - type: GMGEO1\n  - type: GMGEO2\n  - type: GMINTER\n  - type: GMSTORY\n  - type: GMWIN\n  - type: GMLOSE\n  - type: GMBAD\n";
+
+    private readonly SoundLibraryTests.Game _game = new(Rules);
+    private readonly DiagnosticCollector _diagnostics = new();
+    private readonly HeldLoads _loads = new();
+    private readonly List<RecordingAudioDevice> _devices = [];
+    private readonly AudioService _audio;
+    private int _choice;
+
+    public AudioServiceNamedMusicTests() => _audio = new AudioService(() =>
+    {
+        _devices.Add(new RecordingAudioDevice());
+        return _devices[^1];
+    }, _diagnostics, random: count => Math.Min(_choice, count - 1), loads: _loads, decode: static _ => { });
+
+    public void Dispose()
+    {
+        _audio.Dispose();
+        _game.Dispose();
+    }
+
+    [Fact]
+    public void ANameThatPlaysAlreadyIsNotPlayedAgainUntilAnotherOneIsAskedFor()
+    {
+        Give("gmgeo1", "gmgeo2", "gminter");
+        _choice = 1;
+        _audio.PlayMusic("GMGEO");
+        _audio.PlayMusic("GMGEO");
+        Assert.Null(Assert.Single(_audio.Cues).Track);
+        Settle();
+        _audio.PlayMusic("GMGEO", 1);
+        Assert.Equal(new AudioCue(AudioCueKind.LoopedTrack, "GMGEO", 0, AudioBus.Music, 0, AudioCueOutcome.Played, "GMGEO2"), Assert.Single(_audio.Cues));
+        Assert.Equal(("GMGEO2", RuntimeMusicFormat.Wave), (_audio.CurrentTrack, _audio.MusicFormat));
+
+        // Music::stop does not touch the name, so the same music stays silent.
+        _audio.StopMusic();
+        _audio.PlayMusic("GMGEO");
+        Settle();
+        Assert.Equal((2, false, null), (_audio.Cues.Count, _audio.IsMusicPlaying, _audio.MusicFormat));
+
+        Play("GMINTER");
+        _choice = 0;
+        Play("GMGEO");
+        Assert.Equal(["GMGEO2", null, "GMINTER", "GMGEO1"], _audio.Cues.Select(static cue => cue.Track));
+        Play("GMINTER");
+        _audio.PlayMusic("GMGEO", 2);
+        Settle();
+        Assert.Equal("GMGEO2", _audio.CurrentTrack);
+        Assert.Empty(_diagnostics.Snapshot());
+    }
+
+    [Theory]
+    [InlineData("GMSTORY", false, AudioCueKind.Track)]
+    [InlineData("GMWIN", false, AudioCueKind.Track)]
+    [InlineData("GMLOSE", false, AudioCueKind.Track)]
+    // The name that is asked for counts, not the track.
+    [InlineData("GMSTOR", false, AudioCueKind.LoopedTrack)]
+    [InlineData("GMGEO", false, AudioCueKind.LoopedTrack)]
+    [InlineData("GMSTORY", true, AudioCueKind.LoopedTrack)]
+    [InlineData("GMLOSE", true, AudioCueKind.LoopedTrack)]
+    public void TheStorysTheVictorysAndTheDefeatsMusicIsPlayedOnceUnlessTheOptionRepeatsIt(string name, bool always, AudioCueKind kind)
+    {
+        Give("gmgeo1", "gmstory", "gmwin", "gmlose");
+        _audio.MusicAlwaysLoops = always;
+        Play(name);
+        Assert.Equal((kind, AudioCueOutcome.Played), (_audio.Cues[0].Kind, _audio.Cues[0].Outcome));
+        // A track of three frames that is repeated fills the first piece.
+        Assert.Equal(kind == AudioCueKind.LoopedTrack ? StreamedAudio.PieceFrames : 3, _devices[0].Streams[0].Audio.DecodedFrames);
+    }
+
+    [Fact]
+    public void ANameWithoutATrackChangesNothingAndIsToldOnce()
+    {
+        Give("gmgeo1", "gminter");
+        Play("GMGEO");
+        _audio.PlayMusic("GMINTER");
+        _audio.PlayMusic("GMTACTIC");
+        _audio.PlayMusic("GMTACTIC");
+        _audio.PlayMusic("GMGEO", 7);
+        Settle();
+        Assert.Equal([AudioCueOutcome.Played, AudioCueOutcome.Played, AudioCueOutcome.Missing, AudioCueOutcome.Missing, AudioCueOutcome.Missing], _audio.Cues.Select(static cue => cue.Outcome));
+        Assert.Equal("GMINTER", _audio.CurrentTrack);
+        var told = _game.Diagnostics.Snapshot();
+        Assert.All(told, static item => Assert.Equal(ModDiagnosticCodes.MissingMusic, item.Code));
+        Assert.Equal(["Music GMTACTIC has", "Music GMGEO7 has"], told.Select(static item => string.Join(' ', item.Message.Split(' ').Take(3))));
+    }
+
+    [Fact]
+    public void WhenATrackCannotBeOpenedAnotherOneIsDrawnAndWithoutAnyTheOldMusicStays()
+    {
+        _game.Write("SOUND/gmbad.ogg", "no sound"u8.ToArray());
+        _game.Write("SOUND/gmgeo1.ogg", "no sound"u8.ToArray());
+        Give("gmgeo2", "gminter");
+        Play("GMGEO");
+        Assert.Equal(("GMGEO2", AudioCueOutcome.Played), (_audio.Cues[^1].Track, _audio.Cues[^1].Outcome));
+        Play("GMBAD");
+        Assert.Equal((AudioCueOutcome.NotDecodable, true, "GMGEO2"), (_audio.Cues[^1].Outcome, _audio.IsMusicPlaying, _audio.CurrentTrack));
+        // The failed name was never asked for: the music that is heard is still the last one.
+        Play("GMGEO");
+        Assert.Equal(2, _audio.Cues.Count);
+        Play("GMBAD");
+        Assert.Equal(AudioCueOutcome.Missing, _audio.Cues[^1].Outcome);
+        Assert.Equal(3, _game.Diagnostics.Snapshot().Count);
+        Assert.Empty(_diagnostics.Snapshot());
+    }
+
+    [Fact]
+    public void AnotherContentStartsWithoutANameAndAGameWithoutADeviceLogsEachNameOnce()
+    {
+        Give("gmgeo1");
+        Play("GMGEO");
+        _audio.SetContent(null, RuntimeInterfaceSounds.Default, MusicLibraryTests.Library(_game));
+        Assert.Equal("", _audio.CurrentTrack);
+        Play("GMGEO");
+        Assert.Equal(["GMGEO1", "GMGEO1"], _audio.Cues.Select(static cue => cue.Track));
+
+        using var mute = new AudioService(static () => null);
+        foreach (var name in new[] { "GMGEO", "GMGEO", "GMINTER", "GMGEO" }) mute.PlayMusic(name);
+        Assert.Equal([("GMGEO", AudioCueOutcome.Muted), ("GMINTER", AudioCueOutcome.Muted), ("GMGEO", AudioCueOutcome.Muted)], mute.Cues.Select(static cue => (cue.Set, cue.Outcome)));
+    }
+
+    [Fact]
+    public void TheFormatIsWhatTheFileReallyIs()
+    {
+        var flac = new FlacTestFile();
+        var vorbis = new VorbisTestFile { Seed = 5 };
+        foreach (var (name, data) in new[]
+        {
+            ("gmgeo1.mp3", (byte[])[.. flac.Head(), .. flac.Frame(flac.Samples(192, 1), [new(1), new(1)])]), ("gminter.flac", vorbis.File(vorbis.Packets(6))),
+            ("gmwin.ogg", Mp3TestFile.Join(Mp3TestFile.Tone(), Mp3TestFile.Tone(), Mp3TestFile.Tone())),
+        }) _game.Write("SOUND/" + name, data);
+        Give();
+        Assert.Null(_audio.MusicFormat);
+        var formats = new List<RuntimeMusicFormat?>();
+        foreach (var name in new[] { "GMGEO", "GMINTER", "GMWIN" })
+        {
+            Play(name);
+            formats.Add(_audio.MusicFormat);
+        }
+        Assert.Equal([RuntimeMusicFormat.Flac, RuntimeMusicFormat.Ogg, RuntimeMusicFormat.Mp3], formats);
+    }
+
+    private void Give(params string[] waves)
+    {
+        foreach (var name in waves) _game.Write($"SOUND/{name}.wav", SoundFileCodecTests.Wave(1, 2, 3));
+        _audio.SetContent(null, RuntimeInterfaceSounds.Default, MusicLibraryTests.Library(_game));
+    }
+
+    private void Play(string name)
+    {
+        _audio.PlayMusic(name);
+        Settle();
+    }
+
+    private void Settle()
+    {
+        _loads.Run();
+        _audio.Update();
+    }
+}

@@ -1,6 +1,8 @@
+using System.Reflection;
 using Oxce.Core.Options;
 using Oxce.Core.Random;
 using Oxce.Engine;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
@@ -13,7 +15,9 @@ using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 using Oxce.TestSupport;
+using Oxce.UnitTests.Formats;
 using Oxce.UnitTests.Gameplay;
+using Oxce.UnitTests.Resources;
 using Xunit;
 
 namespace Oxce.UnitTests.Engine;
@@ -807,6 +811,212 @@ public sealed class GeoscapeClientTests
         client.Screens.Push(screen);
         client.Revealed(InputKeyModifiers.LeftShift);
         Assert.Equal([InputKeyModifiers.LeftShift], screen.Held);
+    }
+
+    [Fact]
+    public void ANewCampaignStartsWithTheFirstGlobeMusicAndTheGlobePlaysAgainWhenItIsTheTopAgain()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        using var audio = new AudioService(static () => null);
+        var client = Client(TestFixtures.CreateLogisticsCampaign(content, "Geoscape"), content, layer: Layer(audio));
+        client.Tick(Step);
+        // The first base is not placed yet, which covers the globe.
+        Assert.Equal(["GMGEO"], Names(audio));
+
+        client = Client(Placed(content), content, layer: Layer(audio));
+        for (var step = 0; step < 3; step++) client.Tick(Step);
+        audio.PlayMusic("OTHER");
+        for (var step = 0; step < 3; step++) client.Tick(Step);
+        Assert.Equal(["GMGEO", "OTHER"], Names(audio));
+        // GeoscapeState::init, when the application's state above is gone and when a window of its own is.
+        client.Revealed();
+        client.Tick(Step);
+        Key(client, 'i');
+        client.Tick(Step);
+        audio.PlayMusic("OTHER");
+        client.Tick(Step);
+        Assert.Equal(["GMGEO", "OTHER", "GMGEO", "OTHER"], Names(audio));
+        Key(client, 27);
+        client.Tick(Step);
+        Assert.Equal(["GMGEO", "OTHER", "GMGEO", "OTHER", "GMGEO"], Names(audio));
+    }
+
+    [Theory]
+    [InlineData(false, false, "GMGEO1")]
+    [InlineData(true, false, "GMGEO2")]
+    // A campaign with a base whose world is refused has begun all the same.
+    [InlineData(true, true, "GMGEO2")]
+    public void OnlyTheGlobeBeforeTheFirstBaseHasTheFirstTrack(bool placed, bool refused, string track)
+    {
+        using var game = new SoundLibraryTests.Game("musics:\n  - type: GMGEO1\n  - type: GMGEO2\n");
+        foreach (var name in new[] { "gmgeo1", "gmgeo2" }) game.Write($"SOUND/{name}.wav", SoundFileCodecTests.Wave(1, 2, 3));
+        var loads = new HeldLoads();
+        using var audio = new AudioService(static () => new RecordingAudioDevice(), random: static count => count - 1, loads: loads, decode: static _ => { });
+        audio.SetContent(null, RuntimeInterfaceSounds.Default, MusicLibraryTests.Library(game));
+        var content = CampaignLogisticsTests.LoadFixture();
+        var client = Client(placed ? Placed(content) : TestFixtures.CreateLogisticsCampaign(content, "Geoscape"), content, layer: Layer(audio),
+            adjust: session => refused ? session with { Commands = new RefusedWorld(session.Commands) } : session);
+        Assert.Equal(placed && !refused, client.Idle);
+        client.Tick(Step);
+        AudioServiceTests.Settle(audio, loads);
+        Assert.Equal(track, audio.CurrentTrack);
+    }
+
+    [Fact]
+    public void AWindowsOwnMusicEndsWithTheNextWindowOfTheQueueButNotWithAPushedOne()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        using var audio = new AudioService(static () => null);
+        var client = Client(Placed(content), content, layer: Layer(audio));
+        client.Tick(Step);
+        GeoscapePopup Window(string music, GeoscapePopup? next = null) => new("WINDOW", [], [new("OK", OkKey: true, CancelKey: true) { Next = next }]) { Music = music };
+        foreach (var window in new[] { Window("EVENT", next: Window("")), Window(""), Window("GMLOSE") }) Queue(client, window);
+        client.Tick(Step);
+        Assert.Equal(["GMGEO", "EVENT"], Names(audio));
+        // The window that OK pushed covers the globe without a gap.
+        Key(client, 27);
+        client.Tick(Step);
+        Assert.Equal((3, 2), (client.Popups.Count, Names(audio).Length));
+        // The next of the queue opens from the globe.
+        Key(client, 27);
+        client.Tick(Step);
+        Assert.Equal(["GMGEO", "EVENT", "GMGEO"], Names(audio));
+        Key(client, 27);
+        client.Tick(Step);
+        audio.PlayMusic("MENU");
+        // The window is the top again when the menu above it is gone.
+        client.Revealed();
+        client.Tick(Step);
+        Key(client, 27);
+        client.Tick(Step);
+        Assert.Equal(["GMGEO", "EVENT", "GMGEO", "GMLOSE", "MENU", "GMLOSE", "GMGEO"], Names(audio));
+    }
+
+    [Fact]
+    public void AWindowThatIsQueuedBehindTheBaseScreensIsHeardOnceTheyAreGone()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        using var audio = new AudioService(static () => null);
+        var client = Client(Placed(content), content, layer: Layer(audio));
+        client.Tick(Step);
+        Key(client, 'b');
+        Queue(client, new("WINDOW", [], [new("OK", OkKey: true, CancelKey: true)]) { Music = "EVENT" });
+        client.Tick(Step);
+        Assert.True(client.BasesOpen);
+        audio.PlayMusic("OTHER");
+        client.Tick(Step);
+        Assert.Equal(["GMGEO", "OTHER"], Names(audio));
+        // GeoscapeState::init and then its think, which opens the window.
+        Key(client, 27);
+        client.Tick(Step);
+        Assert.False(client.BasesOpen);
+        Assert.Equal(["GMGEO", "OTHER", "GMGEO", "EVENT"], Names(audio));
+    }
+
+    [Fact]
+    public void AWindowBelowTheInterceptListIsTheTopAgainWithoutTheGlobeBetweenThem()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        using var audio = new AudioService(static () => null);
+        var client = Client(Placed(content), content, layer: Layer(audio));
+        client.Tick(Step);
+        var target = new WorldTargetReference(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 1, 1, 1);
+        Queue(client, new("WINDOW", [], [new("INTERCEPT", OkKey: true) { Intent = new InterceptIntent(target) }, new("CANCEL", CancelKey: true)]) { Music = "EVENT" });
+        client.Tick(Step);
+        Key(client, 13);
+        client.Tick(Step);
+        Assert.Equal(2, client.Popups.Count);
+        audio.PlayMusic("OTHER");
+        Key(client, 27);
+        client.Tick(Step);
+        Assert.Equal("WINDOW", Assert.Single(client.Popups).Title);
+        // State::init of the window alone.
+        Assert.Equal(["GMGEO", "EVENT", "OTHER", "EVENT"], Names(audio));
+    }
+
+    [Fact]
+    public void ACampaignThatIsLoadedOverTheGlobeStartsItsMusicAgain()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        using var audio = new AudioService(static () => null);
+        var loaded = Placed(content);
+        var client = Client(Placed(content), content, load: () => Hosted(loaded), layer: Layer(audio));
+        client.Tick(Step);
+        audio.PlayMusic("GMINTER");
+        client.Tick(Step);
+        Key(client, 0x40000042);
+        client.Tick(Step);
+        Assert.Equal("Campaign loaded.", client.Status);
+        Assert.Equal(["GMGEO", "GMINTER", "GMGEO"], Names(audio));
+    }
+
+    [Fact]
+    public void ADogfightHasItsMusicFromItsStartUntilTheGlobeIsTheTopAgainWithoutOne()
+    {
+        var content = CampaignLogisticsTests.LoadFixture();
+        using var audio = new AudioService(static () => null);
+        var dogfights = new Dogfights();
+        var client = Client(Placed(content), content, layer: Layer(audio), adjust: session => session with { Interceptions = dogfights });
+        client.Tick(Step);
+        dogfights.Windows = [Dogfights.Of(1)];
+        Again();
+        Assert.Equal(["GMGEO", "GMINTER"], Names(audio));
+        // The same one goes on, also in another slot, and the globe under a window is initialised with it.
+        audio.PlayMusic("OTHER");
+        dogfights.Windows = [Dogfights.Of(1) with { Number = 2 }];
+        Again();
+        Assert.Equal(3, Names(audio).Length);
+        client.Revealed();
+        client.Tick(Step);
+        Assert.Equal(["GMGEO", "GMINTER", "OTHER", "GMINTER"], Names(audio));
+        // Another one starts beside it.
+        audio.PlayMusic("OTHER");
+        dogfights.Windows = [Dogfights.Of(1), Dogfights.Of(2)];
+        Again();
+        Assert.Equal("GMINTER", Names(audio)[^1]);
+        // Its end alone changes nothing.
+        dogfights.Windows = [];
+        Again();
+        Assert.Equal("GMINTER", Names(audio)[^1]);
+        client.Revealed();
+        client.Tick(Step);
+        Assert.Equal("GMGEO", Names(audio)[^1]);
+
+        void Again()
+        {
+            // Anything that makes the client ask again.
+            Key(client, '1');
+            Key(client, '2');
+            client.Tick(Step);
+        }
+    }
+
+    private static ScreenContext Layer(AudioService audio)
+    {
+        var layer = ScreenHarness.BattleLayer();
+        layer.Audio = audio;
+        return layer;
+    }
+
+    // As GeoscapeState::popup, whose windows wait for the globe.
+    private static void Queue(GeoscapeClient client, GeoscapePopup window) =>
+        typeof(GeoscapeClient).GetMethod("Enqueue", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(client, [window, null, false]);
+
+    private static string[] Names(AudioService audio) => [.. audio.Cues.Where(static cue => cue.Bus == AudioBus.Music).Select(static cue => cue.Set)];
+
+    private sealed class RefusedWorld(ICampaignCommandTarget commands) : ICampaignCommandTarget
+    {
+        public CampaignCommandResult Execute(ICampaignCommand command) =>
+            command is EnterCampaignWorld ? new([new CampaignActionBlocked("refused")]) : commands.Execute(command);
+    }
+
+    private sealed class Dogfights : ICampaignInterceptionQuery
+    {
+        public IReadOnlyList<CampaignInterception> Windows { get; set; } = [];
+
+        public static CampaignInterception Of(int craft) => new(craft, 1, "STR_INTERCEPTOR", craft, 9, false, InterceptionMode.Standoff, 640, 560, "", false, false, false, [], []);
+
+        public IReadOnlyList<CampaignInterception> QueryInterceptions() => Windows;
     }
 
     private sealed class Landing : ICampaignLandingQuery, ICampaignCommandTarget

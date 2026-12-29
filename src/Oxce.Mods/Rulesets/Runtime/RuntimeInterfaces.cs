@@ -54,6 +54,7 @@ public sealed class RuntimeInterface
     /// <summary>Research and image pairs, tried in order by <see cref="GetBackgroundImage"/>.</summary>
     public ImmutableArray<KeyValuePair<string, string>> UpgradedBackgroundImages { get; }
 
+    /// <summary>RuleInterface::getMusic: what <c>State::init</c> plays, empty for none.</summary>
     public string Music { get; }
 
     /// <summary>
