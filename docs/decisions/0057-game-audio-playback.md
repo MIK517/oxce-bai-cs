@@ -93,7 +93,7 @@ licence. The font is read once, bounded in size, and a damaged one counts as non
 
 **Packages** are reviewed in the slice that adds them (ADR 0052). As of 2026-12-28 NuGet has NVorbis 0.10.5 (from 2022; 1.0 is a release
 candidate), NLayer 3.1.1 (MIT, no dependencies) and MeltySynth 2.4.1 (MIT, .NET Standard 2.1). NVorbis's page names no licence; the review takes it
-from the package itself. Input is a mod's file and so untrusted: each source has limits on its rate, channels, length and header sizes, tested with cut and damaged files.
+from the package itself. The reviews are below. Input is a mod's file and so untrusted: each source has limits on its rate, channels, length and header sizes, tested with cut and damaged files.
 
 **Who chooses a sound.**
 
@@ -135,9 +135,46 @@ leaves the service on `NullAudioOutput`, and `OptionsNoAudioState` stands in for
 - Each track has a thread of its own that decodes 2 s ahead and closes the file; one that never got its thread is closed by whoever drops it. The device's callback shares two counters with it and no lock. It does not wake the thread, which looks for room every quarter of a second.
 - A track is opened on another thread, with its first piece decoded. The one that plays goes on until then, where the reference changes them at once, and stays if the new one cannot be opened. Of several tracks asked for meanwhile only the last is played; the others are logged as dropped. A pause meanwhile holds the new track too.
 - A track shorter than a piece (4,096 frames) is kept in memory and read once: an archive's entry is opened again at each repeat, which for a track of a few frames would be thousands of times a second. A longer one is opened again at most once in a piece.
-- Damage further on in a file ends the track there: the pieces before it are heard, and one diagnostic tells of it, when the end is reached or the track is stopped before. What lies before the damage in the same piece is lost, 16 KiB of a WAV file, which is up to 1.5 s of mono ADPCM at 22,050 Hz. A track whose first piece is damaged counts as one that cannot be opened. In an archive a cut file shows only when the cut is reached, since the length of an entry is not relied on.
+- Damage further on in a file ends the track there: the pieces before it are heard, and one diagnostic tells of it, when the end is reached or the track is stopped before. What was decoded together with the damage is lost: up to the 16 KiB that a WAV file is read in, and of the piece what came before them, which is about 1.7 s of mono ADPCM at 22,050 Hz. A track whose first piece cannot be decoded counts as one that cannot be opened. In an archive a cut file shows only when the cut is reached, since the length of an entry is not relied on.
 - Where the decoder is late, the track waits for it and loses nothing. Such buffers are counted from the first frame heard on.
 - A WAV track may have any encoding that a WAV sound may, ADPCM too. One whose samples lie before their format is refused as a track, though not as a sound: an archive's entry could not go back to them.
+
+**The packages reviewed in S4** (2026-12-28), each as nuget.org serves it, by its metadata and its decompiled code, before anything of it ran:
+
+| | NVorbis 0.10.5 | NLayer 3.1.1 |
+|---|---|---|
+| Licence | MIT, by the file `LICENSE` in the package | MIT, by the expression in its `nuspec` and the repository's file |
+| Owner, repository | `ioctlLR`; `NVorbis/NVorbis`, alive, but the last stable version is of 2022 | `markheath`; `naudio/NLayer`, a version of 2026 |
+| Dependencies on .NET 10 | `System.Memory`, `System.ValueTuple`, both part of it | none |
+| Contents | managed code for .NET Standard 2.0; no build scripts, targets, analyzers or native files | managed code for .NET 8 and .NET Standard 2.0; the same |
+| Network, processes, reflection, native calls | none | none |
+| Files | only by the constructor that takes a path | only by the constructor that takes a path |
+| Damaged and hostile files | **fails** | the decoder of frames passes, the reader of files **fails** |
+| Result | not added | added, its decoder of frames alone |
+
+- **NVorbis** reads zeros past the end of a packet. A codebook whose list of ordered lengths is cut therefore never ends (`Codebook.InitTree`: zero entries of each length, for ever). A few bytes of a header, with a right checksum, are enough, and a thread that is held so cannot be stopped.
+  The headers' sizes are taken as they are: a codebook of up to 2^31 numbers, comments in an array of any 32-bit length. All this lies on the only way to its decoder, in the comments and the codebooks. A check before it would have to read the pages, the packets, the comments' counts and the codebooks, which is a good part of the owned decoder though not all of it,
+  and every other loop and size of the package would still have to be right, in one that has had no stable version since 2022. So OGG gets an owned decoder (S4b) and stays refused until then.
+- **NLayer's** `MpegFile` looks for a WAV header also behind a tag, and steps through its chunks by a signed size: one of -8 is read for ever (`RiffHeaderFrame.Validate`). For a file that cannot seek it allocates what a tag claims, up to 256 MiB, and counts bytes for the whole process. None of it is used.
+  Its `MpegFrameDecoder` takes a frame from the caller. Each loop there is bounded by the lines of a frame, its arrays have fixed sizes, and damage ends in an exception, of several kinds, or is heard as noise. Its `Reset` leaves some of what a damaged frame may read, so a file that starts again gets a new one. Its tables are filled at the first use without a lock, so that the port decodes one frame at a time in the whole process.
+  A test holds the port to the reviewed types. Another version of the package needs the review again.
+- Neither uses reflection, so Native AOT has nothing to object to; it was not tried.
+
+**As built in S4.** How an MP3 file is read. The reference leaves it to SDL_mixer and mpg123; made files were decoded by its own `libmpg123-0.dll` to compare the numbers of samples and, but for rounding, the samples:
+
+- The port finds the frames itself (`Mp3Source`): all versions and layers with a rate of the tables. The first frame has to be followed by one of its kind, by the end or by a tag that ends a file.
+- As in the reference, the sound goes on behind a tag in the middle, which files that were joined have: ID3v1 and v2, APE and Lyrics3. A damaged frame is silent for its time, as is a first one that needs data from before the file. A file that is cut ends before the cut frame, without a diagnostic.
+- As in the reference, the frame with the encoder's notes ("Xing", "Info") is no sound, and if they count the frames, the silence that the encoder and the decoder added is left out at both ends of the counted ones, so that a loop has no gap; frames behind the counted ones are heard whole.
+  Without such notes nothing is left out, and the file has the encoder's silence in its loop. Notes of the kind "VBRI" are not known there, and their frame is silent.
+- A file is MP3 by its first bytes, also of version 2.5: a tag or a frame. One that begins with anything else is of no known format.
+
+What differs from the reference:
+
+- **Frames of another rate, version, layer or number of channels than the first** are played there, and passed over here, since a source has one rate and one number of channels for the mixer (`PcmAudioSource`). They count as what is no frame of the track, so more than 64 KiB of them in a row end it with a diagnostic, and the rest does not go missing unnoticed.
+- **The limits.** The track ends with a diagnostic, or the sound is refused, after 64 frames in a row that cannot be decoded, where the reference stays silent for as long as they last, and after 64 KiB without a frame, where mpg123 already gives up after about 1 KiB. A tag may have 16 MiB. A file may be hostile, and silence without an end tells nobody of it.
+- **The "free" bit rate**, whose frames do not tell their length, is played there behind a tag, and refused here by name: the length would have to be guessed from the next frame, and no file of the corpus has it.
+- **Behind bytes that are no frame or tag, and behind a damaged frame,** the first samples differ: mpg123 may mute a frame or keep the end of the one before, while the port plays the frame, after damage with a decoder that begins anew. The time is the same.
+- **An MP3 file as a sound** (`extraSounds`) is heard here. The reference's `Mix_LoadWAV_RW` knows no MP3, so there it is silent with an error in the log. As a track, a file of version 2.5 without a tag is taken for a tracker module there and fails. To play them harms nobody, and no rule of the corpus names such a file.
 
 ## Consequences
 

@@ -12,6 +12,9 @@ public sealed class SoundFileCodecTests
     [InlineData("664C614300", SoundFileFormat.Flac)]
     [InlineData("4944330300", SoundFileFormat.Mp3)]
     [InlineData("FFFB9064", SoundFileFormat.Mp3)]
+    [InlineData("FFE38864", SoundFileFormat.Mp3)] // version 2.5
+    [InlineData("FFEB9064", SoundFileFormat.Unknown)] // a version that does not exist
+    [InlineData("FFFB9066", SoundFileFormat.Unknown)] // an emphasis that does not exist
     [InlineData("FFF99064", SoundFileFormat.Unknown)] // no layer: AAC
     [InlineData("FFFB0064", SoundFileFormat.Unknown)] // no bit rate
     [InlineData("FFFBF064", SoundFileFormat.Unknown)] // a bit rate that does not exist
@@ -28,6 +31,7 @@ public sealed class SoundFileCodecTests
         Assert.Equal([1, -2], audio.Samples.ToArray());
         Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode(Wave(1, -2), maxSampleFrames: 1));
         Assert.Contains("OggVorbis", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode("OggS"u8.ToArray())).Message);
+        Assert.Contains("Flac", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode("fLaC"u8.ToArray())).Message);
         Assert.Contains("no known", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode(default)).Message);
     }
 

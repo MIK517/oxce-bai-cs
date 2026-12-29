@@ -261,7 +261,7 @@ public sealed class WavePcmSourceTests
         return file;
     }
 
-    private static Opened Open(byte[] file, bool seeks, List<Opened> opened)
+    internal static Opened Open(byte[] file, bool seeks, List<Opened> opened)
     {
         var stream = new Opened(file, seeks);
         opened.Add(stream);
@@ -269,7 +269,7 @@ public sealed class WavePcmSourceTests
     }
 
     /// <summary>A file, or an archive's entry, which cannot seek and gives a few bytes at a time.</summary>
-    private sealed class Opened(byte[] file, bool seeks) : MemoryStream(file)
+    internal sealed class Opened(byte[] file, bool seeks) : MemoryStream(file)
     {
         public bool Closed { get; private set; }
 

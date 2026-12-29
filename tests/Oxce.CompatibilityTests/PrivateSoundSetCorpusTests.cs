@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Formats.Audio;
@@ -39,6 +40,38 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         {
             Directory.Delete(cache, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// The MP3 files of the mods. No rule names Rosigma's 20 as a sound, nor the one of Final Mod Pack, so they are read from the folder; 40k's is the track <c>BRIEFGENERIC</c>.
+    /// </summary>
+    [Fact]
+    public void EveryMp3FileOfTheModsDecodesWholeAndInPieces()
+    {
+        var root = TestFixtures.RequirePrivateMods();
+        var (files, frames, pieces) = (0, 0L, new List<double>());
+        TestFixtures.ForEachCorpusFile(TestFixtures.CorpusFiles("*.mp3", root), path =>
+        {
+            var audio = SoundFileCodec.Decode(File.ReadAllBytes(path));
+            using var stream = SoundFileCodec.OpenStream(() => File.OpenRead(path));
+            AssertStreamed(audio, stream, path, pieces);
+            // Again from the end, and from the middle of the sound, where the decoder holds more of it.
+            stream.Rewind();
+            AssertStreamed(audio, stream, path);
+            stream.Rewind();
+            stream.Read(new short[audio.FrameCount / 2 * audio.Channels]);
+            stream.Rewind();
+            AssertStreamed(audio, stream, path);
+            var loudest = 0;
+            foreach (var sample in audio.Samples.Span) loudest = Math.Max(loudest, Math.Abs((int)sample));
+            output.WriteLine($"{Path.GetFileName(path)}: {audio.SampleRate} Hz, {audio.Channels}, {audio.FrameCount} frames, the loudest {loudest}, {new FileInfo(path).Length} bytes");
+            Assert.InRange(loudest, 1_000, 32_768);
+            files++;
+            frames += audio.FrameCount;
+        });
+        pieces.Sort();
+        output.WriteLine($"{files} files, {frames} frames, {pieces.Count} pieces: the median {pieces[pieces.Count / 2]:F3} ms, the slowest {pieces[^1]:F3} ms");
+        Assert.Equal((22, 1_785_024L), (files, frames));
     }
 
     private void Check(RuntimePresentationContent presentation, string name, int preferred, RuntimeSoundFormat format, string sets, string outcomes)
@@ -84,13 +117,20 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
     private static void AssertStreamed(PcmAudioData audio, RuntimeSoundSource source, string name)
     {
         using var stream = SoundFileCodec.OpenStream(source.File.OpenRead);
+        AssertStreamed(audio, stream, name);
+    }
+
+    private static void AssertStreamed(PcmAudioData audio, PcmAudioSource stream, string name, List<double>? milliseconds = null)
+    {
         Assert.Equal((audio.SampleRate, audio.Channels), (stream.SampleRate, stream.Channels));
         var piece = new short[4_096 * stream.Channels];
         var rest = audio.Samples.Span;
         int read;
         do
         {
+            var start = Stopwatch.GetTimestamp();
             read = stream.Read(piece);
+            milliseconds?.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             Assert.True(read <= rest.Length && rest[..read].SequenceEqual(piece.AsSpan(0, read)), name);
             rest = rest[read..];
         }
