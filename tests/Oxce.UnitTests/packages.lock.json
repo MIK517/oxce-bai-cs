@@ -250,6 +250,7 @@
       "oxce.formats": {
         "type": "Project",
         "dependencies": {
+          "MeltySynth": "[2.4.1, )",
           "NLayer": "[3.1.1, )",
           "Oxce.Core": "[1.0.0, )",
           "YamlDotNet": "[18.1.2, )"
@@ -314,6 +315,12 @@
         "dependencies": {
           "Oxce.Extensions.Abstractions": "[0.2.0, )"
         }
+      },
+      "MeltySynth": {
+        "type": "CentralTransitive",
+        "requested": "[2.4.1, )",
+        "resolved": "2.4.1",
+        "contentHash": "5Rzqh2H8bSZ+bna5hMbsQwEdqdaCEIkBaWzCSyKa5VV5oDZ9Zfi53dkGrUqdkQGT45Ltmv1WSzFlgmI9cD1I1w=="
       },
       "Microsoft.Extensions.Logging.Abstractions": {
         "type": "CentralTransitive",

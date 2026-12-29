@@ -5,6 +5,7 @@ using Oxce.Mods;
 using Oxce.Mods.Rulesets;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Resources;
+using Oxce.TestSupport;
 using Oxce.UnitTests.Formats;
 using Xunit;
 
@@ -17,15 +18,15 @@ public sealed class MusicLibraryTests
 
     [Theory]
     // MUSIC_AUTO's own step finds no file without an extension.
-    [InlineData(RuntimeMusicFormat.Automatic, "flac ogg mp3 wav")]
-    [InlineData(RuntimeMusicFormat.Flac, "flac ogg mp3 wav")]
-    [InlineData(RuntimeMusicFormat.Ogg, "ogg flac mp3 wav")]
-    [InlineData(RuntimeMusicFormat.Mp3, "mp3 flac ogg wav")]
-    [InlineData(RuntimeMusicFormat.Mod, "flac ogg mp3 wav")]
-    [InlineData(RuntimeMusicFormat.Wave, "wav flac ogg mp3")]
-    [InlineData(RuntimeMusicFormat.Adlib, "flac ogg mp3 wav")]
-    [InlineData(RuntimeMusicFormat.GeneralMidi, "flac ogg mp3 wav")]
-    [InlineData(RuntimeMusicFormat.Midi, "flac ogg mp3 wav")]
+    [InlineData(RuntimeMusicFormat.Automatic, "flac ogg mp3 wav mid")]
+    [InlineData(RuntimeMusicFormat.Flac, "flac ogg mp3 wav mid")]
+    [InlineData(RuntimeMusicFormat.Ogg, "ogg flac mp3 wav mid")]
+    [InlineData(RuntimeMusicFormat.Mp3, "mp3 flac ogg wav mid")]
+    [InlineData(RuntimeMusicFormat.Mod, "flac ogg mp3 wav mid")]
+    [InlineData(RuntimeMusicFormat.Wave, "wav flac ogg mp3 mid")]
+    [InlineData(RuntimeMusicFormat.Adlib, "flac ogg mp3 wav mid")]
+    [InlineData(RuntimeMusicFormat.GeneralMidi, "flac ogg mp3 wav mid")]
+    [InlineData(RuntimeMusicFormat.Midi, "mid flac ogg mp3 wav")]
     public void TheFilesOfATrackAreTriedByThePreferredFormatAndThenByTheReferencesOrder(RuntimeMusicFormat preferred, string extensions)
     {
         using var game = new SoundLibraryTests.Game(OneTrack);
@@ -190,6 +191,105 @@ public sealed class MusicLibraryTests
         }
     }
 
+    /// <summary>The entries of <c>GM.CAT</c> by the rules' positions, before the track's own MIDI file and behind AdLib, unless one of them is preferred.</summary>
+    [Fact]
+    public void AnEntryOfGmCatIsBehindAdlibAndBeforeAMidiFile()
+    {
+        using var game = new SoundLibraryTests.Game(AdlibTracks);
+        game.Write("SOUND/ADLIB.CAT", AdlibTestTrack.Cat([1]));
+        game.Write("SOUND/GM.CAT", AdlibTestTrack.Cat([1], [2]));
+        game.Write("SOUND/gmfirst.mid", [1]);
+        game.Write("SOUND/gmwrong.mid", [1]);
+        Assert.Equal(["GMFIRST Adlib sound/adlib.cat 0 1.25", "GMFIRST GeneralMidi sound/gm.cat 0 1", "GMFIRST Midi sound/gmfirst.mid  1", "GMLAST GeneralMidi sound/gm.cat 1 1", "GMWRONG Midi sound/gmwrong.mid  1"], Describe(Tracks(game)));
+        Assert.Equal([RuntimeMusicFormat.GeneralMidi, RuntimeMusicFormat.Adlib, RuntimeMusicFormat.Midi], Formats(RuntimeMusicFormat.GeneralMidi));
+        Assert.Equal([RuntimeMusicFormat.Midi, RuntimeMusicFormat.Adlib, RuntimeMusicFormat.GeneralMidi], Formats(RuntimeMusicFormat.Midi));
+        // Where the file has ended, as on the last of the positions that it does not have.
+        game.Write("SOUND/GM.CAT", AdlibTestTrack.Cat([1]));
+        Assert.Equal(["GMFIRST", "GMWRONG"], Tracks(game).Names);
+        game.Write("SOUND/GM.CAT", AdlibTestTrack.Cat([1], [2]));
+        // The bits of the samples are AdLib's matter alone.
+        Assert.Equal(["GMFIRST", "GMLAST", "GMWRONG"], Tracks(game, bits: "8").Names);
+
+        IEnumerable<RuntimeMusicFormat> Formats(RuntimeMusicFormat preferred) => Tracks(game, preferred).SourcesOf("GMFIRST").Select(static source => source.Format);
+    }
+
+    [Fact]
+    public void MidiPlaysWithTheSoundFontAndADamagedTrackIsPassedOver()
+    {
+        using var game = new SoundLibraryTests.Game("musics:\n  - type: GMGEO1\n    catPos: 0\n  - type: GMGEO2\n    catPos: 1\n  - type: GMGEO3\n");
+        // One track with a note, and one that asks for a part which it does not have.
+        game.Write("SOUND/GM.CAT", AdlibTestTrack.Cat([0, 120, 0, 1, 0, 11, 0, 0, 0, 0, 0x90, 69, 127, 20, 0xFF, 0], [0, 120, 0, 1, 0, 7, 0, 0, 0, 0, 0xFE, 9]));
+        game.Write("SOUND/gmgeo2.mid", MidiTestFile.Make([0, 0x90, 69, 127, .. MidiTestFile.End(20)]));
+        game.Write("SOUND/gmgeo3.mid", "no sound"u8.ToArray());
+        game.Write("font.sf2", new SoundFontTestFile().ToArray());
+        var library = Library(game, new SoundFontFile(game.PathOf("font.sf2"), game.Diagnostics));
+        foreach (var track in new[] { "GMGEO1", "GMGEO2" })
+        {
+            using var source = library.Open(track, static source => source);
+            var samples = new short[2 * 4_096];
+            Assert.IsType<MidiSource>(source).Read(samples);
+            Assert.True(samples.Max() > 500);
+        }
+        Assert.Null(library.Open("GMGEO3", static source => source));
+        Assert.Equal(["GMGEO1", "GMGEO2"], library.Tracks);
+        Assert.Equal(["Music track GMGEO2 ('sound/gm.cat#1') cannot be played", "Music track GMGEO3 ('sound/gmgeo3.mid') cannot be played"], game.Diagnostics.Snapshot().Select(static item => item.Message.Split(": ")[0]));
+    }
+
+    /// <summary>One diagnostic, which names the option, whatever number of tracks asks for the font.</summary>
+    [Theory]
+    [InlineData(false, "there is no such file")]
+    [InlineData(true, "The file is no sound font.")]
+    public void WithoutASoundFontMidiIsPassedOverAndToldOnce(bool damaged, string reason)
+    {
+        using var game = new SoundLibraryTests.Game("musics:\n  - type: GMGEO1\n  - type: GMGEO2\n  - type: GMINTER1\n  - type: GMNONE\n");
+        foreach (var name in new[] { "gmgeo1", "gmgeo2", "gminter1" }) game.Write($"SOUND/{name}.mid", MidiTestFile.Make(MidiTestFile.End(20)));
+        game.Write("SOUND/gmgeo2.wav", SoundFileCodecTests.Wave(1, 2, 3));
+        if (damaged) game.Write("font.sf2", "no sound font"u8.ToArray());
+        var path = game.PathOf("font.sf2");
+        var library = Library(game, new SoundFontFile(path, game.Diagnostics));
+        // Nothing asks for it before a track does.
+        Assert.Empty(game.Diagnostics.Snapshot());
+        foreach (var track in new[] { "GMGEO1", "GMINTER1" }) Assert.Null(library.Open(track, static source => source));
+        using (var source = library.Open("GMGEO2", static source => source)) Assert.IsType<WavePcmSource>(source);
+        Assert.Equal(["GMGEO2"], library.Tracks);
+        library.ReportMissing("GMINTER", 0);
+        library.ReportMissing("GMGEO", 1);
+        Assert.Equal((ModDiagnosticCodes.MissingSoundFont, $"MIDI music and GM.CAT are not played without a sound font. '{path}' cannot be used: {reason}. The option portSoundFont names another SF2 file"),
+            game.Diagnostics.Snapshot().Select(static item => (item.Code, item.Message)).Single());
+        library.ReportMissing("GMNONE", 0);
+        library.ReportMissing("GMGEO", 7);
+        Assert.Equal(["Music GMNONE has no file that can be played", "Music GMGEO7 has no file that can be played"], game.Diagnostics.Snapshot().Skip(1).Select(static item => item.Message));
+    }
+
+    [Fact]
+    public void TheSoundFontIsTheGamesOwnOneOfTheUsersFolderOrAWholePath()
+    {
+        using var game = new SoundLibraryTests.Game();
+        var user = game.PathOf("user");
+        Assert.Equal(Path.Combine("program", "SoundFonts", "default.sf2"), SoundFontFile.Find("", "program", user));
+        Assert.Equal(Path.Combine(user, "SoundFonts", "a.sf2"), SoundFontFile.Find("a.sf2", "program", user));
+        Assert.Equal(game.PathOf("b.sf2"), SoundFontFile.Find(game.PathOf("b.sf2"), "program", user));
+        Assert.Empty(SoundFontFile.List(user));
+        foreach (var name in new[] { "b.SF2", "a.sf2", "c.txt", "sub/d.sf2" }) game.Write($"user/SoundFonts/{name}", [1]);
+        Assert.Equal(["a.sf2", "b.SF2"], SoundFontFile.List(user));
+        Assert.False(SoundFontFile.IsShipped(user));
+        game.Write("user/SoundFonts/default.sf2", [1]);
+        Assert.True(SoundFontFile.IsShipped(user));
+    }
+
+    /// <summary>They are Phase 8 branch 5's S11b; until then the value is refused by its name, also when a file of the user's folder has it.</summary>
+    [Fact]
+    public void TheSystemsInstrumentsAreRefusedByName()
+    {
+        using var game = new SoundLibraryTests.Game();
+        game.Write("user/SoundFonts/system", new SoundFontTestFile().ToArray());
+        var font = new SoundFontFile(SoundFontFile.Find("system", "program", game.PathOf("user")), game.Diagnostics);
+        Assert.Null(font.Load());
+        Assert.Null(font.Load());
+        Assert.Equal((ModDiagnosticCodes.MissingSoundFont, "MIDI music and GM.CAT are not played: the system's instruments, which the option portSoundFont names, are not supported yet (Phase 8 branch 5, S11b)"),
+            game.Diagnostics.Snapshot().Select(static item => (item.Code, item.Message)).Single());
+    }
+
     private static IEnumerable<string> Describe(RuntimeMusicTracks tracks) => tracks.Names.SelectMany(track => tracks.SourcesOf(track).Select(source =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{track} {source.Format} {source.File.CanonicalPath.ToLowerInvariant()} {source.CatEntry} {source.Normalization}")));
 
@@ -200,7 +300,7 @@ public sealed class MusicLibraryTests
         return snapshot.Content.Presentation.LoadMusicTracks(UserOptions.Defaults.With("preferredMusic", ((int)preferred).ToString(System.Globalization.CultureInfo.InvariantCulture)).With("audioBitDepth", bits), game.Diagnostics);
     }
 
-    internal static MusicLibrary Library(SoundLibraryTests.Game game) => new(Tracks(game), game.Diagnostics);
+    internal static MusicLibrary Library(SoundLibraryTests.Game game, SoundFontFile? font = null) => new(Tracks(game), game.Diagnostics, font);
 
     private static long Length(RuntimeMusicSource source)
     {

@@ -20,6 +20,11 @@ public static class PortStrings
         // The port's own options, with the tooltips of the advanced options' page.
         ["PORT_OTHERS_PLAY_PRESS"] = "Click while others act",
         ["PORT_OTHERS_PLAY_PRESS_DESC"] = "A click or key while aliens, civilians or panicking soldiers act: 0> does nothing, 1> speeds up their movement, 2> skips ahead.",
+        ["PORT_SOUND_FONT"] = "Instruments for MIDI music",
+        ["PORT_SOUND_FONT_DESC"] = "The sound font (SF2) for MIDI and GM music, from the folder SoundFonts of the user folder. The system's own instruments cannot be chosen yet.",
+        ["PORT_SOUND_FONT_NONE"] = "None (no MIDI)",
+        ["PORT_SOUND_FONT_NONE_DESC"] = "No sound font (SF2) comes with this game: put one into the user folder's SoundFonts. The system's own instruments cannot be chosen yet.",
+        ["PORT_SOUND_FONT_SHIPPED"] = "Standard",
 
         // The battle screens.
         ["PORT_CUTSCENE"] = "Cutscene: {0}",

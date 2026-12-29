@@ -63,6 +63,15 @@ public sealed class UserOptionFirstLoadTests
         Assert.Equal(35, store.Load().GetInt("oxceMaxEquipmentLayoutTemplates"));
     }
 
+    /// <summary>Its value is a path that the game would open, a share of another computer among them.</summary>
+    [Fact]
+    public void NoModSetsTheSoundFont()
+    {
+        var map = Map((UserOptionCatalog.SoundFontId, "//other/share/a.sf2"), ("strafe", "true"));
+        var applied = ModUserOptions.Apply(new InMemoryUserOptionsStore(), map, map);
+        Assert.Equal(("", true), (applied.GetString(UserOptionCatalog.SoundFontId), applied.GetBool("strafe")));
+    }
+
     [Fact]
     public void AFixedValueStaysInTheStoreAfterItsModIsRemoved()
     {

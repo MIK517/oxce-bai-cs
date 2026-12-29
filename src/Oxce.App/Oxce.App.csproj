@@ -16,6 +16,24 @@
   </ItemGroup>
 
   <!--
+    The sound font of MIDI music (ADR 0057, "MIDI needs a sound font") with its licence, from assets/SoundFonts, which has none
+    yet: one SF2 file, copied under the name that SoundFontFile.ShippedName has, into the build and the publish output. Set
+    OxceSoundFont to take another file. Without one the game says so once and plays no MIDI; more than one is an error.
+  -->
+  <PropertyGroup>
+    <_OxceSoundFonts>$(MSBuildThisFileDirectory)../../assets/SoundFonts/</_OxceSoundFonts>
+  </PropertyGroup>
+  <ItemGroup>
+    <_OxceSoundFont Include="$(OxceSoundFont)" Condition="'$(OxceSoundFont)' != ''" />
+    <_OxceSoundFont Include="$(_OxceSoundFonts)*.sf2" Condition="'$(OxceSoundFont)' == ''" />
+    <None Include="@(_OxceSoundFont)" Link="SoundFonts/default.sf2" Visible="false" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(_OxceSoundFonts)*.txt" Link="SoundFonts/%(Filename)%(Extension)" Visible="false" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="OxceVerifySoundFont" BeforeTargets="PrepareForBuild" Condition="'@(_OxceSoundFont->Count())' &gt; '1'">
+    <Error Text="Only one sound font can be shipped, but there are @(_OxceSoundFont->Count()): @(_OxceSoundFont, ', ')." />
+  </Target>
+
+  <!--
     SDL3 runtime for local runs: on Windows, a pinned SDL3.dll already staged under artifacts/ is
     copied beside the build output so `dotnet run` and the SDL commands work without manual
     copying. Set OxceSdl3Library to copy another file (any OS; its checksum is checked only when

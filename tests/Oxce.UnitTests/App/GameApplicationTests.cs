@@ -20,6 +20,7 @@ using Oxce.Mods.Loading;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Savegames.Oxce;
 using Oxce.TestExtension;
+using Oxce.Resources;
 using Oxce.TestSupport;
 using Oxce.UnitTests.Engine;
 using Oxce.UnitTests.Extensions;
@@ -1517,6 +1518,32 @@ public sealed class GameApplicationTests : IDisposable
         // The first is told by the load, the second by the library when the track is opened.
         Assert.Contains(Log, static line => line.Contains("'SOUND/gmstory.mod' is passed over", StringComparison.Ordinal));
         Assert.Contains(Log, static line => line.Contains("'sound/gmstory.ogg') cannot be played", StringComparison.Ordinal));
+    }
+
+    /// <summary>MIDI music plays with the font of the player's folder that the option names, and without one it is told once and is nothing that an unattended run would miss.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MidiMusicPlaysWithTheSoundFontOfTheUsersFolder(bool there)
+    {
+        InstallStory();
+        File.Delete(Path.Combine(Data, "standard", "xcom1", "SOUND", "gmstory.wav"));
+        WriteTrack("gmstory.mid", MidiTestFile.Make([0, 0x90, 69, 127, .. MidiTestFile.End(100)]));
+        var game = Open("-portSoundFont", "made.sf2");
+        var folder = Directory.CreateDirectory(Path.Combine(User, SoundFontFile.FolderName)).FullName;
+        if (there) File.WriteAllBytes(Path.Combine(folder, "made.sf2"), new SoundFontTestFile().ToArray());
+        Assert.Equal(there ? ["made.sf2"] : [], game.SoundFonts);
+        Assert.Equal(File.Exists(Path.Combine(AppContext.BaseDirectory, "SoundFonts", "default.sf2")), game.HasShippedSoundFont);
+        RunToMenu();
+        _soundLoads.Run();
+        Cycle();
+        var description = CampaignComposition.DescribeSounds(game.Audio);
+        if (there) Assert.EndsWith($"; music: GMSTORY, playing as Midi with the sound font 'Made font' ({Path.Combine(folder, "made.sf2")}); empty music buffers: 0", description, StringComparison.Ordinal);
+        else Assert.EndsWith("; music: none; empty music buffers: 0", description, StringComparison.Ordinal);
+        Assert.Equal(there ? 0 : 1, Log.Count(static line => line.Contains("The option portSoundFont names another SF2 file", StringComparison.Ordinal)));
+        Assert.False(CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
+        game.Audio.StopMusic();
+        Assert.Equal(there, CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
     }
 
     [Fact]

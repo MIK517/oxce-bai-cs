@@ -22,8 +22,9 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S8 AdLib, the chip's state | Done (2026-12-29) |
 | S9 AdLib, the chip's output and the source | Done (2026-12-29) |
 | S10 AdLib, the player | Done (2026-12-29) |
-| S11 MIDI and the sound font | Next |
-| S12 the unit responses, panic and berserk | Open |
+| S11 MIDI and the sound font | Done (2026-12-29), without a shipped font: the maintainer's choice is open |
+| S11b the system's instruments | Open |
+| S12 the unit responses, panic and berserk | Next |
 | S13 the geoscape's fights heard | Open |
 | S14 the geoscape's windows heard, `SelectMusicTrackState` | Open |
 | S15 acceptance | Open |
@@ -99,8 +100,8 @@ fades that ADR 0052 names to branch 11, since only `VideoState` fades. ADR 0057 
 **Not settled here:**
 
 - Which sound font the port ships. The maintainer decided on 2026-12-29 (ADR 0057, "MIDI needs a sound font") that it ships one of medium size as the default, and that the player can choose a file of their own or the operating system's instruments instead.
-  None is chosen: S11 first checks the licence, the provenance of the samples and the size (candidates: GeneralUser GS, whose author cannot be sure of the origin of every sample; the FluidR3 family). It also looks at how the system's instruments can be read, which become a part of their own if S11 grows past one.
-- Whether MeltySynth passes its review (S11). NLayer passed for its decoder of frames, NVorbis did not (S4); that NLayer stays with that decoder alone is settled (the maintainer, 2026-12-29).
+  S11's candidate is GeneralUser GS 2.0.3; a listening test and the maintainer's approval are open ("Next").
+- MeltySynth passed its review for the synthesizer and, behind a check of the port's, for its reader of fonts (S11). NLayer passed for its decoder of frames, NVorbis did not (S4); that NLayer stays with that decoder alone is settled (the maintainer, 2026-12-29).
 
 ## S1 — The sound sets (2026-12-28)
 
@@ -298,6 +299,23 @@ Reference: `adlplayer.cpp`, `AdlibMusic::play` and `player`, the AdLib part of `
 
 Measured in Release on UFO's 22 entries, a minute of each: a piece of 4,096 frames takes 0.78 ms (median), 14 ms (99.9%) and 20 ms at worst, against the 1.75 s that S3's buffer bridges. A made track with 4,000 notes in every tick or two takes 9 ms for a piece, which is 93 ms of sound.
 
+## S11 — MIDI and the sound font (2026-12-29)
+
+Reference: the GM and MIDI parts of `Mod::loadMusic`, `GMCatFile::loadMIDI`, `Music.cpp`. What it does and where it differs: ADR 0057, "As built in S11", with both reviews above it.
+
+- **The parts:** `SoundFontBank` (the check of a font's file, then MeltySynth's reader), `MidiSequence` (the port's own reader of MIDI files), `MidiSource`; `SoundFontFile` (which file, read once, told once); `GM.CAT` and `.mid` in `RuntimeMusicTracks`; `UserOptionCatalog.SoundFontId` and the list on the audio page.
+- **The shipped font is open.** Nothing was downloaded. `Oxce.App.csproj` takes `assets/SoundFonts/*.sf2` as `SoundFonts/default.sf2` once it is there; the build with `-p:OxceSoundFont=<file>` showed that the copy lies where the game looks (the publish's list of files has it too; no publish was run).
+- **Split off:** the system's instruments (S11b).
+- **The corpus:** all 14 tracks of UFO's rules by `GM.CAT` and all 21 of TFTD's play to their ends with a made font, without a diagnostic (`EveryOriginalMidiTrackPlaysToItsEnd`, which holds their lengths; those of three TFTD files were also computed by a separate script). TFTD's `GMDEFEND` and `GMLOSE` stay silent: its rules have no file for them, as in the reference.
+- **The unattended runs**, with a made font: TFTD plays `GMGEO6` or `GMGEO2` on the geoscape and `GMTACDRY` in a battle, UFO with `preferredMusic` 7 `GMGEO1`, `GMGEO2` and `GMTACTIC`, all without an empty buffer. Without a font TFTD's runs pass in silence (`LacksMusic` does not count MIDI then), and the log has the diagnostic once for each load of the content.
+- **Not heard by a person yet:** MIDI with a real font, on a real device. No real font was on hand, so the synthesizer has only played made ones. For S15.
+- **Tests:** 48 deliberate faults were made one by one in the reader, the source, the font's check, the lookup, the option's list and the app's composition; all fail a test, four only since a test was strengthened.
+
+- **The audit** (3 Medium, 5 Low): the font's modulators and its licence are told as they are, and its recommendation hangs on a listening test (G1, G4); the audio page tells of the missing font, and the system's instruments are refused by name (G2); a note has 64 regions at most (G3); the notice of MeltySynth is the package's text (G5);
+  fonts of one name are told apart, and one name in two cases is one file on Windows and macOS (G6); two fonts to ship stop the build, tried by hand (G7). A loop too short for a high note still ends its track (G8), to be looked for in the listening test. 16 faults made in these fixes all fail a test.
+
+Measured in Release on TFTD's 20 files with the made font, which has one region to a note: a piece of 4,096 frames takes 0.53 ms (median), 1.9 ms (99.9%) and 10 ms at worst, for 93 ms of sound. A large font takes more; to be measured with the shipped one.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on":
@@ -320,20 +338,28 @@ From this branch:
   `RecordingAudioDevice.Streams`, `WavePcmSourceTests.All`; `HeldLoads` and `decode:` of the service's constructor, so that the test opens and decodes itself; `WithinLimit` where it waits for a real thread.
 
 - **S4, S4b, S5:** `SoundFileCodec.OpenStream` and `Decode` know all file formats of the lookup but MOD; a file of no known format is an `InvalidDataException` like a damaged one. Tests: `WavePcmSourceTests.Open` with `Opened` (a file, or an archive's entry), `FlacTestFile` for a made file of given samples (`Head`, `Frame`).
-- **S6:** `Context.Audio?.PlayMusic(name)` for any caller, with a number for one exact track; nothing has to be asked before, as a name that plays already or has no track changes nothing. `MusicLibrary.Tracks` and `AudioService.CurrentTrack` (S14). S11's sources join `RuntimeMusicTracks.Priority` as S10's did: `RuntimeMusicSource.CatEntry` for an entry of `GM.CAT`, `CountEntries` for its size, `MusicLibrary.Open` for the source and `AudioService.FormatOf` for its name; `MusicLibrary.ReportMissing` names S11 until then.
+- **S6:** `Context.Audio?.PlayMusic(name)` for any caller, with a number for one exact track; nothing has to be asked before, as a name that plays already or has no track changes nothing. `MusicLibrary.Tracks` and `AudioService.CurrentTrack` (S14). A new kind of source joins `RuntimeMusicTracks.Priority` as S10's and S11's did: `RuntimeMusicSource.CatEntry` for an entry of `GM.CAT`, `CountEntries` for its size, `MusicLibrary.Open` for the source and `AudioService.FormatOf` for its name.
   Tests: `MusicLibraryTests.Library(game)` over `SoundLibraryTests.Game` with made WAV files; an `AudioService` without a device logs the names, which is enough for a screen's test.
 - **S7:** `BattleUiContext.Hear` is where every sound of the battle ends, and `IsShown` says whether it is still wanted (S12); the choices of the client alone come from `BattleUiContext.Seedless`. A new fact for the ears goes into `BattleOverview` and `MakeBattlescape`. Tests: `BattleHeardTests` (the cue log of a service without a device, `ScriptedDraws` for the client's choices).
 - **S9:** `PcmAudioSource.Scale` for a source that is louder than its samples (S11's synthesizer, if it needs it). Tests: `MadeAudioSource.Louder` and `OwnVolume`.
 - **S10:** the fade of `func_fade` for AdLib comes with the videos (branch 11). Tests: `AdlibTestTrack` (made tracks and the CAT file around them).
+- **S11:** `SoundFontFile` (the path from the option, read once, any thread) is where S11b's `SystemOption` joins, a refusal until then (the refusal inventory covers the strategic and battle code only); `SoundFontBank.Load` takes a stream, so also an SF2 made in memory from a DLS file. Tests: `SoundFontTestFile` and `MidiTestFile` (`tests/Shared`), `PrivateSoundSetCorpusTests.EveryOriginalMidiTrackPlaysToItsEnd`.
 
 ## Next
 
-**S11, MIDI and the sound font** ([scope](phase-8-plan.md#branch-5--game-audio); ADR 0057, "MIDI needs a sound font" and "Packages"; ADR 0007, ADR 0052).
+**A question to the maintainer first: the sound font that the port ships.** Nothing was downloaded. The only candidate of medium size (ADR 0057, "The sound fonts reviewed in S11"):
 
-- **Two reviews first**, before anything is added: MeltySynth 2.4.1 as S4 did it for NVorbis and NLayer (the package's metadata and decompiled code, damaged and hostile files), and the font that the port ships: its licence, the provenance of its samples and its size (candidates: GeneralUser GS, the FluidR3 family).
-  If no font passes, the question goes back to the maintainer. `ProjectDependencyTests` holds the port to the reviewed types of a package.
-- **The source:** a MIDI file, or an entry of `GM.CAT` through `GmCatMusicCodec`, played by the synthesizer as a `PcmAudioSource`. It loops like a file's track (`musicAlwaysLoop` and the three names as in S6). An entry that cannot be converted is passed over (ADR 0057).
-- **The lookup:** `GM.CAT` by `MusicRule.CatalogPosition`, then `.mid`, behind AdLib or first when preferred (`RuntimeMusicFormat.GeneralMidi`, `Midi`); then TFTD has music for the first time, and `MusicLibrary.ReportMissing` needs another text.
-- **The option** `portSoundFont` (the port's own list, ADR 0046): the shipped font, a file of the player's own, or the system's instruments. How it names them, and whether a font in the user folder's `SoundFonts` is found by itself, is to be settled. The font is read once, bounded in size; without one that can be read, MIDI is passed over with one diagnostic that names the option.
-- **The system's instruments** (an installed SF2 on Linux, a DLS file converted in memory) become a part of their own if S11 grows past one.
-- **Uses:** "S3", "S6" and "S9" above.
+- `GeneralUser-GS.sf2` of GeneralUser GS 2.0.3 (2026-02-22), 32,319,396 bytes (30.8 MiB, which the repository and each package grow by), from https://github.com/mrbumpy409/GeneralUser-GS.
+- **It may sound wrong here.** MeltySynth leaves out a font's modulators, and this font's documentation says that most synthesizers render many of its presets wrongly; it rates TinySoundFont, which MeltySynth comes from, "Poor". So the first question is only whether to download it for a listening test:
+  the file into the user folder's `SoundFonts`, chosen on the audio page, with TFTD and with UFO's `preferredMusic` 7; also that no track ends early with a diagnostic (a loop too short for a high note). If it fails: modulators in the port, or another font.
+- **Its licence** (GeneralUser GS License v2.0, `documentation/LICENSE.txt` there) allows use in software projects and changes. It does not say outright that the file may be passed on, only implies it, and warns that the uncertain origin of some samples may concern commercial software. To be weighed before the file goes into a public repository; the author could be asked.
+- **If it passes and is approved:** the file and its licence (as `LICENSE-GeneralUser-GS.txt`) into `assets/SoundFonts/`, both named in `NOTICE.md`, a build, and TFTD's smoke run without `portSoundFont`. Git itself, Git LFS or only a release is part of the answer. Until then the game has no MIDI unless the player names a font.
+
+**S12, the unit responses, panic and berserk** ([scope](phase-8-plan.md#branch-5--game-audio); ADR 0057, "Who chooses a sound"). It needs nothing of the above.
+
+- **The rules:** `enableUnitResponseSounds`, `unitResponseSounds`, `unitResponseSoundsFrequency`, and the lists of units, soldiers and armors as compiled fields (the cache's format goes up).
+- **The host** resolves the lists for own units (`BattleUnit::prepareUnitResponseSounds`, `BattleUnit.cpp:313-390`) and chooses the panic and berserk sounds on `UnitPanicked` (`BattlescapeGame.cpp:1577-1615`), without a draw from the game's stream. ADR 0042's entry is then brought up to date.
+- **The client** plays the responses (`BattlescapeGame::playUnitResponseSound`, `:3384-3428`, at its four callers) by `AudioService.PlayResponse`, and Ctrl and X (`BattlescapeState.cpp:2885-2891`).
+- **Uses:** "The unit responses and panic (S12)", "S2" and "S7" above. A smoke run with a UFO and a TFTD battle save.
+
+**S11b, the system's instruments** (ADR 0057, "MIDI needs a sound font") may come at any time before S15: the value `system` of `portSoundFont`, refused by `SoundFontFile` until then (`OXCE-MOD-0047`), with an entry in the audio page's list and new tooltips (`PORT_SOUND_FONT_DESC`, `_NONE_DESC`), an installed SF2 on Linux (`/usr/share/sounds/sf2` and its like), and the system's DLS file (Windows' `drivers\gm.dls`, macOS's) converted in memory into what `SoundFontBank` takes.

@@ -88,12 +88,12 @@ state belongs to a source, not to the process, so two sources can exist at once.
 
 **MIDI needs a sound font: the port's own, the user's or the system's.** Decided by the maintainer on 2026-12-29, in place of a font that only the user brings:
 
-- **The default** is a sound font of medium size that the port ships, once S11 has checked its licence, the provenance of its samples and its size. None is chosen yet. The candidates are GeneralUser GS, whose author cannot be
-  sure of the origin of every sample, and the FluidR3 family. If none passes, the question goes back to the maintainer.
+- **The default** is a sound font of medium size that the port ships. S11 reviewed the candidates and recommends GeneralUser GS 2.0.3 ("The sound fonts reviewed in S11" below); the maintainer has not yet approved the file, so the port has none.
 - **In the settings** the player can choose a font file of their own instead, or the instruments that the operating system provides.
-- **The system's instruments:** S11 looks at reading an installed SF2 on Linux, and at converting the system's DLS file in memory (Windows' `System32\drivers\gm.dls`, macOS's built-in one), so that they play through the port's own synthesizer and
-  mixer. The port never ships or copies the system's file. If S11 grows past a part, they become a part of their own.
-- The option is `portSoundFont` (the port's own list, ADR 0046). How it names the three choices, and whether a font in the user folder's `SoundFonts` is still found by itself, is settled in S11.
+- **The system's instruments** (S11b): reading an installed SF2 on Linux, and converting the system's DLS file in memory (Windows' `System32\drivers\gm.dls`, macOS's built-in one), so that they play through the port's own synthesizer and
+  mixer. The port never ships or copies the system's file.
+- The option is `portSoundFont` (the port's own list, ADR 0046). Empty is the port's own font, `SoundFonts/default.sf2` beside the program. Anything else is the name of a file in the user folder's `SoundFonts`, or a whole path. `system` is kept for the system's instruments and is refused by name until S11b. The audio page lists the `.sf2` files of that folder; none is taken by itself.
+  The option has no category, so that no mod can recommend or fix it, and with it a path that the game would open.
 
 Without a font that can be read, MIDI and GM CAT are passed over with one diagnostic that names the option. UFO then still has AdLib; **the original TFTD has no music**, since it has
 MIDI only. The font is read once, bounded in size, and a damaged one counts as none.
@@ -249,7 +249,7 @@ What differs from the reference:
 - **A track that fails when it is opened** was found at the load there, so it never was one. Here the name counts as not asked for once that is known, and the one before it as the last one again.
 - **A number out of range** in `preferredMusic` counts as a preferred format without a file here. The reference would read beside its table of extensions.
 - **A tracker module** beside other files is passed over with a diagnostic at the load, also when it is the preferred format.
-- **GM CAT and MIDI** are passed over until their source is there (S11). Until then the original TFTD has no music, and a track of a mod that has only such a file is told as missing when it is asked for.
+- **GM CAT and MIDI** need a sound font ("As built in S11").
 - **The interfaces of the geoscape's own screens** (the geoscape, its windows as the monthly report, the events and the research, and the base screens): a mod's `music` on them is silent, since the present client draws them without a `ScreenState`, which alone plays it. Of the private mods' rules only `soldierMemorial` names music there. Each screen gets it when it becomes a `ScreenState` (branches 7 to 10).
 - **The debriefing's cutscene and the briefing's** are not played yet (branch 11). The briefing's music plays at once instead of after its cutscene.
 
@@ -304,6 +304,43 @@ What differs from the reference:
   a note outside the player's tables (above the 108th, or the lowest one bent down), a delay of more than five bytes, and more than 4,096 commands in one tick, as a track that never waits would hold its thread. The original tracks have 29 at most.
   A track may have 128 subtracks and, without a title, 16 instruments, which are the sizes of the reference's arrays; one that counts more instruments but ends before the 17th plays, as there. A file of more than 16 MiB is not opened.
 - **A sample beyond the track's list** is read from what lies behind it, as there, while that is inside the track.
+
+**The package reviewed in S11** (2026-12-29), MeltySynth 2.4.1 as nuget.org serves it, by its metadata and its decompiled code, before anything of it ran. MIT by `LICENSE.txt` in the package; owner Nobuaki Tanaka, `sinshu/meltysynth`; one managed file for .NET Standard 2.1, no dependencies,
+build scripts, targets or native files; no network, processes, reflection or native calls; files only by the constructors that take a path. NuGet's repository signature is valid (SHA-256 of the package `c88ef3f36bbabd7f0bf63d2223712208080ef962b1604d080d1be385ccabee90`). Native AOT was not tried.
+
+- **The synthesizer passes.** Its voices and loops are bounded. It trusts the loops of the samples, and one that is too short ends in an exception, which the port takes for a damaged track.
+- **The reader of sound fonts (`SoundFont`) fails alone and passes behind a check of the port's.** It follows a negative size of a part back and reads the same part for ever, allocates up to 2 GiB that a size claims, and copies the zones of lists that overlap, up to billions from a small file.
+  `SoundFontBank` therefore checks the file first: 256 MiB at most, the three lists in their order, every part inside its list and there once, indexes that only rise, 256 generators in a zone, 16,384 regions in a preset and 64 of them for one key and loudness at most. The last limit bounds what a note costs, since each region starts a voice: a made font with 16,384 regions for every note took 28.7 s for the first 93 ms of a track with 4,000 notes at once, and the worst one that is still read takes 0.6 s (Debug builds).
+  The synthesizer plays 64 voices at once, so no more could be heard.
+- **It leaves the modulators of a font out** (`pmod` and `imod` are read over), with which a font ties its filters, loudness and vibrato to the velocity and the controllers. A font that needs them sounds otherwise than its author meant; how much so was not heard.
+- **The reader of MIDI files (`MidiFile`) and its sequencer fail** and are not used. They allocate what a message claims, take time by messages times tracks, misread the time unit of films and may repeat a loop without a length for ever. The port has its own, `MidiSequence`.
+- SF3, whose samples are OGG Vorbis, is refused.
+- A test holds the port to the reviewed types. Another version of the package needs the review again.
+
+**The sound fonts reviewed in S11** (2026-12-29), by reading only; none was downloaded or heard:
+
+| | Size | Licence | Samples | Result |
+|---|---|---|---|---|
+| [GeneralUser GS 2.0.3](https://github.com/mrbumpy409/GeneralUser-GS) (2026-02-22), `GeneralUser-GS.sf2` | 32,319,396 bytes | GeneralUser GS License v2.0 (`documentation/LICENSE.txt`): use in software projects and changes to the bank and its packaging are allowed; free "without restriction" for one's own music, private or commercial; it warns of the samples' origin for commercial software. No sentence grants passing the file on; "provide your own local copy" on a website implies it. It asks not to link to the download files directly | many are the author's own, others come from freely available banks; by the author none from commercial packages, no complaint since 2000, but not certain for every one | **the candidate, if a listening test passes** |
+| FluidR3 GM (Frank Wen) | about 145 MB | MIT | the author's own recordings and public domain | too large |
+| FluidR3Mono GM (Michael Cowgill), SF3 | 14,563,174 bytes | MIT | from FluidR3 | not playable without a conversion |
+| MuseScore General | 208 MB; SF3 35.9 MB | MIT, parts public domain or CC0 | from FluidR3 and others | too large; SF3 as above |
+| TimGM6mb | 5.7 MB | GPL-2 | | the licence, and smaller than asked for |
+
+GeneralUser GS is the only one of medium size whose format the synthesizer reads as it is. **Whether it sounds right here is not known.** Its documentation (`documentation/README.md`) says that it depends on a synthesizer that keeps to the standard and that most others "will not properly render many of the presets and should be avoided".
+It rates TinySoundFont "Poor", for "no modulator support" among other things; MeltySynth, which it does not name, comes from TinySoundFont and has none either. So the file is only to be shipped after a person has heard TFTD's tracks and `GM.CAT` with it through `MidiSource`. If it fails, the choices are to apply the modulators in the port (a synthesizer of its own or a changed MeltySynth),
+or another font that does without them. The other weak points are the origin of some samples, which its author states openly, and that the right to pass the file on is only implied; the author could be asked. The page of the author's own site could not be read; the facts are from the repository's files. The file has git's blob hash `298b552d2e9d1307e03e5c5c99d2c046aaed9ec3`.
+
+**As built in S11.** `MidiSource` plays a `.mid` file, or an entry of `GM.CAT` through `GmCatMusicCodec`, by the synthesizer, at 44,100 Hz. The lookup has `GM.CAT` by the rules' positions and then `.mid`, behind AdLib or first when preferred.
+
+- **The font** (`SoundFontFile`) is read when the first MIDI track asks for it, on the thread that opens the track. Without one there is a single diagnostic, `OXCE-MOD-0047`, with the path and the option's name, and a name whose tracks have only MIDI is not told as missing again.
+- **Shipping:** the build and the publish copy `assets/SoundFonts/*.sf2` as `SoundFonts/default.sf2` beside the program, and the `.txt` files there with it; more than one font is an error of the build. The folder is not in the repository yet.
+- **What it sounds like is the port's own:** the reference leaves MIDI to SDL_mixer, which gives it to the system's synthesizer or to Timidity. No test compares the two.
+- **A message** is heard at the next of the blocks of 64 frames, at most 1.5 ms late.
+- **The end** is the last tick of the longest track. A track that is repeated lets its notes go there; they fade into the new beginning, whose channels are as at the start. One that plays once is cut there.
+- **Refused files:** format 2 (tracks that are songs of their own), a tempo of 0, a time unit of 0, a message without a status, more than 4 MiB, and a file that is cut. The lookup goes on behind them. More than 4,096 messages at once, or 44,100 in a second over a longer time, end the track with a diagnostic, as each costs time.
+- **The audio page** has a list for the font under the reference's own, in the main menu only, and a change restarts the content like another format. Without the port's own font its entry is "None (no MIDI)", and the tooltip says what to do; both tooltips say that the system's instruments cannot be chosen yet. A font that lies elsewhere is shown with its folder.
+- **A loop that is too short for a high note** ends the whole track with a diagnostic, not only the note: with 8 frames 39 semitones above the sample's key are enough, with 32 no key is.
 
 ## Consequences
 

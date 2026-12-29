@@ -296,6 +296,10 @@ internal sealed class MenuApplication : IGameApplication
 
     public bool Mute { get; set; }
 
+    public IReadOnlyList<string> SoundFonts { get; set; } = [];
+
+    public bool HasShippedSoundFont { get; set; } = true;
+
     public FolderPaths Folders { get; set; } = new("D:\\UFO", "D:\\common", "D:\\user", "D:\\user\\xcom1", "D:\\cfg");
 
     public FolderPaths GetFolders() => Folders;

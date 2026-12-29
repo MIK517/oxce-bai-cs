@@ -48,4 +48,5 @@ public static class ModDiagnosticCodes
     public const string UndecodableSound = "OXCE-MOD-0044";
     public const string MissingMusic = "OXCE-MOD-0045";
     public const string UndecodableMusic = "OXCE-MOD-0046";
+    public const string MissingSoundFont = "OXCE-MOD-0047";
 }

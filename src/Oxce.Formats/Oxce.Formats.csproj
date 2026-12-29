@@ -5,6 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="MeltySynth" />
     <PackageReference Include="NLayer" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>

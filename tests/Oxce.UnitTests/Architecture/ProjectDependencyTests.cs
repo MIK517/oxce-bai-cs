@@ -75,18 +75,21 @@ public sealed class ProjectDependencyTests
     }
 
     /// <summary>
-    /// What was reviewed of NLayer is its decoder of frames (ADR 0057, "Packages"). Its reader of files (<c>MpegFile</c>) can be held for ever by a damaged file, and no type of a package leaves the project that uses it.
+    /// What was reviewed of a package (ADR 0057, "Packages"): of NLayer its decoder of frames, as its reader of files (<c>MpegFile</c>) can be held for ever by a damaged file, and of MeltySynth its synthesizer with its reader of fonts,
+    /// behind the port's check of the file, and not its reader of MIDI files. No type of a package leaves the project that uses it.
     /// </summary>
-    [Fact]
-    public void OnlyTheReviewedPartOfNLayerIsUsedAndOnlyByTheFormats()
+    [Theory]
+    [InlineData("NLayer", "IMpegFrame MpegChannelMode MpegFrameDecoder MpegLayer MpegVersion")]
+    [InlineData("MeltySynth", "Instrument InstrumentRegion Preset PresetRegion SoundFont SoundFontInfo Synthesizer SynthesizerSettings")]
+    public void OnlyTheReviewedPartOfAnAudioPackageIsUsedAndOnlyByTheFormats(string package, string types)
     {
-        string[] reviewed = ["IMpegFrame", "MpegChannelMode", "MpegFrameDecoder", "MpegLayer", "MpegVersion"];
+        var reviewed = types.Split(' ');
         var assemblies = Directory.GetFiles(AppContext.BaseDirectory, "Oxce.*.dll").Order(StringComparer.Ordinal).ToArray();
         Assert.Contains(assemblies, static path => Path.GetFileName(path) == "Oxce.App.dll");
-        foreach (var path in assemblies) Assert.Equal(Path.GetFileName(path) == "Oxce.Formats.dll" ? reviewed : [], NLayerTypes(path));
+        foreach (var path in assemblies) Assert.Equal(Path.GetFileName(path) == "Oxce.Formats.dll" ? reviewed : [], TypesOf(package, path));
 
         var exposed = typeof(Oxce.Formats.Audio.Mp3Source).Assembly.GetExportedTypes()
-            .Where(static type => VisibleTypes(type).Any(static other => other.Assembly.GetName().Name == "NLayer"));
+            .Where(type => VisibleTypes(type).Any(other => other.Assembly.GetName().Name == package));
         Assert.Empty(exposed);
         // The helper sees the types of members, not only those that a type is made of.
         Assert.Contains(typeof(PEReader), VisibleTypes(typeof(ExposingType)));
@@ -112,13 +115,13 @@ public sealed class ProjectDependencyTests
         protected abstract IReadOnlyList<PEReader[]> Readers { get; }
     }
 
-    private static string[] NLayerTypes(string path)
+    private static string[] TypesOf(string package, string path)
     {
         using var file = new PEReader(File.OpenRead(path));
         var metadata = file.GetMetadataReader();
         return [.. metadata.TypeReferences.Select(metadata.GetTypeReference)
             .Where(type => type.ResolutionScope.Kind == HandleKind.AssemblyReference
-                && metadata.GetString(metadata.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope).Name) == "NLayer")
+                && metadata.GetString(metadata.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope).Name) == package)
             .Select(type => metadata.GetString(type.Name)).Order(StringComparer.Ordinal)];
     }
 

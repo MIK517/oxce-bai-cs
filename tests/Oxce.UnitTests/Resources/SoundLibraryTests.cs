@@ -357,9 +357,11 @@ public sealed class SoundLibraryTests
 
         public DiagnosticCollector Diagnostics { get; } = new();
 
+        public string PathOf(string path, bool addOn = false) => Path.Combine(_root, addOn ? "addon" : "master", path);
+
         public void Write(string path, byte[] data, bool addOn = false)
         {
-            var file = Path.Combine(_root, addOn ? "addon" : "master", path);
+            var file = PathOf(path, addOn);
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllBytes(file, data);
         }

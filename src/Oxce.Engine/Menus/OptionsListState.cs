@@ -111,9 +111,6 @@ public abstract class OptionsListState : OptionsBaseState
         }
     }
 
-    /// <summary>A text of an option, where the port's own options have the port's own texts.</summary>
-    private protected string OptionText(string id) => PortStrings.Get(text => Tr(text).Text, id);
-
     /// <summary>Whether the page is the one of this kind of option.</summary>
     private protected abstract bool IsListed(UserOptionInfo option);
 

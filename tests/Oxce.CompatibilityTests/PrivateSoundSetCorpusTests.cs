@@ -145,10 +145,10 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         ], sums);
     }
 
-    /// <summary>The tracks of the rules, by the lookup of the game: which have a file, and that each file opens with its first piece. The original UFO has AdLib's; TFTD's waits for MIDI, so that its names are silent (Phase 8 branch 5 S6 and S10).</summary>
+    /// <summary>The tracks of the rules, by the lookup of the game: which have a file, and that each file opens with its first piece. The original UFO has AdLib's, and TFTD MIDI files, here with a made sound font.</summary>
     [Theory]
     [InlineData("xcom1", "-", "OplSource 14; silent: ")]
-    [InlineData("xcom2", "-", "; silent: GMATTBAS GMBIGMAR GMDEBGOO GMDEBPOR GMDEFBAS GMDEFEND GMGEO GMINTER GMISPOSH GMLOSE GMWAITLO")]
+    [InlineData("xcom2", "-", "MidiSource 21; silent: GMDEFEND GMLOSE")]
     [InlineData("40k", "-", "Mp3Source 1, OplSource 3, VorbisSource 41; silent: ")]
     [InlineData("40k", "40k_ROSIGMA_edits", "OplSource 3, VorbisSource 103; silent: ")]
     public void EveryTrackWithAFileOpens(string master, string addOn, string formats)
@@ -158,13 +158,14 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         var presentation = loaded.Content!.Presentation;
         var diagnostics = new DiagnosticCollector();
         var tracks = presentation.LoadMusicTracks(UserOptions.Defaults, diagnostics);
-        var library = new MusicLibrary(tracks, diagnostics);
+        using var font = new MadeSoundFont(diagnostics);
+        var library = new MusicLibrary(tracks, diagnostics, font.File);
         var found = new SortedDictionary<string, int>(StringComparer.Ordinal);
         foreach (var track in tracks.Names)
         {
             foreach (var source in tracks.SourcesOf(track))
             {
-                if (source.CatEntry is not null) continue;
+                if (source.CatEntry is not null || source.Format == RuntimeMusicFormat.Midi) continue;
                 using var file = SoundFileCodec.OpenStream(source.File.OpenRead);
                 Assert.NotEqual(0, file.Read(new short[4_096 * file.Channels]));
             }
@@ -181,6 +182,54 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         output.WriteLine(text);
         Assert.Empty(diagnostics.Snapshot());
         Assert.Equal(formats, text);
+    }
+
+    /// <summary>Every entry of the original <c>GM.CAT</c> and every MIDI file of TFTD plays to its end: no message, note or tempo of them is refused, and all are heard.</summary>
+    [Theory]
+    [InlineData("xcom1", RuntimeMusicFormat.GeneralMidi, "GMDEFEND 32, GMENBASE 32, GMGEO1 485, GMGEO2 531, GMINTER 56, GMINTRO1 15, GMINTRO2 16, GMINTRO3 57, GMLOSE 107, GMMARS 45, GMNEWMAR 33, GMSTORY 107, GMTACTIC 100, GMWIN 42")]
+    [InlineData("xcom2", RuntimeMusicFormat.Midi, "GMATTBAS 16, GMBIGMAR 16, GMDEBGOO 14, GMDEBPOR 28, GMDEFBAS 17, GMGEO1 124, GMGEO2 123, GMGEO3 160, GMGEO4 96, GMGEO5 91, GMGEO6 96, GMINTER0 32, GMINTER1 21, GMINTER2 54, GMINTER3 41, GMISPOSH 32, GMNEWINT 131, GMSIG 27, GMTACDRY 183, GMTACWET 146, GMWAITLO 23")]
+    public void EveryOriginalMidiTrackPlaysToItsEnd(string master, RuntimeMusicFormat preferred, string seconds)
+    {
+        var loaded = InstallationContentLoader.Load(InstallationLoadRequest.ForMasterAndAddOn(TestFixtures.RequirePrivateInstallation(), master, "-", TestFixtures.Engine), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+        var diagnostics = new DiagnosticCollector();
+        var tracks = loaded.Content!.Presentation.LoadMusicTracks(UserOptions.Defaults.With("preferredMusic", ((int)preferred).ToString(System.Globalization.CultureInfo.InvariantCulture)), diagnostics);
+        using var font = new MadeSoundFont(diagnostics);
+        var library = new MusicLibrary(tracks, diagnostics, font.File);
+        var lengths = new List<string>();
+        foreach (var track in tracks.Names)
+        {
+            using var source = Assert.IsType<MidiSource>(library.Open(track, static source => source));
+            var samples = new short[2 * 44_100];
+            var (length, loudest, read) = (0L, 0, samples.Length);
+            while (read == samples.Length)
+            {
+                read = source.Read(samples);
+                length += read / 2;
+                loudest = Math.Max(loudest, samples.AsSpan(0, read).ToArray().Select(static sample => Math.Abs((int)sample)).DefaultIfEmpty().Max());
+            }
+            Assert.True(loudest > 1_000, $"{track}: {loudest}");
+            lengths.Add($"{track} {length / 44_100}");
+        }
+        output.WriteLine(string.Join(", ", lengths));
+        Assert.Empty(diagnostics.Snapshot());
+        Assert.Equal(seconds, string.Join(", ", lengths));
+    }
+
+    private sealed class MadeSoundFont : IDisposable
+    {
+        private readonly string _folder = Directory.CreateTempSubdirectory("oxce-font-").FullName;
+
+        public MadeSoundFont(IDiagnosticSink diagnostics)
+        {
+            var path = Path.Combine(_folder, "made.sf2");
+            System.IO.File.WriteAllBytes(path, new SoundFontTestFile().ToArray());
+            File = new SoundFontFile(path, diagnostics);
+        }
+
+        public SoundFontFile File { get; }
+
+        public void Dispose() => Directory.Delete(_folder, recursive: true);
     }
 
     private void Check(RuntimePresentationContent presentation, string name, int preferred, RuntimeSoundFormat format, string sets, string outcomes, bool streams)

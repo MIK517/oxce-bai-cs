@@ -42,6 +42,9 @@ public sealed partial class AudioService
     /// <summary><c>Mix_GetMusicType</c>: what the file of the track that plays really is; null without one.</summary>
     public RuntimeMusicFormat? MusicFormat => IsMusicPlaying ? _track!.Value.Format : null;
 
+    /// <summary>The sound font of MIDI music and <c>GM.CAT</c>; null for none.</summary>
+    public SoundFontFile? SoundFont => _music?.SoundFont;
+
     /// <summary>How many of the device's buffers were not filled with music, since its decoder was late.</summary>
     public long EmptyMusicBuffers => _endedEmptyBuffers + (_track?.Audio.EmptyBuffers ?? 0);
 
@@ -167,6 +170,8 @@ public sealed partial class AudioService
         Mp3Source => RuntimeMusicFormat.Mp3,
         FlacSource => RuntimeMusicFormat.Flac,
         OplSource => RuntimeMusicFormat.Adlib,
+        // An entry of GM.CAT is MIDI to Mix_GetMusicType too.
+        MidiSource => RuntimeMusicFormat.Midi,
         _ => null,
     };
 

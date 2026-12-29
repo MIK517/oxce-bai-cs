@@ -41,10 +41,10 @@ public sealed record RuntimeMusicSource(RuntimeMusicFormat Format, VirtualFileEn
 /// </summary>
 public sealed class RuntimeMusicTracks
 {
-    // The priority of Mod::loadExtraResources behind the preferred format, with loadMusic's extensions. GM CAT and MIDI follow, once they have a source.
+    // The priority of Mod::loadExtraResources behind the preferred format, with loadMusic's extensions.
     private static readonly (RuntimeMusicFormat Format, string Extension)[] Priority =
         [(RuntimeMusicFormat.Flac, ".flac"), (RuntimeMusicFormat.Ogg, ".ogg"), (RuntimeMusicFormat.Mp3, ".mp3"), (RuntimeMusicFormat.Mod, ".mod"), (RuntimeMusicFormat.Wave, ".wav"),
-            (RuntimeMusicFormat.Adlib, "")];
+            (RuntimeMusicFormat.Adlib, ""), (RuntimeMusicFormat.GeneralMidi, ""), (RuntimeMusicFormat.Midi, ".mid")];
 
     private readonly FrozenDictionary<string, IReadOnlyList<RuntimeMusicSource>> _tracks;
 
@@ -77,6 +77,7 @@ public sealed class RuntimeMusicTracks
         // The second file's tracks are counted on from the first one's, and without that one nobody looks for them.
         var adlib = playsAdlib ? CountEntries("adlib.cat") : null;
         var intro = adlib is null ? null : CountEntries("aintro.cat");
+        var generalMidi = CountEntries("gm.cat");
         foreach (var rule in rules)
         {
             var sources = new List<RuntimeMusicSource>();
@@ -85,6 +86,12 @@ public sealed class RuntimeMusicTracks
                 if (format == RuntimeMusicFormat.Adlib)
                 {
                     if (FindAdlib(rule.Value.CatalogPosition) is var (file, entry)) sources.Add(new RuntimeMusicSource(format, file, entry, rule.Value.Normalization));
+                    continue;
+                }
+                if (format == RuntimeMusicFormat.GeneralMidi)
+                {
+                    var position = rule.Value.CatalogPosition;
+                    if (generalMidi is var (file, count) && position >= 0 && position < count) sources.Add(new RuntimeMusicSource(format, file, position));
                     continue;
                 }
                 var name = (rule.Value.ResolveName(rule.Id) + extension).ToLowerInvariant();

@@ -1,3 +1,4 @@
+using Oxce.Core.Options;
 using Oxce.Engine.Widgets;
 using Oxce.Mods.Rulesets.Runtime;
 
@@ -21,8 +22,12 @@ public sealed class OptionsAudioState : OptionsBaseState
         RuntimeMusicFormat.Ogg => "OGG",
         RuntimeMusicFormat.Mp3 => "MP3",
         RuntimeMusicFormat.Wave => "WAV",
+        RuntimeMusicFormat.Midi => "MIDI",
         _ => "Adlib",
     };
+
+    // One that lies elsewhere has its folder's name too, as the user's folder may have a file of the same name.
+    private static string NameOfFont(string font) => Path.GetFileName(Path.GetDirectoryName(font)) is { Length: > 0 } folder ? $"{folder}/{Path.GetFileName(font)}" : font;
 
     // sndFormats, by RuntimeSoundFormat.
     private static readonly string[] SoundFormats = ["?", "1.4", "1.0"];
@@ -57,6 +62,10 @@ public sealed class OptionsAudioState : OptionsBaseState
         var optionsTitle = new Text(114, 9, 94, 104);
         BackgroundMute = new ToggleTextButton(104, 16, 94, 114);
 
+        // The port's own, where the reference's page has room.
+        var soundFontTitle = new Text(114, 9, 206, 121);
+        SoundFont = new ComboBox(this, 104, 16, 206, 131);
+
         Add(musicTitle, "text", PageCategory);
         Add(MusicVolume, "button", PageCategory);
         Add(soundTitle, "text", PageCategory);
@@ -68,6 +77,9 @@ public sealed class OptionsAudioState : OptionsBaseState
         Add(CurrentMusic, "text", PageCategory);
         Add(soundFormatTitle, "text", PageCategory);
         Add(CurrentSound, "text", PageCategory);
+        Add(soundFontTitle, "text", PageCategory);
+        // Before the lists above it, which open over it.
+        Add(SoundFont, "button", PageCategory);
         Add(SoundFormat, "button", PageCategory);
         Add(MusicFormat, "button", PageCategory);
         Add(VideoFormat, "button", PageCategory);
@@ -99,9 +111,21 @@ public sealed class OptionsAudioState : OptionsBaseState
         SetFormat(VideoFormat, "preferredVideo", [Tr("STR_PREFERRED_VIDEO_ANIMATION").Text, Tr("STR_PREFERRED_VIDEO_SLIDESHOW").Text],
             "STR_PREFERRED_VIDEO_FORMAT_DESC", reload: false);
 
+        soundFontTitle.SetText(OptionText("PORT_SOUND_FONT"));
+        // A file that is not there, or that lies elsewhere, is listed as long as it is chosen. One name in other cases is one file where the system has it so.
+        var names = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var chosen = draft.GetString(UserOptionCatalog.SoundFontId);
+        string[] fonts = ["", .. application.SoundFonts.Append(chosen).Where(static font => font.Length != 0).Distinct(names)];
+        var shipped = application.HasShippedSoundFont;
+        SetList(SoundFont, [OptionText(shipped ? "PORT_SOUND_FONT_SHIPPED" : "PORT_SOUND_FONT_NONE"), .. fonts.Skip(1).Select(NameOfFont)], Array.FindIndex(fonts, font => names.Equals(font, chosen)), selected =>
+        {
+            Application.Options.Set(UserOptionCatalog.SoundFontId, fonts[selected]);
+            Application.Options.RestartNeeded = true;
+        }, shipped ? "PORT_SOUND_FONT_DESC" : "PORT_SOUND_FONT_NONE_DESC");
+
         // They need a restart, so they are not offered over a campaign; the sound sets are UFO's only.
         var restarts = Origin == OptionsOrigin.Menu;
-        foreach (var surface in new Surface[] { musicFormatTitle, MusicFormat, CurrentMusic }) surface.SetVisible(restarts);
+        foreach (var surface in new Surface[] { musicFormatTitle, MusicFormat, CurrentMusic, soundFontTitle, SoundFont }) surface.SetVisible(restarts);
         foreach (var surface in new Surface[] { soundFormatTitle, SoundFormat, CurrentSound }) surface.SetVisible(restarts && !Context.Content.HasSoundDefinitions);
 
         optionsTitle.SetText(Tr("STR_SOUND_OPTIONS").Text);
@@ -124,6 +148,8 @@ public sealed class OptionsAudioState : OptionsBaseState
     public ComboBox MusicFormat { get; }
 
     public Text CurrentMusic { get; }
+
+    public ComboBox SoundFont { get; }
 
     public ComboBox SoundFormat { get; }
 

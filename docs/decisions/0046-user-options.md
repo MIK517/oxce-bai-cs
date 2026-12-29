@@ -41,10 +41,10 @@ option that the reference's gameplay reads stays at its default effect: `soldier
 saved, but a non-default value is unsupported until a reader exists, and the port behaves as the default. This is decided, not a gap
 to close in S18a1: no reader of any option exists yet.
 
-The options that only the port has (since 2026-12-25; `portOthersPlayPress`, ADR 0055) are a list of their own,
+The options that only the port has (since 2026-12-25; `portOthersPlayPress`, ADR 0055, and `portSoundFont`, ADR 0057) are a list of their own,
 `UserOptionCatalog.PortOnly`, after the reference's 382 in `UserOptionCatalog.All`. So the table stays equal to the oracle, and an
 entry that stops the load stops it for the reference's options where it does there. Their keys begin with `port`, their texts are in
-`PortStrings`, and the reference keeps them in a shared file as entries of another fork. They are listed under the third owner's button.
+`PortStrings`, and the reference keeps them in a shared file as entries of another fork. They are listed under the third owner's button, but for `portSoundFont`, which has no category: the audio page alone shows it, and no mod can set it.
 
 The defaults are desktop Windows': the `#else` branches of `__MOBILE__`, `__MORPHOS__` and `DINGOO`, `_WIN32` defined. The catalog is
 the table of `UserOptionCatalog.Entries.cs`, in registration order, with each option's owner and the language ids of its category and

@@ -91,12 +91,12 @@ internal static class CampaignSdlCommand
     }
 
     /// <summary>The command's sounds over its loaded content, which it closes after its window.</summary>
-    private static AudioService UseAudio(ScreenApp app, GameContent content, GameLog log, bool silent)
+    private static AudioService UseAudio(ScreenApp app, GameContent content, UserFolderChoice userFolder, GameLog log, bool silent)
     {
         var audio = CampaignComposition.UseAudio(app, options => CampaignComposition.OpenAudioDevice(options, log, silent), log.Diagnostics);
         var presentation = content.Content.Presentation;
         audio.SetContent(CampaignComposition.LoadSounds(presentation, app.Options, audio.Mute, log.Diagnostics), presentation.InterfaceSounds,
-            CampaignComposition.LoadMusic(presentation, app.Options, audio.Mute, log.Diagnostics));
+            CampaignComposition.LoadMusic(presentation, app.Options, userFolder.Folder, audio.Mute, log.Diagnostics));
         return audio;
     }
 
@@ -135,7 +135,7 @@ internal static class CampaignSdlCommand
             installationRoot, masterId, addOnId, GameVersion.Engine, validationMode);
         var content = LoadContent(request, userFolder, log);
         if (CreateApp(content, log) is not { } app) return 2;
-        using var audio = UseAudio(app, content, log, silent: false);
+        using var audio = UseAudio(app, content, userFolder, log, silent: false);
         var extensionDiagnostics = new DiagnosticCollector();
         using var extensions = ManagedExtensionHost.LoadFromDirectory(
             Path.Combine(Path.GetFullPath(installationRoot), "extensions"), extensionDiagnostics);
@@ -218,7 +218,7 @@ internal static class CampaignSdlCommand
             installationRoot, masterId, addOnId, GameVersion.Engine, validationMode);
         var content = LoadContent(request, userFolder, log);
         if (CreateApp(content, log) is not { } app) return 2;
-        using var audio = UseAudio(app, content, log, silent: true);
+        using var audio = UseAudio(app, content, userFolder, log, silent: true);
         var campaign = GameSession.CreateCampaign(content, "SDL smoke", 0x534D4F4BUL);
         var site = campaign.QueryBaseSites(true).FirstOrDefault(candidate => candidate.Longitude != 0 || candidate.Latitude != 0)
             ?? throw new InvalidDataException("The globe has no legal starting-base site.");

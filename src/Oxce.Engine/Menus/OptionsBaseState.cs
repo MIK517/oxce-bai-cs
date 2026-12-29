@@ -159,6 +159,9 @@ public abstract class OptionsBaseState : ScreenState
         foreach (var button in Pages) button.SetGroup(_group);
     }
 
+    /// <summary>A text of an option, where the port's own options have the port's own texts.</summary>
+    private protected string OptionText(string id) => PortStrings.Get(text => Tr(text).Text, id);
+
     /// <summary><c>setTooltip</c> with <c>txtTooltipIn</c> and <c>txtTooltipOut</c>: the text is shown while the pointer is over the surface.</summary>
     protected void AddTooltip(InteractiveSurface surface, string tooltip)
     {
@@ -167,7 +170,7 @@ public abstract class OptionsBaseState : ScreenState
         surface.OnMouseIn(_ =>
         {
             _tooltip = surface.Tooltip;
-            Tooltip.SetText(Tr(_tooltip).Text);
+            Tooltip.SetText(OptionText(_tooltip));
         });
         surface.OnMouseOut(_ =>
         {
