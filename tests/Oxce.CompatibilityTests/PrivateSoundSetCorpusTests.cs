@@ -18,9 +18,9 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
     [InlineData("xcom1", "-", 0, RuntimeSoundFormat.Version14, "GEO.CAT 14, BATTLE.CAT 55, BATTLE2.CAT 0, SAMPLE3.CAT 32, INTRO.CAT 25", "Ready 126")]
     [InlineData("xcom1", "-", 2, RuntimeSoundFormat.Version10, "GEO.CAT 14, BATTLE.CAT 55, BATTLE2.CAT 0, SAMPLE3.CAT 32, INTRO.CAT 25", "Ready 124, Silent 2")]
     [InlineData("xcom2", "-", 0, RuntimeSoundFormat.Automatic, "GEO.CAT 16, BATTLE.CAT 68, BATTLE2.CAT 68, SAMPLE3.CAT 0, INTRO.CAT 0", "Ready 152")]
-    [InlineData("40k", "-", 0, RuntimeSoundFormat.Version14, "GEO.CAT 81, BATTLE.CAT 1261, BATTLE2.CAT 0, SAMPLE3.CAT 32, INTRO.CAT 25", "Ready 408, OggVorbis 991")]
-    [InlineData("40k", "40k_ROSIGMA_edits", 0, RuntimeSoundFormat.Version14, "GEO.CAT 82, BATTLE.CAT 3297, BATTLE2.CAT 0, SAMPLE3.CAT 32, INTRO.CAT 25", "Ready 1781, OggVorbis 1655")]
-    public void EverySoundOfEverySetDecodesOrIsOfAFormatWithoutADecoder(string master, string addOn, int preferred, RuntimeSoundFormat format, string sets, string outcomes)
+    [InlineData("40k", "-", 0, RuntimeSoundFormat.Version14, "GEO.CAT 81, BATTLE.CAT 1261, BATTLE2.CAT 0, SAMPLE3.CAT 32, INTRO.CAT 25", "Ready 1399")]
+    [InlineData("40k", "40k_ROSIGMA_edits", 0, RuntimeSoundFormat.Version14, "GEO.CAT 82, BATTLE.CAT 3297, BATTLE2.CAT 0, SAMPLE3.CAT 32, INTRO.CAT 25", "Ready 3436")]
+    public void EverySoundOfEverySetDecodes(string master, string addOn, int preferred, RuntimeSoundFormat format, string sets, string outcomes)
     {
         var installation = TestFixtures.RequirePrivateInstallation();
         var cache = Directory.CreateTempSubdirectory("oxce-sound-corpus-").FullName;
@@ -33,7 +33,7 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
                     new() { Cache = new() { DirectoryPath = cache } }, cancellationToken: TestContext.Current.CancellationToken);
                 Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
                 Assert.Equal(status, loaded.CacheStatus);
-                Check(loaded.Content!.Presentation, $"{master} {addOn} {status}", preferred, format, sets, outcomes);
+                Check(loaded.Content!.Presentation, $"{master} {addOn} {status}", preferred, format, sets, outcomes, status == CompiledContentCacheStatus.Miss);
             }
         }
         finally
@@ -74,7 +74,45 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         Assert.Equal((22, 1_785_024L), (files, frames));
     }
 
-    private void Check(RuntimePresentationContent presentation, string name, int preferred, RuntimeSoundFormat format, string sets, string outcomes)
+    /// <summary>
+    /// All OGG files of the mods, the music and the sounds, read in pieces as a track is. The number of frames is what the reference's libvorbisfile gives for the same files (Phase 8 branch 5 S4b).
+    /// </summary>
+    [Fact]
+    public void EveryOggFileOfTheModsIsStreamedToItsEnd()
+    {
+        var root = TestFixtures.RequirePrivateMods();
+        var (files, frames, opened, pieces) = (0, 0L, new List<double>(), new List<double>());
+        TestFixtures.ForEachCorpusFile(TestFixtures.CorpusFiles("*.ogg", root), path =>
+        {
+            var start = Stopwatch.GetTimestamp();
+            using var stream = SoundFileCodec.OpenStream(() => File.OpenRead(path));
+            opened.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            var piece = new short[4_096 * stream.Channels];
+            var first = new short[piece.Length];
+            var (length, read) = (0, 0);
+            do
+            {
+                start = Stopwatch.GetTimestamp();
+                read = stream.Read(piece);
+                pieces.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                if (length == 0) piece.CopyTo(first, 0);
+                length += read / stream.Channels;
+            }
+            while (read == piece.Length);
+            stream.Rewind();
+            Array.Clear(piece);
+            stream.Read(piece);
+            Assert.True(first.AsSpan().SequenceEqual(piece), path);
+            files++;
+            frames += length;
+        });
+        pieces.Sort();
+        opened.Sort();
+        output.WriteLine($"{files} files, {frames} frames; {pieces.Count} pieces: the median {pieces[pieces.Count / 2]:F3} ms, 99.9% {pieces[pieces.Count * 999 / 1000]:F3} ms, the slowest {pieces[^1]:F3} ms; opened: {opened[opened.Count / 2]:F3} ms, the slowest {opened[^1]:F3} ms");
+        Assert.Equal((1_947, 917_693_771L), (files, frames));
+    }
+
+    private void Check(RuntimePresentationContent presentation, string name, int preferred, RuntimeSoundFormat format, string sets, string outcomes, bool streams)
     {
         var diagnostics = new DiagnosticCollector();
         var options = UserOptions.Defaults.With("preferredSound", preferred.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -94,7 +132,8 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
                 // What cannot be decoded goes by its file's format, so a damaged WAV file would show as a wave.
                 var outcome = sound.Status == SoundStatus.NotDecodable ? Format(library.Sets.Find(set, index)!).ToString() : sound.Status.ToString();
                 found[outcome] = found.GetValueOrDefault(outcome) + 1;
-                if (sound.Audio is { } audio && library.Sets.Find(set, index) is { CatEntry: null } source)
+                // The files are the same the second time.
+                if (streams && sound.Audio is { } audio && library.Sets.Find(set, index) is { CatEntry: null } source)
                 {
                     AssertStreamed(audio, source, $"{set} {index}");
                     streamed++;

@@ -15,8 +15,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S2 the service in the app, the interface's sounds | Done (2026-12-28) |
 | S3 streamed voices, WAV | Done (2026-12-28) |
 | S4 the packages' reviews, MP3 | Done (2026-12-28); NVorbis is not added |
-| S4b OGG Vorbis, an owned decoder | Next |
-| S5 FLAC | Open |
+| S4b OGG Vorbis, an owned decoder | Done (2026-12-29) |
+| S5 FLAC | Next |
 | S6 the music's lookup and its callers outside the battle | Open |
 | S7 the battle heard: cues, music, ambience | Open |
 | S8 AdLib, the chip's state | Open |
@@ -125,14 +125,14 @@ Reference: `Mod::loadVanillaResources` (`Mod.cpp:5620-5715`, `:5774-5792`), `get
 
 **Measured** (`PrivateSoundSetCorpusTests`, every index of every set, the same after a load that compiles the rules and after one from the compiled cache):
 
-| Content | Sounds | Decoded | OGG, a diagnostic until S4b | Bytes decoded |
+| Content | Sounds | Decoded | OGG among them (S4b) | Bytes decoded |
 |---|---|---|---|---|
 | UFO, Windows and DOS files | 126 | 126; 124 and 2 silent | | 2.8 MiB |
 | TFTD | 152 | 152 | | 2.1 MiB |
-| 40k | 1,399 | 408 | 991 | 49 MiB |
-| 40k with Rosigma | 3,436 | 1,781 | 1,655 | 219 MiB |
+| 40k | 1,399 | all | 991 | 318 MiB |
+| 40k with Rosigma | 3,436 | all | 1,655 | 622 MiB |
 
-The largest decoded sound has 5.4 MiB, the average of Rosigma's 128 KiB. The cache's bound is 128 MiB (`SoundLibraryOptions`). No rule of the corpus names an MP3 or FLAC sound: Rosigma's files of these formats lie unused.
+The largest decoded sound has 10 MiB, the average with Rosigma 190 KiB. The cache's bound stays 128 MiB (`SoundLibraryOptions`), about 700 sounds: a battle uses far fewer, and one that was dropped is decoded again in some milliseconds. No rule of the corpus names an MP3 or FLAC sound: Rosigma's files of these formats lie unused.
 
 ## S2 — The service in the app and the interface's sounds (2026-12-28)
 
@@ -184,15 +184,30 @@ some of the files in memory already:
 
 Reference: `Mod::loadMusic` and `ExtraSounds::loadSound` leave the formats to SDL_mixer. A track is read there by mpg123, whose `libmpg123-0.dll` was asked what made files give; as a sound SDL_mixer reads no MP3 at all, so that a mod's MP3 sound is silent there and heard here. The differences are in ADR 0057, "As built in S4".
 
-- **The reviews** are in [ADR 0057](decisions/0057-game-audio-playback.md), "The packages reviewed in S4". NVorbis 0.10.5 is **not added**: a cut codebook in a header holds its thread for ever, and the header's sizes are allocated unchecked. OGG stays "no decoder for the sound format OggVorbis", and
-  the plan has S4b for an owned one. NLayer 3.1.1 is added for its decoder of frames alone; `ProjectDependencyTests` holds the port to the reviewed types.
+- **The reviews** are in [ADR 0057](decisions/0057-game-audio-playback.md), "The packages reviewed in S4". NVorbis 0.10.5 is **not added**: a cut codebook in a header holds its thread for ever, and the header's sizes are allocated unchecked. OGG has an owned decoder instead (S4b). NLayer 3.1.1 is added for its decoder of frames alone; `ProjectDependencyTests` holds the port to the reviewed types.
 - **MP3** (`Mp3Source`, `Mp3FrameHeader`, in `Oxce.Formats.Audio`): the frames, the tags (ID3v2, ID3v1, APE, Lyrics3) and the encoder's notes are read by the port, in a window of 16 KiB; layers I and II come with it. `SoundFileCodec.OpenStream` has it for tracks, `Decode` for whole sounds through `ReadAll`, which bounds the frames of any source.
 - **Limits:** 16 MiB for a tag, 64 KiB without a frame of the track, be it other bytes or frames of another rate or number of channels, 64 frames in a row that cannot be decoded, each silent for its time; the rate and the channels are bounded by the format itself. What a damaged file does is in ADR 0057, "As built in S4".
 - **`SoundFileCodec.Identify`** now also knows MPEG version 2.5, which one file of the corpus has.
 - **S3's review:** its finding F1 is closed: ADR 0057 tells rightly what is lost with a damage and when a track counts as one that cannot be opened.
 - **The corpus** (`EveryMp3FileOfTheModsDecodesWholeAndInPieces`): all 22 files, 1,785,024 sample frames, as many as their headers tell when they are counted without the port; `BRIEFGENERIC` of 40k is the only one that a rule names. None has an encoder's notes, so the part of the loop without a gap is tested by made files only.
-- **Tests** use frames made by hand (`Mp3TestFile`). Each branch was undone once to see its test fail. Four were not: the lock around NLayer's decoder and the condition for moving the window, which change nothing that a test can see without chance or a clock; that a lack of memory is no damaged frame; and the end of a file inside a tag that cannot be sought over, whose loss would be a test that does not end (its case is among the cut files).
+- **Tests** use frames made by hand (`Mp3TestFile`). Each branch was undone once to see its test fail. S4b added a test of what may follow a last tag (G3 of S4's review). Four were not: the lock around NLayer's decoder and the condition for moving the window, which change nothing that a test can see without chance or a clock; that a lack of memory is no damaged frame; and the end of a file inside a tag that cannot be sought over, whose loss would be a test that does not end (its case is among the cut files).
 - **Measured:** in Release on those 22 files, a piece of 4,096 frames takes 0.31 ms (median of 449), the slowest 11.7 ms with the first use of the decoder in it, against the 1.75 s that S3's buffer bridges.
+
+## S4b — OGG Vorbis (2026-12-29)
+
+Reference: `Mod::loadMusic` and `ExtraSounds::loadSound` leave the format to SDL_mixer and libvorbisfile. The decoder is written from the Vorbis I specification and RFC 3533 and complete, floor 0 included; no package. What it does and where it differs: ADR 0057, "As built in S4b".
+
+- **The parts** (in `Oxce.Formats.Audio`): `OggPackets` (the pages with their checksums, the packets of one Vorbis stream after the other), `VorbisCodebook` with `VorbisBits`, `VorbisFloor`, `VorbisSetup` (the headers, the mappings, the residues), `VorbisDecoder` with `VorbisTransform` (the inverse MDCT), and `VorbisSource`, the only public one. `SoundFileCodec` has it for tracks and for sounds.
+- **Limits:** 96 KiB in a row without an undamaged page, 16 MiB for a packet, 1,048,576 entries and 4,194,304 numbers in all codebooks together; 262,144 lines decoded without a sample, a line for each packet without a block among them, and 1 MiB of damaged pages.
+  The last three hold over all streams of a file, are paid for by the sound (by undamaged pages) and begin anew at `Rewind` (ADR 0057). With them the worst made file, floor 0 of order 255 in 8 channels whose blocks are all cut away, holds its thread for 0.3 s; without them 155 KiB took 22 s. Everything that a header names is checked when it is read. In a packet with sound the reader tells its end, which ends every loop.
+- **Held against the reference:** its own `libvorbisfile-3.dll` decoded the 1,947 files of the corpus (917,693,771 sample frames) and 1,120 made ones in a script, those with heights beyond floor 1's range among them, which the first comparison had left out. The lengths are equal, and so are the samples of the corpus but for 1 step of rounding, except in one track whose first page cuts the start; of the made ones 959 are equal so, and each other difference is rounding or overflow far beyond the range (ADR 0057).
+  `VorbisSourceTests.Setups` keeps numbers of that library for twelve made files, and more tests its sums.
+  8,000 cut corpus files with changed bits behind right checksums were all decoded or refused, none for longer than 57 ms.
+- **S4's review:** its three findings are closed: ADR 0057 says that up to 64 KiB of another rate are left out silently (G1), the summaries of `Mp3Source`'s limits are right (G2), and what may lie behind a last tag has a test and a sentence in the ADR (G3).
+- **Tests** use files whose setup and packets are made up from a seed (`VorbisTestFile`), since every bit pattern is a sound when a codebook uses all its codes. Every bit of three setups is changed once, and the number of those that are refused holds the checks of the headers.
+  Each branch was undone once to see a test fail. Some change nothing that a test can see, most since a later check does the same: the limit of floor 0's step below its last one, which the formula never reaches; the end of a packet inside floor 1, behind which there are no lines either; and the refusal of a cut list at its first item, since the header's last bit is missing then too; the same for a cut codebook; the packet that is kept at a new stream; the end of a packet at floor 0's loudness; and an end before the start of a block.
+
+Measured in Release on all 1,947 files, 225,113 pieces of 4,096 frames: a piece takes 0.14 ms (median), 0.82 ms (99.9%), 12 ms at worst, against the 1.75 s that S3's buffer bridges; opening takes 0.45 ms (median), 3.9 ms at worst.
 
 ## Left to build on
 
@@ -209,23 +224,24 @@ From earlier branches, by the name of the entry in their own "Left to build on":
 From this branch:
 
 - **S1:** `SoundLibrary` (`Load`, `LoadByDepth`, `TryGetLoaded`; any thread), `RuntimeSoundSets.Format` for the audio page, `RuntimePresentationContent.InterfaceSounds` and `RuntimeInterface.Sound`; `RuntimeItemPresentation.GeoSound(reference, resources)`
-  resolves a rule's sound of `GEO.CAT` with the reference's limits (S13, S14), but `startDogfightSound` (S13) and `selectBaseSound` (S14) take the offsets of `BATTLE.CAT` and so `RuntimeItemPresentation.Sound(reference, resources)`. S4b takes OGG out of `PrivateSoundSetCorpusTests`' numbers and measures the cache's bound again with the OGG sounds.
+  resolves a rule's sound of `GEO.CAT` with the reference's limits (S13, S14), but `startDogfightSound` (S13) and `selectBaseSound` (S14) take the offsets of `BATTLE.CAT` and so `RuntimeItemPresentation.Sound(reference, resources)`.
   Fixtures: `SoundLibraryTests` (made CATs), `SoundFileCodecTests.Wave`.
 - **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayAmbience`, `LoopAmbience`, `StopAmbience`, `AmbientVolume` (S7; null again after the battle), `PlayResponse`
   (S12), `StopSounds`. `ScreenState.CustomSound` is set in a constructor (S14); a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
-- **S3:** `PcmAudioSource` with `SoundFileCodec.OpenStream` for a format's source (S4b, S5, S9, S11): `Read` gives fewer samples than there is room for only at the end, a damaged file throws `InvalidDataException` or `IOException`, and the source is closed by the decoder's thread, or by another one if the track was never started: the loop's (dropped, silent or without a voice) or the opening's (damaged in its first piece). `Dispose` may throw. `Rewind` is not called for a track shorter than a piece.
+- **S3:** `PcmAudioSource` with `SoundFileCodec.OpenStream` for a format's source (S5, S9, S11): `Read` gives fewer samples than there is room for only at the end, a damaged file throws `InvalidDataException` or `IOException`, and the source is closed by the decoder's thread, or by another one if the track was never started: the loop's (dropped, silent or without a voice) or the opening's (damaged in its first piece). `Dispose` may throw. `Rewind` is not called for a track shorter than a piece.
   `AudioService.PlayMusic(name, open, loop)` (S6, S14): `open` runs on another thread, is where the lookup goes, and answers null for no track; `loop: false` for `GMSTORY`, `GMWIN` and `GMLOSE`. `IAudioPlayback.SetPaused` holds a voice, as AdLib has to be at volume 0 (S9). Tests: `MadeAudioSource`,
   `RecordingAudioDevice.Streams`, `WavePcmSourceTests.All`; `HeldLoads` and `decode:` of the service's constructor, so that the test opens and decodes itself; `WithinLimit` where it waits for a real thread.
 
-- **S4:** `ReadAll` in `SoundFileCodec` makes a whole sound of any `PcmAudioSource`, so S4b and S5 write one decoder each and add a line to `Decode` and to `OpenStream`. Tests: `WavePcmSourceTests.Open` with `Opened` (a file, or an archive's entry), `Mp3TestFile` as the pattern of made files.
+- **S4:** `ReadAll` in `SoundFileCodec` makes a whole sound of any `PcmAudioSource`, so S5 writes its decoder and adds a line to `Decode` and to `OpenStream`. Tests: `WavePcmSourceTests.Open` with `Opened` (a file, or an archive's entry), `Mp3TestFile` as the pattern of made files.
+- **S4b:** `VorbisTestFile.Bits` writes the lowest bit first; FLAC has the highest first. The way of comparing with the reference's library: its `libFLAC-8.dll` lies beside `libvorbisfile-3.dll` in `deps/lib/x64`.
 
 ## Next
 
-**S4b, OGG Vorbis by an owned decoder** ([scope](phase-8-plan.md#branch-5--game-audio); about 1,200 lines, so floor 0 may come after it).
+**S5, the owned FLAC decoder** ([scope](phase-8-plan.md#branch-5--game-audio); about 650 lines), for tracks and for sounds.
 
-- **Why owned:** NVorbis did not pass (ADR 0057, "The packages reviewed in S4"). Most of the mods' sounds are OGG: 991 of 40k, 1,655 with Rosigma, and 26 of 40k's 27 tracks.
-- **To do:** a `PcmAudioSource` (`VorbisSource`) in `Oxce.Formats.Audio`, one line each in `SoundFileCodec.OpenStream` and `Decode` ("S4" and "S3" above). From the Vorbis I specification of Xiph.org, not from NVorbis' code. Loops without a gap; a file that cannot seek is opened again.
-- **Traps:** what NVorbis fell over: a packet that ends early has to end every loop over it, and each size of a header is bounded before it is allocated. A page with a wrong checksum is passed over. A file of several streams may change its rate or channels, which the contract forbids. The last page's position cuts the last block.
-- **To measure:** `PrivateSoundSetCorpusTests` with the OGG sounds decoded: its numbers change, and with them perhaps the bound of the sound cache (128 MiB now). It also compares each file in pieces with the whole one. A piece's decoding time against S3's buffer.
+- **To do:** a `PcmAudioSource` (`FlacSource`) in `Oxce.Formats.Audio` from RFC 9639, one line each in `SoundFileCodec.OpenStream` and `Decode` ("S4" and "S3" above): the metadata passed over but for the stream's information, the frames with both checksums, the four kinds of subframes, the residuals of both kinds, the stereo decorrelation, 4 to 32 bits brought to 16.
+- **Refused now:** "There is no decoder for the sound format Flac." After S5 no known format is without a decoder; the tests that use FLAC as the example of one (`SoundFileCodecTests`, `WavePcmSourceTests`, `SoundLibraryTests`) need another.
+- **Traps:** the reference's SDL_mixer 1.2 may read FLAC in fewer kinds (rates, bits, channels) than the format has, and as a sound differently than as a track: ask its DLL on the dummy driver ("S4b" above). A block may have 65,535 samples in 8 channels: bound what is allocated by the information of the stream. A frame of another rate, number of channels or bits than the first cannot be played by a source. A unary number in a residual runs until the packet's end. Bound what is decoded without a sample, as `VorbisSource.MaximumUnheardLines` and `OggPackets.MaximumDamagedBytes` do. A file that is cut ends quietly, as MP3 and OGG do.
+- **To measure:** the four FLAC files beside Rosigma's sounds, which no rule names, in pieces and whole, and a piece's time against S3's buffer.
 
-After it, S5: the owned FLAC decoder.
+After it, S6: the music's lookup and its callers outside the battle, for which all file formats are ready then.

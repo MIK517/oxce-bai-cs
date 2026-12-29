@@ -12,10 +12,10 @@ public sealed class Mp3Source : PcmAudioSource
     /// <summary>The largest tag, such as one with a picture.</summary>
     public const int MaximumTagBytes = 16 * 1024 * 1024;
 
-    /// <summary>What may lie before a frame that is neither a frame nor a tag.</summary>
+    /// <summary>What may lie in a row without a frame of the track: other bytes, and frames of another rate or number of channels. It holds behind the last tag of a file too.</summary>
     public const int MaximumJunkBytes = 64 * 1024;
 
-    /// <summary>How many frames without samples may follow each other. One that begins in the middle of a stream has a few, which need data of the frames before them.</summary>
+    /// <summary>How many frames that cannot be decoded may follow each other, each silent for its time. A file that begins in the middle of a stream has a few, which need data of the frames before them.</summary>
     public const int MaximumLostFrames = 64;
 
     // The samples by which every decoder of layer III is late; an encoder's own delay does not count them.

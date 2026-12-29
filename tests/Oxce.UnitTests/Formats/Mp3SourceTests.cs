@@ -275,6 +275,14 @@ public sealed class Mp3SourceTests
         Assert.Contains("without an MPEG", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode(Join(tone, tone, junk, [0], tone, tone))).Message);
         Assert.Contains("without an MPEG", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode(Join(Tag(0), junk, [0], tone, tone))).Message);
 
+        // So it is behind a tag that ends the file: a track is heard whole before the refusal.
+        Assert.Equal(2 * ToneSamples, SoundFileCodec.Decode(Join(tone, tone, OldTag(), junk)).FrameCount);
+        using (var track = new Mp3Source(() => Open(Join(tone, tone, OldTag(), junk, [0, 0, 0, 0]), true, [])))
+        {
+            Assert.Equal(2 * ToneSamples, track.Read(new short[2 * ToneSamples]));
+            Assert.Contains("without an MPEG", Assert.Throws<InvalidDataException>(() => track.Read(new short[1])).Message);
+        }
+
         // Frames of another rate or number of channels are passed over like that, and too many of them end the track.
         foreach (var other in new[] { Silence(0xFFFB54C0, 192), Silence(0xFFFB5000, 208) })
         {

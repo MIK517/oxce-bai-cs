@@ -31,7 +31,7 @@ public readonly record struct SoundLookup(SoundStatus Status, PcmAudioData? Audi
 public sealed record SoundLibraryOptions
 {
     /// <summary>
-    /// All WAV sounds of 40k with Rosigma take 219 MiB decoded (1,757 of them, 128 KiB on average, the largest 5.4 MiB), those of 40k alone 49 MiB and an original game's 3 MiB. This holds about a thousand of them.
+    /// All sounds of 40k with Rosigma take 622 MiB decoded (3,357 of them, 190 KiB on average, the largest 10 MiB), those of 40k alone 318 MiB and an original game's 3 MiB. This holds about 700 of them, and one that is gone is decoded again in some milliseconds.
     /// </summary>
     public const long DefaultMaximumBytes = 128L * 1024 * 1024;
 

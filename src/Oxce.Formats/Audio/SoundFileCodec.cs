@@ -29,7 +29,7 @@ public static class SoundFileCodec
     public static PcmAudioData Decode(ReadOnlyMemory<byte> data, int maxSampleFrames = WavePcmCodec.DefaultMaximumSampleFrames) => Identify(data.Span) switch
     {
         SoundFileFormat.Wave => WavePcmCodec.Decode(new BinaryDataReader(data, Math.Max(data.Length, 1)), maxSampleFrames),
-        SoundFileFormat.Mp3 => ReadAll(OpenWhole(data), maxSampleFrames),
+        SoundFileFormat.OggVorbis or SoundFileFormat.Mp3 => ReadAll(OpenWhole(data), maxSampleFrames),
         SoundFileFormat.Unknown => throw new InvalidDataException("The file is of no known sound format."),
         var format => throw new InvalidDataException($"There is no decoder for the sound format {format}."),
     };
@@ -46,6 +46,7 @@ public static class SoundFileCodec
         return Identify(start[..read]) switch
         {
             SoundFileFormat.Wave => new WavePcmSource(open),
+            SoundFileFormat.OggVorbis => new VorbisSource(open),
             SoundFileFormat.Mp3 => new Mp3Source(open),
             SoundFileFormat.Unknown => throw new InvalidDataException("The file is of no known sound format."),
             var format => throw new InvalidDataException($"There is no decoder for the sound format {format}."),

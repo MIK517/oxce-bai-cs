@@ -154,7 +154,7 @@ leaves the service on `NullAudioOutput`, and `OptionsNoAudioState` stands in for
 
 - **NVorbis** reads zeros past the end of a packet. A codebook whose list of ordered lengths is cut therefore never ends (`Codebook.InitTree`: zero entries of each length, for ever). A few bytes of a header, with a right checksum, are enough, and a thread that is held so cannot be stopped.
   The headers' sizes are taken as they are: a codebook of up to 2^31 numbers, comments in an array of any 32-bit length. All this lies on the only way to its decoder, in the comments and the codebooks. A check before it would have to read the pages, the packets, the comments' counts and the codebooks, which is a good part of the owned decoder though not all of it,
-  and every other loop and size of the package would still have to be right, in one that has had no stable version since 2022. So OGG gets an owned decoder (S4b) and stays refused until then.
+  and every other loop and size of the package would still have to be right, in one that has had no stable version since 2022. So OGG has an owned decoder (S4b).
 - **NLayer's** `MpegFile` looks for a WAV header also behind a tag, and steps through its chunks by a signed size: one of -8 is read for ever (`RiffHeaderFrame.Validate`). For a file that cannot seek it allocates what a tag claims, up to 256 MiB, and counts bytes for the whole process. None of it is used.
   Its `MpegFrameDecoder` takes a frame from the caller. Each loop there is bounded by the lines of a frame, its arrays have fixed sizes, and damage ends in an exception, of several kinds, or is heard as noise. Its `Reset` leaves some of what a damaged frame may read, so a file that starts again gets a new one. Its tables are filled at the first use without a lock, so that the port decodes one frame at a time in the whole process.
   A test holds the port to the reviewed types. Another version of the package needs the review again.
@@ -170,11 +170,40 @@ leaves the service on `NullAudioOutput`, and `OptionsNoAudioState` stands in for
 
 What differs from the reference:
 
-- **Frames of another rate, version, layer or number of channels than the first** are played there, and passed over here, since a source has one rate and one number of channels for the mixer (`PcmAudioSource`). They count as what is no frame of the track, so more than 64 KiB of them in a row end it with a diagnostic, and the rest does not go missing unnoticed.
-- **The limits.** The track ends with a diagnostic, or the sound is refused, after 64 frames in a row that cannot be decoded, where the reference stays silent for as long as they last, and after 64 KiB without a frame, where mpg123 already gives up after about 1 KiB. A tag may have 16 MiB. A file may be hostile, and silence without an end tells nobody of it.
+- **Frames of another rate, version, layer or number of channels than the first** are played there, and passed over here, since a source has one rate and one number of channels for the mixer (`PcmAudioSource`). They count as what is no frame of the track, so more than 64 KiB of them in a row end it with a diagnostic.
+  Up to 64 KiB, about 4 s at 128,000 bits a second, are left out without one.
+- **The limits.** The track ends with a diagnostic, or the sound is refused, after 64 frames in a row that cannot be decoded, where the reference stays silent for as long as they last, and after 64 KiB without a frame, where mpg123 already gives up after about 1 KiB. A tag may have 16 MiB.
+  The 64 KiB hold behind a tag that ends a file too: with more of other bytes there a track ends with a diagnostic after all of its sound, and a sound is refused. A file may be hostile, and silence without an end tells nobody of it.
 - **The "free" bit rate**, whose frames do not tell their length, is played there behind a tag, and refused here by name: the length would have to be guessed from the next frame, and no file of the corpus has it.
 - **Behind bytes that are no frame or tag, and behind a damaged frame,** the first samples differ: mpg123 may mute a frame or keep the end of the one before, while the port plays the frame, after damage with a decoder that begins anew. The time is the same.
 - **An MP3 file as a sound** (`extraSounds`) is heard here. The reference's `Mix_LoadWAV_RW` knows no MP3, so there it is silent with an error in the log. As a track, a file of version 2.5 without a tag is taken for a tracker module there and fails. To play them harms nobody, and no rule of the corpus names such a file.
+
+**As built in S4b.** How an OGG Vorbis file is read (`VorbisSource`): by a decoder of the port's own, written from the Vorbis I specification and RFC 3533, with all that the format has: floors 0 and 1, residues 0 to 2, coupled channels, several submaps, blocks of 64 to 8,192 samples.
+The reference leaves it to SDL_mixer and libvorbisfile. Its own `libvorbisfile-3.dll` (libvorbis 1.3.5) decoded the same files to compare them:
+
+- All 1,947 files of the corpus have the same number of samples in both, and no sample differs by more than 1, but for one track (twice there), whose first page leaves out 2 samples (below). The same holds for 1,120 made files of every kind of floor and residue, also with heights beyond the range of floor 1, as a damaged file may have them.
+  Where floor 0 or the samples go far beyond the range, the two round or overflow differently: by at most 0.002% of the block's loudest sample, and beyond 32 bits the reference falls to the lowest sample.
+- As in the reference, the sound goes on behind a damaged or missing page, with the blocks on both sides of it over each other, and its time is missing. A file that is cut ends with its last whole page, without a diagnostic. The position of the last page cuts the end.
+- Streams that lie behind each other in one file are one track. Streams of something else beside or behind them are passed over.
+- Where its decoder leaves the specification, the port follows it: a residue none of whose classes has a book has no bits in the packet, an entry that stands for no classes ends the packet, a loudness of more than 32 bits in floor 0 makes the packet silent, and a residue whose book has too few entries for its classes refuses the file.
+- The comments are not read, so marks for a loop in them ("LOOPSTART") count for nothing, as in the reference.
+
+What differs from the reference:
+
+- **A stream of another rate or number of channels** behind the first is played there. Here it ends the track with a diagnostic, and a sound is refused, since a source has one rate and one number of channels.
+- **What the first page leaves out** goes from the start of the sound, as the specification has it. The reference takes it from the last block of that page, so that a few samples are missing further on, and no more than that block.
+- **Two streams with the same number** behind each other, and a stream of something else or without sound behind the sound: the port plays all sound. The reference plays the second part wrongly, or cannot open the file.
+- **The end of a sound:** the reference makes a sound as long as its last page tells. So does the port if that page is marked as the last one and the sound is not shorter; what the reference has beyond the samples is whatever lay in its memory.
+  A track is read in the reference without that length: there the last page cuts no more than its last packet, while the port cuts all packets of that page in a track as in a sound. An encoder's last page cuts only the last one.
+- **A packet that is begun on a page and not continued on the next one** is dropped. The reference's samples differ from there to the next block or two; the length is the same.
+- **Residue 2 whose first line or partition length is no multiple of the channels that share it:** the port follows the specification, the reference rounds each partition down to whole lines. No encoder writes one.
+- **A codebook whose lengths leave codes over or need more than there are** refuses the file. The reference opens it with an error for the first piece.
+- **An empty packet** takes no time here; the reference loses a block at it.
+- **The limits:** 96 KiB in a row without an undamaged page, 16 MiB for a packet, 1,048,576 entries and 4,194,304 numbers in all codebooks together (an encoder's have some ten thousand entries), 8 channels, 384,000 Hz.
+  So that no small file holds its thread for long, what gives no sound is limited too, by the work and not by the clock, each with a named refusal:
+  262,144 lines of the spectrum decoded without a sample, which is 64 of the largest blocks (each stream counts as one more, and a packet without a block as a line), and 1 MiB of pages with a wrong checksum.
+  These and the numbers of the codebooks are counted over all streams of a file. What is heard pays for them: a sample frame for 2 lines, an entry and 4 numbers, and an undamaged page for 16 times its size of damaged ones. So a file is not refused for its length or the number of its streams. The reference has none of these limits.
+  They begin anew when a track is repeated, so that one that was played once is played again. Each list of a header is refused where the packet ends, and nothing is allocated for more than the packet holds or these limits allow.
 
 ## Consequences
 

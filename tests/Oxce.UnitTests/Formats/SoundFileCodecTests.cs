@@ -30,7 +30,6 @@ public sealed class SoundFileCodecTests
         Assert.Equal((22_050, 1), (audio.SampleRate, audio.Channels));
         Assert.Equal([1, -2], audio.Samples.ToArray());
         Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode(Wave(1, -2), maxSampleFrames: 1));
-        Assert.Contains("OggVorbis", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode("OggS"u8.ToArray())).Message);
         Assert.Contains("Flac", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode("fLaC"u8.ToArray())).Message);
         Assert.Contains("no known", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode(default)).Message);
     }

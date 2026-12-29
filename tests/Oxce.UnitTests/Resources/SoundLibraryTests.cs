@@ -240,7 +240,7 @@ public sealed class SoundLibraryTests
         // Eleven bytes after the name are silence, twelve are a sound; so is a name that runs past the entry's end.
         game.Write("SOUND/SAMPLE.CAT", Cat([2, 1, 1, .. new byte[11]], [2, 1, 1, .. new byte[12]], Raw(1), Raw(1), [200, 1]));
         game.Write("SOUND/SAMPLE2.CAT", Cat(Raw(3)));
-        game.Write("song.wav", [.. "OggS"u8, 0, 0]);
+        game.Write("song.wav", [.. "fLaC"u8, 0, 0]);
         game.Write("broken.wav", SoundFileCodecTests.Wave(1, 2)[..45]);
         var library = game.Library();
 
@@ -255,7 +255,7 @@ public sealed class SoundLibraryTests
         var told = game.Diagnostics.Snapshot();
         Assert.Equal([ModDiagnosticCodes.UndecodableSound, ModDiagnosticCodes.UndecodableSound, ModDiagnosticCodes.MissingSound, ModDiagnosticCodes.MissingSound], told.Select(static item => item.Code));
         Assert.Contains("'song.wav'", told[0].Message);
-        Assert.Contains("OggVorbis", told[0].Message);
+        Assert.Contains("Flac", told[0].Message);
         Assert.Equal("Sound 5 in GEO.CAT not found", told[2].Message);
     }
 
