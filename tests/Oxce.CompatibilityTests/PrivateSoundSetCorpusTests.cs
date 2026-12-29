@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Formats.Audio;
@@ -110,6 +112,37 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         opened.Sort();
         output.WriteLine($"{files} files, {frames} frames; {pieces.Count} pieces: the median {pieces[pieces.Count / 2]:F3} ms, 99.9% {pieces[pieces.Count * 999 / 1000]:F3} ms, the slowest {pieces[^1]:F3} ms; opened: {opened[opened.Count / 2]:F3} ms, the slowest {opened[^1]:F3} ms");
         Assert.Equal((1_947, 917_693_771L), (files, frames));
+    }
+
+    /// <summary>Rosigma's four FLAC files, which no rule names. They have 24 bits; the sums are those of the samples that the reference's libFLAC gives, cut to 16 bits, and before the cut these have the MD5 sums that the files tell (Phase 8 branch 5 S5).</summary>
+    [Fact]
+    public void EveryFlacFileOfTheModsHasTheSamplesOfTheReferencesDecoder()
+    {
+        var root = TestFixtures.RequirePrivateMods();
+        var (sums, frames, pieces) = (new List<string>(), 0L, new List<double>());
+        TestFixtures.ForEachCorpusFile(TestFixtures.CorpusFiles("*.flac", root), path =>
+        {
+            var audio = SoundFileCodec.Decode(File.ReadAllBytes(path));
+            var bytes = new byte[audio.Samples.Length * 2];
+            for (var index = 0; index < audio.Samples.Length; index++) BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(index * 2), audio.Samples.Span[index]);
+            sums.Add($"{Path.GetFileName(path)} {Convert.ToHexString(SHA256.HashData(bytes))}");
+            using var stream = SoundFileCodec.OpenStream(() => File.OpenRead(path));
+            AssertStreamed(audio, stream, path, pieces);
+            stream.Rewind();
+            AssertStreamed(audio, stream, path);
+            output.WriteLine($"{Path.GetFileName(path)}: {audio.SampleRate} Hz, {audio.Channels}, {audio.FrameCount} frames");
+            frames += audio.FrameCount;
+        });
+        pieces.Sort();
+        output.WriteLine($"{pieces.Count} pieces: the median {pieces[pieces.Count / 2]:F3} ms, the slowest {pieces[^1]:F3} ms");
+        Assert.Equal(120_960, frames);
+        Assert.Equal(
+        [
+            "ChaosSquatDeath1.flac ECFFC06E568F413A62F711FDF61CD20A309EB72C138EA59FCD7A67D570E9F658",
+            "ChaosSquatDeath2.flac F6A366E7859D061614EE1EB328ED923B5A433684F7826FF0ED9272395B3425DB",
+            "ChaosSquatDeath3.flac 17C0372C15A91F09C6700ADC5BB1F5708E50301E5BC8CEDFCA4A824424737B0C",
+            "ChaosSquatDeath4.flac A95C1181F2F3344B3E021C061171277ABCFA07C6EA462E67533A050F5DA82250",
+        ], sums);
     }
 
     private void Check(RuntimePresentationContent presentation, string name, int preferred, RuntimeSoundFormat format, string sets, string outcomes, bool streams)

@@ -25,31 +25,35 @@ public static class SoundFileCodec
     }
 
     /// <summary>The samples of a whole file.</summary>
-    /// <exception cref="InvalidDataException">The file is damaged, too long or of a format without a decoder.</exception>
+    /// <exception cref="InvalidDataException">The file is damaged, too long or of no known format.</exception>
     public static PcmAudioData Decode(ReadOnlyMemory<byte> data, int maxSampleFrames = WavePcmCodec.DefaultMaximumSampleFrames) => Identify(data.Span) switch
     {
         SoundFileFormat.Wave => WavePcmCodec.Decode(new BinaryDataReader(data, Math.Max(data.Length, 1)), maxSampleFrames),
-        SoundFileFormat.OggVorbis or SoundFileFormat.Mp3 => ReadAll(OpenWhole(data), maxSampleFrames),
-        SoundFileFormat.Unknown => throw new InvalidDataException("The file is of no known sound format."),
-        var format => throw new InvalidDataException($"There is no decoder for the sound format {format}."),
+        SoundFileFormat.OggVorbis or SoundFileFormat.Flac or SoundFileFormat.Mp3 => ReadAll(OpenWhole(data), maxSampleFrames),
+        _ => throw new InvalidDataException("The file is of no known sound format."),
     };
 
     /// <summary>A sound file read in pieces.</summary>
     /// <param name="open">Opens the file; it is asked more than once.</param>
-    /// <exception cref="InvalidDataException">The file is damaged or of a format without a decoder.</exception>
+    /// <exception cref="InvalidDataException">The file is damaged or of no known format.</exception>
     public static PcmAudioSource OpenStream(Func<Stream> open)
     {
         ArgumentNullException.ThrowIfNull(open);
-        Span<byte> start = stackalloc byte[4];
-        int read;
-        using (var file = open()) read = file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
-        return Identify(start[..read]) switch
+        SoundFileFormat format;
+        using (var file = open())
+        {
+            var bits = new FlacBits(file);
+            format = Identify(bits.Peek(4));
+            // One behind an ID3 tag is an MP3 file's by its first bytes.
+            if (format == SoundFileFormat.Mp3 && FlacSource.IsBehindTag(bits)) format = SoundFileFormat.Flac;
+        }
+        return format switch
         {
             SoundFileFormat.Wave => new WavePcmSource(open),
             SoundFileFormat.OggVorbis => new VorbisSource(open),
+            SoundFileFormat.Flac => new FlacSource(open),
             SoundFileFormat.Mp3 => new Mp3Source(open),
-            SoundFileFormat.Unknown => throw new InvalidDataException("The file is of no known sound format."),
-            var format => throw new InvalidDataException($"There is no decoder for the sound format {format}."),
+            _ => throw new InvalidDataException("The file is of no known sound format."),
         };
     }
 

@@ -61,7 +61,7 @@ internal sealed class VorbisCodebookBudget
     private int _entries;
     private int _numbers;
 
-    /// <summary>Lets sound pay for the codebooks of the streams so far, so that a file of many streams that are heard is never refused.</summary>
+    /// <summary>Lets sound pay for the codebooks of the streams so far, so that a file of many streams is not refused where each is heard for a quarter of a second or more.</summary>
     public void Pay(int frames)
     {
         _entries = Math.Max(0, _entries - EntriesPaidByFrame * frames);

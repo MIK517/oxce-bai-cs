@@ -86,10 +86,17 @@ loop opcode), those three get no special treatment, and one that reaches its end
 reference. The port of `fmopl` is a derived work of LGPL 2.1+ code and that of `adlplayer` of GPL 3 code: both keep their notices, and `NOTICE.md` names them. The chip's
 state belongs to a source, not to the process, so two sources can exist at once.
 
-**MIDI needs the user's sound font.** The option `portSoundFont` (the port's own list, ADR 0046) names an SF2 file; empty, the first `.sf2` by name in the user
-folder's `SoundFonts` is taken. Without one, MIDI and GM CAT are passed over with one diagnostic that names the option and the folder. UFO then still has AdLib;
-**the original TFTD has no music**, since it has MIDI only. The port ships and downloads no font until the maintainer has chosen one with a documented
-licence. The font is read once, bounded in size, and a damaged one counts as none.
+**MIDI needs a sound font: the port's own, the user's or the system's.** Decided by the maintainer on 2026-12-29, in place of a font that only the user brings:
+
+- **The default** is a sound font of medium size that the port ships, once S11 has checked its licence, the provenance of its samples and its size. None is chosen yet. The candidates are GeneralUser GS, whose author cannot be
+  sure of the origin of every sample, and the FluidR3 family. If none passes, the question goes back to the maintainer.
+- **In the settings** the player can choose a font file of their own instead, or the instruments that the operating system provides.
+- **The system's instruments:** S11 looks at reading an installed SF2 on Linux, and at converting the system's DLS file in memory (Windows' `System32\drivers\gm.dls`, macOS's built-in one), so that they play through the port's own synthesizer and
+  mixer. The port never ships or copies the system's file. If S11 grows past a part, they become a part of their own.
+- The option is `portSoundFont` (the port's own list, ADR 0046). How it names the three choices, and whether a font in the user folder's `SoundFonts` is still found by itself, is settled in S11.
+
+Without a font that can be read, MIDI and GM CAT are passed over with one diagnostic that names the option. UFO then still has AdLib; **the original TFTD has no music**, since it has
+MIDI only. The font is read once, bounded in size, and a damaged one counts as none.
 
 **Packages** are reviewed in the slice that adds them (ADR 0052). As of 2026-12-28 NuGet has NVorbis 0.10.5 (from 2022; 1.0 is a release
 candidate), NLayer 3.1.1 (MIT, no dependencies) and MeltySynth 2.4.1 (MIT, .NET Standard 2.1). NVorbis's page names no licence; the review takes it
@@ -155,7 +162,7 @@ leaves the service on `NullAudioOutput`, and `OptionsNoAudioState` stands in for
 - **NVorbis** reads zeros past the end of a packet. A codebook whose list of ordered lengths is cut therefore never ends (`Codebook.InitTree`: zero entries of each length, for ever). A few bytes of a header, with a right checksum, are enough, and a thread that is held so cannot be stopped.
   The headers' sizes are taken as they are: a codebook of up to 2^31 numbers, comments in an array of any 32-bit length. All this lies on the only way to its decoder, in the comments and the codebooks. A check before it would have to read the pages, the packets, the comments' counts and the codebooks, which is a good part of the owned decoder though not all of it,
   and every other loop and size of the package would still have to be right, in one that has had no stable version since 2022. So OGG has an owned decoder (S4b).
-- **NLayer's** `MpegFile` looks for a WAV header also behind a tag, and steps through its chunks by a signed size: one of -8 is read for ever (`RiffHeaderFrame.Validate`). For a file that cannot seek it allocates what a tag claims, up to 256 MiB, and counts bytes for the whole process. None of it is used.
+- **NLayer's** `MpegFile` looks for a WAV header also behind a tag, and steps through its chunks by a signed size: one of -8 is read for ever (`RiffHeaderFrame.Validate`). For a file that cannot seek it allocates what a tag claims, up to 256 MiB, and counts bytes for the whole process. None of it is used. The maintainer confirmed on 2026-12-29 that NLayer stays, with its decoder of frames alone (`MpegFrameDecoder`), as built in S4.
   Its `MpegFrameDecoder` takes a frame from the caller. Each loop there is bounded by the lines of a frame, its arrays have fixed sizes, and damage ends in an exception, of several kinds, or is heard as noise. Its `Reset` leaves some of what a damaged frame may read, so a file that starts again gets a new one. Its tables are filled at the first use without a lock, so that the port decodes one frame at a time in the whole process.
   A test holds the port to the reviewed types. Another version of the package needs the review again.
 - Neither uses reflection, so Native AOT has nothing to object to; it was not tried.
@@ -182,7 +189,7 @@ What differs from the reference:
 The reference leaves it to SDL_mixer and libvorbisfile. Its own `libvorbisfile-3.dll` (libvorbis 1.3.5) decoded the same files to compare them:
 
 - All 1,947 files of the corpus have the same number of samples in both, and no sample differs by more than 1, but for one track (twice there), whose first page leaves out 2 samples (below). The same holds for 1,120 made files of every kind of floor and residue, also with heights beyond the range of floor 1, as a damaged file may have them.
-  Where floor 0 or the samples go far beyond the range, the two round or overflow differently: by at most 0.002% of the block's loudest sample, and beyond 32 bits the reference falls to the lowest sample.
+  Where floor 0 or the samples go far beyond the range, the two round or overflow differently: by at most 0.002% of the largest line of the block's spectrum, and beyond 32 bits the reference falls to the lowest sample.
 - As in the reference, the sound goes on behind a damaged or missing page, with the blocks on both sides of it over each other, and its time is missing. A file that is cut ends with its last whole page, without a diagnostic. The position of the last page cuts the end.
 - Streams that lie behind each other in one file are one track. Streams of something else beside or behind them are passed over.
 - Where its decoder leaves the specification, the port follows it: a residue none of whose classes has a book has no bits in the packet, an entry that stands for no classes ends the packet, a loudness of more than 32 bits in floor 0 makes the packet silent, and a residue whose book has too few entries for its classes refuses the file.
@@ -198,12 +205,35 @@ What differs from the reference:
 - **A packet that is begun on a page and not continued on the next one** is dropped. The reference's samples differ from there to the next block or two; the length is the same.
 - **Residue 2 whose first line or partition length is no multiple of the channels that share it:** the port follows the specification, the reference rounds each partition down to whole lines. No encoder writes one.
 - **A codebook whose lengths leave codes over or need more than there are** refuses the file. The reference opens it with an error for the first piece.
+- **A loudness of exactly 32 bits in floor 0** is played as one of 31 bits is. In the reference it overflows: one with the highest bit set is silent, any other is infinitely loud. No encoder writes one.
 - **An empty packet** takes no time here; the reference loses a block at it.
 - **The limits:** 96 KiB in a row without an undamaged page, 16 MiB for a packet, 1,048,576 entries and 4,194,304 numbers in all codebooks together (an encoder's have some ten thousand entries), 8 channels, 384,000 Hz.
   So that no small file holds its thread for long, what gives no sound is limited too, by the work and not by the clock, each with a named refusal:
   262,144 lines of the spectrum decoded without a sample, which is 64 of the largest blocks (each stream counts as one more, and a packet without a block as a line), and 1 MiB of pages with a wrong checksum.
-  These and the numbers of the codebooks are counted over all streams of a file. What is heard pays for them: a sample frame for 2 lines, an entry and 4 numbers, and an undamaged page for 16 times its size of damaged ones. So a file is not refused for its length or the number of its streams. The reference has none of these limits.
+  These and the numbers of the codebooks are counted over all streams of a file. What is heard pays for them: a sample frame for 2 lines, an entry and 4 numbers, and an undamaged page for 16 times its size of damaged ones. So a file is not refused for its length, nor for the number of its streams if each is heard for about a quarter of a second or more. The reference has none of these limits.
   They begin anew when a track is repeated, so that one that was played once is played again. Each list of a header is refused where the packet ends, and nothing is allocated for more than the packet holds or these limits allow.
+
+**As built in S5.** How a FLAC file is read (`FlacSource`): by a decoder of the port's own, written from RFC 9639, with all that the format has: 1 to 8 channels of 4 to 32 bits, all kinds of subframes and residuals, the three ways to store a difference of two channels.
+Samples of more than 16 bits lose the lowest ones. The reference leaves the format to SDL_mixer and its `libFLAC-8.dll` (1.3.0), which decoded the same files to compare them: the four of the corpus and 3,000 made ones have the same samples but for the first difference below. So have all but 6 of 4,000 made files with one to three changed bits;
+in 5 of these 6 the reference's library gives up at the damage. In the sixth a changed bit tells more partitions than the samples can be shared among: the port gives up that frame, as RFC 9639 has it, while the library rounds, reads on and loses the next three frames too.
+
+- As in the reference, a frame with a wrong checksum is silent for its time, a frame that cannot be read is missing, and the sound goes on at the next one. A track that is cut ends with its last whole frame. None of this has a diagnostic.
+- A file that is cut before its first frame cannot be opened, as in the reference, so the lookup goes on to the next format. One that ends just there opens in both and has no sound.
+- Nothing is read behind the frame that has the last sample by the stream's information. That frame is heard whole.
+
+What differs from the reference:
+
+- **A partition of zeros stored with numbers of no bits** ends the sound in the reference's library, a fault of it. The port reads it, as the format has it.
+- **Only stereo of 16 bits whose information tells the length** is played there, as a track and as a sound; anything else is an error in the log and silence. Here all are heard, the four files of the corpus among them, mono of 24 bits, which no rule names. To play them harms nobody.
+- **A length that is less than the file's samples** ended the program that asked the reference's SDL_mixer for such a sound, probably since it writes past the memory that it took by that length. As a track it plays. The port gives the sound as it gives the track.
+- **An ID3 tag before the file** is passed over, for a track and for a sound. The reference goes by the first bytes: it takes such a track for an MP3 file that it cannot open, and such a sound for a file of no known type.
+- **A sound that is cut or damaged:** the reference refuses one that is cut in a frame. The port plays its whole frames, as in a track.
+  Where the information tells more samples than there are, also since a frame is missing, the reference's sound is as long as told, and its end is whatever lay in its memory. The port's sound ends with the samples.
+- **A frame of 65,536 samples**, which the format forbids, is played there and left out here. **A number of seven bytes** in the header of a frame that counts frames and not samples makes the reference give the frame up; the port does not look at the number. No encoder writes either.
+- **The end by the length** is found there by the numbers of the frames, and here by counting the samples that were given. They differ only for a file that was cut out of a longer one without new numbers, which the reference ends too early, and behind frames that are missing.
+- **A frame of another rate or number of channels** ends the track with a diagnostic, or the sound is refused, since a source has one of each. One of other bits is played with its own.
+- **The limits:** 384,000 Hz; 64 MiB before the first frame and 16 MiB for an ID3 tag; 16 MiB in a row without an undamaged frame, which also holds for the length of a frame; and 4,194,304 samples of all channels, eight of the largest frames, decoded in frames that are then given up. The samples that are heard pay for as many of these, and they begin anew when a track is repeated.
+  The reference has none of these limits.
 
 ## Consequences
 

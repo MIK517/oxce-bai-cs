@@ -16,8 +16,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S3 streamed voices, WAV | Done (2026-12-28) |
 | S4 the packages' reviews, MP3 | Done (2026-12-28); NVorbis is not added |
 | S4b OGG Vorbis, an owned decoder | Done (2026-12-29) |
-| S5 FLAC | Next |
-| S6 the music's lookup and its callers outside the battle | Open |
+| S5 FLAC, an owned decoder | Done (2026-12-29) |
+| S6 the music's lookup and its callers outside the battle | Next |
 | S7 the battle heard: cues, music, ambience | Open |
 | S8 AdLib, the chip's state | Open |
 | S9 AdLib, the chip's output and the source | Open |
@@ -98,8 +98,9 @@ fades that ADR 0052 names to branch 11, since only `VideoState` fades. ADR 0057 
 
 **Not settled here:**
 
-- Which sound font, if any, the port may ship: the maintainer's choice, after a look at its licence. Until then MIDI needs the player's own, and the original TFTD has no music without it.
-- Whether MeltySynth passes its review (S11). NLayer passed for its decoder of frames, NVorbis did not (S4).
+- Which sound font the port ships. The maintainer decided on 2026-12-29 (ADR 0057, "MIDI needs a sound font") that it ships one of medium size as the default, and that the player can choose a file of their own or the operating system's instruments instead.
+  None is chosen: S11 first checks the licence, the provenance of the samples and the size (candidates: GeneralUser GS, whose author cannot be sure of the origin of every sample; the FluidR3 family). It also looks at how the system's instruments can be read, which become a part of their own if S11 grows past one.
+- Whether MeltySynth passes its review (S11). NLayer passed for its decoder of frames, NVorbis did not (S4); that NLayer stays with that decoder alone is settled (the maintainer, 2026-12-29).
 
 ## S1 — The sound sets (2026-12-28)
 
@@ -153,7 +154,8 @@ SDL_mixer 1.2.
   ("Left to build on"), and the test of too many sounds, which now fails at the build.
 - **Differences:** [ADR 0057](decisions/0057-game-audio-playback.md), "As built in S2".
 - **Left out:** `audioBitDepth` (the output has always 16 bits; 8 turns AdLib off, S10); the current music format (S6). `LoopAmbience`, `PlayAmbience`, `PlayResponse` and `AmbientVolume` have no caller yet (S7, S12), and no state sets `CustomSound` (S14).
-- **Not shown by the smoke runs:** how it sounds, and a device that is really lost. Nobody has listened to a real device yet (S15).
+- **Not shown by the smoke runs:** how it sounds, and a device that is really lost. On 2026-12-29 the maintainer listened to the build of `416770cd` on a real device under Windows: the interface's sounds (button presses, popups, the audio page's samples) seem to work fine.
+  Still unheard there: music, the battle's sounds, and a device that is really lost (S15).
 
 ## S3 — Streamed voices, WAV (2026-12-28)
 
@@ -209,6 +211,21 @@ Reference: `Mod::loadMusic` and `ExtraSounds::loadSound` leave the format to SDL
 
 Measured in Release on all 1,947 files, 225,113 pieces of 4,096 frames: a piece takes 0.14 ms (median), 0.82 ms (99.9%), 12 ms at worst, against the 1.75 s that S3's buffer bridges; opening takes 0.45 ms (median), 3.9 ms at worst.
 
+## S5 — FLAC (2026-12-29)
+
+Reference: `Mod::loadMusic` and `ExtraSounds::loadSound` leave the format to SDL_mixer and libFLAC. The decoder is written from RFC 9639 and complete. What it does and where it differs: ADR 0057, "As built in S5".
+
+- **The parts** (in `Oxce.Formats.Audio`): `FlacBits` (the bits with the checksum of the frame), `FlacFormat`, `FlacFrameHeader` and `FlacFrameDecoder`, and `FlacSource`, the only public one. `SoundFileCodec` has it for tracks and for sounds, also behind an ID3 tag. No known format is without a decoder now, so that refusal is gone.
+- **Limits:** in ADR 0057. A frame's memory is 5.1 MiB at most, for the largest one. The worst made files hold their thread for 0.16 s (40 MB without a frame) and 0.08 s (frames that are given up).
+- **Held against the reference:** its `libFLAC-8.dll` decoded the corpus, 3,000 made files and 4,000 damaged ones in a script (`.agent-tmp/s5-probe`), and its `SDL_mixer.dll` was asked on the dummy driver which kinds it plays. The numbers are in the ADR.
+- **The corpus** (`EveryFlacFileOfTheModsHasTheSamplesOfTheReferencesDecoder`): four mono files of 24 bits, 120,960 sample frames. The test keeps sums of the samples that the reference's library gives, which have the MD5 sums that the files tell.
+- **S4b's review of the fixes:** its four findings are closed: a stream pays for itself if it is heard for about a quarter of a second (H1); a loudness of exactly 32 bits in floor 0 was asked of the reference's library, which overflows, and is named in the ADR (H2); the rounding is told of the largest line of the spectrum (H3); a test of 1,100 streams holds that a frame pays for two lines (H4).
+- **Tests** make files from given samples (`FlacTestFile`), so that what is decoded has to be these again. Each branch was undone once to see a test fail, some only after the audit had named them; without the end of a file inside a block that cannot be sought over, the test does not end. These change nothing that a test can see. A later check does the same: a first byte of the number that is 0xFF, a size and bits of code 0 or 3, and the value of a unary number behind the file's end.
+  They only save time: the seek over what lies before the frames, and the looks for the file's end after each subframe and each partition. And the bits that are kept clear behind the held ones.
+- **The audit** (1 High, 4 Medium, 3 Low): all closed. A file that is cut in its last block before the frames is refused, so that S6's lookup goes on (F1); ADR 0057 has the ID3 tag, cut and damaged sounds, the sixth damaged file and two frames that no encoder writes among the differences (F2, F3, F6, F7); tests hold the branches that had none (F4); this record is right about them and about the memory (F5, F8).
+
+Measured in Release: a piece of 4,096 stereo frames takes 0.09 to 0.2 ms by the kind of its subframes, and 1.1 ms on average, 19 ms at worst, with the largest frames of 8 channels and 24 bits, against the 1.75 s that S3's buffer bridges.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on":
@@ -228,20 +245,19 @@ From this branch:
   Fixtures: `SoundLibraryTests` (made CATs), `SoundFileCodecTests.Wave`.
 - **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayAmbience`, `LoopAmbience`, `StopAmbience`, `AmbientVolume` (S7; null again after the battle), `PlayResponse`
   (S12), `StopSounds`. `ScreenState.CustomSound` is set in a constructor (S14); a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
-- **S3:** `PcmAudioSource` with `SoundFileCodec.OpenStream` for a format's source (S5, S9, S11): `Read` gives fewer samples than there is room for only at the end, a damaged file throws `InvalidDataException` or `IOException`, and the source is closed by the decoder's thread, or by another one if the track was never started: the loop's (dropped, silent or without a voice) or the opening's (damaged in its first piece). `Dispose` may throw. `Rewind` is not called for a track shorter than a piece.
+- **S3:** `PcmAudioSource` with `SoundFileCodec.OpenStream` for a format's source (S9, S11): `Read` gives fewer samples than there is room for only at the end, a damaged file throws `InvalidDataException` or `IOException`, and the source is closed by the decoder's thread, or by another one if the track was never started: the loop's (dropped, silent or without a voice) or the opening's (damaged in its first piece). `Dispose` may throw. `Rewind` is not called for a track shorter than a piece.
   `AudioService.PlayMusic(name, open, loop)` (S6, S14): `open` runs on another thread, is where the lookup goes, and answers null for no track; `loop: false` for `GMSTORY`, `GMWIN` and `GMLOSE`. `IAudioPlayback.SetPaused` holds a voice, as AdLib has to be at volume 0 (S9). Tests: `MadeAudioSource`,
   `RecordingAudioDevice.Streams`, `WavePcmSourceTests.All`; `HeldLoads` and `decode:` of the service's constructor, so that the test opens and decodes itself; `WithinLimit` where it waits for a real thread.
 
-- **S4:** `ReadAll` in `SoundFileCodec` makes a whole sound of any `PcmAudioSource`, so S5 writes its decoder and adds a line to `Decode` and to `OpenStream`. Tests: `WavePcmSourceTests.Open` with `Opened` (a file, or an archive's entry), `Mp3TestFile` as the pattern of made files.
-- **S4b:** `VorbisTestFile.Bits` writes the lowest bit first; FLAC has the highest first. The way of comparing with the reference's library: its `libFLAC-8.dll` lies beside `libvorbisfile-3.dll` in `deps/lib/x64`.
+- **S4, S4b, S5:** `SoundFileCodec.OpenStream` and `Decode` know all file formats of the lookup but MOD; a file of no known format is an `InvalidDataException` like a damaged one. Tests: `WavePcmSourceTests.Open` with `Opened` (a file, or an archive's entry), `FlacTestFile` for a made file of given samples (`Head`, `Frame`).
 
 ## Next
 
-**S5, the owned FLAC decoder** ([scope](phase-8-plan.md#branch-5--game-audio); about 650 lines), for tracks and for sounds.
+**S6, the music: its lookup and its callers outside the battle** ([scope](phase-8-plan.md#branch-5--game-audio); about 1,000 lines). All file formats have a decoder now.
 
-- **To do:** a `PcmAudioSource` (`FlacSource`) in `Oxce.Formats.Audio` from RFC 9639, one line each in `SoundFileCodec.OpenStream` and `Decode` ("S4" and "S3" above): the metadata passed over but for the stream's information, the frames with both checksums, the four kinds of subframes, the residuals of both kinds, the stereo decorrelation, 4 to 32 bits brought to 16.
-- **Refused now:** "There is no decoder for the sound format Flac." After S5 no known format is without a decoder; the tests that use FLAC as the example of one (`SoundFileCodecTests`, `WavePcmSourceTests`, `SoundLibraryTests`) need another.
-- **Traps:** the reference's SDL_mixer 1.2 may read FLAC in fewer kinds (rates, bits, channels) than the format has, and as a sound differently than as a track: ask its DLL on the dummy driver ("S4b" above). A block may have 65,535 samples in 8 channels: bound what is allocated by the information of the stream. A frame of another rate, number of channels or bits than the first cannot be played by a source. A unary number in a residual runs until the packet's end. Bound what is decoded without a sample, as `VorbisSource.MaximumUnheardLines` and `OggPackets.MaximumDamagedBytes` do. A file that is cut ends quietly, as MP3 and OGG do.
-- **To measure:** the four FLAC files beside Rosigma's sounds, which no rule names, in pieces and whole, and a piece's time against S3's buffer.
-
-After it, S6: the music's lookup and its callers outside the battle, for which all file formats are ready then.
+- **The lookup** (ADR 0057, "The lookup goes on until a track opens", "How often a track plays"): which files each track of the rules has, noted at the load; `preferredMusic` first, then FLAC, OGG, MP3, WAV; the way on after a file that cannot be opened; a track without any file is in neither `getRandomMusic` nor the track window. AdLib, GM CAT and MIDI are passed over until S10 and S11, whose sources join the same order.
+- **`playMusic`** with `getRandomMusic`, `musicAlwaysLoop` and the three tracks that play once, over `AudioService.PlayMusic` ("S3" above).
+- **The callers:** the interfaces' `music`, the geoscape's `GMGEO` and `GMINTER` and `GMLOSE`, the event's music, the briefing, the debriefing with `goodDebriefingMusic` and `badDebriefingMusic`, and the audio page's current music format. New compiled fields raise the compiled cache's format.
+- **Found while planning** (S0, "Found in the code while planning"): `RuntimeInterface.Music` is read and not resolved; `ResourceDescriptorResolver.MusicExtensions` takes the first file that exists; `BriefingState` has a `playMusic` parameter that nobody passes; `OptionsAudioState.NoMusicFormat` waits.
+- **Trap:** the original games' music is AdLib, GM CAT and MIDI only, so until S10 they have none: tests need mods with files, and a name without a track must leave what plays.
+- **Uses:** "S3" and "S2" above, branch 4's "S16".

@@ -255,7 +255,7 @@ public sealed class SoundLibraryTests
         var told = game.Diagnostics.Snapshot();
         Assert.Equal([ModDiagnosticCodes.UndecodableSound, ModDiagnosticCodes.UndecodableSound, ModDiagnosticCodes.MissingSound, ModDiagnosticCodes.MissingSound], told.Select(static item => item.Code));
         Assert.Contains("'song.wav'", told[0].Message);
-        Assert.Contains("Flac", told[0].Message);
+        Assert.Contains("FLAC file ends", told[0].Message);
         Assert.Equal("Sound 5 in GEO.CAT not found", told[2].Message);
     }
 

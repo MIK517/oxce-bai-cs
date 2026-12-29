@@ -196,7 +196,6 @@ public sealed class WavePcmSourceTests
             Assert.Equal([4, 5], All(source, 9));
         }
         Assert.All(opened, static stream => Assert.True(stream.Closed));
-        Assert.Contains("Flac", Assert.Throws<InvalidDataException>(() => SoundFileCodec.OpenStream(static () => new MemoryStream([.. "fLaC"u8]))).Message);
         Assert.Contains("no known", Assert.Throws<InvalidDataException>(() => SoundFileCodec.OpenStream(static () => new MemoryStream([1]))).Message);
     }
 

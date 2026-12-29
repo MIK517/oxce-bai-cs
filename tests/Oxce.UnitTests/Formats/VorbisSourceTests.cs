@@ -234,8 +234,8 @@ public sealed class VorbisSourceTests
         byte[][] Empty(int pages) => [.. start, Page(0, -1, 2, [block]), .. Enumerable.Range(0, pages).Select(static index => Page(0, -1, 3 + index, [.. Enumerable.Repeat<byte[]>([], 255)])), Page(0, -1, 3 + pages, [block])];
         Assert.Equal(4_096, Decode(Empty(979)).Length);
         Assert.Contains("lines without sound", Refusal(Empty(980)));
-        // Those that are heard pay for themselves.
-        Assert.Equal(200 * PlainSamples.Length, Decode(Enumerable.Repeat(Plain, 200).SelectMany(static pages => pages)).Length);
+        // Those that are heard pay for themselves, a frame for two lines: with one, each of these streams would leave 256 of its 2,688.
+        Assert.Equal(1_100 * PlainSamples.Length, Decode(Enumerable.Repeat(Plain, 1_100).SelectMany(static pages => pages)).Length);
 
         // But not for what comes later.
         Assert.Contains("lines without sound", Refusal([.. start, Page(0, -1, 2, [.. Enumerable.Repeat(block, 100)]), .. Enumerable.Range(0, 65).Select(index => Page(4, 0, 3 + index, [block]))]));
