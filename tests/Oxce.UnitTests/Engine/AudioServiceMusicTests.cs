@@ -286,6 +286,60 @@ public sealed class AudioServiceMusicTests : IDisposable
         Assert.Equal((2, false), (audio.EmptyMusicBuffers, mixer.IsBusPlaying(AudioBus.Music)));
     }
 
+    /// <summary>AdLib has the option's curve as it is, where the mixer has whole steps for the files.</summary>
+    [Fact]
+    public void ATrackWithItsOwnVolumeFollowsTheCurveUntilAnotherTrackPlays()
+    {
+        _audio.SetVolumes(128, 40, 128);
+        var steps = AudioVolumeCurve.ToLegacyMixerVolume(40) / 128.0;
+        Assert.NotEqual(steps, AudioVolumeCurve.ToGain(40));
+        _audio.PlayMusic("GMGEO", () => Own());
+        Settle();
+        Assert.Equal(AudioVolumeCurve.ToGain(40), Device.Gains[AudioBus.Music]);
+        _audio.SetVolumes(128, 50, 128);
+        Assert.Equal(AudioVolumeCurve.ToGain(50), Device.Gains[AudioBus.Music]);
+        _audio.PlayMusic("GMINTER", () => Source());
+        Settle();
+        Assert.Equal(AudioVolumeCurve.ToLegacyMixerVolume(50) / 128.0, Device.Gains[AudioBus.Music]);
+        // A file is heard from its own place whatever the volume is.
+        _audio.SetVolumes(128, 0, 128);
+        _audio.SetBackground(true);
+        Assert.Empty(Device.Streams[1].Done);
+        _audio.ResumeMusic();
+        Assert.Equal(["resumed"], Device.Streams[1].Done);
+    }
+
+    /// <summary><c>AdlibMusic::player</c>: the volume of 4 is no whole step of the mixer yet, and that of 5 is one.</summary>
+    [Fact]
+    public void ATrackWithItsOwnVolumeStandsStillWhileItIsNotHeard()
+    {
+        _audio.SetVolumes(128, 4, 128);
+        _audio.PlayMusic("GMGEO", () => Own());
+        Settle();
+        var done = Assert.Single(Device.Streams).Done;
+        Assert.Equal(("paused", 0.0, true), (done[^1], Device.Gains[AudioBus.Music], _audio.IsMusicPlaying));
+        _audio.SetVolumes(128, 5, 128);
+        Assert.Equal(("resumed", AudioVolumeCurve.ToGain(5)), (done[^1], Device.Gains[AudioBus.Music]));
+        _audio.SetBackground(true);
+        Assert.Equal(("paused", 0.0), (done[^1], Device.Gains[AudioBus.Music]));
+        // Neither the volume nor a pause lets it go on for the other.
+        _audio.ResumeMusic();
+        Assert.Equal("paused", done[^1]);
+        _audio.PauseMusic();
+        _audio.SetBackground(false);
+        Assert.Equal("paused", done[^1]);
+        _audio.ResumeMusic();
+        Assert.Equal("resumed", done[^1]);
+
+        // The next track does not take the pause over.
+        _audio.PauseMusic();
+        _audio.PlayMusic("GMINTER", () => Own());
+        Settle();
+        Assert.Equal("resumed", Device.Streams[1].Done[^1]);
+    }
+
+    private static MadeAudioSource Own() => new(MadeAudioSource.Ramp(100)) { OwnVolume = true };
+
     private static MadeAudioSource Source() => new(MadeAudioSource.Ramp(100));
 
     private AudioCueOutcome[] Outcomes() => [.. _audio.Cues.Select(static cue => cue.Outcome)];

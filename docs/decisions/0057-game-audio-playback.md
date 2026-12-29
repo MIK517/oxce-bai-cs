@@ -83,7 +83,7 @@ that was playing before does not replace the choice. AdLib ignores that count (`
 loop opcode), those three get no special treatment, and one that reaches its end stays silent, or with `musicAlwaysLoop` starts again.
 
 **AdLib is synthesised at a fixed rate**, 44,100 Hz with the reference's tick of 629 frames, and resampled by the mixer like every other source. `audioBitDepth` 8 turns it off, as in the
-reference. The port of `fmopl` is a derived work of LGPL 2.1+ code and that of `adlplayer` of GPL 3 code: both keep their notices, and `NOTICE.md` names them. The chip's
+reference. The port of `fmopl` is a derived work of LGPL 2.1+ code and that of `adlplayer` of GPL 3 code: both keep their notices, and `NOTICE.md` names them; `LICENSE-LGPL-2.1.txt` is the text of the first licence. The chip's
 state belongs to a source, not to the process, so two sources can exist at once.
 
 **MIDI needs a sound font: the port's own, the user's or the system's.** Decided by the maintainer on 2026-12-29, in place of a font that only the user brings:
@@ -275,11 +275,24 @@ What differs from the reference:
 - **A rhythm instrument** whose key is down when the rhythm ends, or at a reset, is not released, as there.
 - **Write takes bytes.** The reference's takes integers; what its player gives beyond a byte is S10's to look at.
 
+**As built in S9.** The chip's output is `OplChip.Step`, and `OplSource` is `AdlibMusic::player` with two chips and a tick of the player before each 629 frames. Every sample of two chips that take turns is the reference's, also with the rhythm, before the volume and the limit.
+
+- **Where the volume goes.** The reference multiplies the sum of all channels with the volume and limits it to 16 bits only then. The port decodes ahead, so the mixer applies the volume, to be heard at once. The original tracks reach 1.9 times the loudest sample (`GMTACTIC`, by the reference's own
+  player at each track's `normalization`), so a limit before the volume would cut what the reference plays whole at a lower volume. The source therefore gives a quarter of its samples (`PcmAudioSource.Scale` is 4), and the mixer multiplies by it with the volume and limits the track after that. The two bits that
+  are lost make a difference of 4 of 32,768 at most. Only a sum beyond four times the loudest sample is cut before the volume.
+- **The volume's curve** is the option's own, without the mixer's whole steps, as `AdlibMusic::player` takes it (`PcmAudioSource.HasOwnVolume`). A file's track has the whole steps, as there.
+- **It stands still** where the mixer's whole steps are 0: at the option's 0 to 4 and by `backgroundMute`. Its voice is paused then, and goes on from the same place.
+- **The noise** of the rhythm comes from a generator of the source's own (`RNG::seedless` there), one for both sides, and is the same each time that a track is opened. None of the original tracks uses the rhythm.
+- **The channels 9 to 11** are never heard, as there: `YM3812UpdateOne` plays nine.
+- **A track starts with a tick at once.** In the reference the rest of the last track's tick, at most 14 ms, passes first.
+- **A track starts on silent chips**, as each source has its own. The reference has one pair for all tracks. Its player lets the keys go at a change of tracks and sets the registers to 0, but then puts the levels of the last notes back (`func_set_music_volume`): an operator that still sounded
+  stays at a constant output, neither fading nor swinging, until its channel gets its next key, and shifts the new track by it. The slow oscillators go on from where they were there, and start again here. Only a track that is started again (`Rewind`) meets the chips as it left them, as there.
+
 ## Consequences
 
 - Loading a mod costs no decoding of audio; memory is bounded by the cache, and the first use pays.
 - Each later branch hands the service its screens' cues: facility placing (8), selling (9), the articles' music (10), videos with their fades, slideshows and the quick battle's
   music (11). `FlcPlayer`'s sound becomes one more source.
-- Waveforms are not compared with the reference. Tests compare lookups, cue logs, durations, loop points and AdLib's events.
+- What the mixer makes of the sounds is not compared with the reference, but for AdLib's loud notes. Tests compare lookups, cue logs, durations, loop points, the AdLib chip's samples and the events of its player.
 - New compiled rule fields raise the compiled cache's format (ADR 0022).
 - Whether it sounds right on a real device can only be judged by a person.

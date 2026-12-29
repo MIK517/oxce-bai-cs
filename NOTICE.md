@@ -24,6 +24,7 @@ port to C# of `fmopl.c`, a software implementation of an FM sound generator, cop
 2000 Tatsuyuki Satoh, MultiArcadeMachineEmurator development, modified for X-COM by Volutar, in the
 version that OpenXcom Extended has under the GNU Lesser General Public License, version 2.1 or
 (at your option) any later version. The three files keep its notice and that license.
+See `LICENSE-LGPL-2.1.txt` for its complete text.
 
 The managed YAML parsing layer uses YamlDotNet, copyright Antoine Aubry and
 contributors, under the MIT License. YamlDotNet is used through its low-level event API;

@@ -1,5 +1,5 @@
-# Writes what OplChipTests.TheStateIsTheReferencesAfterEachWrite and TheTablesAreTheReferences compare with (fixtures/expected/audio/opl-state.expected.json, manifest
-# opl-state) from the reference's own fmopl.cpp (Phase 8 branch 5 S8).
+# Writes what OplChipTests and OplSourceTests compare with (fixtures/expected/audio/opl-state.expected.json, manifest
+# opl-state) from the reference's own fmopl.cpp (Phase 8 branch 5 S8 and S9).
 [CmdletBinding()]
 param(
     [string] $ReferenceRoot,

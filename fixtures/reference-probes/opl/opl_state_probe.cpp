@@ -1,4 +1,4 @@
-// Drives the reference's fmopl.cpp (Phase 8 branch 5 S8) through random writes to the registers of a YM3812 and prints, as JSON, hashes of its tables and of the
+// Drives the reference's fmopl.cpp (Phase 8 branch 5 S8 and S9) through random writes to the registers of a YM3812 and prints, as JSON, hashes of its tables and of the
 // state of all its channels and slots after each write, which OplChipTests compares with the port's. tools/capture-opl-state-reference.ps1 compiles it with the reference's own
 // file, which is included here since what is compared is static in it. OplChipTests.Drive does the same in the same order.
 #include <cstdint>
@@ -103,6 +103,64 @@ static void drive(FM_OPL* opl, uint32_t seed, int steps, int pieces)
 	printf("]}");
 }
 
+// The output of two chips that take turns at every sample, as the game's do at every buffer, and their state after each group of writes.
+static void play(FM_OPL* const* chips, uint32_t seed, int steps, int pieces)
+{
+	state = seed;
+	restart();
+	OPLResetChip(chips[0]);
+	OPLResetChip(chips[1]);
+	int heard = 0, loudest = 0, silent = 0;
+	printf("{\"seed\":%u,\"hashes\":[", seed);
+	for (int step = 1; step <= steps; ++step)
+	{
+		for (int side = 0; side < 2; ++side)
+			for (int writes = next(12); writes > 0; --writes)
+			{
+				int kind = next(16), at = registerFor(kind), value = next(256);
+				OPLWrite(chips[side], 0, at);
+				OPLWrite(chips[side], 1, value);
+			}
+		int samples = next(10) == 0 ? 3000 : next(300);
+		for (int i = 0; i < samples; ++i)
+			for (int side = 0; side < 2; ++side)
+			{
+				INT16 sample;
+				YM3812UpdateOne(chips[side], &sample, 1, 2, 1.0f);
+				add(outd[0]);
+				++heard;
+				if (outd[0] == 0) ++silent;
+				if (abs(outd[0]) > loudest) loudest = abs(outd[0]);
+			}
+		add(chips[0]);
+		add(chips[1]);
+		if (step % pieces == 0) printf("%s\"%016llX\"", step == pieces ? "" : ",", (unsigned long long)hash);
+	}
+	printf("],\"samples\":%d,\"silent\":%d,\"loudest\":%d}", heard, silent, loudest);
+}
+
+// What AdlibMusic::player makes of six loud notes on each side, at a volume below 1: some samples of them, left and right.
+static void hear(FM_OPL* const* chips, float volume)
+{
+	INT16 buffer[2 * 2000];
+	for (int side = 0; side < 2; ++side)
+	{
+		OPLResetChip(chips[side]);
+		for (int c = 0; c < 6; ++c)
+		{
+			static const int operators[] = { 0, 1, 2, 8, 9, 10 };
+			const int notes[][2] = {
+				{ 0x20 + operators[c], 0x21 }, { 0x40 + operators[c], 0x18 }, { 0x60 + operators[c], 0xf0 }, { 0x80 + operators[c], 0x0f },
+				{ 0x23 + operators[c], 0x21 }, { 0x43 + operators[c], 0x06 }, { 0x63 + operators[c], 0xf0 }, { 0x83 + operators[c], 0x0f },
+				{ 0xc0 + c, 0x08 }, { 0xa0 + c, 40 * c + 7 * side }, { 0xb0 + c, 0x32 } };
+			for (const auto& note : notes) { OPLWrite(chips[side], 0, note[0]); OPLWrite(chips[side], 1, note[1]); }
+		}
+	}
+	YM3812UpdateOne(chips[0], buffer, 2 * 2000, 2, volume);
+	YM3812UpdateOne(chips[1], buffer + 1, 2 * 2000 - 1, 2, volume);
+	for (int frame = 0; frame < 2000; frame += 13) printf("%s%d,%d", frame == 0 ? "" : ",", buffer[2 * frame], buffer[2 * frame + 1]);
+}
+
 template <typename T, typename F> static void table(const char* name, const T* values, int count, F value, bool last = false)
 {
 	restart();
@@ -134,6 +192,17 @@ int main()
 		// The later runs start with what the one before left behind, but for what a reset clears.
 		drive(opl, seed, 5000, 500);
 	}
+	OpenXcom::RNG::draw = next;
+	FM_OPL* chips[] = { OPLCreate(OPL_TYPE_YM3812, 3579545, 44100), OPLCreate(OPL_TYPE_YM3812, 3579545, 44100) };
+	printf("],\"output\":[");
+	for (uint32_t seed = 5; seed <= 8; ++seed)
+	{
+		if (seed > 5) printf(",");
+		play(chips, seed, 1000, 100);
+	}
+	// Game::volumeExponent(96).
+	printf("],\"heard\":[");
+	hear(chips, (float)((exp(log(10 + 1.0) * 96 / 128.0) - 1.0) / 10));
 	printf("]}\n");
 	return 0;
 }

@@ -30,11 +30,17 @@ internal static class OplTables
     /// <summary>The steps of 96 dB (<c>EG_ENT</c>), the unit of all levels.</summary>
     public const int LevelSteps = 4096;
 
+    /// <summary>The level from which on nothing is heard.</summary>
+    public const int SilentLevel = LevelSteps - 1;
+
     /// <summary>The steps of a wave (<c>SIN_ENT</c>).</summary>
     public const int WaveSteps = 2048;
 
     /// <summary>The steps of the slow oscillators (<c>AMS_ENT</c>, <c>VIB_ENT</c>).</summary>
     public const int OscillatorSteps = 512;
+
+    /// <summary>The bits of an oscillator's 32-bit counter below its step (<c>AMS_SHIFT</c>, <c>VIB_SHIFT</c>).</summary>
+    public const int OscillatorShift = 32 - 9;
 
     /// <summary>What a vibrato that changes nothing is (<c>VIB_RATE</c>).</summary>
     public const int EvenVibrato = 256;
@@ -46,7 +52,6 @@ internal static class OplTables
     public const int EnvelopeDecay = LevelSteps << EnvelopeBits, EnvelopeOff = 2 * EnvelopeDecay;
 
     private const double DecibelsPerStep = 96.0 / LevelSteps;
-    private const int OscillatorShift = 32 - 9;
     private const double FrequencyBase = (double)Clock / SampleRate / 72;
 
     /// <summary>

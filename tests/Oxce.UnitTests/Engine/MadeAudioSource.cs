@@ -12,6 +12,16 @@ internal sealed class MadeAudioSource(short[] samples, int sampleRate = 8_000, i
 
     public override int Channels => channels;
 
+    public override int Scale => Louder;
+
+    public override bool HasOwnVolume => OwnVolume;
+
+    /// <summary>How much louder than its samples it is.</summary>
+    public int Louder { get; init; } = 1;
+
+    /// <summary>Whether it has the volume as AdLib has it.</summary>
+    public bool OwnVolume { get; init; }
+
     /// <summary>The sample before which the source throws; -1 for none.</summary>
     public int FailAt { get; init; } = -1;
 

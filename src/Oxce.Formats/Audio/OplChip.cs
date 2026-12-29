@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Lesser General Public License along with this library; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
 
+using Oxce.Core.Random;
+
 namespace Oxce.Formats.Audio;
 
 /// <summary>One of the chip's channels, two operators with one frequency (<c>OPL_CH</c>).</summary>
@@ -85,10 +87,45 @@ internal sealed class OplChannel
         FeedbackShift = feedback != 0 ? 9 - feedback : 0;
         IsAdditive = (value & 1) != 0;
     }
+
+    /// <summary><c>OPL_CALC_CH</c>: the channel's next output.</summary>
+    public int Step(int tremolo, int vibrato)
+    {
+        var modulator = StepModulator(tremolo, vibrato);
+        return IsAdditive ? modulator + StepCarrier(tremolo, vibrato, 0) : StepCarrier(tremolo, vibrato, modulator);
+    }
+
+    /// <summary>The bass drum of <c>OPL_CALC_RH</c>: twice as loud, and its modulator always bends the carrier's wave.</summary>
+    public int StepBassDrum(int tremolo, int vibrato) => 2 * StepCarrier(tremolo, vibrato, StepModulator(tremolo, vibrato));
+
+    // Without a feedback the last outputs stay as they are, unless nothing is heard.
+    private int StepModulator(int tremolo, int vibrato)
+    {
+        var level = Modulator.StepEnvelope(tremolo);
+        if (level >= OplTables.SilentLevel)
+        {
+            Feedback = (0, Feedback.Last);
+            return 0;
+        }
+        Modulator.StepPhase(vibrato);
+        if (FeedbackShift == 0) return Modulator.Output(level, 0);
+        var output = Modulator.Output(level, (Feedback.Last + Feedback.Before) >> FeedbackShift);
+        Feedback = (output, Feedback.Last);
+        return output;
+    }
+
+    // What is not heard keeps its phase.
+    private int StepCarrier(int tremolo, int vibrato, int bend)
+    {
+        var level = Carrier.StepEnvelope(tremolo);
+        if (level >= OplTables.SilentLevel) return 0;
+        Carrier.StepPhase(vibrato);
+        return Carrier.Output(level, bend);
+    }
 }
 
 /// <summary>
-/// The state of a YM3812, the sound chip of an AdLib card, as the reference's <c>fmopl</c> emulates it, with 12 channels instead of the real one's 9. The reference builds it without the parts of the Y8950, and
+/// A YM3812, the sound chip of an AdLib card, as the reference's <c>fmopl</c> emulates it, with 12 channels instead of the real one's 9, which alone are heard. The reference builds it without the parts of the Y8950, and
 /// so without the register 0x08: its composite mode and its split of the keyboard do not exist. Nobody listens for the timers there either, so they only have their registers and flags.
 /// </summary>
 internal sealed class OplChip
@@ -98,12 +135,29 @@ internal sealed class OplChip
     /// <summary>The status when the first timer has run out, when the second one has, and when either was asked for (the interrupt).</summary>
     public const byte FirstTimerFlag = 0x40, SecondTimerFlag = 0x20, InterruptFlag = 0x80;
 
+    /// <summary>The channels that are heard, the real chip's; the others only have their registers.</summary>
+    public const int HeardChannels = 9;
+
+    /// <summary>The output of one operator at its loudest, which is the loudest sample too, has this many bits more than a sample (<c>OPL_OUTSB</c>).</summary>
+    public const int OutputShift = 11;
+
     private const byte RhythmFlag = 0x20;
 
+    // The channels before the instruments', and how much louder the noise makes a level (WHITE_NOISE_db).
+    private const int MelodicChannels = 6, NoiseLevel = 256;
+
     private readonly OplChannel[] _channels = [.. Enumerable.Range(0, ChannelCount).Select(static _ => new OplChannel())];
+    private readonly IRandomSource _noise;
+    private uint _tremoloCount;
+    private uint _vibratoCount;
     private byte _status;
 
-    public OplChip() => Reset();
+    /// <param name="noise">Draws the noise of the rhythm, for each sample while it is on; null for one of the chip's own, the same each time.</param>
+    public OplChip(IRandomSource? noise = null)
+    {
+        _noise = noise ?? new SplitMix64RandomSource(0);
+        Reset();
+    }
 
     public ReadOnlySpan<OplChannel> Channels => _channels;
 
@@ -176,6 +230,20 @@ internal sealed class OplChip
         }
     }
 
+    /// <summary>
+    /// <c>YM3812UpdateOne</c> for one sample: the sum of all channels, before the volume and the limit of a sample. <see cref="OutputShift"/> is what it has more than one.
+    /// </summary>
+    public int Step()
+    {
+        _tremoloCount = unchecked(_tremoloCount + (uint)OplTables.TremoloStep);
+        _vibratoCount = unchecked(_vibratoCount + (uint)OplTables.VibratoStep);
+        var tremolo = OplTables.Tremolo[(IsTremoloDeep ? OplTables.OscillatorSteps : 0) + (int)(_tremoloCount >> OplTables.OscillatorShift)];
+        var vibrato = OplTables.Vibrato[(IsVibratoDeep ? OplTables.OscillatorSteps : 0) + (int)(_vibratoCount >> OplTables.OscillatorShift)];
+        var sum = 0;
+        foreach (var channel in _channels.AsSpan(0, IsRhythmOn ? MelodicChannels : HeardChannels)) sum += channel.Step(tremolo, vibrato);
+        return IsRhythmOn ? sum + StepRhythm(tremolo, vibrato) : sum;
+    }
+
     /// <summary><c>OPLTimerOver</c>: a timer has run out.</summary>
     public void EndTimer(bool second) => SetStatus(second ? SecondTimerFlag : FirstTimerFlag);
 
@@ -225,6 +293,29 @@ internal sealed class OplChip
             if ((value & key) != 0) instrument.KeyOn();
             else instrument.KeyOff();
         }
+    }
+
+    // OPL_CALC_RH. The names say whose key and envelope an instrument has; the snare sounds with the hi-hat's wave, and the cymbal and the hi-hat with the snare's, bent by the cymbal's.
+    private int StepRhythm(int tremolo, int vibrato)
+    {
+        var noise = _noise.NextInclusive(0, 1) * NoiseLevel;
+        var sum = _channels[6].StepBassDrum(tremolo, vibrato);
+        var (hiHat, snare, tom, cymbal) = (_channels[7].Modulator, _channels[7].Carrier, _channels[8].Modulator, _channels[8].Carrier);
+        var snareLevel = snare.StepEnvelope(tremolo) + noise;
+        var tomLevel = tom.StepEnvelope(tremolo);
+        var cymbalLevel = cymbal.StepEnvelope(tremolo);
+        var hiHatLevel = hiHat.StepEnvelope(tremolo) + noise;
+        // Also what is not heard goes on, and only the tom by its own step.
+        hiHat.StepPhase(vibrato, unchecked(2 * hiHat.PhaseStep));
+        snare.StepPhase(vibrato, unchecked(_channels[7].PhaseStep * 8));
+        tom.StepPhase(vibrato);
+        cymbal.StepPhase(vibrato, unchecked(_channels[8].PhaseStep * 48));
+        var bend = cymbal.Output(noise, 0);
+        if (snareLevel < OplTables.SilentLevel) sum += 8 * hiHat.Output(snareLevel, 0);
+        if (tomLevel < OplTables.SilentLevel) sum += 2 * tom.Output(tomLevel, 0);
+        if (cymbalLevel < OplTables.SilentLevel) sum += 2 * snare.Output(cymbalLevel, bend);
+        if (hiHatLevel < OplTables.SilentLevel) sum += 2 * snare.Output(hiHatLevel, bend);
+        return sum;
     }
 
     // The key first, so that an envelope that starts has the old frequency's step.

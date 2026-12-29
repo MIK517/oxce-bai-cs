@@ -5,6 +5,22 @@ namespace Oxce.UnitTests.Engine;
 
 public sealed class ManagedAudioMixerTests
 {
+    /// <summary>A track that is louder than its samples is limited after the volume, and before the other voices are added.</summary>
+    [Fact]
+    public void ALouderTrackIsLimitedAfterItsVolumeAndBeforeTheOthers()
+    {
+        using var mixer = new ManagedAudioMixer(8_000);
+        mixer.SetBusGain(AudioBus.Music, 0.5);
+        var audio = new StreamedAudio(new MadeAudioSource([10_000, 30_000, -30_000, -5_000]) { Louder = 4 });
+        audio.Fill();
+        mixer.PlayStream(audio, AudioBus.Music);
+        mixer.Play(new PcmAudioClip(new short[] { -100, -100, 100, 100 }, 8_000, 1), new AudioPlaybackOptions(AudioBus.Effects));
+        var output = new short[8];
+        mixer.Mix(output);
+        Assert.Equal(new short[] { 19_900, 19_900, 32_667, 32_667, -32_668, -32_668, -9_900, -9_900 }, output);
+        audio.Stop();
+    }
+
     [Fact]
     public void MixAppliesBusVoiceAndLinearPanGains()
     {

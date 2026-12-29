@@ -15,6 +15,16 @@ public abstract class PcmAudioSource : IDisposable
     /// <summary>The samples of a frame; it stays the same.</summary>
     public abstract int Channels { get; }
 
+    /// <summary>
+    /// How much louder than its samples the source is, from 1 on; it stays the same. What is louder than a sample can be is limited only after the volume, so that a softer one is not cut.
+    /// </summary>
+    public virtual int Scale => 1;
+
+    /// <summary>
+    /// Whether the volume is the source's own matter in the reference, as AdLib's is, and not SDL_mixer's: it follows the option's curve without the mixer's whole steps, and stands still while it is not heard.
+    /// </summary>
+    public virtual bool HasOwnVolume => false;
+
     /// <summary>The next interleaved samples.</summary>
     /// <param name="destination">Room for whole frames.</param>
     /// <returns>How many samples were written, in whole frames. Fewer than there is room for means that the end was reached.</returns>

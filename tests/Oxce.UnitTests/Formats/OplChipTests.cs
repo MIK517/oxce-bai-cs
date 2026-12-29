@@ -1,11 +1,12 @@
 using System.Globalization;
+using Oxce.Core.Random;
 using Oxce.Formats.Audio;
 using Oxce.TestSupport;
 using Xunit;
 
 namespace Oxce.UnitTests.Formats;
 
-/// <summary>The state of the AdLib chip. The two tests with the manifest <c>opl-state</c> compare all of it with the reference's own fmopl.cpp; the others say what some of it means.</summary>
+/// <summary>The state of the AdLib chip. The tests with the manifest <c>opl-state</c> compare all of it, and the output, with the reference's own fmopl.cpp; the others say what some of it means.</summary>
 public sealed class OplChipTests
 {
     private const int Decay = OplTables.EnvelopeDecay, Off = OplTables.EnvelopeOff;
@@ -59,7 +60,7 @@ public sealed class OplChipTests
 
     private static List<string> Drive(OplChip chip, uint seed, int steps, int pieces)
     {
-        var random = seed;
+        var random = new ProbeRandom { State = seed };
         var hash = new Hash();
         var hashes = new List<string>();
         Feed();
@@ -73,7 +74,7 @@ public sealed class OplChipTests
             else if (other < 8) chip.EndTimer((other & 1) != 0);
             else
             {
-                var register = Register(Next(16));
+                var register = Register(random, Next(16));
                 chip.Write((byte)register, (byte)Next(256));
             }
             Add(hash, chip);
@@ -100,26 +101,65 @@ public sealed class OplChipTests
             for (var index = 0; index < OplChip.ChannelCount; index++) chip.Channels[index].Feedback = (index + 1, -index - 1);
         }
 
-        int Next(int bound)
-        {
-            random = unchecked(random * 1103515245 + 12345);
-            return (int)((random >> 8) % (uint)bound);
-        }
+        int Next(int bound) => random.Next(bound);
+    }
 
-        int Register(int kind) => kind switch
+    private static int Register(ProbeRandom random, int kind) => kind switch
+    {
+        0 => random.Next(256),
+        1 => 1 + random.Next(4),
+        2 or 3 => 0xA0 + random.Next(12),
+        4 or 5 or 6 or 7 => 0xB0 + random.Next(12),
+        8 or 9 => 0xBD,
+        10 => 0x20 + random.Next(32),
+        11 => 0x40 + random.Next(32),
+        12 => 0x60 + random.Next(32),
+        13 => 0x80 + random.Next(32),
+        14 => 0xC0 + random.Next(12),
+        _ => 0xE0 + random.Next(32),
+    };
+
+    /// <summary>Every sample of two chips that take turns, as the probe's <c>play</c> has them, and all of their state.</summary>
+    [Fact]
+    public void TheOutputIsTheReferencesAtEverySample()
+    {
+        using var oracle = TestFixtures.ReadVerifiedExpected("opl-state");
+        var random = new ProbeRandom();
+        OplChip[] chips = [new(random), new(random)];
+        foreach (var run in TestFixtures.Rows(oracle.RootElement, "output"))
         {
-            0 => Next(256),
-            1 => 1 + Next(4),
-            2 or 3 => 0xA0 + Next(12),
-            4 or 5 or 6 or 7 => 0xB0 + Next(12),
-            8 or 9 => 0xBD,
-            10 => 0x20 + Next(32),
-            11 => 0x40 + Next(32),
-            12 => 0x60 + Next(32),
-            13 => 0x80 + Next(32),
-            14 => 0xC0 + Next(12),
-            _ => 0xE0 + Next(32),
-        };
+            var expected = run.GetProperty("hashes").EnumerateArray().Select(static hash => hash.GetString()!).ToArray();
+            Assert.Equal(10, expected.Length);
+            random.State = run.GetProperty("seed").GetUInt32();
+            Assert.Equal(expected, Play(chips, random, expected.Length * 100, 100));
+        }
+    }
+
+    private static List<string> Play(OplChip[] chips, ProbeRandom random, int steps, int pieces)
+    {
+        var hash = new Hash();
+        var hashes = new List<string>();
+        foreach (var chip in chips) chip.Reset();
+        for (var step = 1; step <= steps; step++)
+        {
+            foreach (var chip in chips)
+            {
+                for (var writes = random.Next(12); writes > 0; writes--)
+                {
+                    var register = Register(random, random.Next(16));
+                    chip.Write((byte)register, (byte)random.Next(256));
+                }
+            }
+            var samples = random.Next(10) == 0 ? 3000 : random.Next(300);
+            for (var sample = 0; sample < samples; sample++)
+            {
+                // The reference multiplies with a volume of 1, a float, which rounds what is loud.
+                foreach (var chip in chips) hash.Add((int)(float)chip.Step());
+            }
+            foreach (var chip in chips) Add(hash, chip);
+            if (step % pieces == 0) hashes.Add(hash.ToString());
+        }
+        return hashes;
     }
 
     private static void Step(OplOperator slot, int tremolo, int vibrato)
@@ -246,6 +286,24 @@ public sealed class OplChipTests
         chip.Write(0xA0, 0x44);
         chip.Write(0xB0, 0x32);
         return chip;
+    }
+
+    /// <summary>The probe's numbers, which are the noise of its rhythm too.</summary>
+    private sealed class ProbeRandom : IRandomSource
+    {
+        public uint State { get; set; }
+
+        public int Next(int bound)
+        {
+            State = unchecked(State * 1103515245 + 12345);
+            return (int)((State >> 8) % (uint)bound);
+        }
+
+        public int NextExclusive(int exclusiveMaximum) => Next(exclusiveMaximum);
+
+        public int NextInclusive(int minimum, int maximum) => minimum + Next(maximum - minimum + 1);
+
+        public double NextUnit() => throw new NotSupportedException();
     }
 
     /// <summary>FNV-1a over the numbers' bytes, as in the probe.</summary>

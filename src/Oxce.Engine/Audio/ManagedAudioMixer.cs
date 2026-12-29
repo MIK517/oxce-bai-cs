@@ -93,7 +93,7 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
     {
         ArgumentNullException.ThrowIfNull(audio);
         ValidateBus(bus);
-        return Start(null, audio, new AudioPlaybackOptions(bus));
+        return Start(null, audio, new AudioPlaybackOptions(bus, Gain: audio.Scale));
     }
 
     public void Mix(Span<short> destination)
@@ -132,8 +132,9 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
                     var gain = _busGains[(int)voice.Options.Bus] * voice.Options.Gain;
                     var leftGain = gain * (voice.Options.Pan > 0 ? 1 - voice.Options.Pan : 1);
                     var rightGain = gain * (voice.Options.Pan < 0 ? 1 + voice.Options.Pan : 1);
-                    mixedLeft += (int)(sourceLeft * leftGain);
-                    mixedRight += (int)(sourceRight * rightGain);
+                    // Limited before the others are added, as only a track that is louder than its samples needs.
+                    mixedLeft += Math.Clamp((int)(sourceLeft * leftGain), short.MinValue, short.MaxValue);
+                    mixedRight += Math.Clamp((int)(sourceRight * rightGain), short.MinValue, short.MaxValue);
 
                     Advance(voice);
                 }

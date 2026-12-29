@@ -50,6 +50,7 @@ public sealed class StreamedAudio
         (SampleRate, Channels) = (source.SampleRate, source.Channels);
         if (SampleRate is < 1 or > PcmAudioSource.MaximumSampleRate) throw new ArgumentOutOfRangeException(nameof(source), "The sample rate is not supported.");
         if (Channels is < 1 or > PcmAudioSource.MaximumChannels) throw new ArgumentOutOfRangeException(nameof(source), "The channels are not supported.");
+        (Scale, HasOwnVolume) = (source.Scale, source.HasOwnVolume);
         _remainingLoops = loopCount;
         var pieces = Math.Max(MinimumPieces, ((long)SampleRate * bufferMilliseconds / 1000 + PieceFrames - 1) / PieceFrames);
         _frames = checked((int)pieces * PieceFrames);
@@ -59,6 +60,12 @@ public sealed class StreamedAudio
     public int SampleRate { get; }
 
     public int Channels { get; }
+
+    /// <summary><see cref="PcmAudioSource.Scale"/>.</summary>
+    public int Scale { get; }
+
+    /// <summary><see cref="PcmAudioSource.HasOwnVolume"/>.</summary>
+    public bool HasOwnVolume { get; }
 
     /// <summary>The frames that the buffer holds.</summary>
     public int BufferFrames => _frames;

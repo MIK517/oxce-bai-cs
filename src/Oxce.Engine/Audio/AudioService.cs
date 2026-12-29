@@ -275,7 +275,8 @@ public sealed partial class AudioService : IDisposable
         // Mix_Volume(-1) has set every channel before, and a negative volume only asks for the channel's.
         Set(AudioBus.Ambient, ambience < 0 ? sound : ambience);
         Set(AudioBus.UserInterface, _background ? 0 : AudioVolumeCurve.ToLegacyMixerVolume(_interfaceVolume));
-        Set(AudioBus.Music, _background ? 0 : AudioVolumeCurve.ToLegacyMixerVolume(_musicVolume));
+        SetMusicGain(_track is { Audio.HasOwnVolume: true });
+        if (_track is { Audio.HasOwnVolume: true }) HoldTrack();
 
         void Set(AudioBus bus, int volume) => Output.SetBusGain(bus, volume / (double)AudioVolumeCurve.MaximumSetting);
     }

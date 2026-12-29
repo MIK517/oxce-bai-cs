@@ -20,6 +20,7 @@ public sealed partial class AudioService
     private string _playingMusic = "";
     private string _openedMusic = "";
     private bool _openingPaused;
+    private bool _trackPaused;
     private (string Name, StreamedAudio Audio, IAudioPlayback Playback, RuntimeMusicFormat? Format)? _track;
     private long _endedEmptyBuffers;
 
@@ -116,9 +117,21 @@ public sealed partial class AudioService
 
     private void HoldMusic(bool paused)
     {
-        _openingPaused = paused;
-        _track?.Playback.SetPaused(paused);
+        (_openingPaused, _trackPaused) = (paused, paused);
+        HoldTrack();
     }
+
+    // Mix_VolumeMusic, in the mixer's whole steps.
+    private int MusicSteps => _background ? 0 : AudioVolumeCurve.ToLegacyMixerVolume(_musicVolume);
+
+    // AdlibMusic::player returns at once while the mixer's volume is 0, though it takes the option's own for its samples.
+    private void HoldTrack()
+    {
+        if (_track is { } track) track.Playback.SetPaused(_trackPaused || track.Audio.HasOwnVolume && MusicSteps == 0);
+    }
+
+    private void SetMusicGain(bool ownVolume) =>
+        Output.SetBusGain(AudioBus.Music, ownVolume && MusicSteps != 0 ? AudioVolumeCurve.ToGain(_musicVolume) : MusicSteps / (double)AudioVolumeCurve.MaximumSetting);
 
     private static void DecodeOnItsOwnThread(StreamedAudio audio) => new Thread(audio.Run) { IsBackground = true, Name = "Music decoder" }.Start();
 
@@ -196,14 +209,16 @@ public sealed partial class AudioService
             return AudioCueOutcome.Silent;
         }
         EndTrack();
+        SetMusicGain(audio.HasOwnVolume);
         var playback = Output.PlayStream(audio, AudioBus.Music);
         if (!playback.Started)
         {
             Close(audio);
             return AudioCueOutcome.Dropped;
         }
-        if (_openingPaused) playback.SetPaused(true);
         _track = (opened.Track.Length == 0 ? cue.Set : opened.Track, audio, playback, opened.Format);
+        _trackPaused = _openingPaused;
+        if (_trackPaused || audio.HasOwnVolume) HoldTrack();
         _decode(audio);
         return AudioCueOutcome.Played;
     }

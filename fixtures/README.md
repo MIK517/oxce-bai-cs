@@ -47,7 +47,7 @@ The battlescape's camera is compared by hashes over random calls to the referenc
 (`.\tools\capture-camera-reference.ps1`, manifest `battle-camera`). Its terrain, units and items are compared by hashes of the pixels that the
 reference's own `Map.cpp`, `UnitSprite.cpp` and `ItemSprite.cpp` draw of private saves (`.\tools\capture-battle-map-reference.ps1`, private manifests `battle-map-*`).
 
-The state of the AdLib chip is compared by hashes over random writes to the registers of the reference's own `fmopl.cpp`
+The state and the output of the AdLib chip are compared by hashes over random writes to the registers of the reference's own `fmopl.cpp`
 (`.\tools\capture-opl-state-reference.ps1`, manifest `opl-state`).
 
 The Phase 1 YAML oracle covers multiple documents, nulls, duplicate mappings, anchors,

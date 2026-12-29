@@ -175,7 +175,17 @@ internal sealed class OplOperator
     }
 
     /// <summary>The phase of the next sample. With the vibrato the product is cut to 32 bits, as in the reference.</summary>
-    public void StepPhase(int vibrato) => Phase += HasVibrato ? unchecked(PhaseStep * (uint)vibrato) / OplTables.EvenVibrato : PhaseStep;
+    public void StepPhase(int vibrato) => StepPhase(vibrato, PhaseStep);
+
+    /// <summary>The same by another step than the operator's own, as three of the rhythm's instruments take it.</summary>
+    public void StepPhase(int vibrato, uint step) => Phase = unchecked(Phase + (HasVibrato ? step * (uint)vibrato / OplTables.EvenVibrato : step));
+
+    /// <summary><c>OP_OUT</c>: the wave at the phase, bent by another output, at a level that is heard.</summary>
+    public int Output(int level, int bend)
+    {
+        var step = unchecked(Phase + (uint)bend) / ((1 << 24) / OplTables.WaveSteps) & (OplTables.WaveSteps - 1);
+        return OplTables.Outputs[OplTables.Waves[Wave * OplTables.WaveSteps + (int)step] + level];
+    }
 
     // The rate 0 stands still, but for the release, which the key makes faster also then.
     private void FollowRates()
