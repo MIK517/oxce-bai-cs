@@ -92,6 +92,9 @@ public sealed partial class AudioService : IDisposable
         }
     }
 
+    /// <summary>The sounds of <see cref="GeoscapeSet"/> that the rules of the loaded content name.</summary>
+    public RuntimeInterfaceSounds Named => _sounds;
+
     /// <summary>Whether a sound is still being read, also one of content that is gone.</summary>
     public bool IsLoading => _running.Exists(static load => !load.IsCompleted);
 
@@ -159,6 +162,13 @@ public sealed partial class AudioService : IDisposable
     /// <param name="wanted">Whether who asked is still there, for a sound that has to be loaded first.</param>
     public void Play(string set, int index, int angle = 0, Func<bool>? wanted = null) => Start(AudioCueKind.Sound, set, index, AudioBus.Effects, angle, wanted);
 
+    /// <summary>One of several sounds, on a free effect voice; none for an empty list or an entry that is none. The choice is the client's own, where the reference takes one from the game's stream.</summary>
+    public void PlayOneOf(string set, IReadOnlyList<int> indices, Func<bool>? wanted = null)
+    {
+        ArgumentNullException.ThrowIfNull(indices);
+        if (indices.Count != 0 && OneOf(indices) is var index && index != RuntimeInterfaceSounds.None) Play(set, index, 0, wanted);
+    }
+
     /// <summary><c>play(Mix_GroupAvailable(0))</c>: on one of the interface's two voices, else on a free effect voice.</summary>
     public void PlayInterface(string set, int index, Func<bool>? wanted = null) => Start(AudioCueKind.Sound, set, index, AudioBus.UserInterface, 0, wanted);
 
@@ -168,7 +178,7 @@ public sealed partial class AudioService : IDisposable
     /// <summary>One of <c>Window::soundPopup</c>.</summary>
     public void PlayWindowPopup(Func<bool>? wanted = null)
     {
-        if (_sounds.WindowPopup.Count != 0) PlayInterface(_sounds.WindowPopup[_random(_sounds.WindowPopup.Count)], wanted);
+        if (_sounds.WindowPopup.Count != 0) PlayInterface(OneOf(_sounds.WindowPopup), wanted);
     }
 
     /// <summary>The audio page's sample of the sound volume (<c>Mod::UFO_FIRE</c>).</summary>
@@ -287,6 +297,8 @@ public sealed partial class AudioService : IDisposable
 
         void Set(AudioBus bus, int volume) => Output.SetBusGain(bus, volume / (double)AudioVolumeCurve.MaximumSetting);
     }
+
+    private int OneOf(IReadOnlyList<int> indices) => indices[_random(indices.Count)];
 
     private void PlayInterface(int index, Func<bool>? wanted)
     {

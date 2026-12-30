@@ -344,6 +344,21 @@ internal sealed record PresentationLinkContext(PresentationRuleCatalog Catalog, 
         }
     }
 
+    /// <summary>Mod::loadSoundOffset into <c>BATTLE.CAT</c> for a list; an index of a mod that is not loaded refuses it.</summary>
+    public IReadOnlyList<int> BattleSounds(string family, string id, IReadOnlyList<RuleIndexReference> sounds)
+    {
+        if (Resources is null) return Array.AsReadOnly(sounds.Select(static sound => sound.Index).ToArray());
+        try
+        {
+            return RuntimeItemPresentation.Sounds(sounds, Resources);
+        }
+        catch (InvalidDataException error)
+        {
+            Refuse(family, id, error.Message);
+            return [];
+        }
+    }
+
     /// <summary>Reports a refused rule, or throws without a diagnostic sink.</summary>
     public void Refuse(string family, string id, string reason)
     {
@@ -390,7 +405,7 @@ internal static class PresentationFamilyLinks
         public void Link(PresentationLinkContext context, PresentationLinkTarget target)
         {
             target.Constants = context.Catalog.Special.Constants;
-            target.InterfaceSounds = RuntimeInterfaceSounds.Of(target.Constants, (key, sound) => context.Sound(Family, key, sound));
+            target.InterfaceSounds = RuntimeInterfaceSounds.Of(target.Constants, context.BattleSounds(Family, "startDogfightSound", context.Catalog.Special.DogfightStartSounds), (key, sound) => context.Sound(Family, key, sound));
         }
     }
 

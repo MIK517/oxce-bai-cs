@@ -273,11 +273,12 @@ public sealed class StrategicAirborneTransferTests
         if (destinationScreen)
         {
             // The craft now heads for its new base, which ends the fight; the window reports the craft at that base.
-            var ended = Assert.IsType<InterceptionEnded>(Assert.Single(campaign.Execute(new AdvanceInterceptions()).Events));
+            var ended = Assert.IsType<InterceptionEnded>(campaign.Execute(new AdvanceInterceptions()).Events[^1]);
             Assert.Equal((2, "SHIP", 1), (ended.BaseId, ended.CraftTypeId, ended.CraftId));
             return;
         }
-        for (var step = 0; step < 10; step++) Assert.Empty(campaign.Execute(new AdvanceInterceptions()).Events);
+        Assert.Equal([new InterceptionAction(1, InterceptionFact.Began)], campaign.Execute(new AdvanceInterceptions()).Events);
+        for (var step = 0; step < 9; step++) Assert.Empty(campaign.Execute(new AdvanceInterceptions()).Events);
         Assert.Equal(2, Assert.Single(world.QueryInterceptions()).BaseId);
     }
 

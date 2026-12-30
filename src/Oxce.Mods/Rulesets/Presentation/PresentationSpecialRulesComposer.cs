@@ -24,6 +24,7 @@ internal static class PresentationSpecialRulesComposer
         var backgrounds = new List<string>();
         var transparencies = new List<ModTransparencies>();
         var disableUnderwaterSounds = false;
+        IReadOnlyList<RuleIndexReference> dogfightStart = [];
         var responds = false;
         var frequencies = UnitResponseRules.Default.Frequencies.ToArray();
         var responses = new Dictionary<string, Dictionary<string, IReadOnlyList<RuleIndexReference>>>(StringComparer.Ordinal);
@@ -36,6 +37,7 @@ internal static class PresentationSpecialRulesComposer
                 transparencies.Add(ReadTransparencies(tints!, document.Mod.Metadata));
             if (root.TryGet("fontName", out var font)) fontName = YamlValueReader.ReadString(font!);
             disableUnderwaterSounds = YamlValueReader.ReadBoolean(root, "disableUnderwaterSounds", disableUnderwaterSounds);
+            if (root.TryGet("startDogfightSound", out var starts)) dogfightStart = PersonnelTactical.PersonnelTacticalYaml.IndexList(starts!, document.Mod.Metadata.Id);
             responds = YamlValueReader.ReadBoolean(root, "enableUnitResponseSounds", responds);
             // A shorter list leaves the rest as they were.
             if (root.TryGet("unitResponseSoundsFrequency", out var chances) && chances is YamlSequenceNode percents)
@@ -77,6 +79,7 @@ internal static class PresentationSpecialRulesComposer
             HiddenMovementBackgrounds = Array.AsReadOnly(backgrounds.ToArray()),
             Transparencies = transparencies.AsReadOnly(),
             DisableUnderwaterSounds = disableUnderwaterSounds,
+            DogfightStartSounds = Array.AsReadOnly(dogfightStart.ToArray()),
             UnitResponses = new UnitResponseRules(responds, Array.AsReadOnly(frequencies), new ReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<RuleIndexReference>>>(
                 responses.ToDictionary(static name => name.Key, static name => (IReadOnlyDictionary<string, IReadOnlyList<RuleIndexReference>>)name.Value.AsReadOnly(), StringComparer.Ordinal))),
         };

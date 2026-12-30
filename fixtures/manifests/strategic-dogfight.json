@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "strategic-dogfight",
-  "description": "Dogfight steps from the verbatim DogfightState think/update, mode handlers, weapon fire and distance helpers, constructor countdown and pilot blocks, CraftWeaponProjectile, CraftWeapon fire/ammo, Craft pilot bonuses and Ufo/Craft damage setters; scripted raw RNG through RandomState::generate, stubbed drawing and globe.",
+  "description": "Dogfight steps from the verbatim DogfightState think/update, mode handlers, weapon fire and distance helpers, constructor countdown and pilot blocks, CraftWeaponProjectile, CraftWeapon fire/ammo, Craft pilot bonuses and Ufo/Craft damage setters; scripted raw RNG through RandomState::generate, stubbed drawing and globe, sounds logged with their step.",
   "reference": {
     "kind": "cpp-reference",
     "repository": "oxce-bai",
@@ -15,9 +15,9 @@
   },
   "inputs": [
     {
-      "size": 39438,
+      "size": 41313,
       "path": "fixtures/reference-probes/savegames/strategic_dogfight_probe.cpp",
-      "sha256": "03fcebd63f336c95d4fb67d4cc2d6d3de48886c38a3cd95b772a6f7915fffbb6"
+      "sha256": "07c2c19d698bb6ac76b2ce234c20d28f1dffc1308b0c67814546331988dc1d6a"
     },
     {
       "size": 4946,

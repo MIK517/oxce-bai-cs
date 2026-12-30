@@ -169,6 +169,9 @@ public sealed record RuntimeFacilityItemCost(
     int Build,
     int Refund);
 
+/// <param name="FireSound">RuleBaseFacility::getFireSound: the sound of <c>GEO.CAT</c> when its defense fires. A rule without one has the first of the set, not none.</param>
+/// <param name="HitSound">RuleBaseFacility::getHitSound: that of its hit, with the same default.</param>
+/// <param name="PlaceSound">RuleBaseFacility::getPlaceSound: that of its building, or -1.</param>
 public sealed record RuntimeFacilityRule(
     int SizeX,
     int SizeY,
@@ -194,9 +197,9 @@ public sealed record RuntimeFacilityRule(
     IReadOnlyList<RuntimeFacilityItemCost> BuildCostItems,
     RuntimeIndexedResourceReference SpriteShape,
     RuntimeIndexedResourceReference SpriteFacility,
-    RuntimeIndexedResourceReference FireSound,
-    RuntimeIndexedResourceReference HitSound,
-    RuntimeIndexedResourceReference PlaceSound)
+    int FireSound,
+    int HitSound,
+    int PlaceSound)
 {
     public int PrisonType { get; init; }
     public int AmmoMaximum { get; init; }
@@ -363,6 +366,8 @@ public sealed record RuntimeCraftWeaponRule(int AmmoMaximum, int RearmRate, stri
     public int TractorBeamPower { get; init; }
     public bool UnifiedDamageFormula { get; init; }
     public bool UnderwaterOnly { get; init; }
+    /// <summary>RuleCraftWeapon::getSound: the sound of <c>GEO.CAT</c> of a shot, or -1.</summary>
+    public int Sound { get; init; } = -1;
 }
 
 /// <summary>Raw rule action accuracy before tactical bonuses and random rolls.</summary>

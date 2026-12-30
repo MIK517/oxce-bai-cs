@@ -60,18 +60,25 @@ public sealed class SoundFontBank
     /// <param name="program">The program.</param>
     /// <param name="key">The key of the note.</param>
     /// <param name="velocity">Its loudness.</param>
-    internal bool EndsEarlierNotes(int bank, int program, int key, int velocity)
+    /// <returns>Null when nothing sounds for the note.</returns>
+    internal bool? EndsEarlierNotes(int bank, int program, int key, int velocity)
     {
-        if (_places is null) return false;
+        if (_places is null) return null;
+        bool? ends = null;
         if (!_places.TryGetValue((bank, program), out var preset) && !_places.TryGetValue(bank < 128 ? (0, program) : (128, 0), out preset)) preset = _lowest!;
         var regions = preset.Regions;
         for (var at = 0; at < regions.Count; at++)
         {
             if (!regions[at].Contains(key, velocity)) continue;
             var inner = regions[at].Instrument.Regions;
-            for (var part = 0; part < inner.Count; part++) if (inner[part].Contains(key, velocity) && !_overlapping!.Contains(inner[part])) return true;
+            for (var part = 0; part < inner.Count; part++)
+            {
+                if (!inner[part].Contains(key, velocity)) continue;
+                if (!_overlapping!.Contains(inner[part])) return true;
+                ends = false;
+            }
         }
-        return false;
+        return ends;
     }
 
     /// <summary>Reads a whole font, whose samples stay in memory. A file of DLS instruments, as Windows and macOS have one, is made into a font first, which is checked like any other.</summary>

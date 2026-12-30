@@ -35,7 +35,7 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
                     new() { Cache = new() { DirectoryPath = cache } }, cancellationToken: TestContext.Current.CancellationToken);
                 Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
                 Assert.Equal(status, loaded.CacheStatus);
-                Check(loaded.Content!.Presentation, $"{master} {addOn} {status}", preferred, format, sets, outcomes, status == CompiledContentCacheStatus.Miss);
+                Check(loaded.Content!.Presentation, loaded.Content.RuntimeRules, $"{master} {addOn} {status}", preferred, format, sets, outcomes, status == CompiledContentCacheStatus.Miss);
             }
         }
         finally
@@ -255,7 +255,7 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         public void Dispose() => Directory.Delete(_folder, recursive: true);
     }
 
-    private void Check(RuntimePresentationContent presentation, string name, int preferred, RuntimeSoundFormat format, string sets, string outcomes, bool streams)
+    private void Check(RuntimePresentationContent presentation, RuntimeRuleCatalog rules, string name, int preferred, RuntimeSoundFormat format, string sets, string outcomes, bool streams)
     {
         var diagnostics = new DiagnosticCollector();
         var options = UserOptions.Defaults.With("preferredSound", preferred.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -293,6 +293,17 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         int[] sounds = [named.ButtonPress, .. named.WindowPopup, named.UfoFire, named.UfoHit, named.UfoCrash, named.UfoExplode, named.InterceptorHit, named.InterceptorExplode,
             .. presentation.Interfaces.Values.Select(static rule => rule.Sound).Where(static sound => sound != RuntimeInterfaceSounds.None)];
         Assert.All(sounds, sound => Assert.NotNull(library.Sets.Find("GEO.CAT", sound)));
+
+        // Those of the fights: the port tells of a missing one when it is first played, where the reference does when it loads.
+        var weapons = rules.CraftWeapons.Rules.Select(static rule => rule.Value.Sound).ToArray();
+        var ufos = rules.Ufos.Rules.Select(static rule => rule.Value.FireSound).ToArray();
+        var facilities = rules.Facilities.Rules.Where(static rule => rule.Value.DefenseValue != 0).SelectMany(static rule => new[] { rule.Value.FireSound, rule.Value.HitSound }).ToArray();
+        int[] fights = [.. weapons, .. ufos, .. facilities, .. named.DogfightStart];
+        output.WriteLine($"{name}: {weapons.Count(Any)} of {weapons.Length} craft weapons, {ufos.Count(Any)} of {ufos.Length} UFOs, {facilities.Length} of defenses, {named.DogfightStart.Count} at the start; missing: " +
+            string.Join(' ', fights.Where(Any).Distinct().Where(sound => library.Sets.Find("GEO.CAT", sound) is null).Order()));
+        Assert.Contains(weapons, Any);
+        Assert.All(fights.Where(Any), sound => Assert.NotNull(library.Sets.Find("GEO.CAT", sound)));
+        static bool Any(int sound) => sound != RuntimeInterfaceSounds.None;
     }
 
     /// <summary>The file read in pieces has the samples of the one that is decoded whole.</summary>

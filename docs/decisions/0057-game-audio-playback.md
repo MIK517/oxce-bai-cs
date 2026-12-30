@@ -24,7 +24,7 @@ shows what is still to be decided:
 - Some sounds are chosen outside the game's stream (`RNG::seedless`: a popup's sound, a track, a unit's response, a random ambience), others with a draw
   from it (`RNG::generate`: panic and berserk, `selectBaseSound`, `startDogfightSound`, a craft's `selectSound` and `takeoffSound` by
   `RuleCraft::getRandomSound`).
-- The geoscape is still the 640x400 client, which branch 7 rebuilds. Its dogfights and base defences raise no sounds.
+- The geoscape is still the 640x400 client, which branch 7 rebuilds. Its dogfights and base defences raised no sounds before S13.
 - `selectBaseSound` and `startDogfightSound` are read with the offsets of `BATTLE.CAT` and played from `GEO.CAT` (`Mod.cpp:3432-3433`,
   `InterceptState.cpp:68`, `DogfightState.cpp:769`).
 
@@ -358,7 +358,7 @@ or another font that does without them. The other weak points are the origin of 
 - **A key that is struck again** lets its earlier note on its channel go, which then fades by its own release, unless its region allows both (`F_RGN_OPTION_SELFNONEXCLUSIVE`; in Windows' file 98 of 1,498 regions do). By Microsoft's text on the flag the engine "forces a note-off of the first note".
   So nothing changes for a note that was let go already. The drums of Windows' file fade so slowly by themselves (mostly 40 s for 96 dB, a crash cymbal 4 s) that two strokes of a cymbal still sound together. What Windows' own synthesizer does there was not compared. SF2 knows no such rule, so a font keeps both notes, as before.
   `DlsChannels` does this by MeltySynth's public `NoteOff`, for a DLS file only, and follows the bank and program of each channel to find the region. MeltySynth's own hold pedal would delay that note-off until it is lifted, and four entries of `GM.CAT` use the pedal, so `DlsChannels` holds the pedal itself and tells the synthesizer of a key only when nothing holds it any more.
-  One difference is left: with the pedal down, an earlier note whose region allows both stays until its key is let go again, and not only until the pedal is lifted.
+  One difference is left: with the pedal down, an earlier note whose region allows both stays until its key is let go again, and not only until the pedal is lifted. A strike for which nothing sounds, as the instrument of the moment has no region for its key and loudness, changes nothing for the earlier note.
 - **"The system has instruments"** (`HasSystemInstruments`, the audio page) says that a file is there, not that it can be read, as the page does not wait for it. With one that cannot be read the page still says "System", no MIDI is played, and only the log tells why.
 - **The articulation** becomes generators, a region's in place of its instrument's as a whole. The values are the ones with which MeltySynth sounds as the file asks, not those that the standard of SF2 would want: it takes 40% of an attenuation, falls by 80 dB in the time that DLS gives for 96, and shortens the second envelope's attack by the velocity.
   A time that depends on the velocity is taken for the velocity 100, as a sound font has no such times without modulators.
@@ -381,6 +381,17 @@ or another font that does without them. The other weak points are the origin of 
 - **A walk that the host refuses at its first step** (time units, energy, the reserve, a unit in the way, a step that cannot be taken) is answered, as there, where the walk begins before it asks. One without a way is not. A walk of several steps, each a command (ADR 0055), is answered once.
 - **A muted or unopened device** counts for nothing: the choice is made all the same, as it takes no draw from the game.
 - **What another player does with a unit** is not answered here, as only the client that sent the order plays the answer.
+
+**As built in S13.** The host tells what happens in a fight as events, and `GeoscapeClient.Sounds.cs` plays them from `GEO.CAT`. Order and step of every sound of an interception, and order and time of those of a base defense, are the reference's in the scenarios of both oracles.
+
+- **An interception's facts** (`InterceptionAction`) come with the step in which they happen, window by window. Only a shot has a sound of its own on it; a UFO whose rule has none is told with -1, for which the client plays `ufoFire`. A craft weapon without a sound is silent, where the reference logs an error for each shot.
+- **`startDogfightSound`** is chosen by the client from its own numbers. The reference draws it from the game's stream, which takes a number of it also where there is only one such sound (40k), so a game with any goes on with other numbers here. It is played at the first step of a window, also of a minimized one, as there.
+- **A base defense's rounds** are resolved in one command, which tells each facility's turn (`BaseDefenseFired`). The client plays them in the time that `BaseDefenseState` takes: a step each 250 ms, 416 ms from a shot to its hit, and three explosions for a UFO that is destroyed.
+  The code asks for 333 ms between shot and hit, but `Timer::think` moves the start of the next interval by the new one too, so that it takes 2 x 333 - 250. A facility without ammunition takes its time without a sound.
+- **The windows do not wait for that.** What follows the firing is on the screen at once, and the sounds go on beside it until they are over, a battle's screens open or another campaign is loaded. The pause menu and the other screens over the geoscape hold them, as it does not tick under these, and they go on after it. In the reference the window shows the rounds one by one and only then has its OK. That comes with the window itself (branch 7), and with it these times.
+- **A rule's sound that the set does not have** is told when it is first played, not at the load as by `RuleBaseFacility::afterLoad`. An unknown mod, an index below -1 and one past the mod's size stop the load, as there; for `startDogfightSound` only an unknown mod does, as for all sounds with the offsets of `BATTLE.CAT` ([ADR 0039](0039-battle-save-intentional-differences.md)).
+- A facility without `fireSound` or `hitSound` has the first sound of the set, not none, as there. A UFO's `hitSound` is played by nothing in the reference's fights, nor here, but its index is checked at the load as the others.
+- Only the client whose command fired a base's defenses hears them, as only it is shown their outcome.
 
 ## Consequences
 

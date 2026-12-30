@@ -27,7 +27,9 @@ internal sealed class DlsChannels(Synthesizer synthesizer, SoundFontBank font)
                 }
                 break;
             case 0x90:
-                if (font.EndsEarlierNotes(state.Bank, state.Program, data1, data2)) synthesizer.NoteOff(channel, data1);
+                // A strike for which nothing sounds leaves the earlier note as it is.
+                if (font.EndsEarlierNotes(state.Bank, state.Program, data1, data2) is not { } ends) break;
+                if (ends) synthesizer.NoteOff(channel, data1);
                 // The pedal up must not let the new note go. An earlier one that may sound with it stays as long.
                 state.LetGo &= ~(UInt128.One << data1);
                 break;

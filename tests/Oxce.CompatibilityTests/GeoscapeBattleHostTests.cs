@@ -1,3 +1,4 @@
+using System.Reflection;
 using Oxce.Core.Graphics;
 using Oxce.Core.Options;
 using Oxce.Engine;
@@ -14,6 +15,7 @@ using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
+using Oxce.Resources;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.BattleScenario;
@@ -718,6 +720,57 @@ public sealed class GeoscapeBattleHostTests
             while (client.Battle.Count != 0) client.Setup.Layer!.Screens!.Pop();
         }
         Assert.Equal(["GMGEO", "BATTLE", "GMGEO"], audio.Cues.Where(static cue => cue.Set is "GMGEO" or "BATTLE").Select(static cue => cue.Set));
+    }
+
+    /// <summary>What is left of a base defense's sounds ends when a battle opens (Phase 8 branch 5 S13).</summary>
+    [Fact]
+    public void ABattleEndsTheSoundsOfTheDefensesThatAreStillToCome()
+    {
+        var client = Debriefed(out var campaign, out _, out var local);
+        using var session = local;
+        using var audio = new AudioService(static () => null);
+        client.Setup.Layer!.Audio = audio;
+        for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
+        client.Pass(Step);
+        typeof(GeoscapeClient).GetMethod("Notify", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(client,
+            [new ICampaignEvent[] { new BaseDefenseFired(1, 0, "", BaseDefenseShotResult.Hit, 31, 32) }, false]);
+        client.Pass(TimeSpan.FromMilliseconds(750));
+        Assert.Equal(31, audio.Cues[^1].Index);
+        ((CampaignBattles)campaign.GetQuery<IBattleQuery>()!).SetBattle(Battle(Briefing()));
+        client.Pass(TimeSpan.FromMilliseconds(400));
+        Assert.True(client.BasesOpen);
+        ((CampaignBattles)campaign.GetQuery<IBattleQuery>()!).SetBattle(null);
+        while (client.Battle.Count != 0) client.Setup.Layer!.Screens!.Pop();
+        client.Pass(TimeSpan.FromSeconds(5));
+        Assert.DoesNotContain(audio.Cues, static cue => cue.Index == 32);
+    }
+
+    /// <summary>A sound of a fight that waits for its samples is not heard over a battle's screens, neither the start's nor a shot's (Phase 8 branch 5 S13).</summary>
+    [Theory]
+    [InlineData(false, AudioCueOutcome.Missing)]
+    [InlineData(true, AudioCueOutcome.Dropped)]
+    public void ASoundOfAFightThatIsReadyWhenABattleHasOpenedIsDropped(bool opens, AudioCueOutcome outcome)
+    {
+        var client = Debriefed(out var campaign, out _, out var local);
+        using var session = local;
+        var loads = new BattleHeardTests.Held();
+        using var audio = new AudioService(static () => new BattleHeardTests.Device(), loads: loads);
+        client.Setup.Layer!.Audio = audio;
+        // No set has any sound here: one that is looked for is missing.
+        audio.SetContent(new SoundLibrary(client.Setup.Layer.Content.LoadSoundSets(UserOptions.Defaults)), RuntimeInterfaceSounds.Default with { DogfightStart = [30] });
+        for (var guard = 0; guard < 10 && client.Battle.Count != 0; guard++) Key(client, 13);
+        client.Pass(Step);
+        typeof(GeoscapeClient).GetMethod("Notify", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(client,
+            [new ICampaignEvent[] { new InterceptionAction(1, InterceptionFact.Began), new InterceptionAction(1, InterceptionFact.CraftFired, 31) }, false]);
+        if (opens)
+        {
+            ((CampaignBattles)campaign.GetQuery<IBattleQuery>()!).SetBattle(Battle(Briefing()));
+            client.Pass(Step);
+            Assert.True(client.BasesOpen);
+        }
+        loads.Run();
+        audio.Update();
+        Assert.Equal([(30, outcome), (31, outcome)], audio.Cues.Where(static cue => cue.Index is 30 or 31).Select(static cue => (cue.Index, cue.Outcome)));
     }
 
     /// <summary>

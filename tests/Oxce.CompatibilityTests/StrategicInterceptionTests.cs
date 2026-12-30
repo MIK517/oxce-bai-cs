@@ -1,6 +1,7 @@
 using Oxce.Gameplay.Sessions;
 using Oxce.Core.Random;
 using Oxce.Engine;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
 using Oxce.Gameplay.Campaigns;
@@ -152,7 +153,8 @@ public sealed class StrategicInterceptionTests
         // The constructor drew the escape countdown and stored it on the saved UFO.
         Assert.True(Assert.Single(campaign.Capture().World.Ufos).EscapeCountdown > 0);
 
-        for (var step = 0; step < 10; step++) Assert.Empty(campaign.Execute(new AdvanceInterceptions()).Events);
+        Assert.Equal([new InterceptionAction(1, InterceptionFact.Began)], campaign.Execute(new AdvanceInterceptions()).Events);
+        for (var step = 0; step < 9; step++) Assert.Empty(campaign.Execute(new AdvanceInterceptions()).Events);
         Assert.Equal(620, Single(world).Distance);
 
         Assert.Empty(campaign.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive)).Events);
@@ -160,8 +162,11 @@ public sealed class StrategicInterceptionTests
             (Single(world).Mode, Single(world).TargetDistance, Single(world).Status));
 
         // At aggressive range the cannon fires and the ammunition is written back to the craft.
-        while (Single(world).Distance > 80) campaign.Execute(new AdvanceInterceptions());
-        campaign.Execute(new AdvanceInterceptions());
+        var told = new List<ICampaignEvent>();
+        while (Single(world).Distance > 80) told.AddRange(campaign.Execute(new AdvanceInterceptions()).Events);
+        told.AddRange(campaign.Execute(new AdvanceInterceptions()).Events);
+        // The rule has no sound, which the step tells; what the forecast of the step did is not told a second time.
+        Assert.Equal([new InterceptionAction(1, InterceptionFact.CraftFired)], told);
         var craft = campaign.Capture().Bases[0].Crafts.Single(c => c.Logistics?.Status == "STR_OUT");
         Assert.Equal(199, craft.Logistics!.Weapons[0]!.Ammo);
         Assert.Equal(199, Single(world).Weapons[0].Ammo);
@@ -463,7 +468,7 @@ public sealed class StrategicInterceptionTests
         do result = campaign.Execute(new AdvanceInterceptions());
         while (!result.Events.OfType<InterceptionEnded>().Any());
 
-        Assert.Equal(new InterceptionEnded(number, campaign.Capture().Bases[0].Id, "SHIP", 1, 9), Assert.Single(result.Events));
+        Assert.Equal(new InterceptionEnded(number, campaign.Capture().Bases[0].Id, "SHIP", 1, 9), result.Events[^1]);
         Assert.Empty(world.QueryInterceptions());
         var state = campaign.Capture().Bases[0].Crafts.Single(c => c.Logistics?.Status == "STR_OUT").Logistics!;
         Assert.Equal(WorldTargetKind.Base, state.Destination!.Kind);
@@ -759,6 +764,104 @@ public sealed class StrategicInterceptionTests
             save: static () => { }, load: static () => throw new InvalidOperationException("No save to load."));
         Assert.Equal("Start the battle", Assert.Single(again.Popups).Title);
     }
+
+    private const string Heard = "\nstartDogfightSound: [4, 5]\nconstants: [{ufoHit: 6, ufoCrash: 7}]\n";
+
+    /// <summary>DogfightState's sounds by the rules, played by the client from the host's facts (Phase 8 branch 5 S13).</summary>
+    [Theory]
+    [InlineData("\n  - {type: DOGFIGHT_CANNON, sound: 9}" + Heard, 9)]
+    // A weapon without a sound is silent, and no cue is logged for it.
+    [InlineData(Heard, -1)]
+    public void AnInterceptionIsHeardFromItsFirstStepToTheCrash(string rules, int shot)
+    {
+        var (content, campaign, world) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: rules);
+        using var audio = new AudioService(static () => null, random: static count => count - 1);
+        audio.SetContent(null, content.Presentation.InterfaceSounds);
+        var client = Listening(content, campaign, audio);
+        campaign.Execute(new SetInterceptionMode(Start(campaign, world), InterceptionMode.Aggressive));
+        client.Tick(CampaignSession.DogfightClock);
+        Assert.Equal([5], Fights(audio));
+        for (var step = 0; step < 20_000 && client.Interceptions.Count != 0; step++) client.Tick(CampaignSession.DogfightClock);
+        Assert.Empty(client.Interceptions);
+        var heard = Fights(audio);
+        Assert.Equal([6, 7], heard[^2..]);
+        Assert.All(heard[1..^2], sound => Assert.Equal(shot, sound));
+        Assert.Equal(shot != -1, heard.Length > 3);
+
+        // The reference draws the start's sound from the game's stream, the port does not: the fight is that of a campaign without any.
+        var (_, silent, quiet) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0);
+        silent.Execute(new SetInterceptionMode(Start(silent, quiet), InterceptionMode.Aggressive));
+        while (quiet.QueryInterceptions().Count != 0) silent.Execute(new AdvanceInterceptions());
+        Assert.Equal(silent.Random.State, campaign.Random.State);
+    }
+
+    /// <summary>Two windows at one UFO: the facts are told in the windows' order, the second one at a UFO that is already down tells no crash of its own, and a minimized one tells its start too.</summary>
+    [Fact]
+    public void EachWindowTellsItsOwnFacts()
+    {
+        var (_, campaign, world) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0);
+        var first = Start(campaign, world);
+        var second = Start(campaign, world);
+        Assert.Empty(campaign.Execute(new MinimizeInterception(second)).Events);
+        campaign.Execute(new SetInterceptionMode(first, InterceptionMode.Aggressive));
+        Assert.Equal([new InterceptionAction(first, InterceptionFact.Began), new InterceptionAction(second, InterceptionFact.Began)],
+            campaign.Execute(new AdvanceInterceptions()).Events);
+        var facts = new List<InterceptionAction>();
+        for (var step = 0; step < 5_000 && world.QueryInterceptions().Count != 0; step++)
+            facts.AddRange(campaign.Execute(new AdvanceInterceptions()).Events.OfType<InterceptionAction>());
+        Assert.All(facts, fact => Assert.Equal(first, fact.Interception));
+        Assert.Equal([InterceptionFact.UfoHit, InterceptionFact.UfoCrashed], facts.TakeLast(2).Select(static fact => fact.Fact));
+    }
+
+    /// <summary>The UFO's own sound, or the general one of the rules.</summary>
+    [Theory]
+    [InlineData("", 3)]
+    [InlineData("    fireSound: 2\n", 2)]
+    public void AUfoThatShootsIsHeardWithItsRulesSoundOrTheGeneralOne(string sound, int expected)
+    {
+        var (content, campaign, world) = Create(extraRules: "\nconstants: [{ufoFire: 3, interceptorHit: 4}]\nufos:\n  - type: UFO_SCOUT\n    range: 75\n    power: 1\n    reload: 5\n" + sound);
+        using var audio = new AudioService(static () => null);
+        audio.SetContent(null, content.Presentation.InterfaceSounds);
+        var client = Listening(content, campaign, audio);
+        Start(campaign, world);
+        for (var step = 0; step < 120; step++) client.Tick(CampaignSession.DogfightClock);
+        // Without the rules' startDogfightSound the start is silent.
+        var heard = Fights(audio);
+        Assert.Equal(expected, heard[0]);
+        Assert.Contains(4, heard);
+        Assert.All(heard, index => Assert.True(index == expected || index == 4));
+    }
+
+    /// <summary>The last hit and what it ends: the UFO destroyed in the air, or the craft lost.</summary>
+    [Theory]
+    [InlineData("\n  - {type: DOGFIGHT_CANNON, damage: 10000}", 0, InterceptionMode.Aggressive, 3, 4)]
+    [InlineData("\nufos:\n  - {type: UFO_SCOUT, range: 75, power: 10000, reload: 500}", 99, InterceptionMode.Standoff, 6, 7)]
+    public void WhatIsDestroyedInAnInterceptionIsHeard(string rules, int craftDamage, InterceptionMode mode, int hit, int explosion)
+    {
+        var (content, campaign, world) = Create(craftDamage: craftDamage, longitude: Degrees(10), latitude: 0,
+            extraRules: rules + "\nconstants: [{ufoFire: 2, ufoHit: 3, ufoExplode: 4, ufoCrash: 5, interceptorHit: 6, interceptorExplode: 7}]\n");
+        using var audio = new AudioService(static () => null);
+        audio.SetContent(null, content.Presentation.InterfaceSounds);
+        var client = Listening(content, campaign, audio);
+        campaign.Execute(new SetInterceptionMode(Start(campaign, world), mode));
+        client.Tick(CampaignSession.DogfightClock);
+        Assert.Single(client.Interceptions);
+        for (var step = 0; step < 20_000 && client.Interceptions.Count != 0; step++) client.Tick(CampaignSession.DogfightClock);
+        Assert.Empty(client.Interceptions);
+        Assert.Equal([hit, explosion], Fights(audio)[^2..]);
+    }
+
+    private static GeoscapeClient Listening(RuntimeContent content, CampaignState campaign, AudioService audio)
+    {
+        var client = StrategicWorldGeoscapeScenarioTests.Client(content, CampaignUiSession.ForCampaign(campaign, campaign, campaign),
+            save: static () => { }, load: static () => throw new InvalidOperationException("No save to load."));
+        var layer = ScreenHarness.BattleLayer();
+        layer.Audio = audio;
+        client.ShowOn(layer);
+        return client;
+    }
+
+    private static int[] Fights(AudioService audio) => [.. audio.Cues.Where(static cue => cue is { Kind: AudioCueKind.Sound, Set: AudioService.GeoscapeSet, Bus: AudioBus.Effects }).Select(static cue => cue.Index)];
 
     [Fact]
     public void TheGeoscapeShowsTheDepthMessageAndLetsTimeRunBesideTheWaitingWindow()

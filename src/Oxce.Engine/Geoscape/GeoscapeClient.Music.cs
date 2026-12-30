@@ -13,7 +13,7 @@ public sealed partial class GeoscapeClient
     private bool _globeOnTop;
     private GeoscapePopup? _heardWindow;
 
-    private void Play(string name, int number = 0) => _setup.Layer?.Audio?.PlayMusic(name, number);
+    private void Play(string name, int number = 0) => Audio?.PlayMusic(name, number);
 
     private void FollowMusic()
     {

@@ -1,7 +1,11 @@
 using System.Text.Json;
 using Oxce.Core.Random;
+using Oxce.Engine.Geoscape;
+using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Campaigns.World.Interception;
 using Oxce.Mods.Rulesets.CampaignStart;
+using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
 
@@ -10,7 +14,8 @@ namespace Oxce.CompatibilityTests;
 /// <summary>
 /// Branch 5 S7: the base defense rounds replay every <c>strategic-base-defense</c> scenario (the
 /// reference BaseDefenseState::nextStep and applyDamage compiled verbatim): the UFO's damage, shield,
-/// status and wave interrupt, the passes and attacks, the ammunition left and every random call.
+/// status and wave interrupt, the passes and attacks, the ammunition left and every random call. What a client plays
+/// for the shots is held to the sounds of the same steps and their times by the reference's Timer (Phase 8 branch 5 S13).
 /// </summary>
 public sealed class StrategicBaseDefenseOracleTests
 {
@@ -34,7 +39,7 @@ public sealed class StrategicBaseDefenseOracleTests
         var settings = CampaignInterceptionSettings.Default;
         // The probe shares one ammunition item whose damage type is the last defense's.
         var randomType = rows.Length == 0 ? 0 : rows[^1][7];
-        var defenses = rows.Select(row => new BaseDefenseWeapon
+        var defenses = rows.Select((row, index) => new BaseDefenseWeapon
         {
             HitRatio = row[0],
             DefenseValue = row[1],
@@ -44,6 +49,8 @@ public sealed class StrategicBaseDefenseOracleTests
             ShieldDamageModifier = row[5],
             AmmoItem = "AMMO",
             UnifiedDamage = row[6] != 0 ? new DogfightItemDamage(randomType, 0, settings) : null,
+            FireSound = 20 + index,
+            HitSound = 30 + index,
         }).ToArray();
         var u = input.GetProperty("ufo").EnumerateArray().Select(static v => v.GetInt32()).ToArray();
         var ufo = new BaseDefenseUfo
@@ -61,8 +68,9 @@ public sealed class StrategicBaseDefenseOracleTests
         if (input.GetProperty("storageAmmo").GetInt32() is > 0 and var ammo) storage["AMMO"] = ammo;
         var random = new ScriptedRandom(input.GetProperty("rng").EnumerateArray().Select(static v => v.GetUInt64()).ToArray());
         var interrupted = false;
+        var shots = new List<BaseDefenseShot>();
         var (passes, attacks) = BaseDefense.Fire(defenses, input.GetProperty("gravShields").GetInt32(), ufo, storage, random,
-            () => u[9], () => interrupted = true);
+            () => u[9], () => interrupted = true, shots);
 
         Assert.Equal(
             (expected.GetProperty("damage").GetInt32(), expected.GetProperty("shield").GetInt32(), expected.GetProperty("status").GetInt32(),
@@ -71,6 +79,11 @@ public sealed class StrategicBaseDefenseOracleTests
         Assert.Equal(expected.GetProperty("ammo").EnumerateArray().Select(static v => v.GetInt32()), defenses.Select(static d => d.Ammo));
         Assert.Equal(expected.GetProperty("storage").GetInt32(), storage.GetValueOrDefault("AMMO"));
         TestFixtures.AssertJsonEqual(expected.GetProperty("rng"), JsonSerializer.SerializeToUtf8Bytes(random.Calls));
+
+        ICampaignEvent[] told = [.. shots.Select(static shot => new BaseDefenseFired(0, shot.Pass, "", shot.Result, shot.Defense.FireSound, shot.Defense.HitSound)),
+            new BaseDefenseResolved(0, 0, ufo.Status == DogfightUfoStatus.Destroyed, false)];
+        TestFixtures.AssertJsonEqual(expected.GetProperty("sounds"), JsonSerializer.SerializeToUtf8Bytes(
+            GeoscapeClient.DefenseSounds(told, RuntimeInterfaceSounds.Default.UfoExplode).Select(static sound => new[] { (int)sound.At.TotalMilliseconds, sound.Sound })));
     }
 
     // RandomState::generate over the scripted raw values; zero once the script is exhausted.
@@ -103,6 +116,8 @@ public sealed class StrategicBaseDefenseSetupTests
             mapName: LOGISTICS
             defense: 500
             hitRatio: 60
+            fireSound: 5
+            hitSound: -1
             ammoMax: 4
             ammoNeeded: 2
           - type: DEF_STORES
@@ -132,9 +147,9 @@ public sealed class StrategicBaseDefenseSetupTests
         var (defenses, gravShields) = world.BaseDefenses(snapshot.Bases[0].Id);
         Assert.Equal(2, gravShields);
         Assert.Collection(defenses,
-            stores => Assert.Equal((50, 300, 1, false, "SUPPLY", 150, true), (stores.HitRatio, stores.DefenseValue, stores.AmmoNeeded,
-                stores.HasOwnAmmo, stores.AmmoItem, stores.ShieldDamageModifier, stores.UnifiedDamage is not null)),
-            own => Assert.Equal((60, 500, 2, true, (string?)null, 100, false), (own.HitRatio, own.DefenseValue, own.AmmoNeeded,
-                own.HasOwnAmmo, own.AmmoItem, own.ShieldDamageModifier, own.UnifiedDamage is not null)));
+            stores => Assert.Equal((50, 300, 1, false, "SUPPLY", 150, true, 0, 0), (stores.HitRatio, stores.DefenseValue, stores.AmmoNeeded,
+                stores.HasOwnAmmo, stores.AmmoItem, stores.ShieldDamageModifier, stores.UnifiedDamage is not null, stores.FireSound, stores.HitSound)),
+            own => Assert.Equal((60, 500, 2, true, (string?)null, 100, false, 5, -1), (own.HitRatio, own.DefenseValue, own.AmmoNeeded,
+                own.HasOwnAmmo, own.AmmoItem, own.ShieldDamageModifier, own.UnifiedDamage is not null, own.FireSound, own.HitSound)));
     }
 }

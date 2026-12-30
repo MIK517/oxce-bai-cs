@@ -202,6 +202,21 @@ public sealed class AudioServiceTests : IDisposable
     }
 
     [Fact]
+    public void OneOfSeveralSoundsIsTheClientsOwnChoice()
+    {
+        var audio = Open(sounds: new RuntimeInterfaceSounds { DogfightStart = [1, 5] });
+        audio.PlayOneOf("GEO.CAT", audio.Named.DogfightStart);
+        audio.PlayOneOf("GEO.CAT", []);
+        audio.PlayOneOf("GEO.CAT", [0, RuntimeInterfaceSounds.None]);
+        audio.PlayOneOf("GEO.CAT", [0, 2], () => false);
+        Settle();
+        Assert.Equal([(5, AudioBus.Effects, AudioCueOutcome.Played), (2, AudioBus.Effects, AudioCueOutcome.Dropped)],
+            audio.Cues.Select(static cue => (cue.Index, cue.Bus!.Value, cue.Outcome)));
+        // An empty list asks for no number.
+        Assert.Equal([2, 2, 2], _asked);
+    }
+
+    [Fact]
     public void WithoutADeviceTheSameCuesAreLoggedAndNothingIsLoadedOrToldOf()
     {
         var audio = Open(devices: 0);

@@ -406,7 +406,7 @@ public sealed class BattleHeardTests : IDisposable
     }
 
     /// <summary>Runs what is queued only when it is told to.</summary>
-    private sealed class Held : TaskScheduler
+    internal sealed class Held : TaskScheduler
     {
         private readonly Queue<Task> _loads = new();
 
@@ -422,7 +422,7 @@ public sealed class BattleHeardTests : IDisposable
         protected override IEnumerable<Task> GetScheduledTasks() => _loads;
     }
 
-    private sealed class Device : IAudioDevice
+    internal sealed class Device : IAudioDevice
     {
         public IAudioOutput Output => NullAudioOutput.Instance;
 

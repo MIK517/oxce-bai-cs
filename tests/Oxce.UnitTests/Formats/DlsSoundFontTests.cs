@@ -226,6 +226,25 @@ public sealed class DlsSoundFontTests
         Assert.True(Loudest(samples, 3 * Rate, 1_000) < 50);
     }
 
+    /// <summary>Under the pedal, an earlier note whose region allows both stays until the key is let go again. A strike for which nothing sounds, as the instrument has no region for its loudness, leaves it to the pedal.</summary>
+    [Fact]
+    public void ThePedalHoldsAnEarlierNoteThatMaySoundWithTheNewOne()
+    {
+        var file = Fading();
+        file.Instruments[0] = file.Instruments[0] with { Regions = [new Region { Overlaps = true, Velocities = (2, 127) }] };
+        var (dls, plain) = Fonts(file);
+        byte[] held = [0, 0xB0, 64, 64, 0, 0x90, 69, 127, 20, 0x80, 69, 0], lift = [20, 0xB0, 64, 0], letGo = [0, 0x80, 69, 0];
+        // Too soft to be heard itself.
+        byte[] both = [.. held, 0, 0x90, 69, 2, .. lift];
+        Assert.True(Loudest(PlayAll(dls, both), 3 * Rate, 1_000) > 1_000);
+        Assert.True(Loudest(PlayAll(plain, both), 3 * Rate, 1_000) < 50);
+        Assert.True(Loudest(PlayAll(dls, [.. both, .. letGo]), 3 * Rate, 1_000) < 50);
+
+        byte[] nothing = [.. held, 0, 0x90, 69, 1, .. lift];
+        Assert.Equal(PlayAll(plain, nothing), PlayAll(dls, nothing));
+        Assert.True(Loudest(PlayAll(dls, nothing), 3 * Rate, 1_000) < 50);
+    }
+
     // A second to fade.
     private static DlsTestFile Fading()
     {

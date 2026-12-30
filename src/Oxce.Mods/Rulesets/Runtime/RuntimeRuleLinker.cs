@@ -150,9 +150,9 @@ public static class RuntimeRuleLinker
                     pair.Value.Refund)).ToArray()),
                 Resource(rule.Value.SpriteShape, "BASEBITS.PCK", ResourceKind.Sprite, resources),
                 Resource(rule.Value.SpriteFacility, "BASEBITS.PCK", ResourceKind.Sprite, resources),
-                Resource(rule.Value.FireSound, "GEO.CAT", ResourceKind.Sound, resources),
-                Resource(rule.Value.HitSound, "GEO.CAT", ResourceKind.Sound, resources),
-                Resource(rule.Value.PlaceSound, "GEO.CAT", ResourceKind.Sound, resources))
+                GeoSound(rule.Value.FireSound, "facilities", rule, "fireSound"),
+                GeoSound(rule.Value.HitSound, "facilities", rule, "hitSound"),
+                GeoSound(rule.Value.PlaceSound, "facilities", rule, "placeSound"))
             {
                 PrisonType = rule.Value.PrisonType,
                 AmmoMaximum = rule.Value.AmmoMaximum,
@@ -476,6 +476,7 @@ public static class RuntimeRuleLinker
                     TractorBeamPower = rule.Value.Integers["tractorBeamPower"],
                     UnifiedDamageFormula = rule.Value.Booleans["unifiedDamageFormula"],
                     UnderwaterOnly = rule.Value.Booleans["underwaterOnly"],
+                    Sound = GeoSound(rule.Value.Sound, "craftWeapons", rule, "sound"),
                 }),
             items,
             soldiers,
@@ -575,7 +576,17 @@ public static class RuntimeRuleLinker
                     Array.AsReadOnly(rule.Value.AdhocMissionScriptTags.ToArray()))
                 { Payload = EventPayload(rule.Value) }),
             BuildFamily<UfoRuleFamily, UfoRule, RuntimeUfoRule>(generation, content.EquipmentProduction.Ufos,
-                rule => BuildUfo(rule.Id, rule.Value)),
+                rule =>
+                {
+                    // Nothing reads the hit's, but RuleUfo::load checks it as the others.
+                    GeoSound(rule.Value.Sounds["hitSound"], "ufos", rule, "hitSound");
+                    return BuildUfo(rule.Id, rule.Value) with
+                    {
+                        FireSound = GeoSound(rule.Value.Sounds["fireSound"], "ufos", rule, "fireSound"),
+                        AlertSound = GeoSound(rule.Value.Sounds["alertSound"], "ufos", rule, "alertSound"),
+                        HuntAlertSound = GeoSound(rule.Value.Sounds["huntAlertSound"], "ufos", rule, "huntAlertSound"),
+                    };
+                }),
             BuildFamily<UfoTrajectoryRuleFamily, UfoTrajectoryRule, RuntimeUfoTrajectoryRule>(generation,
                 content.MissionEvents.UfoTrajectories, static rule => new(rule.Value.GroundTimer,
                     Array.AsReadOnly(rule.Value.Waypoints.Select(static waypoint => new RuntimeTrajectoryWaypoint(
@@ -1162,6 +1173,20 @@ public static class RuntimeRuleLinker
             TypedRule<TRule> owner,
             string property)
             where TRule : notnull => id.Length == 0 ? null : RequiredRule(handles, id, family, owner, property);
+
+        // Mod::loadSoundOffset into GEO.CAT, whose exceptions stop the load.
+        int GeoSound<TRule>(RuleIndexReference sound, string family, TypedRule<TRule> rule, string property) where TRule : notnull
+        {
+            try
+            {
+                return RuntimeItemPresentation.GeoSound(sound, resources);
+            }
+            catch (InvalidDataException error)
+            {
+                Report(family, rule.Id, property, sound.Index.ToString(CultureInfo.InvariantCulture), error.Message, rule.LastUpdateSource);
+                return RuntimeInterfaceSounds.None;
+            }
+        }
 
         void Report(
             string family,

@@ -26,8 +26,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S12 the unit responses, panic and berserk | Done (2026-12-29) |
 | S12b an option for the volume of the battle's ambience | Done (2026-12-30) |
 | S11b the system's instruments as the default, no shipped font, the instructions for players | Done (2026-12-30) |
-| S13 the geoscape's fights heard | Next |
-| S14 the geoscape's windows heard, `SelectMusicTrackState` | Open |
+| S13 the geoscape's fights heard | Done (2026-12-30) |
+| S14 the geoscape's windows heard, `SelectMusicTrackState` | Next |
 | S15 acceptance | Open |
 | S16 branch audit | Open |
 
@@ -344,6 +344,17 @@ No reference: both are the port's own. What they do and why: ADR 0057, "As built
 - **The review of its fixes** (1 High, 3 Medium, 3 Low) is closed: the earlier note fades by its release and is not cut, also under the pedal (F1); without reflection into MeltySynth, by its public `NoteOff` (F2, F3, F6); a test holds that a font keeps both notes (F4); the lookup for each note allocates nothing (F5), and a font has nothing made for it (F7).
 - **Not tried:** macOS and Linux. **Not heard by a person yet:** the system's instruments and the ambience's slider on a real device. For S15.
 
+## S13 — The geoscape's fights heard (2026-12-30)
+
+Reference: `DogfightState::think`, `update`, `fireWeapon`, `ufoFireWeapon`; `BaseDefenseState::nextStep`; `Timer::think`; `RuleCraftWeapon`, `RuleUfo` and `RuleBaseFacility` for their sounds. What differs: ADR 0057, "As built in S13".
+
+- **The rules:** `RuntimeCraftWeaponRule.Sound`, `RuntimeUfoRule.FireSound`, `AlertSound` and `HuntAlertSound` (S14 plays these two), a facility's `FireSound`, `HitSound` and `PlaceSound` as indices in their mod's range, with faults told by the linker; `RuntimeInterfaceSounds.DogfightStart`. The compiled cache's format is raised.
+- **The host:** `Dogfight.TakeActions` with an `InterceptionAction` at each of the reference's places. The forecast of a step runs on copies, whose facts are dropped. `BaseDefense.Fire` tells each shot, and `ResolveBaseDefense` a `BaseDefenseFired` for each before `BaseDefenseResolved`. No draw has changed.
+- **The client:** `GeoscapeClient.Hear` for every batch of events; the defenses' sounds wait in a queue that the client's ticks advance.
+- **The oracles** `strategic-dogfight` and `strategic-base-defense` log the sounds now, the second one with the reference's own `Timer`, one loop a millisecond. All that they told before is unchanged. New scenarios: a UFO brought down by another craft, a craft and a missile destroyed, a window that starts minimized.
+- **From the review of S11b's fixes:** under the pedal, a strike for which nothing sounds leaves the earlier note to the pedal (K1), and the note that may sound with the new one has its test (K2).
+- **No unattended run reaches a fight.** They are held by the client's cue log in `StrategicInterceptionTests` and `StrategicBaseAttackTests`. To listen for in S15: a base defense's sounds behind the windows that are open already.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on":
@@ -356,7 +367,7 @@ From earlier branches, by the name of the entry in their own "Left to build on":
 From this branch:
 
 - **S1:** `SoundLibrary` (`Load`, `LoadByDepth`, `TryGetLoaded`; any thread), `RuntimeSoundSets.Format` for the audio page, `RuntimePresentationContent.InterfaceSounds` and `RuntimeInterface.Sound`; `RuntimeItemPresentation.GeoSound(reference, resources)`
-  resolves a rule's sound of `GEO.CAT` with the reference's limits (S13, S14), but `startDogfightSound` (S13) and `selectBaseSound` (S14) take the offsets of `BATTLE.CAT` and so `RuntimeItemPresentation.Sound(reference, resources)`.
+  resolves a rule's sound of `GEO.CAT` with the reference's limits (S14), but `selectBaseSound` (S14) takes the offsets of `BATTLE.CAT`, as S13's `startDogfightSound` (`PresentationLinkContext.BattleSounds`).
   Fixtures: `SoundLibraryTests` (made CATs), `SoundFileCodecTests.Wave`.
 - **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayResponse`,
   `StopSounds`. `ScreenState.CustomSound` is set in a constructor (S14); a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
@@ -373,9 +384,11 @@ From this branch:
 - **S11, S11b:** Tests: `SoundFontTestFile`, `MidiTestFile` and `DlsTestFile` (`tests/Shared`); a test of the application has no system's instruments unless it names a file in `_systemInstruments`.
   To listen for in S15, by the system's instruments and by GeneralUser GS, with TFTD and with UFO's `preferredMusic` 7: bursts of foreign noise on high notes, or a track that ends early with a diagnostic (a loop too short for the note), and presets that sound wrong as MeltySynth leaves out a font's modulators. GeneralUser GS lies in `artifacts/play-test` (ignored by git) for that.
 - **S12:** `RuntimeSoundsByGender.Of(lists, key, resources)` for lists by gender; `WalkUnit.FoundWay` tells a walk refused at its first step from one without a way. Tests: `Playing(changes:)` for rules of the client's content, `BattlescapePlayTests.Heard` for a cue log on a played battle.
+- **S13:** `GeoscapeClient.Hear` is where an event becomes a sound, `PlayFight` plays one unless a battle covers the globe, and `AudioService.PlayOneOf(set, indices, wanted)` chooses one with the client's own numbers (S14: `selectBaseSound`, a craft's lists). Tests: `StrategicInterceptionTests.Listening` with `Fights` for the cue log of a geoscape. `RuntimeUfoRule.AlertSound` and `HuntAlertSound` are resolved.
 
 ## Next
 
-**S13, the geoscape's fights heard** ([scope](phase-8-plan.md#branch-5--game-audio); ADR 0057, "The geoscape's sounds are the host's facts and the client's cues").
+**S14, the geoscape's windows heard, and `SelectMusicTrackState`** ([scope](phase-8-plan.md#branch-5--game-audio); ADR 0057, "The geoscape's sounds are the host's facts and the client's cues").
 
-The plan's row lists the rules and the places. New compiled fields raise `CompiledContentCache.CompilerRevision`; no draw may change. Uses "S1" and "S2" above.
+The plan's row lists the rules and the places. `selectBaseSound`, `selectSound` and `takeoffSound` are the client's choice, where the reference draws them from the game's stream. New compiled fields raise `CompiledContentCache.CompilerRevision`; no draw may change.
+Uses "S1", "S2", "S3", "S6" and "S13" above, and branch 4's "S15", "S16" and "S20" for the track window.

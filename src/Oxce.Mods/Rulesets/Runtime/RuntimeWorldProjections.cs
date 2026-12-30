@@ -104,6 +104,15 @@ public sealed record RuntimeUfoRule(
     /// <summary>RuleUfo::getBlobSize: the declared size 0-7, or one derived from the size class.</summary>
     public int BlobSize { get; init; } = 4;
 
+    /// <summary>RuleUfo::getFireSound: the sound of <c>GEO.CAT</c> of its shots in a dogfight, or -1 for the one of the <c>constants</c>.</summary>
+    public int FireSound { get; init; } = -1;
+
+    /// <summary>RuleUfo::getAlertSound: the sound of <c>GEO.CAT</c> of its detection, or -1.</summary>
+    public int AlertSound { get; init; } = -1;
+
+    /// <summary>RuleUfo::getHuntAlertSound: that of its detection as a hunter-killer, or -1.</summary>
+    public int HuntAlertSound { get; init; } = -1;
+
     /// <summary>RuleUfo::getRaceBonus: the unnamed bonus is the fallback.</summary>
     public RuntimeUfoStats RaceBonus(string race) =>
         RaceBonuses.TryGetValue(race, out var bonus) ? bonus : RaceBonuses.GetValueOrDefault("", RuntimeUfoStats.Empty);

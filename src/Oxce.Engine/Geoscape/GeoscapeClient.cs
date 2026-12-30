@@ -288,7 +288,12 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         ArgumentOutOfRangeException.ThrowIfLessThan(fixedInterval, TimeSpan.Zero);
         // The battle's screens cover the geoscape from the moment they open: it does not tick again until they are gone. Another player may have started the next battle by then.
         if (_battleOver) _battleShown = _battleOver = false;
-        if (PollBattle()) return;
+        if (PollBattle())
+        {
+            ForgetSounds();
+            return;
+        }
+        HearDefenses(fixedInterval);
         if (_status == SessionReasons.CommandRunning && !SessionBusy)
         {
             _status = "";
@@ -725,6 +730,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     /// </param>
     private void Notify(IReadOnlyList<ICampaignEvent> events, bool pushed = false)
     {
+        Hear(events);
         foreach (var notification in events)
         {
             // MonthlyReportState and SavedGame's ironman: the host saves once every window is answered.
@@ -820,6 +826,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         _pendingSaves.Clear();
         ForgetBattle();
         ForgetMusic();
+        ForgetSounds();
         _popups.Clear();
         _selected = null;
         _selecting = null;

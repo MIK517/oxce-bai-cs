@@ -1,8 +1,8 @@
 // DogfightState::update and the dogfight methods it calls, the gameplay parts of the DogfightState
 // constructor, CraftWeaponProjectile, CraftWeapon::setAmmo/fire, the Craft pilot bonuses and the
 // Ufo/Craft damage and shield setters are inserted verbatim by the capture script. Everything else
-// is a minimal stub: drawing and sounds do nothing, RNG returns scripted raw values through the
-// reference formula, and the globe answers land/fake-water per scenario.
+// is a minimal stub: drawing does nothing, a sound that is played is logged with its step, RNG returns
+// scripted raw values through the reference formula, and the globe answers land/fake-water per scenario.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -49,7 +49,8 @@ struct Surface
 };
 using InteractiveSurface = Surface;
 struct ImageButton { bool getVisible() const { return true; } };
-struct Sound { void play() {} };
+namespace SoundLog { int step = 0; std::vector<std::pair<int, int>> played; }
+struct Sound { int index = 0; void play() { SoundLog::played.push_back({SoundLog::step, index}); } };
 struct Element { bool TFTDMode = false; };
 struct Interface { Element element; Element* getElement(const std::string&) { return &element; } };
 enum ColorNames { CRAFT_MIN, CRAFT_MAX, RADAR_MIN, RADAR_MAX, DAMAGE_MIN, DAMAGE_MAX, BLOB_MIN, RANGE_METER, DISABLED_WEAPON, DISABLED_AMMO, DISABLED_RANGE, SHIELD_MIN, SHIELD_MAX };
@@ -93,7 +94,8 @@ struct RuleCraftWeapon
     CraftWeaponProjectileType getProjectileType() const { return projectileType; }
     int getProjectileSpeed() const { return projectileSpeed; } int getTractorBeamPower() const { return tractorBeamPower; }
     bool unified = false; const RuleItem* clip = nullptr;
-    int getSound() const { return 0; } bool unifiedDamageFormula() const { return unified; }
+    int sound = 0;
+    int getSound() const { return sound; } bool unifiedDamageFormula() const { return unified; }
     const RuleItem* getClipItem() const { return clip; } const RuleItem* getLauncherItem() const { return nullptr; }
 };
 struct RuleCraft
@@ -106,13 +108,13 @@ struct RuleCraft
 struct RuleUfo
 {
     int weaponRange = 0, weaponPower = 0, weaponReload = 0, radius = 0, score = 0, breakOffTime = 0,
-        softlockThreshold = 100, splashdownSurvivalChance = 100, blobSize = 2; bool unmanned = false;
+        softlockThreshold = 100, splashdownSurvivalChance = 100, blobSize = 2; bool unmanned = false; int fireSound = -1;
     int getWeaponRange() const { return weaponRange; } int getWeaponPower() const { return weaponPower; }
     int getWeaponReload() const { return weaponReload; } int getRadius() const { return radius; }
     int getScore() const { return score; } int getBreakOffTime() const { return breakOffTime; }
     int getSoftlockThreshold() const { return softlockThreshold; }
     int getSplashdownSurvivalChance() const { return splashdownSurvivalChance; }
-    bool isUnmanned() const { return unmanned; } int getBlobSize() const { return blobSize; } int getFireSound() const { return -1; }
+    bool isUnmanned() const { return unmanned; } int getBlobSize() const { return blobSize; } int getFireSound() const { return fireSound; }
 };
 struct UfoTrajectory { static const std::string RETALIATION_ASSAULT_RUN; };
 const std::string UfoTrajectory::RETALIATION_ASSAULT_RUN = "__RETALIATION_ASSAULT_RUN";
@@ -149,8 +151,10 @@ struct Mod
     static int DAMAGE_RANGE, EXPLOSIVE_DAMAGE_RANGE, FIRE_DAMAGE_RANGE[2];
     static const int NO_SOUND = -1;
     std::vector<int> startSounds;
-    const std::vector<int>& getStartDogfightSounds() const { return startSounds; }
-    static const int UFO_FIRE = 8, UFO_HIT = 12, UFO_CRASH = 10, UFO_EXPLODE = 11, INTERCEPTOR_HIT = 10, INTERCEPTOR_EXPLODE = 13;
+    // Asked for once, when the sound is due; none, so that the choice draws nothing from the script.
+    const std::vector<int>& getStartDogfightSounds() const { SoundLog::played.push_back({SoundLog::step, 90}); return startSounds; }
+    // INTERCEPTOR_HIT is 10 there, as UFO_CRASH.
+    static const int UFO_FIRE = 8, UFO_HIT = 12, UFO_CRASH = 10, UFO_EXPLODE = 11, INTERCEPTOR_HIT = 14, INTERCEPTOR_EXPLODE = 13;
     int glancing = 0; int tractor[5] = {400, 200, 100, 50, 25};
     std::vector<int> firing, escape, trigger, baseRegion;
     int pilotAccuracyZeroPoint = 55, pilotAccuracyRange = 40, pilotReactionsZeroPoint = 55, pilotReactionsRange = 60;
@@ -160,7 +164,7 @@ struct Mod
     int getUfoGlancingHitThreshold() const { return glancing; }
     int getUfoTractorBeamSizeModifier(int size) const { return tractor[size]; }
     bool getShowDogfightDistanceInKm() const { return false; }
-    Sound* getSound(const std::string&, int) { return &sound; }
+    Sound* getSound(const std::string&, int index) { sound.index = index; return &sound; }
     Interface* getInterface(const std::string&) { return &iface; }
     const std::vector<int>& getUfoFiringRateCoefficients() { return firing; }
     const std::vector<int>& getUfoEscapeCountdownCoefficients() { return escape; }
@@ -459,7 +463,7 @@ static std::string describe(const Scenario& s)
     auto& u = s.ufoRules;
     o << "],\"ufo\":" << stats(s.ufo) << ",\"ufoRule\":[" << u.weaponRange << ',' << u.weaponPower << ',' << u.weaponReload << ','
       << u.radius << ',' << u.score << ',' << u.breakOffTime << ',' << u.softlockThreshold << ',' << u.splashdownSurvivalChance << ','
-      << (u.unmanned ? 1 : 0) << ',' << u.blobSize << "],\"ufoState\":[" << s.ufoDamage << ',' << s.ufoShield << ',' << s.ufoSpeed << ','
+      << (u.unmanned ? 1 : 0) << ',' << u.blobSize << ',' << u.fireSound << "],\"ufoState\":[" << s.ufoDamage << ',' << s.ufoShield << ',' << s.ufoSpeed << ','
       << s.huntBehavior << ',' << (s.hunterKiller ? 1 : 0) << ',' << (s.ufoIsAttacking ? 1 : 0) << "],\"world\":[" << s.difficulty << ','
       << s.coefficient << ',' << s.months << ',' << s.retaliationOdds << ',' << s.aggression << ',' << (s.land ? 1 : 0) << ','
       << (s.fakeWater ? 1 : 0) << ',' << (s.missionExists ? 1 : 0) << ',' << s.glancing << ',' << (s.dogfightAI ? 1 : 0) << ','
@@ -499,7 +503,7 @@ static void run(const Scenario& s, bool first)
         auto& w = s.weapons[i]; auto& r = weaponRules[i];
         r.damage = w.damage; r.range = w.range; r.accuracy = w.accuracy; r.reloadCautious = w.cautious; r.reloadStandard = w.standard;
         r.reloadAggressive = w.aggressive; r.ammoMax = w.ammoMax; r.projectileType = (CraftWeaponProjectileType)w.type;
-        r.projectileSpeed = w.speed; r.tractorBeamPower = w.tractor; r.shieldDamageModifier = w.shieldModifier;
+        r.projectileSpeed = w.speed; r.tractorBeamPower = w.tractor; r.shieldDamageModifier = w.shieldModifier; r.sound = 20 + (int)i;
         auto* cw = new CraftWeapon(&r); cw->_ammo = w.ammo; cw->_disabled = i == 0 && s.firstWeaponDisabled; craft._weapons.push_back(cw);
     }
     RuleUfo ufoRules = s.ufoRules;
@@ -508,6 +512,7 @@ static void run(const Scenario& s, bool first)
     if (s.waveInterrupt >= 0) ufo._missionWaveNumber = 0;
     if (s.ufoIsAttacking) ufo._dest = &craft;
     craft._dest = &ufo; craft._inDogfight = true;
+    SoundLog::played.clear();
     DogfightState dogfight(&game, &geoscape, &craft, &ufo, s.ufoIsAttacking, 1);
     std::cout << (first ? "" : ",") << "\n{\"name\":\"" << s.name << "\",\"input\":" << describe(s) << ",\"start\":[" << dogfight._currentDist << ',' << dogfight._targetDist << ",\""
         << modeName(dogfight) << "\"," << dogfight._pilotAccuracyBonus << ',' << dogfight._pilotDodgeBonus << ','
@@ -531,6 +536,7 @@ static void run(const Scenario& s, bool first)
         }
         // GeoscapeState::handleDogfights resets the flag for every window before thinking.
         ufo.setInterceptionProcessed(false);
+        SoundLog::step = step;
         dogfight.think();
         std::cout << (step ? "," : "") << "\n[" << step << ',' << dogfight._currentDist << ',' << dogfight._targetDist << ",\"" << modeName(dogfight) << "\","
             << ufo._damage << ',' << ufo._shield << ',' << (int)ufo._status << ',' << ufo._speed << ',' << ufo._escapeCountdown << ','
@@ -550,7 +556,9 @@ static void run(const Scenario& s, bool first)
         << ufo._altitude.size() << ',' << craft._damage << ',' << (craft._inDogfight ? 1 : 0) << ',' << craft.returned << ',' << craft.thought << ','
         << ufo.moves << ',' << ufo.resets << ',' << (ufo._hunterKiller ? 1 : 0) << ',' << country.activity << ',' << region.activity << ','
         << mission.shotDown << ',' << save.missions.size() << ',' << geoscape.experience << ',' << (dogfight._destroyUfo ? 1 : 0) << ','
-        << (dogfight._destroyCraft ? 1 : 0) << ',' << ufo._softlockShotCounter << ',' << ufo._shieldRechargeHandle << ',' << (mission.interrupted ? 1 : 0) << "],\"rng\":[" << RNG::calls.str() << "]}";
+        << (dogfight._destroyCraft ? 1 : 0) << ',' << ufo._softlockShotCounter << ',' << ufo._shieldRechargeHandle << ',' << (mission.interrupted ? 1 : 0) << "],\"rng\":[" << RNG::calls.str() << "],\"sounds\":[";
+    for (size_t i = 0; i < SoundLog::played.size(); ++i) std::cout << (i ? "," : "") << '[' << SoundLog::played[i].first << ',' << SoundLog::played[i].second << ']';
+    std::cout << "]}";
     for (auto* cw : craft._weapons) delete cw;
 }
 
@@ -564,7 +572,7 @@ int main()
     RuleUfo armed{}; armed.weaponRange = 30; armed.weaponPower = 20; armed.weaponReload = 20; armed.radius = 12; armed.score = 50; armed.breakOffTime = 300; armed.blobSize = 2;
     RuleUfo passive{}; passive.score = 30; passive.breakOffTime = 400; passive.blobSize = 1;
     RuleUfo quick = passive; quick.breakOffTime = 10;
-    RuleUfo large = armed; large.blobSize = 6; large.score = 200;
+    RuleUfo large = armed; large.blobSize = 6; large.score = 200; large.fireSound = 30;
     RuleCraftStats battleship{}; battleship.damageMax = 120; battleship.speedMax = 1500; battleship.avoidBonus = 5;
     WeaponSpec cannon{10, 10, 25, 24, 16, 8, 200, 200, 2, 8, 0, 100};
     WeaponSpec stingray{70, 30, 70, 32, 24, 16, 6, 6, 0, 8, 0, 100};
@@ -609,6 +617,16 @@ int main()
             0, 0, 1, 0, 0, true, false, false, {}, {}, {}, {}, 0, mixed, 400, {{0, 'A'}}, true, -1, false, 0, 2},
         {"unified-damage-four-dice", interceptor, 0, 0, 0, {stingray}, {}, scout, passive, 0, 0, 1000, 2, false, false,
             0, 0, 1, 0, 0, true, false, false, {}, {}, {}, {}, 0, mixed, 400, {{0, 'A'}}, true, -1, false, 10, 3},
+        {"shot-down-by-another-craft", interceptor, 0, 0, 0, {cannon}, {}, scout, passive, 30, 0, 0, 2, false, false,
+            0, 0, 1, -1, 0, true, false, false, {}, {}, {}, {}, 0, lowRolls, 400, {{0, 'A'}}},
+        {"destroyed-by-another-craft", interceptor, 0, 0, 0, {cannon}, {}, scout, passive, 50, 0, 0, 2, false, false,
+            0, 0, 1, -1, 0, true, false, false, {}, {}, {}, {}, 0, lowRolls, 400, {{0, 'A'}}},
+        {"craft-destroyed", fragile, 0, 0, 0, {cannon}, {}, battleship, large, 0, 0, 1000, 2, false, false,
+            0, 0, 1, -1, 0, true, false, false, {}, {}, {}, {}, 0, std::vector<uint64_t>(400, 20), 700, {{0, 'A'}}},
+        {"missile-craft-destroyed", fragile, 30, 0, 120, {}, {}, shielded, armed, 0, 0, 500, 2, false, false,
+            0, 0, 1, -1, 0, true, false, false, {}, {}, {}, {}, 0, std::vector<uint64_t>(400, 20), 400, {}},
+        {"begins-minimized", interceptor, 0, 0, 0, {cannon}, {}, scout, passive, 0, 0, 0, 2, false, false,
+            0, 0, 1, -1, 0, true, false, false, {}, {}, {}, {}, 0, lowRolls, 12, {{0, 'M'}, {4, 'R'}}},
     };
     std::cout << "{\"scenarios\":[";
     bool first = true;

@@ -9,6 +9,24 @@ public sealed record BaseDefenseStarted(int BaseId, int UfoUniqueId, bool InstaH
 /// <summary>Fires the base defenses (BaseDefenseState's Start) or skips them (Skip firing), then applies the outcome.</summary>
 public sealed record ResolveBaseDefense(int BaseId, bool Fire) : ICampaignCommand;
 
+/// <summary>What came of a base defense's turn to fire.</summary>
+public enum BaseDefenseShotResult
+{
+    /// <summary>It lacks its ammunition and did not fire.</summary>
+    NoAmmo,
+    Missed,
+    Hit,
+}
+
+/// <summary>A facility's turn in the rounds of a base defense, in their order and before their <see cref="BaseDefenseResolved"/>; none when the firing was skipped.</summary>
+/// <param name="BaseId">The base.</param>
+/// <param name="Pass">The pass over all defenses, 0 for the first; each grav shield adds one.</param>
+/// <param name="FacilityTypeId">The facility's rule.</param>
+/// <param name="Result">What came of it.</param>
+/// <param name="FireSound">The sound of <c>GEO.CAT</c> of its shot, or -1.</param>
+/// <param name="HitSound">That of its hit, or -1.</param>
+public sealed record BaseDefenseFired(int BaseId, int Pass, string FacilityTypeId, BaseDefenseShotResult Result, int FireSound, int HitSound) : ICampaignEvent;
+
 /// <summary>The defense window closed: the UFO was shot down, or the attack went on to its battle.</summary>
 public sealed record BaseDefenseResolved(int BaseId, int UfoUniqueId, bool UfoDestroyed, bool RetaliationStopped) : ICampaignEvent;
 
@@ -289,9 +307,10 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var storage = owner.Items.ToDictionary(pair => rules.Items.GetExternalId(pair.Key),
             pair => pair.Value - stored.Taken.GetValueOrDefault(pair.Key), StringComparer.Ordinal);
         var interrupted = false;
+        var shots = new List<BaseDefenseShot>();
         if (command.Fire)
             BaseDefense.Fire(defenses, gravShields, ufo, storage, random, () => WaveInterrupt(saved, missionRule),
-                () => interrupted = true);
+                () => interrupted = true, shots);
         var destroyed = ufo.Status == DogfightUfoStatus.Destroyed;
         if (!destroyed && BaseDefenseOutcomeReason(owner, saved.RuleId) is { } refusal)
         {
@@ -323,6 +342,9 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var missionIndex = _missions.FindIndex(candidate => candidate.Id == mission.Id);
         if (interrupted) _missions[missionIndex] = _missions[missionIndex] with { Interrupted = true };
         _baseDefense = null;
+        // Before the outcome, which can take the base and its facilities away.
+        BaseDefenseFired[] fired = [.. shots.Select(shot => new BaseDefenseFired(owner.Id, shot.Pass,
+            rules.Facilities.GetExternalId(owner.Facilities[shot.Defense.FacilityIndex].Rule), shot.Result, shot.Defense.FireSound, shot.Defense.HitSound))];
         var events = new List<ICampaignEvent>();
         var stopped = false;
         if (destroyed)
@@ -346,6 +368,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             events.Add(outcome);
         }
         events.Insert(0, new BaseDefenseResolved(owner.Id, open.UfoUniqueId, destroyed, stopped));
+        events.InsertRange(0, fired);
         return new CampaignCommandResult(events);
     }
 

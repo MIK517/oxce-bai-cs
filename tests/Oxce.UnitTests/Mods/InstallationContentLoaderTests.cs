@@ -296,18 +296,20 @@ public sealed class InstallationContentLoaderTests
         // Four shared sounds in GEO.CAT and one in BATTLE.CAT, whose count these are not measured by.
         Write("SAMPLE.CAT", 4);
         Write("SAMPLE2.CAT", 1);
-        RuntimePresentationContent Load(CompiledContentCacheStatus? status = null)
+        RuntimeContent LoadAll(CompiledContentCacheStatus? status = null)
         {
             var result = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
             Assert.True(result.IsSuccess, result.DescribeFailure());
             if (status is { } expected) Assert.Equal(expected, result.CacheStatus);
-            return result.Content!.Presentation;
+            return result.Content!;
         }
+        RuntimePresentationContent Load(CompiledContentCacheStatus? status = null) => LoadAll(status).Presentation;
         static int[] Values(RuntimeInterfaceSounds sounds) =>
             [sounds.ButtonPress, .. sounds.WindowPopup, sounds.UfoFire, sounds.UfoHit, sounds.UfoCrash, sounds.UfoExplode, sounds.InterceptorHit, sounds.InterceptorExplode];
 
         // Mod::resetGlobalStatics.
         Assert.Equal([0, 1, 2, 3, 8, 12, 10, 11, 10, 13], Values(Load().InterfaceSounds));
+        Assert.Empty(Load().InterfaceSounds.DogfightStart);
 
         var rules = Path.Combine(installation.Root, "standard", "runtime-addon", "Ruleset", "patch.rul");
         File.AppendAllText(rules, """
@@ -329,10 +331,38 @@ public sealed class InstallationContentLoaderTests
                 ufoExplode: -1
                 interceptorHit: {index: 10, mod: master}
                 interceptorExplode: 11
+            startDogfightSound: [0, 3, {index: 2, mod: master}]
+            items: [{type: LAUNCHER}]
+            craftWeapons:
+              - {type: LOUD_WEAPON, launcher: LAUNCHER, sound: 4}
+              - {type: QUIET_WEAPON, launcher: LAUNCHER}
+            ufos:
+              - {type: LOUD_UFO, fireSound: 3}
+              - {type: OWN_UFO, fireSound: 5, hitSound: 6, alertSound: 7, huntAlertSound: 2}
+              - {type: QUIET_UFO}
+            """);
+        // The other file has facilities already.
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(rules)!, "facilities.rul"), """
+            facilities:
+              - {type: LOUD_FACILITY, mapName: MAP, fireSound: 4, hitSound: 2, placeSound: 5}
+              - {type: QUIET_FACILITY, mapName: MAP, hitSound: -1}
             """);
         foreach (var status in new[] { CompiledContentCacheStatus.Rejected, CompiledContentCacheStatus.Hit })
         {
-            var presentation = Load(status);
+            var content = LoadAll(status);
+            var presentation = content.Presentation;
+            // The start's are in the range of BATTLE.CAT, which has one shared sound here.
+            Assert.Equal([0, 1003, 2], presentation.InterfaceSounds.DogfightStart);
+            var runtime = content.RuntimeRules;
+            Assert.Equal((1004, -1), (runtime.CraftWeapons.GetRequiredValue("LOUD_WEAPON").Sound, runtime.CraftWeapons.GetRequiredValue("QUIET_WEAPON").Sound));
+            Assert.Equal((3, 1005, -1), (Ufo("LOUD_UFO"), Ufo("OWN_UFO"), Ufo("QUIET_UFO")));
+            int Ufo(string id) => runtime.Ufos.GetRequiredValue(id).FireSound;
+            Assert.Equal((1007, 2, -1, -1), (runtime.Ufos.GetRequiredValue("OWN_UFO").AlertSound, runtime.Ufos.GetRequiredValue("OWN_UFO").HuntAlertSound,
+                runtime.Ufos.GetRequiredValue("QUIET_UFO").AlertSound, runtime.Ufos.GetRequiredValue("QUIET_UFO").HuntAlertSound));
+            // RuleBaseFacility's fire and hit sounds are the set's first one without a rule, not none.
+            Assert.Equal((1004, 2, 1005), Facility("LOUD_FACILITY"));
+            Assert.Equal((0, -1, -1), Facility("QUIET_FACILITY"));
+            (int, int, int) Facility(string id) => runtime.Facilities.GetRequiredValue(id) is var facility ? (facility.FireSound, facility.HitSound, facility.PlaceSound) : default;
             Assert.Equal([1005, 3, 1006, 3, 1007, 1, 1009, -1, 10, 1011], Values(presentation.InterfaceSounds));
             Assert.Equal((3, 1004, 4, 0, -1), (Interface("SHARED"), Interface("OWN"), Interface("OTHER"), Interface("FIRST"), Interface("NONE")));
             int Interface(string id) => presentation.GetInterface(id).Sound;
@@ -351,13 +381,19 @@ public sealed class InstallationContentLoaderTests
             ("interfaces: [{type: BAD, sound: {index: 1, mod: nobody}}]", "nobody"), ("constants: [{ufoHit: {index: 1, mod: nobody}}]", "nobody"),
             ("interfaces: [{type: BAD, sound: -2}]", "-2"), ("constants: [{ufoHit: -2}]", "-2"),
             ("interfaces: [{type: BAD, sound: 1001}]", "limit 1000"), ("constants: [{windowPopup: [0, {index: 1001, mod: master}]}]", "limit 1000"),
+            ("startDogfightSound: {index: 1, mod: nobody}", "nobody"),
+            ("items: [{type: LAUNCHER}]\ncraftWeapons: [{type: BAD, launcher: LAUNCHER, sound: 1001}]", "limit 1000"), ("ufos: [{type: BAD, fireSound: -2}]", "-2"),
+            ("ufos: [{type: BAD, hitSound: 1001}]", "limit 1000"), ("ufos: [{type: BAD, alertSound: -2}]", "-2"), ("ufos: [{type: BAD, huntAlertSound: {index: 1, mod: nobody}}]", "nobody"),
+            ("facilities: [{type: BAD, mapName: MAP, hitSound: {index: 1, mod: nobody}}]", "nobody"),
         })
         {
             var before = File.ReadAllText(rules);
             File.WriteAllText(rules, "disableUnderwaterSounds: true\n" + rule + "\n");
             var refused = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
             Assert.False(refused.IsSuccess);
-            Assert.Contains(refused.Diagnostics, item => item.Code == ModDiagnosticCodes.RefusedPresentationRule && item.Message.Contains(reason, StringComparison.Ordinal));
+            // The linker tells of the rules of the game itself.
+            var code = rule.Contains("type: BAD", StringComparison.Ordinal) && !rule.StartsWith("interfaces", StringComparison.Ordinal) ? ModDiagnosticCodes.InvalidRuntimeRuleLink : ModDiagnosticCodes.RefusedPresentationRule;
+            Assert.Contains(refused.Diagnostics, item => item.Code == code && item.Message.Contains(reason, StringComparison.Ordinal));
             File.WriteAllText(rules, before);
         }
     }

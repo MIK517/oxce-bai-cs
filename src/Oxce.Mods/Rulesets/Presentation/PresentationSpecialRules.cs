@@ -47,6 +47,9 @@ public sealed class PresentationSpecialRules
     /// <summary>What the units answer the player with.</summary>
     public UnitResponseRules UnitResponses { get; init; } = UnitResponseRules.Default;
 
+    /// <summary><c>startDogfightSound</c>, before their mod's offset in <c>BATTLE.CAT</c>.</summary>
+    public IReadOnlyList<RuleIndexReference> DogfightStartSounds { get; init; } = Array.AsReadOnly(Array.Empty<RuleIndexReference>());
+
     /// <summary>The tints of the projectiles' vapour, by mod in load order.</summary>
     public IReadOnlyList<ModTransparencies> Transparencies { get; init; } = Array.AsReadOnly(Array.Empty<ModTransparencies>());
 
