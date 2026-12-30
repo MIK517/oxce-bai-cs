@@ -16,6 +16,8 @@ public sealed class SdlAudioDevice : IAudioDevice
 
     public bool HasFailed => _device.HasCallbackFailure;
 
+    public AudioCallbackCost? CallbackCost => _device.CallbackCost;
+
     /// <summary>SDL's driver, such as <c>wasapi</c>.</summary>
     public string Driver { get; }
 

@@ -250,6 +250,23 @@ public sealed class StreamedAudioTests
     }
 
     [Fact]
+    public void TheDevicesCallbackAllocatesNothingWithEveryVoiceInUseAndAsTheyEnd()
+    {
+        using var mixer = new ManagedAudioMixer(48_000);
+        var clip = PcmAudioClip.Over(MadeAudioSource.Ramp(2 * 2_000), 11_025, 1);
+        AudioBus[] buses = [.. Enumerable.Repeat(AudioBus.Effects, ManagedAudioMixer.DefaultMaximumEffectVoices), .. Enumerable.Repeat(AudioBus.UserInterface, ManagedAudioMixer.InterfaceVoices), AudioBus.Ambient, AudioBus.UnitResponse];
+        var voices = Array.ConvertAll(buses, bus => mixer.Play(clip, new AudioPlaybackOptions(bus, LoopCount: bus == AudioBus.Ambient ? -1 : 0)));
+        Assert.Equal((15, 15), (voices.Length, voices.Count(static voice => voice.IsPlaying)));
+        var buffer = new short[2 * 512];
+        mixer.Mix(buffer);
+        var before = AllocationMeasurement.Start();
+        // Over the end of all but the one that repeats.
+        for (var round = 0; round < 60; round++) mixer.Mix(buffer);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(1, voices.Count(static voice => voice.IsPlaying));
+    }
+
+    [Fact]
     public void TheDecodersThreadFollowsTheReaderAndClosesTheSourceAtTheEnd()
     {
         var source = new MadeAudioSource(Ramp(20_000), 384_000);

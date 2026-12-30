@@ -124,13 +124,26 @@ internal sealed class SdlAudioCallbackState
 
     private readonly IAudioSampleSource _source;
     private readonly ISdlAudioApi _api;
+    private readonly TimeProvider _clock;
     private readonly short[] _buffer;
+    // The last calls, in the clock's ticks. The callback alone writes them; who reads them while it runs may see one call more or less.
+    private readonly long[] _times = new long[1024];
+    private long _calls;
+    private long _slowest;
+    private long _allocated;
+    private long _allocatingCalls;
+    private int _largest;
     private int _failed;
 
-    internal SdlAudioCallbackState(IAudioSampleSource source, ISdlAudioApi api, int bufferFrames)
+    /// <param name="source">Gives the samples.</param>
+    /// <param name="api">Takes them.</param>
+    /// <param name="bufferFrames">How many frames are mixed at a time.</param>
+    /// <param name="clock">Measures the calls, the system's by default; a test has its own.</param>
+    internal SdlAudioCallbackState(IAudioSampleSource source, ISdlAudioApi api, int bufferFrames, TimeProvider? clock = null)
     {
         _source = source;
         _api = api;
+        _clock = clock ?? TimeProvider.System;
         _buffer = new short[checked(bufferFrames * source.Channels)];
     }
 
@@ -140,13 +153,52 @@ internal sealed class SdlAudioCallbackState
 
     internal void MarkFailed() => Interlocked.Exchange(ref _failed, 1);
 
-    internal unsafe void Provide(IntPtr stream, int additionalBytes)
+    internal AudioCallbackCost Cost
+    {
+        get
+        {
+            var calls = Volatile.Read(ref _calls);
+            var times = _times.AsSpan(0, (int)Math.Clamp(calls - 1, 0, _times.Length)).ToArray();
+            Array.Sort(times);
+            return new AudioCallbackCost(
+                calls,
+                TimeSpan.FromSeconds(Volatile.Read(ref _largest) / (double)(_source.Channels * BytesPerSample) / _source.SampleRate),
+                times.Length == 0 ? TimeSpan.Zero : _clock.GetElapsedTime(0, times[(times.Length * 99 + 99) / 100 - 1]),
+                _clock.GetElapsedTime(0, Volatile.Read(ref _slowest)),
+                Volatile.Read(ref _allocated),
+                Volatile.Read(ref _allocatingCalls));
+        }
+    }
+
+    internal void Provide(IntPtr stream, int additionalBytes)
     {
         if (additionalBytes <= 0)
         {
             return;
         }
 
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var start = _clock.GetTimestamp();
+        Give(stream, additionalBytes);
+        var time = _clock.GetTimestamp() - start;
+        if (additionalBytes > _largest) Volatile.Write(ref _largest, additionalBytes);
+        // The first call compiles the code and has the runtime look the native function up, for which that allocates once.
+        if (_calls != 0)
+        {
+            _times[(_calls - 1) % _times.Length] = time;
+            if (time > _slowest) Volatile.Write(ref _slowest, time);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            if (allocated != 0)
+            {
+                Volatile.Write(ref _allocated, _allocated + allocated);
+                Volatile.Write(ref _allocatingCalls, _allocatingCalls + 1);
+            }
+        }
+        Volatile.Write(ref _calls, _calls + 1);
+    }
+
+    private unsafe void Give(IntPtr stream, int additionalBytes)
+    {
         var frameBytes = checked(_source.Channels * BytesPerSample);
         var remainingBytes = additionalBytes;
         while (remainingBytes > 0)
@@ -248,6 +300,9 @@ public sealed class SdlAudioPlaybackDevice : IDisposable
     public int BufferFrames { get; }
 
     public bool HasCallbackFailure => _callbackState.HasFailed;
+
+    /// <summary>What the callback has cost so far.</summary>
+    public AudioCallbackCost CallbackCost => _callbackState.Cost;
 
     public static SdlAudioPlaybackDevice Open(
         IAudioSampleSource source,

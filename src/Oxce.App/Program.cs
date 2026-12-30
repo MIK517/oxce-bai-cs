@@ -1,5 +1,4 @@
 using Oxce.Core.Compatibility;
-using Oxce.Engine.Audio;
 using Oxce.Platform.Sdl;
 using Oxce.Rendering;
 using System.Globalization;
@@ -54,42 +53,7 @@ if (args is ["--campaign-sdl-smoke", var smokeRoot, var smokeMaster, var smokeAd
 
 if (args.Length == 1 && string.Equals(args[0], "--sdl-audio-smoke", StringComparison.Ordinal))
 {
-    const int sampleRate = 22_050;
-    const int toneFrames = sampleRate / 4;
-    var samples = new short[toneFrames];
-    for (var frame = 0; frame < samples.Length; frame++)
-    {
-        samples[frame] = (short)Math.Round(
-            Math.Sin(2 * Math.PI * 440 * frame / sampleRate) * short.MaxValue / 8,
-            MidpointRounding.AwayFromZero);
-    }
-
-    using var mixer = new ManagedAudioMixer(sampleRate);
-    using var playback = mixer.Play(
-        new PcmAudioClip(samples, sampleRate, channels: 1),
-        new AudioPlaybackOptions(AudioBus.UserInterface));
-    if (!SdlAudioPlaybackDevice.TryOpen(mixer, out var audioDevice, out var error))
-    {
-        Console.Error.WriteLine($"SDL3 audio smoke could not open a playback device: {error}");
-        Environment.ExitCode = 1;
-        return;
-    }
-
-    using (audioDevice)
-    {
-        Console.WriteLine($"Platform: {Environment.OSVersion.Platform} {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}");
-        Console.WriteLine($"SDL version: {SdlRuntimeInfo.Version}");
-        Console.WriteLine($"SDL audio driver: {SdlRuntimeInfo.CurrentAudioDriver ?? "unknown"}");
-        Thread.Sleep(TimeSpan.FromMilliseconds(500));
-        if (audioDevice.HasCallbackFailure)
-        {
-            Console.Error.WriteLine("SDL3 audio callback reported a mixing or stream failure.");
-            Environment.ExitCode = 1;
-            return;
-        }
-    }
-
-    Console.WriteLine("SDL3 managed-mixer audio stream completed.");
+    Environment.ExitCode = AudioSmokeCommand.Run(Console.Out, Console.Error);
     return;
 }
 
@@ -150,7 +114,7 @@ if (menuSmoke || args.Length == 0 || !args[0].StartsWith("--campaign-sdl", Strin
 
 Console.WriteLine("OXCE .NET compatibility port");
 Console.WriteLine("Use --sdl-smoke to run the indexed-window SDL3 event-loop smoke test.");
-Console.WriteLine("Use --sdl-audio-smoke to run the SDL3 managed-mixer playback smoke test.");
+Console.WriteLine("Use --sdl-audio-smoke to run the SDL3 playback smoke test: a tone on every voice and a streamed track.");
 Console.WriteLine("Use --campaign-sdl <installation> <master> <add-on|-> <save|-> [--load] to run the campaign view;");
 Console.WriteLine("--load starts from the save instead of a new campaign.");
 Console.WriteLine("Use --campaign-sdl-smoke <installation> <master> <add-on|-> for an unattended geoscape window run.");

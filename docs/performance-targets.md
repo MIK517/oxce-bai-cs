@@ -41,7 +41,7 @@ hard gates.
 | Successful non-traced scalar script invocation | 0 B allocated | VM call including outputs through the runtime API; tool/result adapters are excluded. |
 | Interactive frame construction | p95 <= 8 ms | Main-thread state snapshot to indexed frame on a representative busy screen. |
 | Presentation conversion/upload | p95 <= 4 ms | Changed 640x400 indexed frame through SDL present path; unchanged frames remain suppressed. |
-| Audio callback work | p99 <= 25% of buffer duration | Maximum supported effect voices plus music/ambient on the reference class. |
+| Audio callback work | p99 <= 25% of buffer duration | Maximum supported effect voices plus music/ambient on the reference class. Met once the code is compiled: 1.4%. Missed at times in the first second of a process: 19 to 30% ([measured](performance-baselines.md#the-audio-callback-and-midi-phase-8-branch-5-s15-2026-12-30)). |
 | Strategic time at one-day speed (soft) | <= 0.6 s tick work per in-game day | 17,280 five-second ticks at one-day speed for every `CampaignTimeAdvanceBenchmarks` one-day scenario; see below. |
 
 The startup and memory budgets are deliberately generous relative to the current

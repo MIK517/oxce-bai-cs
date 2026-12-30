@@ -98,6 +98,9 @@ public sealed partial class AudioService : IDisposable
     /// <summary>Whether a sound is still being read, also one of content that is gone.</summary>
     public bool IsLoading => _running.Exists(static load => !load.IsCompleted);
 
+    /// <summary>What the callback of the device that is open now has cost; null without one.</summary>
+    public AudioCallbackCost? CallbackCost => _device?.CallbackCost;
+
     private IAudioOutput Output => _device?.Output ?? NullAudioOutput.Instance;
 
     /// <summary>The sounds and the music of the loaded content; null when it was loaded without any, as there is no device.</summary>

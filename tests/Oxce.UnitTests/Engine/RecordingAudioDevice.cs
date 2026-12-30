@@ -29,7 +29,8 @@ internal sealed class RecordingAudioDevice : IAudioDevice, IAudioOutput
 
     public void End(AudioBus bus) => _playing.Remove(bus);
 
-    public void SetBusGain(AudioBus bus, double gain) => Gains[bus] = gain;
+    // As the mixer refuses it, in the middle of the game.
+    public void SetBusGain(AudioBus bus, double gain) => Gains[bus] = gain is >= 0 and <= 1 ? gain : throw new ArgumentOutOfRangeException(nameof(gain));
 
     public bool IsBusPlaying(AudioBus bus) => _playing.Contains(bus);
 

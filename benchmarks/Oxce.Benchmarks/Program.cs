@@ -11,6 +11,11 @@ public static class Program
             Environment.ExitCode = TimeAdvanceProfiler.Run(args[1..]);
             return;
         }
+        if (args is ["--audio-profile", ..])
+        {
+            Environment.ExitCode = AudioProfiler.Run(args[1..]);
+            return;
+        }
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     }
 }

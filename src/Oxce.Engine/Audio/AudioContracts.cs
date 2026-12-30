@@ -131,6 +131,22 @@ public interface IAudioDevice : IDisposable
 
     /// <summary>Whether the device has stopped working since it was opened.</summary>
     bool HasFailed { get; }
+
+    /// <summary>What its callback has cost so far; null for a device that has none.</summary>
+    AudioCallbackCost? CallbackCost => null;
+}
+
+/// <summary>What a device's callback, which gives the samples and must be done before the last ones are over, has cost.</summary>
+/// <param name="Calls">How many times samples were asked for.</param>
+/// <param name="Buffer">How long the samples of the largest call are heard.</param>
+/// <param name="Percentile99">The time that 99 of 100 of the last calls but the first stayed within.</param>
+/// <param name="Slowest">The time of the slowest one but for the first, which has the compilation of its code in it.</param>
+/// <param name="AllocatedBytes">What all calls together have allocated, without the first one, for which the runtime itself does once.</param>
+/// <param name="AllocatingCalls">In how many calls that was. One may be none of the callback's: a collection of the garbage counts what is left of the thread's allocation buffer as allocated when it takes that away.</param>
+public readonly record struct AudioCallbackCost(long Calls, TimeSpan Buffer, TimeSpan Percentile99, TimeSpan Slowest, long AllocatedBytes, long AllocatingCalls)
+{
+    /// <summary>Whether the callback itself allocates.</summary>
+    public bool Allocates => AllocatingCalls > 1;
 }
 
 public interface IAudioSampleSource

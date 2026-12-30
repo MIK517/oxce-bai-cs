@@ -298,6 +298,10 @@ public sealed class AudioServiceMusicTests : IDisposable
         Assert.Equal(AudioVolumeCurve.ToGain(40), Device.Gains[AudioBus.Music]);
         _audio.SetVolumes(128, 50, 128);
         Assert.Equal(AudioVolumeCurve.ToGain(50), Device.Gains[AudioBus.Music]);
+        // The whole loudness, and no more, which the mixer would refuse in the middle of the game.
+        _audio.SetVolumes(128, 128, 128);
+        Assert.Equal(1, Device.Gains[AudioBus.Music]);
+        _audio.SetVolumes(128, 50, 128);
         _audio.PlayMusic("GMINTER", () => Source());
         Settle();
         Assert.Equal(AudioVolumeCurve.ToLegacyMixerVolume(50) / 128.0, Device.Gains[AudioBus.Music]);

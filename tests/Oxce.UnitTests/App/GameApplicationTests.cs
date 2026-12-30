@@ -1561,7 +1561,7 @@ public sealed class GameApplicationTests : IDisposable
         Cycle();
         Assert.Equal(format, game.Audio.MusicFormat);
         Assert.False(Lacks("GMSTORY"));
-        Assert.EndsWith($"; music: GMSTORY, playing as {format}; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);
+        Assert.EndsWith($"; music asked for: GMSTORY; music: GMSTORY, playing as {format}; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);
         game.Audio.StopMusic();
         Assert.True(Lacks("GMSTORY"));
         Assert.EndsWith("; music: GMSTORY, not playing; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);

@@ -66,6 +66,45 @@ public sealed class SdlAudioPlaybackDeviceTests
     }
 
     [Fact]
+    public void TheCallbackTellsWhatItHasCostButForItsFirstCall()
+    {
+        var api = new RecordingAudioApi();
+        var source = new WorkingSampleSource();
+        var state = new SdlAudioCallbackState(source, api, bufferFrames: 80, source);
+        Assert.Equal(default, state.Cost);
+
+        // The first is slower and allocates more than all others, which none of the numbers shows.
+        (source.Milliseconds, source.Bytes) = (60, 80_000);
+        state.Provide(api.Stream, 4 * 8);
+        Assert.Equal((1L, TimeSpan.FromMilliseconds(1), TimeSpan.Zero, 0L, 0L), (state.Cost.Calls, state.Cost.Buffer, state.Cost.Slowest, state.Cost.AllocatedBytes, state.Cost.AllocatingCalls));
+        Assert.Equal(TimeSpan.Zero, state.Cost.Percentile99);
+
+        (source.Milliseconds, source.Bytes) = (20, 1_000);
+        state.Provide(api.Stream, 4 * 80);
+        Assert.Equal((TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(20)), (state.Cost.Slowest, state.Cost.Percentile99));
+        // The API of the test allocates too, and a collection may count the rest of the thread's allocation buffer.
+        Assert.InRange(state.Cost.AllocatedBytes, 1_000, 79_999);
+        Assert.Equal((1L, false), (state.Cost.AllocatingCalls, state.Cost.Allocates));
+        // The largest call's.
+        state.Provide(api.Stream, 4 * 40);
+        Assert.Equal((3L, TimeSpan.FromMilliseconds(10), 2L, true), (state.Cost.Calls, state.Cost.Buffer, state.Cost.AllocatingCalls, state.Cost.Allocates));
+        state.Provide(api.Stream, 0);
+        Assert.Equal(3, state.Cost.Calls);
+
+        // One call in a hundred may be slower than the 99%, and only the last 1,024 count for these.
+        (source.Milliseconds, source.Bytes) = (0, 0);
+        for (var call = 0; call < 1_024; call++) state.Provide(api.Stream, 4);
+        Assert.Equal((TimeSpan.FromMilliseconds(20), TimeSpan.Zero), (state.Cost.Slowest, state.Cost.Percentile99));
+        source.Milliseconds = 20;
+        for (var call = 0; call < 11; call++)
+        {
+            Assert.Equal(TimeSpan.Zero, state.Cost.Percentile99);
+            state.Provide(api.Stream, 4);
+        }
+        Assert.Equal(TimeSpan.FromMilliseconds(20), state.Cost.Percentile99);
+    }
+
+    [Fact]
     public void OpenFailureReleasesInitializedAudioSubsystem()
     {
         var api = new RecordingAudioApi { OpenSucceeds = false };
@@ -285,6 +324,33 @@ public sealed class SdlAudioPlaybackDeviceTests
             }
 
             MixedFrames += destination.Length / Channels;
+        }
+    }
+
+    /// <summary>Takes exactly that long by the clock that it is, which only its work moves, and allocates at least so much for each buffer.</summary>
+    private sealed class WorkingSampleSource : TimeProvider, IAudioSampleSource
+    {
+        private byte[] _last = [];
+        private long _now = 1_000;
+
+        // Not the system's, so that a time in the wrong unit shows.
+        public override long TimestampFrequency => 1_000;
+
+        public override long GetTimestamp() => _now;
+
+        public int SampleRate => 8_000;
+
+        public int Channels => 2;
+
+        internal int Milliseconds { get; set; }
+
+        internal int Bytes { get; set; }
+
+        public void Mix(Span<short> destination)
+        {
+            if (Bytes != 0) _last = new byte[Bytes];
+            destination.Fill((short)_last.Length);
+            _now += Milliseconds;
         }
     }
 

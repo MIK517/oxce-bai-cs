@@ -114,19 +114,27 @@ internal static class CampaignComposition
             new SoundFontFile(SoundFontFile.Find(options.GetString(UserOptionCatalog.SoundFontId), userFolder, systemInstruments ?? SoundFontFile.FindSystemFiles()), log));
     }
 
-    /// <summary>What an unattended run tells of the sounds: how many of the last cues came to what, and the last track with whether it plays.</summary>
+    /// <summary>What an unattended run tells of the sounds: how many of the last cues came to what, the music in the order in which it was asked for with the tracks chosen, the last track with whether it plays, and what the device's callback has cost.</summary>
     /// <param name="audio">The audio service.</param>
     /// <param name="since">Its <see cref="AudioService.CuesLogged"/> from which on the cues count.</param>
     public static string DescribeSounds(AudioService audio, long since = 0)
     {
         ArgumentNullException.ThrowIfNull(audio);
         var cues = audio.Cues;
-        var outcomes = cues.Skip((int)Math.Max(0, since - (audio.CuesLogged - cues.Count))).GroupBy(static cue => cue.Outcome).OrderBy(static group => group.Key).Select(static group => $"{group.Key} {group.Count()}");
-        return $"SDL audio driver: {(audio.Mute ? "(none)" : SdlRuntimeInfo.CurrentAudioDriver)}; sound cues: {string.Join(", ", outcomes.DefaultIfEmpty("none"))}; " +
+        var counted = cues.Skip((int)Math.Max(0, since - (audio.CuesLogged - cues.Count))).ToArray();
+        var asked = counted.Where(static cue => cue.Kind is AudioCueKind.Track or AudioCueKind.LoopedTrack)
+            .Select(static cue => cue.Set + (cue.Track is { } track && track != cue.Set ? $" ({track})" : "") + (cue.Outcome == AudioCueOutcome.Played ? "" : $" {cue.Outcome}"));
+        var outcomes = counted.GroupBy(static cue => cue.Outcome).OrderBy(static group => group.Key).Select(static group => $"{group.Key} {group.Count()}");
+        return $"SDL audio driver: {(audio.Mute ? "(none)" : SdlRuntimeInfo.CurrentAudioDriver)}; sound cues: {string.Join(", ", outcomes.DefaultIfEmpty("none"))}; music asked for: {string.Join(", ", asked.DefaultIfEmpty("none"))}; " +
             (audio.CurrentTrack.Length == 0 ? "music: none" : $"music: {audio.CurrentTrack}, {(audio.IsMusicPlaying ? $"playing as {audio.MusicFormat}" : "not playing")}") +
             (audio.MusicFormat == RuntimeMusicFormat.Midi ? $" with the instruments '{audio.SoundFont?.Load()?.Name}' ({audio.SoundFont?.Path})" : "") +
-            $"; empty music buffers: {audio.EmptyMusicBuffers}";
+            $"; empty music buffers: {audio.EmptyMusicBuffers}{DescribeCost(audio.CallbackCost)}";
     }
+
+    /// <summary>What the device's callback has cost, for the end of a line; empty without a device that knows.</summary>
+    public static string DescribeCost(AudioCallbackCost? cost) => cost is { } known
+        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"; callbacks: {known.Calls} for {known.Buffer.TotalMilliseconds:F1} ms each, 99% within {known.Percentile99.TotalMilliseconds:F3} ms, the slowest {known.Slowest.TotalMilliseconds:F3} ms, {known.AllocatedBytes} bytes allocated in {known.AllocatingCalls}")
+        : "";
 
     /// <summary>Whether an unattended run is without music that it should have: the content has a file for a track of <paramref name="name"/>, also one that cannot be opened but not MIDI without instruments, and none of them plays.</summary>
     public static bool LacksMusic(AudioService audio, RuntimePresentationContent presentation, UserOptions options, string name)

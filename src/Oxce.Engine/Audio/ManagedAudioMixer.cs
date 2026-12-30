@@ -5,7 +5,7 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
     public const int DefaultMaximumEffectVoices = 11;
 
     /// <summary>The channels of the group 0 of <c>Game::initAudio</c>.</summary>
-    private const int InterfaceVoices = 2;
+    public const int InterfaceVoices = 2;
 
     private readonly object _sync = new();
     private readonly List<Voice> _voices = [];

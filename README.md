@@ -69,8 +69,9 @@ Escape, the window close control, or the platform quit shortcut. SDL remains iso
 behind `Oxce.Platform.Sdl`; headless tests and content tooling do not require it.
 
 The same helper can validate managed-mixer playback through an SDL3 audio stream. It
-plays a short, quiet 440 Hz tone by default; use `-DummyAudio` for a silent device and
-callback lifecycle check:
+plays a quiet 440 Hz tone for a second, on every voice of the mixer and as a streamed track,
+and fails when one of them or the device's callback does not do its work, or when the callback
+allocates; use `-DummyAudio` for a silent device:
 
 ```powershell
 .\tools\run-sdl-smoke.ps1 -Audio -DummyAudio `

@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
+using System.Collections;
 using System.Diagnostics;
+using System.Reflection;
 using System.Security.Cryptography;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
@@ -184,6 +186,168 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         Assert.Equal(formats, text);
     }
 
+    /// <summary>
+    /// Every sound and every music that a rule names, wherever it stands in the compiled content: each property for a sound is found by its name, so that a new one is looked up too. All sounds are there and can be decoded but for the
+    /// named ones, which the reference logs and leaves silent; and all music has a track.
+    /// </summary>
+    [Theory]
+    [InlineData("xcom1", "-", "", "")]
+    // TFTD's rules have no file for it, as those of the reference.
+    [InlineData("xcom2", "-", "", "GMDEFEND")]
+    [InlineData("40k", "-", "", "")]
+    // Rosigma gives these numbers of 40k's sounds without naming 40k, so they are its own, which it does not have.
+    [InlineData("40k", "40k_ROSIGMA_edits", "RuntimeAlienDeploymentRule.AlertSound 3043 3046, RuntimeBattleUnitRule.DeathSounds 3688 3689 3713 3714 3715 3716 3717 3718 3719 3720 3721 3722 3737 3859 3860 3882 3883 3884 3885 3886, RuntimeCraftRule.TakeoffSounds 3056, RuntimeTerrain.Ambience 3890, RuntimeUfoRule.AlertSound 3036", "")]
+    public void EverySoundAndMusicOfTheRulesIsThere(string master, string addOn, string missing, string silent)
+    {
+        var loaded = InstallationContentLoader.Load(InstallationLoadRequest.ForMasterAndAddOn(TestFixtures.RequirePrivateInstallation(), master, addOn, TestFixtures.Engine), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
+        var content = loaded.Content!;
+        var named = new NamedSounds();
+        named.Look(content.RuntimeRules);
+        named.Look(content.Presentation);
+        var diagnostics = new DiagnosticCollector();
+        // That all of the sets can be decoded is the test above.
+        var sets = content.Presentation.LoadSoundSets(UserOptions.Defaults, diagnostics);
+        var found = new List<string>();
+        foreach (var (place, sounds) in named.Sounds)
+        {
+            var set = NamedSounds.OfTheGeoscape.Contains(place.Split('.')[0]) ? "GEO.CAT" : "BATTLE.CAT";
+            output.WriteLine($"{place}: {sounds.Count} of {set}");
+            var gone = sounds.Where(sound => sets.Find(set, sound) is null).ToArray();
+            if (gone.Length != 0) found.Add($"{place} {string.Join(' ', gone)}");
+        }
+        output.WriteLine("Missing: " + string.Join(", ", found));
+
+        using var font = new MadeSoundFont(diagnostics);
+        var music = new MusicLibrary(content.Presentation.LoadMusicTracks(UserOptions.Defaults, diagnostics), diagnostics, font.File);
+        foreach (var (place, names) in named.Music) output.WriteLine($"{place}: {string.Join(' ', names)}");
+        var quiet = named.Music.SelectMany(static place => place.Value).Distinct().Where(name => music.Draw(name, 0, static _ => 0) is null).Order(StringComparer.Ordinal);
+        output.WriteLine("Silent: " + string.Join(' ', quiet));
+        Assert.Equal((missing, silent), (string.Join(", ", found), string.Join(' ', quiet)));
+    }
+
+    [Fact]
+    public void AValueForSoundsOrMusicThatTheWalkDoesNotKnowIsNotPassedOver()
+    {
+        var named = new NamedSounds();
+        named.Look(new MadeRule(new List<int> { 3, 4 }, "GMGEO"));
+        Assert.Equal(("MadeRule.HitSound 3 4", "MadeRule.WinMusic GMGEO"), ($"{named.Sounds.Single().Key} {string.Join(' ', named.Sounds.Single().Value)}", $"{named.Music.Single().Key} {string.Join(' ', named.Music.Single().Value)}"));
+        Assert.StartsWith("MadeRule.HitSound has a ", Assert.Throws<InvalidOperationException>(() => named.Look(new MadeRule(new MadeRule(3, null), null))).Message, StringComparison.Ordinal);
+        Assert.StartsWith("MadeRule.HitSound has a ", Assert.Throws<InvalidOperationException>(() => named.Look(new MadeRule(new[] { KeyValuePair.Create("a", 3) }, null))).Message, StringComparison.Ordinal);
+        Assert.StartsWith("MadeRule.WinMusic has a ", Assert.Throws<InvalidOperationException>(() => named.Look(new MadeRule(null, 3))).Message, StringComparison.Ordinal);
+    }
+
+    private sealed record MadeRule(object? HitSound, object? WinMusic);
+
+    /// <summary>The numbers of the sounds and the names of the music in the compiled rules, by the property that has them.</summary>
+    private sealed class NamedSounds
+    {
+        /// <summary>The rules whose sounds are of <c>GEO.CAT</c>; those of all others are of <c>BATTLE.CAT</c>.</summary>
+        public static readonly HashSet<string> OfTheGeoscape =
+        [
+            nameof(RuntimeInterfaceSounds), nameof(RuntimeInterface), nameof(RuntimeCraftRule), nameof(RuntimeCraftWeaponRule), nameof(RuntimeUfoRule), nameof(RuntimeFacilityRule), nameof(RuntimeAlienDeploymentRule),
+        ];
+
+        private readonly HashSet<object> _seen = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<Type, PropertyInfo[]> _properties = [];
+
+        public SortedDictionary<string, SortedSet<int>> Sounds { get; } = new(StringComparer.Ordinal);
+
+        public SortedDictionary<string, SortedSet<string>> Music { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Goes through the object and all that it holds, with a stack of its own, as rules hold each other.</summary>
+        public void Look(object root)
+        {
+            var waiting = new Stack<object>([root]);
+            while (waiting.TryPop(out var next))
+            {
+                if (!next.GetType().IsValueType && !_seen.Add(next)) continue;
+                if (next is IEnumerable many)
+                {
+                    foreach (var one in many) Wait(one);
+                    continue;
+                }
+                foreach (var property in Properties(next.GetType()))
+                {
+                    if (property.GetValue(next) is not { } value) continue;
+                    var place = $"{property.DeclaringType!.Name}.{property.Name}";
+                    // The sounds as the rules write them; those that are played have their mod's range and stand elsewhere, most in RuntimeInterfaceSounds.
+                    if (value is Oxce.Mods.Rulesets.Presentation.PresentationConstants) continue;
+                    if (value is RuntimeInterfaceSounds sounds)
+                    {
+                        // All of these are sounds, whatever they are called.
+                        foreach (var one in Properties(typeof(RuntimeInterfaceSounds))) Take($"{nameof(RuntimeInterfaceSounds)}.{one.Name}", one.GetValue(sounds));
+                    }
+                    else if (value is RuntimeUnitResponses responses) Take(place, responses.ByName);
+                    else if (property.Name.Contains("Sound", StringComparison.Ordinal) || property.Name == "Responses" || property.Name is "Ambience" or "RandomAmbience") Take(place, value);
+                    else if (property.Name.Contains("Music", StringComparison.Ordinal)) TakeNames(place, value);
+                    else Wait(value);
+                }
+            }
+
+            void Wait(object? value)
+            {
+                if (value is null or string || value.GetType() is { IsPrimitive: true } or { IsEnum: true }) return;
+                waiting.Push(value);
+            }
+        }
+
+        private PropertyInfo[] Properties(Type type)
+        {
+            if (_properties.TryGetValue(type, out var known)) return known;
+            // The content's own types and the pairs of its tables.
+            var ours = type.Namespace?.StartsWith("Oxce.", StringComparison.Ordinal) == true || type.IsGenericType && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>);
+            return _properties[type] = ours ? [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(static property => property.GetIndexParameters().Length == 0 && !property.PropertyType.IsByRefLike)] : [];
+        }
+
+        private void Take(string place, object? value)
+        {
+            switch (value)
+            {
+                case int sound:
+                    if (!Sounds.TryGetValue(place, out var sounds)) Sounds.Add(place, sounds = []);
+                    if (sound != RuntimeInterfaceSounds.None) sounds.Add(sound);
+                    break;
+                case RuntimeSoundsByGender both:
+                    Take(place, both.Male);
+                    Take(place, both.Female);
+                    break;
+                // Whether there are any names none.
+                case bool:
+                    break;
+                case IDictionary table:
+                    foreach (var one in table.Values) Take(place, one);
+                    break;
+                case null:
+                    break;
+                case IEnumerable many:
+                    foreach (var one in many) Take(place, one);
+                    break;
+                default:
+                    throw Unknown(place, value);
+            }
+        }
+
+        private void TakeNames(string place, object? value)
+        {
+            if (value is string name)
+            {
+                if (!Music.TryGetValue(place, out var names)) Music.Add(place, names = new(StringComparer.Ordinal));
+                if (name.Length != 0) names.Add(name);
+            }
+            else if (value is IEnumerable many)
+            {
+                foreach (var one in many) TakeNames(place, one);
+            }
+            else if (value is not (null or bool))
+            {
+                throw Unknown(place, value);
+            }
+        }
+
+        private static InvalidOperationException Unknown(string place, object value) => new($"{place} has a {value.GetType()}, whose sounds or music the walk does not know.");
+    }
+
     /// <summary>Every entry of the original <c>GM.CAT</c> and every MIDI file of TFTD plays to its end: no message, note or tempo of them is refused, and all are heard.</summary>
     [Theory]
     [InlineData("xcom1", RuntimeMusicFormat.GeneralMidi, "GMDEFEND 32, GMENBASE 32, GMGEO1 485, GMGEO2 531, GMINTER 56, GMINTRO1 15, GMINTRO2 16, GMINTRO3 57, GMLOSE 107, GMMARS 45, GMNEWMAR 33, GMSTORY 107, GMTACTIC 100, GMWIN 42")]
@@ -239,7 +403,8 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         return string.Join(", ", lengths);
     }
 
-    private sealed class MadeSoundFont : IDisposable
+    /// <summary>A sound font made for the test, in a folder of its own.</summary>
+    internal sealed class MadeSoundFont : IDisposable
     {
         private readonly string _folder = Directory.CreateTempSubdirectory("oxce-font-").FullName;
 

@@ -28,8 +28,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S11b the system's instruments as the default, no shipped font, the instructions for players | Done (2026-12-30) |
 | S13 the geoscape's fights heard | Done (2026-12-30) |
 | S14 the geoscape's windows heard, `SelectMusicTrackState` | Done (2026-12-30) |
-| S15 acceptance | Next |
-| S16 branch audit | Open |
+| S15 acceptance, the unattended part | Done (2026-12-30); [a person's part](#for-a-person-on-a-real-device) is the maintainer's |
+| S16 branch audit | Next |
 
 ## S0 — Planning (2026-12-28)
 
@@ -156,7 +156,7 @@ SDL_mixer 1.2.
 - **Differences:** [ADR 0057](decisions/0057-game-audio-playback.md), "As built in S2".
 - **Left out:** `audioBitDepth` (the output has always 16 bits; 8 turns AdLib off, S10); the current music format (S6). `PlayResponse` has no caller yet (S12), and no state sets `CustomSound` (S14).
 - **Not shown by the smoke runs:** how it sounds, and a device that is really lost. On 2026-12-29 the maintainer listened to the build of `416770cd` on a real device under Windows: the interface's sounds (button presses, popups, the audio page's samples) seem to work fine.
-  Later that day they listened to all that S1 to S7 brought, the battles and Rosigma's music too: it sounds fine. Still untried there: a device that is really lost (S15).
+  Later that day they listened to all that S1 to S7 brought, the battles and Rosigma's music too: it sounds fine. Still untried there: a device that is really lost.
 
 ## S3 — Streamed voices, WAV (2026-12-28)
 
@@ -292,7 +292,6 @@ Reference: `adlplayer.cpp`, `AdlibMusic::play` and `player`, the AdLib part of `
 - **Left out:** the fade, which only the videos ask for (branch 11).
 - **The corpus** (`EveryTrackWithAFileOpens`): UFO has 14 tracks, and no name that its screens ask for is silent. 40k, with Rosigma or without, gets the three of UFO's intro (`GMINTRO1` to `3`) from AdLib and has files for all others. TFTD has no music before S11.
 - **The unattended runs:** in UFO's geoscape `GMGEO2` plays as AdLib, and in its battle `GMTACTIC`, both without an empty buffer. The runs fail by themselves if a UFO without mods has no music now. TFTD's have none, and tell each name once.
-- **Not heard by a person yet:** AdLib's music, on a real device. For S15.
 - **The audit:** its three findings are closed: the longest title, the longest delay and `audioBitDepth` above 16 have tests (A1); a track without a title that counts more than 16 instruments but ends before the 17th plays, as in the reference (A2); `Read`, not `Rewind`, is named as what starts a track again (A3).
 - **Tests:** 72 deliberate faults were made one by one in the player, the source, the lookup and the service, and 65 fail a test, some only since a test was added or the made tracks were changed. The seven others make no difference: the keys let go before the registers are set to 0, and once more behind that, as those writes do the same; the registers of a sample that its channel has already;
   the choice between two notes of the same age, which there are none of; a byte of a note's frequency on the right chip that it has already; and the count of `AINTRO.CAT`'s entries without `ADLIB.CAT`, but for a damaged one's diagnostic.
@@ -312,9 +311,9 @@ Reference: the GM and MIDI parts of `Mod::loadMusic`, `GMCatFile::loadMIDI`, `Mu
 - **Tests:** 48 deliberate faults were made one by one in the reader, the source, the font's check, the lookup, the option's list and the app's composition; all fail a test, four only since a test was strengthened.
 
 - **The audit** (3 Medium, 5 Low): the font's modulators and its licence are told as they are, and its recommendation hangs on a listening test (G1, G4); the audio page tells of the missing font, and the system's instruments are refused by name (G2); a note has 64 regions at most (G3); the notice of MeltySynth is the package's text (G5);
-  fonts of one name are told apart, and one name in two cases is one file on Windows and macOS (G6); two fonts to ship stop the build, tried by hand (G7). A loop too short for a high note (G8) stays as ADR 0057 tells it, to be listened for in S15. 16 faults made in these fixes all fail a test.
+  fonts of one name are told apart, and one name in two cases is one file on Windows and macOS (G6); two fonts to ship stop the build, tried by hand (G7). A loop too short for a high note (G8) stays as ADR 0057 tells it. 16 faults made in these fixes all fail a test.
 
-Measured in Release on TFTD's 20 files with the made font, which has one region to a note: a piece of 4,096 frames takes 0.53 ms (median), 1.9 ms (99.9%) and 10 ms at worst, for 93 ms of sound. A large font takes more; to be measured in S15 with GeneralUser GS.
+Measured in Release on TFTD's 20 files with the made font, which has one region to a note: a piece of 4,096 frames takes 0.53 ms (median), 1.9 ms (99.9%) and 10 ms at worst, for 93 ms of sound. Large fonts: [performance baselines](performance-baselines.md#the-audio-callback-and-midi-phase-8-branch-5-s15-2026-12-30).
 
 ## S12 — The unit responses, panic and berserk (2026-12-29)
 
@@ -325,7 +324,6 @@ Reference: `BattleUnit::prepareUnitResponseSounds`, `BattlescapeGame::playUnitRe
 - **The client:** `BattleUiContext.Respond`, called for the four answers; Ctrl and X, without a message, only where the mod has responses.
 - **The review of S11's fixes** (2 Medium, 5 Low) is closed: a font is refused for the regions that one note reaches, counted exactly (H1); ADR 0057 calls GeneralUser GS the candidate (H2) and tells what a loop that is too short does (H3) and which font the 0.6 s are of, and regions of empty instruments count (H4);
   the shipped font is tested as there (H5); the page's texts for the standard font and `system` (H6); `system` in any case (H7).
-- **Not heard by a person yet:** the responses, panic and berserk on a real device. For S15.
 - **Heard by the maintainer** on a real device (2026-12-29): TFTD's battle, with GeneralUser GS as the font. The verdict on its music: "mostly fine; not exactly how it was, but very alike". Not each track was heard. TFTD's bubbles and waves were too loud against gunfire. Their level was checked and is the reference's, so that is a preference and no fault: S12b.
 - **The maintainer's decision on the font** (2026-12-29): the port ships none, recommends GeneralUser GS in the instructions for players, and plays MIDI with the system's instruments by default (ADR 0057, "MIDI needs a sound font"). S11b builds it.
 - **The audit** (3 Medium, 2 Low): all closed. Each refusal after which a walk is answered has a test (I1); so have the rules' chances, fresh and from the cache, and their defaults (I2); ADR 0057 tells the two cases in which a soldier's lists differ from the reference until a load, a new name and new stats, and a test holds them (I3); an empty line (I4) and a comment (I5).
@@ -342,7 +340,7 @@ No reference: both are the port's own. What they do and why: ADR 0057, "As built
 - **The audit** (1 High, 1 Medium, 5 Low): all closed. A struck key lets its earlier note go (A1); tests hold the places of the system's files and that nobody has to name them (A2); a large DLS file is held once in each form (A3); ADR 0057 and `README.md` tell what a found file does not promise, what is left out of level 2 and which fonts do not work (A4 to A6);
   the smoke run's user folder has the default options again, and the clamp of a sample's key has a test (A7).
 - **The review of its fixes** (1 High, 3 Medium, 3 Low) is closed: the earlier note fades by its release and is not cut, also under the pedal (F1); without reflection into MeltySynth, by its public `NoteOff` (F2, F3, F6); a test holds that a font keeps both notes (F4); the lookup for each note allocates nothing (F5), and a font has nothing made for it (F7).
-- **Not tried:** macOS and Linux. **Not heard by a person yet:** the system's instruments and the ambience's slider on a real device. For S15.
+- **Not tried:** macOS and Linux.
 
 ## S13 — The geoscape's fights heard (2026-12-30)
 
@@ -353,7 +351,7 @@ Reference: `DogfightState::think`, `update`, `fireWeapon`, `ufoFireWeapon`; `Bas
 - **The client:** `GeoscapeClient.Hear` for every batch of events; the defenses' sounds wait in a queue that the client's ticks advance.
 - **The oracles** `strategic-dogfight` and `strategic-base-defense` log the sounds now, the second one with the reference's own `Timer`, one loop a millisecond. All that they told before is unchanged. New scenarios: a UFO brought down by another craft, a craft and a missile destroyed, a window that starts minimized.
 - **From the review of S11b's fixes:** under the pedal, a strike for which nothing sounds leaves the earlier note to the pedal (K1), and the note that may sound with the new one has its test (K2).
-- **No unattended run reaches a fight.** They are held by the client's cue log in `StrategicInterceptionTests` and `StrategicBaseAttackTests`. To listen for in S15: a base defense's sounds behind the windows that are open already.
+- **No unattended run reaches a fight.** They are held by the client's cue log in `StrategicInterceptionTests` and `StrategicBaseAttackTests`.
 
 ## S14 — The geoscape's windows heard, and the track window (2026-12-30)
 
@@ -363,7 +361,63 @@ Reference: `State::init` (`_customSound`), `UfoDetectedState`, `MissionDetectedS
 - **The host:** a `Sound` on `UfoContactDetected`, `MissionSiteDetected`, `BaseDestroyed`, `BaseDamagedByMissiles` and `UfoStartedHunting`; `CraftDestinationChanged.TakesOff`; `UfoHuntHeard` for a hunt without a window, the first `IPassingCampaignEvent`, over which the clock runs on. No draw has changed.
 - **The client:** `GeoscapePopup.Sounds`, one of which is played when the window is on top for the first time; take-off and hunt in `GeoscapeClient.Hear`.
 - **The track window** from the battlescape's key and its extended links, and from the geoscape's key. `AudioService.PlayTrack` and `Tracks`. `BattlescapeState.MusicTrackCode` is gone.
-- **The corpus** (`PrivateSoundSetCorpusTests`): both original games have none of these sounds, 40k has 420 and all of them exist. Four numbers of Rosigma (36, 43, 46 and 56 without `mod: 40k`) name sounds that it does not have: silent with a diagnostic, as in the reference.
+- **The corpus** (`PrivateSoundSetCorpusTests`): both original games have none of these sounds, 40k has 420 and all of them exist. Four numbers of Rosigma (36, 43, 46 and 56 without `mod: 40k`) name sounds that it does not have: silent with a diagnostic, as in the reference (all 25 such numbers: S15).
+
+## S15 — The acceptance, unattended (2026-12-30)
+
+No reference but the acceptance in the [plan](phase-8-plan.md#branch-5--game-audio). What was added to the code: ADR 0057, "As built in S15".
+
+- **A fault found and closed:** with the music volume at its maximum the first track of AdLib ended the game. The curve gives 1.0000000000000002 there by rounding, and the mixer refuses more than 1. The tests' device took any gain; now it refuses what the mixer refuses.
+- **Three campaigns heard** (`PrivateCampaignHeardUfoTests`, `...TftdTests`, `...RosigmaTests`), from an early save over the globe through a fight, a landing and a battle with a turn of both sides to the debriefing and the globe, over the real mixer and the mods' files read as the game reads them. The tracks:
+  - UFO: `GMGEO`, `GMINTER`, `GMGEO`, `GMDEFEND`, `GMTACTIC`, `GMMARS`, `GMGEO`. Without a device the same cues follow each other, each of them muted.
+  - TFTD: `GMGEO`, `GMINTER`, `GMISPOSH`, `GMTACWET`, `GMDEBPOR`, `GMGEO`. No window covers the globe between the fight and the landing, so `GMINTER` goes on until the briefing, as in the reference (`GeoscapeState::init`).
+  - Rosigma: `GMGEO`, `GMINTER`, `GMGEO`, `gmstory2`, `GMTACTIC`, `GMDEBGOO`, `GMLOSE`, `GMGEO`.
+
+  Each track opens, each sound is there and can be decoded, no diagnostic is told, and the mixer allocates nothing for its buffers, with the sounds and the tracks, which are decoded as they are heard and never late (with every voice in use: `StreamedAudioTests`). A buffer in which the garbage collector pauses the threads is not counted, as it may count the rest of the thread's allocation buffer.
+  TFTD's MIDI plays with a made font there. The names were compared with the reference's code by reading; no run of the reference was recorded.
+- **The rules** (`EverySoundAndMusicOfTheRulesIsThere`): a walk over the compiled content finds every property for a sound or a music by its name, so that a new one is looked up too, and one with a kind of value that the walk does not know fails the test. UFO, TFTD and 40k have all their sounds. Rosigma names 25 numbers without `mod: 40k` that it does not have itself: they are listed in the test, and silent there too.
+  All music has a track but TFTD's `GMDEFEND`, for which it has no file. That each sound and track can be decoded is held by the tests beside it (`PrivateSoundSetCorpusTests`).
+- **The unattended runs** in Release, on the dummy device: `--campaign-sdl-smoke` with UFO, TFTD and Rosigma, and `--sdl-menu-smoke` from the main menu into a new campaign, a battle save, its turn, the debriefing and the globe with all three. No empty buffer, no missing sound; UFO by AdLib, TFTD by `gm.dls`, Rosigma from its files.
+- **The package:** `tools/run-sdl-smoke.ps1 -Audio -DummyAudio` publishes in Release and passes with 15 of 15 voices and the track.
+- **The callback** allocates nothing and stays far within its target once its code is compiled. In the first second of a process, with every voice in use, it misses the target at times (19 to 30% of a buffer against 25%), but no buffer was late: [performance baselines](performance-baselines.md#the-audio-callback-and-midi-phase-8-branch-5-s15-2026-12-30), with MIDI by both sets of instruments.
+- **The hand-off table:** no client code refuses what branch 5 owns; the refusal inventory has nothing of sound or music, the screen inventory has the audio pages and `SelectMusicTrackState` as ported.
+- **The matrices:** sounds, music and the battlescape's screen; the audio device stays partial until physical devices are tried on all systems (Phase 9).
+
+The options, each read where the table says and named by a test:
+
+| Option | Read by | Test |
+|---|---|---|
+| `audioSampleRate`, `audioChunkSize` | `CampaignComposition.OpenAudioDevice`, at the start and at a restart | `AudioSmokeCommandTests`, `GameApplicationTests` |
+| `audioBitDepth` | `RuntimePresentationContent.LoadMusicTracks`: 8 turns AdLib off, as there; the output has always 16 bits | `MusicLibraryTests` |
+| `soundVolume`, `musicVolume`, `uiVolume`, `portAmbienceVolume` | `ScreenApp`, at once while a slider moves | `GameApplicationTests`, `OptionsPageTests`, `AudioServiceTests` |
+| `StereoSound`, `backgroundMute`, `musicAlwaysLoop` | `ScreenApp` for `AudioService` | `GameApplicationTests`, `AudioServiceTests`, `AudioServiceNamedMusicTests` |
+| `preferredSound`, `preferredMusic` | `RuntimePresentationContent`, at a load of the content | `SoundLibraryTests`, `MusicLibraryTests` |
+| `portSoundFont` | `CampaignComposition`, at a load of the content | `GameApplicationTests` |
+| `oxceEnableUnitResponseSounds`, `oxcePlayBriefingMusicDuringEquipment` | `UiOptions` for `BattleUiContext` | `BattlescapePlayTests`, `BattleHeardTests` |
+| `keySelectMusicTrack` | `BattlescapeState`, `GeoscapeClient` | `BattlescapePlayTests`, `GeoscapeWindowSoundTests` |
+| `mute` | Not an option of the file: set without a device (`AudioService.Mute`) | `GameApplicationTests` |
+
+### For a person, on a real device
+
+The maintainer's part of the acceptance. `artifacts/play-test` starts each game with a battle save (`Play UFO.cmd`, `Play TFTD.cmd`, `Play Rosigma.cmd`); its `app` has to be published from this commit first. Tick what sounds right.
+
+| | What to do | What should be heard |
+|---|---|---|
+| Heard, fine (2026-12-29) | Click through the menus and the audio page | The press, the popups, the samples at a slider's release |
+| Heard, fine (2026-12-29) | A battle of UFO and of Rosigma, Rosigma's music | Steps, shots, hits, doors, deaths, from their side of the screen; Rosigma's tracks |
+| Heard, "mostly fine; very alike" (2026-12-29) | A TFTD battle with GeneralUser GS as "Instruments for MIDI music" | TFTD's music, not each track heard; the ambience was too loud, see the slider |
+| [ ] | UFO from the menu on, with the music volume at its maximum too | AdLib's music on the menu, the globe, in a battle and at the debriefing |
+| [ ] | TFTD without a chosen font, on the globe and in a battle | Its music with Windows' own instruments; no burst of noise on high notes, no track that ends early, no instrument that is plainly wrong |
+| [ ] | The same for the tracks not heard yet with GeneralUser GS, and UFO with `preferredMusic: 7` in `options.cfg`, with both sets of instruments; the End key lists the tracks | The same |
+| [ ] | TFTD's battle, the slider for the ambience on the audio page | Bubbles and waves softer at once while it moves, and silent at 0 |
+| [ ] | Rosigma: select a soldier, start a walk, click a weapon; then Ctrl and X | An answer now and then, one at a time; none after Ctrl and X |
+| [ ] | A soldier of Rosigma who panics or goes berserk | The unit's sound with the message |
+| [ ] | An interception, better one with an escort or two crafts | The shots, hits and the crash in time with the window; `GMINTER` while it lasts |
+| [ ] | A base defense with facilities that fire | The rounds one after the other. That they play behind the windows that are open already is accepted until branch 7 brings the base defense's window (the maintainer, 2026-12-30) |
+| [ ] | 40k's or Rosigma's globe: click a base and a craft, send a craft, wait for an alert | The sounds of each, once |
+| [ ] | On the globe, press End and choose a track; then a fight or a battle | It repeats; it stays until music of another name is asked for |
+| [ ] | Pull the headphones out or turn the device off while the game plays | The sound goes on with another device, or the game goes on without it |
+| [ ] | macOS and Linux, once there is a build | The device opens; TFTD's music by the system's instruments, or by a font that the distribution has installed |
 
 ## Left to build on
 
@@ -391,15 +445,18 @@ From this branch:
 - **S9:** `PcmAudioSource.Scale` for a source that is louder than its samples (S11's synthesizer, if it needs it). Tests: `MadeAudioSource.Louder` and `OwnVolume`.
 - **S10:** the fade of `func_fade` for AdLib comes with the videos (branch 11). Tests: `AdlibTestTrack` (made tracks and the CAT file around them).
 - **S11, S11b:** Tests: `SoundFontTestFile`, `MidiTestFile` and `DlsTestFile` (`tests/Shared`); a test of the application has no system's instruments unless it names a file in `_systemInstruments`.
-  To listen for in S15, by the system's instruments and by GeneralUser GS, with TFTD and with UFO's `preferredMusic` 7: bursts of foreign noise on high notes, or a track that ends early with a diagnostic (a loop too short for the note), and presets that sound wrong as MeltySynth leaves out a font's modulators. GeneralUser GS lies in `artifacts/play-test` (ignored by git) for that.
+  GeneralUser GS lies in `artifacts/play-test` (ignored by git).
 - **S12:** `RuntimeSoundsByGender.Of(lists, key, resources)` for lists by gender; `WalkUnit.FoundWay` tells a walk refused at its first step from one without a way. Tests: `Playing(changes:)` for rules of the client's content, `BattlescapePlayTests.Heard` for a cue log on a played battle.
 - **S13:** `GeoscapeClient.Hear` is where an event becomes a sound, `PlayNow` plays one unless a battle covers the globe, and `AudioService.PlayOneOf(set, indices, wanted)` chooses one with the client's own numbers. Tests: `StrategicInterceptionTests.Listening` with `Fights` for the cue log of a geoscape.
 - **S14:** an event that opens no window and must not stop the clock is an `IPassingCampaignEvent`; a window's sound goes into `GeoscapePopup.Sounds`, or `ScreenState.CustomSound` once the window is a state (branch 7). For branch 7: the button of the track window in `ExtendedGeoscapeLinksState`, and the number and `alertSound` of a UFO that was found without an alert, and the landing number of a landed one, when it is clicked (ADR 0057; both in the plan's hand-off table).
-  Tests: `GeoscapeWindowSoundTests.Geoscape` for the cue log of the geoscape's windows; `GameApplicationTests.TheKeyOfTheMusicLetsThePlayerChooseATrackOfTheCampaignsGlobe` for the track window in the application. To listen for in S15: a base and a craft clicked, a take-off, an alert (40k has them all), and a track chosen on the globe that stays after a dogfight's end or gives way to the next name.
+  Tests: `GeoscapeWindowSoundTests.Geoscape` for the cue log of the geoscape's windows; `GameApplicationTests.TheKeyOfTheMusicLetsThePlayerChooseATrackOfTheCampaignsGlobe` for the track window in the application.
+- **S15:** a new rule with a sound needs nothing in `EverySoundAndMusicOfTheRulesIsThere` if "Sound" is in its name and its rule's set is the right one of `NamedSounds.OfTheGeoscape`. `PrivateCampaignHeardTests` plays a campaign over the mixer: a later branch that changes what is heard from the globe to the debriefing changes the names there, with the reference's place. `InstallationContentLoader` reads strictly by default;
+  a test that draws or plays a mod's files takes `InputValidationMode.Compatibility`, as the game does (`WithFamily(mode:)`).
 
 ## Next
 
-**S15, the branch's acceptance** ([scope](phase-8-plan.md#branch-5--game-audio), the row and the acceptance below the table).
+**S16, the branch's audit** ([scope](phase-8-plan.md#branch-5--game-audio)): every slice from S1 to S15 and the branch as a whole, and the reviews of its fixes.
 
-- **Unattended:** every sound and music rule of the private corpus looked up and opened (`PrivateSoundSetCorpusTests` has most of it), the unattended runs with the cue log, a sound and a track on the dummy device in the packaged smoke, the callback's cost and allocations, the matrices, the options' table, the screen inventory.
-- **For a person, on a real device:** the entries "S11, S11b" and "S14" above name what to listen for, S13's section the base defense behind open windows, S11b's the system's instruments and the ambience's slider.
+- **By the plan's acceptance,** sentence by sentence, against S15's section. A person's part of it is [the maintainer's](#for-a-person-on-a-real-device); what they find is fixed before the branch ends, or named.
+- **To look at above all:** S13 to S15, the newest; exceptions that a value at its limit can throw in `AudioService.Update` or a volume's setter, as S15 found one that ended the game; the threads of `AudioService`, `StreamedAudio` and the device's callback at a restart, a load and the end; what a host's event tells of units and UFOs (ADRs 0042 and 0057).
+- **Then:** this record's stale entries, ADR 0057 against the code, the rows of the plan's hand-off table for branches 7, 8, 9 and 11, and the sum of the branch for the pull request.
