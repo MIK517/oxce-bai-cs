@@ -44,10 +44,13 @@ public sealed class OptionsAudioState : OptionsBaseState
 
         var musicTitle = new Text(114, 9, 94, 8);
         MusicVolume = new Slider(104, 16, 94, 18);
-        var soundTitle = new Text(114, 9, 94, 40);
-        SoundVolume = new Slider(104, 16, 94, 50);
-        var interfaceTitle = new Text(114, 9, 94, 72);
-        InterfaceVolume = new Slider(104, 16, 94, 82);
+        // Nearer together than the reference's, which are 32 apart, to have room for the port's own.
+        var soundTitle = new Text(114, 9, 94, 36);
+        SoundVolume = new Slider(104, 16, 94, 46);
+        var interfaceTitle = new Text(114, 9, 94, 64);
+        InterfaceVolume = new Slider(104, 16, 94, 74);
+        var ambienceTitle = new Text(114, 9, 94, 92);
+        AmbienceVolume = new Slider(104, 16, 94, 102);
 
         var musicFormatTitle = new Text(114, 9, 206, 40);
         MusicFormat = new ComboBox(this, 104, 16, 206, 50);
@@ -60,8 +63,8 @@ public sealed class OptionsAudioState : OptionsBaseState
         var videoFormatTitle = new Text(114, 9, 206, 8);
         VideoFormat = new ComboBox(this, 104, 16, 206, 18);
 
-        var optionsTitle = new Text(114, 9, 94, 104);
-        BackgroundMute = new ToggleTextButton(104, 16, 94, 114);
+        var optionsTitle = new Text(114, 9, 94, 120);
+        BackgroundMute = new ToggleTextButton(104, 16, 94, 130);
 
         // The port's own, where the reference's page has room.
         var soundFontTitle = new Text(114, 9, 206, 121);
@@ -73,6 +76,8 @@ public sealed class OptionsAudioState : OptionsBaseState
         Add(SoundVolume, "button", PageCategory);
         Add(interfaceTitle, "text", PageCategory);
         Add(InterfaceVolume, "button", PageCategory);
+        Add(ambienceTitle, "text", PageCategory);
+        Add(AmbienceVolume, "button", PageCategory);
         Add(videoFormatTitle, "text", PageCategory);
         Add(musicFormatTitle, "text", PageCategory);
         Add(CurrentMusic, "text", PageCategory);
@@ -98,6 +103,8 @@ public sealed class OptionsAudioState : OptionsBaseState
         interfaceTitle.SetText(Tr("STR_UI_VOLUME").Text);
         SetSlider(InterfaceVolume, "uiVolume", 0, MaximumVolume, "STR_UI_VOLUME_DESC");
         InterfaceVolume.OnMouseRelease(_ => Context.ButtonPressSound?.Invoke());
+        ambienceTitle.SetText(OptionText("PORT_AMBIENCE_VOLUME"));
+        SetSlider(AmbienceVolume, UserOptionCatalog.AmbienceVolumeId, 0, 100, "PORT_AMBIENCE_VOLUME_DESC");
 
         var automatic = Tr("STR_PREFERRED_FORMAT_AUTO").Text;
         musicFormatTitle.SetText(Tr("STR_PREFERRED_MUSIC_FORMAT").Text);
@@ -116,13 +123,13 @@ public sealed class OptionsAudioState : OptionsBaseState
         // A file that is not there, or that lies elsewhere, is listed as long as it is chosen. One name in other cases is one file where the system has it so.
         var names = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var chosen = draft.GetString(UserOptionCatalog.SoundFontId);
+        if (SoundFontFile.IsSystem(chosen)) chosen = "";
         string[] fonts = ["", .. application.SoundFonts.Append(chosen).Where(static font => font.Length != 0).Distinct(names)];
-        var shipped = application.HasShippedSoundFont;
-        SetList(SoundFont, [OptionText(shipped ? "PORT_SOUND_FONT_SHIPPED" : "PORT_SOUND_FONT_NONE"), .. fonts.Skip(1).Select(font => SoundFontFile.IsSystem(font) ? OptionText("PORT_SOUND_FONT_SYSTEM") : NameOfFont(font))], Array.FindIndex(fonts, font => names.Equals(font, chosen)), selected =>
+        SetList(SoundFont, [OptionText(application.HasSystemInstruments ? "PORT_SOUND_FONT_SYSTEM" : "PORT_SOUND_FONT_NONE"), .. fonts.Skip(1).Select(NameOfFont)], Array.FindIndex(fonts, font => names.Equals(font, chosen)), selected =>
         {
             Application.Options.Set(UserOptionCatalog.SoundFontId, fonts[selected]);
             Application.Options.RestartNeeded = true;
-        }, shipped ? "PORT_SOUND_FONT_DESC" : "PORT_SOUND_FONT_NONE_DESC");
+        }, application.HasSystemInstruments ? "PORT_SOUND_FONT_DESC" : "PORT_SOUND_FONT_NONE_DESC");
 
         // They need a restart, so they are not offered over a campaign; the sound sets are UFO's only.
         var restarts = Origin == OptionsOrigin.Menu;
@@ -145,6 +152,8 @@ public sealed class OptionsAudioState : OptionsBaseState
     public Slider SoundVolume { get; }
 
     public Slider InterfaceVolume { get; }
+
+    public Slider AmbienceVolume { get; }
 
     public ComboBox MusicFormat { get; }
 

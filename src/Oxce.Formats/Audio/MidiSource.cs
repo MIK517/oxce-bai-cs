@@ -26,6 +26,9 @@ public sealed class MidiSource : PcmAudioSource
 
     private readonly MidiSequence _sequence;
     private readonly Synthesizer _synthesizer;
+
+    // Of the instruments of a DLS file only.
+    private readonly DlsChannels? _dls;
     private readonly float[] _left = new float[BlockFrames];
     private readonly float[] _right = new float[BlockFrames];
     private int _inBlock = BlockFrames;
@@ -37,6 +40,7 @@ public sealed class MidiSource : PcmAudioSource
     {
         _sequence = sequence;
         _synthesizer = new Synthesizer(font.Font, new SynthesizerSettings(Rate) { BlockSize = BlockFrames });
+        if (font.IsDls) _dls = new DlsChannels(_synthesizer, font);
     }
 
     /// <param name="midi">The whole file.</param>
@@ -76,8 +80,8 @@ public sealed class MidiSource : PcmAudioSource
         _synthesizer.NoteOffAll(immediate: false);
         for (var channel = 0; channel < _synthesizer.ChannelCount; channel++)
         {
-            foreach (var (controller, value) in ChannelStart) _synthesizer.ProcessMidiMessage(channel, 0xB0, controller, value);
-            _synthesizer.ProcessMidiMessage(channel, 0xC0, 0, 0);
+            foreach (var (controller, value) in ChannelStart) Send(channel, 0xB0, controller, value);
+            Send(channel, 0xC0, 0, 0);
         }
     }
 
@@ -90,7 +94,7 @@ public sealed class MidiSource : PcmAudioSource
             {
                 // Each note costs time, also one that is over at once, so a small file could hold its thread. SoundFontBank bounds what one costs.
                 if (_credit-- == 0) throw new InvalidDataException("The MIDI track has too many messages at once.");
-                _synthesizer.ProcessMidiMessage(due.Status & 0x0F, due.Status & 0xF0, due.Data1, due.Data2);
+                Send(due.Status & 0x0F, due.Status & 0xF0, due.Data1, due.Data2);
             }
             _synthesizer.Render(_left, _right);
         }
@@ -101,6 +105,12 @@ public sealed class MidiSource : PcmAudioSource
         }
         _frame += BlockFrames;
         _inBlock = 0;
+    }
+
+    private void Send(int channel, int command, int data1, int data2)
+    {
+        if (_dls is null) _synthesizer.ProcessMidiMessage(channel, command, data1, data2);
+        else _dls.Send(channel, command, data1, data2);
     }
 
     private static short Sample(float value) => (short)Math.Clamp(value * (32_768f / LouderBy), short.MinValue, short.MaxValue);

@@ -17,16 +17,20 @@ public static partial class UserOptionCatalog
     public const string OthersPlayPressId = "portOthersPlayPress";
 
     /// <summary>
-    /// The sound font of MIDI music (ADR 0057): empty for the game's own, the name of a file in the user folder's <c>SoundFonts</c>, or a whole path. It has no category, so that no mod sets it (<see cref="ModUserOptions"/>) and only the
+    /// The instruments of MIDI music (ADR 0057): empty for the system's, the name of a file in the user folder's <c>SoundFonts</c>, or a whole path. It has no category, so that no mod sets it (<see cref="ModUserOptions"/>) and only the
     /// audio page shows it.
     /// </summary>
     public const string SoundFontId = "portSoundFont";
+
+    /// <summary>How much of the reference's volume a battle's ambience has, in percent (ADR 0057). Without a category like <see cref="SoundFontId"/>, as it is the player's taste alone.</summary>
+    public const string AmbienceVolumeId = "portAmbienceVolume";
 
     /// <summary>The options that the reference does not have. They come last, so that the load of the reference's own options stops where it does there.</summary>
     public static IReadOnlyList<UserOptionInfo> PortOnly { get; } =
     [
         new(OthersPlayPressId, UserOptionType.Number, "1", "STR_BATTLESCAPE", "PORT_OTHERS_PLAY_PRESS", UserOptionOwner.Other),
         new(SoundFontId, UserOptionType.Text, "", "", "", UserOptionOwner.Other),
+        new(AmbienceVolumeId, UserOptionType.Number, "100", "", "", UserOptionOwner.Other),
     ];
 
     private static readonly FrozenDictionary<string, UserOptionInfo> ById;

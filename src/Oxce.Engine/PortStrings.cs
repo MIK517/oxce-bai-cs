@@ -21,11 +21,12 @@ public static class PortStrings
         ["PORT_OTHERS_PLAY_PRESS"] = "Click while others act",
         ["PORT_OTHERS_PLAY_PRESS_DESC"] = "A click or key while aliens, civilians or panicking soldiers act: 0> does nothing, 1> speeds up their movement, 2> skips ahead.",
         ["PORT_SOUND_FONT"] = "Instruments for MIDI music",
-        ["PORT_SOUND_FONT_DESC"] = "The sound font (SF2) for MIDI and GM music, Standard or a file in the user folder's SoundFonts. The system's own instruments cannot be chosen yet.",
+        ["PORT_SOUND_FONT_DESC"] = "What MIDI and GM music is played with: the system's own instruments, or a sound font (SF2) in the user folder's SoundFonts.",
         ["PORT_SOUND_FONT_NONE"] = "None (no MIDI)",
-        ["PORT_SOUND_FONT_NONE_DESC"] = "No sound font (SF2) comes with this game: put one into the user folder's SoundFonts. The system's own instruments cannot be chosen yet.",
-        ["PORT_SOUND_FONT_SHIPPED"] = "Standard",
-        ["PORT_SOUND_FONT_SYSTEM"] = "System (no MIDI yet)",
+        ["PORT_SOUND_FONT_NONE_DESC"] = "This system has no instruments for MIDI and GM music: put a sound font (SF2) into the user folder's SoundFonts and choose it here.",
+        ["PORT_SOUND_FONT_SYSTEM"] = "System",
+        ["PORT_AMBIENCE_VOLUME"] = "Battle ambience",
+        ["PORT_AMBIENCE_VOLUME_DESC"] = "The volume of a battle's surroundings, such as waves and bubbles, against its other sounds. The right end is the original volume.",
 
         // The battle screens.
         ["PORT_CUTSCENE"] = "Cutscene: {0}",

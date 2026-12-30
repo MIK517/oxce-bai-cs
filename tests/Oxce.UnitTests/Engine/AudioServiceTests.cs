@@ -255,6 +255,32 @@ public sealed class AudioServiceTests : IDisposable
         Assert.Equal(expected, Steps());
     }
 
+    /// <summary>The port's own part of what the reference gives the ambience: without steps, heard at once, and of nothing else.</summary>
+    [Theory]
+    // 84 of 128 is 48 of the mixer's steps, 42 is 15.
+    [InlineData(84, 0.5, 100, 24)]
+    [InlineData(84, 0.5, 30, 7.2)]
+    [InlineData(84, 0.5, 0, 0)]
+    [InlineData(84, 0.5, 101, 24)]
+    [InlineData(84, 0.5, -1, 0)]
+    // Where the reference leaves the channel the sounds' own volume.
+    [InlineData(42, -1.0, 10, 1.5)]
+    public void TheAmbienceHasItsPartOfItsVolume(int sound, double ambient, int percent, double steps)
+    {
+        var audio = Open();
+        audio.AmbientVolume = ambient;
+        audio.SetVolumes(sound, 128, 128);
+        var before = Steps();
+        audio.SetVolumes(sound, 128, 128, percent);
+        Assert.Equal(before.Where(static bus => bus.Item1 != AudioBus.Ambient), Steps().Where(static bus => bus.Item1 != AudioBus.Ambient));
+        Assert.Equal(steps, Steps().Single(static bus => bus.Item1 == AudioBus.Ambient).Item2, 9);
+        // Another battle's surroundings have it too.
+        audio.AmbientVolume = 1;
+        Assert.Equal((sound == 84 ? 48 : 15) * Math.Clamp(percent, 0, 100) / 100.0, Steps().Single(static bus => bus.Item1 == AudioBus.Ambient).Item2, 9);
+        audio.SetBackground(true);
+        Assert.All(Device.Gains.Values, static gain => Assert.Equal(0, gain));
+    }
+
     [Fact]
     public void TheLoopWaitsForItsChannelARandomAmbienceTakesItAndAResponseNeverInterruptsAnother()
     {

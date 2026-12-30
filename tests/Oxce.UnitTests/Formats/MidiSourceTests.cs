@@ -145,6 +145,24 @@ public sealed class MidiSourceTests
         Assert.True(again[180_000..200_000].Max() < again[..400].Max() / 50, $"{again[180_000..200_000].Max()} of {again[..400].Max()}");
     }
 
+    /// <summary>SF2 has no rule for a key that is struck again: both notes sound, as if each were alone.</summary>
+    [Fact]
+    public void AFontKeepsBothNotesOfAKeyThatIsStruckAgain()
+    {
+        byte[] first = [0, 0x90, 69, 127], second = [20, 0x90, 69, 100];
+        var both = Play([.. first, .. second]);
+        var sum = Play([.. first, 20, 0xB0, 1, 0]).Zip(Play(second), static (one, other) => one + other).ToArray();
+        Assert.True(both[20_000..].Max() > 1_000);
+        // Each of the three is rounded.
+        Assert.InRange(both.Zip(sum, static (one, other) => Math.Abs(one - other)).Max(), 0, 3);
+
+        static short[] Play(byte[] messages)
+        {
+            using var source = Open(MidiTestFile.Make([.. messages, .. MidiTestFile.End(100)]));
+            return All(source);
+        }
+    }
+
     [Fact]
     public void MoreMessagesThanATimeCanHoldEndTheTrack()
     {

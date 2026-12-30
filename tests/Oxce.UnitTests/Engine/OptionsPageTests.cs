@@ -45,6 +45,7 @@ public sealed class OptionsPageTests
 
     private GameOptions Options => _application.Options;
 
+    /// <summary>But for the left column, which is nearer together for the port's own slider, and the port's own list on the right.</summary>
     [Fact]
     public void TheAudioPageIsTheReferencesLayout()
     {
@@ -53,10 +54,12 @@ public sealed class OptionsPageTests
         [
             "text Text 94,8 114x9 visible color=70 STR_MUSIC_VOLUME",
             "button Slider 94,18 104x16 visible color=71",
-            "text Text 94,40 114x9 visible color=70 STR_SFX_VOLUME",
-            "button Slider 94,50 104x16 visible color=71",
-            "text Text 94,72 114x9 visible color=70 STR_UI_VOLUME",
-            "button Slider 94,82 104x16 visible color=71",
+            "text Text 94,36 114x9 visible color=70 STR_SFX_VOLUME",
+            "button Slider 94,46 104x16 visible color=71",
+            "text Text 94,64 114x9 visible color=70 STR_UI_VOLUME",
+            "button Slider 94,74 104x16 visible color=71",
+            "text Text 94,92 114x9 visible color=70 Battle ambience",
+            "button Slider 94,102 104x16 visible color=71",
             "text Text 206,8 114x9 visible color=70 STR_PREFERRED_VIDEO_FORMAT",
             "text Text 206,40 114x9 visible color=70 STR_PREFERRED_MUSIC_FORMAT",
             "text Text 206,68 114x9 visible color=70 NOW Adlib",
@@ -67,8 +70,8 @@ public sealed class OptionsPageTests
             "button ComboBox 206,92 104x16 visible color=71",
             "button ComboBox 206,50 104x16 visible color=71",
             "button ComboBox 206,18 104x16 visible color=71",
-            "text Text 94,104 114x9 visible color=70 STR_SOUND_OPTIONS",
-            "button ToggleTextButton 94,114 104x16 visible color=71 STR_BACKGROUND_MUTE",
+            "text Text 94,120 114x9 visible color=70 STR_SOUND_OPTIONS",
+            "button ToggleTextButton 94,130 104x16 visible color=71 STR_BACKGROUND_MUTE",
         ], Lines());
         _harness.MatchSnapshot(Snapshot("OptionsAudio.png"));
     }
@@ -266,13 +269,13 @@ public sealed class OptionsPageTests
         }
     }
 
-    /// <summary>The port's own list: the game's font, the files of the user's folder, and a chosen one that is not among them.</summary>
+    /// <summary>The port's own list: the system's instruments, the files of the user's folder, and a chosen one that is not among them.</summary>
     [Fact]
     public void TheSoundFontIsChosenFromTheUsersFilesAndNeedsARestart()
     {
         _application.SoundFonts = ["a.sf2", "b.sf2"];
         var page = Open(Audio);
-        Assert.Equal((0, "Standard"), (page.SoundFont.Selected, page.SoundFont.Button.Content));
+        Assert.Equal((0, "System"), (page.SoundFont.Selected, page.SoundFont.Button.Content));
         Assert.False(Options.RestartNeeded);
         Choose(page.SoundFont, 2);
         Assert.Equal(("b.sf2", true), (Options.Draft.GetString("portSoundFont"), Options.RestartNeeded));
@@ -281,7 +284,7 @@ public sealed class OptionsPageTests
 
         var elsewhere = Path.Combine("folder", "c.sf2");
         page = Open(Audio, UserOptions.Defaults.With("portSoundFont", elsewhere));
-        Assert.Equal(["Standard", "a.sf2", "b.sf2", "folder/c.sf2"], Fonts(page));
+        Assert.Equal(["System", "a.sf2", "b.sf2", "folder/c.sf2"], Fonts(page));
         Assert.Equal((3, "folder/c.sf2"), (page.SoundFont.Selected, page.SoundFont.Button.Content));
         Choose(page.SoundFont, 1);
         Assert.Equal("a.sf2", Options.Draft.GetString("portSoundFont"));
@@ -289,15 +292,15 @@ public sealed class OptionsPageTests
         Assert.Equal(elsewhere, Options.Draft.GetString("portSoundFont"));
 
         // One of the same name elsewhere, and one in no folder.
-        Assert.Equal(["Standard", "a.sf2", "b.sf2", "folder/a.sf2"], Fonts(Open(Audio, UserOptions.Defaults.With("portSoundFont", Path.Combine("folder", "a.sf2")))));
+        Assert.Equal(["System", "a.sf2", "b.sf2", "folder/a.sf2"], Fonts(Open(Audio, UserOptions.Defaults.With("portSoundFont", Path.Combine("folder", "a.sf2")))));
         var root = Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, "a.sf2");
-        Assert.Equal(["Standard", "a.sf2", "b.sf2", root], Fonts(Open(Audio, UserOptions.Defaults.With("portSoundFont", root))));
-        // The system's instruments are no file, and are not there yet.
+        Assert.Equal(["System", "a.sf2", "b.sf2", root], Fonts(Open(Audio, UserOptions.Defaults.With("portSoundFont", root))));
+        // The system's instruments by their name are the first entry too.
         foreach (var system in new[] { "system", "System" })
         {
             page = Open(Audio, UserOptions.Defaults.With("portSoundFont", system));
-            Assert.Equal(["Standard", "a.sf2", "b.sf2", "System (no MIDI yet)"], Fonts(page));
-            Assert.Equal((3, "System (no MIDI yet)"), (page.SoundFont.Selected, page.SoundFont.Button.Content));
+            Assert.Equal(["System", "a.sf2", "b.sf2"], Fonts(page));
+            Assert.Equal((0, "System"), (page.SoundFont.Selected, page.SoundFont.Button.Content));
         }
         // The same file where the system does not tell the cases apart, else one that is not there.
         page = Open(Audio, UserOptions.Defaults.With("portSoundFont", "B.SF2"));
@@ -307,18 +310,18 @@ public sealed class OptionsPageTests
         static IEnumerable<string> Fonts(OptionsAudioState page) => Enumerable.Range(0, page.SoundFont.List.TextRowCount).Select(row => page.SoundFont.List.GetCellText(row, 0));
     }
 
-    /// <summary>A game without its own font says so in the list, and both texts name the system's instruments, which are not there yet.</summary>
+    /// <summary>A system without instruments is told by the list, and both texts name the folder for the player's own.</summary>
     [Fact]
-    public void AMissingFontOfTheGameIsToldByTheListAndItsTooltip()
+    public void ASystemWithoutInstrumentsIsToldByTheListAndItsTooltip()
     {
-        (_application.HasShippedSoundFont, _application.SoundFonts) = (false, ["a.sf2"]);
+        (_application.HasSystemInstruments, _application.SoundFonts) = (false, ["a.sf2"]);
         var page = Open(Audio);
         Assert.Equal((0, "None (no MIDI)"), (page.SoundFont.Selected, page.SoundFont.Button.Content));
         Assert.Equal("None (no MIDI)", page.SoundFont.List.GetCellText(0, 0));
         AssertTooltips(page, (page.SoundFont, PortStrings.English["PORT_SOUND_FONT_NONE_DESC"]));
-        foreach (var id in new[] { "PORT_SOUND_FONT_DESC", "PORT_SOUND_FONT_NONE_DESC" })
+        foreach (var id in new[] { "PORT_SOUND_FONT_DESC", "PORT_SOUND_FONT_NONE_DESC", "PORT_AMBIENCE_VOLUME_DESC" })
         {
-            Assert.Contains("The system's own instruments cannot be chosen yet.", PortStrings.English[id], StringComparison.Ordinal);
+            if (id != "PORT_AMBIENCE_VOLUME_DESC") Assert.Contains("the user folder's SoundFonts", PortStrings.English[id], StringComparison.Ordinal);
             // In the room of the tooltip.
             page.Tooltip.SetText(PortStrings.English[id]);
             Assert.InRange(page.Tooltip.GetTextHeight(), 1, page.Tooltip.Height);
@@ -351,6 +354,7 @@ public sealed class OptionsPageTests
     {
         var audio = Open(Audio);
         AssertTooltips(audio, (audio.MusicVolume, "STR_MUSIC_VOLUME_DESC"), (audio.SoundVolume, "STR_SFX_VOLUME_DESC"), (audio.InterfaceVolume, "STR_UI_VOLUME_DESC"),
+            (audio.AmbienceVolume, PortStrings.English["PORT_AMBIENCE_VOLUME_DESC"]),
             (audio.MusicFormat, "STR_PREFERRED_MUSIC_FORMAT_DESC"), (audio.SoundFormat, "STR_PREFERRED_SFX_FORMAT_DESC"),
             (audio.VideoFormat, "STR_PREFERRED_VIDEO_FORMAT_DESC"), (audio.BackgroundMute, "STR_BACKGROUND_MUTE_DESC"),
             (audio.SoundFont, PortStrings.English["PORT_SOUND_FONT_DESC"]));
@@ -371,21 +375,23 @@ public sealed class OptionsPageTests
     [InlineData(false)]
     public void TheVolumesAreToldWhileASliderMovesAndCancelBringsTheStoredOnesBack(bool ok)
     {
-        var page = Open(Audio, UserOptions.Defaults.With("soundVolume", "40").With("musicVolume", "50").With("uiVolume", "60"));
+        var page = Open(Audio, UserOptions.Defaults.With("soundVolume", "40").With("musicVolume", "50").With("uiVolume", "60").With("portAmbienceVolume", "70"));
         // Who sets the callback hears the volumes in force at once.
-        Assert.Equal([new GameVolumes(40, 50, 60)], _volumes);
-        Assert.Equal(new GameVolumes(40, 50, 60), _harness.App.Volumes);
+        Assert.Equal([new GameVolumes(40, 50, 60, 70)], _volumes);
+        Assert.Equal(new GameVolumes(40, 50, 60, 70), _harness.App.Volumes);
         Drag(page.MusicVolume, left: false);
         Drag(page.SoundVolume, left: true);
         Drag(page.InterfaceVolume, left: false);
-        var chosen = new GameVolumes(0, 128, 128);
-        Assert.Contains(new GameVolumes(40, 128, 60), _volumes);
-        Assert.Contains(new GameVolumes(0, 128, 60), _volumes);
+        Drag(page.AmbienceVolume, left: true);
+        var chosen = new GameVolumes(0, 128, 128, 0);
+        Assert.Contains(new GameVolumes(40, 128, 60, 70), _volumes);
+        Assert.Contains(new GameVolumes(0, 128, 60, 70), _volumes);
+        Assert.Contains(new GameVolumes(0, 128, 128, 70), _volumes);
         Assert.Equal((chosen, chosen), (_volumes[^1], _harness.App.Volumes));
         // Told, but not the application's options yet.
         Assert.Equal(50, _harness.App.Options.GetInt("musicVolume"));
         _harness.Click(ok ? page.Ok : page.Cancel);
-        Assert.Equal(ok ? chosen : new GameVolumes(40, 50, 60), _volumes[^1]);
+        Assert.Equal(ok ? chosen : new GameVolumes(40, 50, 60, 70), _volumes[^1]);
         Assert.Equal((ok ? 128 : 50, ok ? 1 : 0), (_harness.App.Options.GetInt("musicVolume"), _saved.Count));
     }
 

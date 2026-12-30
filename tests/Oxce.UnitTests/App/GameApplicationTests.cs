@@ -1533,21 +1533,51 @@ public sealed class GameApplicationTests : IDisposable
         var folder = Directory.CreateDirectory(Path.Combine(User, SoundFontFile.FolderName)).FullName;
         if (there) File.WriteAllBytes(Path.Combine(folder, "made.sf2"), new SoundFontTestFile().ToArray());
         Assert.Equal(there ? ["made.sf2"] : [], game.SoundFonts);
-        Assert.Equal((AppContext.BaseDirectory, false), (game.ProgramFolder, File.Exists(Path.Combine(User, "SoundFonts", "default.sf2"))));
-        game.ProgramFolder = User;
-        Assert.False(game.HasShippedSoundFont);
-        File.WriteAllBytes(Path.Combine(folder, "default.sf2"), [1]);
-        Assert.True(game.HasShippedSoundFont);
         RunToMenu();
         _soundLoads.Run();
         Cycle();
         var description = CampaignComposition.DescribeSounds(game.Audio);
-        if (there) Assert.EndsWith($"; music: GMSTORY, playing as Midi with the sound font 'Made font' ({Path.Combine(folder, "made.sf2")}); empty music buffers: 0", description, StringComparison.Ordinal);
+        if (there) Assert.EndsWith($"; music: GMSTORY, playing as Midi with the instruments 'Made font' ({Path.Combine(folder, "made.sf2")}); empty music buffers: 0", description, StringComparison.Ordinal);
         else Assert.EndsWith("; music: none; empty music buffers: 0", description, StringComparison.Ordinal);
-        Assert.Equal(there ? 0 : 1, Log.Count(static line => line.Contains("The option portSoundFont names another SF2 file", StringComparison.Ordinal)));
+        Assert.Equal(there ? 0 : 1, Log.Count(static line => line.Contains("The option portSoundFont names an SF2 file", StringComparison.Ordinal)));
         Assert.False(CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
         game.Audio.StopMusic();
         Assert.Equal(there, CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
+    }
+
+    /// <summary>Without the option it is the system's instruments that MIDI music plays with.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MidiMusicPlaysWithTheSystemsInstrumentsByDefault(bool there)
+    {
+        InstallStory();
+        File.Delete(Path.Combine(Data, "standard", "xcom1", "SOUND", "gmstory.wav"));
+        WriteTrack("gmstory.mid", MidiTestFile.Make([0, 0x90, 69, 127, .. MidiTestFile.End(100)]));
+        var path = Path.Combine(_root, "made.dls");
+        File.WriteAllBytes(path, new DlsTestFile().ToArray());
+        if (there) _systemInstruments = [path];
+        var game = Open();
+        Assert.Equal(there, game.HasSystemInstruments);
+        RunToMenu();
+        _soundLoads.Run();
+        Cycle();
+        Assert.EndsWith(there ? $"; music: GMSTORY, playing as Midi with the instruments 'Made DLS' ({path}); empty music buffers: 0" : "; music: none; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);
+        Assert.Equal(there ? 0 : 1, Log.Count(static line => line.Contains("The system has none. The option portSoundFont names an SF2 file", StringComparison.Ordinal)));
+    }
+
+    /// <summary>What the tests replace is by itself what the system has, for the game and for the unattended runs.</summary>
+    [Fact]
+    public void TheSystemsInstrumentsAreLookedForWhereNobodyNamesOthers()
+    {
+        var system = SoundFontFile.FindSystemFiles();
+        Install();
+        var game = Open();
+        RunToMenu();
+        Assert.Equal(system, _foundInstruments);
+        var library = CampaignComposition.LoadMusic(game.Content!.Content.Presentation, UserOptions.Defaults, User, mute: false, NullDiagnosticSink.Instance)!;
+        library.SoundFont!.Load();
+        Assert.Contains(library.SoundFont.Path, system.DefaultIfEmpty(""));
     }
 
     [Fact]
@@ -2348,6 +2378,10 @@ public sealed class GameApplicationTests : IDisposable
     public void TheTerminalsPromptIsTheFolderAsDosNamesIt(string? executable, bool windows, string expected) =>
         Assert.Equal(expected, GameApplication.DosPath(executable, windows));
 
+    // None, so that a test does not depend on the system it runs on.
+    private IReadOnlyList<string> _systemInstruments = [];
+    private IReadOnlyList<string>? _foundInstruments;
+
     private GameApplication Open(params string[] arguments) => Open(seed: null, openFolder: null, arguments);
 
     private GameApplication Open(Func<ulong>? seed, params string[] arguments) => Open(seed, null, arguments);
@@ -2379,6 +2413,8 @@ public sealed class GameApplicationTests : IDisposable
             _devices.Add((options, new RecordingAudioDevice()));
             return _devices[^1].Device;
         }, _soundLoads);
+        _foundInstruments = _game.SystemInstruments;
+        _game.SystemInstruments = _systemInstruments;
         _game.App.WindowSized(640, 400);
         _game.Open();
     }

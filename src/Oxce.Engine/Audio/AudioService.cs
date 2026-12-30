@@ -40,6 +40,7 @@ public sealed partial class AudioService : IDisposable
     private int _soundVolume = AudioVolumeCurve.MaximumSetting;
     private int _musicVolume = AudioVolumeCurve.MaximumSetting;
     private int _interfaceVolume = AudioVolumeCurve.MaximumSetting;
+    private int _ambiencePercent = 100;
     private bool _background;
     // Whether the ambience was asked to be repeated since it was last stopped.
     private bool _loopsAmbience;
@@ -131,8 +132,13 @@ public sealed partial class AudioService : IDisposable
     }
 
     /// <summary><c>Game::setVolume</c>, each from 0 to 128: a greater one is the maximum, and a negative one changes nothing.</summary>
-    public void SetVolumes(int sound, int music, int userInterface)
+    /// <param name="sound">The sounds'.</param>
+    /// <param name="music">The music's.</param>
+    /// <param name="userInterface">The interface's.</param>
+    /// <param name="ambiencePercent">The port's own: how much of its volume in the reference an ambience has, from 0 to 100.</param>
+    public void SetVolumes(int sound, int music, int userInterface, int ambiencePercent = 100)
     {
+        _ambiencePercent = Math.Clamp(ambiencePercent, 0, 100);
         if (sound >= 0) _soundVolume = Math.Min(sound, AudioVolumeCurve.MaximumSetting);
         if (music >= 0) _musicVolume = Math.Min(music, AudioVolumeCurve.MaximumSetting);
         if (userInterface >= 0) _interfaceVolume = Math.Min(userInterface, AudioVolumeCurve.MaximumSetting);
@@ -273,7 +279,8 @@ public sealed partial class AudioService : IDisposable
         Set(AudioBus.Effects, sound);
         Set(AudioBus.UnitResponse, sound);
         // Mix_Volume(-1) has set every channel before, and a negative volume only asks for the channel's.
-        Set(AudioBus.Ambient, ambience < 0 ? sound : ambience);
+        // The port's own factor is no step of the mixer, so that a low volume has more than a few.
+        Output.SetBusGain(AudioBus.Ambient, (ambience < 0 ? sound : ambience) * _ambiencePercent / (100.0 * AudioVolumeCurve.MaximumSetting));
         Set(AudioBus.UserInterface, _background ? 0 : AudioVolumeCurve.ToLegacyMixerVolume(_interfaceVolume));
         SetMusicGain(_track is { Audio.HasOwnVolume: true });
         if (_track is { Audio.HasOwnVolume: true }) HoldTrack();

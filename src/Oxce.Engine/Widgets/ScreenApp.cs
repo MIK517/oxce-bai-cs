@@ -35,8 +35,8 @@ public readonly record struct ScreenWindowMode(
     (int X, int Y)? Position,
     bool Centered);
 
-/// <summary>The volumes of <c>Game::setVolume</c>, from 0 to 128.</summary>
-public readonly record struct GameVolumes(int Sound, int Music, int Interface);
+/// <summary>The volumes of <c>Game::setVolume</c>, from 0 to 128, and the port's own of a battle's ambience, in percent of what the sound's gives it.</summary>
+public readonly record struct GameVolumes(int Sound, int Music, int Interface, int Ambience = 100);
 
 /// <summary>
 /// The app's composition of the presentation, Game.cpp's constructor and run loop without SDL: the screen context with
@@ -181,7 +181,7 @@ public sealed partial class ScreenApp
     {
         Context.Audio = audio ?? throw new ArgumentNullException(nameof(audio));
         TakeOptions(audio);
-        VolumesChanged = volumes => audio.SetVolumes(volumes.Sound, volumes.Music, volumes.Interface);
+        VolumesChanged = volumes => audio.SetVolumes(volumes.Sound, volumes.Music, volumes.Interface, volumes.Ambience);
         BackgroundMute = audio.SetBackground;
         Context.ButtonPressSound = audio.PlayButtonPress;
         // Only the top's windows open, and each only once.
@@ -199,7 +199,7 @@ public sealed partial class ScreenApp
     public void SetVolumes(UserOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var volumes = new GameVolumes(options.GetInt("soundVolume"), options.GetInt("musicVolume"), options.GetInt("uiVolume"));
+        var volumes = new GameVolumes(options.GetInt("soundVolume"), options.GetInt("musicVolume"), options.GetInt("uiVolume"), options.GetInt(UserOptionCatalog.AmbienceVolumeId));
         if (volumes == Volumes) return;
         Volumes = volumes;
         VolumesChanged?.Invoke(volumes);

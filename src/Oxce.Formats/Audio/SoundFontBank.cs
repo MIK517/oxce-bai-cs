@@ -25,19 +25,82 @@ public sealed class SoundFontBank
     // The regions that are compared key by key, over all presets, as many of them may share one large instrument.
     private const int MaximumComparedRegions = 1_048_576;
 
-    private SoundFontBank(SoundFont font) => (Font, Name) = (font, font.Info.BankName);
+    // Of a DLS file only: its instruments by their places, and the regions of which a key may sound more than once.
+    private readonly Dictionary<(int Bank, int Program), Preset>? _places;
+    private readonly HashSet<InstrumentRegion>? _overlapping;
+
+    // What the synthesizer plays for a place that has nothing in the bank 0 either.
+    private readonly Preset? _lowest;
+
+    private SoundFontBank(SoundFont font, IReadOnlyList<bool>? overlaps)
+    {
+        (Font, Name) = (font, font.Info.BankName);
+        if (overlaps is null) return;
+        _places = font.Presets.ToDictionary(static preset => (preset.BankNumber, preset.PatchNumber));
+        _lowest = font.Presets.MinBy(static preset => (preset.BankNumber, preset.PatchNumber));
+        _overlapping = new(ReferenceEqualityComparer.Instance);
+        // The converted font has the regions in the order in which they were written.
+        foreach (var (region, overlapping) in font.Instruments.SelectMany(static instrument => instrument.Regions).Zip(overlaps, static (region, overlapping) => (region, overlapping)))
+            if (overlapping) _overlapping.Add(region);
+    }
 
     /// <summary>The name that the font gives itself.</summary>
     public string Name { get; }
 
     internal SoundFont Font { get; }
 
-    /// <summary>Reads a whole font, whose samples stay in memory.</summary>
+    /// <summary>Whether the instruments are those of a DLS file.</summary>
+    internal bool IsDls => _places is not null;
+
+    /// <summary>The presets with their places; those of the drums have the bank 128.</summary>
+    internal IEnumerable<(string Name, int Bank, int Program)> Presets => Font.Presets.Select(static preset => (preset.Name, preset.BankNumber, preset.PatchNumber));
+
+    /// <summary>Whether a note lets the earlier ones of its key and channel go, as DLS has it for all regions that do not say otherwise. The instrument is looked for as the synthesizer does. It allocates nothing, as it is asked for each note.</summary>
+    /// <param name="bank">The bank, 128 more for the drums'.</param>
+    /// <param name="program">The program.</param>
+    /// <param name="key">The key of the note.</param>
+    /// <param name="velocity">Its loudness.</param>
+    internal bool EndsEarlierNotes(int bank, int program, int key, int velocity)
+    {
+        if (_places is null) return false;
+        if (!_places.TryGetValue((bank, program), out var preset) && !_places.TryGetValue(bank < 128 ? (0, program) : (128, 0), out preset)) preset = _lowest!;
+        var regions = preset.Regions;
+        for (var at = 0; at < regions.Count; at++)
+        {
+            if (!regions[at].Contains(key, velocity)) continue;
+            var inner = regions[at].Instrument.Regions;
+            for (var part = 0; part < inner.Count; part++) if (inner[part].Contains(key, velocity) && !_overlapping!.Contains(inner[part])) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Reads a whole font, whose samples stay in memory. A file of DLS instruments, as Windows and macOS have one, is made into a font first, which is checked like any other.</summary>
     /// <param name="file">The file, which can be sought. The caller closes it.</param>
-    /// <exception cref="InvalidDataException">The file is damaged, too large or no SF2 font.</exception>
+    /// <exception cref="InvalidDataException">The file is damaged, too large or neither an SF2 font nor a DLS file.</exception>
     public static SoundFontBank Load(Stream file)
     {
         ArgumentNullException.ThrowIfNull(file);
+        if (HasDlsHead(file))
+        {
+            var (converted, overlaps) = Convert(file);
+            using var stream = new MemoryStream(converted, writable: false);
+            return Load(stream, overlaps);
+        }
+        return Load(file, overlaps: null);
+    }
+
+    // Apart from what follows, so that the file is not held in memory any more while the converted font is read.
+    private static DlsSoundFont.Converted Convert(Stream file)
+    {
+        if (file.Length > DlsSoundFont.MaximumFileBytes) throw new InvalidDataException($"The DLS file is larger than the limit of {DlsSoundFont.MaximumFileBytes / (1024 * 1024)} MiB.");
+        var dls = new byte[file.Length];
+        file.Position = 0;
+        file.ReadExactly(dls);
+        return DlsSoundFont.Convert(dls);
+    }
+
+    private static SoundFontBank Load(Stream file, IReadOnlyList<bool>? overlaps)
+    {
         if (file.Length > MaximumFileBytes) throw new InvalidDataException($"The sound font is larger than the limit of {MaximumFileBytes / (1024 * 1024)} MiB.");
         Check(file);
         file.Position = 0;
@@ -51,7 +114,14 @@ public sealed class SoundFontBank
             throw new InvalidDataException($"The sound font cannot be read: {error.Message}", error);
         }
         CheckRegions(font);
-        return new SoundFontBank(font);
+        return new SoundFontBank(font, overlaps);
+    }
+
+    private static bool HasDlsHead(Stream file)
+    {
+        Span<byte> head = stackalloc byte[12];
+        file.Position = 0;
+        return file.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) == head.Length && head[..4].SequenceEqual("RIFF"u8) && head[8..].SequenceEqual("DLS "u8);
     }
 
     // What a note may cost: MidiSource bounds the notes alone.

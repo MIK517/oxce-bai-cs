@@ -91,6 +91,16 @@ dotnet run --project src\Oxce.App --configuration Release -- -data artifacts\pri
 options' pages, changes the display and brings it back, opens a new campaign from the main menu, loads the first save of the list when there is one, and
 ends on the geoscape. It saves options, so it needs a user folder of its own (`-user <folder>`). A failed start shows its reason on the screen and in `openxcom.log` in the user folder.
 
+### MIDI music
+
+Terror from the Deep has only MIDI music, and UFO has it besides its AdLib music. The game ships no instruments for it:
+
+- By default it plays with the system's own: those of Windows or macOS, or a sound font (SF2) that a Linux distribution has installed. This has been tried on Windows only so far.
+- We recommend [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS), which is free. Get it from its project's page, put its `.sf2` file into the
+  folder `SoundFonts` of the user folder (make the folder if there is none), and choose it in the main menu under Options, Audio, "Instruments for MIDI music".
+  Other SF2 fonts are chosen the same way, but not every one works: a font of more than 256 MiB, or with more than 64 regions for one note, is refused, and one that depends on its modulators sounds different from what its author meant.
+- Without either, or when the file cannot be read, there is no MIDI music, and `openxcom.log` says so once.
+
 ## Campaign view
 
 The campaign runs through the indexed SDL client (geoscape, bases, logistics, interception and the

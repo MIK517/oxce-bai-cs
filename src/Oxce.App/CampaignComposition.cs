@@ -99,13 +99,19 @@ internal static class CampaignComposition
     }
 
     /// <summary>
-    /// The music of the content by the option <c>preferredMusic</c>, of which no track is opened yet, with the sound font of <c>portSoundFont</c>, which the first MIDI track reads; null for a mute game. Any thread may call it.
+    /// The music of the content by the option <c>preferredMusic</c>, of which no track is opened yet, with the instruments of <c>portSoundFont</c>, which the first MIDI track reads; null for a mute game. Any thread may call it.
     /// </summary>
-    public static MusicLibrary? LoadMusic(RuntimePresentationContent presentation, UserOptions options, string userFolder, bool mute, IDiagnosticSink log)
+    /// <param name="presentation">The content.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="userFolder">The folder with the player's own fonts.</param>
+    /// <param name="mute">Whether there is no sound device.</param>
+    /// <param name="log">Told of what is missing.</param>
+    /// <param name="systemInstruments">The files with the system's instruments; null for <see cref="SoundFontFile.FindSystemFiles"/>, and only a test names others.</param>
+    public static MusicLibrary? LoadMusic(RuntimePresentationContent presentation, UserOptions options, string userFolder, bool mute, IDiagnosticSink log, IReadOnlyList<string>? systemInstruments = null)
     {
         ArgumentNullException.ThrowIfNull(presentation);
         return mute ? null : new MusicLibrary(presentation.LoadMusicTracks(options, log), log,
-            new SoundFontFile(SoundFontFile.Find(options.GetString(UserOptionCatalog.SoundFontId), AppContext.BaseDirectory, userFolder), log));
+            new SoundFontFile(SoundFontFile.Find(options.GetString(UserOptionCatalog.SoundFontId), userFolder, systemInstruments ?? SoundFontFile.FindSystemFiles()), log));
     }
 
     /// <summary>What an unattended run tells of the sounds: how many of the last cues came to what, and the last track with whether it plays.</summary>
@@ -118,11 +124,11 @@ internal static class CampaignComposition
         var outcomes = cues.Skip((int)Math.Max(0, since - (audio.CuesLogged - cues.Count))).GroupBy(static cue => cue.Outcome).OrderBy(static group => group.Key).Select(static group => $"{group.Key} {group.Count()}");
         return $"SDL audio driver: {(audio.Mute ? "(none)" : SdlRuntimeInfo.CurrentAudioDriver)}; sound cues: {string.Join(", ", outcomes.DefaultIfEmpty("none"))}; " +
             (audio.CurrentTrack.Length == 0 ? "music: none" : $"music: {audio.CurrentTrack}, {(audio.IsMusicPlaying ? $"playing as {audio.MusicFormat}" : "not playing")}") +
-            (audio.MusicFormat == RuntimeMusicFormat.Midi ? $" with the sound font '{audio.SoundFont?.Load()?.Name}' ({audio.SoundFont?.Path})" : "") +
+            (audio.MusicFormat == RuntimeMusicFormat.Midi ? $" with the instruments '{audio.SoundFont?.Load()?.Name}' ({audio.SoundFont?.Path})" : "") +
             $"; empty music buffers: {audio.EmptyMusicBuffers}";
     }
 
-    /// <summary>Whether an unattended run is without music that it should have: the content has a file for a track of <paramref name="name"/>, also one that cannot be opened but not MIDI without a sound font, and none of them plays.</summary>
+    /// <summary>Whether an unattended run is without music that it should have: the content has a file for a track of <paramref name="name"/>, also one that cannot be opened but not MIDI without instruments, and none of them plays.</summary>
     public static bool LacksMusic(AudioService audio, RuntimePresentationContent presentation, UserOptions options, string name)
     {
         ArgumentNullException.ThrowIfNull(audio);

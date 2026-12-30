@@ -222,7 +222,7 @@ public sealed class MusicLibraryTests
         game.Write("SOUND/gmgeo2.mid", MidiTestFile.Make([0, 0x90, 69, 127, .. MidiTestFile.End(20)]));
         game.Write("SOUND/gmgeo3.mid", "no sound"u8.ToArray());
         game.Write("font.sf2", new SoundFontTestFile().ToArray());
-        var library = Library(game, new SoundFontFile(game.PathOf("font.sf2"), game.Diagnostics));
+        var library = Library(game, new SoundFontFile([game.PathOf("font.sf2")], game.Diagnostics));
         foreach (var track in new[] { "GMGEO1", "GMGEO2" })
         {
             using var source = library.Open(track, static source => source);
@@ -238,7 +238,7 @@ public sealed class MusicLibraryTests
     /// <summary>One diagnostic, which names the option, whatever number of tracks asks for the font.</summary>
     [Theory]
     [InlineData(false, "there is no such file")]
-    [InlineData(true, "The file is no sound font.")]
+    [InlineData(true, "The file is no sound font")]
     public void WithoutASoundFontMidiIsPassedOverAndToldOnce(bool damaged, string reason)
     {
         using var game = new SoundLibraryTests.Game("musics:\n  - type: GMGEO1\n  - type: GMGEO2\n  - type: GMINTER1\n  - type: GMNONE\n");
@@ -246,7 +246,7 @@ public sealed class MusicLibraryTests
         game.Write("SOUND/gmgeo2.wav", SoundFileCodecTests.Wave(1, 2, 3));
         if (damaged) game.Write("font.sf2", "no sound font"u8.ToArray());
         var path = game.PathOf("font.sf2");
-        var library = Library(game, new SoundFontFile(path, game.Diagnostics));
+        var library = Library(game, new SoundFontFile([path], game.Diagnostics));
         // Nothing asks for it before a track does.
         Assert.Empty(game.Diagnostics.Snapshot());
         foreach (var track in new[] { "GMGEO1", "GMINTER1" }) Assert.Null(library.Open(track, static source => source));
@@ -254,7 +254,7 @@ public sealed class MusicLibraryTests
         Assert.Equal(["GMGEO2"], library.Tracks);
         library.ReportMissing("GMINTER", 0);
         library.ReportMissing("GMGEO", 1);
-        Assert.Equal((ModDiagnosticCodes.MissingSoundFont, $"MIDI music and GM.CAT are not played without a sound font. '{path}' cannot be used: {reason}. The option portSoundFont names another SF2 file"),
+        Assert.Equal((ModDiagnosticCodes.MissingSoundFont, $"MIDI music and GM.CAT are not played without instruments. '{path}' cannot be used: {reason}. The option portSoundFont names an SF2 file"),
             game.Diagnostics.Snapshot().Select(static item => (item.Code, item.Message)).Single());
         library.ReportMissing("GMNONE", 0);
         library.ReportMissing("GMGEO", 7);
@@ -262,34 +262,73 @@ public sealed class MusicLibraryTests
     }
 
     [Fact]
-    public void TheSoundFontIsTheGamesOwnOneOfTheUsersFolderOrAWholePath()
+    public void TheInstrumentsAreTheSystemsOneOfTheUsersFolderOrAWholePath()
     {
         using var game = new SoundLibraryTests.Game();
         var user = game.PathOf("user");
-        Assert.Equal(Path.Combine("program", "SoundFonts", "default.sf2"), SoundFontFile.Find("", "program", user));
-        Assert.Equal(Path.Combine(user, "SoundFonts", "a.sf2"), SoundFontFile.Find("a.sf2", "program", user));
-        Assert.Equal(game.PathOf("b.sf2"), SoundFontFile.Find(game.PathOf("b.sf2"), "program", user));
-        Assert.Empty(SoundFontFile.List(user));
+        // Also where a file of the user's folder has the name.
+        game.Write("user/SoundFonts/system", [1]);
+        foreach (var option in new[] { "", "system", "System" }) Assert.Equal(["one", "two"], SoundFontFile.Find(option, user, ["one", "two"]));
+        Assert.Equal([Path.Combine(user, "SoundFonts", "a.sf2")], SoundFontFile.Find("a.sf2", user, ["one"]));
+        Assert.Equal([game.PathOf("b.sf2")], SoundFontFile.Find(game.PathOf("b.sf2"), user, ["one"]));
+        Assert.Empty(SoundFontFile.List(game.PathOf("nobody")));
         foreach (var name in new[] { "b.SF2", "a.sf2", "c.txt", "sub/d.sf2" }) game.Write($"user/SoundFonts/{name}", [1]);
         Assert.Equal(["a.sf2", "b.SF2"], SoundFontFile.List(user));
-        Assert.False(SoundFontFile.IsShipped(user));
-        game.Write("user/SoundFonts/default.sf2", [1]);
-        Assert.True(SoundFontFile.IsShipped(user));
     }
 
-    /// <summary>They are Phase 8 branch 5's S11b; until then the value is refused by its name, also when a file of the user's folder has it.</summary>
-    [Theory]
-    [InlineData("system")]
-    [InlineData("System")]
-    public void TheSystemsInstrumentsAreRefusedByName(string option)
+    /// <summary>The places are written out here, so that a wrong one fails wherever the system has the file.</summary>
+    [Fact]
+    public void TheSystemsInstrumentsAreFoundWhereTheSystemHasThem()
+    {
+        var found = SoundFontFile.FindSystemFiles();
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        {
+            var path = OperatingSystem.IsWindows() ? Environment.GetEnvironmentVariable("SystemRoot") + @"\System32\drivers\gm.dls" : "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls";
+            Assert.Equal(File.Exists(path) ? [path] : [], found, StringComparer.OrdinalIgnoreCase);
+            return;
+        }
+        string[] folders = ["/usr/share/sounds/sf2", "/usr/share/soundfonts", "/usr/local/share/soundfonts"];
+        var fonts = folders.Where(Directory.Exists).SelectMany(Directory.GetFiles)
+            .Where(static file => file.EndsWith(".sf2", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(fonts.Order(StringComparer.Ordinal), found.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Those of Linux, where a font for all instruments goes before one that may have a part of them, whatever folder it is in.</summary>
+    [Fact]
+    public void TheFontsOfASystemsFoldersAreInTheOrderOfTheirWorth()
     {
         using var game = new SoundLibraryTests.Game();
-        game.Write("user/SoundFonts/system", new SoundFontTestFile().ToArray());
-        var font = new SoundFontFile(SoundFontFile.Find(option, "program", game.PathOf("user")), game.Diagnostics);
+        foreach (var name in new[] { "one/piano.sf2", "one/TimGM6mb.sf2", "one/FluidR3_GM.sf2", "two/default.sf2", "two/a.sf2", "two/default.sf3" }) game.Write(name, [1]);
+        string[] expected = ["two/default.sf2", "one/FluidR3_GM.sf2", "one/TimGM6mb.sf2", "one/piano.sf2", "two/a.sf2"];
+        Assert.Equal(expected.Select(name => Path.GetFullPath(game.PathOf(name))),
+            SoundFontFile.FindFonts(game.PathOf("one"), game.PathOf("none"), game.PathOf("two")).Select(Path.GetFullPath));
+    }
+
+    /// <summary>The first that can be read is taken, a font or a file of DLS instruments, and the others are not told of then.</summary>
+    [Theory]
+    [InlineData(false, "Made font")]
+    [InlineData(true, "Made DLS")]
+    public void TheFirstOfTheSystemsFilesThatCanBeReadIsTaken(bool dls, string name)
+    {
+        using var game = new SoundLibraryTests.Game();
+        game.Write("damaged", "no sound font"u8.ToArray());
+        game.Write("good", dls ? new DlsTestFile().ToArray() : new SoundFontTestFile().ToArray());
+        var font = new SoundFontFile([game.PathOf("none"), game.PathOf("damaged"), game.PathOf("good"), game.PathOf("more")], game.Diagnostics);
+        Assert.Equal("", font.Path);
+        Assert.Equal((name, game.PathOf("good")), (font.Load()?.Name, font.Path));
+        Assert.Empty(game.Diagnostics.Snapshot());
+    }
+
+    [Fact]
+    public void ASystemWithoutInstrumentsIsToldOnceWithTheOption()
+    {
+        using var game = new SoundLibraryTests.Game();
+        var font = new SoundFontFile([], game.Diagnostics);
         Assert.Null(font.Load());
         Assert.Null(font.Load());
-        Assert.Equal((ModDiagnosticCodes.MissingSoundFont, "MIDI music and GM.CAT are not played: the system's instruments, which the option portSoundFont names, are not supported yet (Phase 8 branch 5, S11b)"),
+        Assert.Equal((ModDiagnosticCodes.MissingSoundFont, "MIDI music and GM.CAT are not played without instruments. The system has none. The option portSoundFont names an SF2 file"),
             game.Diagnostics.Snapshot().Select(static item => (item.Code, item.Message)).Single());
+        Assert.Equal("", font.Path);
     }
 
     private static IEnumerable<string> Describe(RuntimeMusicTracks tracks) => tracks.Names.SelectMany(track => tracks.SourcesOf(track).Select(source =>

@@ -190,12 +190,35 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
     [InlineData("xcom2", RuntimeMusicFormat.Midi, "GMATTBAS 16, GMBIGMAR 16, GMDEBGOO 14, GMDEBPOR 28, GMDEFBAS 17, GMGEO1 124, GMGEO2 123, GMGEO3 160, GMGEO4 96, GMGEO5 91, GMGEO6 96, GMINTER0 32, GMINTER1 21, GMINTER2 54, GMINTER3 41, GMISPOSH 32, GMNEWINT 131, GMSIG 27, GMTACDRY 183, GMTACWET 146, GMWAITLO 23")]
     public void EveryOriginalMidiTrackPlaysToItsEnd(string master, RuntimeMusicFormat preferred, string seconds)
     {
+        var diagnostics = new DiagnosticCollector();
+        using var font = new MadeSoundFont(diagnostics);
+        Assert.Equal(seconds, PlayToTheEnd(master, preferred, font.File, 1_000, diagnostics));
+    }
+
+    /// <summary>The same with the instruments of the system that the test runs on, which are read where they lie: all of General MIDI, and each track is heard.</summary>
+    [Theory]
+    [InlineData("xcom1", RuntimeMusicFormat.GeneralMidi, 14)]
+    [InlineData("xcom2", RuntimeMusicFormat.Midi, 21)]
+    public void EveryOriginalMidiTrackPlaysWithTheSystemsInstruments(string master, RuntimeMusicFormat preferred, int tracks)
+    {
+        var files = SoundFontFile.FindSystemFiles();
+        Assert.SkipUnless(files.Count != 0, "The system has no instruments for MIDI music.");
+        var diagnostics = new DiagnosticCollector();
+        var file = new SoundFontFile(files, diagnostics);
+        var font = file.Load();
+        Assert.NotNull(font);
+        output.WriteLine($"{font.Name}: {font.Presets.Count()} presets");
+        Assert.Empty(Enumerable.Range(0, 128).Except(font.Presets.Where(static preset => preset.Bank == 0).Select(static preset => preset.Program)));
+        Assert.Contains(font.Presets, static preset => preset is { Bank: 128, Program: 0 });
+        Assert.Equal(tracks, PlayToTheEnd(master, preferred, file, 200, diagnostics).Split(", ").Length);
+    }
+
+    private string PlayToTheEnd(string master, RuntimeMusicFormat preferred, SoundFontFile font, int loud, DiagnosticCollector diagnostics)
+    {
         var loaded = InstallationContentLoader.Load(InstallationLoadRequest.ForMasterAndAddOn(TestFixtures.RequirePrivateInstallation(), master, "-", TestFixtures.Engine), cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(loaded.IsSuccess, loaded.DescribeFailure());
-        var diagnostics = new DiagnosticCollector();
         var tracks = loaded.Content!.Presentation.LoadMusicTracks(UserOptions.Defaults.With("preferredMusic", ((int)preferred).ToString(System.Globalization.CultureInfo.InvariantCulture)), diagnostics);
-        using var font = new MadeSoundFont(diagnostics);
-        var library = new MusicLibrary(tracks, diagnostics, font.File);
+        var library = new MusicLibrary(tracks, diagnostics, font);
         var lengths = new List<string>();
         foreach (var track in tracks.Names)
         {
@@ -208,12 +231,12 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
                 length += read / 2;
                 loudest = Math.Max(loudest, samples.AsSpan(0, read).ToArray().Select(static sample => Math.Abs((int)sample)).DefaultIfEmpty().Max());
             }
-            Assert.True(loudest > 1_000, $"{track}: {loudest}");
+            Assert.True(loudest > loud, $"{track}: {loudest}");
             lengths.Add($"{track} {length / 44_100}");
         }
         output.WriteLine(string.Join(", ", lengths));
         Assert.Empty(diagnostics.Snapshot());
-        Assert.Equal(seconds, string.Join(", ", lengths));
+        return string.Join(", ", lengths);
     }
 
     private sealed class MadeSoundFont : IDisposable
@@ -224,7 +247,7 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
         {
             var path = Path.Combine(_folder, "made.sf2");
             System.IO.File.WriteAllBytes(path, new SoundFontTestFile().ToArray());
-            File = new SoundFontFile(path, diagnostics);
+            File = new SoundFontFile([path], diagnostics);
         }
 
         public SoundFontFile File { get; }

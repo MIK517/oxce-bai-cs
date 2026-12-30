@@ -24,9 +24,9 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S10 AdLib, the player | Done (2026-12-29) |
 | S11 MIDI and the sound font | Done (2026-12-29); the port ships no font (the maintainer, 2026-12-29) |
 | S12 the unit responses, panic and berserk | Done (2026-12-29) |
-| S12b an option for the volume of the battle's ambience | Next, with S11b if the size allows |
-| S11b the system's instruments as the default, no shipped font, the instructions for players | Next |
-| S13 the geoscape's fights heard | Open |
+| S12b an option for the volume of the battle's ambience | Done (2026-12-30) |
+| S11b the system's instruments as the default, no shipped font, the instructions for players | Done (2026-12-30) |
+| S13 the geoscape's fights heard | Next |
 | S14 the geoscape's windows heard, `SelectMusicTrackState` | Open |
 | S15 acceptance | Open |
 | S16 branch audit | Open |
@@ -304,7 +304,7 @@ Measured in Release on UFO's 22 entries, a minute of each: a piece of 4,096 fram
 Reference: the GM and MIDI parts of `Mod::loadMusic`, `GMCatFile::loadMIDI`, `Music.cpp`. What it does and where it differs: ADR 0057, "As built in S11", with both reviews above it.
 
 - **The parts:** `SoundFontBank` (the check of a font's file, then MeltySynth's reader), `MidiSequence` (the port's own reader of MIDI files), `MidiSource`; `SoundFontFile` (which file, read once, told once); `GM.CAT` and `.mid` in `RuntimeMusicTracks`; `UserOptionCatalog.SoundFontId` and the list on the audio page.
-- **No font is shipped,** as the maintainer decided after S12 (ADR 0057). What S11 built for one, `assets/SoundFonts/*.sf2` as `SoundFonts/default.sf2` and `-p:OxceSoundFont=<file>`, works but has nothing to copy, and S11b removes it.
+- **No font is shipped,** as the maintainer decided after S12 (ADR 0057). What S11 built for one went with S11b.
 - **Split off:** the system's instruments (S11b).
 - **The corpus:** all 14 tracks of UFO's rules by `GM.CAT` and all 21 of TFTD's play to their ends with a made font, without a diagnostic (`EveryOriginalMidiTrackPlaysToItsEnd`, which holds their lengths; those of three TFTD files were also computed by a separate script). TFTD's `GMDEFEND` and `GMLOSE` stay silent: its rules have no file for them, as in the reference.
 - **The unattended runs**, with a made font: TFTD plays `GMGEO6` or `GMGEO2` on the geoscape and `GMTACDRY` in a battle, UFO with `preferredMusic` 7 `GMGEO1`, `GMGEO2` and `GMTACTIC`, all without an empty buffer. Without a font TFTD's runs pass in silence (`LacksMusic` does not count MIDI then), and the log has the diagnostic once for each load of the content.
@@ -329,6 +329,20 @@ Reference: `BattleUnit::prepareUnitResponseSounds`, `BattlescapeGame::playUnitRe
 - **Heard by the maintainer** on a real device (2026-12-29): TFTD's battle, with GeneralUser GS as the font. The verdict on its music: "mostly fine; not exactly how it was, but very alike". Not each track was heard. TFTD's bubbles and waves were too loud against gunfire. Their level was checked and is the reference's, so that is a preference and no fault: S12b.
 - **The maintainer's decision on the font** (2026-12-29): the port ships none, recommends GeneralUser GS in the instructions for players, and plays MIDI with the system's instruments by default (ADR 0057, "MIDI needs a sound font"). S11b builds it.
 - **The audit** (3 Medium, 2 Low): all closed. Each refusal after which a walk is answered has a test (I1); so have the rules' chances, fresh and from the cache, and their defaults (I2); ADR 0057 tells the two cases in which a soldier's lists differ from the reference until a load, a new name and new stats, and a test holds them (I3); an empty line (I4) and a comment (I5).
+
+## S11b and S12b — The system's instruments and the ambience's volume (2026-12-30)
+
+No reference: both are the port's own. What they do and why: ADR 0057, "As built in S11b" and "As built in S12b".
+
+- **The parts:** `DlsSoundFont` (DLS to SF2 in memory) behind `SoundFontBank.Load`, which tells the two kinds of file apart; `DlsChannels`, by which `MidiSource` lets the earlier note of a key that is struck again go, with the hold pedal; `SoundFontFile.FindSystemFiles` and `Find`; `IGameApplication.HasSystemInstruments`; `UserOptionCatalog.AmbienceVolumeId`, `AudioService.SetVolumes`, the slider on the audio page; `README.md`, "MIDI music".
+- **Removed:** `OxceSoundFont` with its check, the font beside the program, "Standard", and the refusal of the name `system`.
+- **The corpus:** all 14 tracks of `GM.CAT` and all 21 MIDI files of TFTD play to their ends with Windows' `gm.dls`, read where it lies (`EveryOriginalMidiTrackPlaysWithTheSystemsInstruments`, skipped on a system without instruments). Loading it takes 0.02 to 0.14 s in Release.
+  The loudness of each track was compared by hand with GeneralUser GS: within 4 dB.
+- **The unattended run** of TFTD without `portSoundFont` plays `GMGEO5` with `GS sound set (16 bit)`, without an empty buffer; UFO's still plays AdLib.
+- **The audit** (1 High, 1 Medium, 5 Low): all closed. A struck key lets its earlier note go (A1); tests hold the places of the system's files and that nobody has to name them (A2); a large DLS file is held once in each form (A3); ADR 0057 and `README.md` tell what a found file does not promise, what is left out of level 2 and which fonts do not work (A4 to A6);
+  the smoke run's user folder has the default options again, and the clamp of a sample's key has a test (A7).
+- **The review of its fixes** (1 High, 3 Medium, 3 Low) is closed: the earlier note fades by its release and is not cut, also under the pedal (F1); without reflection into MeltySynth, by its public `NoteOff` (F2, F3, F6); a test holds that a font keeps both notes (F4); the lookup for each note allocates nothing (F5), and a font has nothing made for it (F7).
+- **Not tried:** macOS and Linux. **Not heard by a person yet:** the system's instruments and the ambience's slider on a real device. For S15.
 
 ## Left to build on
 
@@ -356,27 +370,12 @@ From this branch:
 - **S7:** `BattleUiContext.Hear` is where every sound of the battle ends, and `IsShown` says whether it is still wanted; the choices of the client alone come from `BattleUiContext.Seedless`. A new fact for the ears goes into `BattleOverview` and `MakeBattlescape`. Tests: `BattleHeardTests` (the cue log of a service without a device, `ScriptedDraws` for the client's choices).
 - **S9:** `PcmAudioSource.Scale` for a source that is louder than its samples (S11's synthesizer, if it needs it). Tests: `MadeAudioSource.Louder` and `OwnVolume`.
 - **S10:** the fade of `func_fade` for AdLib comes with the videos (branch 11). Tests: `AdlibTestTrack` (made tracks and the CAT file around them).
-- **S11:** `SoundFontFile` (the path from the option, read once, any thread) is where S11b's `SystemOption` joins, a refusal until then (the refusal inventory covers the strategic and battle code only); `SoundFontBank.Load` takes a stream, so also an SF2 made in memory from a DLS file. Tests: `SoundFontTestFile` and `MidiTestFile` (`tests/Shared`), `PrivateSoundSetCorpusTests.EveryOriginalMidiTrackPlaysToItsEnd`.
+- **S11, S11b:** Tests: `SoundFontTestFile`, `MidiTestFile` and `DlsTestFile` (`tests/Shared`); a test of the application has no system's instruments unless it names a file in `_systemInstruments`.
   To listen for in S15, by the system's instruments and by GeneralUser GS, with TFTD and with UFO's `preferredMusic` 7: bursts of foreign noise on high notes, or a track that ends early with a diagnostic (a loop too short for the note), and presets that sound wrong as MeltySynth leaves out a font's modulators. GeneralUser GS lies in `artifacts/play-test` (ignored by git) for that.
 - **S12:** `RuntimeSoundsByGender.Of(lists, key, resources)` for lists by gender; `WalkUnit.FoundWay` tells a walk refused at its first step from one without a way. Tests: `Playing(changes:)` for rules of the client's content, `BattlescapePlayTests.Heard` for a cue log on a played battle.
 
 ## Next
 
-**S12b and S11b first, together if the size allows, then S13.** Decided by the maintainer on 2026-12-29, both.
-
-**S12b, the volume of the battle's ambience:** an option of the port's own, like `portSoundFont` (ADR 0046), on the audio page.
-
-- A factor on top of what the reference computes (the sound volume by its curve, times the terrain's `ambientVolume`), for the looped and the random ambience, heard at once when it is changed.
-- Its default leaves the reference's level exactly as it is, and no mod can set it.
-
-**S11b, the system's instruments as the default** (ADR 0057, "MIDI needs a sound font"). Uses "S11" above.
-
-- **The default of `portSoundFont`,** the empty value, is the system's instruments: an installed SF2 on Linux (`/usr/share/sounds/sf2` and its like), and the system's DLS file (Windows' `drivers\gm.dls`, macOS's) converted in memory into what `SoundFontBank` takes, never shipped or copied. A file of the player's own can be chosen instead, as now.
-  The refusal of the name `system` in `SoundFontFile` goes. Without either there is no MIDI, and the one diagnostic (`OXCE-MOD-0047`) names the option.
-- **Removed,** as the port ships no font: `assets/SoundFonts` and `OxceSoundFont` in `Oxce.App.csproj` with its check, the shipped file's name and `HasShippedSoundFont`, the entry "Standard" (`PORT_SOUND_FONT_SHIPPED`). The audio page's texts and tooltips (`PORT_SOUND_FONT_*`) become those of the new default.
-- **The instructions for players** (there are none yet; `README.md`, "The game"): GeneralUser GS (https://github.com/mrbumpy409/GeneralUser-GS) as recommended, where its file goes and how it is chosen, and that without it the system's instruments play. The link goes to the project's page, as its author asks for none to the files.
-- **TFTD has music by default then,** where the system has instruments: its smoke run without `portSoundFont` shows it.
-
-**S13, the geoscape's fights heard** ([scope](phase-8-plan.md#branch-5--game-audio); ADR 0057, "The geoscape's sounds are the host's facts and the client's cues"). It needs nothing of the above.
+**S13, the geoscape's fights heard** ([scope](phase-8-plan.md#branch-5--game-audio); ADR 0057, "The geoscape's sounds are the host's facts and the client's cues").
 
 The plan's row lists the rules and the places. New compiled fields raise `CompiledContentCache.CompilerRevision`; no draw may change. Uses "S1" and "S2" above.

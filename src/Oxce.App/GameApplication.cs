@@ -96,10 +96,10 @@ internal sealed class GameApplication : IGameApplication, IDisposable
 
     public IReadOnlyList<string> SoundFonts => SoundFontFile.List(_start.UserFolder.Folder);
 
-    public bool HasShippedSoundFont => SoundFontFile.IsShipped(ProgramFolder);
+    public bool HasSystemInstruments => SystemInstruments.Count != 0;
 
-    /// <summary>Where the game's own files lie; only a test names another folder.</summary>
-    internal string ProgramFolder { get; set; } = AppContext.BaseDirectory;
+    /// <summary>The files with the system's instruments; only a test names others.</summary>
+    internal IReadOnlyList<string> SystemInstruments { get; set; } = SoundFontFile.FindSystemFiles();
 
     public FolderPaths GetFolders()
     {
@@ -594,7 +594,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
                     game._languageWarnings ??= CampaignComposition.CreateLanguageWarnings(log.Diagnostics));
                 RequireResources(content);
                 _sounds = CampaignComposition.LoadSounds(content.Content.Presentation, content.Options, game.Mute, log.Diagnostics);
-                _music = CampaignComposition.LoadMusic(content.Content.Presentation, content.Options, game._start.UserFolder.Folder, game.Mute, log.Diagnostics);
+                _music = CampaignComposition.LoadMusic(content.Content.Presentation, content.Options, game._start.UserFolder.Folder, game.Mute, log.Diagnostics, game.SystemInstruments);
                 // They stay loaded for the process, also over a restart.
                 game._extensions ??= ManagedExtensionHost.LoadFromDirectory(Path.Combine(game._start.DataFolder!, "extensions"), log.Diagnostics, cancellationToken: _stop.Token);
                 log.Write(LogLevel.Information, "Language loaded successfully.");

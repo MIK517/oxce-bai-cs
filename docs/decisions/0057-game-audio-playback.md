@@ -86,7 +86,7 @@ loop opcode), those three get no special treatment, and one that reaches its end
 reference. The port of `fmopl` is a derived work of LGPL 2.1+ code and that of `adlplayer` of GPL 3 code: both keep their notices, and `NOTICE.md` names them; `LICENSE-LGPL-2.1.txt` is the text of the first licence. The chip's
 state belongs to a source, not to the process, so two sources can exist at once.
 
-**MIDI needs a sound font: the system's or the player's own.** Decided by the maintainer on 2026-12-29. The port ships none; S11b builds what differs from S11.
+**MIDI needs a sound font: the system's or the player's own.** Decided by the maintainer on 2026-12-29. The port ships none; S11b built what differs from S11 ("As built in S11b" below).
 
 - **The default** is the instruments that the operating system provides, where there are any.
 - **In the settings** the player can choose a font file of their own instead. The instructions for players name [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) as recommended, and the player decides.
@@ -94,8 +94,7 @@ state belongs to a source, not to the process, so two sources can exist at once.
   GeneralUser GS 2.0.3 was the candidate ("The sound fonts reviewed in S11" below), and the maintainer heard a TFTD battle with it and found its music very alike. But its licence only implies that the file may be passed on, and the origin of some of its samples is uncertain. So the port only recommends it.
 - **The system's instruments** (S11b): reading an installed SF2 on Linux, and converting the system's DLS file in memory (Windows' `System32\drivers\gm.dls`, macOS's built-in one), so that they play through the port's own synthesizer and
   mixer. The port never ships or copies the system's file.
-- The option is `portSoundFont` (the port's own list, ADR 0046). Empty, the default, is the system's instruments from S11b on. Anything else is the name of a file in the user folder's `SoundFonts`, or a whole path. The audio page lists the `.sf2` files of that folder; none is taken by itself.
-  Until S11b, empty still looks for a font beside the program, where none lies, and the name `system` is refused.
+- The option is `portSoundFont` (the port's own list, ADR 0046). Empty, the default, is the system's instruments, and so is the name `system`. Anything else is the name of a file in the user folder's `SoundFonts`, or a whole path. The audio page lists the `.sf2` files of that folder; none is taken by itself.
   The option has no category, so that no mod can recommend or fix it, and with it a path that the game would open.
 
 Without the system's instruments and without a file that can be read, MIDI and GM CAT are passed over with one diagnostic that names the option. UFO then still has AdLib; **the original TFTD has no music**, since it has
@@ -339,14 +338,39 @@ or another font that does without them. The other weak points are the origin of 
 **As built in S11.** `MidiSource` plays a `.mid` file, or an entry of `GM.CAT` through `GmCatMusicCodec`, by the synthesizer, at 44,100 Hz. The lookup has `GM.CAT` by the rules' positions and then `.mid`, behind AdLib or first when preferred.
 
 - **The font** (`SoundFontFile`) is read when the first MIDI track asks for it, on the thread that opens the track. Without one there is a single diagnostic, `OXCE-MOD-0047`, with the path and the option's name, and a name whose tracks have only MIDI is not told as missing again.
-- **Shipping:** the build and the publish copy `assets/SoundFonts/*.sf2` as `SoundFonts/default.sf2` beside the program, and the `.txt` files there with it; more than one font is an error of the build. The folder never came into the repository, and S11b removes all this, as the port ships no font.
+- **Shipping:** what S11 built to put a font beside the program is removed, as the port ships none.
 - **What it sounds like is the port's own:** the reference leaves MIDI to SDL_mixer, which gives it to the system's synthesizer or to Timidity. No test compares the two.
 - **A message** is heard at the next of the blocks of 64 frames, at most 1.5 ms late.
 - **The end** is the last tick of the longest track. A track that is repeated lets its notes go there; they fade into the new beginning, whose channels are as at the start. One that plays once is cut there.
 - **Refused files:** format 2 (tracks that are songs of their own), a tempo of 0, a time unit of 0, a message without a status, more than 4 MiB, and a file that is cut. The lookup goes on behind them. More than 4,096 messages at once, or 44,100 in a second over a longer time, end the track with a diagnostic, as each costs time.
-- **The audio page** has a list for the font under the reference's own, in the main menu only, and a change restarts the content like another format. Without the port's own font its entry is "None (no MIDI)", and the tooltip says what to do; both tooltips say that the system's instruments cannot be chosen yet, and so does the entry of an option that already names them. A font that lies elsewhere is shown with its folder.
+- **The audio page** has a list for the font under the reference's own, in the main menu only, and a change restarts the content like another format. A font that lies elsewhere is shown with its folder.
 - **A loop that is too short for a high note**, whose step is longer than the loop, lets the note run on through the samples that lie behind it in the font: it sounds as noise of other instruments, without a diagnostic. Only at the end of all the font's samples does the whole track end with one: at once in the tests' tiny font, after minutes in a font of 30 MB unless the sample lies near its end.
   How high is too high depends on the sample's key, rate and tuning: in the tests' font (key 69, 44,100 Hz) a loop of 8 frames is too short 39 semitones higher and one of 32 for no key, while a sample of key 36 steps 192 frames at key 127.
+
+**As built in S11b.** `SoundFontFile.FindSystemFiles` names the system's files, and `DlsSoundFont` makes a DLS file into an SF2 in memory, which then passes the same check and reader as any font.
+
+- **Where the instruments are.** Windows: `drivers\gm.dls` in the system folder. macOS: `gs_instruments.dls` of its CoreAudio component. Linux: the `.sf2` files of `/usr/share/sounds/sf2`, `/usr/share/soundfonts` and `/usr/local/share/soundfonts`, those with all instruments by their usual names first
+  (`default-GM`, `default`, FluidR3, TimGM6mb), then the others by folder and name. The first that can be read is taken. Only when none can, the one diagnostic tells of all of them, or that the system has none, and names the option.
+- **What was tried:** the file of Windows 11 (235 instruments), with all original tracks of both games; over the first 40 s of each their loudness is within 4 dB of GeneralUser GS's. The files of macOS and Linux were not at hand, so their paths and names are from documentation only.
+- **What a DLS file may be:** 64 MiB, samples of one channel with 8 or 16 bits, and 128 MiB of them as written. Loading allocates about five times the size of a file with 8 bits, and three times with 16: the file, the font made of it and the synthesizer's samples, each once. Anything damaged refuses the file, but a key above 127 for a sample's own height counts as 127.
+- **What is read of it:** level 1 whole, but for the connections of the controllers, since the synthesizer has a vibrato of its own for the modulation wheel. Of level 2 its regions, articulations and the loop that ends with the key are read as far as they are those of level 1. Left out without a word in the log:
+  its filter, its second oscillator, its conditions, the delay and the hold of both envelopes, a gain or a pitch that an articulation gives without a source, and the channel of a region's sample (`wlnk`), so that both sides of a stereo pair sound from the middle. Windows' file has none of these.
+- **A key that is struck again** lets its earlier note on its channel go, which then fades by its own release, unless its region allows both (`F_RGN_OPTION_SELFNONEXCLUSIVE`; in Windows' file 98 of 1,498 regions do). By Microsoft's text on the flag the engine "forces a note-off of the first note".
+  So nothing changes for a note that was let go already. The drums of Windows' file fade so slowly by themselves (mostly 40 s for 96 dB, a crash cymbal 4 s) that two strokes of a cymbal still sound together. What Windows' own synthesizer does there was not compared. SF2 knows no such rule, so a font keeps both notes, as before.
+  `DlsChannels` does this by MeltySynth's public `NoteOff`, for a DLS file only, and follows the bank and program of each channel to find the region. MeltySynth's own hold pedal would delay that note-off until it is lifted, and four entries of `GM.CAT` use the pedal, so `DlsChannels` holds the pedal itself and tells the synthesizer of a key only when nothing holds it any more.
+  One difference is left: with the pedal down, an earlier note whose region allows both stays until its key is let go again, and not only until the pedal is lifted.
+- **"The system has instruments"** (`HasSystemInstruments`, the audio page) says that a file is there, not that it can be read, as the page does not wait for it. With one that cannot be read the page still says "System", no MIDI is played, and only the log tells why.
+- **The articulation** becomes generators, a region's in place of its instrument's as a whole. The values are the ones with which MeltySynth sounds as the file asks, not those that the standard of SF2 would want: it takes 40% of an attenuation, falls by 80 dB in the time that DLS gives for 96, and shortens the second envelope's attack by the velocity.
+  A time that depends on the velocity is taken for the velocity 100, as a sound font has no such times without modulators.
+- **A loop of less than 256 frames** is written several times over, so that no note is too high for it (compare the end of "As built in S11"). The original file has many such loops.
+- **Banks:** MeltySynth knows the coarse number only. Of two instruments that the fine one alone tells apart, the lower is taken.
+- **A DLS file of the player's own** can be named by its path too, but the list shows only `.sf2` files.
+
+**As built in S12b.** `portAmbienceVolume` is the percentage of the reference's level that a battle's ambience has, 0 to 100, for the looped and the random one. The mixer applies it without its whole steps, as few would be left of a low volume. The default, 100, is exactly the reference's level.
+
+- It cannot make the ambience louder: the wish was for less of it, and the terrain's `ambientVolume` can already reach the mixer's most.
+- The slider is on the audio page, also in a battle, and is heard while it moves. It has no category, so no mod sets it, like `portSoundFont`.
+- The page's left column is nearer together for it than the reference's (28 pixels from one slider to the next in place of 32). The order and the sizes are the reference's.
 
 **As built in S12.** The host resolves a unit's lists when a client asks (`IBattleViewQuery.QueryUnitResponses`), and the client draws the chance and the sound from its own source.
 

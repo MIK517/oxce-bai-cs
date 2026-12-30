@@ -104,7 +104,7 @@ public sealed class GameOptions
             return;
         }
         _edited = edited.With(id, text);
-        if (id is "soundVolume" or "musicVolume" or "uiVolume") _app.SetVolumes(_edited);
+        if (id is "soundVolume" or "musicVolume" or "uiVolume" or UserOptionCatalog.AmbienceVolumeId) _app.SetVolumes(_edited);
         if (id != "captureMouse") return;
         _app.CaptureMouse(_edited.GetBool(id));
         _seen = _app.Options;
