@@ -182,7 +182,7 @@ internal sealed partial class CampaignWorld
                 UfoUniqueId = rule.RespawnUfoAfterSiteDespawn ? arrived.UniqueId : 0,
             });
             TransferUfoSiteFollowers(arrived, _sites[^1], rule.RespawnUfoAfterSiteDespawn);
-            effects.Notify(new MissionSiteDetected(id, deployment.MarkerName));
+            effects.Notify(new MissionSiteDetected(id, deployment.MarkerName) { Sound = deployment.AlertSound });
             if (rule.RespawnUfoAfterSiteDespawn) return arrived with { Status = UfoStatus.IgnoreMe };
         }
         return arrived with { Status = UfoStatus.Destroyed };

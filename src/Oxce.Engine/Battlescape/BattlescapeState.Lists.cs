@@ -40,7 +40,7 @@ public sealed partial class BattlescapeState
 
     private void SelectMusicTrack()
     {
-        if (AllowsButtons) WarnRaw(MusicTrackCode);
+        if (AllowsButtons) Push(new Geoscape.SelectMusicTrackState(Context, Model.Depth));
     }
 
     /// <summary>The mission's briefing to read again, by Ctrl and B with the craft in the battle and by the links without it, as in the reference.</summary>

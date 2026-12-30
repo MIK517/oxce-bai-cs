@@ -14,7 +14,6 @@ public sealed partial class BattlescapeState
     public const string AbortUnavailableCode = "battle.abort-unavailable (the abort window opens on X-COM's turn with no outcome recorded)";
 
     /// <summary>What a key or a link asks for that another branch of Phase 8 brings; the notes are <see cref="InventoryState.NotesCode"/>.</summary>
-    public const string MusicTrackCode = "battle.music-track-unsupported (Phase 8 branch 5, SelectMusicTrackState)";
     public const string VoxelViewCode = "battle.voxel-view-unsupported (Phase 8 branch 11, saveVoxelView)";
     public const string DebugModeCode = "battle.debug-mode-unsupported (Phase 8 branch 11, the debug mode of ExtendedBattlescapeLinksState)";
 

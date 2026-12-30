@@ -407,7 +407,7 @@ public sealed class StrategicWorldSiteTimerTests
     [Fact]
     public void DiscoveryMinimumPreventsPrematureDespawnEffectsAndBatchStopsAfterNotificationTick()
     {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"], "alienDeployments: [{type: SITE_DEPLOY, alertSound: 4}]\n", extraRulesAfterOverlays: true);
         var snapshot = WithSite(CreateSnapshot(content, "Discovery before expiry") with
         {
             Time = new CampaignTime(1, 1, 1, 1999, 1, 59, 55),
@@ -422,7 +422,7 @@ public sealed class StrategicWorldSiteTimerTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var result = campaign.Execute(new AdvanceCampaignTime(720));
         Assert.DoesNotContain(result.Events, item => item is CampaignActionBlocked);
-        Assert.Single(result.Events.OfType<MissionSiteDetected>());
+        Assert.Equal(4, Assert.Single(result.Events.OfType<MissionSiteDetected>()).Sound);
         Assert.Equal(1, Assert.Single(result.Events.OfType<CampaignTimeAdvanced>()).Summary.TickCount);
         var site = Assert.Single(campaign.Capture().World.MissionSites);
         Assert.True(site.Detected);

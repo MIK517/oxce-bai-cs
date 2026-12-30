@@ -47,6 +47,7 @@ public sealed class StrategicBaseAttackTests
           - type: UFO_HUNTER
             missilePower: {{power}}
             missileStopChance: {{stopChance}}
+            hitSound: 5
 
         """;
 
@@ -303,10 +304,10 @@ public sealed class StrategicBaseAttackTests
     [Fact]
     public void ABaseWithoutDefendersIsDestroyedAndLosingTheLastBaseEndsTheCampaign()
     {
-        var (content, campaign, baseId) = Create(defended: false, defenders: false);
+        var (content, campaign, baseId) = Create(defended: false, defenders: false, ufoRules: "\nufos: [{type: UFO_HUNTER, hitSound: 4}]\n");
         var name = campaign.Capture().Bases[0].Name;
         var result = campaign.Execute(new AdvanceCampaignTime(1));
-        Assert.Equal(new BaseDestroyed(baseId, name), Assert.Single(result.Events.OfType<BaseDestroyed>()));
+        Assert.Equal(new BaseDestroyed(baseId, name) { Sound = 4 }, Assert.Single(result.Events.OfType<BaseDestroyed>()));
         var captured = campaign.Capture();
         Assert.Empty(captured.Bases);
         // BaseDestroyedState deletes the retaliation mission and its UFOs.
@@ -330,7 +331,7 @@ public sealed class StrategicBaseAttackTests
         var name = campaign.Capture().Bases[0].Name;
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Empty(result.Events.OfType<DeploymentRequested>());
-        Assert.Equal(new BaseDestroyed(baseId, name, Missiles: true), Assert.Single(result.Events.OfType<BaseDestroyed>()));
+        Assert.Equal(new BaseDestroyed(baseId, name, Missiles: true) { Sound = 5 }, Assert.Single(result.Events.OfType<BaseDestroyed>()));
         var captured = campaign.Capture();
         Assert.Empty(captured.Bases);
         // The retaliation mission went with the base, so the stop chance has nothing left to interrupt.
@@ -348,7 +349,7 @@ public sealed class StrategicBaseAttackTests
         var parked = before.Crafts.First(static craft => craft.Logistics?.Status != "STR_OUT");
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         var damaged = Assert.Single(result.Events.OfType<BaseDamagedByMissiles>());
-        Assert.Equal((baseId, before.Name), (damaged.BaseId, damaged.Name));
+        Assert.Equal((baseId, before.Name, 5), (damaged.BaseId, damaged.Name, damaged.Sound));
         Assert.Equal([new DestroyedFacilityCount("STORES", 1)], damaged.Destroyed);
         var after = campaign.Capture();
         var owner = Assert.Single(after.Bases);

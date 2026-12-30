@@ -213,6 +213,8 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | `customInitialBase`: the first base without its template's facilities, built from `PlaceLiftState` on (`Base::load`, `NewGameState`, `BaseNameState`); branch 2 shows and stores the option | 8 |
 | The audio page's values heard: volumes, formats, the sample played at a change (`OptionsAudioState`) | 5 |
 | The button and popup sounds and the interfaces' sound and music on the screens that replace the 640x400 ones (they come with the widgets); the sounds of branch 5's S13 and S14 moved to the new windows | 7, 8, 9 |
+| A UFO that was found without an alert (`noAlert`), clicked on the globe or in the list of several (`UfoDetectedState.cpp:50-66`, `MultipleTargetsState.cpp:133`): it gets its number (`STR_UFO`) and the window its `alertSound`, and a landed UFO without one its landing number (`STR_LANDING_SITE`). Both are changes of the campaign, so a command or another act of the host, not of the window (ADR 0057, "As built in S14") | 7 |
+| The button of `SelectMusicTrackState` in `ExtendedGeoscapeLinksState`; until then only its key opens the window on the geoscape | 7 |
 | A facility's `placeSound`: placed (`PlaceFacilityState.cpp:371`, `PlaceLiftState.cpp:154`, `PlaceStartFacilityState.cpp:74`) and left behind by a dismantled one (`DismantleFacilityState.cpp:164-171`); the craft deployment preview's and the memorial's `GMGEO` (`BattlescapeState.cpp:3647`, `SoldierMemorialState.cpp:146`) | 8 |
 | The sound of a sale (`SellState.cpp:1071`) | 9 |
 | The articles' return to `GMGEO` (`ArticleState.cpp:235-264`) | 10 |

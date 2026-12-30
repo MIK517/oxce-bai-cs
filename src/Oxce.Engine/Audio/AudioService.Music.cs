@@ -36,8 +36,11 @@ public sealed partial class AudioService
         set => _musicAlwaysLoops = value;
     }
 
-    /// <summary><c>Mod::getCurrentMusicTrack</c>: the last track that was opened for a name, empty for none.</summary>
+    /// <summary><c>Mod::getCurrentMusicTrack</c>: the last track that was opened for a name or as the player's choice, empty for none.</summary>
     public string CurrentTrack { get; private set; } = "";
+
+    /// <summary><c>Mod::getMusicTrackList</c>: the tracks of the content that can be chosen, in order; none in a game that was mute when it was loaded.</summary>
+    public IReadOnlyList<string> Tracks => _music?.Tracks ?? [];
 
     /// <summary><c>Mix_GetMusicType</c>: what the file of the track that plays really is; null without one.</summary>
     public RuntimeMusicFormat? MusicFormat => IsMusicPlaying ? _track!.Value.Format : null;
@@ -100,6 +103,19 @@ public sealed partial class AudioService
             return;
         }
         Open(cue, () => open() is { } source ? Prepare(source, loop, "") : null);
+    }
+
+    /// <summary>A track that the player chose of <see cref="Tracks"/>, from its beginning and for ever, but one of AdLib, which starts again only by its own data or with <c>musicAlwaysLoop</c>. The name that was asked for last stays, so that asking for it again does not end the choice.</summary>
+    public void PlayTrack(string track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        var cue = Log(new LoggedCue(AudioCueKind.LoopedTrack, track, 0, AudioBus.Music, 0) { Chosen = true });
+        if (Mute || _music is not { } library)
+        {
+            cue.Outcome = AudioCueOutcome.Muted;
+            return;
+        }
+        Open(cue, () => library.Open(track, source => Prepare(source, loop: true, track), () => _musicAlwaysLoops));
     }
 
     private void Open(LoggedCue cue, Func<OpenedTrack?> open)
@@ -190,6 +206,7 @@ public sealed partial class AudioService
             {
                 _opening = null;
                 cue.Outcome = Begin(cue, load);
+                if (cue is { Chosen: true, Track: { } chosen }) CurrentTrack = chosen;
                 if (!cue.Named) continue;
                 // One that has no track after all was never asked for.
                 if (cue.Outcome == AudioCueOutcome.NotDecodable) _playingMusic = _openedMusic;
@@ -212,9 +229,9 @@ public sealed partial class AudioService
             return AudioCueOutcome.NotDecodable;
         }
         // The library has told of the files of a name's tracks.
-        if (load.Result is not { } opened) return cue.Named ? AudioCueOutcome.NotDecodable : AudioCueOutcome.Missing;
+        if (load.Result is not { } opened) return cue.Named || cue.Chosen ? AudioCueOutcome.NotDecodable : AudioCueOutcome.Missing;
         var audio = opened.Audio;
-        if (cue.Named) cue.Track = opened.Track;
+        if (cue.Named || cue.Chosen) cue.Track = opened.Track;
         if (audio is { Ended: true, DecodedFrames: 0 })
         {
             Close(audio);

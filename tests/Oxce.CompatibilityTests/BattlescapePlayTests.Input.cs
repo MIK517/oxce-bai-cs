@@ -164,14 +164,6 @@ public sealed partial class BattlescapePlayTests
     }
 
     [Fact]
-    public void TheKeysOfLaterBranchesNameThem()
-    {
-        using var play = new Playing(mods, Armed());
-        play.Key("keySelectMusicTrack");
-        Assert.Equal(BattlescapeState.MusicTrackCode, play.Warning);
-    }
-
-    [Fact]
     public void TheReloadTheReadyKeysAndTheClearSendTheirCommands()
     {
         string[] keys = ["keyReadyLightGrenade", "keyReadyHeavyGrenade", "keyReadyProximityGrenade", "keyReadySmokeGrenade", "keyReadyStunGrenade", "keyReadyFlare", "keyReadyScanner", "keyReadyMedikit"];

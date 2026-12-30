@@ -186,6 +186,16 @@ public sealed class GeoscapeNotificationsTests
         // UfoDetectedState binds only Cancel; Intercept and Centre reset the speed and centre on the UFO.
         var detected = Describe(new UfoContactDetected(70, Hyperwave: true))!;
         Assert.Equal("UFO-7", detected.Title);
+        Assert.Equal([-1], detected.Sounds);
+        Assert.Equal([5], Describe(new UfoContactDetected(70, Hyperwave: true) { Sound = 5 })!.Sounds);
+        Assert.Equal([5], Describe(new UfoContactDetected(71, Hyperwave: true) { Sound = 5 })!.Sounds);
+        Assert.Equal([6], Describe(new MissionSiteDetected(3, "STR_TERROR_SITE") { Sound = 6 })!.Sounds);
+        Assert.Equal([7], Describe(new BaseDestroyed(1, "Alpha") { Sound = 7 })!.Sounds);
+        Assert.Equal([8], Describe(new BaseDamagedByMissiles(1, "Alpha", [], StoresOverfull: true) { Sound = 8 })!.Sounds);
+        Assert.Equal([9], Describe(new BaseDamagedByMissiles(1, "Alpha", [], StoresOverfull: false) { Sound = 9 })!.Sounds);
+        // The reference plays this one at once, so its window has none; without a window there is only the sound.
+        Assert.Empty(Describe(new UfoStartedHunting(70, "STR_INTERCEPTOR", 2) { Sound = 5 })!.Sounds);
+        Assert.Null(Describe(new UfoHuntHeard(5)));
         Assert.Contains("STR_HYPER_WAVE_TRANSMISSIONS_ARE_DECODED", detected.Lines);
         Assert.Equal(["STR_INTERCEPT", "STR_CENTER_ON_UFO_TIME_5_SECONDS", "STR_CANCEL_UC", "STR_IGNORE_UC"],
             detected.Actions.Select(action => action.Label));

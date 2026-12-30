@@ -81,6 +81,37 @@ public sealed class AudioServiceNamedMusicTests : IDisposable
         Assert.Equal(kind == AudioCueKind.LoopedTrack ? StreamedAudio.PieceFrames : 3, _devices[0].Streams[0].Audio.DecodedFrames);
     }
 
+    /// <summary>SelectMusicTrackState: the track loops whatever its name is, and the name that was asked for stays.</summary>
+    [Fact]
+    public void AChosenTrackIsRepeatedAndStaysUntilAnotherNameIsAskedFor()
+    {
+        _game.Write("SOUND/gmbad.ogg", "no sound"u8.ToArray());
+        Give("gmstory", "gmgeo2", "gmgeo1");
+        Assert.Equal(["GMBAD", "GMGEO1", "GMGEO2", "GMSTORY"], _audio.Tracks);
+        Play("GMGEO");
+        Assert.Equal("GMGEO1", _audio.CurrentTrack);
+        _audio.PlayTrack("GMSTORY");
+        Settle();
+        Assert.Equal(new AudioCue(AudioCueKind.LoopedTrack, "GMSTORY", 0, AudioBus.Music, 0, AudioCueOutcome.Played, "GMSTORY"), _audio.Cues[^1]);
+        Assert.Equal(("GMSTORY", StreamedAudio.PieceFrames), (_audio.CurrentTrack, _devices[0].Streams[^1].Audio.DecodedFrames));
+        Play("GMGEO");
+        Assert.Equal(2, _audio.Cues.Count);
+        // The same one begins again.
+        _audio.PlayTrack("GMSTORY");
+        Settle();
+        Assert.Equal(3, _devices[0].Streams.Count);
+        // One that cannot be opened leaves what plays.
+        _audio.PlayTrack("GMBAD");
+        Settle();
+        Assert.Equal((AudioCueOutcome.NotDecodable, "GMSTORY", true), (_audio.Cues[^1].Outcome, _audio.CurrentTrack, _audio.IsMusicPlaying));
+        Play("GMSTORY");
+        Assert.Equal((AudioCueKind.Track, "GMSTORY"), (_audio.Cues[^1].Kind, _audio.CurrentTrack));
+
+        using var mute = new AudioService(static () => null);
+        mute.PlayTrack("GMSTORY");
+        Assert.Equal((AudioCueOutcome.Muted, "", 0), (Assert.Single(mute.Cues).Outcome, mute.CurrentTrack, mute.Tracks.Count));
+    }
+
     [Fact]
     public void ANameWithoutATrackChangesNothingAndIsToldOnce()
     {

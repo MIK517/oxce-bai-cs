@@ -303,6 +303,14 @@ public sealed class PrivateSoundSetCorpusTests(ITestOutputHelper output)
             string.Join(' ', fights.Where(Any).Distinct().Where(sound => library.Sets.Find("GEO.CAT", sound) is null).Order()));
         Assert.Contains(weapons, Any);
         Assert.All(fights.Where(Any), sound => Assert.NotNull(library.Sets.Find("GEO.CAT", sound)));
+        var crafts = rules.Crafts.Rules.SelectMany(static rule => rule.Value.SelectSounds.Concat(rule.Value.TakeoffSounds)).ToArray();
+        var alerts = rules.Ufos.Rules.SelectMany(static rule => new[] { rule.Value.AlertSound, rule.Value.HuntAlertSound, rule.Value.HitSound }).ToArray();
+        var sites = rules.AlienDeployments.Rules.Select(static rule => rule.Value.AlertSound).ToArray();
+        int[] windows = [.. crafts, .. alerts, .. sites, .. named.BaseSelect];
+        output.WriteLine($"{name}: {crafts.Count(Any)} of crafts, {alerts.Count(Any)} of UFOs' windows, {sites.Count(Any)} of sites, {named.BaseSelect.Count} of a base");
+        // Rosigma gives numbers of 40k's sounds without naming 40k, so they are its own, which it does not have. The reference logs that and plays nothing (Mod::getSound).
+        Assert.Equal(name.Contains("ROSIGMA", StringComparison.Ordinal) ? [3036, 3043, 3046, 3056] : [],
+            windows.Where(Any).Distinct().Where(sound => library.Sets.Find("GEO.CAT", sound) is null).Order());
         static bool Any(int sound) => sound != RuntimeInterfaceSounds.None;
     }
 

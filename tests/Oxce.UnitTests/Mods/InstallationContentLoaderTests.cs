@@ -332,6 +332,7 @@ public sealed class InstallationContentLoaderTests
                 interceptorHit: {index: 10, mod: master}
                 interceptorExplode: 11
             startDogfightSound: [0, 3, {index: 2, mod: master}]
+            selectBaseSound: [2, {index: 1, mod: master}]
             items: [{type: LAUNCHER}]
             craftWeapons:
               - {type: LOUD_WEAPON, launcher: LAUNCHER, sound: 4}
@@ -343,6 +344,13 @@ public sealed class InstallationContentLoaderTests
             """);
         // The other file has facilities already.
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(rules)!, "facilities.rul"), """
+            crafts:
+              - {type: LOUD_CRAFT, selectSound: [5, {index: 1, mod: master}], takeoffSound: 4}
+              - {type: QUIET_CRAFT}
+            alienDeployments:
+              - {type: LOUD_SITE, alertSound: 5}
+              - {type: MASTER_SITE, alertSound: {index: 3, mod: master}}
+              - {type: QUIET_SITE}
             facilities:
               - {type: LOUD_FACILITY, mapName: MAP, fireSound: 4, hitSound: 2, placeSound: 5}
               - {type: QUIET_FACILITY, mapName: MAP, hitSound: -1}
@@ -353,7 +361,15 @@ public sealed class InstallationContentLoaderTests
             var presentation = content.Presentation;
             // The start's are in the range of BATTLE.CAT, which has one shared sound here.
             Assert.Equal([0, 1003, 2], presentation.InterfaceSounds.DogfightStart);
+            Assert.Equal([1002, 1], presentation.InterfaceSounds.BaseSelect);
             var runtime = content.RuntimeRules;
+            Assert.Equal([1005, 1], runtime.Crafts.GetRequiredValue("LOUD_CRAFT").SelectSounds);
+            Assert.Equal([1004], runtime.Crafts.GetRequiredValue("LOUD_CRAFT").TakeoffSounds);
+            Assert.Empty(runtime.Crafts.GetRequiredValue("QUIET_CRAFT").SelectSounds);
+            Assert.Empty(runtime.Crafts.GetRequiredValue("QUIET_CRAFT").TakeoffSounds);
+            Assert.Equal((1005, 3, -1), (Site("LOUD_SITE"), Site("MASTER_SITE"), Site("QUIET_SITE")));
+            int Site(string id) => runtime.AlienDeployments.GetRequiredValue(id).AlertSound;
+            Assert.Equal((1006, -1), (runtime.Ufos.GetRequiredValue("OWN_UFO").HitSound, runtime.Ufos.GetRequiredValue("QUIET_UFO").HitSound));
             Assert.Equal((1004, -1), (runtime.CraftWeapons.GetRequiredValue("LOUD_WEAPON").Sound, runtime.CraftWeapons.GetRequiredValue("QUIET_WEAPON").Sound));
             Assert.Equal((3, 1005, -1), (Ufo("LOUD_UFO"), Ufo("OWN_UFO"), Ufo("QUIET_UFO")));
             int Ufo(string id) => runtime.Ufos.GetRequiredValue(id).FireSound;
@@ -381,7 +397,9 @@ public sealed class InstallationContentLoaderTests
             ("interfaces: [{type: BAD, sound: {index: 1, mod: nobody}}]", "nobody"), ("constants: [{ufoHit: {index: 1, mod: nobody}}]", "nobody"),
             ("interfaces: [{type: BAD, sound: -2}]", "-2"), ("constants: [{ufoHit: -2}]", "-2"),
             ("interfaces: [{type: BAD, sound: 1001}]", "limit 1000"), ("constants: [{windowPopup: [0, {index: 1001, mod: master}]}]", "limit 1000"),
-            ("startDogfightSound: {index: 1, mod: nobody}", "nobody"),
+            ("startDogfightSound: {index: 1, mod: nobody}", "nobody"), ("selectBaseSound: [{index: 1, mod: nobody}]", "nobody"),
+            ("crafts: [{type: BAD, selectSound: 1001}]", "limit 1000"), ("crafts: [{type: BAD, takeoffSound: [1, {index: 1, mod: nobody}]}]", "nobody"),
+            ("alienDeployments: [{type: BAD, alertSound: -2}]", "-2"), ("alienDeployments: [{type: BAD, alertSound: 1001}]", "limit 1000"),
             ("items: [{type: LAUNCHER}]\ncraftWeapons: [{type: BAD, launcher: LAUNCHER, sound: 1001}]", "limit 1000"), ("ufos: [{type: BAD, fireSound: -2}]", "-2"),
             ("ufos: [{type: BAD, hitSound: 1001}]", "limit 1000"), ("ufos: [{type: BAD, alertSound: -2}]", "-2"), ("ufos: [{type: BAD, huntAlertSound: {index: 1, mod: nobody}}]", "nobody"),
             ("facilities: [{type: BAD, mapName: MAP, hitSound: {index: 1, mod: nobody}}]", "nobody"),

@@ -6,7 +6,7 @@ using Oxce.Mods.Rulesets.Runtime;
 namespace Oxce.Engine.Geoscape;
 
 /// <summary>
-/// The sounds of the geoscape's fights: each fact of an interception (<c>DogfightState</c>) at once, and the rounds of a base defense, which the host resolves in one command, in the time that <c>BaseDefenseState::nextStep</c> takes for them.
+/// The sounds of what happens on the geoscape: a craft that takes off, a UFO that begins to hunt one, and the fights: each fact of an interception (<c>DogfightState</c>) at once, and the rounds of a base defense, which the host resolves in one command, in the time that <c>BaseDefenseState::nextStep</c> takes for them.
 /// </summary>
 public sealed partial class GeoscapeClient
 {
@@ -25,7 +25,7 @@ public sealed partial class GeoscapeClient
     private AudioService? Audio => _setup.Layer?.Audio;
 
     // Mod::getSound gives a silent one for Mod::NO_SOUND. One that has to be read first is not heard over a battle's screens.
-    private void PlayFight(int sound)
+    private void PlayNow(int sound)
     {
         if (sound != RuntimeInterfaceSounds.None) Audio?.Play(AudioService.GeoscapeSet, sound, wanted: () => !_battleShown);
     }
@@ -45,11 +45,20 @@ public sealed partial class GeoscapeClient
         {
             switch (happened)
             {
+                case CraftDestinationChanged { TakesOff: true } leaving when _setup.Rules.Crafts.TryGet(leaving.CraftTypeId, out var craft):
+                    audio.PlayOneOf(AudioService.GeoscapeSet, _setup.Rules.Crafts[craft].Value.TakeoffSounds, () => !_battleShown);
+                    break;
+                case UfoStartedHunting hunting:
+                    PlayNow(hunting.Sound);
+                    break;
+                case UfoHuntHeard hunting:
+                    PlayNow(hunting.Sound);
+                    break;
                 case InterceptionAction { Fact: InterceptionFact.Began }:
                     audio.PlayOneOf(AudioService.GeoscapeSet, sounds.DogfightStart, () => !_battleShown);
                     break;
                 case InterceptionAction action:
-                    PlayFight(action.Fact switch
+                    PlayNow(action.Fact switch
                     {
                         InterceptionFact.CraftFired => action.Sound,
                         InterceptionFact.UfoFired => action.Sound == RuntimeInterfaceSounds.None ? sounds.UfoFire : action.Sound,
@@ -97,7 +106,7 @@ public sealed partial class GeoscapeClient
         while (_defenseSounds.TryPeek(out var next) && next.At <= _defenseElapsed)
         {
             _defenseSounds.Dequeue();
-            PlayFight(next.Sound);
+            PlayNow(next.Sound);
         }
     }
 

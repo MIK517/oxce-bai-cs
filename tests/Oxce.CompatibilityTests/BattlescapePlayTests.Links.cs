@@ -1,5 +1,6 @@
 using Oxce.Core.Options;
 using Oxce.Engine.Battlescape;
+using Oxce.Engine.Geoscape;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
@@ -83,9 +84,28 @@ public sealed partial class BattlescapePlayTests
         play.Click(OpenLinks(play).Notes);
         Assert.Equal((screen, InventoryState.NotesCode), (play.Top, play.Warning));
         play.Click(OpenLinks(play).Music);
-        Assert.Equal((screen, BattlescapeState.MusicTrackCode), (play.Top, play.Warning));
+        Assert.IsType<SelectMusicTrackState>(play.Top);
+        play.Key("keyCancel");
+        Assert.Same(screen, play.Top);
         play.Click(OpenLinks(play).Last);
         Assert.Equal((screen, true, (uint)play.Arena.Battle.Map.Height), (play.Top, map.Camera.ShowAllLayers, screen.LayerNumber.Value));
+    }
+
+    /// <summary>SMT_BATTLESCAPE: opened from the battle, the track window has the battle's place and the palette of its depth.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheTrackWindowOfTheBattlescapeIsTheBattles(bool key)
+    {
+        var arena = Armed();
+        arena.Battle.Depth = 2;
+        using var play = new Playing(mods, arena, Linked());
+        if (key) play.Key("keySelectMusicTrack");
+        else play.Click(OpenLinks(play).Music);
+        var window = Assert.IsType<SelectMusicTrackState>(play.Top);
+        var content = play.Context.Layer.Content;
+        Assert.NotEqual(content.GetPalette("PAL_BATTLESCAPE").Colors[15], content.GetPalette("PAL_BATTLESCAPE_2").Colors[15]);
+        Assert.Equal((52, content.GetPalette("PAL_BATTLESCAPE_2").Colors[15]), (window.Window.X - (play.Context.Layer.BaseWidth - 320) / 2, window.Palette[15]));
     }
 
     [Fact]

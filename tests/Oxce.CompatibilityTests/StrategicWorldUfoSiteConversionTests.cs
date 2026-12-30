@@ -601,14 +601,14 @@ public sealed class StrategicWorldUfoSiteConversionTests
     [Fact]
     public void FuelReturnPrecedesConversionFollowerTransfer()
     {
-        var content = Load();
+        var content = Load(overlay: "alienDeployments: [{type: DIRECT_DEPLOY, alertSound: 4}]\n");
         var initial = Following(Snapshot(content, landing: true, respawn: true), 2, new(0.25, 0.15));
         initial = initial with { Time = new(1, 1, 1, 1999, 1, 9, 55) };
         initial = initial.WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { Fuel = 1 } });
         var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Contains(result.Events, item => item is CraftLowFuel);
-        Assert.Contains(result.Events, item => item is MissionSiteDetected);
+        Assert.Contains(result.Events, item => item is MissionSiteDetected { Sound: 4 });
         Assert.Equal(WorldTargetKind.Base, campaign.Capture().Bases[0].Crafts.Single(craft => craft.RuleId == "SHIP").Logistics!.Destination!.Kind);
         Reload(content, campaign, 17, "fuel-before-converted-follower.sav");
     }

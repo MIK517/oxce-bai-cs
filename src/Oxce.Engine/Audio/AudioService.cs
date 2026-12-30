@@ -414,6 +414,8 @@ public sealed partial class AudioService : IDisposable
         public AudioCueOutcome Outcome { get; set; }
         // Whether it is a name's, for which a track is drawn.
         public bool Named { get; init; }
+        // Whether it is a track of the content that the player chose.
+        public bool Chosen { get; init; }
         public string? Track { get; set; }
 
         public AudioCue ToCue() => new(kind, set, index, bus, angle, Outcome, Track);

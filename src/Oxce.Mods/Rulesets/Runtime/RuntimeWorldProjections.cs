@@ -110,8 +110,11 @@ public sealed record RuntimeUfoRule(
     /// <summary>RuleUfo::getAlertSound: the sound of <c>GEO.CAT</c> of its detection, or -1.</summary>
     public int AlertSound { get; init; } = -1;
 
-    /// <summary>RuleUfo::getHuntAlertSound: that of its detection as a hunter-killer, or -1.</summary>
+    /// <summary>RuleUfo::getHuntAlertSound: that of the hunt for a craft that it begins, or -1.</summary>
     public int HuntAlertSound { get; init; } = -1;
+
+    /// <summary>RuleUfo::getHitSound: that of the base that it destroyed or damaged, or -1; no fight plays it.</summary>
+    public int HitSound { get; init; } = -1;
 
     /// <summary>RuleUfo::getRaceBonus: the unnamed bonus is the fallback.</summary>
     public RuntimeUfoStats RaceBonus(string race) =>
@@ -356,6 +359,9 @@ public sealed record RuntimeAlienDeploymentRule(
 
     /// <summary>AlienDeployment::getAlertDescription: what the target's window tells of the mission before a battle, or "".</summary>
     public string AlertDescription { get; init; } = string.Empty;
+
+    /// <summary>AlienDeployment::getAlertSound: the sound of <c>GEO.CAT</c> of a mission site that is discovered, or -1.</summary>
+    public int AlertSound { get; init; } = -1;
 
     /// <summary>What the debriefing and <c>finishBattle</c> read of this deployment.</summary>
     public RuntimeDeploymentDebriefing Debriefing { get; init; } = RuntimeDeploymentDebriefing.Default;

@@ -28,7 +28,8 @@ public sealed partial class GeoscapeClient
     private sealed record InterceptState(List<CraftKey> Wing, WorldTargetReference? Target, int? BaseId, int Page, int Group);
 
     /// <param name="Queued">Whether it waits in <c>GeoscapeState::_popups</c>, so that the globe is the top for a moment before it opens; else it is pushed over what is there.</param>
-    private readonly record struct PopupEntry(GeoscapePopup Popup, Action<int>? Chosen, int Group, bool Queued = false);
+    /// <param name="Heard">Whether it was on top already, so that its sound was played.</param>
+    private readonly record struct PopupEntry(GeoscapePopup Popup, Action<int>? Chosen, int Group, bool Queued = false, bool Heard = false);
 
     private bool _shift;
     private bool _control;
@@ -57,17 +58,18 @@ public sealed partial class GeoscapeClient
         InterruptForCover();
     }
 
-    /// <summary>MultipleTargetsState::popupTarget without a wing: the screen for one clicked target.</summary>
+    /// <summary>MultipleTargetsState::popupTarget without a wing: the screen for one clicked target. Only here a base and a craft are heard (<c>useCustomSound</c>).</summary>
     private void OpenTarget(GlobeTarget target)
     {
         var group = NewGroup();
         switch (target.Kind)
         {
             case WorldTargetKind.Base:
-                OpenIntercept(new InterceptIntent(null, target.Reference.Id), group);
+                OpenIntercept(new InterceptIntent(null, target.Reference.Id), group, Audio?.Named.BaseSelect);
                 break;
             case WorldTargetKind.Craft when target.Craft is { } craft:
-                Push(GeoscapeScreens.Craft(craft, _world, _setup.Rules, _setup.Localize, _setup.ShowEtaMode), group: group);
+                Push(GeoscapeScreens.Craft(craft, _world, _setup.Rules, _setup.Localize, _setup.ShowEtaMode) with
+                { Sounds = _setup.Rules.Crafts.TryGet(craft.TypeId, out var rule) ? _setup.Rules.Crafts[rule].Value.SelectSounds : [] }, group: group);
                 break;
             case WorldTargetKind.Ufo when target.Target is { } ufo:
                 // MultipleTargetsState opens UfoDetectedState without the detection line.
@@ -116,13 +118,14 @@ public sealed partial class GeoscapeClient
         }
     }
 
-    private void OpenIntercept(InterceptIntent intent, int group) =>
-        ShowIntercept(new InterceptState([], intent.Target, intent.BaseId, 0, group));
+    private void OpenIntercept(InterceptIntent intent, int group, IReadOnlyList<int>? sounds = null) =>
+        ShowIntercept(new InterceptState([], intent.Target, intent.BaseId, 0, group), sounds);
 
-    private void ShowIntercept(InterceptState state)
+    /// <param name="sounds">The sounds that it opens with; none for the same window drawn anew.</param>
+    private void ShowIntercept(InterceptState state, IReadOnlyList<int>? sounds = null)
     {
         _intercept = state;
-        Push(GeoscapeScreens.Intercept(_world, state.Wing, state.Target, state.Page, _setup.Localize, state.BaseId),
+        Push(GeoscapeScreens.Intercept(_world, state.Wing, state.Target, state.Page, _setup.Localize, state.BaseId) with { Sounds = sounds ?? [] },
             group: state.Group);
     }
 

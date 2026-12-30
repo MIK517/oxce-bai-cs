@@ -13,7 +13,7 @@ public readonly record struct SessionClockStep(int Ticks, IReadOnlyList<ICampaig
 /// GeoscapeState::timeAdvance driven by the host clock. Every <c>geoClockSpeed</c> (80 ms) the
 /// selected speed owes 1, 12, 60, 360, 720 or 17,280 five-second ticks; they run as
 /// <see cref="AdvanceCampaignTime"/> chunks carrying the selected speed, spread over host frames
-/// when a frame's budget runs out. A tick that raises notifications pauses, as a popup does in the
+/// when a frame's budget runs out. A tick that raises notifications pauses, but for an <see cref="IPassingCampaignEvent"/>, as a popup does in the
 /// reference: the rest of that step is dropped and the clock waits for the next step. A refused
 /// tick (a battle exists, for one) halts the clock until the player selects a speed again.
 /// The clock is host state (ADR 0037 rule 5): clients ask through clock commands (<see cref="IClockCommand"/>: report a
@@ -128,6 +128,7 @@ public sealed class SessionClock
         }
         var start = _stopwatch();
         var done = 0;
+        List<ICampaignEvent> passed = [];
         while (_owed > 0)
         {
             var requested = Math.Min(_owed, _chunk);
@@ -143,17 +144,18 @@ public sealed class SessionClock
                 Running = false;
                 HaltReason = blocked.Reason;
                 _owed = 0;
-                return new(done, notifications, blocked.Reason);
+                return new(done, [.. passed, .. notifications], blocked.Reason);
             }
-            if (notifications.Length != 0 || completed < requested)
+            if (notifications.Any(static e => e is not IPassingCampaignEvent) || completed < requested)
             {
                 Interrupt();
-                return new(done, notifications, null);
+                return new(done, [.. passed, .. notifications], null);
             }
+            passed.AddRange(notifications);
             Adapt(_stopwatch() - chunkStart, requested);
             if (_stopwatch() - start >= _frameBudget) break;
         }
-        return new(done, [], null);
+        return new(done, passed, null);
     }
 
     /// <summary>Keeps one chunk near a quarter of the frame budget.</summary>

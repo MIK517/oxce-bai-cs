@@ -25,7 +25,11 @@ public sealed record TransferCraftToBase(int BaseId, string CraftTypeId, int Cra
 
 public sealed record CraftDestinationChanged(int BaseId, string CraftTypeId, int CraftId,
     WorldTargetReference? Destination)
-    : ICampaignEvent;
+    : ICampaignEvent
+{
+    /// <summary>Whether it is the first craft of a wing sent to a target and is still to take off (<c>Craft::isTakingOff</c>), which <c>ConfirmDestinationState</c> lets be heard.</summary>
+    public bool TakesOff { get; init; }
+}
 
 public sealed record CraftArrivedAtWaypoint(int BaseId, string CraftTypeId, int CraftId, int WaypointId)
     : ICampaignEvent;
@@ -132,6 +136,8 @@ internal sealed partial class CampaignWorld
     /// <summary>Craft::getLowFuel or getMissionComplete: the craft is already heading home.</summary>
     private static bool IsReturningHome(CraftLogisticsState state) => state.LowFuel || state.MissionComplete;
 
+    // Craft::setDestination's _takeoff of a craft at its base.
+    private const int TakeoffTicks = 60;
     private const string ReturningReason = WorldCommandReasons.Returning;
 
     private CampaignCommandResult Patrol(PatrolCraft command)
@@ -342,7 +348,7 @@ internal sealed partial class CampaignWorld
         {
             Status = "STR_OUT",
             Destination = destination,
-            Takeoff = state.Status == "STR_OUT" ? state.Takeoff : 60,
+            Takeoff = state.Status == "STR_OUT" ? state.Takeoff : TakeoffTicks,
             Speed = speedMaximum,
             SpeedRadian = WorldGeometry.RadianSpeed(speedMaximum),
             SpeedLongitude = 0,

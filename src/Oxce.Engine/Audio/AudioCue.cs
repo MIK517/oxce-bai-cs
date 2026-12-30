@@ -11,7 +11,7 @@ public enum AudioCueKind
     /// <summary><c>Music::play</c>, once.</summary>
     Track,
 
-    /// <summary><c>Music::play</c>, for ever.</summary>
+    /// <summary><c>Music::play</c>, for ever; a track of AdLib ignores that.</summary>
     LoopedTrack,
 
     /// <summary><c>Sound::stop</c>, or <c>Sound::stopLoop</c> and <c>Music::stop</c> for one bus.</summary>

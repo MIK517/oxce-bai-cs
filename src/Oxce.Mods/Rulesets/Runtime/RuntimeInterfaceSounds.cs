@@ -3,7 +3,7 @@ using Oxce.Mods.Rulesets.Presentation;
 namespace Oxce.Mods.Rulesets.Runtime;
 
 /// <summary>
-/// The sounds of <c>GEO.CAT</c> that belong to no rule of their own, moved into their mod's range: those of the <c>constants</c> section (<c>Mod::loadConstants</c>, with <c>Mod::resetGlobalStatics</c>'s defaults) and the one that a dogfight starts with.
+/// The sounds of <c>GEO.CAT</c> that belong to no rule of their own, moved into their mod's range: those of the <c>constants</c> section (<c>Mod::loadConstants</c>, with <c>Mod::resetGlobalStatics</c>'s defaults) and those that a dogfight starts with and a base is selected with.
 /// </summary>
 public sealed record RuntimeInterfaceSounds
 {
@@ -28,10 +28,14 @@ public sealed record RuntimeInterfaceSounds
     /// <summary>Mod::getStartDogfightSounds: a dogfight that starts plays one of them. They are offset as sounds of <c>BATTLE.CAT</c>, though they are played from <c>GEO.CAT</c>.</summary>
     public IReadOnlyList<int> DogfightStart { get; init; } = [];
 
+    /// <summary>Mod::getSelectBaseSounds: the window of a base that is clicked on the globe opens with one of them. They have the offsets of <see cref="DogfightStart"/>.</summary>
+    public IReadOnlyList<int> BaseSelect { get; init; } = [];
+
     /// <param name="constants">The rules' section.</param>
     /// <param name="dogfightStart">The sounds that a dogfight starts with, in their mod's range.</param>
+    /// <param name="baseSelect">The sounds of a base that is selected, in their mod's range.</param>
     /// <param name="resolve">Moves the sound of a key into its mod's range.</param>
-    internal static RuntimeInterfaceSounds Of(PresentationConstants constants, IReadOnlyList<int> dogfightStart, Func<string, RuleIndexReference, int> resolve)
+    internal static RuntimeInterfaceSounds Of(PresentationConstants constants, IReadOnlyList<int> dogfightStart, IReadOnlyList<int> baseSelect, Func<string, RuleIndexReference, int> resolve)
     {
         int Dogfight(string key, int value) => constants.DogfightSounds.TryGetValue(key, out var sound) ? resolve(key, sound) : value;
         return new RuntimeInterfaceSounds
@@ -45,6 +49,7 @@ public sealed record RuntimeInterfaceSounds
             InterceptorHit = Dogfight("interceptorHit", Default.InterceptorHit),
             InterceptorExplode = Dogfight("interceptorExplode", Default.InterceptorExplode),
             DogfightStart = dogfightStart,
+            BaseSelect = baseSelect,
         };
     }
 }

@@ -284,6 +284,12 @@ public sealed record RuntimeCraftRule(
     /// <summary>RuleCraft::getMaxSkinIndex: the highest skin a craft of this type may use.</summary>
     public int MaximumSkinIndex { get; init; }
 
+    /// <summary>RuleCraft::getSelectSoundRaw: the window of a craft that is clicked on the globe opens with one of these sounds of <c>GEO.CAT</c>.</summary>
+    public IReadOnlyList<int> SelectSounds { get; init; } = [];
+
+    /// <summary>RuleCraft::getTakeoffSoundRaw: a craft that leaves its base as the first of its wing is heard by one of these.</summary>
+    public IReadOnlyList<int> TakeoffSounds { get; init; } = [];
+
     /// <summary>RuleCraft::isMapVisible: whether the craft's map starts discovered.</summary>
     public bool MapVisible { get; init; } = true;
 

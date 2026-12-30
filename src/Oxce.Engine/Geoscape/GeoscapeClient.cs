@@ -498,6 +498,12 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
             OpenMenu(menu);
             return;
         }
+        // The key of the Intercept button (GeoscapeState::btnSelectMusicTrackClick); the extended links' button comes with them.
+        if (_setup.Layer is { Screens: { } screens } layer && key != 0 && key == layer.Keys["keySelectMusicTrack"] && (modifiers & (InputKeyModifiers.Control | InputKeyModifiers.Alt | InputKeyModifiers.Shift)) == 0)
+        {
+            screens.Push(new SelectMusicTrackState(layer));
+            return;
+        }
         switch (key)
         {
             case >= '1' and <= '6':

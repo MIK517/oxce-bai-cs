@@ -27,8 +27,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S12b an option for the volume of the battle's ambience | Done (2026-12-30) |
 | S11b the system's instruments as the default, no shipped font, the instructions for players | Done (2026-12-30) |
 | S13 the geoscape's fights heard | Done (2026-12-30) |
-| S14 the geoscape's windows heard, `SelectMusicTrackState` | Next |
-| S15 acceptance | Open |
+| S14 the geoscape's windows heard, `SelectMusicTrackState` | Done (2026-12-30) |
+| S15 acceptance | Next |
 | S16 branch audit | Open |
 
 ## S0 — Planning (2026-12-28)
@@ -355,28 +355,37 @@ Reference: `DogfightState::think`, `update`, `fireWeapon`, `ufoFireWeapon`; `Bas
 - **From the review of S11b's fixes:** under the pedal, a strike for which nothing sounds leaves the earlier note to the pedal (K1), and the note that may sound with the new one has its test (K2).
 - **No unattended run reaches a fight.** They are held by the client's cue log in `StrategicInterceptionTests` and `StrategicBaseAttackTests`. To listen for in S15: a base defense's sounds behind the windows that are open already.
 
+## S14 — The geoscape's windows heard, and the track window (2026-12-30)
+
+Reference: `State::init` (`_customSound`), `UfoDetectedState`, `MissionDetectedState`, `BaseDestroyedState`, `GeoscapeCraftState`, `InterceptState`, `ConfirmDestinationState`, `MultipleTargetsState`, `GeoscapeState.cpp:1678`, `SelectMusicTrackState`. What differs: ADR 0057, "As built in S14".
+
+- **The rules:** `RuntimeAlienDeploymentRule.AlertSound`, `RuntimeCraftRule.SelectSounds` and `TakeoffSounds`, `RuntimeUfoRule.HitSound`, `RuntimeInterfaceSounds.BaseSelect`. The compiled cache's format is raised.
+- **The host:** a `Sound` on `UfoContactDetected`, `MissionSiteDetected`, `BaseDestroyed`, `BaseDamagedByMissiles` and `UfoStartedHunting`; `CraftDestinationChanged.TakesOff`; `UfoHuntHeard` for a hunt without a window, the first `IPassingCampaignEvent`, over which the clock runs on. No draw has changed.
+- **The client:** `GeoscapePopup.Sounds`, one of which is played when the window is on top for the first time; take-off and hunt in `GeoscapeClient.Hear`.
+- **The track window** from the battlescape's key and its extended links, and from the geoscape's key. `AudioService.PlayTrack` and `Tracks`. `BattlescapeState.MusicTrackCode` is gone.
+- **The corpus** (`PrivateSoundSetCorpusTests`): both original games have none of these sounds, 40k has 420 and all of them exist. Four numbers of Rosigma (36, 43, 46 and 56 without `mod: 40k`) name sounds that it does not have: silent with a diagnostic, as in the reference.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on":
 
 - **Every screen and test:** [branch 3](battle-map-status.md#left-to-build-on)'s "Host and stack", "Widgets and input", "Tests" and "Tests (S23)"
   (`ScreenHarness`, `BattleScreenMods`, `BattleTestSupport`).
-- **The track window (S14):** [branch 4](battle-screens-inventory-status.md#left-to-build-on)'s "S16", "S15"; "S20" for a new key of the battlescape.
 - **To repeat when a battle screen is touched:** branch 4's "S21" (`--sdl-menu-smoke` with a UFO and a TFTD battle save).
 
 From this branch:
 
 - **S1:** `SoundLibrary` (`Load`, `LoadByDepth`, `TryGetLoaded`; any thread), `RuntimeSoundSets.Format` for the audio page, `RuntimePresentationContent.InterfaceSounds` and `RuntimeInterface.Sound`; `RuntimeItemPresentation.GeoSound(reference, resources)`
-  resolves a rule's sound of `GEO.CAT` with the reference's limits (S14), but `selectBaseSound` (S14) takes the offsets of `BATTLE.CAT`, as S13's `startDogfightSound` (`PresentationLinkContext.BattleSounds`).
+  resolves a rule's sound of `GEO.CAT` with the reference's limits, but `selectBaseSound` and `startDogfightSound` take the offsets of `BATTLE.CAT` (`PresentationLinkContext.BattleSounds`).
   Fixtures: `SoundLibraryTests` (made CATs), `SoundFileCodecTests.Wave`.
 - **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayResponse`,
-  `StopSounds`. `ScreenState.CustomSound` is set in a constructor (S14); a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
+  `StopSounds`. `ScreenState.CustomSound` is set in a constructor; a rule's -1 may be given as it is. Tests: `RecordingAudioDevice` with `AudioServiceTests.Settle`, `GameApplicationTests.InstallSounds`; one that calls SDL itself takes the collection `NativeSdl` and its `Require`, so that no window opens and nothing is heard.
 - **S3:** `PcmAudioSource` with `SoundFileCodec.OpenStream` for a format's source (S11): `Read` gives fewer samples than there is room for only at the end, a damaged file throws `InvalidDataException` or `IOException`, and the source is closed by the decoder's thread, or by another one if the track was never started: the loop's (dropped, silent or without a voice) or the opening's (damaged in its first piece). `Dispose` may throw. `Rewind` is not called for a track shorter than a piece.
-  `AudioService.PlayMusic(name, open, loop)` (S14, a chosen track, by `MusicLibrary.Open`): `open` runs on another thread and answers null for no track. `IAudioPlayback.SetPaused` holds a voice. Tests: `MadeAudioSource`,
+  `AudioService.PlayMusic(name, open, loop)`: `open` runs on another thread and answers null for no track. `IAudioPlayback.SetPaused` holds a voice. Tests: `MadeAudioSource`,
   `RecordingAudioDevice.Streams`, `WavePcmSourceTests.All`; `HeldLoads` and `decode:` of the service's constructor, so that the test opens and decodes itself; `WithinLimit` where it waits for a real thread.
 
 - **S4, S4b, S5:** `SoundFileCodec.OpenStream` and `Decode` know all file formats of the lookup but MOD; a file of no known format is an `InvalidDataException` like a damaged one. Tests: `WavePcmSourceTests.Open` with `Opened` (a file, or an archive's entry), `FlacTestFile` for a made file of given samples (`Head`, `Frame`).
-- **S6:** `Context.Audio?.PlayMusic(name)` for any caller, with a number for one exact track; nothing has to be asked before, as a name that plays already or has no track changes nothing. `MusicLibrary.Tracks` and `AudioService.CurrentTrack` (S14). A new kind of source joins `RuntimeMusicTracks.Priority` as S10's and S11's did: `RuntimeMusicSource.CatEntry` for an entry of `GM.CAT`, `CountEntries` for its size, `MusicLibrary.Open` for the source and `AudioService.FormatOf` for its name.
+- **S6:** `Context.Audio?.PlayMusic(name)` for any caller, with a number for one exact track; nothing has to be asked before, as a name that plays already or has no track changes nothing. A new kind of source joins `RuntimeMusicTracks.Priority` as S10's and S11's did: `RuntimeMusicSource.CatEntry` for an entry of `GM.CAT`, `CountEntries` for its size, `MusicLibrary.Open` for the source and `AudioService.FormatOf` for its name.
   Tests: `MusicLibraryTests.Library(game)` over `SoundLibraryTests.Game` with made WAV files; an `AudioService` without a device logs the names, which is enough for a screen's test.
 - **S7:** `BattleUiContext.Hear` is where every sound of the battle ends, and `IsShown` says whether it is still wanted; the choices of the client alone come from `BattleUiContext.Seedless`. A new fact for the ears goes into `BattleOverview` and `MakeBattlescape`. Tests: `BattleHeardTests` (the cue log of a service without a device, `ScriptedDraws` for the client's choices).
 - **S9:** `PcmAudioSource.Scale` for a source that is louder than its samples (S11's synthesizer, if it needs it). Tests: `MadeAudioSource.Louder` and `OwnVolume`.
@@ -384,11 +393,13 @@ From this branch:
 - **S11, S11b:** Tests: `SoundFontTestFile`, `MidiTestFile` and `DlsTestFile` (`tests/Shared`); a test of the application has no system's instruments unless it names a file in `_systemInstruments`.
   To listen for in S15, by the system's instruments and by GeneralUser GS, with TFTD and with UFO's `preferredMusic` 7: bursts of foreign noise on high notes, or a track that ends early with a diagnostic (a loop too short for the note), and presets that sound wrong as MeltySynth leaves out a font's modulators. GeneralUser GS lies in `artifacts/play-test` (ignored by git) for that.
 - **S12:** `RuntimeSoundsByGender.Of(lists, key, resources)` for lists by gender; `WalkUnit.FoundWay` tells a walk refused at its first step from one without a way. Tests: `Playing(changes:)` for rules of the client's content, `BattlescapePlayTests.Heard` for a cue log on a played battle.
-- **S13:** `GeoscapeClient.Hear` is where an event becomes a sound, `PlayFight` plays one unless a battle covers the globe, and `AudioService.PlayOneOf(set, indices, wanted)` chooses one with the client's own numbers (S14: `selectBaseSound`, a craft's lists). Tests: `StrategicInterceptionTests.Listening` with `Fights` for the cue log of a geoscape. `RuntimeUfoRule.AlertSound` and `HuntAlertSound` are resolved.
+- **S13:** `GeoscapeClient.Hear` is where an event becomes a sound, `PlayNow` plays one unless a battle covers the globe, and `AudioService.PlayOneOf(set, indices, wanted)` chooses one with the client's own numbers. Tests: `StrategicInterceptionTests.Listening` with `Fights` for the cue log of a geoscape.
+- **S14:** an event that opens no window and must not stop the clock is an `IPassingCampaignEvent`; a window's sound goes into `GeoscapePopup.Sounds`, or `ScreenState.CustomSound` once the window is a state (branch 7). For branch 7: the button of the track window in `ExtendedGeoscapeLinksState`, and the number and `alertSound` of a UFO that was found without an alert, and the landing number of a landed one, when it is clicked (ADR 0057; both in the plan's hand-off table).
+  Tests: `GeoscapeWindowSoundTests.Geoscape` for the cue log of the geoscape's windows; `GameApplicationTests.TheKeyOfTheMusicLetsThePlayerChooseATrackOfTheCampaignsGlobe` for the track window in the application. To listen for in S15: a base and a craft clicked, a take-off, an alert (40k has them all), and a track chosen on the globe that stays after a dogfight's end or gives way to the next name.
 
 ## Next
 
-**S14, the geoscape's windows heard, and `SelectMusicTrackState`** ([scope](phase-8-plan.md#branch-5--game-audio); ADR 0057, "The geoscape's sounds are the host's facts and the client's cues").
+**S15, the branch's acceptance** ([scope](phase-8-plan.md#branch-5--game-audio), the row and the acceptance below the table).
 
-The plan's row lists the rules and the places. `selectBaseSound`, `selectSound` and `takeoffSound` are the client's choice, where the reference draws them from the game's stream. New compiled fields raise `CompiledContentCache.CompilerRevision`; no draw may change.
-Uses "S1", "S2", "S3", "S6" and "S13" above, and branch 4's "S15", "S16" and "S20" for the track window.
+- **Unattended:** every sound and music rule of the private corpus looked up and opened (`PrivateSoundSetCorpusTests` has most of it), the unattended runs with the cue log, a sound and a track on the dummy device in the packaged smoke, the callback's cost and allocations, the matrices, the options' table, the screen inventory.
+- **For a person, on a real device:** the entries "S11, S11b" and "S14" above name what to listen for, S13's section the base defense behind open windows, S11b's the system's instruments and the ambience's slider.

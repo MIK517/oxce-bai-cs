@@ -1,7 +1,9 @@
+using Oxce.Engine.Audio;
+
 namespace Oxce.Engine.Geoscape;
 
 /// <summary>
-/// The geoscape's music: <c>GeoscapeState::init</c>'s, each time the globe is on top again, that of a dogfight that starts, and that of the windows which have their own. The client has no states, so each tick looks at what is on top now.
+/// The geoscape's music: <c>GeoscapeState::init</c>'s, each time the globe is on top again, that of a dogfight that starts, and that of the windows which have their own, with the sound that a window opens with. The client has no states, so each tick looks at what is on top now.
 /// </summary>
 public sealed partial class GeoscapeClient
 {
@@ -25,7 +27,13 @@ public sealed partial class GeoscapeClient
         _globeEntered = true;
         _globeOnTop = !Covered;
         _heardWindow = shown?.Popup;
-        if (opened is { Popup.Music.Length: > 0 } window) Play(window.Popup.Music);
+        if (shown is { Heard: false } window)
+        {
+            // State::_soundPlayed: a window that is on top again is not heard twice.
+            _popups[0] = window with { Heard = true };
+            Audio?.PlayOneOf(AudioService.GeoscapeSet, window.Popup.Sounds, () => _popups.Exists(entry => ReferenceEquals(entry.Popup, window.Popup)));
+        }
+        if (opened is { Popup.Music.Length: > 0 } heard) Play(heard.Popup.Music);
     }
 
     private void PlayGlobe()

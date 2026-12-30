@@ -1480,6 +1480,69 @@ public sealed class GameApplicationTests : IDisposable
         }
     }
 
+    /// <summary>SelectMusicTrackState by its key over a campaign of the application: the clock stands under it and runs on after it, and the choice stays.</summary>
+    [Fact]
+    public void TheKeyOfTheMusicLetsThePlayerChooseATrackOfTheCampaignsGlobe()
+    {
+        InstallCampaign("musics:\n  - type: GMGEO1\n  - type: GMGEO2\n  - type: GMTACTIC\n");
+        InstallSounds();
+        foreach (var name in new[] { "gmgeo1", "gmgeo2", "gmtactic" }) WriteTrack(name + ".wav", SoundFileCodecTests.Wave(1, 2, 3));
+        var game = Open();
+        RunToMenu();
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Cycle();
+        Place(game);
+        Settle();
+        Hear();
+        var playing = game.Audio.CurrentTrack;
+        Assert.StartsWith("GMGEO", playing, StringComparison.Ordinal);
+        var campaign = game.Session!.Campaign;
+
+        var window = OpenTracks();
+        Assert.Equal(["GMGEO1", "GMGEO2"], window.Tracks);
+        Assert.Equal(window.Tracks.Select(track => track == playing), window.Tracks.Select((_, row) => window.List.Cell(row, 0).Color == window.List.SecondaryColor));
+        var time = campaign.QueryOverview().Time;
+        Settle();
+        Assert.Equal(time, campaign.QueryOverview().Time);
+
+        var chosen = window.Tracks.Single(track => track != playing);
+        ClickAt(window.List.X + 20, window.List.GetRowY(window.Tracks.ToList().IndexOf(chosen)) + 3);
+        Hear();
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.Equal((chosen, AudioCueKind.LoopedTrack, AudioCueOutcome.Played), Last());
+        var asked = AskedMusic();
+        Settle();
+        Assert.NotEqual(time, campaign.QueryOverview().Time);
+
+        // The globe is on top again and asks for its own music, which leaves the choice.
+        Click(OpenTracks().Cancel);
+        Settle();
+        Hear();
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.Equal((chosen, asked), (game.Audio.CurrentTrack, AskedMusic()));
+
+        int AskedMusic() => game.Audio.Cues.Count(static cue => cue.Bus == AudioBus.Music);
+
+        void Hear()
+        {
+            _soundLoads.Run();
+            Cycle();
+        }
+
+        (string, AudioCueKind, AudioCueOutcome) Last()
+        {
+            var cue = game.Audio.Cues.Last(static cue => cue.Bus == AudioBus.Music);
+            return (game.Audio.CurrentTrack, cue.Kind, cue.Outcome);
+        }
+
+        SelectMusicTrackState OpenTracks()
+        {
+            Cycle(Key(unchecked((uint)game.App.Context.Keys["keySelectMusicTrack"])));
+            Settle();
+            return Assert.IsType<SelectMusicTrackState>(game.App.Compositor.Top);
+        }
+    }
+
     [Theory]
     [InlineData("0", RuntimeMusicFormat.Flac)]
     [InlineData("5", RuntimeMusicFormat.Wave)]

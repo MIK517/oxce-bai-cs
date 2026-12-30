@@ -239,6 +239,8 @@ public static class RuntimeRuleLinker
                 Undetectable = rule.Value.Booleans["undetectable"],
                 PatrolWithoutFuel = rule.Value.Booleans["patrolWithoutFuel"],
                 AutoPatrol = rule.Value.Booleans["autoPatrol"],
+                SelectSounds = GeoSounds(rule.Value.SelectSounds, "crafts", rule, "selectSound"),
+                TakeoffSounds = GeoSounds(rule.Value.TakeoffSounds, "crafts", rule, "takeoffSound"),
                 Spacecraft = rule.Value.Booleans["spacecraft"],
                 FixedWeaponSlots = rule.Value.FixedWeapons,
                 Pilots = rule.Value.Integers["pilots"],
@@ -576,16 +578,12 @@ public static class RuntimeRuleLinker
                     Array.AsReadOnly(rule.Value.AdhocMissionScriptTags.ToArray()))
                 { Payload = EventPayload(rule.Value) }),
             BuildFamily<UfoRuleFamily, UfoRule, RuntimeUfoRule>(generation, content.EquipmentProduction.Ufos,
-                rule =>
+                rule => BuildUfo(rule.Id, rule.Value) with
                 {
-                    // Nothing reads the hit's, but RuleUfo::load checks it as the others.
-                    GeoSound(rule.Value.Sounds["hitSound"], "ufos", rule, "hitSound");
-                    return BuildUfo(rule.Id, rule.Value) with
-                    {
-                        FireSound = GeoSound(rule.Value.Sounds["fireSound"], "ufos", rule, "fireSound"),
-                        AlertSound = GeoSound(rule.Value.Sounds["alertSound"], "ufos", rule, "alertSound"),
-                        HuntAlertSound = GeoSound(rule.Value.Sounds["huntAlertSound"], "ufos", rule, "huntAlertSound"),
-                    };
+                    FireSound = GeoSound(rule.Value.Sounds["fireSound"], "ufos", rule, "fireSound"),
+                    AlertSound = GeoSound(rule.Value.Sounds["alertSound"], "ufos", rule, "alertSound"),
+                    HuntAlertSound = GeoSound(rule.Value.Sounds["huntAlertSound"], "ufos", rule, "huntAlertSound"),
+                    HitSound = GeoSound(rule.Value.Sounds["hitSound"], "ufos", rule, "hitSound"),
                 }),
             BuildFamily<UfoTrajectoryRuleFamily, UfoTrajectoryRule, RuntimeUfoTrajectoryRule>(generation,
                 content.MissionEvents.UfoTrajectories, static rule => new(rule.Value.GroundTimer,
@@ -594,7 +592,10 @@ public static class RuntimeRuleLinker
             BuildFamily<AlienMissionRuleFamily, AlienMissionRule, RuntimeAlienMissionRule>(generation,
                 content.MissionEvents.AlienMissions, rule => BuildAlienMission(rule.Id, rule.Value)),
             BuildFamily<AlienDeploymentRuleFamily, AlienDeploymentRule, RuntimeAlienDeploymentRule>(generation,
-                content.TerrainDeployment.AlienDeployments, rule => BuildAlienDeployment(rule.Id, rule.Value, rule.LastUpdateSource)),
+                content.TerrainDeployment.AlienDeployments, rule => BuildAlienDeployment(rule.Id, rule.Value, rule.LastUpdateSource) with
+                {
+                    AlertSound = GeoSound(rule.Value.AlertSound, "alienDeployments", rule, "alertSound"),
+                }),
             BuildFamily<AlienRaceRuleFamily, AlienRaceRule, RuntimeAlienRaceRule>(generation, content.TerrainDeployment.AlienRaces,
                 static rule => new RuntimeAlienRaceRule(rule.Id, rule.Value.RetaliationAggression,
                     Array.AsReadOnly(rule.Value.RetaliationMissionWeights.Select(static entry =>
@@ -1187,6 +1188,10 @@ public static class RuntimeRuleLinker
                 return RuntimeInterfaceSounds.None;
             }
         }
+
+        // The same for a rule's list.
+        IReadOnlyList<int> GeoSounds<TRule>(IReadOnlyList<RuleIndexReference> sounds, string family, TypedRule<TRule> rule, string property) where TRule : notnull =>
+            Array.AsReadOnly(sounds.Select(sound => GeoSound(sound, family, rule, property)).ToArray());
 
         void Report(
             string family,

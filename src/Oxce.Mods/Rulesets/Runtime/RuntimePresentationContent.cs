@@ -405,7 +405,9 @@ internal static class PresentationFamilyLinks
         public void Link(PresentationLinkContext context, PresentationLinkTarget target)
         {
             target.Constants = context.Catalog.Special.Constants;
-            target.InterfaceSounds = RuntimeInterfaceSounds.Of(target.Constants, context.BattleSounds(Family, "startDogfightSound", context.Catalog.Special.DogfightStartSounds), (key, sound) => context.Sound(Family, key, sound));
+            var special = context.Catalog.Special;
+            target.InterfaceSounds = RuntimeInterfaceSounds.Of(target.Constants, context.BattleSounds(Family, "startDogfightSound", special.DogfightStartSounds),
+                context.BattleSounds(Family, "selectBaseSound", special.BaseSelectSounds), (key, sound) => context.Sound(Family, key, sound));
         }
     }
 

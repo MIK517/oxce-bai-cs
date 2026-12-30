@@ -151,6 +151,21 @@ interfaces:
         color2: 58
       - id: text
         color: 59
+  - type: selectMusicTrack
+    backgroundImage: BACK01.SCR
+    elements:
+      - id: palette
+        color: 1
+      - id: window
+        color: 120
+      - id: text
+        color: 121
+      - id: list
+        color: 122
+        color2: 123
+        border: 124
+      - id: button
+        color: 125
   - type: optionsMenu
     backgroundImage: BACK01.SCR
     elements:

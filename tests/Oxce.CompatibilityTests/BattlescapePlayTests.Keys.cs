@@ -71,7 +71,7 @@ public sealed partial class BattlescapePlayTests
         ["keyNightVisionToggle"] = "KeepMapVision",
         // It counts while it is held.
         ["keyNightVisionHold"] = Nothing,
-        ["keySelectMusicTrack"] = BattlescapeState.MusicTrackCode,
+        ["keySelectMusicTrack"] = "SelectMusicTrackState",
         ["keyAIList"] = "SoldiersAIState",
         // With Ctrl.
         ["keyToggleAutoPlay"] = "InfoboxState",
