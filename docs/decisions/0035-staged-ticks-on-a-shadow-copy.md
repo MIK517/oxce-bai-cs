@@ -3,8 +3,9 @@
 Status: accepted for Phase 6 branch 6 (2026-10-17). Since Phase 8 branch 6 S2 every half-hour and longer
 tick is promoted ([ADR 0058](0058-longer-ticks-on-a-shadow.md)), so in the game no tick is staged on a shadow that is thrown
 away: the stage points below are rechecked on the promoted tick's own shadow, with the short check after the half hour. S3 took the
-discarded shadow out of the code: "Shadow copy", "Random state" and "Real tick" below describe what Phase 6 and 7 had. S11 of that
-branch rewrites the stage points and "Forecasts kept".
+discarded shadow out of the code: "Shadow copy", "Random state" and "Real tick" below describe what Phase 6 and 7 had. S5 of that
+branch promotes from ten minutes, and a five-second tick by a test of its events, and takes out the promotion by a mark; S6 to S13
+delete the forecasts, and S14 rewrites the stage points and "Forecasts kept" here. Until each is built, the text below says what the code does.
 
 ## Problem
 
@@ -106,8 +107,11 @@ named restrictions that a forecast cannot prove.
 
 - **The level** (Phase 8 branch 6 S2). A tick whose highest level is the half hour or longer is promoted without a mark. The
   campaign checks only what holds the clock, and a refusal by the shadow's preflight is the tick's. The marks below decide for
-  ten-minute and five-second ticks alone.
-- **The mark.** A restriction is registered with `CampaignCapabilityRegistry.Restriction`. Its reason is an unproven mark, not a
+  ten-minute and five-second ticks alone. S5 of that branch puts the level at ten minutes
+  ([ADR 0058](0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes)).
+- **The mark** (gone with S5 of that branch: a five-second tick is promoted by
+  [a test of its events](0058-longer-ticks-on-a-shadow.md#a-five-second-tick-is-promoted-by-a-test-of-its-events), and no forecast runs on the
+  campaign that could set one). A restriction is registered with `CampaignCapabilityRegistry.Restriction`. Its reason is an unproven mark, not a
   refusal: the preflight goes on to the later checks (a hard refusal still stops the tick) and builds the pass execution reads.
   A tick with no mark is checked and run as before, with no extra allocation.
 - **The promoted tick.** A tick with a mark is not run on the real campaign. A shadow is made (the copy above), repeats the
@@ -139,7 +143,8 @@ named restrictions that a forecast cannot prove.
   The test-only counter `CampaignState.PromotedTicks` (an `AsyncLocal`, so per test flow and no process-wide state) counts the
   adopted ticks for `AssertTimePromoted`; the simulation increments it and reads nothing from it.
 - **Forecasts kept (S14).** Amended by [ADR 0048](0048-forecast-budgets-and-promotion.md) (Phase 8): an exhausted
-  work budget is a mark, and branch 6 deletes the forecasts of half-hour and longer ticks.
+  work budget is a mark, and branch 6 deletes the forecasts of every tick, but for the three proofs that a debriefing and an
+  interception ask for and the check before a command removes a craft ([ADR 0058](0058-longer-ticks-on-a-shadow.md#no-budgets-and-no-marks)).
   The production stock, craft and staffing forecasts stay, with their refusals for what they bound
   exactly (ranges, identities, work), because a tick they prove is not marked and so skips the shadow copy: the plan row's
   "deleted" meant their unproven cases. Those 17 cases return one mark (`ForecastLimits.RetargetingInputsUnproven`) and the tick

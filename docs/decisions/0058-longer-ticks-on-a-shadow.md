@@ -1,11 +1,13 @@
-# ADR 0058: Every half-hour and longer tick runs on a shadow; the strategic rules left
+# ADR 0058: Longer ticks, and short ones whose event needs it, run on a shadow; the strategic rules left
 
-Status: accepted for Phase 8 (branch 6 planning slice, 2026-12-31), but for one section that is only
-[proposed to the maintainer](#proposed-to-the-maintainer-ten-minute-ticks-too). Implemented by Phase 8 branch 6
-([Phase 8 plan](../phase-8-plan.md#branch-6--strategic-promotion)), which records what it changes. Carries out part 2 of
-[ADR 0048](0048-forecast-budgets-and-promotion.md) at the level that the maintainer chose there; amends
-[ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) (stage points, the staged mode, "Forecasts kept"). Builds on
-[ADR 0033](0033-shared-per-tick-flight-projection.md) and [ADR 0038](0038-battle-aggregate.md).
+Status: accepted for Phase 8 (branch 6 planning slice, 2026-12-31); the level and the budgets decided anew the same day
+(S3b), as the maintainer left the level to the branch. Implemented by Phase 8 branch 6
+([Phase 8 plan](../phase-8-plan.md#branch-6--strategic-promotion)), which records what it changes: **until its S5 the
+code promotes from the half hour**, as S2 built it. Carries out part 2 of
+[ADR 0048](0048-forecast-budgets-and-promotion.md) and goes further than it; amends
+[ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) (marks, stage points, the staged mode, "Forecasts kept"). Builds on
+[ADR 0033](0033-shared-per-tick-flight-projection.md), whose shared flights go with the last forecast, and
+[ADR 0038](0038-battle-aggregate.md).
 
 ## Context
 
@@ -17,70 +19,178 @@ only prove those ticks go. Its conditions were to be checked at this branch's S0
   text, not from a compiler; each slice proves it for what it deletes, as the code no longer builds otherwise.
 - **The short ticks need a part of the same forecasts.** A ten-minute tick burns fuel, lets UFOs find bases, lets alien
   bases hunt (which starts missions whose first wave is born at once) and gives UFOs new targets
-  (`GeoscapeState::time10Minutes`). A five-second tick turns a UFO into a mission site or lands it to make a base. Both
-  run on the real campaign and are proved first. Of about 7,300 lines that only preflights reach, about 4,000 serve the
-  half hour and longer alone; the rest stays ([by family](../strategic-promotion-status.md#s0--planning-2026-12-31)).
-- **The cost on record** ([performance
-  baselines](../performance-baselines.md#audit-measurements-before-phase-8-2026-12-13), Release): Rosigma, which
-  promotes its 48 half-hour ticks already, 36 to 64 ms and 11 to 16 MB a day, so at most 0.33 MB and 1.3 ms a promoted
-  tick. The vanilla games promote nothing. S0 builds nothing, so the measurement that ADR 0048 asks for is this branch's
-  S1.
+  (`GeoscapeState::time10Minutes`). A five-second tick turns a UFO into a mission site or lands it to make a base. Of
+  about 7,300 lines that only preflights reach, about 4,000 serve the half hour and longer alone
+  ([by family](../strategic-promotion-status.md#s0--planning-2026-12-31)); about 2,000 of the rest only prove a
+  ten-minute tick, and most of what is left proves the few five-second ticks in which a UFO arrives.
+- **The cost** was measured in S1 and S2 ([performance
+  baselines](../performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31)), with the numbers below.
 
 ## Decisions
 
-### The level is the half hour
+### The level is ten minutes
 
-Every tick whose highest level is the half hour or longer runs on a shadow: 48 a day. Ten-minute and five-second ticks
-keep their preflight, their marks and the promotion of a marked one. The level is one constant, and is the maintainer's
-choice of 2026-12-13 (ADR 0048). No measurement changes it, in either direction.
+Every tick whose highest level is ten minutes or longer runs on a shadow: 144 a day. The level is one constant.
 
-S1 measures the cost on every staged save in Release and makes the copy cheaper. The goal: a steady day stays under the
-soft target of 0.6 s, costs at most 25 ms more than today and allocates at most 32 MB, twice what Rosigma allocates
-today. S1 records it in the [performance targets](../performance-targets.md). The order of the measures, each taken only
-as far as the goal needs:
+S0 took the half hour, the maintainer's choice of 2026-12-13, and put ten minutes to the maintainer as a proposal. They
+left the level to the branch on 2026-12-31, and the branch took ten minutes, for these reasons:
 
-1. The shadow's parts are moved into the campaign at adoption, not captured and restored a second time (nobody uses the
-   shadow afterwards). A capability has only `Restore` and `Transient` today, so it registers a third operation, which
-   takes its whole state over from the shadow's instance. It replaces both at adoption, and with them the step that puts
-   the crafts' live destinations back after `Restore` normalized them. The bases still get their own craft lists.
-2. A snapshot that was just captured is restored without the checks that are meant for files.
-3. A capability that a tick cannot change is shared and not copied.
+- **About 2,000 lines of rules would stay written twice**: alien bases that hunt, the waves of the missions they start
+  with their newborn hunters, leaders and escorts, flight fuel, base detection and new targets. All of them return at
+  once below ten minutes. A change to a wave would be made in the handler and in its forecast.
+- **The machine has room.** With every ten-minute tick promoted a steady day takes 25 to 69 ms and allocates 23 to
+  34 MB; from the half hour it is 15 to 36 ms and 8 to 13 MB. The target for a day is 600 ms. These numbers hold a second
+  preflight for each ten-minute tick, which goes.
+- **It costs more than S1's goal allowed, and that goal is dropped.** S1 set at most 25 ms a day more than with marked
+  ticks alone. From the half hour it measured up to 11 ms more, from ten minutes up to 35 ms (Rosigma `_autogeo_`, 32.8
+  to 67.4 ms). Those 35 ms are 6% of the target and buy the 2,000 lines; the marks that the goal compared with go too.
+- Gameplay stays the same: the same handlers, order and random draws. Only a tick that is refused today and can be
+  played differs.
 
-If the goal is still missed, the number is recorded with its reason, as the targets ask, and the branch goes on.
+**The goal** is one, for the whole steady day with its promoted five-second ticks: at most **100 ms** and at most
+**48 MB** allocated, in Release, on every staged save. The soft 0.6 s stays the outer target. After the ten-minute ticks
+it leaves 31 ms and 14 MB on the dearest save (Rosigma `Early`), 52 ms and 22 MB on UFO and TFTD. S1's 32 MB were twice
+what Rosigma allocated then, a measure of the change and no limit of the machine. The [performance
+targets](../performance-targets.md#initial-budgets) hold the goal.
 
-*S1 (2026-12-31):* the first measure met the goal, so the second and third are not taken
-([numbers](../performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31)).
+**Not every five-second tick.** There are 17,280 a day. At what one promoted tick costs, 0.13 ms and 0.17 MB (UFO) to
+0.5 ms and 0.25 MB (Rosigma), they would take about 2 to 9 s and 3 to 4.5 GB a day, 4 to 14 times the target. This is
+an estimate from the measured ticks, not a measurement.
+
+*The copy (S1):* the shadow's parts are moved into the campaign at adoption, not captured and restored a second time, by
+an operation that each capability registers. Two further measures (a restore without the checks meant for files, and
+sharing what a tick cannot change) were not needed for the first goal and are taken only if the new one is missed.
+
+### A five-second tick is promoted by a test of its events
+
+A five-second tick runs on the campaign itself, unless something is due in it that needs more than movement. A cheap
+**test of its events** says so. It never refuses and never throws. It answers "direct" or "on a shadow", and whatever is
+doubtful goes to the shadow, where execution plays or refuses it. It looks at what is due, never at how it ends.
+
+*Where:* in `TimeEffects.Preflight`, for a tick whose highest level is five seconds, after the clock's checks
+(`CampaignPreflightOrder` 110 to 125) let it pass, on the state the tick starts from and with its speed. It is asked
+again for each tick, so it does not matter what a command did in between.
+
+*What:* the tick is promoted when any of these holds. Every number is read by the function that execution uses itself.
+
+| Handler (order) | Promoted when |
+|---|---|
+| New targets (50) | a flying UFO has no destination; or `ProjectHunting`, called for each UFO that execution calls it for, due (the fast retarget option) or not, returns a reason or an alert: a hunt begins and may take a marker number |
+| UFO movement (100), flying | the ship arrives: `!(distance > step)`, as in `MoveUfos`, neither hunting nor escorting; or it hunts, its craft is within the step and not destroyed (`CraftLogistics.IsDestroyed`), and no UFO has an attack window open or pending; or it has a negative speed, or shield numbers out of range |
+| UFO movement, on the ground | it lifts in this tick (5 seconds left), or its timer is not a positive multiple of five, or it is not at ground level |
+| UFO movement, the end | a crashed ship without seconds, or a destroyed one |
+| Craft movement (200) | a craft is lost; its shield, or in flight its speed, fuel, takeoff or position, is out of range; it comes home, and a UFO without a valid original waypoint has it as its target; or an interception would open: its target is a flying UFO, the conditions of `ArriveAtFlyingUfo` hold, and the UFO is within the craft's step at the place where its own step puts it (for an escort by its leader's place, which has moved already if the leader comes first in the list, as in `MoveUfos`) |
+
+*In execution's order and on its state:*
+
+- The missing destination is asked before `ProjectHunting`, which reads it when an escort begins.
+- Every later clause reads the UFO **as `ProjectHunting` leaves it**, not as it was saved. A hunter may turn back to its
+  waypoint in the tick in which it moves, and a new escort takes another speed without an alert, by which "faster than
+  the craft" changes.
+- A craft that takes off does not move (`CraftThink`), so its step is 0 there. With the step of its speed an interception
+  would be seen, and promoted, for up to 60 ticks before it opens.
+- No budget: S5 takes the comparisons out of `ProjectHunting` for execution's calls, which are the test's. Otherwise both
+  would have to add up one count over all UFOs in the same way, as a sum past it stops execution.
+
+A mission site, a landing's base, a base assault, a follower that lands with its leader and the end of a mission's ship
+all come from an arrival; so the forecasts that looked into them (`UfoSiteConversionsReason`,
+`LandingObjectiveBaseReason`, `ReserveObjectiveBase`, `CampaignWorldUfoSiteFollowers`) lose their last reader.
+
+*Not in it, on purpose:* a craft's arrival as such. A craft that waits over a landed UFO, escorts another or fights in a
+minimized window "arrives" every five seconds for hours. Its return to the base, a waypoint and the landing window need
+nothing but the two numbers that the test reads and the hunter's waypoint above.
+
+**No clause may hold for a state that lasts**, or every tick would be promoted for as long as it does. Either the event
+ends it (an arrival goes to the next waypoint, an open window counts as fighting), or it is a broken state that the
+shadow refuses, by which the clock stands. From this follows:
+
+- A UFO without a mission is no clause of its own, as it may load before the first month and flies on: only its arrival
+  and its lift ask for the mission.
+- The hunter's clause asks for a craft that is not destroyed, by the function that the attack asks. A craft whose rule
+  gives it no damage capacity is not lost in the port (`IsLostCraft`) and not attacked either, so the hunter would stay
+  near it, and every tick be promoted.
+- A UFO that has a craft as its target but no valid original waypoint is asked for only when that craft comes home, where
+  the reference throws. A hunter's is refused before by `ProjectHunting`. Without the flags of a hunt only a forecast
+  refuses it for as long as the craft flies, and that goes in S10.
+- A slice that makes a broken state playable takes its clause out. S15 does so for a negative speed (the ship never
+  arrives), a negative shield capacity, and a craft in flight off the globe's range, which stays there while it patrols.
+
+**What it costs:** one pass over UFOs and crafts, with a distance for each flying UFO, a second projection for each hunter
+or escort and the sums of each craft's equipment. It replaces the whole preflight of today on the 17,136 five-second
+ticks a day. S5 measures it.
+
+**When it is narrowed:** S5 counts the promoted five-second ticks on the private saves and measures the day with them
+against the goal above. They have no bound of their own. By what one costs, the allocation binds first: there is room for
+about 55 of them a day on Rosigma and 130 on UFO and TFTD. If the day misses the goal, the test is narrowed to arrivals
+that make a site, a base or an assault, and to broken states; the ordinary waypoints and lifts then run directly, and S5
+says for each value that they read which check proves it.
+
+### Why a direct five-second tick needs no proof
+
+An exception on the campaign itself stops it for good, so nothing that can refuse or fail may be left in a direct tick.
+**Today's code does not meet this.** A five-second tick can stop the campaign in three places that no check refuses, found
+by reading (S3b and its audit). S4 mends them at their source, before the level changes, so that none needs a clause:
+
+- *A craft that comes home* sums up its fuel capacity with a check (`CraftLogistics.Arrive`), and a rule with its weapons'
+  bonuses past 32 bits stops the campaign. Only its ten-minute check would have refused it. The capacity is only compared
+  with the fuel there, so the sum is taken in 64 bits. The reference adds in `int`, where this overflow is undefined.
+  Burning and refuelling, which use the number, still refuse it by name.
+- *A minimized window whose craft is gone.* A window waiting for its UFO to descend looks its craft up, and so do the
+  query of the windows and each command on one. No sale, transfer from the hangar or production that uses up a craft closes
+  its window. The reference ends the fight of a craft that no longer heads for the UFO in the window's next step
+  (`DogfightState::update`), and a craft that is sold or used up leaves it a dangling pointer. The port closes the window
+  with the removal, whatever removes the craft.
+- *A step or an arrival past `WorldPosition.CoordinateLimit`:* near a pole ("The length of a step", below), or at a docked
+  craft whose saved position has a number that large. Moving folds any finite number, in both cases.
+
+A fourth defect throws nothing, but would break the argument: a hunter's attack puts other UFOs back to what their windows
+last saw (`ClearInterceptionsForHunterKiller`), and one put back could lift or arrive later in the same pass. S4 mends it too.
+
+**With S4 done**, and as long as the test sees the state that the handlers see, with nothing between them, a direct tick
+cannot fail. By handler, from `GeoscapeState::time5Seconds` and the port's code; S5 checks it again and has a test for
+each clause:
+
+- **New targets:** execution calls the same function on the same state. The projection of one UFO reads missions,
+  crafts and its leader's position, which the ones before it do not change. Without a reason or an alert it writes the
+  projection and allocates nothing. The recheck of the campaign's ending only counts.
+- **UFOs:** a flying ship moves by one step, recharges its shield and does nothing else. The destination, the shield's
+  numbers and the speed are in the test. A ship on the ground counts down by five. No earlier UFO of the same pass can
+  give a later one an event: that needs an arrival or an attack, and both are in the test.
+- **The step** is finite for every number, and so is an arrival (S4).
+- **Crafts:** takeoff counts down, the step is the same, and shields recharge from the numbers in the test. A return to
+  the base (S4's comparison), a reached waypoint and the request for a landing change the craft and queue a window. The
+  hunters of a craft that came home get their waypoint back, which the test has looked at. A pursuit whose target
+  is gone returns or patrols. Waypoints without followers are removed.
+- **Interceptions:** none opens in a direct tick, so none is numbered. Waiting windows compare their UFO's place and
+  altitude with their craft's rule, and the craft exists (S4). No UFO is destroyed, so nothing is cleaned up.
+
+So the five-second level keeps no forecast at all, and a slice that changes one of these handlers asks one question: can
+what I add refuse or fail? If so, its event joins the test.
 
 ### The shape of a promoted tick
 
 1. The real campaign checks only what holds the clock: the monthly report, event windows, the containment decision, open
-   interceptions, the battle, landings and destroyed crafts (`CampaignPreflightOrder` 110 to 125). These read the
-   present state. One of them charges a budget until S5 (`DestroyedCraftReason`, through `CraftRemoval.PlanReason`): a
-   mark from these orders is ignored, as the tick is promoted anyway and the shadow checks again.
-2. A shadow is made and runs the levels from the highest down to the half hour, in the reference's order.
-3. The **short check** runs on the shadow's state as it now is, then the ten-minute and five-second handlers. It is
-   exactly the preflight that a direct ten-minute tick has. As it sees what the longer levels really did, it needs no
-   forecast of them.
-4. The validators run and the campaign adopts the shadow (ADR 0035, "Adoption").
+   interceptions, the battle, landings and, until S10, destroyed crafts (`CampaignPreflightOrder` 110 to 125). These read
+   the present state.
+2. The level or the test promotes the tick. A shadow is made and runs the levels from the highest down, in the
+   reference's order (`GeoscapeState::timeAdvance`).
+3. The validators run and the campaign adopts the shadow (ADR 0035, "Adoption").
 
-So there is one check with two callers: the real campaign before a direct short tick, and the shadow after its half-hour
-level. ADR 0035 does the second already when an event's payload is due (`Restage` with `TenMinutes`).
+No preflight runs on a shadow: execution checks what it does, where it does it.
 
 `UnsupportedTickException`, `InvalidDataException` and `OverflowException` refuse the tick before it, with the campaign
-untouched and the random source put back. Any other exception is a defect and reaches the host.
+untouched and the random source put back. Any other exception is a defect and reaches the host. The three are defects too
+where no rule or save is judged: in the copy, which restores what the campaign has just captured, and in the adoption. An
+overflow of plain checked arithmetic is refused with a sentence of the port's that names the tick.
 
-*S2:* this holds from the shadow's first preflight to the validators, where rules and saves are judged. The three are defects too
-in the copy, which restores what the campaign has just captured, in the first preflight of a tick that only a mark promoted, as
-the campaign passed the same one, and in the adoption. An overflow of plain checked arithmetic is refused with a sentence of
-the port's that names the tick.
-
-**On the way there** nothing is unchecked. From S2 on every longer tick is promoted, and the shadow still runs the old
-preflight at the tick's start and the rechecks after the month and after an event's payload. They go in S11, once no
-forecast of a longer level is left for them to run.
+**On the way there** nothing is unchecked. S2 built the shape from the half hour with a **short check**, the preflight of a
+direct ten-minute tick, once more on the shadow after its half hour. From S5 on a direct five-second tick has the test
+alone, and every shadow still runs the old preflight at the tick's start, the recheck after the month and the short
+check. They shrink with each family and go in S14, once nothing is left in them.
 
 ### A forecast is deleted with a reason for each of its sentences
 
-The forecasts go family by family, the readers before what they read (S4 to S10). For each refusal sentence that a slice
+The forecasts go family by family, the readers before what they read (S6 to S13). For each refusal sentence that a slice
 deletes, its record says which of these holds:
 
 - **Played:** the reference plays the case and execution plays it as well. The test that expected the refusal now
@@ -94,25 +204,33 @@ deletes, its record says which of these holds:
   change.
 
 The last case is the danger of this branch: a value that only the forecast looked at. A sentence without one of the four
-is not deleted. The guards known now are in the
-[status record](../strategic-promotion-status.md#s0--planning-2026-12-31).
+is not deleted. The guards and the moved checks known now are in the
+[status record](../strategic-promotion-status.md#s3b--replanning-2026-12-31).
 
-A method that the short check calls too is reduced to what it needs below the half hour, not deleted. Tests that assert
-an outcome stay as they are; only those of budgets, marks and limits change or go.
+Tests that assert an outcome stay as they are; only those of budgets, marks and limits change or go.
 
-### Budgets belong to the short check alone
+### No budgets and no marks
 
-ADR 0048's part 1 holds for the short check as it is: a budget that a direct short tick exhausts marks it, and the
-promoted tick's short check runs with its budgets lifted to the ceiling (`ForecastLimits.Unbudgeted`). So
-`Unbudgeted`, `WorkBoundDivisor`, `BudgetMarkReasons` and the fixture's work bounds stay, with fewer budgets in them.
+ADR 0048's part 1 made an exhausted budget a mark, and a mark promotes a tick. With S5 the campaign runs no forecast
+before a tick but the check of destroyed crafts (order 125, until S10), whose one budget, that of
+`CraftRemoval.PlanReason`, goes in S5. So no mark can be set there and none is needed: the promotion by a mark, the
+counting of marks and the clock's checks passing over one go in S5. On the shadow the forecasts still run with their
+budgets lifted (`ForecastLimits.Unbudgeted`), so each family takes its budgets and its marks with it, and S14 deletes
+what carried them: `Unbudgeted`, `WorkBoundDivisor`, `BudgetMarkReasons`, `Restriction` and the fixtures' work bounds.
 
-Three proofs are kept for callers that are no tick: the debriefing's of a research grant and of an event's ad hoc
-missions, and the interception's of a new operation base (all below). Nothing promotes these callers, so their bounds
-are literals, which neither the divisor nor the lifting changes, and past them the command is refused. The sentences
-that only they can still return leave `BudgetMarkReasons`.
+Three proofs and one check are kept for callers that are no tick. The proofs are the debriefing's of a research grant and
+of an event's ad hoc missions, and the interception's of a new operation base (all below). Nothing promotes these callers,
+so their bounds are literals, and past them the command is refused.
 
-Execution charges no budget. Today some handlers compare with one: `ProjectHunting` without the fuel forecast,
-`EvolvedRace`, `CraftRemoval.PlanReason`, and the three schedulers with `ScriptCountBudget`. Those comparisons go. Where
+The check is the one before a craft is removed (`CraftRemoval.PlanReason`): a craft that follows it must have a speed to
+return with, and a UFO that hunts it a waypoint to go back to. Two commands ask it on the campaign itself: starting a
+production that uses up a craft (`StartProductionUnit`), and the answer to a base defense whose missiles may hit the
+hangars (`BaseDefenseOutcomeReason`). Without it the first would fail with the materials already gone. It looks once at
+each craft and UFO, so it needs no bound.
+
+Execution charges no budget. Today some handlers compare with one: `ProjectHunting` without the fuel forecast and
+`CraftRemoval.PlanReason` (gone in S5, as five-second ticks and the clock's checks use them), `EvolvedRace` and the three
+schedulers with `ScriptCountBudget` (gone in S11). Those comparisons go. Where
 a loop needs a bound to end, it keeps a literal one that is no budget, as `EvolvedRace` does with its 100 transitions.
 
 ### Commands that run a longer level use a shadow too
@@ -121,7 +239,7 @@ a loop needs a bound to end, it keeps a literal one that is no budget, as `Evolv
 that the month's tick asks for. It runs on a shadow that the campaign adopts, by the same helper as a promoted tick: a
 refusal blocks the command and changes nothing. The internal seams that tests use (`ScheduleMonthlyWorldArcs`,
 `-Missions`, `-Events`, `ScheduleAdhocWorldMissions` and `AdvanceMonthlyWorldAlienBases`) go the same way. Then the
-reasons of the month's scheduling have no reader left and go with S8, but for the proof of mission scripts:
+reasons of the month's scheduling have no reader left and go with S11, but for the proof of mission scripts:
 
 ### The debriefing keeps its proof of an event's ad hoc missions
 
@@ -133,7 +251,8 @@ debriefing that is half done. So `MissionScriptReason`, which looks at every cho
 
 - `InstantEventReason` asks for it, on its shadow. The real run and a tick's payload do not ask: the first was proved,
   the second runs on a shadow, where execution itself refuses.
-- Its bounds are the literals of today: 100,000,000 steps (1,000,000 with the fixtures' bounds) and 4,096 scripts.
+- Its bounds are the literals of today's game: 100,000,000 steps and 4,096 scripts. The 1,000,000 steps of the fixtures'
+  tests go with the fixtures' work bounds (S14).
 - As today, what the debriefing itself changes (score, funds, stores, research) can make a script eligible that the
   proof did not see. The proof covers the draws, not this.
 
@@ -162,25 +281,24 @@ the call goes.) A grant that fails in a tick throws `UnsupportedTickException`.
 
 ### The test switch and the staged mode
 
-S1 adds a test switch (an `AsyncLocal`) for the level from which ticks are promoted: the half hour, ten minutes, five
-seconds; S2 adds the level "none". The game never sets it.
+A test switch (`CampaignState.PromotedFrom`, an `AsyncLocal`) sets the level from which every tick is promoted. The game
+never sets it.
 
-- **None** runs longer ticks directly on the real campaign, with the same handlers and the same short check after the
-  half-hour level. It promotes nothing: marks are ignored and the budgets lifted, as on a shadow, or Rosigma's half-hour
-  ticks, which are all marked, would promote themselves and a plain budget would stop the control. It is the control:
+- **None** runs every tick directly on the real campaign, with the same handlers. It promotes nothing: what the test of
+  the events says is ignored, and, as long as forecasts are left, they run with their budgets lifted. It is the control:
   without it, both sides of every comparison would run on a shadow, and state that the copy lacks would be lost in both.
-  The private saves' days are compared with it, final snapshots and events included, from S3 to the end of the branch.
-- **Five seconds** is the new meaning of `OXCE_VERIFY_STAGING=1` (S3): it promotes the ten-minute and five-second ticks
-  too, every one in the fixtures' tests and a part of them on the private saves.
+  The private saves' days are compared with it, final snapshots and events included, to the end of the branch.
+- **Five seconds** is the meaning of `OXCE_VERIFY_STAGING=1` (S3): it promotes the five-second ticks too, every one in the
+  fixtures' tests and each 97th on the private saves. The mode is a default of the switch, so a test that sets a level
+  itself keeps it. On the fixtures it also shows a mistake of the test of the events: a direct tick that differs from its
+  shadow, or fails where the shadow refuses. It hardly can on the private saves, where only each 97th is promoted, and
+  nor can their days against the level "none", as both sides run such a tick directly. There the test is held against
+  today's preflight instead, while that still runs: S5 first builds the test beside it, and a five-second tick of the
+  private saves' days that the preflight refuses or marks must be one that the test sends to the shadow, but for budgets
+  and for the [refusals that the reference plays](../strategic-promotion-status.md#s3b--replanning-2026-12-31).
 
-A new shadow's snapshot is compared with the original's in test runs. Today only the stage points do so, which a
-promoted tick skips, so the comparison moves into the promotion in S2, the slice that makes a copy the rule. As every
-longer tick then has a shadow, an ordinary run compares the first shadows of each campaign only (two, S2), or the suite would
-become slow; the staged mode compares every one.
-
-*S3:* on the private saves the staged mode promotes every ten-minute tick and each 97th five-second one, 177 a day. The mode is a
-default of the two switches (the level, the shadows compared), so a test that sets one itself keeps it. The shadow that was
-thrown away after its rechecks went with the mode's old meaning, and a stage point needs a level from which every tick is promoted.
+A new shadow's snapshot is compared with the original's in test runs: the first two of each campaign, all in the staged
+mode. A stage point needs a level from which every tick is promoted.
 
 ### A newborn UFO is what the reference makes of it
 
@@ -207,9 +325,9 @@ unsigned 64 bits, divided by 100, the low 32 bits taken as an `int`. This also p
 port refuses today, as the reference cuts it. A hunting or escorting UFO's speed is set without that function, from the
 maximum alone. A negative maximum (a race bonus) gives the small negative number, and the ship flies away from its
 target. Where only the trajectory's percentage is negative, the maximum is positive and the ship hunts and escorts as
-any other; a hunter whose rule has no `huntSpeed` keeps the speed it had. The checks that refuse a negative maximum go;
-all of them are in the short check or shared with it (the [status
-record](../strategic-promotion-status.md#s0--planning-2026-12-31) names them).
+any other; a hunter whose rule has no `huntSpeed` keeps the speed it had. The checks that refuse a negative maximum go
+(the [status record](../strategic-promotion-status.md#s0--planning-2026-12-31) names them; those in forecasts go with
+these), and with them the test's clause on a negative speed: such a ship flies for good and its step cannot fail.
 
 **Off the globe.** `Target::setLatitude` folds once, so such a ship's latitude leaves [-π/2, π/2] in the reference, and
 the save keeps it so. No region or country contains it then (`RuleRegion::insideRegion`, `RuleCountry::insideCountry`):
@@ -223,8 +341,8 @@ the ship lives. That would move the monthly rating, so the port keeps what the r
 - A step, its speeds and the direction are computed from the raw point with the reference's one fold, and `Position`
   from the result. A UFO that arrives at another UFO takes over its raw point.
 - Every lookup of a region or a country for a UFO finds none while there is a raw point: activity by the half hour, at
-  landing and lifting and by a dogfight, and the short check's forecast of the same. All else (distance, radar, land,
-  drawing) uses `Position`, as it is periodic in the reference.
+  landing and lifting and by a dogfight. All else (distance, radar, land, drawing) uses `Position`, as it is periodic in
+  the reference.
 - **Saves.** The reference writes the raw numbers as `lon` and `lat`, and the port writes the same. The port's loader
   refuses them today. It takes them for a UFO, keeps them as the raw point and folds, so a game goes on after a load as
   without one, and a save of the reference's loads. A `dest` that names such a UFO is read folded; a craft's position
@@ -235,10 +353,15 @@ the ship lives. That would move the monthly rating, so the port keeps what the r
 
 **The length of a step.** The longitude's step is divided by the cosine of the new latitude, so near a pole it is as
 large as 10^21. `WorldPosition` throws above its `CoordinateLimit` (1,000,000), which such a ship passes about once a
-day, in the five-second move on the real campaign. The step of a UFO therefore does not use the limit: up to it the wrap
-is the reference's loop, as today, and beyond it a remainder by 2π, which any finite number has. The cosine of a
-`double` is never 0, and a direction that is no number gives a step of 0, as in the reference, so every step is finite.
-The limit stays for numbers from rules and saves.
+day, and which any ship or craft can pass that comes near enough to a pole, in a move on the real campaign. S4 therefore
+takes the limit out of moving, of UFOs and crafts alike: up to it the wrap is the reference's loop, as today, and beyond
+it a remainder by 2π, which any finite number has. The cosine of a `double` is never 0, and a direction that is no number
+gives a step of 0, as in the reference, so every step is finite. The limit stays where a number from a rule or a save is
+checked.
+
+- *An arrival* takes over the target's numbers and folds them in the same way, the latitude as often as needed. The one
+  target whose numbers no load checks is a docked craft. As in the reference, a craft that follows one whose numbers are
+  out of range stands at the folded point and has not arrived, since `reachedDestination` compares the numbers as they are.
 
 - *Difference in rounding only:* the loop subtracts 2π many times, the remainder once. From about 7·10^16 on the
   reference's loop never ends, as the subtraction is rounded away, and the game hangs; the port goes on.
@@ -269,7 +392,7 @@ The port does the same while it links the content, so commands, queries, saves a
 
 ### Trial copies of a battle stay
 
-BA7 names four things. They stay, and S15 records them in ADR 0038:
+BA7 names four things. They stay, and S18 records them in ADR 0038:
 
 - the next stage, which is made twice (41 ms on Cydonia, once a mission), and the briefing's crash check and primed
   spawns: the reference throws where the port refuses, and scripts of the creation write to the campaign, so the trial
@@ -280,52 +403,34 @@ BA7 names four things. They stay, and S15 records them in ADR 0038:
 
 ### The tests' process-wide switches
 
-TD8: `GameplayVerification.Enable` sets static switches. They are set once, before any test, and never changed; S15
+TD8: `GameplayVerification.Enable` sets static switches. They are set once, before any test, and never changed; S18
 names this in `AGENTS.md` as the one exception to the rule on test switches.
-
-## Proposed to the maintainer: ten-minute ticks too
-
-**Not decided. The branch is planned, built and accepted without it, and no measurement stands for a yes.**
-
-*What:* the constant becomes ten minutes, so 144 ticks a day run on a shadow in place of 48, and only the five-second
-level keeps a preflight.
-
-*Why:* the short check keeps about 3,300 lines, and about 2,000 of them only prove what a ten-minute tick does:
-alien bases that hunt, the waves of the missions they start with their newborn hunters, leaders and escorts, fuel, base
-detection and new targets. These rules stay written twice, so a change to a wave is made in the handler and in its
-forecast. Gameplay would be the same: the same handlers, order and random draws; only a tick that is refused today and
-can be played would differ.
-
-*What it would cost:* by the record above at most about 48 MB and 190 ms a day for Rosigma with today's copy, less with
-S1's. S1 measured it, for this proposal alone
-([numbers](../performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31)): a steady day takes 25 to 67 ms and
-allocates 23 to 34 MB, which is 15 to 35 ms and 16 to 26 MB more than today, and 8 to 35 ms and 15 to 21 MB more
-than from the half hour. That is far under the 0.6 s of a day; on Rosigma it passes the 32 MB of the half hour's goal by
-up to 2.3 MB, with the first measure alone. The numbers keep the preflight that a direct tick has beside the shadow's, which
-a yes would remove.
-
-*What it would change:* two or three slices more, after S11 and with nothing of S1 to S11 undone: hunting, fuel and
-detection; the waves with `CampaignWorldNewborn*`, `CampaignWorldNewLeader*`, `CampaignWorldGeneratedWaves` and the
-rest of `CampaignWorldMissions`' preflight; `CampaignWorldAlienBaseHunting` and what hunting alone needs of
-`CampaignWorldObjectiveBases`, `CampaignWorldSiteSpawning` and `CampaignWorldInfiltration`.
 
 ## Consequences
 
-- A strategic rule that runs only in a half-hour or longer tick is written once, on the execution path. One that a
-  ten-minute or five-second tick can reach still needs its forecast there.
+- A strategic rule is written once, on the execution path, whichever level reaches it. What a five-second handler can
+  refuse must also be an event of the test, but the test names the event and not its outcome.
+- The days get faster where nothing happens, as a five-second tick loses its preflight, and dearer by a copy each ten
+  minutes and at each event.
 - A tick that was refused may now be played, and a refused one may name another reason: execution words it, or meets
   another cause first. The refusal inventory is made again in every slice that deletes a sentence.
 - Nothing else in a campaign's history changes: the shadow draws from the same source in the same order as the direct
   tick did.
-- Every capability's state must be in its snapshot or in its `Transient` copy, on every game day and not only on marked
-  ticks. An omission shows as a wrong game, so the staged mode runs at each slice's validation.
-- A longer tick costs a copy whether or not it changes anything. `CampaignTimeProfile` records the shadow, its handlers
-  and the adoption, so the cost can be seen.
+- Every capability's state must be in its snapshot or in its `Transient` copy, on every game day. An omission shows as a
+  wrong game, so the staged mode runs at each slice's validation.
+- **A mistake in the test of the events stops the campaign** where a mistake in a forecast did so too: a direct tick that
+  fails is a defect, which a load ends.
+- `CampaignTimeProfile` records the shadow, its handlers and the adoption, so the cost can be seen.
 
 ## Alternatives
 
-- **Keep the forecasts and promote only marked ticks, as today.** The double writing stays (audit, ST3).
-- **Run the longer levels directly and let a failure stop the campaign.** Cheapest, but a refused tick would leave a
+- **Promote from the half hour only** (S0's plan). The proof of ten-minute ticks stays, about 2,000 lines, with budgets
+  and marks for it.
+- **Promote every tick.** One shape for all and no test, for 4 to 14 times the target of a day.
+- **Promote a five-second tick by a forecast of its outcome.** Less often on a shadow, but the forecast is the second
+  copy of the rule that this branch removes.
+- **Keep the forecasts and promote only marked ticks.** The double writing stays (audit, ST3).
+- **Run the ticks directly and let a failure stop the campaign.** Cheapest, but a refused tick would leave a
   half-changed campaign (ADR 0035, "no rollback").
 - **An undo journal.** Rejected in ADR 0038: every place of a change would need a record.
 - **A small negative speed for a newborn UFO, or none.** Neater, but a third behaviour that no build of the reference

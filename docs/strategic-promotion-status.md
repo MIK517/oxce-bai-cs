@@ -16,25 +16,30 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S1 the measurement, the profile, a cheaper copy | Done (2026-12-31): the goal is met by the first measure |
 | S2 every half-hour and longer tick promoted | Done (2026-12-31) |
 | S3 the staged mode, the days against direct runs | Done (2026-12-31) |
-| S4 the forecasts of mission sites | Planned |
-| S5 the forecasts of hunting, crafts and fuel | Planned |
-| S6 the forecasts of saved missions' waves and of alien bases by day | Planned |
-| S7 the half hour of the UFOs, detection, events | Planned |
-| S8 the month and the entry into the world | Planned |
-| S9 the forecasts of production, transfers and servicing | Planned |
-| S10 the forecasts of research | Planned |
-| S11 what is left made plain | Planned |
-| S12 the newborn UFO of the reference | Planned |
-| S13 manufacture shortcuts | Planned |
-| S14 the memorial soldier's transformation, the starting base's flags | Planned |
-| S15 BA7, TD8, acceptance | Planned |
-| S16 branch audit | Planned |
+| S3b replanning: the level decided anew | Done (2026-12-31): documents only |
+| S4 the defects of today in a five-second tick | Planned |
+| S5 ten-minute ticks promoted, five-second ones by a test of their events | Planned |
+| S6 the forecasts of mission sites | Planned |
+| S7 the forecasts of newborn ships and of a base's hunting | Planned |
+| S8 the forecasts of saved missions' waves and of alien bases | Planned |
+| S9 the forecasts of the UFOs' half hour, movement and events | Planned |
+| S10 the forecasts of hunting, crafts and fuel | Planned |
+| S11 the month and the entry into the world | Planned |
+| S12 the forecasts of production, transfers and servicing | Planned |
+| S13 the forecasts of research | Planned |
+| S14 what is left made plain | Planned |
+| S15 the newborn UFO of the reference | Planned |
+| S16 manufacture shortcuts | Planned |
+| S17 the memorial soldier's transformation, the starting base's flags | Planned |
+| S18 BA7, TD8, acceptance | Planned |
+| S19 branch audit | Planned |
 
 ## S0 — Planning (2026-12-31)
 
 The scope of each slice is in the [plan](phase-8-plan.md#branch-6--strategic-promotion), the decisions in
 [ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md). Nothing was built, run or measured for this slice but scans of
-the source by text.
+the source by text. [S3b](#s3b--replanning-2026-12-31) replaces the sizes, the order, the table of the forecasts and the
+list of the guards below, and numbers the slices anew from S4 on; S0 to S3 keep the old numbers.
 
 **Sizes.** Estimates in lines of source and tests together. "Changed" is what is added or edited, and is what the limit
 of about 1,200 is for. "Deleted" is methods, files and tests that go whole; it costs a reviewer little by itself, but
@@ -154,9 +159,8 @@ percentage (L1), the refusals of a negative maximum (L2), no long path in a test
 (L4), `ProducedCraftLogistics` (L5), the mark of order 125 (L6), what "none" ignores (L7), how a capability hands its
 state over (L8), a shortcut without time (L9). S2, S8 and S12 grew by it; S8 deletes less.
 
-**Open, and stopping nothing:** whether ten-minute ticks are promoted too is the maintainer's to say
-([ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md#proposed-to-the-maintainer-ten-minute-ticks-too)). A yes adds two
-or three slices after S11; without an answer the branch ends as planned.
+**Open, and stopping nothing:** whether ten-minute ticks are promoted too is the maintainer's to say. They left it to the
+branch, which decided in [S3b](#s3b--replanning-2026-12-31).
 
 ## S1 — The measurement, the profile and a cheaper copy (2026-12-31)
 
@@ -290,6 +294,177 @@ craft destinations with the transient state (`CampaignWorld.CopyTransientTo`).
 port's sentence ("... computed in the event's payload ..."), and the sentences of the entry into the world and of the
 scheduling command have tests.
 
+## S3b — Replanning (2026-12-31)
+
+Documents only: nothing was built, run or measured. The maintainer left the level to the branch, which decided it anew:
+every tick of ten minutes and longer is promoted, and a five-second tick when a cheap test finds an event due in it. A new
+S4 comes first, which mends the defects of today that a five-second tick can meet. The
+decision, its reasons, the test's clauses and the argument for a direct tick are in
+[ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes), the slices in the
+[plan](phase-8-plan.md#branch-6--strategic-promotion).
+
+**The numbers of the slices** changed from S4 on. The sections S0 to S3 above use the old ones:
+
+| Old | New | Old | New |
+|---|---|---|---|
+| S4 mission sites | S6 | S10 research | S13 |
+| S5 hunting, crafts, fuel | S10; base detection S9 | S11 what is left made plain | S14 |
+| S6 waves and alien bases | S7 and S8 | S12 the newborn UFO | S15; the step near a pole S4 |
+| S7 half hour, detection, events | S9 | S13 manufacture shortcuts | S16 |
+| S8 the month, the entry | S11 | S14 the memorial, the starting base | S17 |
+| S9 production, transfers, servicing | S12 | S15 BA7, TD8; S16 audit | S18; S19 |
+
+The new S4 and S5 (the defects of today, the level with the test of the events) have no old number.
+
+**What reading the five-second handlers settled** (`GeoscapeState::time5Seconds`, `:951-1534`; `RetargetUfos`, `MoveUfos`,
+`MoveCrafts`, `CampaignWorldInterceptionStart`):
+
+- *The test replaces the proof, not only its deep part.* The decision was made with "movement alone" left to prove. As
+  whatever is doubtful can go to the shadow, and S4 mends what today's code gets wrong, nothing is left: from S5 on a direct
+  five-second tick runs no forecast, sets no mark and charges no budget. So nearly all 7,300 lines go, and marks and budgets
+  with them.
+- *More events than arrivals.* A lift (it reads the mission and scores activity with checked arithmetic), a crashed ship at
+  its end, a destroyed one, a lost craft, a hunt that begins (it may take a marker number after other UFOs were written), a
+  craft that comes home to a hunter without a waypoint, and an interception that opens. Each is over with its tick.
+- *Craft arrivals stay out.* A craft over a landed UFO, an escort at its leader and a craft in a minimized window arrive every
+  five seconds, 720 times an hour.
+- *A hunter may turn back in the tick in which it moves*, so the test looks at the UFO as `ProjectHunting` leaves it, not
+  as it was saved. Otherwise it would miss an arrival at the waypoint that the ship goes back to.
+
+**Defects of today, found by reading and not yet shown by a test** (S4):
+
+- *A craft that comes home.* `CraftLogistics.Arrive` asks `EffectiveFuelMaximum`, which throws `SupportedRangeException`
+  when the rule's `fuelMax` and the weapons' bonuses pass `int`. No five-second check looks at it
+  (`FlightFuelValuesReason` returns below ten minutes) and no load does. It takes a craft less than ten minutes from its
+  base in the save. `Craft::checkup` compares the number with the fuel and no more, so a sum in 64 bits is enough.
+- *The windows of a craft that is gone.* A water-only craft may wait minimized for its UFO to descend
+  (`WaitForAltitude`). Recalled, it comes home in a tick that also opens another window, under which no dogfight step
+  runs; sold or transferred there, its own window stays. `CheckInterceptionWaits` then throws "An intercepting craft no
+  longer exists." in the next tick, and `QueryInterceptions` and every command that refreshes the windows do so before.
+  A production that uses up a craft takes the first of its type, in flight or not, as the reference does
+  (`Production::startItem`), so it leaves a window too. Only `LoseDestroyedCraft` and a lost base close them. The place
+  is `ICampaignCraftRemoval.Removed`, with the sale and the transfer (`CampaignSales`, `RemoveStock`), which do not call
+  it; an airborne transfer keeps its window (`Rebased`).
+- *Moving past `WorldPosition.CoordinateLimit`* (`WorldGeometry.Move`): a step near a pole, for any UFO or craft, and an
+  arrival at a docked craft, whose saved position is only checked to be finite.
+- *A hunter's attack writes back old state.* `ClearInterceptionsForHunterKiller` ends the other windows with
+  `WriteBack`, which writes the UFO's and the craft's state as the window last saw it. Those copies are refreshed by the
+  interception commands only, not by ticks. After some ticks with minimized windows this puts back another UFO's speed,
+  altitude, timer, shield, damage, status, hunter flag, crash and landing numbers and counters, and the craft's damage,
+  shield and ammunition. The reference changes only the crafts (`setInDogfight(false)`, `setInterceptionOrder(0)`). A
+  UFO put back could also lift or arrive later in the same pass.
+
+**Sizes**, estimated in lines of source and tests together, in place of S0's table. "Goes" is the source of forecasts among
+the deleted lines, by S0's scan; the test of the events adds 150 to 200. S4 is small, so it is briefed together with the
+first piece of S5 ("Next").
+
+| Slice | Changed | Deleted | Goes | Slice | Changed | Deleted | Goes |
+|---|---|---|---|---|---|---|---|
+| S4 | 400 | – | | S12 | 1,000 | 1,500 | 1,150 |
+| S5 | 1,200, of which 600 with S4 | 600 | 100 | S13 | 1,000 | 1,300 | 1,000 |
+| S6 | 1,150 | 1,800 | 1,100 | S14 | 650 | 1,100 | 500 |
+| S7 | 1,000 | 1,400 | 850 | S15 | 1,100 | – | |
+| S8 | 1,200 | 2,000 | 1,450 | S16 | 700 | – | |
+| S9 | 1,100 | 1,100 | 750 | S17 | 950 | – | |
+| S10 | 1,200 | 1,300 | 850 | S18 | 900 | 50 | |
+| S11 | 1,150 | 450 | 350 | S19 | by its findings | | |
+
+If a slice grows, its last piece becomes the next part: in S5 the deletion of what marks and their tests leave behind
+(they have no effect by then), in S8 the bases by day, in S9 the events, in S10 fuel, in S11 the internal scheduling
+commands, in S12 servicing and transfers, in S13 the counters, in S15 the negative speed with the ship off the globe
+(refused until then).
+
+**Order.** S4 is first, as S5's argument needs it, then S5, so that each family goes whole. Then the readers before what
+they read: the sites read waves, flights and research; the newborn ships' forecasts are asked by those of missions and
+base hunting and read the crafts; the half hour reads flights and crafts; all of them read the stocks and topics of
+production and research. A reader that is left for a later slice loses the part that reads what goes now, with two
+exceptions, where that part still proves something: `SiteResearchItemForecast` (S6) moves to
+`CampaignWorldFlightFuel.cs`, whose check of refunds reads it until S10, and `ICampaignCraftRemoval.ForecastFollowers`
+(S10) stays until S12 for `CampaignProductionStockForecast`. S14 needs S6 to S13, S15 needs S14 for one place to write
+its rules. S16 and S17 need nothing of the others and may move forward. S18 needs all.
+
+**What goes and what stays**, in place of S0's table. No family keeps anything for a tick, but some for a command, and helpers
+with it (below the table):
+
+| Slice | Goes, main files | Stays, for whom |
+|---|---|---|
+| S5 | promotion by a mark, the counting of marks, every preflight of a direct five-second tick, the budgets of `ProjectHunting` and `CraftRemoval.PlanReason` | the preflights on the shadow, lifted budgets, until their slices |
+| S6 | `CampaignWorldSiteResearch` (490), `CampaignWorldSites` (150), `CampaignWorldSiteSpawning` (220), `CampaignWorldUfoSites` (100), `CampaignWorldUfoSiteFollowers` (50), `MissionResearchForecast` (90) | the proof of a research grant, for the debriefing |
+| S7 | newborn hunters, leaders and escorts (475), `CampaignWorldGeneratedWaves` (115), `CampaignWorldAlienBaseHunting` (180), `CampaignWorldRetaliationSpawning` | – |
+| S8 | `CampaignWorldMissions` (590), `CampaignWorldObjectiveBases` (260), `CampaignWorldAlienBaseCleanup` (210), `CampaignWorldInfiltration` (110), `CampaignWorldAlienBaseGeneration` (90), `CampaignWorldIdentityNamespaces` (90), `CampaignWorldMissionInterruption` (65) | `ReserveOperationBaseCreation` (110), for the interception command and the debriefing's events |
+| S9 | `CampaignWorldDetection` (300), `CampaignWorldUfos` (230), `CampaignWorldEvents` (70), `CampaignWorldDetectionScripts`, `CampaignWorldBaseDetection` (20) | – |
+| S10 | `CampaignWorldHuntingCrafts` (210), `CampaignWorldHuntingInputs` (170), `CampaignWorldHunting` (125), `CampaignWorldFlightFuel` (120), `CampaignWorldPursuit`, `CampaignWorldCrafts`, `CampaignWorldCraftLosses`, the preflight in `CampaignWorldCraftRemoval` | `CraftRemoval.PlanReason`, for the start of a production (`StartProductionUnit`) and the answer to a base defense (`BaseDefenseOutcomeReason`, itself kept) |
+| S11 | the month's reasons (350), as in S0 | `MissionScriptReason` (350) and `CampaignWorldSiteScripts` (65), for the debriefing's events |
+| S12 | as S0's S10 (1,150), `CampaignWorldProductionCounters` and `ForecastFollowers` | `PreflightServicing`, for `CampaignReadinessQueries` |
+| S13 | as S0's S11 (1,000), and `BeforeWorldCreation` of `CampaignCustomCounters` | `CapacityReason`, for the debriefing |
+| S14 | `WorldPreflightPass` (230), `ForecastLimits`, stage points, `Restage`, `Restriction` | the clock's checks; the test of the events |
+
+*Helpers that the kept proofs share with what goes* and that stay when their file's forecasts go: `ActivityRange`
+(`CampaignWorldDetection`, S9; `CampaignWorldInterceptionOutcomes` uses it too), `SpawnAreaBound`
+(`CampaignWorldMissions`, S8), `IsTargetKindMarker` (`CampaignWorldSiteSpawning`, S6) and `LocateGenerationRegion`
+(`CampaignWorldAlienBaseGeneration`, S8, which execution uses too).
+
+*What other places read of the budgets* that S14 takes out: `CampaignState.FiveSecondShare` asks `ProductionWorkBounds`
+whether a campaign is a real mod's and gets a switch of its own, and `tools/generate-refusal-inventory.py` reads
+`BudgetMarkReasons`.
+
+**Guards that throw `InvalidOperationException`**, S0's list by the new slices: S6 `CampaignMissionResearch.Grant`; S8 the
+searches past their bound in `WorldInfiltration`, `WorldObjectiveBaseSpawn` and `WorldOperationBaseSpawn`; S9
+`CampaignWorldEvents.Schedule` and the "not preflighted" providers of the detection scripts and `CampaignTimeScriptValues`;
+S11 the month handler of `CampaignWorldScheduling`, `CampaignWorldAlienBaseMonthly`, `WorldMissionSiteSelection`; S12
+`CampaignLogistics` (the arrival's provider), `CampaignPriceScripts`; S13 `CampaignResearchDiary`'s capacity. Each slice looks
+for more.
+
+**Values that only a forecast looks at** (ADR 0058, "Moved"), found so far. Execution must check them where it uses them,
+as from S5 on the test only sends such a tick to the shadow:
+
+- S6: a crashed ship that a mission site still names; the limits on the number of sites; the crafts' part of
+  `AllocateMarkerId`, whose comment relies on the forecast. `CraftIdCollision` is asked for sites
+  (`CampaignWorldSiteSpawning`, `CampaignWorldUfoSites`) and for objective bases (`CampaignWorldObjectiveBases`, S8),
+  and execution draws all these numbers in the one place, so S6 moves the check for both. Without it a site could take
+  the number of a craft of the same type name (ADR 0045).
+- S8: the area of a waypoint (`ValidateWaypointAreas`); the limits on objective bases.
+- S9: a UFO's negative speed and its shield's numbers (until S15 plays the negative ones), the timer and altitude of a ship on
+  the ground.
+- S10: the original waypoint wherever `WorldHunting.Restore` is called (`HuntStateReason`), and a craft's position, fuel and
+  takeoff in flight.
+
+**Refusals of today's five-second check that the reference plays** (ADR 0058, "Played"). From S5 on a direct tick no
+longer asks for them, but until S10 the next ten-minute tick refuses them on the shadow, so the clock stands there:
+
+- *A craft whose destination is itself* (`WorldCommandReasons.TargetSelf`), from a save alone. It stays where it is
+  (`Craft::think`, and the arrival does nothing for a craft in flight).
+- *An automatic patrol whose saved point is off the globe's range* ("Craft auto-patrol coordinates are invalid.").
+  Nothing reads the point before the relaunch, which folds it (`GeoscapeState.cpp:1964-1966`). The port's relaunch takes
+  it as it is, so S10 has to fold it there, or the validators refuse the waypoint.
+
+**For S5**, beside its row in the plan and ADR 0058:
+
+- The level is the constant `CampaignState.PromotionLevel`. `TimeEffects.Preflight` asks the test for a five-second tick
+  after the clock's checks, and a direct one runs no other preflight. Outside ticks nothing reads the pass or a mark
+  (`CampaignReadinessQueries` asks `PreflightServicing` alone). Check the argument for each handler against the code
+  again: what can still refuse or fail in a direct tick is mended at its source or joins the test.
+- Promoted ticks still run the old preflight, the recheck after the month and the short check on the shadow, budgets
+  lifted. The marks stay in the forecasts without effect until their slices.
+- `CraftRemoval.PlanReason` loses its budget in the same slice as `ClockPreflight` its test for one
+  (`ForecastLimits.IsBudgetMark`), never after it: the sentence, taken for a refusal at order 125, would hold the clock
+  for good. `AMarkOfTheClocksChecksIsIgnoredOnTheCampaign` goes then.
+- Measured in Release on each private save: promoted five-second ticks a day, their cost, and the whole day against 100
+  ms and 48 MB (else the test is narrowed). Baselines and targets brought up to date.
+- Texts with old headings or old numbers: ADR 0058's "The level is the half hour" (`CampaignPromotion.cs`,
+  `CampaignCapabilities.cs`) and "Budgets belong to the short check alone" (`StrategicWorldShortTickBudgetTests.cs`);
+  "until S11" (now S14) and "until S5" (its case goes) in `StrategicLongerTickTests.cs`; ADR 0035's level and mark;
+  `AGENTS.md` on `--staging`; the help of `tools/verify-local.py`.
+
+**The audit** of this slice (2 High, 8 Medium, 6 Low) changed it before it was committed. Two more defects of today (F1,
+F2) and a third (F3) made the new S4 (F13), with the two found before (F8). The goal is one for the whole day, and S1's
+25 ms are dropped in words (F4, F11). The hunter's clause asks for a craft that can be attacked (F5); while closing it,
+the clause on a UFO without a waypoint turned out to hold for a craft's whole flight once S10 is done, and is now asked
+at the craft's return. What the test reads and in which order is said (F6), and the two refusals without a disposition
+are listed (F7). A craft's removal keeps its check (F9), the marker's check moves in S6 (F10), hunting leaves what
+production reads (F12), the shared helpers are named (F14), the clock's one budget goes in S5 (F15), and the wording is
+corrected (F16).
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on" or section:
@@ -303,34 +478,52 @@ From earlier branches, by the name of the entry in their own "Left to build on" 
 
 From this branch:
 
-- **S0:** the table of the forecasts by slice and the list of the guards, above.
-- **S1:** `CampaignState.PromotedFrom` (the switch; tests use `StrategicWorldTestSupport.PromotedFrom` and `Direct`); `CampaignCapabilityRegistry.Adopt`
-  and `Install`; `CampaignTimeProfile.PromotionPrefix` with the five steps of a promoted tick; `StrategicAdoptionTests`,
-  whose lists of fields a new field joins (a live one is also given a value there); the levels of `PrivateStrategicOneDayTests`.
+- **S0:** "Found in the code while planning", above, with the old numbers of the slices.
+- **S1:** `CampaignState.PromotedFrom` (the switch; tests use `StrategicWorldTestSupport.PromotedFrom` and `Direct`);
+  `CampaignCapabilityRegistry.Adopt` and `Install`; `CampaignTimeProfile.PromotionPrefix` with the five steps of a
+  promoted tick; `StrategicAdoptionTests`, whose lists of fields a new field joins (a live one is also given a value
+  there); the levels of `PrivateStrategicOneDayTests`.
 - **S2:** `StrategicWorldTestSupport.Direct` (the control) and `AssertTimeRefused`; `StrategicLongerTickTests` (the shape of
   a promoted tick); `CampaignPreflightOrder.LastOfTheClock`; `CampaignState.ComparedShadows` (0 where a test measures
   promoted ticks); the file `StrategicWorldShortTickBudgetTests.cs` (the budgets of the short check, a case for each);
   `SupportedRangeException` for an overflow that names its number. Left open: the sentence of the mission sites' weights
-  (S4); a craft whose saved position is off the globe's range, refused in the tick that launches it (S12).
-- **S3:** the staged mode over the whole suite, `python tools/verify-local.py --staging`; a test of what a short tick does on the
-  campaign itself sets `CampaignState.StageEveryTick` to false. `StrategicWorldTestSupport.Described` compares events in order, `AssertSameState` states with their lists in order;
+  (S6); a craft whose saved position is off the globe's range, refused in the tick that launches it (S15).
+- **S3:** the staged mode over the whole suite, `python tools/verify-local.py --staging`; a test of what a short tick
+  does on the campaign itself sets `CampaignState.StageEveryTick` to false. `StrategicWorldTestSupport.Described`
+  compares events in order, `AssertSameState` states with their lists in order;
   `PrivateStrategicWorldTests.AssertLikeADirectRun` runs the control of a private save.
+- **S3b:** the slices' new numbers, the tables of what goes and stays, the guards and the values to check in execution,
+  above. Kept designs for S15: the 64-bit negative speed and the raw point (ADR 0058). Kept proofs, by literal bounds
+  (ADR 0058): a research grant (S6) and an event's ad hoc missions (S11) for the debriefing, a new operation base (S8)
+  for the interception too; and without a bound the check before a craft is removed (S10), for a production's start and
+  a base defense.
 
 ## Next
 
-**S4: mission sites without longer ticks' forecasts** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S4; ADR 0058, "A
-forecast is deleted with a reason for each of its sentences" and "The debriefing keeps its proof of a research grant").
+**S4: the defects of today in a five-second tick** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S4; ADR
+0058, "Why a direct five-second tick needs no proof" and "The length of a step"). The level stays the half hour. For
+each, a test that fails first; the code and the ways there are in "S3b", "Defects of today":
 
-- Goes: `CampaignWorldSiteResearch`, the half-hour parts of `CampaignWorldSites`, `CampaignWorldSiteSpawning` and `CampaignWorldUfoSites`,
-  the parts of `MissionResearchForecast` that only a tick gave it, and `ForecastLimits.RunUnbudgeted`. S0's table has the sizes and what
-  stays for the short check (the UFO that becomes a site, a hunting mission's direct site).
-- The record says for each deleted sentence which of the four reasons of ADR 0058 holds: played, refused by execution, a guard
-  made a refusal, or moved.
-- The proof of a grant gets a literal bound of 1,000,000,000 steps, for all that add to its count
-  (`ICampaignMissionResearchInterruption.ValidationReason` too). A grant with between 1,000,000 and that is still taken by
-  the debriefing.
-- The guard of `CampaignMissionResearch.Grant` becomes an `UnsupportedTickException`.
-- Weights past the range in a mission site's texture or despawn events get a sentence of their own (S2, "A sentence of another subject").
-- The budget `MissionSiteDespawnChecksWork` goes with its forecast.
+- `CraftLogistics.Arrive` compares the fuel with a capacity summed up in 64 bits. Test: a craft a few steps from its
+  base, a rule with its weapon's `fuelMax` past `int`; it comes home and is "STR_REFUELLING".
+- A removed craft's windows, open or pending, close with it: in `ICampaignCraftRemoval.Removed`, at a sale and at a
+  transfer from the hangar. Tests: a window that waits for altitude and one minimized by hand, by each of the three
+  ways, then the query, a dogfight step and a tick; an airborne transfer keeps its window.
+- `WorldGeometry.Move` folds any finite number, in a step and in an arrival (up to the limit as today, beyond it by a
+  remainder, the latitude as often as needed). Rules and saves keep `CoordinateLimit`. Tests: single steps near a pole
+  against the reference's formulas, for a UFO and a craft; a craft that follows a docked one saved at a longitude of
+  2,000,000. No long path.
+- `ClearInterceptionsForHunterKiller` changes the crafts' `InterceptionOrder` alone. Test: two minimized windows, some
+  ticks in which their UFOs change speed, altitude, timer and shield and a craft its shield, then the attack: every
+  field as the ticks left it.
 
-Uses "S0", "S2", "S3" and "The shadow and its tests" above. Open decisions: none.
+**It is about 400 changed lines, far below a slice, so it is briefed together with the first piece of S5** (about 600):
+the test of the events alone (ADR 0058, "A five-second tick is promoted by a test of its events"), in a new file in
+`World/`, with a test for each clause and those for lasting states, which it calls direct: a craft over a landed UFO, an
+escort, a craft that takes off beside its UFO, a minimized fight, a hunter that waits for another's attack and one at a
+craft without a damage capacity. The game doesn't ask it yet. In test runs `TimeEffects.Preflight` asks it beside
+today's preflight of a five-second tick, which must not refuse or mark one that it calls direct, but for budgets and the
+refusals listed in "S3b" as played. The private saves' days run so, and count the ticks it would promote: 55 a day on
+Rosigma and 130 on UFO and TFTD fit the goal. If S4 grows, this piece stays with S5.
+
+Then the rest of S5 ("S3b", "For S5"). Uses "S1" to "S3b" above. Open decisions: none.

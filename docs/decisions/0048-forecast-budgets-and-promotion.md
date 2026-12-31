@@ -1,8 +1,10 @@
 # ADR 0048: Forecast work budgets mark; then every half-hour and longer tick is promoted
 
 Status: accepted for Phase 8 (planning slice, 2026-12-13; maintainer's choice). Part 1 is Phase 8 branch 1 S1, part 2
-is branch 6 ([Phase 8 plan](../phase-8-plan.md)), whose [ADR 0058](0058-longer-ticks-on-a-shadow.md) carries it out at
-this level; its S1 makes the measurement that part 2 asks for. Amends
+is branch 6 ([Phase 8 plan](../phase-8-plan.md)), whose [ADR 0058](0058-longer-ticks-on-a-shadow.md) carries it out and
+goes further: the maintainer left the level to the branch on 2026-12-31, and from its S5 on ten-minute ticks are promoted too, and a
+five-second tick by a test of its events. With them part 1 ends: no forecast runs on the campaign before a tick, so there is
+no budget to exhaust and no mark to set. Its S1 made the measurement that part 2 asks for. Amends
 [ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) ("Forecasts kept").
 
 ## Context
@@ -58,7 +60,8 @@ and runs on a shadow, whose execution needs no forecast.
   divisor (`ForecastLimits.WorkBoundDivisor`, now `[ThreadStatic]`) becomes an `AsyncLocal`, as AGENTS.md asks of test
   switches.
 
-**Part 2 (branch 6).** Every half-hour and longer tick runs on a shadow and is adopted; the five-second level keeps
+**Part 2 (branch 6; the level amended by [ADR 0058](0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes)).** Every
+half-hour and longer tick runs on a shadow and is adopted; the five-second level keeps
 its own preflight (17,280 ticks a day are too many to copy). The forecasts whose only job is to prove those ticks,
 and their work-limit and "requires world simulation" sentences, are deleted. Conditions, checked at the branch's S0:
 
