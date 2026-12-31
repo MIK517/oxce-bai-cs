@@ -98,15 +98,7 @@ internal sealed partial class BattleState
             AmbienceRandom = terrain.RandomAmbience;
             MinimumAmbienceRandomDelay = terrain.MinimumAmbienceDelay;
             MaximumAmbienceRandomDelay = terrain.MaximumAmbienceDelay;
-            // RNG::seedless(min * 10, max * 10), at least one second. A reversed range is undefined in the reference
-            // (a modulo by a wrapped or zero range), and so is a delay whose tenths overflow an int; the port takes the
-            // minimum, clamped to the int range (ADR 0039).
-            var minimum = (long)MinimumAmbienceRandomDelay * 10;
-            var maximum = (long)MaximumAmbienceRandomDelay * 10;
-            var delay = maximum < minimum || minimum < int.MinValue || maximum > int.MaxValue
-                ? (int)Math.Clamp(minimum, int.MinValue, int.MaxValue)
-                : seedless.NextInclusive((int)minimum, (int)maximum);
-            CurrentAmbienceDelay = Math.Max(delay, 10);
+            CurrentAmbienceDelay = BattleAmbience.DrawDelay(MinimumAmbienceRandomDelay, MaximumAmbienceRandomDelay, seedless);
         }
         AmbientVolume = terrain.AmbientVolume;
     }

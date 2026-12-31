@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "opl-state",
+  "description": "Compares the AdLib chip's tables (fmopl.cpp) by a hash of each, and the state of all its channels and slots by a hash over 5,000 random register writes, resets, timers and envelope steps for each of four seeds. Compares every sample of two chips that take turns, their sum before the limit, by a hash over 1,000 groups of writes for each of four more seeds, and holds what is heard of loud notes at a volume below 1.",
+  "reference": {
+    "kind": "cpp-reference",
+    "repository": "oxce-bai",
+    "commit": "4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15",
+    "buildOptions": {
+      "capture": "tools/capture-opl-state-reference.ps1",
+      "architecture": "x64",
+      "compiler": "MSVC 19.51",
+      "probe": "opl-state-v2",
+      "referenceFiles": "src/Engine/Adlib/fmopl.cpp;src/Engine/Adlib/fmopl.h"
+    }
+  },
+  "inputs": [
+    {
+      "path": "fixtures/reference-probes/opl/opl_state_probe.cpp",
+      "size": 7834,
+      "sha256": "d2925e7f52701f505b6b98c14d118d42174059793796cd1c52e937ed16fcb596"
+    },
+    {
+      "path": "fixtures/reference-probes/opl/stubs/Engine/RNG.h",
+      "size": 293,
+      "sha256": "588d0d932fcd53e830018e03f731889a7078cd3b74988fce9b181ed6a3d880bd"
+    }
+  ],
+  "normalization": ["canonical-json-v1"],
+  "expected": "fixtures/expected/audio/opl-state.expected.json"
+}

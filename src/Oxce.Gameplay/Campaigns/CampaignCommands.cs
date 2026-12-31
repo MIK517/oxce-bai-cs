@@ -20,6 +20,9 @@ public sealed record PlaceStartingBase(int BaseIndex, string Name, double Longit
 
 public interface ICampaignEvent;
 
+/// <summary>An event of a tick that opens no window, so that time goes on over it; any other ends the clock's step, as a popup does in the reference.</summary>
+public interface IPassingCampaignEvent : ICampaignEvent;
+
 /// <summary>
 /// A refused command or tick. <see cref="Code"/> is a stable classification and
 /// <see cref="TextKey"/> the reference language key when the reference shows this refusal.
@@ -44,7 +47,11 @@ public sealed record CampaignReason(string Code, string Text)
 }
 
 /// <summary>A newly detected UFO contact; the reference pauses for its alert.</summary>
-public sealed record UfoContactDetected(int UniqueId, bool Hyperwave) : ICampaignEvent;
+public sealed record UfoContactDetected(int UniqueId, bool Hyperwave) : ICampaignEvent
+{
+    /// <summary>The sound of <c>GEO.CAT</c> of its alert (<c>UfoDetectedState</c>), or -1: only a UFO that had no number yet has one.</summary>
+    public int Sound { get; init; } = -1;
+}
 
 /// <summary>A detected UFO lost at arrival with followers; reported before the flight pass returns.</summary>
 public sealed record UfoContactLost(int UniqueId) : ICampaignEvent

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Graphics;
 using Oxce.Core.Text;
+using Oxce.Engine.Audio;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 
@@ -62,15 +63,18 @@ public sealed class ScreenContext(RuntimePresentationContent content, RuntimeLan
     /// <summary>SDL_GetTicks: milliseconds since start, which no debug speed slows, unlike <see cref="Clock"/>. The app sets it.</summary>
     public Func<uint> Ticks { get; set; } = static () => unchecked((uint)Environment.TickCount64);
 
+    /// <summary>The client's sounds (ADR 0057); absent without <see cref="ScreenApp.UseAudio"/>, and nothing is heard or logged then.</summary>
+    public AudioService? Audio { get; set; }
+
     /// <summary>
     /// Window::popup's sound: one of <c>Window::soundPopup</c>, chosen by <c>RNG::seedless(0, 2)</c>, played when an
-    /// unmuted window starts its popup. The audio branch (5) sets it; nothing plays until then.
+    /// unmuted window starts its popup. <see cref="ScreenApp.UseAudio"/> sets it.
     /// </summary>
     public Action? WindowPopupSound { get; set; }
 
     /// <summary>
-    /// TextButton::soundPress (<c>BUTTON_PRESS</c>), played when a button outside a group is pressed; the audio branch (5)
-    /// sets it.
+    /// TextButton::soundPress (<c>BUTTON_PRESS</c>), played when a button outside a group is pressed;
+    /// <see cref="ScreenApp.UseAudio"/> sets it.
     /// </summary>
     public Action? ButtonPressSound { get; set; }
 
@@ -210,21 +214,47 @@ public abstract class ScreenState
     public void ToggleScreen() => IsScreen = !IsScreen;
 
     /// <summary>
+    /// State::_customSound: the sound of <c>GEO.CAT</c> that the state opens with in place of its interface's and its windows'; null or <see cref="RuntimeInterfaceSounds.None"/>, a rule's -1, for none of its own. A constructor sets it.
+    /// </summary>
+    protected int? CustomSound { get; set; }
+
+    // State::_soundPlayed.
+    private bool _soundPlayed;
+
+    /// <summary>
     /// State::init: the screen takes the state's palette (<see cref="ScreenContext.ScreenPalette"/>, also when another
     /// state calls this directly), the cursor its palette and colour (<see cref="ScreenContext.InitCursor"/>) and every window
-    /// is invalidated. The fps counter's palette is branch 11's; the interface's sound and music and the windows' muting under
-    /// it are the audio branch's.
+    /// is invalidated. The first time the state's own sound is played (<see cref="CustomSound"/>, else its interface's), and its windows then open
+    /// without theirs. Then its interface's music, each time. The fps counter's palette is branch 11's.
     /// </summary>
     public virtual void Init()
     {
         Context.ScreenPalette?.Invoke(Palette);
         Context.CursorColor = CursorColor;
         Context.InitCursor?.Invoke(Palette, unchecked((byte)CursorColor));
+        var muteWindows = false;
+        if (!_soundPlayed)
+        {
+            _soundPlayed = true;
+            // The reference's callers leave _customSound null for Mod::NO_SOUND.
+            if (((CustomSound is RuntimeInterfaceSounds.None ? null : CustomSound) ?? Interface?.Sound) is { } sound && sound != RuntimeInterfaceSounds.None)
+            {
+                // Also when the sound is missing or the game mute, as the reference has a silent one then.
+                muteWindows = true;
+                Context.Audio?.Play(AudioService.GeoscapeSet, sound, wanted: IsOnStack);
+            }
+        }
         foreach (var surface in _surfaces)
         {
-            if (surface is Window window) window.Invalidate();
+            if (surface is not Window window) continue;
+            if (muteWindows) window.Mute();
+            window.Invalidate();
         }
+        if (Interface is { Music.Length: > 0 }) Context.Audio?.PlayMusic(Interface.Music);
     }
+
+    /// <summary>Whether the state is still open, for a sound of its own that has to be loaded first (ADR 0057).</summary>
+    protected bool IsOnStack() => Context.Screens is not { } screens || screens.States.Contains(this);
 
     /// <summary>
     /// State::setWindowBackground: the background <paramref name="category"/>'s interface gives, its researched upgrade

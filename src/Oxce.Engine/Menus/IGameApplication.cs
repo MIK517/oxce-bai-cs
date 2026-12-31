@@ -130,6 +130,12 @@ public interface IGameApplication
     /// <summary><c>Options::mute</c>: no sound device opened.</summary>
     bool Mute { get; }
 
+    /// <summary>The names of the sound fonts that the player has put in the user folder's <c>SoundFonts</c>.</summary>
+    IReadOnlyList<string> SoundFonts { get; }
+
+    /// <summary>Whether the system has a file of instruments for MIDI music. It is not read for this, so it may still turn out to be of no use, which only the log tells then.</summary>
+    bool HasSystemInstruments { get; }
+
     /// <summary>The folders the game uses.</summary>
     FolderPaths GetFolders();
 

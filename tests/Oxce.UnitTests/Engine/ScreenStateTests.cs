@@ -1,5 +1,6 @@
 using System.Text;
 using Oxce.Core.Graphics;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Input;
 using Oxce.Engine.Widgets;
 using Oxce.FixtureSupport;
@@ -8,6 +9,8 @@ using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Rendering;
 using Oxce.TestSupport;
 using Oxce.UnitTests.Mods;
+using Oxce.UnitTests.Resources;
+using Oxce.Core.Options;
 using Xunit;
 
 namespace Oxce.UnitTests.Engine;
@@ -59,6 +62,84 @@ public sealed class ScreenStateTests
             parent: STR_NULL
             palette: PAL_GRAPHS
         """;
+
+    [Theory]
+    // The state's own sound first, then its interface's, and else the windows' popup sound.
+    [InlineData("loud", 6, 6)]
+    [InlineData("loud", null, 5)]
+    [InlineData("plain", 6, 6)]
+    [InlineData("plain", null, null)]
+    // Mod::NO_SOUND, as a pointer to none: the interface's sound is heard, if it has one.
+    [InlineData("loud", -1, 5)]
+    [InlineData("plain", -1, null)]
+    public void AStateOpensWithItsOwnSoundOnceAndItsWindowsWithoutTheirs(string category, int? custom, int? sound)
+    {
+        var device = new RecordingAudioDevice();
+        using var audio = new AudioService(() => device);
+        var (clock, popups) = (0L, 0);
+        var context = Context("  - type: loud\n    sound: 5\n");
+        (context.Audio, context.WindowPopupSound, context.Clock) = (audio, () => popups++, () => clock);
+        var state = new SoundState(context, category, custom);
+        for (var round = 0; round < 3; round++)
+        {
+            state.Init();
+            clock += 10;
+            state.Window.Think();
+        }
+        Assert.Equal(sound is null ? 1 : 0, popups);
+        Assert.Equal(sound is null ? [] : [("GEO.CAT", sound.Value, AudioBus.Effects)], audio.Cues.Select(static cue => (cue.Set, cue.Index, cue.Bus!.Value)));
+
+        // Without a service the windows are as silent.
+        (context.Audio, popups) = (null, 0);
+        state = new SoundState(context, category, custom);
+        state.Init();
+        clock += 10;
+        state.Window.Think();
+        Assert.Equal(sound is null ? 1 : 0, popups);
+    }
+
+    [Fact]
+    public void AStatePlaysItsInterfacesMusicEachTimeItIsOnTop()
+    {
+        using var audio = new AudioService(static () => null);
+        var context = Context("  - type: loud\n    sound: 5\n    music: GMHARNESS\n");
+        context.Audio = audio;
+        var state = new SoundState(context, "loud", null);
+        Assert.Empty(audio.Cues);
+        state.Init();
+        audio.PlayMusic("GMOTHER");
+        new SoundState(context, "plain", null).Init();
+        state.Init();
+        Assert.Equal(["GMHARNESS", "GMOTHER", "GMHARNESS"], audio.Cues.Where(static cue => cue.Bus == AudioBus.Music).Select(static cue => cue.Set));
+    }
+
+    [Theory]
+    [InlineData("loud", true)]
+    [InlineData("loud", false)]
+    [InlineData("plain", true)]
+    [InlineData("plain", false)]
+    public void ASoundOfAStateThatClosedBeforeItWasLoadedIsNotHeard(string category, bool closes)
+    {
+        using var game = new SoundLibraryTests.Game();
+        game.Write("SOUND/SOUND2.CAT", SoundLibraryTests.Cat([.. Enumerable.Range(0, 6).Select(static sample => SoundLibraryTests.Raw((byte)sample))]));
+        game.Write("SOUND/SOUND1.CAT", SoundLibraryTests.Cat(SoundLibraryTests.Raw(60)));
+        var device = new RecordingAudioDevice();
+        var loads = new HeldLoads();
+        using var audio = new AudioService(() => device, loads: loads);
+        audio.SetContent(game.Library(), new RuntimeInterfaceSounds { WindowPopup = [2] });
+        var clock = 0u;
+        var app = new ScreenApp(UserOptions.Defaults, () => clock);
+        app.UseAudio(audio);
+        var context = Context("  - type: loud\n    sound: 5\n");
+        (context.Audio, context.Screens, context.WindowPopupSound, context.Clock) = (audio, app.Compositor, app.Context.WindowPopupSound, () => clock);
+        app.Compositor.Push(new SoundState(context, category, null));
+        app.Compositor.BeginCycle();
+        clock += 10;
+        app.Compositor.Think();
+        if (closes) app.Compositor.Pop();
+        AudioServiceTests.Settle(audio, loads);
+        Assert.Equal((category == "loud" ? 5 : 2, closes ? AudioCueOutcome.Dropped : AudioCueOutcome.Played), (Assert.Single(audio.Cues).Index, audio.Cues[0].Outcome));
+    }
 
     [Fact]
     public void SurfaceResizeKeepsTheOverlapAndBlitsNonZeroPixelsAtItsPosition()
@@ -507,6 +588,18 @@ public sealed class ScreenStateTests
     }
 
     private sealed class TestState(ScreenContext context) : ScreenState(context);
+
+    private sealed class SoundState : ScreenState
+    {
+        public SoundState(ScreenContext context, string category, int? custom) : base(context)
+        {
+            SetInterface(category);
+            Add(Window = new Window(this, 20, 10, popup: WindowPopup.Both));
+            CustomSound = custom;
+        }
+
+        public Window Window { get; }
+    }
 
     private sealed class HandledSurface() : InteractiveSurface(1, 1)
     {

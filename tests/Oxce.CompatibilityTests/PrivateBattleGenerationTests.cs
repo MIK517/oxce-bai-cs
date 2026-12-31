@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Oxce.Core.Compatibility;
 using Oxce.Core.Random;
 using Oxce.Engine;
 using Oxce.Engine.Battlescape;
@@ -284,13 +285,13 @@ public sealed class PrivateBattleGenerationTests
 
     internal sealed record LoadedFamily(RuntimeContent Content, OxceSaveLoadOptions Options, IBattleTerrainFiles Files);
 
-    internal static void WithFamily(string installation, string family, Action<LoadedFamily> test)
+    internal static void WithFamily(string installation, string family, Action<LoadedFamily> test, InputValidationMode mode = InputValidationMode.Strict)
     {
         var (master, addOn, _) = Families.Single(candidate => candidate.Family == family);
         var cacheDirectory = Directory.CreateTempSubdirectory("oxce-private-battle-cache-");
         try
         {
-            var request = InstallationLoadRequest.ForMasterAndAddOn(installation, master, addOn, new("Extended", "8.6.1.0"));
+            var request = InstallationLoadRequest.ForMasterAndAddOn(installation, master, addOn, new("Extended", "8.6.1.0"), mode);
             var loaded = InstallationContentLoader.Load(request, new() { Cache = new() { DirectoryPath = cacheDirectory.FullName } },
                 cancellationToken: TestContext.Current.CancellationToken);
             Assert.True(loaded.IsSuccess, loaded.DescribeFailure());

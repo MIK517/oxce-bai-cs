@@ -300,6 +300,16 @@ public sealed class BattleCasualtyTests
     private static UnitCasualtyNoticed Noticed(Arena arena, BattleCasualtyNotice notice) =>
         new(arena.Soldier.Id, notice) { UnitType = arena.Soldier.SoldierId is null ? arena.Soldier.UnitType : "", Name = "Alex Example", Gender = arena.Soldier.Gender };
 
+    /// <summary>Soldier::getName(true), as in the panic's message; the soldier is dead by then.</summary>
+    [Fact]
+    public void AFallenSoldierIsNamedWithItsStatString()
+    {
+        var arena = Duel(global: "statStrings:\n  - {string: k, throwing: [0, ~]}\n");
+        arena.Soldier.Health = 0;
+        Check(arena);
+        Assert.Equal("Alex Example/k", Assert.Single(arena.Battle.Events.Of<UnitCasualtyNoticed>()).Name);
+    }
+
     [Fact]
     public void ADeathIsNoticedForAWoundAndUnderTheOptionForAnySoldierAndAnAliensNever()
     {

@@ -189,6 +189,7 @@ internal sealed class GameSession : IDisposable
         }
         while (app.Compositor.Top is not (LegacyLoopState or BattlescapeState))
             app.Compositor.Pop();
+        if (app.Compositor.Top is BattlescapeState battlescape) battlescape.Remake();
     }
 
     /// <summary>

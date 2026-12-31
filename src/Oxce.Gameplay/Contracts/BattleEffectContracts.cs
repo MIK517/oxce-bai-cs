@@ -99,3 +99,19 @@ public sealed record BattleStepSounds(int UnitSound, int FromFootstep, int ToFoo
         return Flies && phase == 1 ? FlyingSound : -1;
     }
 }
+
+/// <summary>What a unit of the player's answers to (<c>playUnitResponseSound</c>), by the reference's numbers, in the order of the rules' chances (<see cref="Oxce.Mods.Rulesets.Runtime.RuntimeUnitResponses"/>).</summary>
+public enum BattleUnitResponse
+{
+    /// <summary>A click on the map selected it.</summary>
+    SelectUnit = 0,
+
+    /// <summary>It was sent to walk.</summary>
+    StartMoving = 1,
+
+    /// <summary>The menu of one of its firearms was opened.</summary>
+    SelectWeapon = 2,
+
+    /// <summary>A click on the map met it though it was selected already.</summary>
+    Annoyed = 3,
+}

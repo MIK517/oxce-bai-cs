@@ -68,8 +68,8 @@ installation. The reference's text (a DOS imitation) is ported with its terminal
 - *The loader's stage.* Below "Loading ..." one line names what the worker does and is replaced by the next. The reference
   shows nothing there. `oxceStartUpTextMode` 2 hides it with the rest.
 - *The message of a rules error* is the first error's own with its file and line; the log has all of them.
-- *The program's name* is the port's, on the terminal and in the title. "SoundBlaster" is printed whatever the sound does until
-  the audio branch can tell that no device opened (`Options::mute`).
+- *The program's name* is the port's, on the terminal and in the title. "SoundBlaster" is not printed
+  when no sound device opened (`Options::mute`, the audio branch's S2).
 - *The data folders' check* covers a `dont-touch.me` that is no YAML too, with the message of a missing one; nothing in the
   reference's menu catches the parser's own exception.
 - *A window closed during the load* ends the game at once: the worker is cancelled and waited for, where the reference kills
@@ -306,9 +306,9 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
   outside the list, which kept their values in force. They differ from the file when it could not be written, was edited outside the
   game, or Ctrl+U changed `debugUi`, and then the menus alone would follow it.
 - *The volumes.* `ScreenApp.Volumes` has those in force and `VolumesChanged` tells them when it is set, then at each change: at a slider's
-  step (from the draft), at OK and at Cancel. The audio branch sets it. The two sample sounds at a slider's release are that branch's too.
-- *The formats in use* are what the reference shows before any music or sound set is loaded, `Adlib` and `?`, until branch 5.
-  `IGameApplication.Mute`, which opens `OptionsNoAudioState`, is false until then.
+  step (from the draft), at OK and at Cancel. The audio branch's S2 set it, with the two sample sounds at a slider's release.
+- *The formats in use* are what the reference shows before any music or sound set is loaded, `Adlib` and `?`; the sounds' is
+  the loaded one since branch 5's S2, and the music's since its S6 (`AudioService.MusicFormat`). `IGameApplication.Mute` opens `OptionsNoAudioState`.
 - *The folders* come from `IGameApplication.GetFolders`: text to show, which the page only gives back to `OpenFolder`. The game data's
   folder is the one that holds `GEODATA/BACKPALS.DAT`, the engine's the one that holds `openxcom.png`, as in the reference; where a file
   is missing, the line is empty in place of `<error1>` and `<error2>`. The config folder is the user folder (ADR 0046).
@@ -316,7 +316,7 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
   unattended runs get no opener and log the folder.
 - *The pause menu* opens the geoscape's or the battlescape's page by the section it was opened from.
 
-**The lists** (settled by S12).
+**The lists** (settled by S12). The advanced options have a fourth list, for the port's own ([ADR 0046](0046-user-options.md), "The port's own list").
 
 - *A key waited for is not taken from anyone*, as in the reference, where the application reacts to a key first, then the list, then the
   page's buttons. So Enter is bound and presses OK, which saves it; Escape is bound and presses Cancel, which drops it; Page Up and Page

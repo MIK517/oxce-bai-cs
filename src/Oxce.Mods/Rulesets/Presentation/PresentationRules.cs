@@ -1,3 +1,4 @@
+using Oxce.Formats.Containers;
 using Oxce.Formats.Yaml;
 
 namespace Oxce.Mods.Rulesets.Presentation;
@@ -30,10 +31,26 @@ public sealed record MusicRule(string Name, int CatalogPosition, float Normaliza
     public string ResolveName(string id) => Name.Length == 0 ? id : Name;
 }
 
+/// <summary>The entries of a CAT file from the first to the last. A record, as the compiled cache writes a tuple without its values.</summary>
+public sealed record SoundRange(int First, int Last);
+
 public sealed record SoundDefinitionRule(
     string File,
-    IReadOnlyList<(int First, int Last)> SoundRanges,
-    IReadOnlyList<int> Sounds);
+    IReadOnlyList<SoundRange> SoundRanges,
+    IReadOnlyList<int> Sounds)
+{
+    /// <summary>
+    /// <c>SoundDefinition::getSoundList</c>: the entries of the CAT file in the order of the set's own indices, each range written out and then the single ones; a range that ends before it starts has none.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The rule names more entries than a CAT file may have.</exception>
+    public int[] GetSoundList()
+    {
+        var count = SoundRanges.Sum(static range => Math.Max(0L, (long)range.Last - range.First + 1)) + Sounds.Count;
+        if (count > CatArchive.DefaultMaximumEntries)
+            throw new InvalidDataException($"The soundDefs rule for '{File}' names {count} sounds, more than the {CatArchive.DefaultMaximumEntries} that a CAT file may have.");
+        return [.. SoundRanges.Where(static range => range.Last >= range.First).SelectMany(static range => Enumerable.Range(range.First, range.Last - range.First + 1)), .. Sounds];
+    }
+}
 
 public sealed record PaletteColor(int Red, int Green, int Blue);
 
@@ -103,7 +120,7 @@ internal sealed class SoundDefinitionRuleBuilder(string id)
 {
     public string Id { get; } = id;
     public string File { get; set; } = string.Empty;
-    public List<(int First, int Last)> SoundRanges { get; } = [];
+    public List<SoundRange> SoundRanges { get; } = [];
     public List<int> Sounds { get; } = [];
 }
 

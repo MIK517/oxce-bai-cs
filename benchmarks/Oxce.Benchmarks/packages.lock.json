@@ -177,6 +177,8 @@
       "oxce.formats": {
         "type": "Project",
         "dependencies": {
+          "MeltySynth": "[2.4.1, )",
+          "NLayer": "[3.1.1, )",
           "Oxce.Core": "[1.0.0, )",
           "YamlDotNet": "[18.1.2, )"
         }
@@ -227,6 +229,12 @@
           "Oxce.Core": "[1.0.0, )"
         }
       },
+      "MeltySynth": {
+        "type": "CentralTransitive",
+        "requested": "[2.4.1, )",
+        "resolved": "2.4.1",
+        "contentHash": "5Rzqh2H8bSZ+bna5hMbsQwEdqdaCEIkBaWzCSyKa5VV5oDZ9Zfi53dkGrUqdkQGT45Ltmv1WSzFlgmI9cD1I1w=="
+      },
       "Microsoft.Extensions.Logging.Abstractions": {
         "type": "CentralTransitive",
         "requested": "[10.0.10, )",
@@ -235,6 +243,12 @@
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.10"
         }
+      },
+      "NLayer": {
+        "type": "CentralTransitive",
+        "requested": "[3.1.1, )",
+        "resolved": "3.1.1",
+        "contentHash": "vIBk3gr/iU/oXBro62eEXeKkQXvlpW7msKf+NSrx1WSHfAZAGoh9t+aJOzIdzxcuYwv+T5n2JuB3u/J4haqmzQ=="
       },
       "YamlDotNet": {
         "type": "CentralTransitive",

@@ -8,7 +8,6 @@
     {"Id":"sound/SET.CAT/1001","kind":"Sound","CanonicalPath":"resources/addon.wav","ModId":"resource-addon","policy":"Cache","RuntimeIndex":1001,"Width":0,"Height":0,"OwnerSection":"extraSounds","OwnerId":"SET.CAT"},
     {"Id":"interface/UI/background","kind":"IndexedImage","CanonicalPath":"resources/background.png","ModId":"resource-master","policy":"Cache","RuntimeIndex":null,"Width":0,"Height":0,"OwnerSection":"interfaces","OwnerId":"UI"},
     {"Id":"palette/PAL","kind":"Palette","CanonicalPath":"resources/palette.dat","ModId":"resource-master","policy":"Cache","RuntimeIndex":null,"Width":0,"Height":0,"OwnerSection":"customPalettes","OwnerId":"PAL"},
-    {"Id":"music/TRACK","kind":"Music","CanonicalPath":"sound/track.ogg","ModId":"resource-master","policy":"Stream","RuntimeIndex":null,"Width":0,"Height":0,"OwnerSection":"musics","OwnerId":"TRACK"},
     {"Id":"video/DEMO/0","kind":"Video","CanonicalPath":"video/clip.flc","ModId":"resource-master","policy":"Stream","RuntimeIndex":null,"Width":0,"Height":0,"OwnerSection":"cutscenes","OwnerId":"DEMO"},
     {"Id":"video-audio/DEMO/0","kind":"Music","CanonicalPath":"sound/clip.ogg","ModId":"resource-master","policy":"Stream","RuntimeIndex":null,"Width":0,"Height":0,"OwnerSection":"cutscenes","OwnerId":"DEMO"},
     {"Id":"slide/DEMO/0","kind":"IndexedImage","CanonicalPath":"resources/slide.png","ModId":"resource-master","policy":"Cache","RuntimeIndex":null,"Width":320,"Height":200,"OwnerSection":"cutscenes","OwnerId":"DEMO"},
@@ -17,5 +16,8 @@
     {"Id":"terrain/TERRAIN/dataset/URBAN/tab","kind":"Binary","CanonicalPath":"terrain/urban.tab","ModId":"resource-master","policy":"Cache","RuntimeIndex":null,"Width":0,"Height":0,"OwnerSection":"terrains","OwnerId":"TERRAIN"},
     {"Id":"terrain/TERRAIN/map/BLOCK","kind":"Terrain","CanonicalPath":"maps/block.map","ModId":"resource-master","policy":"Cache","RuntimeIndex":null,"Width":20,"Height":10,"OwnerSection":"terrains","OwnerId":"TERRAIN"},
     {"Id":"terrain/TERRAIN/route/BLOCK","kind":"Terrain","CanonicalPath":"routes/block.rmp","ModId":"resource-master","policy":"Cache","RuntimeIndex":null,"Width":0,"Height":0,"OwnerSection":"terrains","OwnerId":"TERRAIN"}
+  ],
+  "music": [
+    {"track":"TRACK","format":"Ogg","CanonicalPath":"sound/track.ogg","ModId":"resource-master"}
   ]
 }

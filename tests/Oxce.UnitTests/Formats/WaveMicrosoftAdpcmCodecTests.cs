@@ -60,8 +60,10 @@ public sealed class WaveMicrosoftAdpcmCodecTests
             () => WavePcmCodec.Decode(new BinaryDataReader(invalidPredictor)));
         Assert.Throws<InvalidDataException>(
             () => WavePcmCodec.Decode(new BinaryDataReader(invalidCoefficients)));
-        Assert.Throws<InvalidDataException>(
-            () => WavePcmCodec.Decode(new BinaryDataReader(partialBlock)));
+        // The part of the second block is cut, and the first one is whole.
+        Assert.Equal(
+            WavePcmCodec.Decode(Reader(Mono)).Samples.ToArray()[..20],
+            WavePcmCodec.Decode(new BinaryDataReader(partialBlock)).Samples.ToArray());
         Assert.Throws<InvalidDataException>(() => WavePcmCodec.Decode(Reader(Mono), maxSampleFrames: 39));
     }
 

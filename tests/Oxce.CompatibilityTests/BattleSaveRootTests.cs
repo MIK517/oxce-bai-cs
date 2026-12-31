@@ -110,6 +110,7 @@ public sealed class BattleSaveRootTests
     [Theory]
     [InlineData(0, 0, 10)]
     [InlineData(5, 3, 50)]
+    [InlineData(-300_000_000, 5, 10)]
     public void TheAmbienceDelayIsAtLeastOneSecondAndTakesTheMinimumOfAReversedRange(int minimum, int maximum, int expected)
     {
         var battle = BattleState.Restore(OxceBattleSave.Read(Parse(Minimal + "width: 1\nlength: 1\nheight: 1\n"), SharedContent.Value),

@@ -1,10 +1,11 @@
 using Oxce.Engine.Widgets;
+using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Engine.Menus;
 
 /// <summary>
 /// <c>OptionsAudioState</c>: the volumes, the preferred formats and the mute in the background. The options are stored and the volumes told to
-/// the application while a slider moves; they are heard, with the two sliders' sample sounds, from Phase 8 branch 5.
+/// the application while a slider moves; the sound's and the interface's sliders play a sample when they are let go.
 /// </summary>
 public sealed class OptionsAudioState : OptionsBaseState
 {
@@ -13,9 +14,19 @@ public sealed class OptionsAudioState : OptionsBaseState
     /// <summary><c>SDL_MIX_MAXVOLUME</c>.</summary>
     private const int MaximumVolume = 128;
 
-    // musFormats and sndFormats of MUS_NONE and SOUND_AUTO: nothing plays and no sound set is loaded before branch 5.
-    private const string NoMusicFormat = "Adlib";
-    private const string NoSoundFormat = "?";
+    // musFormats by Mix_GetMusicType, whose MUS_NONE stands for AdLib too, which SDL_mixer does not know of.
+    private static string NameOf(RuntimeMusicFormat? format) => format switch
+    {
+        RuntimeMusicFormat.Flac => "FLAC",
+        RuntimeMusicFormat.Ogg => "OGG",
+        RuntimeMusicFormat.Mp3 => "MP3",
+        RuntimeMusicFormat.Wave => "WAV",
+        RuntimeMusicFormat.Midi => "MIDI",
+        _ => "Adlib",
+    };
+
+    // sndFormats, by RuntimeSoundFormat.
+    private static readonly string[] SoundFormats = ["?", "1.4", "1.0"];
 
     /// <param name="context">The screen context.</param>
     /// <param name="application">The application, whose options are being edited (<see cref="GameOptions.Begin"/>).</param>
@@ -71,17 +82,19 @@ public sealed class OptionsAudioState : OptionsBaseState
         SetSlider(MusicVolume, "musicVolume", 0, MaximumVolume, "STR_MUSIC_VOLUME_DESC");
         soundTitle.SetText(Tr("STR_SFX_VOLUME").Text);
         SetSlider(SoundVolume, "soundVolume", 0, MaximumVolume, "STR_SFX_VOLUME_DESC");
+        SoundVolume.OnMouseRelease(_ => Context.Audio?.PlaySoundSample(IsOnStack));
         interfaceTitle.SetText(Tr("STR_UI_VOLUME").Text);
         SetSlider(InterfaceVolume, "uiVolume", 0, MaximumVolume, "STR_UI_VOLUME_DESC");
+        InterfaceVolume.OnMouseRelease(_ => Context.ButtonPressSound?.Invoke());
 
         var automatic = Tr("STR_PREFERRED_FORMAT_AUTO").Text;
         musicFormatTitle.SetText(Tr("STR_PREFERRED_MUSIC_FORMAT").Text);
         SetFormat(MusicFormat, "preferredMusic", [automatic, "FLAC", "OGG", "MP3", "MOD", "WAV", "Adlib", "GM", "MIDI"], "STR_PREFERRED_MUSIC_FORMAT_DESC", reload: true);
-        CurrentMusic.SetText(Tr("STR_CURRENT_FORMAT").Arg(NoMusicFormat).Text);
+        CurrentMusic.SetText(Tr("STR_CURRENT_FORMAT").Arg(NameOf(Context.Audio?.MusicFormat)).Text);
 
         soundFormatTitle.SetText(Tr("STR_PREFERRED_SFX_FORMAT").Text);
         SetFormat(SoundFormat, "preferredSound", [automatic, "1.4", "1.0"], "STR_PREFERRED_SFX_FORMAT_DESC", reload: true);
-        CurrentSound.SetText(Tr("STR_CURRENT_FORMAT").Arg(NoSoundFormat).Text);
+        CurrentSound.SetText(Tr("STR_CURRENT_FORMAT").Arg(SoundFormats[(int)(Context.Audio?.SoundFormat ?? RuntimeSoundFormat.Automatic)]).Text);
 
         videoFormatTitle.SetText(Tr("STR_PREFERRED_VIDEO_FORMAT").Text);
         SetFormat(VideoFormat, "preferredVideo", [Tr("STR_PREFERRED_VIDEO_ANIMATION").Text, Tr("STR_PREFERRED_VIDEO_SLIDESHOW").Text],

@@ -34,7 +34,7 @@ public sealed partial class BattlescapePlayTests
     public void APressSpeedsOthersUpByDefaultUntilTheirTurnIsOver()
     {
         Assert.Equal(((int)OthersPlayPress.SpeedUp, "STR_BATTLESCAPE"),
-            (UserOptions.Defaults.GetInt(UserOptionCatalog.OthersPlayPressId), Assert.Single(UserOptionCatalog.PortOnly).Category));
+            (UserOptions.Defaults.GetInt(UserOptionCatalog.OthersPlayPressId), UserOptionCatalog.PortOnly[0].Category));
         int unpressed;
         using (var waits = new Playing(mods, Mover(), Slow(), press: OthersPlayPress.SpeedUp)) unpressed = AlienWalks(waits, static () => { }).Count;
 

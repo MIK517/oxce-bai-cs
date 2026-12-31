@@ -22,6 +22,7 @@ public sealed class StrategicWorldWingTests
 
         var changes = result.Events.Cast<CraftDestinationChanged>().ToArray();
         Assert.Equal(2, changes.Length);
+        Assert.Equal([true, false], changes.Select(static change => change.TakesOff));
         var waypoint = Assert.Single(campaign.Capture().World.Waypoints);
         Assert.Equal((target.Longitude, target.Latitude), (waypoint.Longitude, waypoint.Latitude));
         Assert.Equal((WorldTargetKind.Waypoint, waypoint.Id), (changes[0].Destination!.Kind, changes[0].Destination!.Id));
@@ -30,7 +31,10 @@ public sealed class StrategicWorldWingTests
         else Assert.Equal((WorldTargetKind.Waypoint, waypoint.Id), (follower.Kind, follower.Id));
         Assert.All(campaign.Capture().Bases[0].Crafts.Where(craft => craft.RuleId is "SHIP" or "INTERCEPTOR"),
             craft => Assert.Equal("STR_OUT", craft.Logistics!.Status));
+        // It is still taking off when it is sent elsewhere in the same moment, and is not a tick later.
+        Assert.True(Assert.IsType<CraftDestinationChanged>(campaign.Execute(new DispatchCraftWing([new(owner, "SHIP", 1)], null, new(0.3, 0.2), true)).Events[0]).TakesOff);
         AdvanceOne(campaign);
+        Assert.False(Assert.IsType<CraftDestinationChanged>(campaign.Execute(new DispatchCraftWing([new(owner, "SHIP", 1)], null, new(0.3, 0.3), true)).Events[0]).TakesOff);
         Reload(content, campaign, 31, "wing.sav");
     }
 
@@ -75,7 +79,8 @@ public sealed class StrategicWorldWingTests
         Assert.All(campaign.Execute(new DispatchCraftToWaypoint(owner, "SHIP", 1, 0.3, 0.1)).Events,
             evt => Assert.IsNotType<CampaignActionBlocked>(evt));
         var events = campaign.Execute(wing).Events;
-        Assert.Equal(2, events.OfType<CraftDestinationChanged>().Count());
+        // ConfirmDestinationState plays nothing for a craft that is its own target.
+        Assert.Equal([false, false], events.OfType<CraftDestinationChanged>().Select(static change => change.TakesOff));
         Assert.Empty(events.OfType<CampaignActionBlocked>());
 
         var crafts = campaign.Capture().Bases[0].Crafts;

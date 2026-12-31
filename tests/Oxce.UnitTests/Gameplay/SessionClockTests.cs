@@ -1,4 +1,5 @@
 using Oxce.Gameplay.Campaigns;
+using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Oxce.Gameplay.Sessions;
 using Xunit;
@@ -73,6 +74,24 @@ public sealed class SessionClockTests
         commands.PauseAfter = null;
         Assert.Equal(0, clock.Tick(Frame).Ticks);
         Assert.Equal(12, clock.Tick(SessionClock.GeoClock).Ticks);
+    }
+
+    /// <summary>A sound without a window: the step goes on over it, and a later pause or refusal does not lose it.</summary>
+    [Fact]
+    public void APassingEventIsReturnedWithoutAPause()
+    {
+        var commands = new ScriptedCommands { Notification = new UfoHuntHeard(5), Always = true };
+        var clock = new SessionClock(commands, () => TimeSpan.Zero);
+        clock.Select(CampaignTimeSpeed.OneDay);
+        var step = clock.Tick(SessionClock.GeoClock);
+        Assert.Equal((17_280, true), (step.Ticks, clock.Running));
+        Assert.True(commands.Requests.Count > 1);
+        Assert.Equal(Enumerable.Repeat(new UfoHuntHeard(5), commands.Requests.Count), step.Events);
+
+        commands.Then = new UfoContactLost(3);
+        var paused = clock.Tick(SessionClock.GeoClock);
+        Assert.Equal([new UfoHuntHeard(5), new UfoContactLost(3)], paused.Events);
+        Assert.Equal(0, clock.Owed);
     }
 
     [Fact]
@@ -196,6 +215,10 @@ public sealed class SessionClockTests
         public int? PauseAfter { get; set; }
         public ICampaignEvent? Notification { get; set; }
         public string? Blocked { get; set; }
+        /// <summary>Whether <see cref="Notification"/> comes of every command, without a pause.</summary>
+        public bool Always { get; set; }
+        /// <summary>What comes behind it.</summary>
+        public ICampaignEvent? Then { get; set; }
 
         public CampaignCommandResult Execute(ICampaignCommand command)
         {
@@ -204,7 +227,8 @@ public sealed class SessionClockTests
             var done = Blocked is not null ? 0 : Math.Min(advance.FiveSecondTicks, PauseAfter ?? int.MaxValue);
             List<ICampaignEvent> events = [new CampaignTimeAdvanced(Time, Time, new(done, done, 0, 0, 0, 0, 0))];
             if (Blocked is not null) events.Add(new CampaignActionBlocked(Blocked));
-            else if (PauseAfter is not null && Notification is not null) events.Add(Notification);
+            else if ((Always || PauseAfter is not null) && Notification is not null) events.Add(Notification);
+            if (Then is not null) events.Add(Then);
             return new(events);
         }
     }

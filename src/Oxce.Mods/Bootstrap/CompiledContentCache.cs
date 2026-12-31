@@ -82,7 +82,7 @@ internal sealed record CompiledContentCacheReadResult(
 internal static class CompiledContentCache
 {
     internal const int FormatVersion = 7;
-    internal const int CompilerRevision = 88;
+    internal const int CompilerRevision = 94;
     private const string FileName = "content-v1.json.gz";
     private const int CacheKeyLength = 64;
     private static ReadOnlySpan<byte> HeaderMagic => "OXCECC1\n"u8;
@@ -529,6 +529,7 @@ internal sealed record CachedRuntimeContent(
     IReadOnlyList<ResolvedResourceCatalog.IndexRun> ResourceIndexes,
     IReadOnlyDictionary<string, IReadOnlyList<RuntimeSoldierNamePool>> SoldierNamePools,
     IReadOnlyDictionary<string, int>? ModOffsets = null,
+    IReadOnlyDictionary<string, int>? ModSizes = null,
     IReadOnlyDictionary<string, int>? SharedSoundCounts = null,
     IReadOnlyDictionary<string, int>? SharedSpriteCounts = null)
 {
@@ -543,6 +544,7 @@ internal sealed record CachedRuntimeContent(
         snapshot.Content.Resources.IndexRuns,
         snapshot.Content.RuntimeRules.Soldiers.Rules.ToDictionary(r => r.Id, r => r.Value.NamePools, StringComparer.Ordinal),
         snapshot.Content.Resources.ModOffsets,
+        snapshot.Content.Resources.ModSizes,
         snapshot.Content.Resources.SharedSoundCounts,
         snapshot.Content.Resources.SharedSpriteCounts);
 
@@ -604,7 +606,7 @@ internal sealed record CachedRuntimeContent(
         }
         if (ResourceIndexes.Sum(static run => (long)run.Count) > options.ResourceResolution.MaximumDescriptors)
             throw new InvalidDataException("Compiled content cache exceeds the configured resource limit.");
-        var resources = new ResolvedResourceCatalog(generation, descriptors, ResourceIndexes, ModOffsets, SharedSoundCounts, SharedSpriteCounts);
+        var resources = new ResolvedResourceCatalog(generation, descriptors, ResourceIndexes, ModOffsets, SharedSoundCounts, SharedSpriteCounts, ModSizes);
         resourceMeasurement.Dispose();
         using var linkingMeasurement = measurements.Measure(InstallationStartupStage.RuntimeRuleLinking);
         var runtimeRules = RuntimeRuleLinker.Link(

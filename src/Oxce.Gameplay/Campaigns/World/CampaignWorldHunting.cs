@@ -1,6 +1,15 @@
 namespace Oxce.Gameplay.Campaigns.World;
 
-public sealed record UfoStartedHunting(int UniqueId, string CraftTypeId, int CraftId) : ICampaignEvent;
+/// <summary>A hunter-killer chose another craft to hunt; the window tells of it.</summary>
+public sealed record UfoStartedHunting(int UniqueId, string CraftTypeId, int CraftId) : ICampaignEvent
+{
+    /// <summary>The sound of <c>GEO.CAT</c> of it (<c>huntAlertSound</c>), or -1. The reference plays it at once, not when the window opens.</summary>
+    public int Sound { get; init; } = -1;
+}
+
+/// <summary>The same for a craft that pursues this UFO itself, of which no window tells (<c>oxceGeoSuppressRedundantHKAlert</c>): only the sound is left, and there is no event without one.</summary>
+/// <param name="Sound">The sound of <c>GEO.CAT</c>.</param>
+public sealed record UfoHuntHeard(int Sound) : IPassingCampaignEvent;
 
 internal sealed partial class CampaignWorld
 {
@@ -187,9 +196,12 @@ internal sealed partial class CampaignWorld
             {
                 if (projected.Id == 0) projected = projected with { Id = AllocateUfoId("STR_UFO") };
                 var craft = TargetCraft(projected.Destination!)!;
+                var sound = campaign.Content.RuntimeRules.Ufos.GetRequiredValue(projected.RuleId).HuntAlertSound;
                 if (!campaign.Options.SuppressRedundantHunterAlert || !FollowsUfo(craft.Logistics.Destination, projected))
                     effects.Notify(new UfoStartedHunting(projected.UniqueId, projected.Destination!.TypeId,
-                        projected.Destination.Id));
+                        projected.Destination.Id)
+                    { Sound = sound });
+                else if (sound != -1) effects.Notify(new UfoHuntHeard(sound));
             }
             _ufos[index] = projected;
         }

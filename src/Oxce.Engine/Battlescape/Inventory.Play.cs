@@ -93,6 +93,14 @@ public sealed partial class Inventory
     /// <returns>Whether the host did it.</returns>
     public bool Unload()
     {
+        if (!UnloadHeldOrBuiltIn()) return false;
+        // The reference takes the surface's sound here, whatever the depth (getSoundByDepth(0, Mod::ITEM_DROP)).
+        Sound(_sprites.Constants.ItemDropSound, onSurface: true);
+        return true;
+    }
+
+    private bool UnloadHeldOrBuiltIn()
+    {
         if (View is not { } view) return false;
         if (HeldItem is { } held) return Unload(view, held, shift: false);
         if (!_context.Ui.UnloadsBuiltInWeapons) return false;
@@ -111,7 +119,7 @@ public sealed partial class Inventory
     {
         if (Pressed(Input.InputKeyModifiers.Shift))
         {
-            Unload(view, item, shift: true);
+            if (Unload(view, item, shift: true)) SoundDrop();
         }
         else if (item.Fixed)
         {
@@ -182,6 +190,7 @@ public sealed partial class Inventory
         if (!Sound(_sprites.Item(held.ItemType).ReloadSounds) && (weapon is null || !Sound(_sprites.Item(weapon.ItemType).ReloadSounds))) Sound(_sprites.Constants.ItemReloadSound);
     }
 
+    /// <summary><c>Inventory::unload</c>, after which the caller has the drop's sound.</summary>
     private bool Unload(BattleInventoryView view, BattleInventoryItemView item, bool shift)
     {
         if (Send(new UseInventoryFeature(view.UnitId, item.ItemId, InventoryFeature.UnloadAmmo, shift)) is not { } events) return false;
@@ -191,7 +200,6 @@ public sealed partial class Inventory
             Warn(_sprites.Item(item.ItemType).UnprimedMessage);
             Sound(_sprites.Item(item.ItemType).UnprimeSounds);
         }
-        Sound(_sprites.Constants.ItemDropSound);
         return true;
     }
 
@@ -252,7 +260,7 @@ public sealed partial class Inventory
     /// <summary>The sound of an item that is put down, which the changes of all that a unit carries make too.</summary>
     internal void SoundDrop() => Sound(_sprites.Constants.ItemDropSound);
 
-    private void Sound(int index) => Play?.PlaySound?.Invoke(new BattleSoundCue(index, Map.MiddleAngle));
+    private void Sound(int index, bool onSurface = false) => Play?.PlaySound?.Invoke(new BattleSoundCue(index, Map.MiddleAngle, onSurface));
 
     /// <summary>RuleItem::getRandomSound: one of an item's sounds.</summary>
     /// <returns>Whether it has any.</returns>

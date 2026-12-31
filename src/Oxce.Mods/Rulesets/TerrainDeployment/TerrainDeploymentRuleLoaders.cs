@@ -213,7 +213,7 @@ internal sealed class AlienDeploymentRuleLoader : IdOnlyTypedRuleFamilyLoader<Al
         if (reader.TryGet("huntMissionWeights", out var hunts)) builder.HuntMissionWeights.AddRange(TerrainDeploymentYaml.ReadWeightTimeline(hunts!, "huntMissionWeights"));
         if (reader.TryGet("alienBaseUpgrades", out var upgrades)) builder.AlienBaseUpgrades.AddRange(TerrainDeploymentYaml.ReadWeightTimeline(upgrades!, "alienBaseUpgrades"));
         ReadNodes(reader, "alienRaceEvolution", value => builder.AlienRaceEvolution = value.OrderByDescending(ReadEvolutionMonth).ToList());
-        reader.Defer("alertSound", "the alert sound's resource offset is retained for the closure pass");
+        if (reader.TryGet("alertSound", out var alert)) builder.AlertSound = PresentationYaml.ReadIndexReference(alert!, reader.Source.ModId);
         reader.DeferRemaining("deployment extensions and dynamic script values require their owning later slice");
     }
     protected override AlienDeploymentRule Freeze(AlienDeploymentBuilder builder) => new(
@@ -226,6 +226,7 @@ internal sealed class AlienDeploymentRuleLoader : IdOnlyTypedRuleFamilyLoader<Al
     {
         ObjectiveComplete = builder.ObjectiveComplete,
         ObjectiveFailed = builder.ObjectiveFailed,
+        AlertSound = builder.AlertSound,
     };
     private static void ReadStrings(RulePropertyReader reader, string key, Action<List<string>> set)
     { if (reader.TryGet(key, out var node)) set(TerrainDeploymentYaml.Strings(node!, key)); }

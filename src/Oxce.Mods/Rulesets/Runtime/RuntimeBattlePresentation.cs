@@ -99,24 +99,27 @@ public sealed record RuntimeBattlePresentation
     }
 }
 
-/// <summary>A rule's sounds of a death by gender (<c>deathMale</c>, <c>deathFemale</c>); one is drawn from the list.</summary>
-public sealed record RuntimeDeathSounds(IReadOnlyList<int> Male, IReadOnlyList<int> Female)
+/// <summary>A rule's sounds by gender (<c>deathMale</c>, <c>deathFemale</c> and the others); one is drawn from the list.</summary>
+public sealed record RuntimeSoundsByGender(IReadOnlyList<int> Male, IReadOnlyList<int> Female)
 {
-    public static RuntimeDeathSounds None { get; } = new([], []);
+    public static RuntimeSoundsByGender None { get; } = new([], []);
 
     public IReadOnlyList<int> For(bool female) => female ? Female : Male;
 
-    internal static RuntimeDeathSounds Of(IReadOnlyDictionary<string, IReadOnlyList<RuleIndexReference>> lists, ResolvedResourceCatalog resources) =>
-        new(RuntimeItemPresentation.Sounds(lists["deathMale"], resources), RuntimeItemPresentation.Sounds(lists["deathFemale"], resources));
+    internal static RuntimeSoundsByGender Of(IReadOnlyDictionary<string, IReadOnlyList<RuleIndexReference>> lists, string key, ResolvedResourceCatalog resources) =>
+        new(RuntimeItemPresentation.Sounds(lists[key + "Male"], resources), RuntimeItemPresentation.Sounds(lists[key + "Female"], resources));
 }
 
 /// <summary>
 /// The keys of an armor rule that only the drawing and the sounds of a unit read (<c>Armor::load</c>): the sheet of its sprites, the torso its drawing routine uses (<c>forcedTorso</c>: 0 by
 /// gender, 1 always male, 2 always female), its move sound (-1 for the unit's own or the tiles') and its death's, which replace the soldier's or unit's when there are any.
 /// </summary>
-public sealed record RuntimeArmorPresentation(string SpriteSheet, int ForcedTorso, int MoveSound, RuntimeDeathSounds DeathSounds)
+public sealed record RuntimeArmorPresentation(string SpriteSheet, int ForcedTorso, int MoveSound, RuntimeSoundsByGender DeathSounds)
 {
-    public static RuntimeArmorPresentation Default { get; } = new("", 0, -1, RuntimeDeathSounds.None);
+    public static RuntimeArmorPresentation Default { get; } = new("", 0, -1, RuntimeSoundsByGender.None);
+
+    /// <summary>The unit's responses (<see cref="RuntimeUnitResponses"/>), each of which replaces the soldier's or unit's when there are any.</summary>
+    public IReadOnlyList<RuntimeSoundsByGender> Responses { get; init; } = RuntimeUnitResponses.NoGenderLists;
 
     /// <summary>Armor::getSpriteInventory: the start of the name of the images of a soldier in the armor.</summary>
     public string SpriteInventory { get; init; } = "";
@@ -125,8 +128,9 @@ public sealed record RuntimeArmorPresentation(string SpriteSheet, int ForcedTors
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? Layers { get; init; }
 
     internal static RuntimeArmorPresentation Of(ArmorRule rule, ResolvedResourceCatalog resources) => new(rule.Strings["spriteSheet"], rule.Integers["forcedTorso"],
-        RuntimeItemPresentation.Sound(rule.ResourceIndexes["moveSound"], resources), RuntimeDeathSounds.Of(rule.ResourceIndexLists, resources))
+        RuntimeItemPresentation.Sound(rule.ResourceIndexes["moveSound"], resources), RuntimeSoundsByGender.Of(rule.ResourceIndexLists, "death", resources))
     {
+        Responses = RuntimeUnitResponses.ByGender(rule.ResourceIndexLists, resources),
         SpriteInventory = rule.Strings["spriteInv"],
         Layers = rule.Strings["layersDefaultPrefix"].Length == 0 ? null
             : rule.LayerDefinitions.Keys.ToDictionary(static version => version, rule.EffectiveLayers, StringComparer.Ordinal).AsReadOnly(),

@@ -136,6 +136,7 @@ PORTED = {
     'PromotionsState': ('PromotionsState', 'AfterDebriefingStateTests'),
     'SaveGameState': ('SaveGameState', 'SaveGameStateTests'),
     'ScannerState': ('ScannerState', 'ScannerStateTests'),
+    'SelectMusicTrackState': ('SelectMusicTrackState', 'SelectMusicTrackStateTests'),
     'SetWindowedRootState': ('SetWindowedRootState', 'OptionsVideoStateTests'),
     'SkillMenuState': ('ActionMenuState', 'BattlescapePlayTests'),
     'SoldiersAIState': ('SoldiersAIState', 'SoldiersAIStateTests'),

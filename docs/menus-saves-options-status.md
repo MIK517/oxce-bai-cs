@@ -218,7 +218,7 @@ the main menu. The decisions are in [ADR 0054](decisions/0054-menus-saves-and-op
 | `RandomState::RandomState` | `GameApplication`'s seed |
 
 - Not here: `resetTouchButtonFlags` (the touch buttons are unported, ADR 0051), the battle's ambient sound that Yes stops (branch
-  5), `customInitialBase` with `PlaceLiftState` (branch 8), the offered names of `baseNamesFirst` in the name window (as before,
+  5 S7, done), `customInitialBase` with `PlaceLiftState` (branch 8), the offered names of `baseNamesFirst` in the name window (as before,
   with `BaseNameState`).
 - The starting base's `globalTemplates` and `ufopediaRuleStatus`, which `Mod::newSave` gives to the new campaign, are named by a
   warning when the rules are linked (`OXCE-MOD-0022`) and left out until branches 4 and 8 (the templates) and 10 (the status); the
@@ -282,7 +282,7 @@ The main menu's Load opens the list of saves; a left click loads one, a right cl
 | the emptied event queue | `ScreenContext.DiscardInput` (`ScreenApp`) |
 
 - Refusals: `menu.original-saves-unsupported` (branch 13), `campaign.load-ended-unsupported` (branch 10).
-- Not here: the touch layout (ADR 0051), the battle's ambient sound that stops with the load (branch 5), `resetTouchButtonFlags`.
+- Not here: the touch layout (ADR 0051), the battle's ambient sound that stops with the load (branch 5 S7, done), `resetTouchButtonFlags`.
 - A loaded campaign has no `SaveSlot`, like a new one, so F5, F9 and the autosaves wait for S8 and nothing writes to a save yet.
 - `--sdl-menu-smoke` goes on after the new campaign: when the master has a save it loads the first one of the list. With `-load` or
   `-continue` it checks that save alone. Checked with the owned installation for xcom1: a geoscape save from the list, and a battle's

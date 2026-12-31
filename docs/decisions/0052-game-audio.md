@@ -1,8 +1,10 @@
 # ADR 0052: Game audio: a client audio service, music sources, MIDI and AdLib
 
 Status: accepted for Phase 8 (planning slice, 2026-12-13). Implemented by Phase 8 branch 5
-([Phase 8 plan](../phase-8-plan.md)). Builds on [ADR 0006](0006-sdl3-audio-and-owned-mixer.md) (SDL3 device, owned
-mixer) and [ADR 0007](0007-music-decoding-and-synthesis.md) (streamed music sources, corpus-driven formats).
+([Phase 8 plan](../phase-8-plan.md)), whose own decisions are in [ADR 0057](0057-game-audio-playback.md); the fades named
+below come with the videos, their only caller, in branch 11. Builds on [ADR 0006](0006-sdl3-audio-and-owned-mixer.md)
+(SDL3 device, owned mixer) and [ADR 0007](0007-music-decoding-and-synthesis.md) (streamed music sources, corpus-driven
+formats).
 
 ## Context
 
@@ -28,12 +30,15 @@ FLAC, OGG, MP3, MOD, WAV, AdLib, GM CAT, MIDI; `preferredMusic`, `preferredSound
 
 **Decoders**, each a pull-based source (ADR 0007), reviewed for license, maintenance, allocation and Native AOT in
 the slice that adds it: OGG Vorbis and MP3 by maintained managed packages (candidates NVorbis and NLayer, both MIT),
-FLAC and WAV by owned decoders. Tracker MOD is not supported: no corpus music rule selects it, the lookup moves to
+FLAC and WAV by owned decoders. (As reviewed in S4: NLayer passes for its decoder of MP3 frames, NVorbis does not, so OGG
+has an owned decoder; [ADR 0057](0057-game-audio-playback.md), "The packages reviewed in S4" and "As built in S4b".) Tracker MOD is not supported: no corpus music rule selects it, the lookup moves to
 the next format with a diagnostic, and the assets matrix records it as out of scope by this ADR.
 
 **MIDI** (TFTD's files, UFO's `GM.CAT` through the existing converter) feeds a managed SF2 synthesizer (candidate
 MeltySynth, MIT). The sound font is the user's choice in the options; the port ships a default only if one with a
 documented redistribution licence is found, and without a font MIDI tracks fall to the next format in the lookup.
+(As decided on 2026-12-29: the port ships no font; the system's instruments are the default where there are any, and the player can choose a file of their own
+instead; [ADR 0057](0057-game-audio-playback.md), "MIDI needs a sound font".)
 
 **AdLib** (`ADLIB.CAT`, `AINTRO.CAT`) is a managed port of the reference's `src/Engine/Adlib` (`fmopl`, `adlplayer`),
 under the reference's licence terms, producing PCM through the same source contract. Tests pin event progression,

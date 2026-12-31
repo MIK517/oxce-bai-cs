@@ -9,6 +9,24 @@ public sealed record BaseDefenseStarted(int BaseId, int UfoUniqueId, bool InstaH
 /// <summary>Fires the base defenses (BaseDefenseState's Start) or skips them (Skip firing), then applies the outcome.</summary>
 public sealed record ResolveBaseDefense(int BaseId, bool Fire) : ICampaignCommand;
 
+/// <summary>What came of a base defense's turn to fire.</summary>
+public enum BaseDefenseShotResult
+{
+    /// <summary>It lacks its ammunition and did not fire.</summary>
+    NoAmmo,
+    Missed,
+    Hit,
+}
+
+/// <summary>A facility's turn in the rounds of a base defense, in their order and before their <see cref="BaseDefenseResolved"/>; none when the firing was skipped.</summary>
+/// <param name="BaseId">The base.</param>
+/// <param name="Pass">The pass over all defenses, 0 for the first; each grav shield adds one.</param>
+/// <param name="FacilityTypeId">The facility's rule.</param>
+/// <param name="Result">What came of it.</param>
+/// <param name="FireSound">The sound of <c>GEO.CAT</c> of its shot, or -1.</param>
+/// <param name="HitSound">That of its hit, or -1.</param>
+public sealed record BaseDefenseFired(int BaseId, int Pass, string FacilityTypeId, BaseDefenseShotResult Result, int FireSound, int HitSound) : ICampaignEvent;
+
 /// <summary>The defense window closed: the UFO was shot down, or the attack went on to its battle.</summary>
 public sealed record BaseDefenseResolved(int BaseId, int UfoUniqueId, bool UfoDestroyed, bool RetaliationStopped) : ICampaignEvent;
 
@@ -16,14 +34,22 @@ public sealed record BaseDefenseResolved(int BaseId, int UfoUniqueId, bool UfoDe
 /// A base was destroyed by an attack (BaseDestroyedState); its crafts, crew and stores are lost.
 /// <paramref name="Missiles"/> marks a nuclear missile strike rather than an undefended base.
 /// </summary>
-public sealed record BaseDestroyed(int BaseId, string Name, bool Missiles = false) : ICampaignEvent;
+public sealed record BaseDestroyed(int BaseId, string Name, bool Missiles = false) : ICampaignEvent
+{
+    /// <summary>The UFO's <c>hitSound</c>, a sound of <c>GEO.CAT</c> with which <c>BaseDestroyedState</c> opens, or -1.</summary>
+    public int Sound { get; init; } = -1;
+}
 
 /// <summary>
 /// Missiles damaged a base that survived (BaseDestroyedState with partial destruction): the facilities lost
 /// by type, and whether the stores no longer fit (the reference then opens the sell screen).
 /// </summary>
 public sealed record BaseDamagedByMissiles(int BaseId, string Name, IReadOnlyList<DestroyedFacilityCount> Destroyed,
-    bool StoresOverfull) : ICampaignEvent;
+    bool StoresOverfull) : ICampaignEvent
+{
+    /// <summary>The same as <see cref="BaseDestroyed.Sound"/>.</summary>
+    public int Sound { get; init; } = -1;
+}
 
 /// <summary>The campaign ended (SavedGame::setEnding): 1 is END_WIN, 2 is END_LOSE.</summary>
 public sealed record CampaignEnded(int Ending) : ICampaignEvent
@@ -253,7 +279,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         }
         if (_destroyedBase is not { } destroyed) return null;
         _destroyedBase = null;
-        return new BaseDestroyed(destroyed.Id, destroyed.Name, destroyed.Missiles);
+        return new BaseDestroyed(destroyed.Id, destroyed.Name, destroyed.Missiles) { Sound = destroyed.Sound };
     }
 
     private BaseDamagedByMissiles? _damagedBase;
@@ -289,9 +315,10 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var storage = owner.Items.ToDictionary(pair => rules.Items.GetExternalId(pair.Key),
             pair => pair.Value - stored.Taken.GetValueOrDefault(pair.Key), StringComparer.Ordinal);
         var interrupted = false;
+        var shots = new List<BaseDefenseShot>();
         if (command.Fire)
             BaseDefense.Fire(defenses, gravShields, ufo, storage, random, () => WaveInterrupt(saved, missionRule),
-                () => interrupted = true);
+                () => interrupted = true, shots);
         var destroyed = ufo.Status == DogfightUfoStatus.Destroyed;
         if (!destroyed && BaseDefenseOutcomeReason(owner, saved.RuleId) is { } refusal)
         {
@@ -323,6 +350,9 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var missionIndex = _missions.FindIndex(candidate => candidate.Id == mission.Id);
         if (interrupted) _missions[missionIndex] = _missions[missionIndex] with { Interrupted = true };
         _baseDefense = null;
+        // Before the outcome, which can take the base and its facilities away.
+        BaseDefenseFired[] fired = [.. shots.Select(shot => new BaseDefenseFired(owner.Id, shot.Pass,
+            rules.Facilities.GetExternalId(owner.Facilities[shot.Defense.FacilityIndex].Rule), shot.Result, shot.Defense.FireSound, shot.Defense.HitSound))];
         var events = new List<ICampaignEvent>();
         var stopped = false;
         if (destroyed)
@@ -346,6 +376,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             events.Add(outcome);
         }
         events.Insert(0, new BaseDefenseResolved(owner.Id, open.UfoUniqueId, destroyed, stopped));
+        events.InsertRange(0, fired);
         return new CampaignCommandResult(events);
     }
 
@@ -375,11 +406,11 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
     /// BaseDestroyedState and its OK: the retaliation mission and its UFOs go, hunters of the base's crafts
     /// return to their waypoints, crafts following them go home, and the base is removed with all it holds.
     /// </summary>
-    private void DestroyBase(CampaignState.BaseState owner, bool missiles = false)
+    private void DestroyBase(CampaignState.BaseState owner, int sound, bool missiles = false)
     {
         DeleteRetaliationMission(RetaliationMissionOf(owner), owner);
         RemoveBaseAndCrafts(owner);
-        _destroyedBase = (owner.Id, owner.Name, missiles);
+        _destroyedBase = (owner.Id, owner.Name, missiles, sound);
     }
 
     /// <summary>The end of <c>DestroyBase</c>, shared with a lost base's debriefing: the hunters of the base's crafts stop, its interceptions end, the base is removed and each of its crafts is reported removed.</summary>
@@ -394,7 +425,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             ((ICampaignCraftRemoval)this).Removed(rules.Crafts.GetExternalId(craft.Rule), craft.Id, null);
     }
 
-    private (int Id, string Name, bool Missiles)? _destroyedBase;
+    private (int Id, string Name, bool Missiles, int Sound)? _destroyedBase;
 
     // SavedGame::stopHuntingXcomCrafts: UFOs hunting the base's crafts return to their waypoints.
     private void StopHuntingBaseCrafts(CampaignState.BaseState owner)
@@ -464,7 +495,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             StopHuntingBaseCrafts(owner);
             var (destroyedFacilities, overfull) = campaign.DamageBaseFacilities(owner, ufoRule.MissilePower, craft =>
                 ((ICampaignCraftRemoval)this).Removed(rules.Crafts.GetExternalId(craft.Rule), craft.Id, null));
-            _damagedBase = new BaseDamagedByMissiles(owner.Id, owner.Name, destroyedFacilities, overfull);
+            _damagedBase = new BaseDamagedByMissiles(owner.Id, owner.Name, destroyedFacilities, overfull) { Sound = ufoRule.HitSound };
             if (ufoRule.MissileStopChance > 0 && RandomChance.Percent(campaign.Random, ufoRule.MissileStopChance))
                 _missions[missionIndex] = _missions[missionIndex] with { Interrupted = true };
             return null;
@@ -472,7 +503,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         if (ufoRule.MissilePower < 0)
         {
             // A nuclear warhead: BaseDestroyedState(missiles) deletes the retaliation mission at once.
-            DestroyBase(owner, missiles: true);
+            DestroyBase(owner, ufoRule.HitSound, missiles: true);
             // "Continue mayhem?" The reference reads the deleted UFO's rules here; the roll is kept and only a
             // mission that still exists is interrupted.
             if (ufoRule.MissileStopChance > 0 && RandomChance.Percent(campaign.Random, ufoRule.MissileStopChance))
@@ -486,7 +517,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         if (defenders.Soldiers.Count == 0 && defenders.Vehicles.Count == 0)
         {
             // "Please garrison your bases in future": BaseDestroyedState.
-            DestroyBase(owner);
+            DestroyBase(owner, ufoRule.HitSound);
             return null;
         }
         _deploymentRequest = new CampaignDeploymentRequest(BaseDefenseMissionType, "",

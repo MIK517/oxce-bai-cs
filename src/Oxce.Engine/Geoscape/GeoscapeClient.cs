@@ -288,7 +288,12 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         ArgumentOutOfRangeException.ThrowIfLessThan(fixedInterval, TimeSpan.Zero);
         // The battle's screens cover the geoscape from the moment they open: it does not tick again until they are gone. Another player may have started the next battle by then.
         if (_battleOver) _battleShown = _battleOver = false;
-        if (PollBattle()) return;
+        if (PollBattle())
+        {
+            ForgetSounds();
+            return;
+        }
+        HearDefenses(fixedInterval);
         if (_status == SessionReasons.CommandRunning && !SessionBusy)
         {
             _status = "";
@@ -299,6 +304,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         if (ForeignScreens != 0) ReportCover(true);
         _screens.Tick(fixedInterval);
         SyncScreens();
+        FollowMusic();
     }
 
     /// <summary>
@@ -323,6 +329,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
         HoldModifiers((held & InputKeyModifiers.Shift) != 0, (held & InputKeyModifiers.Control) != 0);
+        HearAgain();
         if (!SessionBusy) (_screens.Top as IRevealedScreen)?.Revealed(held);
     }
 
@@ -489,6 +496,12 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         if (MenuFor(_setup.Layer, key, modifiers, "keyGeoOptions") is { } menu)
         {
             OpenMenu(menu);
+            return;
+        }
+        // The key of the Intercept button (GeoscapeState::btnSelectMusicTrackClick); the extended links' button comes with them.
+        if (_setup.Layer is { Screens: { } screens } layer && key != 0 && key == layer.Keys["keySelectMusicTrack"] && (modifiers & (InputKeyModifiers.Control | InputKeyModifiers.Alt | InputKeyModifiers.Shift)) == 0)
+        {
+            screens.Push(new SelectMusicTrackState(layer));
             return;
         }
         switch (key)
@@ -723,6 +736,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     /// </param>
     private void Notify(IReadOnlyList<ICampaignEvent> events, bool pushed = false)
     {
+        Hear(events);
         foreach (var notification in events)
         {
             // MonthlyReportState and SavedGame's ironman: the host saves once every window is answered.
@@ -740,7 +754,7 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
     {
         // GeoscapeState::popup pauses time and stops the globe rotating.
         if (front) _popups.Insert(0, new(popup, chosen, 0));
-        else _popups.Add(new(popup, chosen, 0));
+        else _popups.Add(new(popup, chosen, 0, Queued: true));
         _rotateLongitude = _rotateLatitude = 0;
         _dragging = false;
         InterruptForCover();
@@ -817,6 +831,8 @@ public sealed partial class GeoscapeClient : IIndexedLoopClient, IRevealedScreen
         Send(new InterruptClock());
         _pendingSaves.Clear();
         ForgetBattle();
+        ForgetMusic();
+        ForgetSounds();
         _popups.Clear();
         _selected = null;
         _selecting = null;

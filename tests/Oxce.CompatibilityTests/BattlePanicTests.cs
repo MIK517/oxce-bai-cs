@@ -55,13 +55,14 @@ public sealed class BattlePanicTests
     [Fact]
     public void ThePanicSaysWhoseNameWhereAndWhetherItsRulesHaveASound()
     {
-        var arena = Duel(unitExtra: "    panicSound: 5\n", more: static rules => rules + "\nsoldiers:\n  - type: RECRUIT\n    berserkFemale: [3]\n");
+        var arena = Duel(unitExtra: "    panicSound: [5, 6, 7]\n    berserkSound: -1\n", more: static rules => rules + "\nsoldiers:\n  - type: RECRUIT\n    berserkFemale: 3\n");
         UnitPanicked Raised(BattleUnit unit, BattleUnitStatus status) => Assert.Single(Panic(arena, unit, status, 99, 99, 99, 99, 99, 99).OfType<UnitPanicked>());
         var panic = Raised(arena.Alien, BattleUnitStatus.Panicking);
-        Assert.Equal((true, At(15, 10), true, ""), (panic.SoundPlayed, panic.Position, panic.Seen, panic.Name));
-        Assert.False(Raised(arena.Alien, BattleUnitStatus.Berserk).SoundPlayed);
+        Assert.Equal((true, At(15, 10), true, ""), (panic.Sound is >= 5 and <= 7, panic.Position, panic.Seen, panic.Name));
+        // An entry that names no sound is told as one.
+        Assert.Equal(-1, Raised(arena.Alien, BattleUnitStatus.Berserk).Sound);
 
-        foreach (var (gender, status, sound) in new[] { (1, BattleUnitStatus.Berserk, true), (0, BattleUnitStatus.Berserk, false), (1, BattleUnitStatus.Panicking, false) })
+        foreach (var (gender, status, sound) in new[] { (1, BattleUnitStatus.Berserk, (int?)3), (0, BattleUnitStatus.Berserk, null), (1, BattleUnitStatus.Panicking, null) })
         {
             var soldier = new BattleUnit(960 + gender + (int)status * 10, BattleFaction.Player, BattleController.Human(0))
             {
@@ -75,9 +76,17 @@ public sealed class BattlePanicTests
             arena.Battle.AddUnit(soldier);
             arena.Battle.SetTile(soldier, At(5, 5));
             var raised = Raised(soldier, status);
-            Assert.Equal(("", "Alex Example", gender, sound), (raised.UnitType, raised.Name, raised.Gender, raised.SoundPlayed));
+            Assert.Equal(("", "Alex Example", gender, sound), (raised.UnitType, raised.Name, raised.Gender, raised.Sound));
             arena.Battle.SetTile(soldier, At(gender, (int)status));
         }
+    }
+
+    /// <summary>Soldier::getName(true), as in the panel.</summary>
+    [Fact]
+    public void ASoldierIsNamedWithItsStatString()
+    {
+        var arena = Duel(global: "statStrings:\n  - {string: k, throwing: [0, ~]}\n");
+        Assert.Equal("Alex Example/k", Assert.Single(Panic(arena, arena.Soldier, BattleUnitStatus.Panicking, 99).OfType<UnitPanicked>()).Name);
     }
 
     [Fact]

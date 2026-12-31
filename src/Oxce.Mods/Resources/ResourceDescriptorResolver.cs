@@ -32,8 +32,6 @@ public static class ResourceDescriptorResolver
     /// </summary>
     internal static int SharedSounds(IReadOnlyDictionary<string, int> counts, string set) => counts.TryGetValue(set, out var count) ? count : int.MaxValue;
 
-    private static readonly string[] MusicExtensions = [".flac", ".ogg", ".mp3", ".mod", ".wav", ".mid"];
-
     public static ResourceResolutionResult Resolve(
         ModLoadPlan plan,
         Phase3ContentCatalog content,
@@ -203,7 +201,8 @@ public static class ResourceDescriptorResolver
             }
         }
 
-        foreach (var rule in content.Presentation.SoundDefinitions.Rules)
+        // Those of other files are ignored, as in the reference.
+        foreach (var rule in content.Presentation.ResourceConfigSoundDefinitions.Rules)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (rule.Value.File.Length != 0)
@@ -240,16 +239,6 @@ public static class ResourceDescriptorResolver
             cancellationToken.ThrowIfCancellationRequested();
             AddDirect(ResourceKind.Font, $"font/{fontFile}", "Language/" + fontFile,
                 ResourceLoadPolicy.Preload, "fonts", fontFile);
-        }
-        foreach (var rule in content.Presentation.Music.Rules)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var name = rule.Value.ResolveName(rule.Id);
-            var candidates = MusicExtensions
-                .Select(extension => "SOUND/" + name + extension)
-                .ToArray();
-            AddOptionalCandidate(ResourceKind.Music, $"music/{rule.Id}", candidates, ResourceLoadPolicy.Stream,
-                "musics", rule.Id, rule.LastUpdateSource);
         }
         foreach (var rule in content.Presentation.Videos.Rules)
         {
@@ -305,7 +294,8 @@ public static class ResourceDescriptorResolver
         return new ResourceResolutionResult(
             new ResolvedResourceCatalog(generation, descriptors, resourceIndexes.Values,
                 allocations.ToDictionary(static pair => pair.Key, static pair => pair.Value.Offset, StringComparer.Ordinal),
-                sharedSounds, sharedSprites),
+                sharedSounds, sharedSprites,
+                allocations.ToDictionary(static pair => pair.Key, static pair => pair.Value.Size, StringComparer.Ordinal)),
             Array.AsReadOnly(issues.ToArray()));
 
         ModAllocation Allocation(string modId, RuleOperationSource source, string ownerId)
@@ -510,12 +500,11 @@ public static class ResourceDescriptorResolver
         sprites.TryAdd("Touch", 10);
         if (sprites.TryGetValue("SMOKE.PCK", out var smoke)) sprites.TryAdd("X1.PCK", smoke);
 
-        // The counted sets have a limit also when nothing fills them; soundDefs' other sets have none.
-        foreach (var rule in presentation.ResourceConfigSoundDefinitions.Rules.Where(static rule => SharedResourceInputs.Sounds.Any(counted => counted.SetId == rule.Id)))
+        // The counted sets have a limit also when nothing fills them; soundDefs' other sets have none. Every rule's list is read, so that one that is too long stops the load.
+        foreach (var rule in presentation.ResourceConfigSoundDefinitions.Rules)
         {
-            var count = rule.Value.SoundRanges.Sum(static range => checked(range.Last - range.First + 1)) +
-                rule.Value.Sounds.Count;
-            sounds.TryAdd(rule.Id, count);
+            var count = rule.Value.GetSoundList().Length;
+            if (SharedResourceInputs.Sounds.Any(counted => counted.SetId == rule.Id)) sounds.TryAdd(rule.Id, SharedResourceInputs.FindDefined(files, rule.Value) is null ? 0 : count);
         }
         if (presentation.ResourceConfigSoundDefinitions.Rules.Count == 0)
         {

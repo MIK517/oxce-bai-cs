@@ -4,11 +4,13 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
 {
     public const int DefaultMaximumEffectVoices = 11;
 
+    /// <summary>The channels of the group 0 of <c>Game::initAudio</c>.</summary>
+    public const int InterfaceVoices = 2;
+
     private readonly object _sync = new();
     private readonly List<Voice> _voices = [];
     private readonly double[] _busGains = Enumerable.Repeat(1d, Enum.GetValues<AudioBus>().Length).ToArray();
     private readonly int _maximumEffectVoices;
-    private long _nextSequence;
     private bool _paused;
     private bool _disposed;
 
@@ -84,18 +86,14 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
     {
         ArgumentNullException.ThrowIfNull(clip);
         options.Validate();
-        lock (_sync)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!PrepareBusForVoice(options.Bus))
-            {
-                return new ManagedAudioPlayback(this, Voice.Stopped);
-            }
+        return Start(clip, null, options);
+    }
 
-            var voice = new Voice(clip, options, _nextSequence++);
-            _voices.Add(voice);
-            return new ManagedAudioPlayback(this, voice);
-        }
+    public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus, bool originalSpeed = false)
+    {
+        ArgumentNullException.ThrowIfNull(audio);
+        ValidateBus(bus);
+        return Start(null, audio, new AudioPlaybackOptions(bus, Gain: audio.Scale, OriginalSpeed: originalSpeed && !audio.IsSynthesized));
     }
 
     public void Mix(Span<short> destination)
@@ -113,6 +111,11 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
                 return;
             }
 
+            foreach (var voice in _voices)
+            {
+                voice.RanEmpty = false;
+            }
+
             var frameCount = destination.Length / Channels;
             for (var frame = 0; frame < frameCount; frame++)
             {
@@ -121,20 +124,19 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
                 for (var voiceIndex = 0; voiceIndex < _voices.Count; voiceIndex++)
                 {
                     var voice = _voices[voiceIndex];
-                    if (!voice.Playing || !NormalizePosition(voice))
+                    if (!voice.Playing || voice.Paused || !TryReadFrame(voice, out var sourceLeft, out var sourceRight))
                     {
                         continue;
                     }
 
-                    ReadFrame(voice, out var sourceLeft, out var sourceRight);
                     var gain = _busGains[(int)voice.Options.Bus] * voice.Options.Gain;
                     var leftGain = gain * (voice.Options.Pan > 0 ? 1 - voice.Options.Pan : 1);
                     var rightGain = gain * (voice.Options.Pan < 0 ? 1 + voice.Options.Pan : 1);
-                    mixedLeft += (int)(sourceLeft * leftGain);
-                    mixedRight += (int)(sourceRight * rightGain);
+                    // Limited before the others are added, as only a track that is louder than its samples needs.
+                    mixedLeft += Math.Clamp((int)(sourceLeft * leftGain), short.MinValue, short.MaxValue);
+                    mixedRight += Math.Clamp((int)(sourceRight * rightGain), short.MinValue, short.MaxValue);
 
-                    voice.SourcePhase += voice.Clip.SampleRate;
-                    NormalizePosition(voice);
+                    Advance(voice);
                 }
 
                 destination[frame * Channels] = (short)Math.Clamp(mixedLeft, short.MinValue, short.MaxValue);
@@ -204,48 +206,137 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
         }
     }
 
-    private bool PrepareBusForVoice(AudioBus bus)
+    private ManagedAudioPlayback Start(PcmAudioClip? clip, StreamedAudio? stream, AudioPlaybackOptions options)
     {
-        var active = _voices.Where(voice => voice.Playing && voice.Options.Bus == bus).ToArray();
-        switch (bus)
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!PrepareBusForVoice(ref options))
+            {
+                return new ManagedAudioPlayback(this, Voice.Stopped);
+            }
+
+            var rate = clip?.SampleRate ?? stream!.SampleRate;
+            var voice = new Voice(clip, stream, options, options.OriginalSpeed ? OriginalSampleSpeed.RateOf(rate, SampleRate) : rate);
+            _voices.Add(voice);
+            return new ManagedAudioPlayback(this, voice);
+        }
+    }
+
+    private bool PrepareBusForVoice(ref AudioPlaybackOptions options)
+    {
+        switch (options.Bus)
         {
             case AudioBus.Effects:
-                return active.Length < _maximumEffectVoices;
+                return CountPlaying(AudioBus.Effects) < _maximumEffectVoices;
             case AudioBus.UserInterface:
-                if (active.Length >= 2)
+                if (CountPlaying(AudioBus.UserInterface) < InterfaceVoices)
                 {
-                    active.MinBy(voice => voice.Sequence)!.Playing = false;
+                    return true;
                 }
 
-                break;
+                // Mix_GroupAvailable answers -1 for a full group, which Mix_PlayChannel takes for any free channel: an effect's, with its volume.
+                options = options with { Bus = AudioBus.Effects };
+                return CountPlaying(AudioBus.Effects) < _maximumEffectVoices;
             case AudioBus.Ambient:
             case AudioBus.UnitResponse:
             case AudioBus.Music:
-                foreach (var voice in active)
-                {
-                    voice.Playing = false;
-                }
-
+                HaltBus(options.Bus);
                 break;
             default:
-                throw new ArgumentOutOfRangeException(nameof(bus));
+                throw new ArgumentOutOfRangeException(nameof(options));
         }
 
         RemoveStoppedVoices();
         return true;
     }
 
-    private bool NormalizePosition(Voice voice)
+    private int CountPlaying(AudioBus bus)
     {
-        if (!voice.Playing)
+        var count = 0;
+        foreach (var voice in _voices)
         {
+            if (voice.Playing && voice.Options.Bus == bus)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>The frame at the voice's position; false when its track is not decoded that far, or when it is over.</summary>
+    private bool TryReadFrame(Voice voice, out int left, out int right)
+    {
+        if (voice.Stream is not { } stream)
+        {
+            var clip = voice.Clip!;
+            ReadFrame(clip.Samples.Span.Slice((int)(voice.SourcePhase / SampleRate) * clip.Channels, clip.Channels), out left, out right);
+            return true;
+        }
+
+        (left, right) = (0, 0);
+        if (!StreamReaches(voice, stream))
+        {
+            // The position stays, so nothing of the track is lost.
+            if (voice.Playing && !voice.RanEmpty)
+            {
+                voice.RanEmpty = true;
+                stream.CountEmptyBuffer();
+            }
+
             return false;
         }
 
-        var cycleLength = checked((long)voice.Clip.FrameCount * SampleRate);
-        if (voice.SourcePhase < cycleLength)
+        ReadFrame(stream.Frame((int)(voice.SourcePhase / SampleRate)), out left, out right);
+        return true;
+    }
+
+    /// <summary>The same steps through the source's frames for a clip and for a track.</summary>
+    private void Advance(Voice voice)
+    {
+        if (voice.Stream is not { } stream)
+        {
+            voice.SourcePhase += voice.SourceRate;
+            NormalizePosition(voice, voice.Clip!);
+            return;
+        }
+
+        voice.SourcePhase += voice.SourceRate;
+        var passed = (int)Math.Min(voice.SourcePhase / SampleRate, stream.AvailableFrames);
+        if (passed != 0)
+        {
+            stream.Release(passed);
+            voice.SourcePhase -= (long)passed * SampleRate;
+        }
+
+        StreamReaches(voice, stream);
+    }
+
+    /// <summary>Whether the track is decoded up to the voice's position. A voice behind the track's end is over.</summary>
+    private bool StreamReaches(Voice voice, StreamedAudio stream)
+    {
+        // The end before the frames: those that came with it are seen then.
+        var ended = stream.Ended;
+        if (voice.SourcePhase / SampleRate < stream.AvailableFrames)
         {
             return true;
+        }
+
+        if (ended)
+        {
+            voice.Playing = false;
+        }
+
+        return false;
+    }
+
+    private void NormalizePosition(Voice voice, PcmAudioClip clip)
+    {
+        var cycleLength = checked((long)clip.FrameCount * SampleRate);
+        if (voice.SourcePhase < cycleLength)
+        {
+            return;
         }
 
         var crossings = voice.SourcePhase / cycleLength;
@@ -254,38 +345,34 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
             if (crossings > voice.RemainingLoops)
             {
                 voice.Playing = false;
-                return false;
+                return;
             }
 
             voice.RemainingLoops -= checked((int)crossings);
         }
 
         voice.SourcePhase %= cycleLength;
-        return true;
     }
 
-    private void ReadFrame(Voice voice, out int left, out int right)
+    private static void ReadFrame(ReadOnlySpan<short> frame, out int left, out int right)
     {
-        var sourceFrame = checked((int)(voice.SourcePhase / SampleRate));
-        var samples = voice.Clip.Samples.Span;
-        var channels = voice.Clip.Channels;
-        var offset = sourceFrame * channels;
+        var channels = frame.Length;
         if (channels == 1)
         {
-            left = samples[offset];
+            left = frame[0];
             right = left;
         }
         else if (channels == 2)
         {
-            left = samples[offset];
-            right = samples[offset + 1];
+            left = frame[0];
+            right = frame[1];
         }
         else
         {
             var sum = 0;
             for (var channel = 0; channel < channels; channel++)
             {
-                sum += samples[offset + channel];
+                sum += frame[channel];
             }
 
             left = sum / channels;
@@ -309,6 +396,14 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
         lock (_sync)
         {
             return !_disposed && voice.Playing;
+        }
+    }
+
+    private void PauseVoice(Voice voice, bool paused)
+    {
+        lock (_sync)
+        {
+            voice.Paused = paused;
         }
     }
 
@@ -346,30 +441,40 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
 
         private Voice()
         {
-            Clip = null!;
             Playing = false;
         }
 
-        internal Voice(PcmAudioClip clip, AudioPlaybackOptions options, long sequence)
+        /// <summary>One of a clip or of a track.</summary>
+        internal Voice(PcmAudioClip? clip, StreamedAudio? stream, AudioPlaybackOptions options, int sourceRate)
         {
+            SourceRate = sourceRate;
             Clip = clip;
+            Stream = stream;
             Options = options;
             RemainingLoops = options.LoopCount;
-            Sequence = sequence;
             Playing = true;
         }
 
-        internal PcmAudioClip Clip { get; }
+        internal PcmAudioClip? Clip { get; }
+
+        internal StreamedAudio? Stream { get; }
 
         internal AudioPlaybackOptions Options { get; }
 
-        internal long Sequence { get; }
+        /// <summary>How many frames of the source are heard in a second.</summary>
+        internal int SourceRate { get; }
 
+        /// <summary>The position in the clip, or from the track's next frame on, in frames times the output's rate.</summary>
         internal long SourcePhase { get; set; }
 
         internal int RemainingLoops { get; set; }
 
         internal bool Playing { get; set; }
+
+        internal bool Paused { get; set; }
+
+        /// <summary>Whether the track was late already in this buffer of the device.</summary>
+        internal bool RanEmpty { get; set; }
     }
 
     private sealed class ManagedAudioPlayback : IAudioPlayback
@@ -384,7 +489,18 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
             _voice = voice;
         }
 
+        public bool Started => _voice != Voice.Stopped;
+
         public bool IsPlaying => !_disposed && _owner.IsVoicePlaying(_voice);
+
+        public void SetPaused(bool paused)
+        {
+            // The stopped voice is every output's.
+            if (!_disposed && Started)
+            {
+                _owner.PauseVoice(_voice, paused);
+            }
+        }
 
         public void Halt()
         {

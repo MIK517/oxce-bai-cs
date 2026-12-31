@@ -86,7 +86,8 @@ internal sealed partial class CampaignWorld
             state = memberDestination is null ? Patrolling(state, speed) : SetDestination(state, speed, memberDestination);
             member.Owner.Crafts[member.Index] = craft with { Logistics = state };
             events.Add(new CraftDestinationChanged(member.Owner.Id, member.Key.CraftTypeId, member.Key.CraftId,
-                memberDestination));
+                memberDestination)
+            { TakesOff = position == 0 && memberDestination is not null && state.Takeoff == TakeoffTicks });
         }
         return new(events);
 
@@ -103,7 +104,7 @@ internal sealed partial class CampaignWorld
         {
             Status = "STR_OUT",
             Destination = null,
-            Takeoff = state.Status == "STR_OUT" ? state.Takeoff : 60,
+            Takeoff = state.Status == "STR_OUT" ? state.Takeoff : TakeoffTicks,
             Speed = speed,
             SpeedRadian = WorldGeometry.RadianSpeed(speed),
             SpeedLongitude = 0,

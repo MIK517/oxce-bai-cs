@@ -1,5 +1,6 @@
 using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
+using Oxce.Core.Options;
 using Oxce.Mods;
 using Oxce.Mods.Bootstrap;
 using Oxce.Mods.Loading;
@@ -283,22 +284,216 @@ public sealed class InstallationContentLoaderTests
     }
 
     [Fact]
+    public void TheSoundsOfTheInterfaceAndTheDogfightsAreMovedIntoTheirModsRangeAndSurviveTheCache()
+    {
+        using var installation = new TemporaryInstallation();
+        void Write(string file, int entries)
+        {
+            var path = Path.Combine(installation.Root, "standard", "runtime-master", "SOUND", file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, [.. Enumerable.Range(0, entries).SelectMany(entry => new byte[] { (byte)(entries * 8 + entry), 0, 0, 0, 1, 0, 0, 0 }), .. new byte[entries]]);
+        }
+        // Four shared sounds in GEO.CAT and one in BATTLE.CAT, whose count these are not measured by.
+        Write("SAMPLE.CAT", 4);
+        Write("SAMPLE2.CAT", 1);
+        RuntimeContent LoadAll(CompiledContentCacheStatus? status = null)
+        {
+            var result = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(result.IsSuccess, result.DescribeFailure());
+            if (status is { } expected) Assert.Equal(expected, result.CacheStatus);
+            return result.Content!;
+        }
+        RuntimePresentationContent Load(CompiledContentCacheStatus? status = null) => LoadAll(status).Presentation;
+        static int[] Values(RuntimeInterfaceSounds sounds) =>
+            [sounds.ButtonPress, .. sounds.WindowPopup, sounds.UfoFire, sounds.UfoHit, sounds.UfoCrash, sounds.UfoExplode, sounds.InterceptorHit, sounds.InterceptorExplode];
+
+        // Mod::resetGlobalStatics.
+        Assert.Equal([0, 1, 2, 3, 8, 12, 10, 11, 10, 13], Values(Load().InterfaceSounds));
+        Assert.Empty(Load().InterfaceSounds.DogfightStart);
+
+        var rules = Path.Combine(installation.Root, "standard", "runtime-addon", "Ruleset", "patch.rul");
+        File.AppendAllText(rules, """
+
+            disableUnderwaterSounds: true
+            interfaces:
+              - {type: SHARED, sound: 3}
+              - {type: OWN, sound: 4}
+              - {type: OTHER, sound: {index: 4, mod: master}}
+              - {type: FIRST, sound: 0}
+              - {type: NONE}
+            constants:
+              - buttonPress: 5
+                windowPopup: [3, 6]
+                ufoFire: 7
+                ufoHit: 1
+                ufoCrash: 8
+              - ufoCrash: 9
+                ufoExplode: -1
+                interceptorHit: {index: 10, mod: master}
+                interceptorExplode: 11
+            startDogfightSound: [0, 3, {index: 2, mod: master}]
+            selectBaseSound: [2, {index: 1, mod: master}]
+            items: [{type: LAUNCHER}]
+            craftWeapons:
+              - {type: LOUD_WEAPON, launcher: LAUNCHER, sound: 4}
+              - {type: QUIET_WEAPON, launcher: LAUNCHER}
+            ufos:
+              - {type: LOUD_UFO, fireSound: 3}
+              - {type: OWN_UFO, fireSound: 5, hitSound: 6, alertSound: 7, huntAlertSound: 2}
+              - {type: QUIET_UFO}
+            """);
+        // The other file has facilities already.
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(rules)!, "facilities.rul"), """
+            crafts:
+              - {type: LOUD_CRAFT, selectSound: [5, {index: 1, mod: master}], takeoffSound: 4}
+              - {type: QUIET_CRAFT}
+            alienDeployments:
+              - {type: LOUD_SITE, alertSound: 5}
+              - {type: MASTER_SITE, alertSound: {index: 3, mod: master}}
+              - {type: QUIET_SITE}
+            facilities:
+              - {type: LOUD_FACILITY, mapName: MAP, fireSound: 4, hitSound: 2, placeSound: 5}
+              - {type: QUIET_FACILITY, mapName: MAP, hitSound: -1}
+            """);
+        foreach (var status in new[] { CompiledContentCacheStatus.Rejected, CompiledContentCacheStatus.Hit })
+        {
+            var content = LoadAll(status);
+            var presentation = content.Presentation;
+            // The start's are in the range of BATTLE.CAT, which has one shared sound here.
+            Assert.Equal([0, 1003, 2], presentation.InterfaceSounds.DogfightStart);
+            Assert.Equal([1002, 1], presentation.InterfaceSounds.BaseSelect);
+            var runtime = content.RuntimeRules;
+            Assert.Equal([1005, 1], runtime.Crafts.GetRequiredValue("LOUD_CRAFT").SelectSounds);
+            Assert.Equal([1004], runtime.Crafts.GetRequiredValue("LOUD_CRAFT").TakeoffSounds);
+            Assert.Empty(runtime.Crafts.GetRequiredValue("QUIET_CRAFT").SelectSounds);
+            Assert.Empty(runtime.Crafts.GetRequiredValue("QUIET_CRAFT").TakeoffSounds);
+            Assert.Equal((1005, 3, -1), (Site("LOUD_SITE"), Site("MASTER_SITE"), Site("QUIET_SITE")));
+            int Site(string id) => runtime.AlienDeployments.GetRequiredValue(id).AlertSound;
+            Assert.Equal((1006, -1), (runtime.Ufos.GetRequiredValue("OWN_UFO").HitSound, runtime.Ufos.GetRequiredValue("QUIET_UFO").HitSound));
+            Assert.Equal((1004, -1), (runtime.CraftWeapons.GetRequiredValue("LOUD_WEAPON").Sound, runtime.CraftWeapons.GetRequiredValue("QUIET_WEAPON").Sound));
+            Assert.Equal((3, 1005, -1), (Ufo("LOUD_UFO"), Ufo("OWN_UFO"), Ufo("QUIET_UFO")));
+            int Ufo(string id) => runtime.Ufos.GetRequiredValue(id).FireSound;
+            Assert.Equal((1007, 2, -1, -1), (runtime.Ufos.GetRequiredValue("OWN_UFO").AlertSound, runtime.Ufos.GetRequiredValue("OWN_UFO").HuntAlertSound,
+                runtime.Ufos.GetRequiredValue("QUIET_UFO").AlertSound, runtime.Ufos.GetRequiredValue("QUIET_UFO").HuntAlertSound));
+            // RuleBaseFacility's fire and hit sounds are the set's first one without a rule, not none.
+            Assert.Equal((1004, 2, 1005), Facility("LOUD_FACILITY"));
+            Assert.Equal((0, -1, -1), Facility("QUIET_FACILITY"));
+            (int, int, int) Facility(string id) => runtime.Facilities.GetRequiredValue(id) is var facility ? (facility.FireSound, facility.HitSound, facility.PlaceSound) : default;
+            Assert.Equal([1005, 3, 1006, 3, 1007, 1, 1009, -1, 10, 1011], Values(presentation.InterfaceSounds));
+            Assert.Equal((3, 1004, 4, 0, -1), (Interface("SHARED"), Interface("OWN"), Interface("OTHER"), Interface("FIRST"), Interface("NONE")));
+            int Interface(string id) => presentation.GetInterface(id).Sound;
+            Assert.Equal("BATTLE.CAT", presentation.BattleSoundSet(1));
+        }
+
+        // The mod's size itself is still taken.
+        var accepted = File.ReadAllText(rules);
+        File.WriteAllText(rules, "constants: [{ufoHit: 1000, buttonPress: {index: 1000, mod: master}}]\n");
+        Assert.Equal((2000, 1000), (Load().InterfaceSounds.UfoHit, Load().InterfaceSounds.ButtonPress));
+        File.WriteAllText(rules, accepted);
+
+        // Mod::loadOffsetNode: an unknown mod, an index below -1 and one past the mod's size stop the load.
+        foreach (var (rule, reason) in new[]
+        {
+            ("interfaces: [{type: BAD, sound: {index: 1, mod: nobody}}]", "nobody"), ("constants: [{ufoHit: {index: 1, mod: nobody}}]", "nobody"),
+            ("interfaces: [{type: BAD, sound: -2}]", "-2"), ("constants: [{ufoHit: -2}]", "-2"),
+            ("interfaces: [{type: BAD, sound: 1001}]", "limit 1000"), ("constants: [{windowPopup: [0, {index: 1001, mod: master}]}]", "limit 1000"),
+            ("startDogfightSound: {index: 1, mod: nobody}", "nobody"), ("selectBaseSound: [{index: 1, mod: nobody}]", "nobody"),
+            ("crafts: [{type: BAD, selectSound: 1001}]", "limit 1000"), ("crafts: [{type: BAD, takeoffSound: [1, {index: 1, mod: nobody}]}]", "nobody"),
+            ("alienDeployments: [{type: BAD, alertSound: -2}]", "-2"), ("alienDeployments: [{type: BAD, alertSound: 1001}]", "limit 1000"),
+            ("items: [{type: LAUNCHER}]\ncraftWeapons: [{type: BAD, launcher: LAUNCHER, sound: 1001}]", "limit 1000"), ("ufos: [{type: BAD, fireSound: -2}]", "-2"),
+            ("ufos: [{type: BAD, hitSound: 1001}]", "limit 1000"), ("ufos: [{type: BAD, alertSound: -2}]", "-2"), ("ufos: [{type: BAD, huntAlertSound: {index: 1, mod: nobody}}]", "nobody"),
+            ("facilities: [{type: BAD, mapName: MAP, hitSound: {index: 1, mod: nobody}}]", "nobody"),
+            // The largest number has no room for the mod's offset. The size is looked at first where there is one.
+            ("ufos: [{type: BAD, fireSound: 2147483647}]", "limit 1000"), ("constants: [{ufoHit: 2147483647}]", "limit 1000"), ("selectBaseSound: 2147483647", "too large"),
+        })
+        {
+            var before = File.ReadAllText(rules);
+            File.WriteAllText(rules, "disableUnderwaterSounds: true\n" + rule + "\n");
+            var refused = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.False(refused.IsSuccess);
+            // The linker tells of the rules of the game itself.
+            var code = rule.Contains("type: BAD", StringComparison.Ordinal) && !rule.StartsWith("interfaces", StringComparison.Ordinal) ? ModDiagnosticCodes.InvalidRuntimeRuleLink : ModDiagnosticCodes.RefusedPresentationRule;
+            Assert.Contains(refused.Diagnostics, item => item.Code == code && item.Message.Contains(reason, StringComparison.Ordinal));
+            File.WriteAllText(rules, before);
+        }
+        // An item's sounds and sprites have no limit but this one, which is a failure of the load and not of the game.
+        File.WriteAllText(rules, "items: [{type: BAD, fireSound: 2147483647}]\n");
+        var failed = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("2147483647 is too large", failed.Failure!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheEntriesOfSoundDefinitionsSurviveTheCacheAndTooManyAreAFailureOfTheLoad()
+    {
+        using var installation = new TemporaryInstallation();
+        var mod = Path.Combine(installation.Root, "standard", "runtime-master");
+        File.AppendAllText(Path.Combine(mod, "metadata.yml"), "\nresourceConfig: Ruleset/sounds.rul\n");
+        Directory.CreateDirectory(Path.Combine(mod, "SOUND"));
+        File.WriteAllBytes(Path.Combine(mod, "SOUND", "SAMPLE.CAT"), [8, 0, 0, 0, 1, 0, 0, 0, 0]);
+        var rules = Path.Combine(mod, "Ruleset", "sounds.rul");
+        File.WriteAllText(rules, """
+            soundDefs:
+              - {type: GEO.CAT, file: SAMPLE.CAT, sounds: [9, 4]}
+              - {type: GEO.CAT, soundRanges: [[2, 3], [7, 7]], sounds: [5]}
+            """);
+        foreach (var status in new[] { CompiledContentCacheStatus.Miss, CompiledContentCacheStatus.Hit })
+        {
+            var result = InstallationContentLoader.Load(installation.Request(), cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(result.IsSuccess, result.DescribeFailure());
+            Assert.Equal(status, result.CacheStatus);
+            var sets = result.Content!.Presentation.LoadSoundSets(UserOptions.Defaults);
+            Assert.Equal([9, 4, 2, 3, 7, 5], sets.IndexesOf("GEO.CAT").Select(index => sets.Find("GEO.CAT", index)!.CatEntry));
+        }
+
+        File.WriteAllText(rules, "soundDefs: [{type: OWN.CAT, file: SAMPLE.CAT, soundRanges: [[1, 65537]]}]");
+        var refused = InstallationContentLoader.Load(installation.Request(), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(InstallationLoadFailureKind.ContentBuild, refused.Failure!.Kind);
+        Assert.Contains("65537 sounds", refused.Failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoTypeThatTheCompiledCacheWritesHoldsATuple()
+    {
+        // System.Text.Json writes a tuple without its values, and what comes back is zeros.
+        var context = typeof(InstallationContentLoader).Assembly.GetType("Oxce.Mods.Bootstrap.CompiledContentCacheJsonContext", throwOnError: true)!;
+        var pending = new Queue<(Type Type, string Path)>(context.CustomAttributes.Where(static attribute => attribute.AttributeType.Name == "JsonSerializableAttribute")
+            .Select(static attribute => (Type)attribute.ConstructorArguments[0].Value!).Select(static type => (type, type.Name)));
+        Assert.NotEmpty(pending);
+        var seen = new HashSet<Type>();
+        var tuples = new List<string>();
+        while (pending.TryDequeue(out var next))
+        {
+            if (next.Type.FullName?.StartsWith("System.ValueTuple`", StringComparison.Ordinal) == true) tuples.Add(next.Path);
+            if (!seen.Add(next.Type)) continue;
+            foreach (var argument in next.Type.GetGenericArguments()) pending.Enqueue((argument, next.Path));
+            if (next.Type.GetElementType() is { } element) pending.Enqueue((element, next.Path));
+            if (next.Type.Namespace?.StartsWith("Oxce.", StringComparison.Ordinal) != true) continue;
+            foreach (var property in next.Type.GetProperties()) pending.Enqueue((property.PropertyType, next.Path + "." + property.Name));
+        }
+        Assert.Contains(typeof(Oxce.Mods.Rulesets.Presentation.SoundRange), seen);
+        Assert.Empty(tuples);
+    }
+
+    [Fact]
     public void TheBattlesSoundsAndSpritesOfTheConstantsAndUnitsAreMovedIntoTheirModsRangeAndSurviveTheCache()
     {
         using var installation = new TemporaryInstallation();
         var cat = Path.Combine(installation.Root, "standard", "runtime-master", "SOUND", "SAMPLE2.CAT");
         Directory.CreateDirectory(Path.GetDirectoryName(cat)!);
         File.WriteAllBytes(cat, [16, 0, 0, 0, 1, 0, 0, 0, 17, 0, 0, 0, 1, 0, 0, 0, 0xAA, 0xBB]);
+        IReadOnlyList<int> chances = [];
         RuntimeRuleCatalog Load(CompiledContentCacheStatus? status = null)
         {
             var result = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
             Assert.True(result.IsSuccess, result.DescribeFailure());
             if (status is { } expected) Assert.Equal(expected, result.CacheStatus);
-            return result.Content!.RuntimeRules;
+            chances = result.Content!.Presentation.UnitResponseChances;
+            return result.Content.RuntimeRules;
         }
 
         // Mod::resetGlobalStatics.
         Assert.Equal(new RuntimeBattlePresentation(), Load().Battle.Presentation);
+        Assert.Equal([100, 100, 100, 20], chances);
         Assert.Equal((3, 20, 21, 2, 5, 38, 39, 17, 22, 15), Load().Battle.Presentation is var none
             ? (none.DoorOpenSound, none.SlidingDoorOpenSound, none.SlidingDoorCloseSound, none.SmallExplosionSound, none.LargeExplosionSound, none.ItemDropSound, none.ItemThrowSound, none.ItemReloadSound,
                 none.WalkSound, none.FlyingSound) : default);
@@ -325,12 +520,28 @@ public sealed class InstallationContentLoaderTests
                 armor: QUIET_ARMOR
                 deathMale: [1, 11]
                 deathFemale: 12
+                panicMale: 19
+                berserkFemale: [1, 20]
+                selectUnitMale: [1, 21]
+                annoyedFemale: 22
+            enableUnitResponseSounds: true
+            unitResponseSoundsFrequency: [90, 80]
+            unitResponseSounds:
+              - name: A Soldier
+                selectUnitSound: [1, 23]
+                selectWeaponSound: 24
+              - name: A Soldier
+                selectWeaponSound: 25
+                annoyedSound: []
             units:
               - type: NOISY_UNIT
                 armor: NOISY_ARMOR
                 deathSound: [1, 13]
                 aggroSound: [1, 18]
                 moveSound: 14
+                panicSound: [1, 26]
+                berserkSound: 27
+                startMovingSound: 28
               - type: QUIET_UNIT
                 armor: QUIET_ARMOR
             armors:
@@ -343,6 +554,7 @@ public sealed class InstallationContentLoaderTests
                 moveSound: 15
                 deathMale: 16
                 deathFemale: [1, 17]
+                selectWeaponFemale: 29
               - type: QUIET_ARMOR
                 corpseBattle: [NOISY_CORPSE]
                 corpseGeo: NOISY_CORPSE
@@ -383,6 +595,24 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal([1, 1013], unit.DeathSounds);
             Assert.Equal([1, 1018], unit.AggroSounds);
             Assert.Equal((1014, -1), (unit.MoveSound, rules.BattleUnit("QUIET_UNIT").MoveSound));
+            Assert.Equal([1, 1026], unit.PanicSounds);
+            Assert.Equal([1027], unit.BerserkSounds);
+            Assert.Equal([0, 1, 0, 0], unit.Responses.Select(static list => list.Count));
+            Assert.Equal([1028], unit.Responses[1]);
+            var equipment = rules.Battle.Equipment;
+            Assert.Equal([1019], equipment.SoldierPanicSounds["NOISY_SOLDIER"].Male);
+            Assert.Equal([1, 1020], equipment.SoldierBerserkSounds["NOISY_SOLDIER"].Female);
+            Assert.Empty(equipment.SoldierPanicSounds["NOISY_SOLDIER"].Female);
+            Assert.Equal([1, 1021], equipment.SoldierResponses["NOISY_SOLDIER"][0].Male);
+            Assert.Equal([1022], equipment.SoldierResponses["NOISY_SOLDIER"][3].Female);
+            Assert.Equal([1029], rules.BattleArmor("NOISY_ARMOR").Presentation.Responses[2].Female);
+            Assert.True(rules.Battle.Responses.Enabled);
+            // A list that is too short leaves the rest as they were.
+            Assert.Equal([90, 80, 100, 20], chances);
+            var (name, named) = Assert.Single(rules.Battle.Responses.ByName);
+            // The second entry replaces only what it has; a missing list is none, and an empty one is one.
+            Assert.Equal(("A Soldier", "1 1023||1025|"), (name, string.Join('|', named.Select(static list => list is null ? "" : string.Join(' ', list)))));
+            Assert.Equal([false, true, false, false], named.Select(static list => list is null));
             var armor = rules.BattleArmor("NOISY_ARMOR").Presentation;
             Assert.Equal(("NOISY.PCK", 2, 1015), (armor.SpriteSheet, armor.ForcedTorso, armor.MoveSound));
             Assert.Equal([1016], armor.DeathSounds.Male);

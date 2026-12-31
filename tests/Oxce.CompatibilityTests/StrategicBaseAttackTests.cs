@@ -1,7 +1,11 @@
+using System.Reflection;
 using Oxce.Gameplay.Sessions;
 using Oxce.Core.Random;
 using Oxce.Engine;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Geoscape;
+using Oxce.Engine.Input;
+using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Mods.Rulesets.Content;
@@ -43,6 +47,7 @@ public sealed class StrategicBaseAttackTests
           - type: UFO_HUNTER
             missilePower: {{power}}
             missileStopChance: {{stopChance}}
+            hitSound: 5
 
         """;
 
@@ -166,7 +171,7 @@ public sealed class StrategicBaseAttackTests
         Assert.Equal(WorldCommandReasons.BaseDefenseOpen, campaign.QuerySaveRefusal());
         Assert.Null(campaign.CaptureForSave(out var refusal));
         Assert.Equal(WorldCommandReasons.BaseDefenseOpen, refusal);
-        Assert.IsType<BaseDefenseResolved>(Assert.Single(campaign.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events));
+        Assert.IsType<BaseDefenseResolved>(campaign.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events[^1]);
         Assert.NotNull(campaign.CaptureForSave(out refusal));
         Assert.Null(refusal);
     }
@@ -190,11 +195,82 @@ public sealed class StrategicBaseAttackTests
             campaign.Execute(new RecallCraft(baseId, "SHIP", 1)).Events)).Reason);
 
         var resolved = campaign.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events;
-        Assert.Equal(new BaseDefenseResolved(baseId, 9, true, false), Assert.Single(resolved));
+        Assert.Equal([new BaseDefenseFired(baseId, 0, "DEF_CANNON", BaseDefenseShotResult.Hit, 0, 0), new BaseDefenseResolved(baseId, 9, true, false)], resolved);
         Assert.Null(Query(campaign).QueryBaseDefense());
         Assert.Equal(UfoStatus.Destroyed, Assert.Single(campaign.Capture().World.Ufos).Status);
         AdvanceUnblocked(campaign, 1);
         Assert.Empty(campaign.Capture().World.Ufos);
+    }
+
+    /// <summary>
+    /// The window's Start firing is heard in the time of BaseDefenseState's steps, though the host answers at once (Phase 8 branch 5 S13): the steps' order and times are the oracle's
+    /// (<see cref="StrategicBaseDefenseOracleTests"/>). Skip firing is not heard, and what is left ends with another campaign.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void TheDefensesAreHeardInTheReferencesTime(bool fire, bool replaced)
+    {
+        var (content, campaign, _) = Create(defended: true, ufoRules: "\nconstants: [{ufoExplode: 7}]\n", facilities: "  - {type: DEF_CANNON, fireSound: 5, hitSound: 6}\n");
+        campaign.Execute(new AdvanceCampaignTime(1));
+        var (_, other, _) = Create(defended: false);
+        var client = StrategicWorldGeoscapeScenarioTests.Client(content, CampaignUiSession.ForCampaign(campaign, campaign, campaign),
+            save: static () => { }, load: () => CampaignUiSession.ForCampaign(other, other, other));
+        using var audio = new AudioService(static () => null);
+        audio.SetContent(null, content.Presentation.InterfaceSounds);
+        var layer = ScreenHarness.BattleLayer();
+        layer.Audio = audio;
+        client.ShowOn(layer);
+        client.Choose(fire ? 0 : 1);
+        var heard = new List<(int At, int Sound)>();
+        for (var time = 1; time <= 3_000; time++)
+        {
+            var before = audio.CuesLogged;
+            client.Tick(TimeSpan.FromMilliseconds(1));
+            if (audio.CuesLogged != before && audio.Cues[^1] is { Set: AudioService.GeoscapeSet } cue) heard.Add((time, cue.Index));
+            if (replaced && time == 800)
+            {
+                while (client.Popups.Count != 0) client.Choose(0);
+                client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, unchecked((uint)KeyBindings.Defaults["keyQuickLoad"]), InputKeyModifiers.None));
+            }
+        }
+        Assert.Equal(!fire ? [] : replaced ? [(750, 5)] : [(750, 5), (1_166, 6), (1_416, 7), (1_666, 7), (1_916, 7)], heard);
+    }
+
+    /// <summary>The defenses of a second base begin their own time, whether the first ones are still heard, which then end, or over (Phase 8 branch 5 S13).</summary>
+    [Theory]
+    [InlineData(1_000, new[] { 750, 5, 1_750, 8, 2_166, 9 })]
+    [InlineData(2_500, new[] { 750, 5, 1_166, 6, 1_416, 7, 1_666, 7, 1_916, 7, 3_250, 8, 3_666, 9 })]
+    public void ASecondBasesDefensesAreHeardFromTheirOwnStart(int second, int[] expected)
+    {
+        var (content, campaign, _) = Create(defended: true, ufoRules: "\nconstants: [{ufoExplode: 7}]\n", facilities: "  - {type: DEF_CANNON, fireSound: 5, hitSound: 6}\n");
+        campaign.Execute(new AdvanceCampaignTime(1));
+        var client = StrategicWorldGeoscapeScenarioTests.Client(content, CampaignUiSession.ForCampaign(campaign, campaign, campaign),
+            save: static () => { }, load: static () => throw new InvalidOperationException("No save to load."));
+        using var audio = new AudioService(static () => null);
+        audio.SetContent(null, content.Presentation.InterfaceSounds);
+        var layer = ScreenHarness.BattleLayer();
+        layer.Audio = audio;
+        client.ShowOn(layer);
+        client.Choose(0);
+        var heard = new List<int>();
+        for (var time = 1; time <= 5_000; time++)
+        {
+            var before = audio.CuesLogged;
+            client.Tick(TimeSpan.FromMilliseconds(1));
+            // Every cue of the tick, as the sounds of a time that is over would come together.
+            foreach (var cue in audio.Cues.TakeLast((int)(audio.CuesLogged - before)))
+            {
+                if (cue is { Set: AudioService.GeoscapeSet, Bus: AudioBus.Effects }) heard.AddRange([time, cue.Index]);
+            }
+            if (time == second)
+            {
+                typeof(GeoscapeClient).GetMethod("Notify", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(client,
+                    [new ICampaignEvent[] { new BaseDefenseFired(2, 0, "DEF_CANNON", BaseDefenseShotResult.Hit, 8, 9) }, false]);
+            }
+        }
+        Assert.Equal(expected, heard);
     }
 
     [Fact]
@@ -228,10 +304,10 @@ public sealed class StrategicBaseAttackTests
     [Fact]
     public void ABaseWithoutDefendersIsDestroyedAndLosingTheLastBaseEndsTheCampaign()
     {
-        var (content, campaign, baseId) = Create(defended: false, defenders: false);
+        var (content, campaign, baseId) = Create(defended: false, defenders: false, ufoRules: "\nufos: [{type: UFO_HUNTER, hitSound: 4}]\n");
         var name = campaign.Capture().Bases[0].Name;
         var result = campaign.Execute(new AdvanceCampaignTime(1));
-        Assert.Equal(new BaseDestroyed(baseId, name), Assert.Single(result.Events.OfType<BaseDestroyed>()));
+        Assert.Equal(new BaseDestroyed(baseId, name) { Sound = 4 }, Assert.Single(result.Events.OfType<BaseDestroyed>()));
         var captured = campaign.Capture();
         Assert.Empty(captured.Bases);
         // BaseDestroyedState deletes the retaliation mission and its UFOs.
@@ -255,7 +331,7 @@ public sealed class StrategicBaseAttackTests
         var name = campaign.Capture().Bases[0].Name;
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Empty(result.Events.OfType<DeploymentRequested>());
-        Assert.Equal(new BaseDestroyed(baseId, name, Missiles: true), Assert.Single(result.Events.OfType<BaseDestroyed>()));
+        Assert.Equal(new BaseDestroyed(baseId, name, Missiles: true) { Sound = 5 }, Assert.Single(result.Events.OfType<BaseDestroyed>()));
         var captured = campaign.Capture();
         Assert.Empty(captured.Bases);
         // The retaliation mission went with the base, so the stop chance has nothing left to interrupt.
@@ -273,7 +349,7 @@ public sealed class StrategicBaseAttackTests
         var parked = before.Crafts.First(static craft => craft.Logistics?.Status != "STR_OUT");
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         var damaged = Assert.Single(result.Events.OfType<BaseDamagedByMissiles>());
-        Assert.Equal((baseId, before.Name), (damaged.BaseId, damaged.Name));
+        Assert.Equal((baseId, before.Name, 5), (damaged.BaseId, damaged.Name, damaged.Sound));
         Assert.Equal([new DestroyedFacilityCount("STORES", 1)], damaged.Destroyed);
         var after = campaign.Capture();
         var owner = Assert.Single(after.Bases);

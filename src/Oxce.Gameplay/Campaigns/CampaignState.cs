@@ -597,7 +597,14 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         internal List<(int BaseId, string CraftTypeId, int CraftId)> AutoPatrolCandidates { get; } = [];
         public CampaignTime Current => campaign.Time;
         public CampaignTimeSpeed SelectedSpeed { get; } = selectedSpeed;
-        public void Notify(ICampaignEvent notification) => (Events ??= []).Add(notification);
+        public void Notify(ICampaignEvent notification)
+        {
+            (Events ??= []).Add(notification);
+            _paused |= notification is not IPassingCampaignEvent;
+        }
+
+        // GeoscapeState::popup's _pause.
+        private bool _paused;
 
         /// <summary>The unproven marks of the last preflight (ADR 0035, "Promotion"); null or empty when it had none.</summary>
         internal List<string>? Marks;
@@ -678,7 +685,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         {
             campaign.Time = current;
             campaign._handlers.Apply(trigger, this, campaign._timeProfile);
-            return Events is not null;
+            return _paused;
         }
 
         public int StagePoints(CampaignTime nextTime, CampaignTimeTrigger highestTrigger) =>

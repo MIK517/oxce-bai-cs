@@ -23,7 +23,7 @@ public sealed record BattleScreenContent(BattleSprites Sprites, IBattlePresentat
 /// What the battle screens share (Phase 7 branch 3 S6): the command target, the queries for one viewer, the font, the language and
 /// the stack the screens sit on. Screens lay out what the queries answer and send commands; they decide nothing.
 /// </summary>
-public sealed class BattleUiContext
+public sealed partial class BattleUiContext
 {
     /// <param name="commands">The session's commands.</param>
     /// <param name="queries">The queries for one viewer.</param>
@@ -41,6 +41,7 @@ public sealed class BattleUiContext
         Model = new BattleViewModel(commands, queries);
         HitLog = new HitLog(key => (LayerText ?? Localize)(key));
         AutoCombat = new AutoCombatSwitch(this);
+        PlaySound = Hear;
     }
 
     public ICampaignCommandTarget Commands { get; }
@@ -93,7 +94,7 @@ public sealed class BattleUiContext
     /// <summary>Whether a research is done (<c>SavedGame::isResearched</c>), by which a mod may change a screen's background; null for a host that does not say.</summary>
     public Func<string, bool>? IsResearched { get; set; }
 
-    /// <summary>Called for each sound of what the battlescape shows, when it is heard; the audio branch (Phase 8 branch 5) plays them.</summary>
+    /// <summary>Called for each sound of what the battle's screens show, when it is heard: the client's audio service plays it, unless a test listens in its place.</summary>
     public Action<BattleSoundCue>? PlaySound { get; set; }
 
     /// <summary>The events other players' commands caused (the session's client of this one), shown when the battlescape is idle; null for a host that attached none.</summary>
@@ -164,7 +165,7 @@ public sealed class BattleUiContext
         {
             BattlePhase.Briefing => CreateBriefing(targetName, craftOrBaseName),
             BattlePhase.Inventory => CreateInventory(),
-            _ => CreateBattlescape(),
+            _ => OpenBattlescape(),
         };
     }
 
@@ -174,12 +175,19 @@ public sealed class BattleUiContext
     /// <summary>The inventory before the first turn, at the base resolution it is laid out in.</summary>
     private InventoryState CreateInventory()
     {
+        MakeBattlescape();
         Screens.UseBattlescapeBase();
         Screens.OpenInfoScreen();
         return new InventoryState(this);
     }
 
-    /// <summary>The battlescape of a battle whose first turn has started, at the base resolution it is laid out in.</summary>
+    private ScreenState OpenBattlescape()
+    {
+        MakeBattlescape();
+        return CreateBattlescape();
+    }
+
+    /// <summary>The battlescape of a battle whose first turn has started, at the base resolution it is laid out in. The inventory before the battle has played its music.</summary>
     internal ScreenState CreateBattlescape()
     {
         Screens.UseBattlescapeBase();
@@ -301,6 +309,7 @@ public sealed class BattleUiContext
         }
         if (result.Events.OfType<BattleOutcomePending>().Any())
         {
+            MakeBattlescape();
             Screens.UseGeoscapeBase();
             Screens.Push(new AliensCrashState(this));
             return;
@@ -338,6 +347,7 @@ public sealed class BattleUiContext
             // Only the aliens' crash ends a battle in its briefing.
             if (battle?.Phase == BattlePhase.Briefing)
             {
+                MakeBattlescape();
                 Screens.UseGeoscapeBase();
                 Screens.Push(new AliensCrashState(this));
                 return true;
@@ -354,7 +364,7 @@ public sealed class BattleUiContext
             Screens.Push(CreateInventory());
             return true;
         }
-        Screens.Push(CreateBattlescape());
+        Screens.Push(OpenBattlescape());
         if (notice is not null) ShowNextTurn(notice);
         return true;
     }

@@ -32,7 +32,8 @@ public sealed class UserOptionCatalogTests
         var expected = Oracle();
         // The port's own options come after all of the reference's.
         Assert.Equal(UserOptionCatalog.PortOnly, UserOptionCatalog.All.Skip(expected.Count));
-        Assert.Equal([UserOptionCatalog.OthersPlayPressId], UserOptionCatalog.PortOnly.Select(static info => info.Id));
+        Assert.Equal([UserOptionCatalog.OthersPlayPressId, UserOptionCatalog.SoundFontId, UserOptionCatalog.AmbienceVolumeId, UserOptionCatalog.OriginalSampleSpeedId], UserOptionCatalog.PortOnly.Select(static info => info.Id));
+        Assert.All(UserOptionCatalog.All, static info => Assert.Equal((info.Id.StartsWith("port", StringComparison.Ordinal), info.Id.StartsWith("port", StringComparison.Ordinal) && info.Id != UserOptionCatalog.OthersPlayPressId), (info.Owner == UserOptionOwner.Port, info.PlayerOnly)));
         for (var index = 0; index < expected.Count; index++)
         {
             var row = expected[index];

@@ -4874,7 +4874,7 @@ public sealed partial class StrategicWorldHuntingTests
     [InlineData(true)]
     public void RedundantHunterAlertsFollowTheOption(bool suppress)
     {
-        var content = Load();
+        var content = Load("ufos:\n  - {type: HUNTER, alertSound: 2, huntAlertSound: 3}\n");
         var initial = HuntingSnapshot(content);
         initial = initial with { Options = initial.Options with { SuppressRedundantHunterAlert = suppress } };
         initial = initial.WithCraft("SHIP", craft => craft with
@@ -4885,9 +4885,12 @@ public sealed partial class StrategicWorldHuntingTests
             }
         });
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
-        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        var result = campaign.Execute(new AdvanceCampaignTime(2));
         Assert.DoesNotContain(result.Events, item => item is CampaignActionBlocked);
-        Assert.Equal(suppress ? 0 : 1, result.Events.OfType<UfoStartedHunting>().Count());
+        // Without the window only the sound is left, and time goes on.
+        Assert.Equal(suppress ? [] : [3], result.Events.OfType<UfoStartedHunting>().Select(static hunting => hunting.Sound));
+        Assert.Equal(suppress ? [3] : [], result.Events.OfType<UfoHuntHeard>().Select(static hunting => hunting.Sound));
+        Assert.Equal(suppress ? 2 : 1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.True(Assert.Single(campaign.Capture().World.Ufos).Hunting);
         Reload(content, campaign, 81, "redundant-hunt-alert.sav");
     }

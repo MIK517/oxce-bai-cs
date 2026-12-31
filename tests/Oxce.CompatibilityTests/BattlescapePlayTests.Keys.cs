@@ -71,7 +71,7 @@ public sealed partial class BattlescapePlayTests
         ["keyNightVisionToggle"] = "KeepMapVision",
         // It counts while it is held.
         ["keyNightVisionHold"] = Nothing,
-        ["keySelectMusicTrack"] = BattlescapeState.MusicTrackCode,
+        ["keySelectMusicTrack"] = "SelectMusicTrackState",
         ["keyAIList"] = "SoldiersAIState",
         // With Ctrl.
         ["keyToggleAutoPlay"] = "InfoboxState",
@@ -159,6 +159,8 @@ public sealed partial class BattlescapePlayTests
         camera.CenterOnPosition(At(5, 5, level));
         sent.Clear();
         var before = View();
+        // What a press opens is still there after the game's whole cycle.
+        play.ThinksAfterInput = true;
         press(play);
         if (play.Menus.Count != 0) return $"{play.Menus[0].Menu}";
         if (play.Top != screen) return play.Top!.GetType().Name;

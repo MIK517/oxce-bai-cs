@@ -38,6 +38,9 @@ public interface IBattlePlayerQueries : IBattleCursorQueries
 
     /// <inheritdoc cref="IBattleViewQuery.QueryAlienInventory"/>
     BattleAlienInventoryView? QueryAlienInventory(int unitId);
+
+    /// <inheritdoc cref="IBattleViewQuery.QueryUnitResponses"/>
+    IReadOnlyList<int>? QueryUnitResponses(int unitId, BattleUnitResponse response);
     BattleMedikitAimView? QueryMedikitAim(int unitId, int itemId);
 
     /// <inheritdoc cref="IBattleViewQuery.QueryMedikit"/>

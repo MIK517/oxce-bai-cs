@@ -31,12 +31,15 @@ internal static class BattleScreensInput
         internal void Cycle() => App(screens.Layer).BeginCycle();
 
         /// <summary>One event of the window's, and the next cycle, which initialises a new top.</summary>
-        internal void HandleInput(in GameInputEvent input)
+        /// <param name="input">The event.</param>
+        /// <param name="thinks">Whether the top thinks between the two, as in the game: a state that the event opens does so before its first init.</param>
+        internal void HandleInput(in GameInputEvent input, bool thinks = false)
         {
             var app = App(screens.Layer);
             app.BeginCycle();
             app.HandleInput(input);
             app.FlushInput();
+            if (thinks) app.Compositor.Think();
             app.BeginCycle();
         }
 

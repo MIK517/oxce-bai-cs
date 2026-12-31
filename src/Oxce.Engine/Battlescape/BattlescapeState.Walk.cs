@@ -39,7 +39,11 @@ public sealed partial class BattlescapeState
         }
         RemovePreview();
         (_walk, _rest, _walkCancelled, _walkGoesOn) = (new OwnWalk(at, shift), null, false, false);
-        if (!Act(commands => commands.Walk(at.X, at.Y, shift, move, stepLimit: 1))) _walk = null;
+        var unit = Model.Screen.SelectedUnitId;
+        var walks = Act(commands => commands.Walk(at.X, at.Y, shift, move, stepLimit: 1));
+        if (!walks) _walk = null;
+        // The reference's walk has begun also when it cannot make the first step.
+        if (walks || WalkUnit.FoundWay(Commands.Message)) Battle.Respond(unit, BattleUnitResponse.StartMoving);
     }
 
     /// <summary>The walk of this player that is sent a step at a time (ADR 0055), until its last part has ended: its target, and whether it goes on when it sees an enemy.</summary>

@@ -8,7 +8,7 @@ its screen class and its structural test (ADR 0049), and a state that is not por
 script's `--check` (CI runs it) fails on a state without an owner, an owner without a state, a ported state
 without its class or test, or a stale inventory. This is the Phase 8 exit gate's screen count.
 
-States: 205; ported 59, not ported 10, not started 136.
+States: 205; ported 60, not ported 10, not started 135.
 
 | Branch | States | Ported | Not ported | Not started |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ States: 205; ported 59, not ported 10, not started 136.
 | 2 `claude/menus-saves-options` | 27 | 27 | 0 | 0 |
 | 3 `claude/battle-map` | 11 | 1 | 10 | 0 |
 | 4 `claude/battle-screens-inventory` | 25 | 25 | 0 | 0 |
-| 5 `claude/game-audio` | 1 | 0 | 0 | 1 |
+| 5 `claude/game-audio` | 1 | 1 | 0 | 0 |
 | 7 `claude/geoscape-screens` | 39 | 0 | 0 | 39 |
 | 8 `claude/base-personnel-craft-screens` | 39 | 0 | 0 | 39 |
 | 9 `claude/economy-screens` | 21 | 0 | 0 | 21 |
@@ -109,7 +109,7 @@ States: 205; ported 59, not ported 10, not started 136.
 | `ResearchCompleteState` | 7 | not started |
 | `ResearchRequiredState` | 7 | not started |
 | `SelectDestinationState` | 7 | not started |
-| `SelectMusicTrackState` | 5 | not started |
+| `SelectMusicTrackState` | 5 | ported: `SelectMusicTrackState`, tested by `SelectMusicTrackStateTests` |
 | `TargetInfoState` | 7 | not started |
 | `TrainingFinishedState` | 8 | not started |
 | `TrainingState` | 8 | not started |

@@ -27,7 +27,9 @@ minimum's tenths, clamped to the `int` range, then the reference's floor of 10.
 **The sound index's mod size limit (S1).** `Mod::loadOffsetNode` throws a rule error for a terrain sound index below
 -1 or past the declaring mod's reserved size. The port applies the offset rule (an index at or above BATTLE.CAT's
 shared sounds is offset into the mod's range) but does not repeat the size check at link time, as it does not for the
-other offset sounds and sprites. An index past the size falls in the range of a mod loaded later, and is that mod's sound
+other offset sounds of `BATTLE.CAT` and the sprites; of the sounds of
+`GEO.CAT` the eight of `constants`, an interface's `sound`, a UFO's four, a craft weapon's `sound`, a facility's three, a craft's two lists and a deployment's `alertSound` have both
+checks, for the value that is left after all rules (Phase 8 branch 5 S1, S13, S14). An index past the size falls in the range of a mod loaded later, and is that mod's sound
 or sprite where it has one there, else a number that no set holds. An index that names a mod which is not loaded
 ("unknown mod '...' used") stops the load, as in the reference (`ResolvedResourceCatalog.IndexOffset`).
 

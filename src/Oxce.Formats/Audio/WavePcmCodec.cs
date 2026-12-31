@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using Oxce.Formats.Binary;
 
 namespace Oxce.Formats.Audio;
@@ -36,86 +37,47 @@ public static class WavePcmCodec
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentOutOfRangeException.ThrowIfNegative(maxSampleFrames);
-        var data = input.ReadMemory(input.Remaining).Span;
-        if (data.Length < 12
-            || !data[..4].SequenceEqual("RIFF"u8)
-            || !data.Slice(8, 4).SequenceEqual("WAVE"u8))
-        {
-            throw new InvalidDataException("Input does not have a RIFF/WAVE header.");
-        }
-
-        var riffSize = BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
-        if (riffSize < 4 || riffSize > int.MaxValue || 8L + riffSize > data.Length)
-        {
-            throw new InvalidDataException("RIFF/WAVE data is truncated or outside supported bounds.");
-        }
-
-        // Several supported mod WAV files under-report the RIFF size while their chunk
-        // boundaries remain valid. SDL accepts those files, so physical input bounds
-        // are authoritative after rejecting declarations that extend past the input.
-        var riffEnd = data.Length;
-        WaveFormat? format = null;
-        ReadOnlySpan<byte> sampleBytes = default;
-        var position = 12;
-        while (position < riffEnd)
-        {
-            if (riffEnd - position < 8)
-            {
-                throw new InvalidDataException("RIFF/WAVE chunk header is truncated.");
-            }
-
-            var chunkId = data.Slice(position, 4);
-            var chunkSizeValue = BinaryPrimitives.ReadUInt32LittleEndian(data[(position + 4)..]);
-            if (chunkSizeValue > int.MaxValue)
-            {
-                throw new InvalidDataException("RIFF/WAVE chunk size is outside supported bounds.");
-            }
-
-            var chunkSize = (int)chunkSizeValue;
-            var chunkStart = checked(position + 8);
-            var chunkEnd = checked(chunkStart + chunkSize);
-            if (chunkEnd > riffEnd)
-            {
-                throw new InvalidDataException("RIFF/WAVE chunk data is truncated.");
-            }
-
-            var chunk = data.Slice(chunkStart, chunkSize);
-            if (chunkId.SequenceEqual("fmt "u8) && format is null)
-            {
-                format = ReadFormat(chunk);
-            }
-            else if (chunkId.SequenceEqual("data"u8) && sampleBytes.IsEmpty)
-            {
-                sampleBytes = chunk;
-            }
-
-            if (format is not null && !sampleBytes.IsEmpty)
-            {
-                break;
-            }
-
-            position = checked(chunkEnd + (chunkSize & 1));
-            if (position > riffEnd)
-            {
-                throw new InvalidDataException("RIFF/WAVE chunk padding is truncated.");
-            }
-        }
-
-        if (format is null || sampleBytes.IsEmpty)
-        {
-            throw new InvalidDataException("RIFF/WAVE input requires fmt and non-empty data chunks.");
-        }
-
-        return format.Encoding switch
-        {
-            PcmEncoding => DecodePcm(format, sampleBytes, maxSampleFrames),
-            MicrosoftAdpcmEncoding => DecodeMicrosoftAdpcm(format, sampleBytes, maxSampleFrames),
-            ImaAdpcmEncoding => DecodeImaAdpcm(format, sampleBytes, maxSampleFrames),
-            _ => throw new InvalidDataException($"RIFF/WAVE encoding {format.Encoding} is unsupported."),
-        };
+        var data = input.ReadMemory(input.Remaining);
+        using var file = MemoryMarshal.TryGetArray(data, out var array)
+            ? new MemoryStream(array.Array!, array.Offset, array.Count, writable: false)
+            : new MemoryStream(data.ToArray(), writable: false);
+        var (format, start, bytes) = WavePcmSource.ReadHeader(file);
+        var frameCount = CountFrames(format, bytes);
+        SoundFileCodec.CheckLength(frameCount, format.Channels, maxSampleFrames);
+        var samples = new short[checked((int)frameCount * format.Channels)];
+        DecodeBlocks(format, data.Span.Slice((int)start, (int)bytes), samples);
+        return new PcmAudioData(samples, format.SampleRate, format.Channels);
     }
 
-    private static WaveFormat ReadFormat(ReadOnlySpan<byte> data)
+    /// <summary>The sample frames of whole blocks.</summary>
+    internal static long CountFrames(WaveFormat format, long dataBytes) => dataBytes / format.BlockAlignment * format.SamplesPerBlock;
+
+    /// <summary>Decodes whole blocks, each on its own; a block of plain PCM is one sample frame.</summary>
+    internal static void DecodeBlocks(WaveFormat format, ReadOnlySpan<byte> data, Span<short> output)
+    {
+        if (format.Encoding == PcmEncoding)
+        {
+            DecodePcm(format, data, output);
+            return;
+        }
+
+        var blockSamples = format.SamplesPerBlock * format.Channels;
+        for (; !data.IsEmpty; data = data[format.BlockAlignment..], output = output[blockSamples..])
+        {
+            var block = data[..format.BlockAlignment];
+            if (format.Encoding == MicrosoftAdpcmEncoding)
+            {
+                DecodeMicrosoftAdpcmBlock(format, block, output);
+            }
+            else
+            {
+                DecodeImaAdpcmBlock(format, block, output);
+            }
+        }
+    }
+
+    /// <summary>The format of a fmt chunk; what lies behind the format's own fields is not read.</summary>
+    internal static WaveFormat ReadFormat(ReadOnlySpan<byte> data)
     {
         if (data.Length < 16)
         {
@@ -134,7 +96,7 @@ public static class WavePcmCodec
 
         return encoding switch
         {
-            PcmEncoding => ReadPcmFormat(channels, sampleRateValue, blockAlignment, bitsPerSample),
+            PcmEncoding => ReadPcmFormat(channels, sampleRateValue, bitsPerSample),
             MicrosoftAdpcmEncoding => ReadMicrosoftAdpcmFormat(
                 data,
                 channels,
@@ -151,10 +113,10 @@ public static class WavePcmCodec
         };
     }
 
+    // The block alignment that the file tells is not looked at, as in SDL.
     private static WaveFormat ReadPcmFormat(
         ushort channels,
         uint sampleRateValue,
-        ushort blockAlignment,
         ushort bitsPerSample)
     {
         if (bitsPerSample is not 8 and not 16)
@@ -162,19 +124,13 @@ public static class WavePcmCodec
             throw new InvalidDataException("Only 8-bit and 16-bit integer PCM WAV samples are supported.");
         }
 
-        var expectedAlignment = checked(channels * (bitsPerSample / 8));
-        if (blockAlignment != expectedAlignment)
-        {
-            throw new InvalidDataException("RIFF/WAVE block alignment does not match its PCM format.");
-        }
-
         return new WaveFormat(
             PcmEncoding,
             channels,
             checked((int)sampleRateValue),
             bitsPerSample,
-            blockAlignment,
-            0,
+            channels * (bitsPerSample / 8),
+            1,
             []);
     }
 
@@ -284,73 +240,25 @@ public static class WavePcmCodec
             []);
     }
 
-    private static PcmAudioData DecodePcm(
-        WaveFormat format,
-        ReadOnlySpan<byte> data,
-        int maxSampleFrames)
+    private static void DecodePcm(WaveFormat format, ReadOnlySpan<byte> data, Span<short> samples)
     {
-        if (data.Length % format.BlockAlignment != 0)
-        {
-            throw new InvalidDataException("RIFF/WAVE data does not contain a whole number of sample frames.");
-        }
-
-        var frameCount = data.Length / format.BlockAlignment;
-        if (frameCount > maxSampleFrames)
-        {
-            throw new InvalidDataException(
-                $"RIFF/WAVE data contains {frameCount} sample frames, exceeding the {maxSampleFrames}-frame limit.");
-        }
-
-        var sampleCount = checked(frameCount * format.Channels);
-        var samples = new short[sampleCount];
         if (format.BitsPerSample == 8)
         {
-            for (var index = 0; index < samples.Length; index++)
+            for (var index = 0; index < data.Length; index++)
             {
                 samples[index] = unchecked((short)((data[index] - 128) << 8));
             }
         }
         else
         {
-            for (var index = 0; index < samples.Length; index++)
+            for (var index = 0; index < data.Length / 2; index++)
             {
                 samples[index] = BinaryPrimitives.ReadInt16LittleEndian(data[(index * 2)..]);
             }
         }
-
-        return new PcmAudioData(samples, format.SampleRate, format.Channels);
     }
 
-    private static PcmAudioData DecodeMicrosoftAdpcm(
-        WaveFormat format,
-        ReadOnlySpan<byte> data,
-        int maxSampleFrames)
-    {
-        if (data.Length % format.BlockAlignment != 0)
-        {
-            throw new InvalidDataException("Microsoft ADPCM WAV data ends with a partial block.");
-        }
-
-        var blockCount = data.Length / format.BlockAlignment;
-        var frameCount = checked(blockCount * format.SamplesPerBlock);
-        if (frameCount > maxSampleFrames)
-        {
-            throw new InvalidDataException(
-                $"RIFF/WAVE data contains {frameCount} sample frames, exceeding the {maxSampleFrames}-frame limit.");
-        }
-
-        var samples = new short[checked(frameCount * format.Channels)];
-        var outputOffset = 0;
-        for (var blockIndex = 0; blockIndex < blockCount; blockIndex++)
-        {
-            var block = data.Slice(blockIndex * format.BlockAlignment, format.BlockAlignment);
-            outputOffset += DecodeMicrosoftAdpcmBlock(format, block, samples.AsSpan(outputOffset));
-        }
-
-        return new PcmAudioData(samples, format.SampleRate, format.Channels);
-    }
-
-    private static int DecodeMicrosoftAdpcmBlock(
+    private static void DecodeMicrosoftAdpcmBlock(
         WaveFormat format,
         ReadOnlySpan<byte> block,
         Span<short> output)
@@ -423,8 +331,6 @@ public static class WavePcmCodec
                 output[outputPosition++] = DecodeMicrosoftAdpcmNibble(ref states[1], encoded & 0x0F);
             }
         }
-
-        return outputPosition;
     }
 
     private static short DecodeMicrosoftAdpcmNibble(ref MicrosoftAdpcmState state, int nibble)
@@ -437,36 +343,6 @@ public static class WavePcmCodec
         state.Sample1 = (short)decoded;
         state.Delta = Math.Max(16, MicrosoftAdpcmAdaptationTable[nibble] * state.Delta / 256);
         return (short)decoded;
-    }
-
-    private static PcmAudioData DecodeImaAdpcm(
-        WaveFormat format,
-        ReadOnlySpan<byte> data,
-        int maxSampleFrames)
-    {
-        if (data.Length % format.BlockAlignment != 0)
-        {
-            throw new InvalidDataException("IMA ADPCM WAV data ends with a partial block.");
-        }
-
-        var blockCount = data.Length / format.BlockAlignment;
-        var frameCount = checked(blockCount * format.SamplesPerBlock);
-        if (frameCount > maxSampleFrames)
-        {
-            throw new InvalidDataException(
-                $"RIFF/WAVE data contains {frameCount} sample frames, exceeding the {maxSampleFrames}-frame limit.");
-        }
-
-        var samples = new short[checked(frameCount * format.Channels)];
-        var outputOffset = 0;
-        for (var blockIndex = 0; blockIndex < blockCount; blockIndex++)
-        {
-            var block = data.Slice(blockIndex * format.BlockAlignment, format.BlockAlignment);
-            DecodeImaAdpcmBlock(format, block, samples.AsSpan(outputOffset));
-            outputOffset += checked(format.SamplesPerBlock * format.Channels);
-        }
-
-        return new PcmAudioData(samples, format.SampleRate, format.Channels);
     }
 
     private static void DecodeImaAdpcmBlock(
@@ -548,7 +424,7 @@ public static class WavePcmCodec
         return state.Sample;
     }
 
-    private sealed record WaveFormat(
+    internal sealed record WaveFormat(
         ushort Encoding,
         int Channels,
         int SampleRate,
@@ -557,7 +433,7 @@ public static class WavePcmCodec
         int SamplesPerBlock,
         AdpcmCoefficient[] Coefficients);
 
-    private readonly record struct AdpcmCoefficient(short First, short Second);
+    internal readonly record struct AdpcmCoefficient(short First, short Second);
 
     private struct MicrosoftAdpcmState
     {

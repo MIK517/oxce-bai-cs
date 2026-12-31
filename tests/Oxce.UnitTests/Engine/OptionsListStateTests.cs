@@ -38,6 +38,7 @@ public sealed class OptionsListStateTests
     public void TheControlsPageIsTheReferencesLayout()
     {
         var page = Open(Controls);
+        Assert.Null(page.Port);
         Assert.Equal(
         [
             "button TextButton 94,8 70x16 visible color=78 OXC",
@@ -54,6 +55,7 @@ public sealed class OptionsListStateTests
         Assert.Equal("", page.Tooltip.Content);
     }
 
+    /// <summary>But for the four owners' buttons in the room of three, as the port has options of its own here.</summary>
     [Fact]
     public void TheAdvancedPageIsTheReferencesLayoutWithTheFixedOptionsGreyed()
     {
@@ -61,9 +63,10 @@ public sealed class OptionsListStateTests
         var page = Open(Advanced);
         Assert.Equal(
         [
-            "button TextButton 94,8 70x16 visible color=82 OXC",
-            "button TextButton 168,8 70x16 visible color=82 OXCE",
-            "button TextButton 242,8 70x16 visible color=82 BOXCE",
+            "button TextButton 94,8 53x16 visible color=82 OXC",
+            "button TextButton 149,8 53x16 visible color=82 OXCE",
+            "button TextButton 204,8 53x16 visible color=82 BOXCE",
+            "button TextButton 259,8 53x16 visible color=82 C# PORT",
             "optionLists TextList 94,26 200x120 visible color=83",
         ], Lines());
         // The right column is as wide as the wider of YES and NO, and two pixels.
@@ -89,10 +92,12 @@ public sealed class OptionsListStateTests
         OptionsListState page = keys ? Open(Controls) : Open(Advanced);
         string[] categories = keys
             ? ["STR_GENERAL", "STR_GEOSCAPE", "STR_BASESCAPE", "STR_BATTLESCAPE"]
-            : ["STR_GENERAL", "STR_GEOSCAPE", "STR_BASESCAPE", "STR_BATTLESCAPE", "STR_AI", "STR_AUTO"];
+            : ["STR_GENERAL", "STR_GEOSCAPE", "STR_BASESCAPE", "STR_BATTLESCAPE", "STR_AI", "STR_AUTO", "PORT_AUDIO"];
         var shown = 0;
-        foreach (var (button, owner) in new[] { (page.Extended, UserOptionOwner.Extended), (page.Other, UserOptionOwner.Other), (page.OpenXcom, UserOptionOwner.OpenXcom) })
+        (TextButton? Button, UserOptionOwner Owner)[] owners = [(page.Extended, UserOptionOwner.Extended), (page.Port, UserOptionOwner.Port), (page.Other, UserOptionOwner.Other), (page.OpenXcom, UserOptionOwner.OpenXcom)];
+        foreach (var (button, owner) in owners)
         {
+            if (button is null) continue;
             page.List.ScrollTo(3);
             _harness.Click(button);
             Assert.Equal(0, page.List.Scroll);
@@ -103,7 +108,7 @@ public sealed class OptionsListStateTests
                     .Select(static info => PortStrings.English.GetValueOrDefault(info.Description, info.Description)).ToList();
                 if (names.Count == 0) continue;
                 if (expected.Count != 0) expected.Add("");
-                expected.Add(category);
+                expected.Add(PortStrings.English.GetValueOrDefault(category, category));
                 expected.AddRange(names);
                 shown += names.Count;
             }
@@ -333,6 +338,7 @@ public sealed class OptionsListStateTests
             ["oxceFOWColor"] = (1, 15, 1),
             ["preprimeGrenades"] = (0, 3, 1),
             ["portOthersPlayPress"] = (0, 2, 1),
+            ["portAmbienceVolume"] = (0, 100, 5),
             ["brutalAI"] = (0, 2, 1),
             ["brutalCivilians"] = (0, 2, 1),
             ["aiCheatMode"] = (-1, 2, 1),
@@ -428,14 +434,140 @@ public sealed class OptionsListStateTests
     }
 
     [Fact]
-    public void ThePortsOwnOptionHasThePortsTexts()
+    public void ThePortsOwnOptionsHaveAListOfTheirOwnWithThePortsTexts()
     {
-        var page = Open(Advanced);
-        _harness.Click(page.Other);
-        var row = Row(page, UserOptionCatalog.OthersPlayPressId);
-        MoveTo(page, row);
-        Assert.Equal((PortStrings.English["PORT_OTHERS_PLAY_PRESS"], "1", PortStrings.English["PORT_OTHERS_PLAY_PRESS_DESC"]),
-            (page.List.GetCellText(row, 0), page.List.GetCellText(row, 1), page.Tooltip.Content));
+        _application.SoundFonts = ["GeneralUser-GS.sf2"];
+        var page = OpenPort();
+        Assert.Equal(UserOptionCatalog.PortOnly.Count, Enumerable.Range(0, page.List.TextRowCount).Count(row => page.OptionAt(row) is not null));
+        foreach (var (id, text, value) in new[]
+        {
+            (UserOptionCatalog.OthersPlayPressId, "PORT_OTHERS_PLAY_PRESS", "1"), (UserOptionCatalog.SoundFontId, "PORT_SOUND_FONT", "System"),
+            (UserOptionCatalog.AmbienceVolumeId, "PORT_AMBIENCE_VOLUME", "100"), (UserOptionCatalog.OriginalSampleSpeedId, "PORT_ORIGINAL_SAMPLE_SPEED", "NO"),
+        })
+        {
+            var row = Row(page, id);
+            MoveTo(page, row);
+            Assert.Equal((PortStrings.English[text], value, PortStrings.English[text + "_DESC"]), (page.List.GetCellText(row, 0), page.List.GetCellText(row, 1), page.Tooltip.Content));
+            AssertFits(page);
+        }
+        _harness.Move(300, 160);
+        page.List.ScrollTo(0);
+        _harness.MatchSnapshot(Snapshot("OptionsPort.png"));
+        // No other list has one of them.
+        foreach (var button in new[] { page.OpenXcom, page.Extended, page.Other })
+        {
+            _harness.Click(button);
+            Assert.DoesNotContain(Enumerable.Range(0, page.List.TextRowCount), row => page.OptionAt(row)?.Id.StartsWith("port", StringComparison.Ordinal) == true);
+        }
+    }
+
+    /// <summary>The system's instruments, the files of the user's folder, and a chosen one that is not among them: a click takes the next, a right click the one before.</summary>
+    [Fact]
+    public void TheSoundFontIsChosenFromTheUsersFilesAndNeedsARestart()
+    {
+        _application.SoundFonts = ["a.sf2", "b.sf2"];
+        var page = OpenPort();
+        var row = Row(page, UserOptionCatalog.SoundFontId);
+        Assert.False(Options.RestartNeeded);
+        Assert.Equal([("a.sf2", "a.sf2"), ("b.sf2", "b.sf2"), ("", "System"), ("b.sf2", "b.sf2")], new byte[] { 1, 1, 1, 3 }.Select(Click));
+        Assert.True(Options.RestartNeeded);
+        ClickRow(page, row, 2);
+        Assert.Equal("b.sf2", Options.Draft.GetString("portSoundFont"));
+        _harness.Click(page.Ok);
+        Assert.Equal((1, "b.sf2"), (_application.Restarts, Assert.Single(_saved).GetString("portSoundFont")));
+
+        var elsewhere = Path.Combine("folder", "c.sf2");
+        Assert.Equal(["folder/c.sf2", "System", "a.sf2", "b.sf2", "folder/c.sf2"], Fonts(elsewhere));
+        Assert.Equal(elsewhere, Options.Draft.GetString("portSoundFont"));
+        // One of the same name elsewhere, and one in no folder.
+        Assert.Equal(["folder/a.sf2", "System", "a.sf2", "b.sf2", "folder/a.sf2"], Fonts(Path.Combine("folder", "a.sf2")));
+        var root = Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, "a.sf2");
+        Assert.Equal([root, "System", "a.sf2", "b.sf2", root], Fonts(root));
+        // The system's instruments by their name are the first entry too.
+        foreach (var system in new[] { "system", "System" }) Assert.Equal(["System", "a.sf2", "b.sf2", "System", "a.sf2"], Fonts(system));
+        // The same file where the system does not tell the cases apart, else one that is not there.
+        Assert.Equal(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? ["b.sf2", "System", "a.sf2", "b.sf2", "System"] : ["B.SF2", "System", "a.sf2", "b.sf2", "B.SF2"], Fonts("B.SF2"));
+
+        (string, string) Click(byte button)
+        {
+            ClickRow(page, row, button);
+            return (Options.Draft.GetString("portSoundFont"), page.List.GetCellText(row, 1));
+        }
+
+        List<string> Fonts(string chosen)
+        {
+            page = OpenPort(UserOptions.Defaults.With("portSoundFont", chosen));
+            row = Row(page, UserOptionCatalog.SoundFontId);
+            var shown = new List<string> { page.List.GetCellText(row, 1) };
+            for (var click = 0; click < 4; click++) shown.Add(Click(1).Item2);
+            return shown;
+        }
+    }
+
+    [Fact]
+    public void ALongFontsNameLosesItsMiddleAndLeavesHalfOfTheListToTheOptionsNames()
+    {
+        var font = $"The first version of a font with a very long name {new string('x', 60)} 2.0.sf2";
+        _application.SoundFonts = [font];
+        var page = OpenPort(UserOptions.Defaults.With("portSoundFont", font));
+        var row = Row(page, UserOptionCatalog.SoundFontId);
+        var shown = page.List.GetCellText(row, 1);
+        Assert.StartsWith("The first", shown, StringComparison.Ordinal);
+        Assert.Contains("...", shown, StringComparison.Ordinal);
+        Assert.EndsWith("2.0.sf2", shown, StringComparison.Ordinal);
+        Assert.Equal((94 + 100, 100, 1), (page.List.GetColumnX(1), page.List.Cell(row, 1).Width, page.List.Cell(row, 1).LineCount));
+        Assert.InRange(page.List.Cell(row, 1).GetTextWidth(), 80, 100);
+        ClickRow(page, row);
+        ClickRow(page, row);
+        Assert.Equal((font, shown), (Options.Draft.GetString("portSoundFont"), page.List.GetCellText(row, 1)));
+        // The other lists have their own room again.
+        _harness.Click(page.OpenXcom);
+        Assert.True(page.List.GetColumnX(1) > 94 + 150);
+    }
+
+    /// <summary>A system without instruments is told by the row, and both texts name the folder for the player's own. With nothing to choose a click changes nothing.</summary>
+    [Fact]
+    public void ASystemWithoutInstrumentsIsToldByTheRowAndItsTooltip()
+    {
+        _application.HasSystemInstruments = false;
+        var page = OpenPort();
+        var row = Row(page, UserOptionCatalog.SoundFontId);
+        ClickRow(page, row);
+        Assert.Equal(("None (no MIDI)", PortStrings.English["PORT_SOUND_FONT_NONE_DESC"], false), (page.List.GetCellText(row, 1), page.Tooltip.Content, Options.RestartNeeded));
+        AssertFits(page);
+        foreach (var id in new[] { "PORT_SOUND_FONT_DESC", "PORT_SOUND_FONT_NONE_DESC" }) Assert.Contains("the user folder's SoundFonts", PortStrings.English[id], StringComparison.Ordinal);
+    }
+
+    /// <summary>What is loaded with the content is offered in the main menu only, the rest also over a campaign and in a battle.</summary>
+    [Theory]
+    [InlineData(OptionsOrigin.Geoscape, null)]
+    [InlineData(OptionsOrigin.Battlescape, 1)]
+    public void OverACampaignTheSoundFontIsNotOffered(OptionsOrigin origin, int? depth)
+    {
+        _application.SoundFonts = ["GeneralUser-GS.sf2"];
+        var page = OpenPort(origin: origin, battleDepth: depth);
+        Assert.Equal([UserOptionCatalog.OthersPlayPressId, UserOptionCatalog.AmbienceVolumeId, UserOptionCatalog.OriginalSampleSpeedId],
+            Enumerable.Range(0, page.List.TextRowCount).Select(row => page.OptionAt(row)?.Id).OfType<string>());
+        // So the values need no more room than elsewhere.
+        var column = page.List.GetColumnX(1);
+        _harness.Click(page.OpenXcom);
+        Assert.Equal(page.List.GetColumnX(1), column);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheAmbienceIsHeardWithEachClickAndCancelBringsTheStoredVolumeBack(bool ok)
+    {
+        var page = OpenPort(UserOptions.Defaults.With("portAmbienceVolume", "12"));
+        var volumes = new List<int>();
+        _harness.App.VolumesChanged = told => volumes.Add(told.Ambience);
+        var row = Row(page, UserOptionCatalog.AmbienceVolumeId);
+        foreach (var button in new byte[] { 1, 3, 3, 3, 3 }) ClickRow(page, row, button);
+        Assert.Equal([12, 17, 12, 7, 2, 100], volumes);
+        Assert.Equal((100, 12), (_harness.App.Volumes.Ambience, _harness.App.Options.GetInt("portAmbienceVolume")));
+        _harness.Click(ok ? page.Ok : page.Cancel);
+        Assert.Equal((ok ? 100 : 12, ok ? 1 : 0), (_harness.App.Volumes.Ambience, _saved.Count));
     }
 
     [Fact]
@@ -510,6 +642,7 @@ public sealed class OptionsListStateTests
     {
         UserOptionOwner.OpenXcom => static page => page.OpenXcom,
         UserOptionOwner.Extended => static page => page.Extended,
+        UserOptionOwner.Port => static page => page.Port!,
         _ => static page => page.Other,
     };
 
@@ -547,6 +680,15 @@ public sealed class OptionsListStateTests
     private OptionsControlsState Controls(ScreenContext context, OptionsOrigin origin, int? depth) => new(context, _application, origin, depth);
 
     private OptionsAdvancedState Advanced(ScreenContext context, OptionsOrigin origin, int? depth) => new(context, _application, origin, depth);
+
+    private OptionsAdvancedState OpenPort(UserOptions? options = null, OptionsOrigin origin = OptionsOrigin.Menu, int? battleDepth = null)
+    {
+        var page = Open(Advanced, options, origin, battleDepth);
+        _harness.Click(page.Port!);
+        return page;
+    }
+
+    private static void AssertFits(OptionsBaseState page) => Assert.InRange(page.Tooltip.GetTextHeight(), 1, page.Tooltip.Height);
 
     private T Open<T>(Func<ScreenContext, OptionsOrigin, int?, T> create, UserOptions? options = null, OptionsOrigin origin = OptionsOrigin.Menu, int? battleDepth = null)
         where T : OptionsListState

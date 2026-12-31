@@ -18,7 +18,7 @@ public sealed record BattleInfobox(string Text, bool NeedsOk = false, BattlePosi
         ArgumentNullException.ThrowIfNull(localize);
         return raised switch
         {
-            UnitPanicked { Seen: false } unseen when hideUnseenPanics => unseen.SoundPlayed ? new("") : null,
+            UnitPanicked { Seen: false } unseen when hideUnseenPanics => unseen.Sound is not null ? new("") : null,
             UnitPanicked panicked => new(OfUnit(panicked.Berserk ? "STR_HAS_GONE_BERSERK" : "STR_HAS_PANICKED", panicked.UnitId, panicked.UnitType, panicked.Name, panicked.Gender), CenterOn: panicked.Position),
             UnitCasualtyNoticed noticed => new(OfUnit(noticed.Notice switch
             {

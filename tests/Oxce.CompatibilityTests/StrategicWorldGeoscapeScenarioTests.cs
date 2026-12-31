@@ -137,12 +137,7 @@ public sealed class StrategicWorldGeoscapeScenarioTests
             {
                 var popup = client.Popups[0];
                 seen.Add(popup.Lines.Count == 0 ? popup.Title : popup.Title + ": " + popup.Lines[0]);
-                // Answer with a button that only closes the popup, never one that runs a command or opens a screen.
-                var choice = IndexOf(popup, action => action.CancelKey && action.Intent is null && action.Command is null &&
-                    action.Disabled is null);
-                if (choice < 0) choice = IndexOf(popup, action => action.Intent is null && action.Command is null && action.Disabled is null);
-                // The lost-UFO craft screen's Cancel is "Go to last known UFO position".
-                if (choice < 0) choice = IndexOf(popup, action => action.CancelKey && action.Intent is null && action.Disabled is null);
+                var choice = Closing(popup);
                 Assert.True(choice >= 0, $"No button closes \"{popup.Title}\".");
                 var count = client.Popups.Count;
                 client.Choose(choice);
@@ -159,7 +154,16 @@ public sealed class StrategicWorldGeoscapeScenarioTests
     private static long Minutes(CampaignTime time) =>
         ((((long)time.Year * 12 + time.Month) * 31 + time.Day) * 24 + time.Hour) * 60 + time.Minute;
 
-    private static int IndexOf(GeoscapePopup popup, Func<GeoscapePopupAction, bool> predicate)
+    /// <summary>A button that only closes the popup, never one that runs a command or opens a screen; -1 for none.</summary>
+    internal static int Closing(GeoscapePopup popup)
+    {
+        var choice = IndexOf(popup, static action => action.CancelKey && action.Intent is null && action.Command is null && action.Disabled is null);
+        if (choice < 0) choice = IndexOf(popup, static action => action.Intent is null && action.Command is null && action.Disabled is null);
+        // The lost-UFO craft screen's Cancel is "Go to last known UFO position".
+        return choice >= 0 ? choice : IndexOf(popup, static action => action.CancelKey && action.Intent is null && action.Disabled is null);
+    }
+
+    internal static int IndexOf(GeoscapePopup popup, Func<GeoscapePopupAction, bool> predicate)
     {
         for (var index = 0; index < popup.Actions.Count; index++)
             if (predicate(popup.Actions[index])) return index;

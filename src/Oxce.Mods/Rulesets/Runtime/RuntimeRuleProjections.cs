@@ -169,6 +169,9 @@ public sealed record RuntimeFacilityItemCost(
     int Build,
     int Refund);
 
+/// <param name="FireSound">RuleBaseFacility::getFireSound: the sound of <c>GEO.CAT</c> when its defense fires. A rule without one has the first of the set, not none.</param>
+/// <param name="HitSound">RuleBaseFacility::getHitSound: that of its hit, with the same default.</param>
+/// <param name="PlaceSound">RuleBaseFacility::getPlaceSound: that of its building, or -1.</param>
 public sealed record RuntimeFacilityRule(
     int SizeX,
     int SizeY,
@@ -194,9 +197,9 @@ public sealed record RuntimeFacilityRule(
     IReadOnlyList<RuntimeFacilityItemCost> BuildCostItems,
     RuntimeIndexedResourceReference SpriteShape,
     RuntimeIndexedResourceReference SpriteFacility,
-    RuntimeIndexedResourceReference FireSound,
-    RuntimeIndexedResourceReference HitSound,
-    RuntimeIndexedResourceReference PlaceSound)
+    int FireSound,
+    int HitSound,
+    int PlaceSound)
 {
     public int PrisonType { get; init; }
     public int AmmoMaximum { get; init; }
@@ -281,6 +284,12 @@ public sealed record RuntimeCraftRule(
     /// <summary>RuleCraft::getMaxSkinIndex: the highest skin a craft of this type may use.</summary>
     public int MaximumSkinIndex { get; init; }
 
+    /// <summary>RuleCraft::getSelectSoundRaw: the window of a craft that is clicked on the globe opens with one of these sounds of <c>GEO.CAT</c>.</summary>
+    public IReadOnlyList<int> SelectSounds { get; init; } = [];
+
+    /// <summary>RuleCraft::getTakeoffSoundRaw: a craft that leaves its base as the first of its wing is heard by one of these.</summary>
+    public IReadOnlyList<int> TakeoffSounds { get; init; } = [];
+
     /// <summary>RuleCraft::isMapVisible: whether the craft's map starts discovered.</summary>
     public bool MapVisible { get; init; } = true;
 
@@ -363,6 +372,8 @@ public sealed record RuntimeCraftWeaponRule(int AmmoMaximum, int RearmRate, stri
     public int TractorBeamPower { get; init; }
     public bool UnifiedDamageFormula { get; init; }
     public bool UnderwaterOnly { get; init; }
+    /// <summary>RuleCraftWeapon::getSound: the sound of <c>GEO.CAT</c> of a shot, or -1.</summary>
+    public int Sound { get; init; } = -1;
 }
 
 /// <summary>Raw rule action accuracy before tactical bonuses and random rolls.</summary>
@@ -518,9 +529,6 @@ public sealed record RuntimeSoldierRule(
     public IReadOnlyDictionary<string, short> MinimumStats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public IReadOnlyDictionary<string, short> MaximumStats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public int FemaleFrequency { get; init; } = 50;
-    /// <summary>Whether the rule has panic and berserk sounds for a gender (<c>panicMale</c>, <c>panicFemale</c>, <c>berserkMale</c>, <c>berserkFemale</c>): <c>handlePanickingUnit</c>'s <c>soundPlayed</c>.</summary>
-    public bool HasPanicSound(bool berserk, bool female) => PanicSounds.Contains((berserk ? "berserk" : "panic") + (female ? "Female" : "Male"));
-    public IReadOnlyList<string> PanicSounds { get; init; } = [];
     /// <summary>RuleSoldier::getValue (<c>value</c>, 20): what a soldier is worth in the debriefing's scores, before his missions and rank are added.</summary>
     public int Value { get; init; } = 20;
     public IReadOnlyList<RuntimeSoldierNamePool> NamePools { get; init; } = [];

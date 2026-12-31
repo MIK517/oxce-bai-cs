@@ -82,6 +82,7 @@ public sealed class BattlescapeStateTests
         public BattleMedikitView? QueryMedikit(int unitId, int itemId) => throw new NotSupportedException();
         public BattleUnitStatsView? QueryUnitStats(int unitId) => throw new NotSupportedException();
         public BattleAlienInventoryView? QueryAlienInventory(int unitId) => throw new NotSupportedException();
+        public IReadOnlyList<int>? QueryUnitResponses(int unitId, BattleUnitResponse response) => throw new NotSupportedException();
         public BattleOverview? QueryBattle() => throw new NotSupportedException();
         public long? QueryBattleRevision() => throw new NotSupportedException();
         public BattleAbortView? QueryAbort() => throw new NotSupportedException();

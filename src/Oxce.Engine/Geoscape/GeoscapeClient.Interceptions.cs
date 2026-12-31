@@ -27,8 +27,14 @@ public sealed partial class GeoscapeClient
     // think, and with it the dogfight timer and windows, wait beneath them.
     private bool GeoscapeCovered => Covered;
 
-    private void RefreshInterceptions() =>
+    private void RefreshInterceptions()
+    {
+        var before = _interceptions;
         _interceptions = [.. (_session.Interceptions?.QueryInterceptions() ?? []).OrderBy(static window => window.Number)];
+        // GeoscapeState::time5Seconds, where a dogfight is to start.
+        if (_interceptions.Any(window => !before.Any(old => (old.BaseId, old.CraftTypeId, old.CraftId, old.UfoUniqueId) == (window.BaseId, window.CraftTypeId, window.CraftId, window.UfoUniqueId))))
+            Play(InterceptionMusic);
+    }
 
     /// <summary>
     /// What the host's pump left: its clock and dogfight steps (GeoscapeState::think), shown as the geoscape shows them. The host decides

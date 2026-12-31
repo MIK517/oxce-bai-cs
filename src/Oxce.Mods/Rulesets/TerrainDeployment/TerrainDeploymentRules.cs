@@ -89,6 +89,9 @@ public sealed record AlienDeploymentRule(
     /// <summary><c>objectiveComplete</c> and <c>objectiveFailed</c>: [text, score] (AlienDeployment::getObjectiveCompleteInfo and getObjectiveFailedInfo).</summary>
     public DeploymentObjectiveText ObjectiveComplete { get; init; } = DeploymentObjectiveText.None;
     public DeploymentObjectiveText ObjectiveFailed { get; init; } = DeploymentObjectiveText.None;
+
+    /// <summary><c>alertSound</c>, before its mod's offset in <c>GEO.CAT</c>.</summary>
+    public RuleIndexReference AlertSound { get; init; } = new(-1, "");
 }
 
 /// <summary>The text and score of a deployment's objective line in the debriefing; no line when <see cref="Text"/> is empty.</summary>
@@ -187,6 +190,7 @@ internal sealed class AlienDeploymentBuilder
     public List<YamlNode> AlienRaceEvolution { get; set; } = [];
     public DeploymentObjectiveText ObjectiveComplete { get; set; } = DeploymentObjectiveText.None;
     public DeploymentObjectiveText ObjectiveFailed { get; set; } = DeploymentObjectiveText.None;
+    public RuleIndexReference AlertSound { get; set; } = new(-1, "");
 }
 
 internal static class DeploymentDefaults

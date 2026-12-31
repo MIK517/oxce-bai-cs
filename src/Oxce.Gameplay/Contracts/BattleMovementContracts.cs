@@ -61,6 +61,11 @@ public sealed record WalkUnit(int UnitId, BattlePosition Target, BattleMoveType 
 
     /// <summary><see cref="BattleWalkRest.SpottedCount"/> of the rest that <see cref="Route"/> is; 0 without a route, and never more than the unit has spotted this turn.</summary>
     public int SpottedCount { get; init; }
+
+    /// <summary>Whether a refusal of a walk found a way and only its first step could not be made. The reference's walk has begun then, and ends at once.</summary>
+    /// <param name="code">The refusal's code.</param>
+    public static bool FoundWay(string code) => code == BattleMovementReasons.WalkPathBlocked.Code || code == BattleMovementReasons.WalkNotEnoughTimeUnits.Code || code == BattleMovementReasons.WalkNotEnoughEnergy.Code ||
+        code == BattleMovementReasons.WalkTimeUnitsReserved.Code || code == BattleMovementReasons.WalkUnitInTheWay.Code;
 }
 
 /// <summary>The unit up and down buttons (<c>BattlescapeGame::moveUpDown</c>): a flying unit, or one on a ladder or a lift, moves one level.</summary>

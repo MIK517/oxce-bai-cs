@@ -598,6 +598,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
 
     public BattleAlienInventoryView? QueryAlienInventory(BattleViewer viewer, int unitId) => ReadBattle(battle => battle.AlienInventory(viewer, unitId));
 
+    public IReadOnlyList<int>? QueryUnitResponses(BattleViewer viewer, int unitId, BattleUnitResponse response) => ReadBattle(battle => battle.UnitResponses(viewer, unitId, response));
+
     public BattleMedikitAimView? QueryMedikitAim(BattleViewer viewer, int unitId, int itemId) => ReadBattle(battle => battle.MedikitAim(viewer, unitId, itemId));
 
     public BattleMedikitView? QueryMedikit(BattleViewer viewer, int unitId, int itemId) => ReadBattle(battle => battle.OpenMedikit(viewer, unitId, itemId));

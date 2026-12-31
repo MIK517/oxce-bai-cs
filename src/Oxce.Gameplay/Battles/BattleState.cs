@@ -403,6 +403,8 @@ internal sealed partial class BattleState
             GlobalShade = GlobalShade,
             Vision = viewer.Faction == BattleFaction.Player ? KeptMapVision : default,
             IgnoresAutoNightVision = Rules?.Battle.EnviroWithoutAutoNightVision.Contains(EnviroEffectsId) == true,
+            Music = Music,
+            Ambience = new(Ambience, AmbientVolume, AmbienceRandom, MinimumAmbienceRandomDelay, MaximumAmbienceRandomDelay, CurrentAmbienceDelay),
             ManaBar = Rules?.Campaign.Combat is { ManaEnabled: true, ManaBar: true } && ManaUnlocked(CampaignLink?.Research ?? BattleResearchGate.Everything),
         };
     }

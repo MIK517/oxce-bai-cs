@@ -13,5 +13,8 @@ $template = $template.Replace('// UFO_METHODS', (@('void Ufo::setDamage(int dama
     'bool Ufo::isCrashed() const', 'bool Ufo::isDestroyed() const') | ForEach-Object { Select-ReferenceBlock $ufo $_ }) -join "`n")
 $template = $template.Replace('// BASE_DEFENSE_METHODS', (@('bool BaseDefenseState::applyDamage(const RuleBaseFacility* rule)',
     'void BaseDefenseState::nextStep()') | ForEach-Object { Select-ReferenceBlock $defense $_ }) -join "`n")
-if ($template -match '// (DAMAGE|UFO|BASE)_[A-Z_]+') { throw 'Unreplaced probe marker.' }
+$timer = Read-ReferenceFile 'src/Engine/Timer.cpp'
+$template = $template.Replace('// TIMER_METHODS', (@('void Timer::start()', 'void Timer::think(State* state, Surface* surface)',
+    'void Timer::setInterval(Uint32 interval)') | ForEach-Object { Select-ReferenceBlock $timer $_ }) -join "`n")
+if ($template -match '// (DAMAGE|UFO|BASE|TIMER)_[A-Z_]+') { throw 'Unreplaced probe marker.' }
 Invoke-ReferenceCapture -Name 'strategic-base-defense' -Source $template -Options '/W3'

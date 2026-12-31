@@ -1,6 +1,7 @@
 using System.Globalization;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Input;
 using Oxce.Engine.Timing;
 using Oxce.Mods.Rulesets.Runtime;
@@ -34,8 +35,8 @@ public readonly record struct ScreenWindowMode(
     (int X, int Y)? Position,
     bool Centered);
 
-/// <summary>The volumes of <c>Game::setVolume</c>, from 0 to 128.</summary>
-public readonly record struct GameVolumes(int Sound, int Music, int Interface);
+/// <summary>The volumes of <c>Game::setVolume</c>, from 0 to 128, and the port's own of a battle's ambience, in percent of what the sound's gives it.</summary>
+public readonly record struct GameVolumes(int Sound, int Music, int Interface, int Ambience = 100);
 
 /// <summary>
 /// The app's composition of the presentation, Game.cpp's constructor and run loop without SDL: the screen context with
@@ -154,14 +155,15 @@ public sealed partial class ScreenApp
         Context.Ui.Apply(options);
         ApplyInputOptions(options);
         SetVolumes(options);
+        if (Context.Audio is { } audio) TakeOptions(audio);
         Context.Language = _loadLanguage?.Invoke(options);
         if (Context.Language is { } language) Options = Options.With("language", language.Id);
     }
 
-    /// <summary>The volumes in force: the options', or while a slider of the audio page moves the draft's.</summary>
+    /// <summary>The volumes in force: the options', or while the options are edited the draft's, which a slider of the audio page or a click in the advanced options previews.</summary>
     public GameVolumes Volumes { get; private set; }
 
-    /// <summary><c>Game::setVolume</c>, called with the <see cref="Volumes"/> in force when it is set, then with every change. The audio branch sets it.</summary>
+    /// <summary><c>Game::setVolume</c>, called with the <see cref="Volumes"/> in force when it is set, then with every change. <see cref="UseAudio"/> sets it.</summary>
     public Action<GameVolumes>? VolumesChanged
     {
         get;
@@ -172,11 +174,32 @@ public sealed partial class ScreenApp
         }
     }
 
+    /// <summary>
+    /// The sounds of the application's screens, its volumes and its mute in the background are <paramref name="audio"/>'s, whose waiting sounds start in <see cref="Think"/>. Who made it closes it.
+    /// </summary>
+    public void UseAudio(AudioService audio)
+    {
+        Context.Audio = audio ?? throw new ArgumentNullException(nameof(audio));
+        TakeOptions(audio);
+        VolumesChanged = volumes => audio.SetVolumes(volumes.Sound, volumes.Music, volumes.Interface, volumes.Ambience);
+        BackgroundMute = audio.SetBackground;
+        Context.ButtonPressSound = audio.PlayButtonPress;
+        // Only the top's windows open, and each only once.
+        Context.WindowPopupSound = () =>
+        {
+            var top = Compositor.Top;
+            audio.PlayWindowPopup(() => top is null || Compositor.States.Contains(top));
+        };
+    }
+
+    private void TakeOptions(AudioService audio) =>
+        (audio.Stereo, audio.MusicAlwaysLoops, audio.OriginalSpeed) = (Options.GetBool("StereoSound"), Options.GetBool("musicAlwaysLoop"), Options.GetBool(UserOptionCatalog.OriginalSampleSpeedId));
+
     /// <summary>Takes the volumes of the options, which need not be the application's yet.</summary>
     public void SetVolumes(UserOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var volumes = new GameVolumes(options.GetInt("soundVolume"), options.GetInt("musicVolume"), options.GetInt("uiVolume"));
+        var volumes = new GameVolumes(options.GetInt("soundVolume"), options.GetInt("musicVolume"), options.GetInt("uiVolume"), options.GetInt(UserOptionCatalog.AmbienceVolumeId));
         if (volumes == Volumes) return;
         Volumes = volumes;
         VolumesChanged?.Invoke(volumes);
@@ -228,6 +251,7 @@ public sealed partial class ScreenApp
     public void DropContent()
     {
         Context.Content = RuntimePresentationContent.Empty;
+        Context.Audio?.DropContent();
         Context.Language = null;
         _loadLanguage = null;
     }
@@ -260,6 +284,7 @@ public sealed partial class ScreenApp
             if (Compositor.Initialized) (Compositor.Top as LegacyLoopState)?.Tick(interval);
         });
         Compositor.Think();
+        Context.Audio?.Update();
         return TakeRequest(ScreenHostRequest.None);
     }
 

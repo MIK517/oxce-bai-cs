@@ -29,6 +29,33 @@ public sealed record RestoreInterception(int Interception) : ICampaignCommand;
 /// <summary>Toggles one craft weapon of an interception (DogfightState::weaponClick).</summary>
 public sealed record ToggleInterceptionWeapon(int Interception, int Slot) : ICampaignCommand;
 
+/// <summary>What happens in an interception that a client shows or plays; the reference plays a sound at each.</summary>
+public enum InterceptionFact
+{
+    /// <summary>The window's first step.</summary>
+    Began,
+    /// <summary>A weapon of the craft fired.</summary>
+    CraftFired,
+    /// <summary>The UFO fired.</summary>
+    UfoFired,
+    /// <summary>A shot or the missile that the craft is hit the UFO, also without damage.</summary>
+    UfoHit,
+    /// <summary>A shot of the UFO damaged the craft.</summary>
+    CraftHit,
+    /// <summary>The craft is destroyed; a missile also by its own hit.</summary>
+    CraftDestroyed,
+    /// <summary>The craft destroyed the UFO. Another window at the same UFO tells nothing.</summary>
+    UfoDestroyed,
+    /// <summary>The craft made the UFO crash, whatever comes of the crash.</summary>
+    UfoCrashed,
+}
+
+/// <summary>One thing that happened in a step of an interception, in the order of the step.</summary>
+/// <param name="Interception">The window's number.</param>
+/// <param name="Fact">What happened.</param>
+/// <param name="Sound">For a shot, the sound of <c>GEO.CAT</c> that the weapon's or the UFO's rule has, or -1.</param>
+public sealed record InterceptionAction(int Interception, InterceptionFact Fact, int Sound = -1) : ICampaignEvent;
+
 public sealed record InterceptionEnded(int Interception, int BaseId, string CraftTypeId, int CraftId, int UfoUniqueId) : ICampaignEvent;
 
 public sealed record CampaignInterceptionWeapon(int Slot, string RuleId, int Ammo, bool Enabled);
@@ -188,6 +215,8 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
 
         var events = new List<ICampaignEvent>();
         var ended = Step(_interceptions);
+        // The windows' own order; the forecast's copies kept theirs to themselves.
+        foreach (var dogfight in _interceptions) events.AddRange(dogfight.TakeActions());
         foreach (var dogfight in _interceptions) WriteBack(dogfight);
         foreach (var dogfight in ended)
         {
@@ -334,7 +363,8 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         {
             Key = snapshot.UniqueId,
             Rule = new DogfightUfoRule(rule.WeaponRange, rule.WeaponPower, rule.WeaponReload, rule.Radius, rule.Score, rule.BreakOffTime,
-                rule.SoftlockThreshold, rule.SplashdownSurvivalChance, rule.Unmanned, rule.BlobSize),
+                rule.SoftlockThreshold, rule.SplashdownSurvivalChance, rule.Unmanned, rule.BlobSize)
+            { FireSound = rule.FireSound },
             Stats = new DogfightStats(stats.DamageMaximum, stats.SpeedMaximum, stats.Acceleration, stats.HitBonus, stats.AvoidBonus,
                 stats.PowerBonus, stats.Armor, stats.ShieldCapacity, stats.ShieldRecharge, stats.ShieldBleedThrough),
         };
@@ -408,7 +438,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
             weapons[slot] = new DogfightWeapon(new DogfightWeaponRule(weaponRule.Damage, weaponRule.ShieldDamageModifier, weaponRule.Range,
                 weaponRule.Accuracy, weaponRule.ReloadCautious, weaponRule.ReloadStandard, weaponRule.ReloadAggressive, weaponRule.AmmoMaximum,
                 (DogfightProjectileType)weaponRule.ProjectileType, weaponRule.ProjectileSpeed, weaponRule.TractorBeamPower)
-            { UnifiedDamage = unified }, saved.Ammo, saved.Disabled);
+            { UnifiedDamage = unified, Sound = weaponRule.Sound }, saved.Ammo, saved.Disabled);
         }
         var (pilots, pilotIds) = PilotList(owner, craft, rule, type, state);
         // Craft::getPilotList leaves _pilots alone when the craft has no pilot seats.

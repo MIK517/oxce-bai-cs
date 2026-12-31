@@ -349,11 +349,14 @@ public sealed class StrategicPromotionTests
         Assert.Empty(campaign.Execute(new SetInterceptionMode(window.Number, InterceptionMode.Aggressive)).Events);
         Assert.Empty(control.Execute(new SetInterceptionMode(window.Number, InterceptionMode.Aggressive)).Events);
         var ended = false;
+        // The shadow never stepped its window, whose first step here is its start.
+        Assert.Equal([new InterceptionAction(window.Number, InterceptionFact.Began)], campaign.Execute(new AdvanceInterceptions()).Events);
+        Assert.Single(control.Execute(new AdvanceInterceptions()).Events);
         for (var step = 0; step < 5000 && !ended; step++)
         {
             var played = campaign.Execute(new AdvanceInterceptions()).Events;
             var expectedStep = control.Execute(new AdvanceInterceptions()).Events;
-            Assert.Equal(expectedStep.Select(static e => e.GetType()), played.Select(static e => e.GetType()));
+            Assert.Equal(expectedStep, played);
             ended = played.Any(static e => e is InterceptionEnded);
         }
         Assert.True(ended);

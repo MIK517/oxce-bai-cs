@@ -16,6 +16,7 @@ not required.
 | YAML | Parse a 1,000-entry ruleset-shaped mapping and repeatedly look up keys near its end plus missing keys. |
 | Phase 3/4 content | Compose, type, dependency-validate, compile defaults/tags/events/rule scripts/stat bonuses, and normalize the bundled script-content fixture through the aggregate snapshot. |
 | Indexed rendering | Opaque 320x200 blit, transparent 64x80 sprite blit, six-point polygon fill, and 640x400 indexed-to-RGBA conversion. |
+| Audio (`--audio-profile`) | The mixer's buffers from the first one of a process on, with every voice and a track; the pieces of a folder's MIDI files with a given font. |
 | Audio | Mix 1,024 stereo frames from sixteen looping 48 kHz stereo voices, both uncontended and while a control thread continuously changes bus gain. |
 | Content lifetime | Compare normal runtime publication with explicit audit-artifact retention for the public script-content fixture. |
 | Script VM | Compare the allocating result adapter with prepared scalar, host-call, and three-program event frames. |
@@ -1136,3 +1137,34 @@ Rule linking is unchanged code. Its higher time is probably the garbage of the s
 Writing the image after a fresh build takes 1.8–1.9 s instead of 2.4–2.5 s. The 5 s target for a warm start is met on this
 installation. The items section is the longest, so splitting the others further would gain nothing; splitting the items in
 eight was tried and gained nothing either.
+
+## The audio callback and MIDI (Phase 8 branch 5 S15, 2026-12-30)
+
+Release, AMD Ryzen 9 7940HS (8 cores, 16 threads), Windows 11, .NET 10; nothing else ran, with 4 to 10% of the processor in use, but for the one run that the table names.
+
+**The callback** against its target, 99% within 25% of a buffer. `--audio-profile` mixes 1,024 frames with the 15 voices of the mixer in use and a track at another rate; two runs, the higher number:
+
+| Rate of the device (a buffer) | Median | 99% | Slowest |
+|---|---:|---:|---:|
+| 22,050 Hz (46.4 ms) | 0.16 ms | 0.29 ms (0.6%) | 1.1 ms |
+| 48,000 Hz (21.3 ms) | 0.16 ms | 0.29 ms (1.4%) | 1.1 ms |
+
+In the application, over SDL's dummy driver, which runs at 44,100 Hz and so asks the mixer's 22,050 Hz for 512 frames (23.2 ms) at a time:
+
+| Run | Calls | 99% | Slowest but for the first | Allocated |
+|---|---:|---:|---:|---:|
+| UFO from the menu through a battle to the globe, AdLib | 1,596 | 0.07 ms | 0.18 ms | 0 |
+| TFTD, the same, MIDI with `gm.dls` | 3,664 | 0.08 ms | 0.13 ms | 0 |
+| Rosigma, the same, OGG, with a test suite beside it | 6,158 | 0.08 ms | 1.8 ms | 0 |
+| The geoscape alone, UFO, TFTD and Rosigma | 421 to 477 | 0.09 to 0.21 ms | 4.1 to 6.6 ms | 0 |
+| `--sdl-audio-smoke`, every voice, one second | 44 to 55 | 4.4 to 6.9 ms (19 to 30%) | the same | 0 |
+
+**The target is met once the code is compiled, and is missed at times in the first second,** which has the compilation in it. A quarter of the smoke run's buffer is 5.8 ms: six of eleven later runs were over it. With so few calls the 99% is the slowest one.
+The very first call is not in these numbers. In the profile, which counts it, it took 9 to 10.8 ms at 22,050 Hz, 23% of the buffer at most. No buffer was late.
+
+**MIDI**, `--audio-profile --midi`, TFTD's 20 files, 15,608 pieces of 4,096 frames, 92.9 ms of sound each, of which 2 s are decoded ahead:
+
+| Font | Median | 99% | 99.9% | Slowest |
+|---|---:|---:|---:|---:|
+| Windows' `gm.dls` | 0.79 ms | 2.2 ms | 3.2 ms | 13.3 ms |
+| GeneralUser GS 2.0.3 | 1.27 ms | 3.2 ms | 5.1 ms | 13.3 ms |

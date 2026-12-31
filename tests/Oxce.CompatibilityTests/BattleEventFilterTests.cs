@@ -89,7 +89,7 @@ public sealed class BattleEventFilterTests
     public void APanicIsShownToXcomForEveryUnitAndToAnotherSideForTheUnitsItSees()
     {
         var (campaign, battle, _, alien) = Playing();
-        var panic = new UnitPanicked(alien.Id, false, true) { UnitType = "STR_ALIEN", Gender = 1, Position = alien.Position, SoundPlayed = true };
+        var panic = new UnitPanicked(alien.Id, false, true) { UnitType = "STR_ALIEN", Gender = 1, Position = alien.Position, Sound = 5 };
         battle.Events.Add(panic);
         // The hostile viewer owns the alien; the player has not seen it: its screen says which kind of unit panicked and where, as the reference's, but not which one, nor that it flees (ADR 0042).
         var (player, hostile) = Shown(campaign, panic);

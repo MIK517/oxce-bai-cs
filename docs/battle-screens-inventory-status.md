@@ -664,7 +664,7 @@ The findings on S1 to S17 and on the fixes that S20 made. Each code change has a
 - **`--campaign-sdl`** writes the options also when the save throws (`GameApplicationTests.TheCampaignCommandWritesTheOptionsAlsoWhenTheSaveThrows`).
 - **Documents:** the plan's checks of a layout, the inventory with a base (branch 8), the debug mode's ID and the quick battle's windows (branch 11), ADR 0056 on the aim after a throw and the promoted of a lost base, and older records that named replaced screens.
 
-The inventory's unload button plays the drop's sound by the depth, as each drop does, where the reference takes the surface's also under water (`getSoundByDepth(0, Mod::ITEM_DROP)`, `InventoryState.cpp:1234`): a difference that is kept and that branch 5 will make heard.
+The inventory's unload button plays the drop's sound by the depth, as each drop does, where the reference takes the surface's also under water (`getSoundByDepth(0, Mod::ITEM_DROP)`, `InventoryState.cpp:1234`): a difference that this branch kept. Branch 5's S7 removed it when the sounds became heard: the button takes the surface's, as there.
 
 ## S21 — The branch audit, second part (2026-12-28)
 
@@ -779,8 +779,7 @@ This branch is done. **Branch 5, `claude/game-audio`**, is next ([plan](phase-8-
 What it finds here:
 
 - **Cues are recorded, none is heard.** The battle's sounds are events and calls of `BattlescapeState` since branch 3 ([its list](battle-map-status.md#left-to-build-on)); the inventory's are its widget's (`Inventory.Play`, S7).
-- **A kept difference** that becomes audible: the unload button plays the drop's sound by the depth, where the reference takes the surface's also under water ([S21's first part](#s21--the-branch-audit-first-part-2026-12-28)).
-- **Its own refusal:** `BattlescapeState.MusicTrackCode`, for `keySelectMusicTrack` and the music button of the extended links (`SelectMusicTrackState`).
+- **Its own refusal,** for `keySelectMusicTrack` and the music button of the extended links (`SelectMusicTrackState`), until its S14.
 - **A key that is missing without a refusal:** Ctrl and X turns `oxceEnableUnitResponseSounds` over where the mod has `enableUnitResponseSounds` (`BattlescapeState.cpp:2885-2891`). Here it does nothing and shows no code: the option is only stored, and the mod's switch is not read yet.
 - **The volumes** of the options are stored and told to the app, which plays nothing ([plan](phase-8-plan.md), branch 2's row S11).
 - **To repeat** when it touches a battle screen: the runs named under S21 in "Left to build on".

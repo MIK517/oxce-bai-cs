@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Gameplay.Battles;
@@ -7,7 +8,7 @@ namespace Oxce.Gameplay.Battles;
 /// unit, the berserk's start) and <c>UnitPanicBState</c> (the berserk's turns and up to ten shots, then the unit stands, loses its time units and gains 15 morale).
 /// The status itself is set by <c>prepareMorale</c> (S10). While the panics run, <c>getPanicHandled</c> is false: the flight keeps no reserve and a berserk shot is
 /// less accurate and aims at the tile's centre (the reference's flag is X-COM's alone; the port runs a human-played hostile or neutral side's panics the same way,
-/// ADR 0042). The sounds and the message box are presentation: <see cref="UnitPanicked"/> carries the message.
+/// ADR 0042). The message box is presentation: <see cref="UnitPanicked"/> carries the message and the sound, which the host chooses without a draw (ADR 0057).
 /// </summary>
 internal sealed partial class BattleState
 {
@@ -85,20 +86,21 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>BattleUnit::getName</c> for a message: the string key of a unit that is no soldier (its type, or its race when the type has no <c>STR_</c>; the type again when it has no
-    /// race, where the reference's name is empty), or the soldier's name from the campaign.
+    /// race, where the reference's name is empty), or the soldier's name with its stat string from the campaign.
     /// </summary>
     private (string Type, string Name) NameOf(BattleUnit unit)
     {
-        if (unit.SoldierId is { } soldier) return ("", CampaignLink?.DescribeSoldier(soldier)?.Name ?? "");
+        if (unit.SoldierId is { } id) return ("", CampaignLink?.SoldierOf(id) is { } soldier ? SoldierNames.WithStats(soldier, RequiredRules, StatStringPsi()) : "");
         return (unit.UnitType.Contains("STR_", StringComparison.Ordinal) || unit.UnitRule is not { Race.Length: > 0 } rule ? unit.UnitType : rule.Race, "");
     }
 
-    /// <summary><c>handlePanickingUnit</c>'s <c>soundPlayed</c>: the unit's rule, or the soldier's for its gender, lists a sound (which one plays is the client's, ADR 0042).</summary>
-    private bool HasPanicSound(BattleUnit unit, bool berserk)
+    /// <summary><c>handlePanickingUnit</c>'s sound: one of the unit's rule's, or of the soldier's for its gender; null without any. An armor has none. Nothing is drawn from the game's stream (ADR 0057).</summary>
+    private int? PanicSound(BattleUnit unit, bool berserk)
     {
-        if (unit.SoldierId is null) return unit.UnitRule is { } rule && (berserk ? rule.HasBerserkSound : rule.HasPanicSound);
-        return CampaignLink?.SoldierOf(unit.SoldierId.Value) is { } soldier && RequiredRules.Soldiers.TryGet(soldier.SoldierType, out var handle) &&
-            RequiredRules.Soldiers[handle].Value.HasPanicSound(berserk, female: unit.Gender == 1);
+        var equipment = RequiredRules.Battle.Equipment;
+        var sounds = unit.SoldierId is null ? (berserk ? unit.UnitRule?.BerserkSounds : unit.UnitRule?.PanicSounds)
+            : (berserk ? equipment.SoldierBerserkSounds : equipment.SoldierPanicSounds).GetValueOrDefault(unit.UnitType)?.For(unit.Gender == FemaleGender);
+        return sounds is { Count: > 0 } ? DrawSound(sounds) : null;
     }
 
     private void RunPanic(BattleUnit unit)
@@ -109,7 +111,7 @@ internal sealed partial class BattleState
         var flee = RandomPercent(50);
         var flees = !berserk && flee;
         var (type, name) = NameOf(unit);
-        Events.Add(new UnitPanicked(unit.Id, berserk, flees) { UnitType = type, Name = name, Gender = unit.Gender, Position = unit.RequiredPosition, SoundPlayed = HasPanicSound(unit, berserk) });
+        Events.Add(new UnitPanicked(unit.Id, berserk, flees) { UnitType = type, Name = name, Gender = unit.Gender, Position = unit.RequiredPosition, Sound = PanicSound(unit, berserk) });
         if (flees)
         {
             if (HandWeapon(unit, RightHand) is { } right) ItemDrop(unit.RequiredPosition, right, true);

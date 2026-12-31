@@ -236,6 +236,7 @@ internal sealed partial class BattleState
             FuseSettable = Options.FuseTypeOf(battleRule) == SetFuseType,
             FuseDefault = FuseTimerDefault(battleRule),
             IsPsiAmp = rule.BattleType == RuntimeBattleItem.PsiAmpBattleType,
+            IsFirearm = rule.BattleType == RuntimeBattleItem.FirearmBattleType,
             UseAims = rule.BattleType is RuntimeBattleItem.PsiAmpBattleType or RuntimeBattleItem.MindProbeBattleType,
             LaunchRefusal = unready?.Code ?? "",
             LaunchRefusalKey = unready?.TextKey ?? "",

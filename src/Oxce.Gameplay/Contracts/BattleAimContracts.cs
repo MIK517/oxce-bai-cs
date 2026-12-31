@@ -144,6 +144,9 @@ public sealed record BattleAimMenuView(int UnitId, int ItemId, IReadOnlyList<Bat
     /// <summary>The weapon is a psi amp: its use line is a psi attack, not a medikit's, scanner's or mind probe's.</summary>
     public bool IsPsiAmp { get; init; }
 
+    /// <summary>The weapon is a firearm, whose choice a unit answers (<see cref="BattleUnitResponse.SelectWeapon"/>).</summary>
+    public bool IsFirearm { get; init; }
+
     /// <summary>The weapon's use line takes a target tile with a unit (a psi amp's, a mind probe's): the client aims it. A medikit's and a scanner's use no target.</summary>
     public bool UseAims { get; init; }
 

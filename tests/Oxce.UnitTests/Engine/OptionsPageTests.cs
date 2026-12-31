@@ -1,12 +1,16 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Oxce.Core.Options;
+using Oxce.Engine;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
 using Oxce.Mods.Rulesets.Content;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
+using Oxce.UnitTests.Formats;
+using Oxce.UnitTests.Resources;
 using Xunit;
 
 namespace Oxce.UnitTests.Engine;
@@ -305,22 +309,68 @@ public sealed class OptionsPageTests
     [InlineData(false)]
     public void TheVolumesAreToldWhileASliderMovesAndCancelBringsTheStoredOnesBack(bool ok)
     {
-        var page = Open(Audio, UserOptions.Defaults.With("soundVolume", "40").With("musicVolume", "50").With("uiVolume", "60"));
+        var page = Open(Audio, UserOptions.Defaults.With("soundVolume", "40").With("musicVolume", "50").With("uiVolume", "60").With("portAmbienceVolume", "70"));
         // Who sets the callback hears the volumes in force at once.
-        Assert.Equal([new GameVolumes(40, 50, 60)], _volumes);
-        Assert.Equal(new GameVolumes(40, 50, 60), _harness.App.Volumes);
+        Assert.Equal([new GameVolumes(40, 50, 60, 70)], _volumes);
+        Assert.Equal(new GameVolumes(40, 50, 60, 70), _harness.App.Volumes);
         Drag(page.MusicVolume, left: false);
         Drag(page.SoundVolume, left: true);
         Drag(page.InterfaceVolume, left: false);
-        var chosen = new GameVolumes(0, 128, 128);
-        Assert.Contains(new GameVolumes(40, 128, 60), _volumes);
-        Assert.Contains(new GameVolumes(0, 128, 60), _volumes);
+        var chosen = new GameVolumes(0, 128, 128, 70);
+        Assert.Contains(new GameVolumes(40, 128, 60, 70), _volumes);
+        Assert.Contains(new GameVolumes(0, 128, 60, 70), _volumes);
         Assert.Equal((chosen, chosen), (_volumes[^1], _harness.App.Volumes));
         // Told, but not the application's options yet.
         Assert.Equal(50, _harness.App.Options.GetInt("musicVolume"));
         _harness.Click(ok ? page.Ok : page.Cancel);
-        Assert.Equal(ok ? chosen : new GameVolumes(40, 50, 60), _volumes[^1]);
+        Assert.Equal(ok ? chosen : new GameVolumes(40, 50, 60, 70), _volumes[^1]);
         Assert.Equal((ok ? 128 : 50, ok ? 1 : 0), (_harness.App.Options.GetInt("musicVolume"), _saved.Count));
+    }
+
+    [Fact]
+    public void ASliderOfTheSoundsPlaysItsSampleWhenItIsLetGoAndThePageNamesTheSoundsEdition()
+    {
+        using var game = new SoundLibraryTests.Game();
+        game.Write("SOUND/SOUND2.CAT", SoundLibraryTests.Cat(SoundLibraryTests.Raw(1), SoundLibraryTests.Raw(2)));
+        game.Write("SOUND/SOUND1.CAT", SoundLibraryTests.Cat(SoundLibraryTests.Raw(3)));
+        var device = new RecordingAudioDevice();
+        var loads = new HeldLoads();
+        using var audio = new AudioService(() => device, loads: loads);
+        audio.SetContent(game.Library(), RuntimeInterfaceSounds.Default with { ButtonPress = 0, UfoFire = 1 });
+        var page = Open(Audio, audio: audio);
+        Assert.Equal("NOW 1.0", page.CurrentSound.Content);
+        AudioServiceTests.Settle(audio, loads);
+        var before = audio.Cues.Count;
+        Drag(page.MusicVolume, left: true);
+        Assert.Equal(before, audio.Cues.Count);
+        _harness.Press(page.SoundVolume.X + 20, page.SoundVolume.Y + 8);
+        Assert.Equal(before, audio.Cues.Count);
+        _harness.Release(page.SoundVolume.X + 20, page.SoundVolume.Y + 8);
+        Drag(page.InterfaceVolume, left: true);
+        Assert.Equal([(1, AudioBus.Effects), (0, AudioBus.UserInterface)], audio.Cues.Skip(before).Select(static cue => (cue.Index, cue.Bus!.Value)));
+        AudioServiceTests.Settle(audio, loads);
+        Assert.Equal([SoundLibraryTests.Ufo(2), SoundLibraryTests.Ufo(1)], device.Played.TakeLast(2).Select(static played => (int)played.FirstSample));
+        // Moved to its left end, the interface's slider has taken its own sound away.
+        Assert.Equal(0, device.Gains[AudioBus.UserInterface]);
+    }
+
+    [Theory]
+    [InlineData("wav", "NOW WAV")]
+    [InlineData("", "NOW Adlib")]
+    public void ThePageNamesTheFormatOfTheMusicThatPlays(string extension, string text)
+    {
+        using var game = new SoundLibraryTests.Game("musics:\n  - type: GMGEO1\n");
+        if (extension.Length != 0) game.Write($"SOUND/gmgeo1.{extension}", SoundFileCodecTests.Wave(1, 2, 3));
+        var loads = new HeldLoads();
+        using var audio = new AudioService(static () => new RecordingAudioDevice(), loads: loads, decode: static _ => { });
+        audio.SetContent(null, RuntimeInterfaceSounds.Default, MusicLibraryTests.Library(game));
+        audio.PlayMusic("GMGEO");
+        AudioServiceTests.Settle(audio, loads);
+        var page = Open(Audio, audio: audio, options: UserOptions.Defaults.With("musicAlwaysLoop", "true"));
+        Assert.Equal(text, page.CurrentMusic.Content);
+        Assert.True(audio.MusicAlwaysLoops);
+        _harness.App.ApplyOptions(UserOptions.Defaults);
+        Assert.False(audio.MusicAlwaysLoops);
     }
 
     [Theory]
@@ -450,7 +500,7 @@ public sealed class OptionsPageTests
     }
 
     private T Open<T>(Func<ScreenContext, OptionsOrigin, int?, T> create, UserOptions? options = null, OptionsOrigin origin = OptionsOrigin.Menu,
-        int? battleDepth = null, RuntimePresentationContent? content = null) where T : OptionsBaseState
+        int? battleDepth = null, RuntimePresentationContent? content = null, AudioService? audio = null) where T : OptionsBaseState
     {
         _saved.Clear();
         _asked.Clear();
@@ -458,6 +508,7 @@ public sealed class OptionsPageTests
         _stored = options ?? UserOptions.Defaults;
         _harness = new ScreenHarness(content, _stored, Strings);
         _harness.App.VolumesChanged = _volumes.Add;
+        if (audio is not null) _harness.App.UseAudio(audio);
         _application.Options = new GameOptions(_harness.App, () => _stored, _saved.Add, SetCampaign);
         _harness.Push(context => new MainMenuState(context, _application));
         Options.Begin();

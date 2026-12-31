@@ -19,7 +19,7 @@ The current runtime boundary, findings, and ordered follow-up work are recorded 
 | Project | Responsibility |
 |---|---|
 | `Oxce.Core` | Small shared primitives, identifiers, coordinates, time, owned structured diagnostics, randomness abstractions, and the user options: the catalog of the options the reference registers, `UserOptions` and the user-folder policy (platform folders, portable `user/`; [ADR 0046](decisions/0046-user-options.md)) |
-| `Oxce.Formats` | YAML compatibility DOM and codecs for original X-COM binary/resource formats, and the `options.cfg` file store with its physical user-folder file system and write probe ([ADR 0046](decisions/0046-user-options.md)) |
+| `Oxce.Formats` | YAML compatibility DOM and codecs for original X-COM binary/resource formats, the audio decoders and synthesizers in managed code ([ADR 0057](decisions/0057-game-audio-playback.md); its packages are NLayer and MeltySynth), and the `options.cfg` file store with its physical user-folder file system and write probe ([ADR 0046](decisions/0046-user-options.md)) |
 | `Oxce.Scripting` | OXCE lexer/parser, type system, compiler/IR, VM, events, bindings infrastructure |
 | `Oxce.Mods` | Installation bootstrap, mod discovery/order, ruleset composition, typed rules, resource catalog |
 | `Oxce.Resources` | Resolved-resource runtime, lazy decoding, streaming, bounded caches, preload groups, and cache/archive telemetry |
@@ -50,6 +50,7 @@ App -> Extensions -> Gameplay
 Extensions -> Extensions.Abstractions
 App -> Engine -> Resources -> Mods
 Engine -> Rendering
+Engine -> Formats (the audio sources, through Resources)
 Resources -> Formats -> Core
 Resources -> Rendering -> Core
 App -> Savegames -> Gameplay

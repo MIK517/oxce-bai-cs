@@ -82,7 +82,7 @@ public static class ModUserOptions
     }
 
     /// <summary>
-    /// <c>OptionInfo::load(map, false)</c> for every option with a category that is not a key binding, over a map without the removed keys: a bool is read as <c>boolalpha</c> reads it
+    /// <c>OptionInfo::load(map, false)</c> for every option with a category that is not a key binding or the player's alone, over a map without the removed keys: a bool is read as <c>boolalpha</c> reads it
     /// (the case-sensitive <c>true</c> prefix, anything else false), an int through a decimal stream (its leading digits, 0 without any), a string as it is; a key of the map that
     /// no such option has is ignored.
     /// </summary>
@@ -90,7 +90,7 @@ public static class ModUserOptions
     {
         foreach (var info in UserOptionCatalog.All)
         {
-            if (info.Type == UserOptionType.KeyBinding || info.Category.Length == 0 || removed.Contains(info.Id) || !map.TryGetValue(info.Id, out var text)) continue;
+            if (info.Type == UserOptionType.KeyBinding || info.Category.Length == 0 || info.PlayerOnly || removed.Contains(info.Id) || !map.TryGetValue(info.Id, out var text)) continue;
             options = options.With(info.Id, info.Type switch
             {
                 UserOptionType.Boolean => ReadBoolean(text) ? "true" : "false",

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "id": "strategic-base-defense",
-  "description": "Base defense rounds from the verbatim BaseDefenseState::nextStep and applyDamage, Ufo::setDamage/setShield/isCrashed/isDestroyed and RuleDamageType::getRandomDamage; scripted raw RNG through RandomState::generate, stubbed text and sound.",
+  "description": "Base defense rounds from the verbatim BaseDefenseState::nextStep and applyDamage, Ufo::setDamage/setShield/isCrashed/isDestroyed and RuleDamageType::getRandomDamage; Timer's start, think and setInterval at one loop per millisecond; scripted raw RNG through RandomState::generate, stubbed text, sounds logged with their time.",
   "reference": {
     "kind": "cpp-reference",
     "repository": "oxce-bai",
     "commit": "4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15",
     "buildOptions": {
-      "sources": "Geoscape/BaseDefenseState.cpp; Savegame/Ufo.cpp; Mod/RuleDamageType.cpp",
+      "sources": "Geoscape/BaseDefenseState.cpp; Savegame/Ufo.cpp; Mod/RuleDamageType.cpp; Engine/Timer.cpp",
       "probe": "fixtures/reference-probes/savegames/strategic_base_defense_probe.cpp",
       "capture": "tools/capture-strategic-base-defense-reference.ps1",
       "compiler": "MSVC x64 /std:c++20; reference statements inserted verbatim"
@@ -15,14 +15,14 @@
   },
   "inputs": [
     {
-      "size": 11328,
+      "size": 12732,
       "path": "fixtures/reference-probes/savegames/strategic_base_defense_probe.cpp",
-      "sha256": "62c853d9d0fce6ddfd8feef9dab883850716db2c9006831975800adbc701921f"
+      "sha256": "1d665084fe98da95be86c68299ff6854b66b3c31dd185d9a6f80514d31fb393b"
     },
     {
-      "size": 1473,
+      "size": 1773,
       "path": "tools/capture-strategic-base-defense-reference.ps1",
-      "sha256": "f74a1f6c24af100d5d87418af2b0e5456635cefdca8d5cfe7fd9d688bf5518bd"
+      "sha256": "1dc31bed9bce14cf33f1b5608fdae36f1baffef67a27663c7114cad518213780"
     },
     {
       "size": 8745,

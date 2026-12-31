@@ -8,6 +8,9 @@
 # The mainMenu, errorMessages, newGameMenu (S5), geoscape (S5), saveMenus (S7), videoMenu (S10), audioMenu, geoscapeMenu, battlescapeMenu and foldersMenu (S11), controlsMenu and advancedMenu (S12) and modsMenu (S14) categories carry colours of the fixture's own for the menus (Phase 8 branch 2 S4).
 # The debriefing category (Phase 8 branch 4 S16) has a background that a research replaces.
 fontName: Fonts.dat
+constants:
+  goodDebriefingMusic: GMGOOD
+  badDebriefingMusic: GMBAD
 interfaces:
   - type: harness
     palette: PAL_BASESCAPE
@@ -148,6 +151,21 @@ interfaces:
         color2: 58
       - id: text
         color: 59
+  - type: selectMusicTrack
+    backgroundImage: BACK01.SCR
+    elements:
+      - id: palette
+        color: 1
+      - id: window
+        color: 120
+      - id: text
+        color: 121
+      - id: list
+        color: 122
+        color2: 123
+        border: 124
+      - id: button
+        color: 125
   - type: optionsMenu
     backgroundImage: BACK01.SCR
     elements:

@@ -276,9 +276,9 @@ public sealed class BattlePsiTests
     [Fact]
     public void TheInfoboxOfAPsiAttackSaysWhatSucceeded()
     {
-        PsiAttackNoticed? Notice(BattleActionType type, bool aliens = false, bool success = true, string amp = Amp, Action<BattleUnit>? victim = null, bool turned = false)
+        PsiAttackNoticed? Notice(BattleActionType type, bool aliens = false, bool success = true, string amp = Amp, Action<BattleUnit>? victim = null, bool turned = false, Func<string, string>? more = null)
         {
-            var (arena, item) = Psi(amp);
+            var (arena, item) = Psi(amp, more: more);
             var (attacker, target) = aliens ? (arena.Alien, arena.Soldier) : (arena.Soldier, arena.Alien);
             attacker.Stats = attacker.Stats with { PsiSkill = 50 };
             target.Stats = target.Stats with { PsiSkill = 0, PsiStrength = 0 };
@@ -305,6 +305,8 @@ public sealed class BattlePsiTests
         Assert.Null(Notice(BattleActionType.MindControl, aliens: true, success: false));
         // A soldier keeps its ID; any other unit, which X-COM may not see, is named by its type alone.
         Assert.True(lost is { UnitId: >= 0, UnitType: "", Name.Length: > 0 }, $"{lost}");
+        // Soldier::getName(true), as in the panic's message.
+        Assert.Equal("Alex Example/k", Notice(BattleActionType.MindControl, aliens: true, more: static rules => rules + "\nstatStrings:\n  - {string: k, throwing: [0, ~]}\n")!.Name);
         var other = Notice(BattleActionType.MindControl, victim: static unit => unit.Faction = BattleFaction.Player, turned: true)!;
         Assert.True(other is { Notice: BattlePsiNotice.AlienControl, UnitId: -1, UnitType.Length: > 0, Name: "" }, $"{other}");
         // A psi amp's use that worked says nothing.

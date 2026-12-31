@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
 using Oxce.Core.Random;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
@@ -19,8 +20,12 @@ using Oxce.Mods.Loading;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Savegames.Oxce;
 using Oxce.TestExtension;
+using Oxce.Resources;
 using Oxce.TestSupport;
+using Oxce.UnitTests.Engine;
 using Oxce.UnitTests.Extensions;
+using Oxce.UnitTests.Formats;
+using Oxce.UnitTests.Resources;
 using Xunit;
 
 namespace Oxce.UnitTests.App;
@@ -34,6 +39,10 @@ public sealed class GameApplicationTests : IDisposable
     private GameApplication? _game;
     private GameStart? _start;
     private uint _now;
+    // The sound devices opened, with the options each was opened by; none for a game that is mute.
+    private readonly List<(UserOptions Options, RecordingAudioDevice Device)> _devices = [];
+    private readonly HeldLoads _soundLoads = new();
+    private bool _noDevice;
 
     private string Data => Path.Combine(_root, "data");
 
@@ -98,14 +107,15 @@ public sealed class GameApplicationTests : IDisposable
     [Fact]
     public void AModsOptionsCountAndWhatThePlayerDidToTheWindowMeanwhileStays()
     {
-        Install("recommendedUserOptions:\n  FPS: 30\nfixedUserOptions:\n  strafe: true\n  oxceLinks: true\n");
+        Install("recommendedUserOptions:\n  FPS: 30\nfixedUserOptions:\n  strafe: true\n  oxceLinks: true\n  portAmbienceVolume: 5\n");
         var game = Open("-playIntro", "false", "-allowResize", "true", "-geoscapeScale", "1");
         game.App.HandleInput(GameInputEvent.Resize(0, 1, 1280, 800));
         game.App.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, 'g', InputKeyModifiers.Control, false));
         var captured = game.App.Options.GetBool("captureMouse");
         RunToMenu();
         var options = game.App.Options;
-        // A mod cannot fix oxceLinks.
+        // A mod can fix neither oxceLinks nor what is the player's alone.
+        Assert.Equal(100, options.GetInt("portAmbienceVolume"));
         Assert.Equal(["strafe"], game.FixedOptions);
         Assert.False(options.GetBool("oxceLinks"));
         Assert.Equal((1280, 800, 30, true), (options.GetInt("displayWidth"), options.GetInt("displayHeight"), options.GetInt("FPS"), options.GetBool("strafe")));
@@ -1402,6 +1412,295 @@ public sealed class GameApplicationTests : IDisposable
     }
 
     [Fact]
+    public void TheMenusAreHeardWithTheGamesSoundsAndARestartOpensTheDeviceAgain()
+    {
+        Install("constants:\n  buttonPress: 4\n  windowPopup: [2, 2, 2]\n  ufoFire: 3\n");
+        InstallSounds();
+        var game = Open("-audioSampleRate", "44100", "-backgroundMute", "true", "-StereoSound", "false", "-portOriginalSampleSpeed", "true", "-soundVolume", "42", "-uiVolume", "84", "-musicVolume", "128");
+        Assert.False(game.Mute);
+        var device = Assert.Single(_devices).Device;
+        Assert.Equal(44100, _devices[0].Options.GetInt("audioSampleRate"));
+        // StartState::init's Sound::stop and Music::stop, before there is anything to hear.
+        Assert.Equal([new AudioCue(AudioCueKind.Stop, "", 0, null, 0, AudioCueOutcome.Played), new AudioCue(AudioCueKind.Stop, "", 0, AudioBus.Music, 0, AudioCueOutcome.Played)], game.Audio.Cues);
+        var menu = RunToMenu();
+        Settle();
+        // One popup, though more than one pass was made since the window opened; it was read with the content, so it was heard at once.
+        Assert.Equal(new AudioCue(AudioCueKind.Sound, "GEO.CAT", 2, AudioBus.UserInterface, 0, AudioCueOutcome.Played), Assert.Single(game.Audio.Cues.Skip(2)));
+        Click(menu.Options);
+        Settle();
+        // The options' window opens without a popup.
+        Assert.Equal([2, 4], game.Audio.Cues.Skip(2).Select(static cue => cue.Index));
+        Assert.All(game.Audio.Cues, static cue => Assert.Equal(AudioCueOutcome.Played, cue.Outcome));
+        Assert.Equal([(short)SoundLibraryTests.Ufo(2), (short)SoundLibraryTests.Ufo(4)], device.Played.Select(static played => played.FirstSample));
+        Assert.Equal((false, RuntimeSoundFormat.Version10), (game.Audio.Stereo, game.Audio.SoundFormat));
+        Assert.All(device.Played, static played => Assert.True(played.Options.OriginalSpeed));
+
+        // The loop starts a sound that had to be loaded.
+        game.Audio.Play("GEO.CAT", 9);
+        Cycle();
+        Assert.Equal(AudioCueOutcome.Loading, game.Audio.Cues[^1].Outcome);
+        _soundLoads.Run();
+        Cycle();
+        Assert.Equal(AudioCueOutcome.Played, game.Audio.Cues[^1].Outcome);
+
+        (double, double, double) Gains() => (128 * device.Gains[AudioBus.Effects], 128 * device.Gains[AudioBus.UserInterface], 128 * device.Gains[AudioBus.Music]);
+        Assert.Equal((15, 48, 128), Gains());
+        Cycle(GameInputEvent.Simple(GameInputEventKind.FocusLost, 0, 1));
+        Assert.Equal((0, 0, 0), Gains());
+        Cycle(GameInputEvent.Simple(GameInputEventKind.FocusGained, 0, 1));
+        Assert.Equal((15, 48, 128), Gains());
+
+        game.App.ApplyOptions(game.App.Options.With("audioSampleRate", "22050").With("StereoSound", "true").With("portOriginalSampleSpeed", "false"));
+        Assert.Equal((true, false), (game.Audio.Stereo, game.Audio.OriginalSpeed));
+        game.Restart();
+        Assert.Equal(RuntimeSoundFormat.Automatic, game.Audio.SoundFormat);
+        Cycle();
+        Assert.Equal((2, true, 22050), (_devices.Count, device.Disposed, _devices[1].Options.GetInt("audioSampleRate")));
+        Assert.Equal(AudioCueKind.Stop, game.Audio.Cues[^1].Kind);
+        device = _devices[1].Device;
+        Assert.Equal((15, 48, 128), Gains());
+        RunToMenu();
+        Settle();
+        Assert.Equal(((short)SoundLibraryTests.Ufo(2), false), (Assert.Single(device.Played).FirstSample, device.Played[0].Options.OriginalSpeed));
+        game.Close();
+        Assert.True(device.Disposed);
+    }
+
+    [Fact]
+    public void TheMainMenuPlaysItsInterfacesMusicAndAgainAfterARestart()
+    {
+        InstallStory();
+        var game = Open();
+        for (var start = 0; start < 2; start++)
+        {
+            if (start != 0) game.Restart();
+            RunToMenu();
+            _soundLoads.Run();
+            Cycle();
+            Assert.Equal([new AudioCue(AudioCueKind.Track, "GMSTORY", 0, AudioBus.Music, 0, AudioCueOutcome.Played, "GMSTORY")], game.Audio.Cues.Where(static cue => cue.Kind == AudioCueKind.Track).Skip(start));
+            Assert.Single(_devices[start].Device.Streams);
+        }
+    }
+
+    /// <summary>SelectMusicTrackState by its key over a campaign of the application: the clock stands under it and runs on after it, and the choice stays.</summary>
+    [Fact]
+    public void TheKeyOfTheMusicLetsThePlayerChooseATrackOfTheCampaignsGlobe()
+    {
+        InstallCampaign("musics:\n  - type: GMGEO1\n  - type: GMGEO2\n  - type: GMTACTIC\n");
+        InstallSounds();
+        foreach (var name in new[] { "gmgeo1", "gmgeo2", "gmtactic" }) WriteTrack(name + ".wav", SoundFileCodecTests.Wave(1, 2, 3));
+        var game = Open();
+        RunToMenu();
+        Assert.Null(game.StartCampaign(CampaignDifficulty.Beginner, ironman: false));
+        Cycle();
+        Place(game);
+        Settle();
+        Hear();
+        var playing = game.Audio.CurrentTrack;
+        Assert.StartsWith("GMGEO", playing, StringComparison.Ordinal);
+        var campaign = game.Session!.Campaign;
+
+        var window = OpenTracks();
+        Assert.Equal(["GMGEO1", "GMGEO2"], window.Tracks);
+        Assert.Equal(window.Tracks.Select(track => track == playing), window.Tracks.Select((_, row) => window.List.Cell(row, 0).Color == window.List.SecondaryColor));
+        var time = campaign.QueryOverview().Time;
+        Settle();
+        Assert.Equal(time, campaign.QueryOverview().Time);
+
+        var chosen = window.Tracks.Single(track => track != playing);
+        ClickAt(window.List.X + 20, window.List.GetRowY(window.Tracks.ToList().IndexOf(chosen)) + 3);
+        Hear();
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.Equal((chosen, AudioCueKind.LoopedTrack, AudioCueOutcome.Played), Last());
+        var asked = AskedMusic();
+        Settle();
+        Assert.NotEqual(time, campaign.QueryOverview().Time);
+
+        // The globe is on top again and asks for its own music, which leaves the choice.
+        Click(OpenTracks().Cancel);
+        Settle();
+        Hear();
+        Assert.IsType<LegacyLoopState>(Assert.Single(game.App.Compositor.States));
+        Assert.Equal((chosen, asked), (game.Audio.CurrentTrack, AskedMusic()));
+
+        int AskedMusic() => game.Audio.Cues.Count(static cue => cue.Bus == AudioBus.Music);
+
+        void Hear()
+        {
+            _soundLoads.Run();
+            Cycle();
+        }
+
+        (string, AudioCueKind, AudioCueOutcome) Last()
+        {
+            var cue = game.Audio.Cues.Last(static cue => cue.Bus == AudioBus.Music);
+            return (game.Audio.CurrentTrack, cue.Kind, cue.Outcome);
+        }
+
+        SelectMusicTrackState OpenTracks()
+        {
+            Cycle(Key(unchecked((uint)game.App.Context.Keys["keySelectMusicTrack"])));
+            Settle();
+            return Assert.IsType<SelectMusicTrackState>(game.App.Compositor.Top);
+        }
+    }
+
+    [Theory]
+    [InlineData("0", RuntimeMusicFormat.Flac)]
+    [InlineData("5", RuntimeMusicFormat.Wave)]
+    public void TheGameOpensTheFileOfThePreferredMusicFormat(string preferred, RuntimeMusicFormat format)
+    {
+        InstallStory();
+        var flac = new FlacTestFile();
+        WriteTrack("gmstory.flac", [.. flac.Head(), .. flac.Frame(flac.Samples(192, 1), [new(1), new(1)])]);
+        var game = Open("-preferredMusic", preferred);
+        RunToMenu();
+        bool Lacks(string name) => CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, name);
+        Assert.True(Lacks("GMSTORY"));
+        Assert.False(Lacks("GMGEO"));
+        Assert.EndsWith("; music: none; empty music buffers: 0", Describe(game), StringComparison.Ordinal);
+        _soundLoads.Run();
+        Cycle();
+        Assert.Equal(format, game.Audio.MusicFormat);
+        Assert.False(Lacks("GMSTORY"));
+        Assert.EndsWith($"; music asked for: GMSTORY; music: GMSTORY, playing as {format}; empty music buffers: 0", Describe(game), StringComparison.Ordinal);
+        game.Audio.StopMusic();
+        Assert.True(Lacks("GMSTORY"));
+        Assert.EndsWith("; music: GMSTORY, not playing; empty music buffers: 0", Describe(game), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATrackThatIsPassedOverOrDamagedReachesTheLog()
+    {
+        InstallStory();
+        WriteTrack("gmstory.mod", "a module"u8.ToArray());
+        WriteTrack("gmstory.ogg", "no sound"u8.ToArray());
+        var game = Open();
+        RunToMenu();
+        _soundLoads.Run();
+        Cycle();
+        Assert.Equal(RuntimeMusicFormat.Wave, game.Audio.MusicFormat);
+        // The first is told by the load, the second by the library when the track is opened.
+        Assert.Contains(Log, static line => line.Contains("'SOUND/gmstory.mod' is passed over", StringComparison.Ordinal));
+        Assert.Contains(Log, static line => line.Contains("'sound/gmstory.ogg') cannot be played", StringComparison.Ordinal));
+    }
+
+    /// <summary>MIDI music plays with the font of the player's folder that the option names, and without one it is told once and is nothing that an unattended run would miss.</summary>
+    [Theory]
+    [InlineData(true, "gmstory.mid")]
+    [InlineData(false, "gmstory.mid")]
+    // It is MIDI by its first bytes.
+    [InlineData(true, "gmstory.ogg")]
+    [InlineData(false, "gmstory.ogg")]
+    public void MidiMusicPlaysWithTheSoundFontOfTheUsersFolder(bool there, string file)
+    {
+        InstallStory();
+        File.Delete(Path.Combine(Data, "standard", "xcom1", "SOUND", "gmstory.wav"));
+        WriteTrack(file, MidiTestFile.Make([0, 0x90, 69, 127, .. MidiTestFile.End(100)]));
+        var game = Open("-portSoundFont", "made.sf2");
+        var folder = Directory.CreateDirectory(Path.Combine(User, SoundFontFile.FolderName)).FullName;
+        if (there) File.WriteAllBytes(Path.Combine(folder, "made.sf2"), new SoundFontTestFile().ToArray());
+        Assert.Equal(there ? ["made.sf2"] : [], game.SoundFonts);
+        RunToMenu();
+        _soundLoads.Run();
+        Cycle();
+        var description = Describe(game);
+        if (there) Assert.EndsWith($"; music: GMSTORY, playing as Midi with the instruments 'Made font' ({Path.Combine(folder, "made.sf2")}); empty music buffers: 0", description, StringComparison.Ordinal);
+        else Assert.EndsWith("; music: none; empty music buffers: 0", description, StringComparison.Ordinal);
+        Assert.Equal(there ? 0 : 1, Log.Count(static line => line.Contains("The option portSoundFont names an SF2 file", StringComparison.Ordinal)));
+        Assert.False(CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
+        game.Audio.StopMusic();
+        Assert.Equal(there, CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
+    }
+
+    /// <summary>A damaged file under MIDI's name is missed by an unattended run also without instruments, as is one that is gone.</summary>
+    [Fact]
+    public void ADamagedTrackUnderMidisNameIsMissedWithoutInstruments()
+    {
+        InstallStory();
+        File.Delete(Path.Combine(Data, "standard", "xcom1", "SOUND", "gmstory.wav"));
+        WriteTrack("gmstory.mid", "no sound"u8.ToArray());
+        var game = Open("-portSoundFont", "made.sf2");
+        RunToMenu();
+        _soundLoads.Run();
+        Cycle();
+        Assert.True(CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
+        // The tracks are listed by the names that the load has found.
+        File.Delete(Path.Combine(Data, "standard", "xcom1", "SOUND", "gmstory.mid"));
+        Assert.True(CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
+    }
+
+    /// <summary>Without the option it is the system's instruments that MIDI music plays with.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MidiMusicPlaysWithTheSystemsInstrumentsByDefault(bool there)
+    {
+        InstallStory();
+        File.Delete(Path.Combine(Data, "standard", "xcom1", "SOUND", "gmstory.wav"));
+        WriteTrack("gmstory.mid", MidiTestFile.Make([0, 0x90, 69, 127, .. MidiTestFile.End(100)]));
+        var path = Path.Combine(_root, "made.dls");
+        File.WriteAllBytes(path, new DlsTestFile().ToArray());
+        if (there) _systemInstruments = [path];
+        var game = Open();
+        Assert.Equal(there, game.HasSystemInstruments);
+        RunToMenu();
+        _soundLoads.Run();
+        Cycle();
+        Assert.EndsWith(there ? $"; music: GMSTORY, playing as Midi with the instruments 'Made DLS' ({path}); empty music buffers: 0" : "; music: none; empty music buffers: 0", Describe(game), StringComparison.Ordinal);
+        Assert.Equal(there ? 0 : 1, Log.Count(static line => line.Contains("The system has none. The option portSoundFont names an SF2 file", StringComparison.Ordinal)));
+    }
+
+    /// <summary>What the tests replace is by itself what the system has, for the game and for the unattended runs.</summary>
+    [Fact]
+    public void TheSystemsInstrumentsAreLookedForWhereNobodyNamesOthers()
+    {
+        var system = SoundFontFile.FindSystemFiles();
+        Install();
+        var game = Open();
+        RunToMenu();
+        Assert.Equal(system, _foundInstruments);
+        var library = CampaignComposition.LoadMusic(game.Content!.Content.Presentation, UserOptions.Defaults, User, mute: false, NullDiagnosticSink.Instance)!;
+        library.SoundFont!.Load();
+        Assert.Contains(library.SoundFont.Path, system.DefaultIfEmpty(""));
+    }
+
+    [Fact]
+    public void AGameWithoutASoundDeviceLogsTheSameCuesAndLoadsNoSounds()
+    {
+        Install();
+        _noDevice = true;
+        var game = OpenLoading();
+        Assert.True(game.Mute);
+        Assert.True(Assert.IsType<StartState>(game.App.Compositor.Top).StartText.Mute);
+        var menu = RunToMenu();
+        Settle();
+        Click(menu.Options);
+        Settle();
+        Assert.Equal([AudioCueKind.Stop, AudioCueKind.Stop, AudioCueKind.Sound, AudioCueKind.Sound], game.Audio.Cues.Select(static cue => cue.Kind));
+        Assert.Equal(RuntimeInterfaceSounds.Default.ButtonPress, game.Audio.Cues[3].Index);
+        Assert.All(game.Audio.Cues, static cue => Assert.Equal(AudioCueOutcome.Muted, cue.Outcome));
+        // The fixture has no sound files, which a game with a device tells of.
+        Assert.DoesNotContain(Log, static line => line.Contains("GEO.CAT", StringComparison.Ordinal));
+        Click(((OptionsBaseState)game.App.Compositor.Top!).Audio);
+        Assert.IsType<OptionsNoAudioState>(game.App.Compositor.Top);
+    }
+
+    [Fact]
+    public void MissingSoundFilesAreToldInTheLogAndTheGameGoesOnInSilence()
+    {
+        Install();
+        var game = Open();
+        RunToMenu();
+        Settle();
+        Assert.Contains("[ERROR]\tOXCE-MOD-0043: GEO.CAT not found: SOUND/SAMPLE.CAT or SOUND/SOUND2.CAT required", Log);
+        // Each of the interface's sounds is one line, at the load.
+        Assert.Equal(4, Log.Count(static line => line.StartsWith("[WARN]\tOXCE-MOD-0043: Sound ", StringComparison.Ordinal)));
+        Assert.Equal(AudioCueOutcome.Missing, game.Audio.Cues[^1].Outcome);
+        Assert.Empty(_devices[0].Device.Played);
+    }
+
+    [Fact]
     public void ARestartForAnOptionKeepsItAndForgetsTheRequest()
     {
         Install();
@@ -1538,8 +1837,15 @@ public sealed class GameApplicationTests : IDisposable
         game.Options.Set("battleScrollSpeed", "5");
         game.Options.Set("oxceShowETAMode", "2");
         game.Options.Set("mousewheelSpeed", "7");
+        // OptionsBaseState::restart: a new BattlescapeState plays the battle's music again, and its view starts anew.
+        Camera? camera = game.App.Compositor.States.OfType<BattlescapeState>().SingleOrDefault()?.Map.Camera;
+        string[] Tracks() => [.. game.Audio.Cues.Where(static cue => cue.Bus == AudioBus.Music).Select(static cue => cue.Set)];
+        game.Audio.PlayMusic("OTHER");
+        camera?.ToggleShowSingleLayer();
         Click(page.Ok);
         Cycle();
+        Assert.NotEqual(true, camera?.ShowSingleLayer);
+        if (inBattle) Assert.Equal(["OTHER", "GMTACTIC"], Tracks()[^2..]);
         Assert.Equal(("de", "de", 5), (game.App.Options.GetString("language"), Saved.Load().GetString("language"), Saved.Load().GetInt("battleScrollSpeed")));
         Assert.Equal(("de", 8), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetKey("keyCancel")));
         // The menus are gone, and the battle's screen and the geoscape below stay as they were.
@@ -1567,6 +1873,8 @@ public sealed class GameApplicationTests : IDisposable
         var store = ((GameStart)typeof(GameApplication).GetField("_start", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(game)!).Options;
         store.Save(store.Load().With("language", "en-US").With("oxceShowETAMode", "1").With("mousewheelSpeed", "4"));
         page = OpenOptions();
+        game.Audio.PlayMusic("OTHER");
+        camera?.ToggleShowSingleLayer();
         Click(page.Cancel);
         Cycle();
         Assert.Equal(("en-US", 1), (campaign.UserOptions!.GetString("language"), campaign.UserOptions.GetInt("oxceShowETAMode")));
@@ -1574,6 +1882,12 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal(4, layer.Ui.MousewheelSpeed);
         Assert.Equal(("en-US", 1), (game.Content!.Options.GetString("language"), game.Content.Options.GetInt("oxceShowETAMode")));
         if (inBattle) Assert.Equal("English", session.Client.BattleContext!.Localize("STR_SAMPLE"));
+        // It leads back to the pause menu, and from there the same battlescape goes on with what plays, seen as before. The click closes the menu before the battlescape thinks and only then is
+        // initialised, so the music holds here only that Cancel asks for no Remake; that new options alone play none is BattleHeardTests.OnlyTheOptionsOkPlaysTheBattlesMusicAgain's.
+        Click(Assert.IsType<PauseState>(game.App.Compositor.Top).Cancel);
+        Settle();
+        Assert.Equal(shown, Clients());
+        if (inBattle) Assert.Equal(("OTHER", true), (Tracks()[^1], camera!.ShowSingleLayer));
 
         OptionsBaseState OpenOptions()
         {
@@ -1949,6 +2263,8 @@ public sealed class GameApplicationTests : IDisposable
     public void ClosingTheWindowDuringTheLoadStopsItAndSavesTheOptions()
     {
         Install();
+        // A fast machine has loaded the content by then, and the fixture has no sound files, which a game with a device tells of.
+        _noDevice = true;
         var game = OpenLoading("-strafe", "true", "-allowResize", "true");
         game.App.HandleInput(GameInputEvent.Resize(0, 1, 960, 600));
         game.Close();
@@ -2149,6 +2465,10 @@ public sealed class GameApplicationTests : IDisposable
     public void TheTerminalsPromptIsTheFolderAsDosNamesIt(string? executable, bool windows, string expected) =>
         Assert.Equal(expected, GameApplication.DosPath(executable, windows));
 
+    // None, so that a test does not depend on the system it runs on.
+    private IReadOnlyList<string> _systemInstruments = [];
+    private IReadOnlyList<string>? _foundInstruments;
+
     private GameApplication Open(params string[] arguments) => Open(seed: null, openFolder: null, arguments);
 
     private GameApplication Open(Func<ulong>? seed, params string[] arguments) => Open(seed, null, arguments);
@@ -2174,7 +2494,14 @@ public sealed class GameApplicationTests : IDisposable
     {
         var start = GameStart.Begin(["-user", User, "-data", Data, .. arguments], _log, _console, _console, out _)!;
         _start = start;
-        _game = new GameApplication(start, () => _now, _root, seed, openFolder);
+        _game = new GameApplication(start, () => _now, _root, seed, openFolder, options =>
+        {
+            if (_noDevice) return null;
+            _devices.Add((options, new RecordingAudioDevice()));
+            return _devices[^1].Device;
+        }, _soundLoads);
+        _foundInstruments = _game.SystemInstruments;
+        _game.SystemInstruments = _systemInstruments;
         _game.App.WindowSized(640, 400);
         _game.Open();
     }
@@ -2271,6 +2598,9 @@ public sealed class GameApplicationTests : IDisposable
 
     private void AssertClosed(GameSession session) => Assert.Throws<ObjectDisposedException>(() => session.Show(_game!.App));
 
+    // The devices here are recorded, and SDL is not there on every machine that runs the tests.
+    private static string Describe(GameApplication game) => CampaignComposition.DescribeSounds(game.Audio, driver: static () => "recorded");
+
     private static GameInputEvent Key(uint key) => GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, key, InputKeyModifiers.None, false);
 
     // Two seconds: the window's popup, and the clock's steps.
@@ -2354,6 +2684,24 @@ public sealed class GameApplicationTests : IDisposable
         for (var index = 0; index < 6; index++) Write($"common/file{index}", "data");
         if (common is not null) Write("common/dont-touch.me", common);
     }
+
+    // The DOS edition's files, whose sounds are known by their first samples.
+    private void InstallSounds()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Data, "standard", "xcom1", "SOUND")).FullName;
+        File.WriteAllBytes(Path.Combine(folder, "SOUND2.CAT"), SoundLibraryTests.Cat([.. Enumerable.Range(0, 14).Select(static sample => SoundLibraryTests.Raw((byte)sample))]));
+        File.WriteAllBytes(Path.Combine(folder, "SOUND1.CAT"), SoundLibraryTests.Cat(SoundLibraryTests.Raw(60)));
+    }
+
+    // The main menu's music as a WAV file.
+    private void InstallStory()
+    {
+        Install("musics:\n  - type: GMSTORY\ninterfaces:\n  - type: mainMenu\n    music: GMSTORY\n");
+        InstallSounds();
+        WriteTrack("gmstory.wav", SoundFileCodecTests.Wave(1, 2, 3));
+    }
+
+    private void WriteTrack(string name, byte[] data) => File.WriteAllBytes(Path.Combine(Data, "standard", "xcom1", "SOUND", name), data);
 
     private void Write(string path, string text)
     {

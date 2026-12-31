@@ -69,8 +69,9 @@ Escape, the window close control, or the platform quit shortcut. SDL remains iso
 behind `Oxce.Platform.Sdl`; headless tests and content tooling do not require it.
 
 The same helper can validate managed-mixer playback through an SDL3 audio stream. It
-plays a short, quiet 440 Hz tone by default; use `-DummyAudio` for a silent device and
-callback lifecycle check:
+plays a quiet 440 Hz tone for a second, on every voice of the mixer and as a streamed track,
+and fails when one of them or the device's callback does not do its work, or when the callback
+allocates; use `-DummyAudio` for a silent device:
 
 ```powershell
 .\tools\run-sdl-smoke.ps1 -Audio -DummyAudio `
@@ -90,6 +91,21 @@ dotnet run --project src\Oxce.App --configuration Release -- -data artifacts\pri
 `-help` lists the other options. `--sdl-menu-smoke` before them runs the same start unattended, opens the
 options' pages, changes the display and brings it back, opens a new campaign from the main menu, loads the first save of the list when there is one, and
 ends on the geoscape. It saves options, so it needs a user folder of its own (`-user <folder>`). A failed start shows its reason on the screen and in `openxcom.log` in the user folder.
+
+### MIDI music
+
+Terror from the Deep has only MIDI music, and UFO has it besides its AdLib music. The game ships no instruments for it:
+
+- By default it plays with the system's own: those of Windows or macOS, or a sound font (SF2) that a Linux distribution has installed. This has been tried on Windows only so far.
+- We recommend [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS), which is free. Get it from its project's page, put its `.sf2` file into the
+  folder `SoundFonts` of the user folder (make the folder if there is none), and choose it in the main menu under Options, Advanced, "C# PORT": click "Instruments for MIDI music" until it shows the file's name.
+  Other SF2 fonts are chosen the same way, but not every one works: a font of more than 256 MiB, or with more than 64 regions for one note, is refused, and one that depends on its modulators sounds different from what its author meant.
+- Without either, or when the file cannot be read, there is no MIDI music, and `openxcom.log` says so once.
+
+### Sound files that OXCE plays too slow or too fast
+
+OXCE plays sound and music files of some sample rates at a wrong speed: those of 48,000 Hz, which some mods have, a little lower and slower. This game plays them as they were made. If you want them as you know them from
+OXCE, turn on "Original speed of sound files" under Options, Advanced, "C# PORT".
 
 ## Campaign view
 

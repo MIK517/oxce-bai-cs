@@ -171,7 +171,11 @@ public sealed class RuntimePresentationResourcesTests
               - battlescapeCursor: 2
                 buttonPress: 6
                 extendedCurrencySymbol: "£"
+                badDebriefingMusic: GMBAD
+              - goodDebriefingMusic: GMGOOD
             """).Constants;
+        Assert.Equal(("GMGOOD", "GMBAD"), (constants.GoodDebriefingMusic, constants.BadDebriefingMusic));
+        Assert.Equal(("GMMARS", "GMMARS"), (PresentationConstants.Default.GoodDebriefingMusic, PresentationConstants.Default.BadDebriefingMusic));
 
         Assert.Equal((1, 252, 2, 252, 252), (constants.GeoscapeCursor, constants.BasescapeCursor, constants.BattlescapeCursor,
             constants.UfopaediaCursor, constants.GraphsCursor));

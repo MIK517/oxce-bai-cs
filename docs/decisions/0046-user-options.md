@@ -41,10 +41,17 @@ option that the reference's gameplay reads stays at its default effect: `soldier
 saved, but a non-default value is unsupported until a reader exists, and the port behaves as the default. This is decided, not a gap
 to close in S18a1: no reader of any option exists yet.
 
-The options that only the port has (since 2026-12-25; `portOthersPlayPress`, ADR 0055) are a list of their own,
+The options that only the port has (since 2026-12-25; `portOthersPlayPress`, ADR 0055, and `portSoundFont`, `portAmbienceVolume` and `portOriginalSampleSpeed`, ADR 0057) are a list of their own,
 `UserOptionCatalog.PortOnly`, after the reference's 382 in `UserOptionCatalog.All`. So the table stays equal to the oracle, and an
 entry that stops the load stops it for the reference's options where it does there. Their keys begin with `port`, their texts are in
-`PortStrings`, and the reference keeps them in a shared file as entries of another fork. They are listed under the third owner's button.
+`PortStrings`, and the reference keeps them in a shared file as entries of another fork. Their owner is `UserOptionOwner.Port`.
+
+**The port's own list** (2026-12-31, the maintainer's decision). The advanced options have a fourth button, "C# PORT", behind the three owners of the reference, and all options of the port are there and nowhere else. The four buttons take the room of the reference's three. The controls' page keeps its three, as the port has no key of its own. The list is the reference's own: groups by category, a click to change a value.
+
+- The three of ADR 0057 have a category, for their group ("Audio", a text of the port's, as `STR_AUDIO` is the capitals of the page's button), and are marked as the player's alone (`UserOptionInfo.PlayerOnly`): no mod recommends or fixes them, and one that tries does not grey them. A mod can still set `portOthersPlayPress`, as before.
+- `portAmbienceVolume` goes in steps of 5 from 0 to 100, and past an end at the other, as the reference's numbers do.
+- `portSoundFont` is a text, which no list of the reference shows. A click takes the next font and a right click the one before: the system's instruments, the files of `SoundFonts`, and the chosen one if it is not among them. It is listed in the main menu only. The values' column is wider for its names there, up to half of the list, and a longer name loses its middle.
+- The names and the values in `options.cfg` are the same as before.
 
 The defaults are desktop Windows': the `#else` branches of `__MOBILE__`, `__MORPHOS__` and `DINGOO`, `_WIN32` defined. The catalog is
 the table of `UserOptionCatalog.Entries.cs`, in registration order, with each option's owner and the language ids of its category and
@@ -98,7 +105,7 @@ list (the active mods) is in it since Phase 8 branch 2 ([ADR 0054](0054-menus-sa
   set; the store saved), the fixed options at every load (erasing those two and `oxceLinks`, `oxceUpdateCheck`,
   `oxceAutoNightVisionThreshold` and `oxceAlternateCraftEquipmentManagement`; the store saved again, so a fixed value outlives its
   mod), then the validation of `oxceMaxEquipmentLayoutTemplates`, which the reference does not save and the port returns in the value
-  only. Each pass loads options with a category that are not key bindings, from the mods' text as `OptionInfo::load` reads it;
+  only. Each pass loads options with a category that are not key bindings and not the player's alone (`PlayerOnly`, "The port's own list" above), from the mods' text as `OptionInfo::load` reads it;
 - the content carries `recommendedUserOptions` (merged across mods as `fixedUserOptions` is; compiled cache format 5);
 - a new campaign's options (`CampaignOptions.FromUserOptions`) and a battle's (`BattleOptions.FromUserOptions`, `CampaignState.UserOptions`)
   are read from the applied user options; a loaded save keeps its recorded campaign options with the fixed ones over them; every

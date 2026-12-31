@@ -44,6 +44,9 @@ public sealed partial class InventoryState : ScreenState
     private long? _revision;
     private bool _shown, _closed, _finishPending;
 
+    /// <summary>A state that a press opens thinks once before its first <see cref="Init"/>, as in the reference's loop: without a unit yet, which is none that is gone.</summary>
+    private bool _begun;
+
     /// <summary>What was typed while the host ran another player's command is still to be sent.</summary>
     private bool _renameWaits;
 
@@ -203,6 +206,7 @@ public sealed partial class InventoryState : ScreenState
     public override void Init()
     {
         base.Init();
+        _begun = true;
         if (_closed) return;
         _initWaits = _battle.Queries.Busy;
         if (_initWaits || FollowsFirstTurn()) return;
@@ -232,7 +236,7 @@ public sealed partial class InventoryState : ScreenState
     public override void Think()
     {
         base.Think();
-        if (_closed || FollowsFirstTurn()) return;
+        if (!_begun || _closed || FollowsFirstTurn()) return;
         ShowAmmo();
         if (_renameWaits && !_battle.Queries.Busy) Rename();
         if (_initWaits)

@@ -57,4 +57,11 @@ public sealed class InputAudioTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => AudioVolumeCurve.ToGain(setting));
     }
+
+    [Fact]
+    public void EveryVolumeIsAGainThatABusTakesAndTheGreatestIsTheWhole()
+    {
+        Assert.All(Enumerable.Range(0, AudioVolumeCurve.MaximumSetting + 1), static setting => Assert.InRange(AudioVolumeCurve.ToGain(setting), 0, 1));
+        Assert.Equal((0, 1), (AudioVolumeCurve.ToGain(0), AudioVolumeCurve.ToGain(AudioVolumeCurve.MaximumSetting)));
+    }
 }

@@ -92,7 +92,7 @@ public sealed class PresentationRuleCatalog
         diagnostics ??= NullDiagnosticSink.Instance;
         var missing = new List<DeclaredResourceReference>();
 
-        foreach (var rule in SoundDefinitions.Rules)
+        foreach (var rule in ResourceConfigSoundDefinitions.Rules)
         {
             if (rule.Value.File.Length != 0)
             {

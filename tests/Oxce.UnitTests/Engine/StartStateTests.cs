@@ -1,5 +1,6 @@
 using Oxce.Core.Graphics;
 using Oxce.Core.Options;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Input;
 using Oxce.Engine.Menus;
 using Oxce.Engine.Widgets;
@@ -106,6 +107,24 @@ public sealed class StartStateTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void TheSoundsStopAndOnlyARestartOpensTheDeviceAgain(bool restart)
+    {
+        var devices = new List<RecordingAudioDevice>();
+        using var audio = new AudioService(() =>
+        {
+            devices.Add(new RecordingAudioDevice());
+            return devices[^1];
+        });
+        Open(Everything with { Restart = restart }, UserOptions.Defaults.With("StereoSound", restart ? "true" : "false"), audio);
+        Assert.Equal(restart, audio.Stereo);
+        Assert.Equal((restart ? 2 : 1, 4, 1), (devices.Count, devices[0].Stopped.Count, _load.Starts));
+        // Sound::stop and Music::stop.
+        Assert.Equal([(AudioCueKind.Stop, null), (AudioCueKind.Stop, AudioBus.Music)], audio.Cues.Select(static cue => (cue.Kind, cue.Bus)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void WithoutStartUpTextOnlyAFailureIsPrinted(bool restart)
     {
         var state = Open(Everything with { TextMode = 2, Restart = restart });
@@ -182,9 +201,10 @@ public sealed class StartStateTests
         Assert.Equal(1, _load.Publishes);
     }
 
-    private StartState Open(StartScreenText text, UserOptions? options = null)
+    private StartState Open(StartScreenText text, UserOptions? options = null, AudioService? audio = null)
     {
         _app = new ScreenApp(options ?? UserOptions.Defaults, () => _now);
+        if (audio is not null) _app.UseAudio(audio);
         Assert.Null(_app.Context.Language);
         var state = new StartState(_app.Context, _application, _load, text);
         _app.Compositor.SetState(state);
@@ -275,6 +295,10 @@ internal sealed class MenuApplication : IGameApplication
     public IReadOnlyList<(int Width, int Height)> GetDisplayModes() => DisplayModes;
 
     public bool Mute { get; set; }
+
+    public IReadOnlyList<string> SoundFonts { get; set; } = [];
+
+    public bool HasSystemInstruments { get; set; } = true;
 
     public FolderPaths Folders { get; set; } = new("D:\\UFO", "D:\\common", "D:\\user", "D:\\user\\xcom1", "D:\\cfg");
 

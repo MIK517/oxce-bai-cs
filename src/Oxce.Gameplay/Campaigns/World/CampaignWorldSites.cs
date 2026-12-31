@@ -69,7 +69,11 @@ internal sealed partial class CampaignWorld
                 SecondsRemaining = SiteSecondsAfterDiscovery(site, first),
             };
         }
-        effects.Notify(new MissionSiteDetected(first.Id, MarkerName(first.DeploymentId)));
+        effects.Notify(new MissionSiteDetected(first.Id, MarkerName(first.DeploymentId))
+        {
+            Sound = campaign.Content.RuntimeRules.AlienDeployments.TryGet(first.DeploymentId, out var handle)
+                ? campaign.Content.RuntimeRules.AlienDeployments[handle].Value.AlertSound : -1,
+        });
     }
 
     private string? SiteTimingReason(CampaignTimeTrigger highest)

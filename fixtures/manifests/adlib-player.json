@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "adlib-player",
+  "description": "Plays six made AdLib tracks of both formats with the reference's adlplayer.cpp on its own fmopl.cpp, 6,000 ticks each, and holds hashes of all of both chips' state and of some samples after every tick. A track that is over is started again on the same chips.",
+  "reference": {
+    "kind": "cpp-reference",
+    "repository": "oxce-bai",
+    "commit": "4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15",
+    "buildOptions": {
+      "capture": "tools/capture-adlib-player-reference.ps1",
+      "architecture": "x64",
+      "compiler": "MSVC 19.51",
+      "probe": "adlib-player-v1",
+      "referenceFiles": "src/Engine/Adlib/adlplayer.cpp;src/Engine/Adlib/adlplayer.h;src/Engine/Adlib/fmopl.cpp;src/Engine/Adlib/fmopl.h"
+    }
+  },
+  "inputs": [
+    {
+      "path": "fixtures/reference-probes/opl/adlib_player_probe.cpp",
+      "size": 7337,
+      "sha256": "63fd649924e05c7b5e26027ced13b62fff34aafc45cd4929328aba4af6ba0049"
+    },
+    {
+      "path": "fixtures/reference-probes/opl/opl_state_probe.cpp",
+      "size": 7834,
+      "sha256": "d2925e7f52701f505b6b98c14d118d42174059793796cd1c52e937ed16fcb596"
+    },
+    {
+      "path": "fixtures/reference-probes/opl/stubs/Engine/RNG.h",
+      "size": 293,
+      "sha256": "588d0d932fcd53e830018e03f731889a7078cd3b74988fce9b181ed6a3d880bd"
+    }
+  ],
+  "normalization": ["canonical-json-v1"],
+  "expected": "fixtures/expected/audio/adlib-player.expected.json"
+}

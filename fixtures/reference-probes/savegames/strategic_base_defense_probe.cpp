@@ -1,6 +1,7 @@
 // Base defense rounds: BaseDefenseState::nextStep and applyDamage, Ufo::setDamage/setShield/isCrashed/
-// isDestroyed and RuleDamageType::getRandomDamage are inserted verbatim by the capture script. Drawing,
-// text and sounds are stubs; RNG returns scripted raw values through the RandomState::generate formula.
+// isDestroyed, RuleDamageType::getRandomDamage and Timer's start, think and setInterval are inserted verbatim by the
+// capture script. Drawing and text are stubs, a sound is logged with the milliseconds since the start, and the loop
+// runs once in each of them; RNG returns scripted raw values through the RandomState::generate formula.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -8,6 +9,9 @@
 #include <sstream>
 #include <string>
 #include <vector>
+
+typedef uint32_t Uint32;
+typedef int64_t Sint64;
 
 namespace OpenXcom {
 
@@ -33,12 +37,15 @@ struct RuleDamageType
     int getRandomDamage(int power) const;
     int getRandomDamage(int power, FuncRef<int(int, int)> randFunc) const;
 };
+Uint32 now_ms = 0;
+Uint32 slowTick() { return now_ms; }
+std::vector<std::pair<Uint32, int>> sounds;
 struct Mod
 {
     static int DAMAGE_RANGE, EXPLOSIVE_DAMAGE_RANGE, FIRE_DAMAGE_RANGE[2];
     static const int UFO_EXPLODE = 11;
-    struct Sound { void play() {} } sound;
-    Sound* getSound(const std::string&, int) { return &sound; }
+    struct Sound { int index = 0; void play() { sounds.push_back({now_ms, index}); } } sound;
+    Sound* getSound(const std::string&, int index) { sound.index = index; return &sound; }
     const struct RuleUfo* getUfo(const std::string&, bool) const { return nullptr; }
     const struct UfoTrajectory* getUfoTrajectory(const std::string&, bool) const { return nullptr; }
 };
@@ -56,7 +63,8 @@ struct RuleBaseFacility
     int getDefenseValue() const { return defenseValue; } int getAmmoNeeded() const { return ammoNeeded; }
     int getAmmoMax() const { return ammoMax; } int getShieldDamageModifier() const { return shieldDamageModifier; }
     bool unifiedDamageFormula() const { return unified; } const RuleItem* getAmmoItem() const { return ammo; }
-    int getFireSound() const { return 0; } int getHitSound() const { return 0; }
+    int fireSound = 0, hitSound = 0;
+    int getFireSound() const { return fireSound; } int getHitSound() const { return hitSound; }
 };
 struct BaseFacility
 {
@@ -110,14 +118,31 @@ public:
 
 struct TextList { void addRow(int, ...) {} void setCellText(int, int, const std::string&) {} void scrollDown(bool) {} };
 struct Visible { void setVisible(bool) {} };
-struct Timer { void setInterval(int) {} };
-struct Game { Mod mod; Mod* getMod() { return &mod; } };
+struct State;
+struct Surface {};
+struct Game { Mod mod; Mod* getMod() { return &mod; } bool isState(State*) const { return true; } };
+struct State { Game* _game = nullptr; };
+typedef void (State::*StateHandler)();
+typedef void (Surface::*SurfaceHandler)();
+struct Timer
+{
+    static const int maxFrameSkip = 8;
+    Uint32 _start = 0, _frameSkipStart = 0; int _interval = 250; bool _running = false, _frameSkipping = false;
+    StateHandler _state = nullptr; SurfaceHandler _surface = nullptr;
+    bool isRunning() const { return _running; }
+    void start();
+    void think(State* state, Surface* surface);
+    void setInterval(Uint32 interval);
+};
+// TIMER_METHODS
 enum BaseDefenseActionType { BDA_NONE, BDA_FIRE, BDA_RESOLVE, BDA_DESTROY, BDA_END };
 
-class BaseDefenseState
+class BaseDefenseState : public State
 {
 public:
-    Game* _game; Base* _base; Ufo* _ufo; TextList* _lstDefenses; Visible* _txtInit; Visible* _btnOk; Timer* _timer;
+    int steps = 0;
+    void step() { ++steps; nextStep(); }
+    Base* _base; Ufo* _ufo; TextList* _lstDefenses; Visible* _txtInit; Visible* _btnOk; Timer* _timer;
     BaseDefenseActionType _action = BDA_NONE; int _row = -1, _passes = 0, _attacks = 0, _thinkcycles = 0, _explosionCount = 0;
     int _defenses = 0, _gravShields = 0;
     std::string tr(const std::string& s) { return s; }
@@ -172,7 +197,7 @@ int main()
             const auto& d = s.defenses[i];
             rules[i].hitRatio = d.hit; rules[i].defenseValue = d.power; rules[i].ammoNeeded = d.ammoNeeded;
             rules[i].ammoMax = d.ammoMax; rules[i].shieldDamageModifier = d.shieldModifier; rules[i].unified = d.unified != 0;
-            rules[i].ammo = &item;
+            rules[i].ammo = &item; rules[i].fireSound = 20 + (int)i; rules[i].hitSound = 30 + (int)i;
             facilities[i].rules = &rules[i]; facilities[i].ammo = d.ownAmmo;
             base.defenses.push_back(&facilities[i]);
         }
@@ -187,8 +212,10 @@ int main()
         BaseDefenseState state; state._game = &game; state._base = &base; state._ufo = &ufo; state._lstDefenses = &list;
         state._txtInit = &visible; state._btnOk = &visible; state._timer = &timer;
         state._defenses = (int)base.defenses.size(); state._gravShields = s.gravShields;
-        int steps = 0;
-        while (state._thinkcycles != -1 && steps < 1000) { state.nextStep(); ++steps; }
+        now_ms = 0; sounds.clear();
+        timer._state = (StateHandler)&BaseDefenseState::step;
+        timer.start();
+        while (state._thinkcycles != -1 && now_ms < 1000000) { ++now_ms; timer.think(&state, 0); }
         std::printf("%s{\"name\":\"%s\",\"input\":{\"defenses\":[", first ? "" : ",", s.name);
         for (size_t i = 0; i < s.defenses.size(); ++i)
         {
@@ -201,10 +228,12 @@ int main()
             s.interrupt, s.storageAmmo, s.gravShields);
         for (size_t i = 0; i < s.rng.size(); ++i) std::printf("%s%llu", i ? "," : "", (unsigned long long)s.rng[i]);
         std::printf("]},\"steps\":%d,\"damage\":%d,\"shield\":%d,\"status\":%d,\"interrupted\":%s,\"passes\":%d,\"attacks\":%d,\"ammo\":[",
-            steps, ufo._damage, ufo._shield, (int)ufo._status, mission.interrupted ? "true" : "false",
+            state.steps, ufo._damage, ufo._shield, (int)ufo._status, mission.interrupted ? "true" : "false",
             state._passes, state._attacks);
         for (size_t i = 0; i < facilities.size(); ++i) std::printf("%s%d", i ? "," : "", facilities[i].ammo);
-        std::printf("],\"storage\":%d,\"rng\":[%s]}", base.storage.quantity, RNG::calls.str().c_str());
+        std::printf("],\"storage\":%d,\"rng\":[%s],\"sounds\":[", base.storage.quantity, RNG::calls.str().c_str());
+        for (size_t i = 0; i < sounds.size(); ++i) std::printf("%s[%u,%d]", i ? "," : "", sounds[i].first, sounds[i].second);
+        std::printf("],\"end\":%u}", now_ms);
         first = false;
     }
     std::printf("]}\n");

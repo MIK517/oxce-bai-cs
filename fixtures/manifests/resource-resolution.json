@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "resource-resolution",
-  "description": "Pins multi-mod shared and reserved resource offsets plus resolved presentation, media, and terrain descriptors.",
+  "description": "Pins multi-mod shared and reserved resource offsets plus resolved presentation, media, and terrain descriptors, and the files of the music tracks.",
   "reference": {
     "kind": "cpp-reference",
     "repository": "oxce-bai",

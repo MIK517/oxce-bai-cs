@@ -50,6 +50,10 @@ internal static partial class SdlNative
     [LibraryImport(LibraryName)]
     internal static partial void SDL_QuitSubSystem(uint initFlags);
 
+    [LibraryImport(LibraryName, StringMarshalling = StringMarshalling.Utf8)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static partial bool SDL_SetHintWithPriority(string name, string value, int priority);
+
     [LibraryImport(LibraryName)]
     internal static unsafe partial IntPtr SDL_OpenAudioDeviceStream(
         uint deviceId,

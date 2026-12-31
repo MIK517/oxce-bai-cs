@@ -104,7 +104,7 @@ public sealed class GameOptions
             return;
         }
         _edited = edited.With(id, text);
-        if (id is "soundVolume" or "musicVolume" or "uiVolume") _app.SetVolumes(_edited);
+        if (id is "soundVolume" or "musicVolume" or "uiVolume" or UserOptionCatalog.AmbienceVolumeId) _app.SetVolumes(_edited);
         if (id != "captureMouse") return;
         _app.CaptureMouse(_edited.GetBool(id));
         _seen = _app.Options;
@@ -195,7 +195,7 @@ public sealed class GameOptions
             _app.ApplyOptions(saved);
             _campaignChanged?.Invoke();
         }
-        // After a refusal the volumes a slider previewed give way to those in force (btnCancelClick's setVolume); the capture in force stays.
+        // After a refusal the volumes that the pages previewed give way to those in force (btnCancelClick's setVolume); the capture in force stays.
         else _app.SetVolumes(_app.Options);
         _app.CaptureMouse(_app.MouseCaptured);
     }

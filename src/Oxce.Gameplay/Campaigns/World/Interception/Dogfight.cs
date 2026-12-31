@@ -3,9 +3,10 @@ using Oxce.Core.Random;
 namespace Oxce.Gameplay.Campaigns.World.Interception;
 
 /// <summary>
-/// One interception window: the gameplay state of <c>DogfightState</c> and its step. Drawing,
-/// sounds and window placement stay in the UI; everything that changes the fight's outcome is here,
-/// including the status timeout that the reference decrements while animating. Reference:
+/// One interception window: the gameplay state of <c>DogfightState</c> and its step. Drawing
+/// and window placement stay in the UI; everything that changes the fight's outcome is here,
+/// including the status timeout that the reference decrements while animating, and what a client can
+/// hear of it is told as facts, where the reference plays a sound. Reference:
 /// <c>Geoscape/DogfightState.cpp</c> (constructor, think, update, animate, fireWeapon, ufoFireWeapon,
 /// distance helpers, mode handlers, endDogfight) at 4df3a5e; pinned by the <c>strategic-dogfight</c> oracle.
 /// </summary>
@@ -39,6 +40,8 @@ internal sealed class Dogfight
     private bool _endCraftHandled;
     private bool _destroyCraft;
     private bool _animatingHit;
+    private bool _begun;
+    private readonly List<InterceptionAction> _actions = [];
 
     /// <summary>DogfightState constructor: the gameplay statements, in reference order.</summary>
     public Dogfight(IDogfightWorld world, DogfightCraft craft, DogfightUfo ufo, bool ufoIsAttacking, int interceptionNumber)
@@ -146,6 +149,7 @@ internal sealed class Dogfight
         _endCraftHandled = source._endCraftHandled;
         _destroyCraft = source._destroyCraft;
         _animatingHit = source._animatingHit;
+        _begun = source._begun;
         UfoIsAttacking = source.UfoIsAttacking;
         InterceptionNumber = source.InterceptionNumber;
         Mode = source.Mode;
@@ -247,9 +251,25 @@ internal sealed class Dogfight
         }
     }
 
-    /// <summary>DogfightState::think, without the start sound and recolouring.</summary>
+    /// <summary>What happened since the last call, in its order. A copy made for a forecast starts without any.</summary>
+    public IReadOnlyList<InterceptionAction> TakeActions()
+    {
+        if (_actions.Count == 0) return [];
+        InterceptionAction[] taken = [.. _actions];
+        _actions.Clear();
+        return taken;
+    }
+
+    private void Tell(InterceptionFact fact, int sound = -1) => _actions.Add(new InterceptionAction(InterceptionNumber, fact, sound));
+
+    /// <summary>DogfightState::think, without the recolouring. The first one tells the start of the fight, also of a minimized window.</summary>
     public void Think()
     {
+        if (!_begun)
+        {
+            _begun = true;
+            Tell(InterceptionFact.Began);
+        }
         if (!Ended) Update();
         if (!UfoIsAttacking || Ufo.Status == DogfightUfoStatus.Landed)
         {
@@ -415,6 +435,7 @@ internal sealed class Dogfight
                 }
                 StartHitAnimation();
                 HitStatus(damage, shieldDamage);
+                Tell(InterceptionFact.UfoHit);
             }
 
             foreach (var p in _projectiles)
@@ -450,6 +471,7 @@ internal sealed class Dogfight
                             }
                             StartHitAnimation();
                             HitStatus(damage, shieldDamage);
+                            Tell(InterceptionFact.UfoHit);
                             p.Remove();
                         }
                         else if (p.IsBeam)
@@ -490,6 +512,7 @@ internal sealed class Dogfight
                             {
                                 Craft.SetDamage(Craft.Damage + damage);
                                 SetStatus(_missileCraft ? "STR_MISSILE_DAMAGED" : "STR_INTERCEPTOR_DAMAGED");
+                                Tell(InterceptionFact.CraftHit);
                                 if (Mode == DogfightMode.Cautious && Craft.DamagePercentage >= 50 && !UfoIsAttacking)
                                     TargetDistance = StandoffDistance;
                             }
@@ -602,6 +625,7 @@ internal sealed class Dogfight
                 if (!_missileCraft) SetStatus("STR_INTERCEPTOR_DESTROYED");
                 else if (!_missileImpact) SetStatus("STR_MISSILE_DESTROYED");
                 Timeout += 30;
+                Tell(InterceptionFact.CraftDestroyed);
                 finalRun = true;
                 _destroyCraft = true;
                 _endCraftHandled = true;
@@ -624,6 +648,7 @@ internal sealed class Dogfight
                     {
                         _world.AddXcomActivity(Ufo, Ufo.Rule.Score * 2);
                         SetStatus("STR_UFO_DESTROYED");
+                        Tell(InterceptionFact.UfoDestroyed);
                     }
                     DestroyUfo = true;
                 }
@@ -632,6 +657,7 @@ internal sealed class Dogfight
                     if (shotByThisCraft)
                     {
                         SetStatus("STR_UFO_CRASH_LANDS");
+                        Tell(InterceptionFact.UfoCrashed);
                         _world.AddXcomActivity(Ufo, Ufo.Rule.Score);
                     }
                     var survived = true;
@@ -851,6 +877,7 @@ internal sealed class Dogfight
         p.SetDirection(DogfightDirection.Up);
         p.HorizontalPosition = (i % 2 != 0 ? DogfightProjectile.HorizontalRight : DogfightProjectile.HorizontalLeft) * (1 + 2 * (i / 2));
         _projectiles.Add(p);
+        Tell(InterceptionFact.CraftFired, w.Rule.Sound);
         FiredAtLeastOnce = true;
     }
 
@@ -872,6 +899,7 @@ internal sealed class Dogfight
         p.Position = CurrentDistance - Ufo.Rule.Radius / 2;
         _projectiles.Add(p);
         if (UfoIsAttacking && _disableDisengage) Ufo.SoftlockShotCounter++;
+        Tell(InterceptionFact.UfoFired, Ufo.Rule.FireSound);
     }
 
     private int TractorChange(DogfightWeapon weapon) =>

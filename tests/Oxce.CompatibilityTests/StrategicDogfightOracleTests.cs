@@ -11,7 +11,8 @@ namespace Oxce.CompatibilityTests;
 /// <summary>
 /// Branch 5 S3: the dogfight engine replays every <c>strategic-dogfight</c> scenario (the reference
 /// DogfightState compiled verbatim) step by step: the start state, every step row, the final
-/// world-facing state and the exact sequence of random calls.
+/// world-facing state, the exact sequence of random calls and the sounds, which the port tells as facts
+/// (Phase 8 branch 5 S13).
 /// </summary>
 public sealed class StrategicDogfightOracleTests
 {
@@ -44,6 +45,7 @@ public sealed class StrategicDogfightOracleTests
             .Select(static c => (Step: c[0].GetInt32(), Command: c[1].GetString()![0])).ToArray();
         var steps = input.GetProperty("steps").GetInt32();
         var step = 0;
+        var sounds = new List<int[]>();
         for (; step < steps && !dogfight.Ended; ++step)
         {
             foreach (var (at, command) in commands)
@@ -65,6 +67,12 @@ public sealed class StrategicDogfightOracleTests
             dogfight.Think();
             Assert.True(step < rows.Length, $"{name}: the engine ran past the reference's last step {rows.Length - 1}.");
             TestFixtures.AssertJsonEqual(rows[step], Row(step, dogfight, world));
+            foreach (var action in dogfight.TakeActions())
+            {
+                Assert.Equal(1, action.Interception);
+                Assert.True(action.Fact is InterceptionFact.CraftFired or InterceptionFact.UfoFired || action.Sound == -1);
+                sounds.Add([step, SoundOf(action)]);
+            }
         }
         Assert.Equal(rows.Length, step);
 
@@ -75,7 +83,22 @@ public sealed class StrategicDogfightOracleTests
             world.ShotDown, world.Missions, world.Experience, dogfight.DestroyUfo ? 1 : 0, dogfight.DestroyCraft ? 1 : 0,
             world.Ufo.SoftlockShotCounter, world.Ufo.ShieldRechargeHandle, world.Interrupted ? 1 : 0]));
         TestFixtures.AssertJsonEqual(expected.GetProperty("rng"), Json([.. world.RandomCalls]));
+        TestFixtures.AssertJsonEqual(expected.GetProperty("sounds"), Json([.. sounds]));
     }
+
+    // The probe's sounds: Mod's, but another one for INTERCEPTOR_HIT, and 90 where the start's is asked for.
+    private static int SoundOf(InterceptionAction action) => action.Fact switch
+    {
+        InterceptionFact.Began => 90,
+        InterceptionFact.CraftFired => action.Sound,
+        InterceptionFact.UfoFired => action.Sound == -1 ? 8 : action.Sound,
+        InterceptionFact.UfoHit => 12,
+        InterceptionFact.CraftHit => 14,
+        InterceptionFact.CraftDestroyed => 13,
+        InterceptionFact.UfoDestroyed => 11,
+        InterceptionFact.UfoCrashed => 10,
+        _ => throw new InvalidOperationException($"{action.Fact} has no sound."),
+    };
 
     private static byte[] Row(int step, Dogfight d, OracleWorld world)
     {
@@ -125,6 +148,7 @@ public sealed class StrategicDogfightOracleTests
                 var v = Ints(w);
                 var rule = new DogfightWeaponRule(v[0], v[11], v[1], v[2], v[3], v[4], v[5], v[7], (DogfightProjectileType)v[8], v[9], v[10])
                 {
+                    Sound = 20 + index,
                     UnifiedDamage = index == 0 && _world[12] >= 0 ? new DogfightItemDamage(_world[12], _world[13], Settings) : null,
                 };
                 return (DogfightWeapon?)new DogfightWeapon(rule, v[6], index == 0 && _world[11] == 1);
@@ -147,7 +171,7 @@ public sealed class StrategicDogfightOracleTests
             Ufo = new DogfightUfo
             {
                 Key = new object(),
-                Rule = new DogfightUfoRule(rule[0], rule[1], rule[2], rule[3], rule[4], rule[5], rule[6], rule[7], rule[8] == 1, rule[9]),
+                Rule = new DogfightUfoRule(rule[0], rule[1], rule[2], rule[3], rule[4], rule[5], rule[6], rule[7], rule[8] == 1, rule[9]) { FireSound = rule[10] },
                 Stats = Stats(input.GetProperty("ufo")),
                 Damage = state[0],
                 Shield = state[1],

@@ -1,3 +1,4 @@
+using Oxce.Engine.Audio;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Widgets;
 using Oxce.Gameplay.Contracts;
@@ -151,16 +152,17 @@ public sealed class BattleTurnStateTests
     {
         var harness = Harness(geoscapeWidth: 400);
         var started = 0;
-        var played = new List<string>();
-        var info = harness.Push(context => new BriefingState(context, Briefing(), () => started++, infoOnly: true, playMusic: played.Add));
+        using var audio = new AudioService(static () => null);
+        harness.Context.Audio = audio;
+        var info = harness.Push(context => new BriefingState(context, Briefing(), () => started++, infoOnly: true));
         Assert.True(info.DisablesCutsceneAndMusic);
-        Assert.Empty(played);
+        Assert.Empty(audio.Cues);
         harness.Key("keyOk");
         Assert.Equal((0, ScreenContext.OriginalWidth), (started, harness.Context.BaseWidth));
 
-        var wave = harness.Push(context => new BriefingState(context, Briefing(), () => started++, infoOnly: true, customBriefing: true, playMusic: played.Add));
+        var wave = harness.Push(context => new BriefingState(context, Briefing(), () => started++, infoOnly: true, customBriefing: true));
         Assert.False(wave.DisablesCutsceneAndMusic);
-        Assert.Equal(["GMHARNESS"], played);
+        Assert.Equal(["GMHARNESS"], audio.Cues.Select(static cue => cue.Set));
         harness.Key("keyOk");
         Assert.Equal(0, started);
     }
@@ -170,18 +172,19 @@ public sealed class BattleTurnStateTests
     {
         var harness = Harness();
         var cutscenes = new List<string>();
-        var music = new List<string>();
+        using var audio = new AudioService(static () => null);
+        harness.Context.Audio = audio;
         var data = HarnessBriefing.Value with { Cutscene = "HARNESS_VIDEO" };
-        var state = harness.Push(context => new BriefingState(context, Briefing(data), playCutscene: cutscenes.Add, playMusic: music.Add));
+        var state = harness.Push(context => new BriefingState(context, Briefing(data), playCutscene: cutscenes.Add));
         Assert.Equal(["HARNESS_VIDEO"], cutscenes);
-        Assert.Empty(music);
+        Assert.Empty(audio.Cues);
         // The return to the briefing: the compositor's init of the new top after the state above pops.
         harness.Push(static context => new InfoboxState(context, "X"));
         harness.Advance(InfoboxState.Delay);
         harness.Cycle();
         Assert.Same(state, harness.Top);
         Assert.Equal(["HARNESS_VIDEO"], cutscenes);
-        Assert.Equal(["GMHARNESS"], music);
+        Assert.Equal(["GMHARNESS"], audio.Cues.Select(static cue => cue.Set));
     }
 
     [Fact]

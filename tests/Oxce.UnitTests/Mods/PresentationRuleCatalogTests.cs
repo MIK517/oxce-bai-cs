@@ -107,7 +107,7 @@ public sealed class PresentationRuleCatalogTests
         Assert.Equal("TRACK", music.ResolveName("TRACK"));
 
         var sound = Assert.Single(content.SoundDefinitions.Rules).Value;
-        Assert.Equal([(1, 3)], sound.SoundRanges);
+        Assert.Equal([new SoundRange(1, 3)], sound.SoundRanges);
         Assert.Equal([8, 9], sound.Sounds);
         var palette = Assert.Single(content.CustomPalettes.Rules).Value;
         Assert.Equal(new PaletteColor(10, 20, 30), palette.Palette[1]);

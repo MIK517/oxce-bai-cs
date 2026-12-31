@@ -41,6 +41,18 @@ public sealed class PresentationSpecialRules
     /// <summary>Mod::getHiddenMovementBackgrounds: the surfaces the battle's hidden movement and next turn screens pick from (<c>hiddenMovementBackgrounds</c>); none for <c>TAC00.SCR</c>.</summary>
     public IReadOnlyList<string> HiddenMovementBackgrounds { get; init; } = Array.AsReadOnly(Array.Empty<string>());
 
+    /// <summary><c>Mod::_disableUnderwaterSounds</c>: a battle under water takes its sounds from <c>BATTLE.CAT</c> too.</summary>
+    public bool DisableUnderwaterSounds { get; init; }
+
+    /// <summary>What the units answer the player with.</summary>
+    public UnitResponseRules UnitResponses { get; init; } = UnitResponseRules.Default;
+
+    /// <summary><c>startDogfightSound</c>, before their mod's offset in <c>BATTLE.CAT</c>.</summary>
+    public IReadOnlyList<RuleIndexReference> DogfightStartSounds { get; init; } = Array.AsReadOnly(Array.Empty<RuleIndexReference>());
+
+    /// <summary><c>selectBaseSound</c>, before the same offset.</summary>
+    public IReadOnlyList<RuleIndexReference> BaseSelectSounds { get; init; } = Array.AsReadOnly(Array.Empty<RuleIndexReference>());
+
     /// <summary>The tints of the projectiles' vapour, by mod in load order.</summary>
     public IReadOnlyList<ModTransparencies> Transparencies { get; init; } = Array.AsReadOnly(Array.Empty<ModTransparencies>());
 
@@ -82,6 +94,15 @@ public sealed class PresentationSpecialRules
     public IReadOnlyList<ExtraSoundDeclaration> Sounds { get; }
 }
 
+/// <summary>The rules of the units' responses that belong to no unit (<c>Mod::loadFile</c>).</summary>
+/// <param name="Enabled"><c>enableUnitResponseSounds</c>.</param>
+/// <param name="Frequencies"><c>unitResponseSoundsFrequency</c> (<c>Mod::UNIT_RESPONSE_SOUNDS_FREQUENCY</c>): the chance of each response in percent, in the order of <see cref="Runtime.RuntimeUnitResponses.Keys"/>.</param>
+/// <param name="ByName"><c>unitResponseSounds</c>: the sounds by the soldier's name and those keys, before their mod's offset. A key that the rules leave out is missing, one with an empty list is not.</param>
+public sealed record UnitResponseRules(bool Enabled, IReadOnlyList<int> Frequencies, IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<RuleIndexReference>>> ByName)
+{
+    public static UnitResponseRules Default { get; } = new(false, Array.AsReadOnly([100, 100, 100, 20]), ReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<RuleIndexReference>>>.Empty);
+}
+
 /// <summary>
 /// The presentation keys of <c>Mod::loadConstants</c> the screen layer reads (the <c>constants</c> section), with the
 /// reference's <c>Mod::resetGlobalStatics</c> defaults. A sound left <see langword="null"/> keeps the reference's default
@@ -112,10 +133,22 @@ public sealed record PresentationConstants
     /// <summary><c>extendedSmokeOffset</c> (<c>Mod::EXTENDED_SMOKE_OFFSET</c>): how the sprites of the smoke are laid out by its density.</summary>
     public int ExtendedSmokeOffset { get; init; }
 
+    /// <summary><c>goodDebriefingMusic</c> (<c>Mod::DEBRIEF_MUSIC_GOOD</c>): the music of a debriefing with a score above zero.</summary>
+    public string GoodDebriefingMusic { get; init; } = "GMMARS";
+
+    /// <summary><c>badDebriefingMusic</c> (<c>Mod::DEBRIEF_MUSIC_BAD</c>): that of any other.</summary>
+    public string BadDebriefingMusic { get; init; } = "GMMARS";
+
     /// <summary>The keys whose value is a sound of <c>BATTLE.CAT</c> or a sprite of the battle, which <see cref="Runtime.RuntimeBattlePresentation"/> moves into their mod's range.</summary>
     internal static readonly string[] BattleKeys = ["doorSound", "slidingDoorSound", "slidingDoorClose", "smallExplosion", "largeExplosion", "explosionOffset", "smokeOffset",
         "underwaterSmokeOffset", "itemDrop", "itemThrow", "itemReload", "walkOffset", "flyingSound"];
 
     /// <summary>The battle's sounds and sprites that the rules set, by key (<see cref="BattleKeys"/>), before their mod's offset; the reference's default holds for one that is missing.</summary>
     public IReadOnlyDictionary<string, RuleIndexReference> BattleIndexes { get; init; } = ReadOnlyDictionary<string, RuleIndexReference>.Empty;
+
+    /// <summary>The keys of the dogfights' sounds of <c>GEO.CAT</c>, which <see cref="Runtime.RuntimeInterfaceSounds"/> moves into their mod's range.</summary>
+    internal static readonly string[] DogfightKeys = ["ufoFire", "ufoHit", "ufoCrash", "ufoExplode", "interceptorHit", "interceptorExplode"];
+
+    /// <summary>The dogfights' sounds that the rules set, by key (<see cref="DogfightKeys"/>), before their mod's offset; the reference's default holds for one that is missing.</summary>
+    public IReadOnlyDictionary<string, RuleIndexReference> DogfightSounds { get; init; } = ReadOnlyDictionary<string, RuleIndexReference>.Empty;
 }

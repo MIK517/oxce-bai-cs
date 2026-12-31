@@ -51,7 +51,10 @@ public sealed class WavePcmCodecTests
         var adpcm = Convert.FromHexString(Unsigned8Bit);
         adpcm[20] = 2;
 
-        Assert.Throws<InvalidDataException>(() => WavePcmCodec.Decode(Reader(Unsigned8Bit[..^4])));
+        // The header is 44 bytes, then five samples. What lies behind these is not looked at, so a cut there does no harm.
+        Assert.Throws<InvalidDataException>(() => WavePcmCodec.Decode(Reader(Unsigned8Bit[..(2 * 48)])));
+        Assert.Equal(5, WavePcmCodec.Decode(Reader(Unsigned8Bit[..(2 * 49)])).FrameCount);
+        Assert.Equal(5, WavePcmCodec.Decode(Reader(Unsigned8Bit[..^4])).FrameCount);
         Assert.Throws<InvalidDataException>(() => WavePcmCodec.Decode(new BinaryDataReader(adpcm)));
         Assert.Throws<InvalidDataException>(() => WavePcmCodec.Decode(Reader(Unsigned8Bit), maxSampleFrames: 4));
     }

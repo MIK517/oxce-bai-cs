@@ -18,7 +18,17 @@ internal sealed class BaseDefenseWeapon
     public int Ammo { get; set; }
     /// <summary>The facility's index in the base, to write its ammunition back.</summary>
     public int FacilityIndex { get; init; }
+    /// <summary>The sound of a shot, or -1.</summary>
+    public int FireSound { get; init; } = -1;
+    /// <summary>The sound of a hit, or -1.</summary>
+    public int HitSound { get; init; } = -1;
 }
+
+/// <summary>What one defense did in one pass.</summary>
+/// <param name="Pass">The pass, 0 for the first.</param>
+/// <param name="Defense">The defense.</param>
+/// <param name="Result">What came of it.</param>
+internal readonly record struct BaseDefenseShot(int Pass, BaseDefenseWeapon Defense, BaseDefenseShotResult Result);
 
 /// <summary>The UFO attacking a base, with the Ufo fields the defense rounds read and change.</summary>
 internal sealed class BaseDefenseUfo
@@ -74,6 +84,8 @@ internal static class BaseDefenseSetup
                 UnifiedDamage = unified,
                 Ammo = facility.Ammo,
                 FacilityIndex = index,
+                FireSound = rule.FireSound,
+                HitSound = rule.HitSound,
             });
         }
         return (defenses, gravShields);
@@ -85,15 +97,16 @@ internal static class BaseDefenseSetup
 /// fires once per pass when it has ammunition (own, or from base stores), rolls its hit ratio less the
 /// UFO's <c>avoidBonus2</c>, applies <c>applyDamage</c> on a hit and spends ammunition on any shot;
 /// each grav shield adds one more pass; a destroyed UFO ends the rounds. Presentation steps (texts,
-/// sounds, explosions) draw no randomness. Pinned by the <c>strategic-base-defense</c> oracle.
+/// sounds, explosions) draw no randomness; a client makes them from the shots. Pinned by the <c>strategic-base-defense</c> oracle.
 /// </summary>
 internal static class BaseDefense
 {
     /// <param name="storage">Base stores by item id, for facilities without own ammunition.</param>
     /// <param name="waveInterrupt">The UFO wave's interrupt percentage (Ufo::setDamage), read on a crash.</param>
     /// <param name="interrupt">AlienMission::setInterrupted(true).</param>
+    /// <param name="shots">Takes what each defense did, in order.</param>
     public static (int Passes, int Attacks) Fire(IReadOnlyList<BaseDefenseWeapon> defenses, int gravShields, BaseDefenseUfo ufo,
-        Dictionary<string, int> storage, IRandomSource random, Func<int> waveInterrupt, Action interrupt)
+        Dictionary<string, int> storage, IRandomSource random, Func<int> waveInterrupt, Action interrupt, ICollection<BaseDefenseShot>? shots = null)
     {
         int attacks = 0, passes = 0;
         while (true)
@@ -109,9 +122,11 @@ internal static class BaseDefense
             var defense = defenses[attacks];
             var noAmmo = defense.HasOwnAmmo ? defense.Ammo < defense.AmmoNeeded
                 : defense.AmmoItem is { } item && storage.GetValueOrDefault(item) < defense.AmmoNeeded;
+            var hit = false;
             if (!noAmmo)
             {
-                if (RandomChance.Percent(random, defense.HitRatio - ufo.AvoidBonus2)) ApplyDamage(defense, ufo, random, waveInterrupt, interrupt);
+                hit = RandomChance.Percent(random, defense.HitRatio - ufo.AvoidBonus2);
+                if (hit) ApplyDamage(defense, ufo, random, waveInterrupt, interrupt);
                 if (defense.AmmoNeeded > 0)
                 {
                     if (defense.HasOwnAmmo) defense.Ammo -= defense.AmmoNeeded;
@@ -124,6 +139,7 @@ internal static class BaseDefense
                     }
                 }
             }
+            shots?.Add(new BaseDefenseShot(passes, defense, noAmmo ? BaseDefenseShotResult.NoAmmo : hit ? BaseDefenseShotResult.Hit : BaseDefenseShotResult.Missed));
             attacks++;
             if (ufo.Status == DogfightUfoStatus.Destroyed) return (passes, attacks);
         }

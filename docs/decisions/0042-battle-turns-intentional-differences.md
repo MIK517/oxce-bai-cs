@@ -24,15 +24,15 @@ in S16, so a flight of a hostile unit a human plays through a door is no longer 
 
 **The panic message (S11).** `handlePanickingUnit` pushes an `InfoboxState` ("... has panicked" or "... has gone berserk") when the unit is visible or
 `Options::noAlienPanicMessages` is off, which is the default, so the reference shows it for every unit, seen or not, with the camera where the unit stands; it also plays the
-panic and berserk sounds. The port raises `UnitPanicked(unit, berserk, flees)` with the unit's name, place and gender and whether its rules have a sound (`SoundPlayed`).
+panic and berserk sounds. The port raises `UnitPanicked(unit, berserk, flees)` with the unit's name, place and gender and the sound that the host chose (`Sound`; ADR 0057, "Who chooses a sound", Phase 8 branch 5 S12).
 Decided in Phase 8 branch 1 S16d (until then a viewer that did not see the unit got nothing): X-COM's viewers receive it for every unit, an exception to ADR 0037's rule
 that an unseen unit's events are not sent, because the reference's player is told. For a unit they do not see, the host's filter sends only what the reference's screen
-gives away: the kind of unit, its gender (the message's form), where it was, that it panicked or went berserk and whether its rules have a sound for it, with `Seen` false, the unit's ID blanked (-1, but for X-COM's own soldier) and the flight left
+gives away: the kind of unit, its gender (the message's form), where it was, that it panicked or went berserk and its sound, which the reference's player hears too, with `Seen` false, the unit's ID blanked (-1, but for X-COM's own soldier) and the flight left
 out. Another side's viewer, which the reference does not have, still receives only the units its side sees. The option is the client's
 (`BattleUiContext.HideUnseenPanics`): with it on, an unseen unit's panic is the reference's empty infobox, a 500 ms pause with the camera left alone, when the rules have a
 sound, and nothing otherwise. The reference picks a sound with `RNG::generate(0, sounds.size() - 1)`
-when the unit's or soldier's rule lists more than one, a draw of the game generator before the flight roll. The battle's rules keep only whether the panic and berserk sound lists are
-empty, and the port draws nothing there (the sound is the client's, ADR 0050): the flight roll and every later draw of a battle whose rules list several sounds differ from
+when the unit's or soldier's rule lists more than one, a draw of the game generator before the flight roll. The port's host chooses
+one without a draw (`BattleState.DrawSound`): the flight roll and every later draw of a battle whose rules list several sounds differ from
 the reference's stream (as with the animation draws of ADR 0040 and 0041; the stream is not compared).
 With `extendedBerserkWithAimed` at 1, a berserk unit with nothing in its hands makes the reference read its weapon's waypoints through a null pointer (undefined);
 the port goes on to try the aimed shot, which it cannot pay for.
@@ -158,8 +158,8 @@ pushes `NextTurnState`, so what a side's turn end did after the side change (the
 the reinforcements and the panics after it. A human-played neutral slot (a port-only case, ADR 0037) gets the neutral side's screen only when the battle is complete, as the reference's
 neutral side does; no extra notice exists for it. The autosave a run asks for is requested by the client that ended the turn when the run starts, before its screens, where the reference
 saves when X-COM's screen closes; the saved state is the same because the rules ran the whole run, so only the order against the screens differs. The panic infobox is the replay's line
-(`handlePanickingUnit`: the gendered string with the unit's name, the camera on the unit) without the sounds; the event names a soldier by its campaign name, without the stat
-string `Soldier::getName(true)` adds (the port computes none yet), and any other unit by its localized type or race, as `getName` does (but by its type when that has no `STR_` and the rule has no race, where the reference's name is empty). The hidden movement background is the
+(`handlePanickingUnit`: the gendered string with the unit's name, the camera on the unit) with the sound that the event carries; the event names a soldier by its campaign name with its
+stat string, as `Soldier::getName(true)` does, and any other unit by its localized type or race, as `getName` does (but by its type when that has no `STR_` and the rule has no race, where the reference's name is empty). The hidden movement background is the
 client's own draw (Phase 8 branch 1 S16d; the reference's is `RNG::seedless` and not saved either), so two clients of one battle may show different ones. The tooltips of
 `NextTurnState`, the touch buttons' toggle around the turn and the interface rules' palette colour of the turn limit warning are Phase 8's (the themed screens). The wave's briefing is the event's (`ReinforcementsArrived.Briefing`), which the "tell me
 more" button opens; S16d retired `battle.reinforcement-briefing-unsupported`. The notices of `UnitDieBState` and `convertInfected` (a fatal wound, unconscious, and killed under

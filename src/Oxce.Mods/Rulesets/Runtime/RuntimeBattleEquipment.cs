@@ -47,7 +47,14 @@ public sealed class RuntimeBattleEquipment
     public IReadOnlyDictionary<string, int> SoldierMoraleLossWhenKilled { get; private init; } = Map(new Dictionary<string, int>());
 
     /// <summary>RuleSoldier::getMaleDeathSounds and getFemaleDeathSounds (<c>deathMale</c>, <c>deathFemale</c>), by soldier type.</summary>
-    public IReadOnlyDictionary<string, RuntimeDeathSounds> SoldierDeathSounds { get; private init; } = Map(new Dictionary<string, RuntimeDeathSounds>());
+    public IReadOnlyDictionary<string, RuntimeSoundsByGender> SoldierDeathSounds { get; private init; } = Map(new Dictionary<string, RuntimeSoundsByGender>());
+
+    /// <summary>RuleSoldier::getMalePanicSounds and the others (<c>panicMale</c>, <c>berserkMale</c>), by soldier type.</summary>
+    public IReadOnlyDictionary<string, RuntimeSoundsByGender> SoldierPanicSounds { get; private init; } = Map(new Dictionary<string, RuntimeSoundsByGender>());
+    public IReadOnlyDictionary<string, RuntimeSoundsByGender> SoldierBerserkSounds { get; private init; } = Map(new Dictionary<string, RuntimeSoundsByGender>());
+
+    /// <summary>The soldiers' responses (<see cref="RuntimeUnitResponses"/>), by soldier type.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<RuntimeSoundsByGender>> SoldierResponses { get; private init; } = Map(new Dictionary<string, IReadOnlyList<RuntimeSoundsByGender>>());
 
     /// <summary>RuleItemCategory::getInvOrder, by category (only categories that have one).</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> CategoryInventoryOrders { get; }
@@ -81,8 +88,14 @@ public sealed class RuntimeBattleEquipment
         {
             SoldierHeights = Map(soldierHeights),
             SoldierMoraleLossWhenKilled = Map(soldierMorale),
-            SoldierDeathSounds = Map(personnel.Soldiers.Rules.ToDictionary(static rule => rule.Id, rule => RuntimeDeathSounds.Of(rule.Value.Sounds, resources), StringComparer.Ordinal)),
+            SoldierDeathSounds = SoldierSounds("death"),
+            SoldierPanicSounds = SoldierSounds("panic"),
+            SoldierBerserkSounds = SoldierSounds("berserk"),
+            SoldierResponses = Map(personnel.Soldiers.Rules.ToDictionary(static rule => rule.Id, rule => RuntimeUnitResponses.ByGender(rule.Value.Sounds, resources), StringComparer.Ordinal)),
         };
+
+        IReadOnlyDictionary<string, RuntimeSoundsByGender> SoldierSounds(string key) =>
+            Map(personnel.Soldiers.Rules.ToDictionary(static rule => rule.Id, rule => RuntimeSoundsByGender.Of(rule.Value.Sounds, key, resources), StringComparer.Ordinal));
     }
 
     /// <summary>The battle's fields of an item rule, with the mod's category replacements and combat globals applied.</summary>
@@ -250,8 +263,9 @@ public sealed class RuntimeBattleEquipment
             MoraleLossWhenKilled = rule.Value.Integers["moraleLossWhenKilled"],
             SpotterDuration = rule.Value.Integers["spotter"] == -1 ? rule.Value.Integers["intelligence"] : rule.Value.Integers["spotter"],
             Heights = HeightsOf(rule.Value.Integers),
-            HasPanicSound = rule.Value.Sounds["panicSound"].Count != 0,
-            HasBerserkSound = rule.Value.Sounds["berserkSound"].Count != 0,
+            PanicSounds = RuntimeItemPresentation.Sounds(rule.Value.Sounds["panicSound"], resources),
+            BerserkSounds = RuntimeItemPresentation.Sounds(rule.Value.Sounds["berserkSound"], resources),
+            Responses = RuntimeUnitResponses.OfUnit(rule.Value.Sounds, resources),
             DeathSounds = RuntimeItemPresentation.Sounds(rule.Value.Sounds["deathSound"], resources),
             AggroSounds = RuntimeItemPresentation.Sounds(rule.Value.Sounds["aggroSound"], resources),
             MoveSound = RuntimeItemPresentation.Sound(rule.Value.MoveSound, resources),
@@ -729,9 +743,12 @@ public sealed record RuntimeBattleUnitRule(
     /// <summary>Unit::getStandHeight, getKneelHeight and getFloatHeight.</summary>
     public RuntimeUnitHeights Heights { get; init; } = new(0, 0, 0);
 
-    /// <summary>Whether the unit has <c>panicSound</c> and <c>berserkSound</c> entries (<c>handlePanickingUnit</c>'s <c>soundPlayed</c>).</summary>
-    public bool HasPanicSound { get; init; }
-    public bool HasBerserkSound { get; init; }
+    /// <summary>Unit::getPanicSounds and getBerserkSounds (<c>panicSound</c>, <c>berserkSound</c>), as sounds of <c>BATTLE.CAT</c>.</summary>
+    public IReadOnlyList<int> PanicSounds { get; init; } = [];
+    public IReadOnlyList<int> BerserkSounds { get; init; } = [];
+
+    /// <summary>The unit's responses (<see cref="RuntimeUnitResponses"/>), each of which an armor's own replace.</summary>
+    public IReadOnlyList<IReadOnlyList<int>> Responses { get; init; } = RuntimeUnitResponses.NoLists;
 
     /// <summary>Unit::getDeathSounds (<c>deathSound</c>), which an armor's own replace, and getMoveSound (<c>moveSound</c>, -1 for the tiles' footsteps), as sounds of <c>BATTLE.CAT</c>.</summary>
     public IReadOnlyList<int> DeathSounds { get; init; } = [];

@@ -116,6 +116,9 @@ public sealed class UiOptions
     /// <summary>Options::oxceAutoNightVisionThreshold: a battle opens with the night vision when its shade is above this.</summary>
     public int AutoNightVisionThreshold { get; private set; } = 15;
 
+    /// <summary>Options::oxcePlayBriefingMusicDuringEquipment: the battle's own music waits until the inventory before it is closed.</summary>
+    public bool BriefingMusicDuringEquipment { get; private set; }
+
     /// <summary>Options::oxceShowBurningAsWounded: the battle's buttons for the wounded show those that burn too.</summary>
     public bool ShowBurningAsWounded { get; private set; }
 
@@ -190,6 +193,16 @@ public sealed class UiOptions
         OptionWritten?.Invoke("autoCombat", on ? "true" : "false");
     }
 
+    /// <summary>Options::oxceEnableUnitResponseSounds: the units answer the player, where the rules have such sounds.</summary>
+    public bool UnitResponses { get; private set; } = true;
+
+    /// <summary>Ctrl and X in the battle: the option turned over and written back, as the reference sets the global.</summary>
+    public void ToggleUnitResponses()
+    {
+        UnitResponses = !UnitResponses;
+        OptionWritten?.Invoke("oxceEnableUnitResponseSounds", UnitResponses ? "true" : "false");
+    }
+
     /// <summary>Options::saveOrder: the order of the lists of saves (<see cref="Menus.SaveOrder"/>).</summary>
     public int SaveOrder { get; private set; } = 3;
 
@@ -246,6 +259,7 @@ public sealed class UiOptions
         PersonalLayoutWithArmor = options.GetBool("oxcePersonalLayoutIncludingArmor");
         NightVisionColor = options.GetInt("oxceNightVisionColor");
         AutoNightVisionThreshold = options.GetInt("oxceAutoNightVisionThreshold");
+        BriefingMusicDuringEquipment = options.GetBool("oxcePlayBriefingMusicDuringEquipment");
         ShowBurningAsWounded = options.GetBool("oxceShowBurningAsWounded");
         (_playerSpeed, _alienSpeed) = (options.GetInt("battleXcomSpeed"), options.GetInt("battleAlienSpeed"));
         (FireSpeed, ThrownSpeed, SmoothCamera) = (options.GetInt("battleFireSpeed"), options.GetInt("battleThrownSpeed"), options.GetBool("battleSmoothCamera"));
@@ -262,6 +276,7 @@ public sealed class UiOptions
         HasDebugPassword = IsDebugPassword(options.GetString("password"));
         UnloadsBuiltInWeapons = options.GetBool("oxceInventoryUnloadFixedWeapons");
         AutoCombat = options.GetBool("autoCombat");
+        UnitResponses = options.GetBool("oxceEnableUnitResponseSounds");
         OthersPlayPress = (OthersPlayPress)options.GetInt(UserOptionCatalog.OthersPlayPressId);
         SaveOrder = options.GetInt("saveOrder");
     }

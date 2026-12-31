@@ -25,8 +25,11 @@ public enum UserOptionOwner
     /// <summary>OpenXcom Extended.</summary>
     Extended,
 
-    /// <summary>The reference checkout's own additions (<c>OPTION_OTHER</c>), and the port's.</summary>
+    /// <summary>The reference checkout's own additions (<c>OPTION_OTHER</c>).</summary>
     Other,
+
+    /// <summary>This port's own, which the reference does not have.</summary>
+    Port,
 }
 
 /// <summary>
@@ -39,4 +42,8 @@ public sealed record UserOptionInfo(
     string Default,
     string Category,
     string Description,
-    UserOptionOwner Owner);
+    UserOptionOwner Owner)
+{
+    /// <summary>Whether the option is the player's alone, so that no mod recommends or fixes it (<see cref="ModUserOptions"/>).</summary>
+    public bool PlayerOnly { get; init; }
+}

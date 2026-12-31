@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Oxce.Core.Compatibility;
 using Oxce.Core.Diagnostics;
 using Oxce.Core.Options;
+using Oxce.Engine.Audio;
 using Oxce.Engine.Battlescape;
 using Oxce.Engine.Geoscape;
 using Oxce.Engine.Input;
@@ -18,6 +19,7 @@ using Oxce.Mods.Files;
 using Oxce.Mods.Loading;
 using Oxce.Mods.Rulesets.Runtime;
 using Oxce.Platform.Sdl;
+using Oxce.Resources;
 
 /// <summary>
 /// The running game (ADR 0054): one application stack for the whole process, opened with the start screen over no content, its
@@ -51,8 +53,11 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     /// <param name="workingFolder">The last place for the game's own files; null for the process's working directory.</param>
     /// <param name="seed">The seed of each new or loaded campaign; null for a random one.</param>
     /// <param name="openFolder">Shows a folder in the system's file manager; null for a run that must not, which logs it.</param>
+    /// <param name="openAudio">Opens the sound device by the options, now and at each restart; null for a game that is mute.</param>
+    /// <param name="soundLoads">Runs the loads of the sounds that the content's load has not read; null for the thread pool.</param>
     /// <exception cref="NotSupportedException">The options ask for what is not ported.</exception>
-    public GameApplication(GameStart start, Func<uint> ticks, string? workingFolder = null, Func<ulong>? seed = null, Action<string>? openFolder = null)
+    public GameApplication(GameStart start, Func<uint> ticks, string? workingFolder = null, Func<ulong>? seed = null, Action<string>? openFolder = null, Func<UserOptions, IAudioDevice?>? openAudio = null,
+        TaskScheduler? soundLoads = null)
     {
         _start = start ?? throw new ArgumentNullException(nameof(start));
         _workingFolder = workingFolder;
@@ -63,10 +68,13 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         _loadedMaster = start.Arguments.MasterId;
         App = new ScreenApp(start.Options.Load(), ticks, start.Log.Diagnostics);
         _baseline = App.Options;
+        Audio = CampaignComposition.UseAudio(App, openAudio ?? (static _ => null), start.Log.Diagnostics, soundLoads);
         Options = new GameOptions(App, start.Options.Load, options => GameContent.SaveOptions(options, start.Options, start.Log), SetCampaignOptions, UseCampaignContent);
     }
 
     public ScreenApp App { get; }
+
+    public AudioService Audio { get; }
 
     public GameOptions Options { get; }
 
@@ -83,8 +91,15 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         return modes;
     }
 
-    /// <summary>Set when no sound device opens, which is the audio branch's (Phase 8 branch 5).</summary>
-    public bool Mute => false;
+    /// <summary><c>Options::mute</c>: no sound device could be opened, or it was lost.</summary>
+    public bool Mute => Audio.Mute;
+
+    public IReadOnlyList<string> SoundFonts => SoundFontFile.List(_start.UserFolder.Folder);
+
+    public bool HasSystemInstruments => SystemInstruments.Count != 0;
+
+    /// <summary>The files with the system's instruments; only a test names others.</summary>
+    internal IReadOnlyList<string> SystemInstruments { get; set; } = SoundFontFile.FindSystemFiles();
 
     public FolderPaths GetFolders()
     {
@@ -148,13 +163,14 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         GameContent.SaveOptions(Content is null ? WithChanges(_start.Options.Load()) : App.Options, _start.Options, _start.Log);
     }
 
-    /// <summary>Stops a load that still runs and waits for it, then closes the campaign and the extensions, also after a crash.</summary>
+    /// <summary>Stops a load that still runs and waits for it, then closes the campaign, the extensions and the sound device, also after a crash.</summary>
     public void Dispose()
     {
         _load?.Dispose();
         CloseCampaign();
         _extensions?.Dispose();
         _extensions = null;
+        Audio.Dispose();
     }
 
     public void Quit() => QuitRequested = true;
@@ -259,7 +275,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     }
 
     public IReadOnlySet<string> FixedOptions =>
-        Loaded.Content.RuntimeRules.Campaign.FixedUserOptions.Keys.Except(ModUserOptions.RemovedFixed, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+        Loaded.Content.RuntimeRules.Campaign.FixedUserOptions.Keys.Except(ModUserOptions.RemovedFixed, StringComparer.Ordinal)
+            .Where(static id => !UserOptionCatalog.TryGet(id, out var info) || !info.PlayerOnly).ToHashSet(StringComparer.Ordinal);
 
     public LoadFailure? LoadCampaign(string? fileName)
     {
@@ -492,10 +509,11 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         return options;
     }
 
-    private void Publish(GameContent content)
+    private void Publish(GameContent content, SoundLibrary? sounds, MusicLibrary? music)
     {
         // A mod sets options of the game's lists only, so none that the port refuses (ModUserOptions).
         App.SetContent(content.Content.Presentation, WithChanges(content.Options), options => content.LoadLanguage(options, _start.Log.Diagnostics));
+        Audio.SetContent(sounds, content.Content.Presentation.InterfaceSounds, music);
         Content = content with { Options = App.Options };
         // The load has warned of a master whose ID names no folder.
         Saves = new SaveCatalogue(
@@ -514,6 +532,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         private readonly CancellationTokenSource _stop = new();
         private Task? _worker;
         private GameContent? _content;
+        private SoundLibrary? _sounds;
+        private MusicLibrary? _music;
         private bool _disposed;
         private volatile string _stage = "";
         private volatile string _failure = "";
@@ -530,7 +550,7 @@ internal sealed class GameApplication : IGameApplication, IDisposable
         public void Start() =>
             _worker ??= Task.Factory.StartNew(Load, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-        public void Publish() => game.Publish(_content!);
+        public void Publish() => game.Publish(_content!, _sounds, _music);
 
         public void Dispose()
         {
@@ -574,6 +594,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
                 var content = GameContent.Create(loaded, request, game._start.Options, log.Diagnostics, log,
                     game._languageWarnings ??= CampaignComposition.CreateLanguageWarnings(log.Diagnostics));
                 RequireResources(content);
+                _sounds = CampaignComposition.LoadSounds(content.Content.Presentation, content.Options, game.Mute, log.Diagnostics);
+                _music = CampaignComposition.LoadMusic(content.Content.Presentation, content.Options, game._start.UserFolder.Folder, game.Mute, log.Diagnostics, game.SystemInstruments);
                 // They stay loaded for the process, also over a restart.
                 game._extensions ??= ManagedExtensionHost.LoadFromDirectory(Path.Combine(game._start.DataFolder!, "extensions"), log.Diagnostics, cancellationToken: _stop.Token);
                 log.Write(LogLevel.Information, "Language loaded successfully.");
@@ -631,7 +653,7 @@ internal static class GameCommand
     /// pause menu, changes a geoscape option over it, abandons it, loads its save from the main menu, then, when the master has a battle
     /// save, abandons again and loads one of them (the folder's first, not the load screen's order), whose battle has to be on the stack at its own base resolution, saves and loads it there, ends its turn, aborts the battle in the next and
     /// closes the debriefing and the windows after it, and ends one second after the last geoscape opened; a save of the command line is
-    /// loaded alone. It fails when a load, the campaign, its save or the restart's release did or it took too long.
+    /// loaded alone. Its sounds go to SDL's dummy driver, so nobody hears them. It fails when a load, the campaign, its save, the restart's release or the sound device did, the battle had no music though the content has a file for it, or it took too long.
     /// </param>
     public static int Run(GameStart start, bool smoke = false)
     {
@@ -639,7 +661,8 @@ internal static class GameCommand
         GameApplication game;
         try
         {
-            game = new GameApplication(start, SdlScreenHost.Ticks, openFolder: smoke ? null : ShowFolder);
+            game = new GameApplication(start, SdlScreenHost.Ticks, openFolder: smoke ? null : ShowFolder,
+                openAudio: options => CampaignComposition.OpenAudioDevice(options, start.Log, silent: smoke));
         }
         catch (NotSupportedException error)
         {
@@ -659,6 +682,7 @@ internal static class GameCommand
         WeakReference? oldContent = null;
         string? battleSave = null;
         int battleStep = 0, battleTurn = 0;
+        var cuesBeforeBattle = 0L;
         BattlescapeState? savedBattle = null;
         string? failedAt = null;
         var hiddenMovement = false;
@@ -672,13 +696,22 @@ internal static class GameCommand
             WindowOpened = game.Open,
             ExitRequested = () => game.QuitRequested || smoke && SmokeDone(),
         };
-        var result = Play(start, game, () => host.Run(), out var crashed);
+        string sounds = "", battleSounds = "";
+        var result = Play(start, game, () =>
+        {
+            var code = host.Run();
+            sounds = CampaignComposition.DescribeSounds(game.Audio);
+            failed |= smoke && game.Mute;
+            return code;
+        }, out var crashed);
         if (!smoke || crashed) return result;
         var run = host.LastRunDiagnostics;
         Console.WriteLine($"SDL video driver: {run?.VideoDriver}; presented frames: {run?.PresentedFrameCount}; master: {game.Content?.MasterId ?? "(none)"}; main menu reached: {menu}; display changed and brought back: {reverted}; mod list restart: {restarted}; new campaign reached: {geoscape}; saved: {saved}; options over it: {optionsChanged}; save loaded: {loaded}; battle save: {battleSave ?? "(none)"}, loaded: {battleLoaded}, played to turn {battleTurn + 1}, ended after {battleWindows} windows: {battleEnded}");
+        if (battleSounds.Length != 0) Console.WriteLine($"In the battle: {battleSounds}");
+        Console.WriteLine(sounds);
         if (released is { } free)
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Managed memory before the restart: {memoryBefore / 1048576.0:F1} MB; after it: {memoryAfter / 1048576.0:F1} MB; the old content released: {free}"));
-        if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign, its save or a load failed; openxcom.log has the reason.");
+        if (failed) Console.Error.WriteLine("The load, the options, the mod list's restart, the new campaign, its save, a load, the battle or the sound device failed; openxcom.log or a line above has the reason.");
         if (failed) Console.Error.WriteLine($"On top then: {failedAt}.");
         return SmokeResult(result, failed, geoscape, load, loaded && battleLoad == battleEnded);
 
@@ -814,6 +847,8 @@ internal static class GameCommand
                         var row = Enumerable.Range(0, list.List.TextRowCount).FirstOrDefault(row => list.List.GetCellText(row, 0) == name, -1);
                         if (row < 0) return failed = true;
                         list.List.ScrollTo(row);
+                        // The battle's music begins with the load.
+                        cuesBeforeBattle = game.Audio.CuesLogged;
                         ClickAt(list.List.X + 50, list.List.GetRowY(row) + 2);
                         return false;
                     }
@@ -932,10 +967,19 @@ internal static class GameCommand
                     // The other sides are done, with the hidden movement's message for what they did unseen, and it is the player's turn again.
                     if (model.Turn <= battleTurn || model.Side != BattleFaction.Player) break;
                     failed |= !hiddenMovement;
+                    battleSounds = CampaignComposition.DescribeSounds(game.Audio, cuesBeforeBattle);
+                    if (LacksBattleMusic())
+                    {
+                        failed = true;
+                        Console.Error.WriteLine("The battle's music does not play, though the content has a file for it.");
+                    }
                     Click(battlescape.AbortButton);
                     break;
             }
         }
+
+        bool LacksBattleMusic() => game.Session!.Campaign.GetQuery<IBattleQuery>()?.QueryBattle(BattleViewer.LocalPlayer) is not { } battle ||
+            CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, battle.Music.Length == 0 ? "GMTACTIC" : battle.Music);
 
         // BuildNewBaseState: the globe centred on a site the rules give, clicked in its middle, and the base's name.
         void PlaceBase(GameSession session)

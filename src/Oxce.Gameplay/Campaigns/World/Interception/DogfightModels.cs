@@ -30,6 +30,9 @@ internal sealed record DogfightWeaponRule(
     /// <summary>The clip's or launcher's damage type when the weapon uses the unified damage formula
     /// (<c>CraftWeapon::fire</c>); null for the vanilla 50-100% roll.</summary>
     public IDogfightDamageType? UnifiedDamage { get; init; }
+
+    /// <summary>The sound of a shot, or -1.</summary>
+    public int Sound { get; init; } = -1;
 }
 
 /// <summary><c>RuleDamageType::getRandomDamage</c> of a unified-formula craft weapon's item.</summary>
@@ -132,7 +135,11 @@ internal sealed record DogfightUfoRule(
     int SoftlockThreshold,
     int SplashdownSurvivalChance,
     bool Unmanned,
-    int BlobSize);
+    int BlobSize)
+{
+    /// <summary>The sound of a shot, or -1 for the rules' general one.</summary>
+    public int FireSound { get; init; } = -1;
+}
 
 /// <summary>The UFO side of one or more interceptions. Up to four windows share one instance.</summary>
 internal sealed class DogfightUfo

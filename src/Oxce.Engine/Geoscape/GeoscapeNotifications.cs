@@ -50,6 +50,10 @@ public sealed record GeoscapePopup(string Title, IReadOnlyList<string> Lines, IR
 {
     /// <summary>The reference resets the speed when it queues this popup (research completion).</summary>
     public bool ResetsSpeedWhenShown { get; init; }
+    /// <summary>What the window plays when it is shown, empty for nothing of its own.</summary>
+    public string Music { get; init; } = "";
+    /// <summary><c>State::_customSound</c>: the sounds of <c>GEO.CAT</c> of which one is heard when the window is on top for the first time; none for a silent one.</summary>
+    public IReadOnlyList<int> Sounds { get; init; } = [];
 }
 
 /// <summary>
@@ -82,14 +86,15 @@ public static class GeoscapeNotifications
                 {
                     // UfoDetectedState: Intercept and Centre reset the speed and centre on the UFO; Cancel does not.
                     var ufo = Ufo(detected.UniqueId);
-                    if (ufo is not null) return GeoscapeScreens.Ufo(ufo, detected: true, detected.Hyperwave, tr);
+                    if (ufo is not null) return GeoscapeScreens.Ufo(ufo, detected: true, detected.Hyperwave, tr) with { Sounds = [detected.Sound] };
                     var lines = new List<string> { tr("STR_DETECTED") };
                     if (detected.Hyperwave) lines.Add(tr("STR_HYPER_WAVE_TRANSMISSIONS_ARE_DECODED"));
                     return new(UfoName(ufo, detected.UniqueId), lines,
                     [
                         new(tr("STR_INTERCEPT"), true, Position(ufo)) { Intent = new InterceptIntent(ufo?.Reference) },
                         new(tr("STR_CENTER_ON_UFO_TIME_5_SECONDS"), true, Position(ufo)), Cancel(),
-                    ]);
+                    ])
+                    { Sounds = [detected.Sound] };
                 }
             case UfoContactLost lost:
                 // UfoLostState names the UFO as it was when lost; it may already be off the radar.
@@ -106,7 +111,8 @@ public static class GeoscapeNotifications
                     [
                         new(tr("STR_INTERCEPT"), true, Position(target)) { Intent = new InterceptIntent(target?.Reference) },
                         new(tr("STR_CENTER_ON_SITE_TIME_5_SECONDS"), true, Position(target)), Cancel(),
-                    ]);
+                    ])
+                    { Sounds = [site.Sound] };
                 }
             case AlienBaseDiscovered alienBase:
                 {
@@ -223,7 +229,8 @@ public static class GeoscapeNotifications
                 return null;
             case BaseDestroyed destroyed:
                 return new(Format(tr(destroyed.Missiles ? "STR_ALIEN_MISSILES_HAVE_DESTROYED_OUR_BASE"
-                    : "STR_THE_ALIENS_HAVE_DESTROYED_THE_UNDEFENDED_BASE"), destroyed.Name), [], [Ok()]);
+                    : "STR_THE_ALIENS_HAVE_DESTROYED_THE_UNDEFENDED_BASE"), destroyed.Name), [], [Ok()])
+                { Sounds = [destroyed.Sound] };
             case BaseDamagedByMissiles damaged:
                 {
                     // BaseDestroyedState with partial destruction: the facilities lost, then the storage warning that
@@ -231,7 +238,8 @@ public static class GeoscapeNotifications
                     var lines = damaged.Destroyed.Select(item => tr(item.RuleId) + " " + item.Count.ToString(CultureInfo.InvariantCulture)).ToList();
                     if (damaged.StoresOverfull) lines.Add(Format(tr("STR_STORAGE_EXCEEDED"), damaged.Name));
                     return new(Format(tr("STR_ALIEN_MISSILES_HAVE_DAMAGED_OUR_BASE"), damaged.Name), lines,
-                        damaged.StoresOverfull ? [GoToBase(damaged.BaseId, "STR_OK", okKey: true)] : [Ok()]);
+                        damaged.StoresOverfull ? [GoToBase(damaged.BaseId, "STR_OK", okKey: true)] : [Ok()])
+                    { Sounds = [damaged.Sound] };
                 }
             case MonthlyReportReady ready:
                 return MonthlyReport(ready.Report, tr, currency);
@@ -324,7 +332,7 @@ public static class GeoscapeNotifications
         // A failed month: the first OK hides the report for the failure screen, whose OK plays the lose cutscene.
         var ok = report.GameOver == 0 ? acknowledge : new GeoscapePopupAction(tr("STR_OK"), OkKey: true, CancelKey: true)
         {
-            Next = new(tr("STR_YOU_HAVE_FAILED"), [], [acknowledge]) { ResetsSpeedWhenShown = true },
+            Next = new(tr("STR_YOU_HAVE_FAILED"), [], [acknowledge]) { ResetsSpeedWhenShown = true, Music = "GMLOSE" },
         };
         var month = report.Month is >= 1 and <= 12 ? tr(Months[report.Month - 1]) : "";
         var change = (report.FundingChange > 0 ? "+" : "") + Money(report.FundingChange);
@@ -380,7 +388,7 @@ public static class GeoscapeNotifications
         // GeoscapeState resets the speed before an event pops up.
         return new(place is null ? tr(window.RuleId) : Format(tr(window.RuleId), place), lines,
             [new(tr("STR_OK"), OkKey: true, CancelKey: true) { Command = new AcknowledgeCampaignEvent() }])
-        { ResetsSpeedWhenShown = true };
+        { ResetsSpeedWhenShown = true, Music = payload?.Music ?? "" };
     }
 
     /// <summary>

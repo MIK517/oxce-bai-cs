@@ -11,14 +11,14 @@ public enum OptionsOrigin
 }
 
 /// <summary>
-/// <c>AbandonGameState</c>: asks before the campaign is left for the main menu. The battle's ambient sound, which Yes stops, is
-/// the audio branch's. An ironman campaign is saved first.
+/// <c>AbandonGameState</c>: asks before the campaign is left for the main menu; Yes stops the battle's ambience. An ironman campaign is saved first.
 /// </summary>
 public sealed class AbandonGameState : ScreenState
 {
     private const string Category = "geoscape";
 
     private readonly IGameApplication _application;
+    private readonly OptionsOrigin _origin;
 
     /// <param name="context">The screen context.</param>
     /// <param name="application">The application.</param>
@@ -28,6 +28,7 @@ public sealed class AbandonGameState : ScreenState
         : base(context)
     {
         _application = application ?? throw new ArgumentNullException(nameof(application));
+        _origin = origin;
         ToggleScreen();
 
         var x = origin == OptionsOrigin.Geoscape ? 20 : 52;
@@ -72,6 +73,7 @@ public sealed class AbandonGameState : ScreenState
 
     private void Abandon()
     {
+        if (_origin == OptionsOrigin.Battlescape) Context.Audio?.LeaveBattle();
         if (_application.Ironman)
         {
             Context.Screens!.Push(new SaveGameState(Context, _application, OptionsOrigin.Geoscape, new SaveRequest(SaveKind.IronmanEnd), Palette));
