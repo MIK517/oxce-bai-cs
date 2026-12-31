@@ -85,10 +85,10 @@ public sealed class StrategicWorldDailyWaveResearchTests
     {
         var content = Content(3);
         AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17, 3).WithNextId("DAILY_BASE", int.MaxValue), content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
+            OutOfRange("the day's tick"));
         content = Content(5);
         AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17, 5).WithNextId("DAILY_SITE", int.MaxValue), content, new SplitMix64RandomSource(17)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange("the day's tick"));
     }
 
     internal static CampaignSnapshot Snapshot(RuntimeContent content, ulong seed, int kind)

@@ -55,10 +55,10 @@ public sealed class StrategicWorldSiteResearchDirectBirthTests
     {
         var content = Content(duration: -1);
         AssertTimeBlocked(CampaignState.Restore(Snapshot(content), content, new SplitMix64RandomSource(17)),
-            "Direct mission site duration is outside the supported range.");
+            "Mission site duration is outside the supported range.");
         content = Content();
         AssertTimeBlocked(CampaignState.Restore(Snapshot(content).WithNextId("RESEARCH_BORN_MARKER", int.MaxValue - 1), content, new SplitMix64RandomSource(17)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Theory]
@@ -95,10 +95,10 @@ public sealed class StrategicWorldSiteResearchDirectBirthTests
     {
         var content = Content(generated: true, duration: -1);
         AssertTimeBlocked(CampaignState.Restore(GeneratedSnapshot(content), content, new SplitMix64RandomSource(17)),
-            "Direct mission site duration is outside the supported range.");
+            "Mission site duration is outside the supported range.");
         content = Content(generated: true);
         AssertTimeBlocked(CampaignState.Restore(GeneratedSnapshot(content).WithNextId("RESEARCH_BORN_MARKER", int.MaxValue - 1), content, new SplitMix64RandomSource(17)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange("the day's tick"));
     }
 
     [Theory]
@@ -149,7 +149,7 @@ public sealed class StrategicWorldSiteResearchDirectBirthTests
     {
         var content = Content(hunting: true, duration: 0);
         AssertTimeBlocked(CampaignState.Restore(GeneratedSnapshot(content, hunting: true).WithNextId("RESEARCH_BORN_MARKER", int.MaxValue - 1), content, new SplitMix64RandomSource(17)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange("the hour's tick"));
     }
 
     internal static RuntimeContent Content(bool final = false, int duration = 1, bool generated = false, bool hunting = false,

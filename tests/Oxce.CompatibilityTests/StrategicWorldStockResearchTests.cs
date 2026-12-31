@@ -1,7 +1,6 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
-using Oxce.Mods.Rulesets.Runtime;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -17,21 +16,13 @@ public sealed class StrategicWorldStockResearchTests
         var campaign = CampaignState.Restore(StrategicWorldSiteResearchItemTests.Snapshot(content, "refuel", 2), content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
         var item = content.RuntimeRules.Items.GetRequired("SUPPLY");
-        var forecast = campaign.MissionResearch.CreateForecast(firstBaseItems: new Dictionary<RuleHandle<ItemRuleFamily>, int> { [item] = 1 },
-            uncertainFirstBaseItems: Enumerable.Repeat(item, 300).ToArray());
-        for (var grant = 0; grant < 20; grant++)
-        {
-            Assert.Null(forecast.Advance("CORE"));
-            Assert.Contains("CORE", forecast.GuaranteedResearch);
-            Assert.DoesNotContain("AUTO", forecast.GuaranteedResearch);
-            Assert.Contains("AUTO", forecast.PossibleResearch);
-            Assert.DoesNotContain("AUTO", forecast.PossibleExplicitTopics);
-        }
+        var forecast = campaign.MissionResearch.CreateForecast(Enumerable.Repeat(item, 300).ToArray());
+        for (var grant = 0; grant < 20; grant++) Assert.Null(forecast.Advance("CORE"));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
     [Fact]
-    public void ExcessiveStockAlternativesAndWorkFailWithoutCampaignMutation()
+    public void ExcessiveStockAlternativesFailWithoutCampaignMutation()
     {
         var content = StrategicWorldSiteResearchItemTests.Content(2, "items:\n" +
             string.Join('\n', Enumerable.Range(0, 8).Select(index => "  - {type: STOCK_" + index + "}")));
@@ -39,13 +30,10 @@ public sealed class StrategicWorldStockResearchTests
         var before = campaign.Capture();
         var items = new[] { content.RuntimeRules.Items.GetRequired("SUPPLY") }.Concat(
             Enumerable.Range(0, 8).Select(index => content.RuntimeRules.Items.GetRequired("STOCK_" + index))).ToArray();
-        var stocks = items.ToDictionary(item => item, _ => 1);
-        var forecast = campaign.MissionResearch.CreateForecast(firstBaseItems: stocks, uncertainFirstBaseItems: items.Take(8).ToArray());
+        var forecast = campaign.MissionResearch.CreateForecast(items.Take(8).ToArray());
         Assert.Null(forecast.Advance("CORE"));
-        forecast = campaign.MissionResearch.CreateForecast(firstBaseItems: stocks, uncertainFirstBaseItems: items);
+        forecast = campaign.MissionResearch.CreateForecast(items);
         Assert.Equal("Mission research exceeds the supported outcome limit.", forecast.Advance("CORE"));
-        forecast = campaign.MissionResearch.CreateForecast(firstBaseItems: stocks, precedingWork: 1_000_000, uncertainFirstBaseItems: items);
-        Assert.Equal("Mission research exceeds the supported discovery work limit.", forecast.Advance("CORE"));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 

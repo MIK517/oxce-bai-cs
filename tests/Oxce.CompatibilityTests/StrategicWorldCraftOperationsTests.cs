@@ -368,6 +368,31 @@ public sealed class StrategicWorldCraftOperationsTests
     }
 
     [Fact]
+    public void AnExpiringSiteRefusesAFollowerWhoseSpeedIsOutOfRange()
+    {
+        // The check of craft movement looks at crafts that are out only, so the site's own check decides here.
+        var content = StrategicReadinessTestContent.Load(["strategic-world-speed-range.rul", "strategic-site-timer.rul"]);
+        var snapshot = ReadyCampaign(content).Capture();
+        snapshot = snapshot.WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            {
+                Weapons = [new CraftWeaponSnapshot("FIXED", 0), null],
+                Destination = new(WorldTargetKind.MissionSite, "STR_TERROR_SITE", 1, 0.2, 0.1),
+            },
+        }) with
+        {
+            Time = new(1, 1, 1, 1999, 1, 29, 55),
+        };
+        snapshot = snapshot with
+        {
+            World = snapshot.World with
+            { MissionSites = [new MissionSiteSnapshot(1, "MISSION_SITE_FORCE", "SITE_TIMER", "RACE_A", 0.2, 0.1, 0) { Detected = true }] },
+        };
+        AssertTimeBlocked(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(61)), "Craft speed exceeds the supported range.");
+    }
+
+    [Fact]
     public void DispatchRejectsItemCountAndStorageOveragesBeforeMakingWaypoint()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world-capacity.rul");

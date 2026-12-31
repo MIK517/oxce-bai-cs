@@ -79,15 +79,14 @@ public sealed class StrategicWorldOptionalPactResearchTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
-    public void PossibleNewEligibilityReservesBirthCapacityBeforeDailyPactMutation(int caller)
+    public void ANewPactsBaseWithoutAMarkerNumberIsRefusedOnlyWhenItIsBorn(int caller)
     {
         var content = Content(caller);
         // Both initial pact states are ineligible, but source deletion makes them eligible.
         foreach (var flags in IneligibleFlags)
         {
             var initial = Snapshot(content, 17, caller, flags).WithNextId("OPTIONAL_PACT_MARKER", int.MaxValue);
-            AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-                "Base objective IDs are exhausted or collide.");
+            AssertTimeRefusedByItsDraws(content, initial, OutOfRange("the day's tick"), static after => !after.CompletedResearch.Contains("BONUS"));
             initial = Snapshot(content, 17, caller, flags);
             initial = initial with { World = initial.World with { AlienBaseBirthSequence = ulong.MaxValue } };
             AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),

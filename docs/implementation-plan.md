@@ -307,7 +307,7 @@ Phase 7 inherits the Phase 6 named restrictions: every string in the
 [refusal inventory](refusal-inventory.md)'s "Named restrictions" and "Tactical and battle boundaries"
 classes (the 4c R3–R6 among them; [Phase 6 status](phase-6-status.md#refusal-inventory)). Its planning slice checks
 them against the battle transitions and retires each through staged ticks or names its remaining owner. At the closure none
-is left with a Phase 7 owner: the named restrictions are marks (a tick run on a shadow) or decided refusals of ADR 0045, and
+is left with a Phase 7 owner: the named restrictions are played on a shadow or decided refusals of ADR 0045, and
 the battle's own reasons are classified by what they are, eight of them owned by Phase 8
 ([Phase 7 status](phase-7-status.md#refusal-inventory)).
 

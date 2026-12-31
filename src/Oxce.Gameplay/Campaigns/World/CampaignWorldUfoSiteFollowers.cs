@@ -19,26 +19,11 @@ internal sealed partial class CampaignWorld
             personal.CraftType == type && personal.CraftId == craft.Id);
     }
 
-    // Followers are redirected to the new site during the UFO pass; one that then reaches it queues a
-    // landing confirmation in the craft pass (branch 5 S6), so only the redirection itself is checked.
-    private string? UfoSiteFollowersReason(UfoSnapshot ufo, MissionArea area, ref long work)
-    {
-        // The conversion area is the UFO's destination, a point: only its coordinates are checked.
-        ValidateWaypointPosition(area.LongitudeMinimum, area.LatitudeMinimum);
-        foreach (var owner in campaign.BaseStates)
-            foreach (var craft in owner.Crafts)
-            {
-                work += 1L + owner.Soldiers.Count;
-                if (work > MaximumWorldWork) return ForecastLimits.UfoSiteConversionWork;
-                if (craft.Logistics is not { } state || !FollowsUfo(state.Destination, ufo)) continue;
-                if (state.Status != "STR_OUT")
-                    return "UFO site follower craft cannot change destination.";
-                if (!CraftLogistics.TryEffectiveSpeedMaximum(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
-                        state.Weapons, campaign.Content.RuntimeRules, out _)) return SpeedRangeReason;
-            }
-        return null;
-    }
-
+    /// <summary>
+    /// The craft followers of a UFO that became a site: <c>Craft::setDestination</c> to the site, or home when the craft has
+    /// nobody aboard and the UFO is dormant. The reference then flies a craft that is not out too (<c>Craft::think</c> asks no
+    /// status), which the port does not (<c>MoveCrafts</c>); only a save can hold such a follower, and it refuses the tick.
+    /// </summary>
     private void TransferUfoSiteFollowers(UfoSnapshot ufo, MissionSiteSnapshot site, bool dormant)
     {
         var rules = campaign.Content.RuntimeRules;
@@ -51,9 +36,10 @@ internal sealed partial class CampaignWorld
                 if (craft.Logistics is not { } state || !FollowsUfo(state.Destination, ufo)) continue;
                 var units = CraftHasUnits(owner, craft, state);
                 if (!units && !dormant) continue;
+                if (state.Status != "STR_OUT") throw new UnsupportedTickException("UFO site follower craft cannot change destination.");
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value,
                         state.Weapons, rules, out var maximum))
-                    throw new UnsupportedTickException("UFO site follower speed changed after world preflight.");
+                    throw new UnsupportedTickException(SpeedRangeReason);
                 owner.Crafts[index] = craft with
                 { Logistics = SetDestination(state, maximum, units ? target : BaseReference(owner)) };
             }

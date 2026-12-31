@@ -4,16 +4,14 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld : ICampaignMissionResearchInterruption
 {
-    string? ICampaignMissionResearchInterruption.ValidationReason(ref long work, IReadOnlySet<int>? precedingMissionRemovals)
+    string? ICampaignMissionResearchInterruption.ValidationReason(ref long work)
     {
-        // Each real grant checks links, then visits missions again to interrupt
-        // its explicit topics. Ordered forecasts reserve both passes per grant.
+        // A grant checks the links, then visits the missions again to interrupt those of its explicit topics.
         work += 2L * _missions.Count;
-        if (work > ForecastLimits.Work) return ForecastLimits.MissionResearchDiscoveryWork;
+        if (work > CampaignState.MissionResearchForecast.MaximumWork) return ForecastLimits.MissionResearchDiscoveryWork;
         var rules = campaign.Content.RuntimeRules;
         foreach (var mission in _missions)
         {
-            if (precedingMissionRemovals?.Contains(mission.Id) == true) continue;
             var rule = rules.AlienMissions.GetRequiredValue(mission.RuleId);
             if (rule.InterruptResearchId.Length != 0 && rule.InterruptResearch is null)
                 return "Alien mission interruption references undefined research.";
@@ -38,10 +36,7 @@ internal sealed partial class CampaignWorld : ICampaignMissionResearchInterrupti
         var mission = FindMission(id) ?? throw new InvalidDataException("UFO forecast requires a mission link.");
         if (highest >= CampaignTimeTrigger.ThirtyMinutes && _pass.MissionCounterForecast?.TryGetValue(id, out var counters) == true) mission = counters;
         else if (highest >= CampaignTimeTrigger.OneDay) mission = MissionAfterDailyResearch(mission, _pass.DailyResearchForecast);
-        // Mission think/detection precede sites; this operation projects the later
-        // flight callers. Explicit mission-source topics interrupt even when disabled.
-        return !mission.Interrupted && _pass.SiteResearchForecast?.GuaranteedExplicitTopics.Contains(MissionRule(mission).InterruptResearchId) == true
-            ? mission with { Interrupted = true } : mission;
+        return mission;
     }
 
     private string? PrepareMissionCounterForecasts(CampaignTimeTrigger highest)

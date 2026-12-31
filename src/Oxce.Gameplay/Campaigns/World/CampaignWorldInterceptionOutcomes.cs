@@ -427,8 +427,13 @@ internal sealed partial class CampaignWorld
             _baseRegionScores ??= world.Campaign.RegionStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
             _baseCountryScores ??= world.Campaign.CountryStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
             if (_basePopulation < 0) _basePopulation = world._alienBases.Count;
-            return world.ReserveOperationBaseCreation([(Rules.AlienMissions.GetRequired(mission.RuleId), region)], _baseMarkers,
-                _baseRegionScores, _baseCountryScores, ref _basePopulation, ref _baseWork);
+            if (world.ReserveOperationBaseCreation([(Rules.AlienMissions.GetRequired(mission.RuleId), region)], _baseMarkers,
+                    _baseRegionScores, _baseCountryScores, ref _basePopulation, ref _baseWork) is { } reason) return reason;
+            // A marker ALIEN_MISSIONS takes the missions' next number, after this mission's own (S16b); the missions of later
+            // retaliations of the step draw behind it.
+            if (Rules.AlienDeployments[rule.OperationBaseType!.Value].Value.MarkerName != "ALIEN_MISSIONS") return null;
+            var id = NextId("ALIEN_MISSIONS");
+            return Reason is null && world.TargetIdentityHeld("ALIEN_MISSIONS", id) ? OperationBaseIdentityReason : Reason;
         }
 
         private RuntimeAlienRaceRule? Race(string id)

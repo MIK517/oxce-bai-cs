@@ -113,7 +113,7 @@ public sealed class StrategicWorldOptionalBaseMissionTests
     {
         var content = FlightContent(5);
         var initial = Source(StrategicWorldDailyMissionResearchTests.Snapshot(content, 17, 5)).WithNextId("ARRIVAL_BASE", int.MaxValue);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), "Base objective IDs are exhausted or collide.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), OutOfRange("the day's tick"));
     }
 
     [Fact]

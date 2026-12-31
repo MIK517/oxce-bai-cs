@@ -8,9 +8,6 @@ namespace Oxce.Gameplay.Campaigns.World;
 /// </summary>
 internal sealed partial class CampaignWorld
 {
-    private readonly record struct NewbornTakeoffForecast(WorldTargetReference? Source, bool Hunting, bool Optional,
-        IReadOnlyList<(IReadOnlyList<SpawnArea> Positions, int Points)> Scores);
-
     private void RegisterUfoDetection(CampaignCapabilityRegistry registry)
     {
         registry.Command<IgnoreUfoContact>(IgnoreContact);
@@ -34,8 +31,7 @@ internal sealed partial class CampaignWorld
         for (var index = 0; index < _ufos.Count; index++)
         {
             var ufo = _ufos[index];
-            if (ArrivesAtSite(index, highest) || halfHour && ufo.Status is UfoStatus.Flying or UfoStatus.Landed ||
-                ufo.Status == UfoStatus.Landed && ufo.SecondsRemaining == 5 ||
+            if (halfHour && ufo.Status is UfoStatus.Flying or UfoStatus.Landed ||
                 ufo.Detected && ufo.LandId == 0 && ArrivesOnGround(ufo, highest))
             {
                 hasUfoWork = true;
@@ -52,7 +48,7 @@ internal sealed partial class CampaignWorld
             break;
         }
         var dailyBases = highest >= CampaignTimeTrigger.OneDay && _alienBases.Count != 0;
-        if (!hasUfoWork && !hasDueWave && !(halfHour && _sites.Count != 0) && !dailyBases && _pass.ObjectiveBaseScores is not { Count: > 0 })
+        if (!hasUfoWork && !hasDueWave && !dailyBases && _pass.ObjectiveBaseScores is not { Count: > 0 })
             return CanAllocateUfoMarkerIds(_pass.PossibleHuntMarkerIds)
                 ? null : "UFO contact marker IDs are exhausted or collide with a saved UFO.";
         var regionTotals = campaign.RegionStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
@@ -126,9 +122,7 @@ internal sealed partial class CampaignWorld
                 LandingAllowed(ufo.Destination!.Position, rule))
                 possibleLandingIds++;
         }
-        // Ordinary mission think precedes scoring/detection; hunting births follow
-        // that pass but can lift later in time5Seconds. Both use pure birth positions.
-        List<NewbornTakeoffForecast>? newbornTakeoffScores = null;
+        // Ordinary mission think precedes scoring and detection; it uses pure birth positions.
         Dictionary<(int Source, string Marker), (int Contacts, int Landings)>? generatedContacts = null;
         GeneratedActivityAlternatives? generatedBirthActivity = null;
         foreach (var forecast in MissionWaveForecasts(highest, guaranteedResearch))
@@ -146,7 +140,6 @@ internal sealed partial class CampaignWorld
             var birthRegions = regionTotals;
             var birthCountries = countryTotals;
             var birthCandidate = false;
-            List<(IReadOnlyList<SpawnArea> Positions, int Points)>? takeoffScores = null;
             List<SpawnArea>? leaderOrigins = null;
             var certainLeader = false;
             if (missionRule.Waves.Any(wave => NewEscortWave(missionRule, wave)))
@@ -217,14 +210,8 @@ internal sealed partial class CampaignWorld
                         trajectory.Speed(0, rules.Ufos[wave.Ufo!.Value].Value.StatsForRace(mission.Race).SpeedMaximum)) &&
                     NewbornLandingPossible(destinations, rules.Ufos[wave.Ufo!.Value].Value))
                     missionLandings++;
-                if (grounded && trajectory.GroundTimer == 1 && missionRule.Points > 0 &&
-                    missionRule.Objective is not (RuntimeMissionObjective.Base or RuntimeMissionObjective.Infiltration))
-                    (takeoffScores ??= []).Add((positions, missionRule.Points));
             }
             if (birthCandidate) GeneratedActivityAlternatives.Complete(regionTotals, countryTotals, birthRegions, birthCountries);
-            if (takeoffScores is not null)
-                (newbornTakeoffScores ??= []).Add(new(forecast.Generated ? mission.AlienBase : null, forecast.Hunting,
-                    _pass.PossibleDailyMissionInterruptions?.Contains(mission.Id) == true, takeoffScores));
             if (forecast.Generated && (missionContacts != 0 || missionLandings != 0))
             {
                 // One source creates one daily mission. Its rule, race, region and
@@ -247,97 +234,6 @@ internal sealed partial class CampaignWorld
             {
                 possibleMarkerIds += count.Contacts;
                 possibleLandingIds += count.Landings;
-            }
-        // processMissionSite follows UFO detection in the same half-hour handler.
-        // Every site scores, including one whose timer remains above zero or whose
-        // expiry is held by followers.
-        var discoveredSite = FirstSiteDiscoveredThisTick(highest);
-        if (halfHour)
-            foreach (var site in _sites)
-            {
-                var rules = campaign.Content.RuntimeRules;
-                var mission = rules.AlienMissions.GetRequiredValue(site.MissionRuleId);
-                var deployment = rules.AlienDeployments.GetRequiredValue(site.DeploymentId);
-                var transition = WorldSiteTimer.Advance(SiteSecondsAfterDiscovery(site, discoveredSite), SiteHasFollowers(site),
-                    mission.DespawnEvenIfTargeted, deployment.Points, deployment.DespawnPenalty);
-                if (CheckActivityScore(site.Position, transition.Score, regionTotals, countryTotals) is { } reason)
-                    return reason;
-                if (transition.Remove && site.UfoUniqueId != 0 &&
-                    _ufos.Find(candidate => candidate.UniqueId == site.UfoUniqueId) is { } siteUfo &&
-                    TryLiftUfo(siteUfo, fromSite: true, out _, out var liftScore) && liftScore != 0 &&
-                    CheckActivityScore(siteUfo.Position, liftScore, regionTotals, countryTotals) is { } liftReason)
-                    return liftReason;
-            }
-        // Direct sites are appended during think, then processed after every existing
-        // site. Their positive durations lose 1800 seconds and award deployment points.
-        GeneratedActivityAlternatives? generatedDirectActivity = null;
-        if (halfHour)
-            foreach (var forecast in MissionWaveForecasts(highest, guaranteedResearch, includeHunting: false))
-            {
-                var mission = forecast.Mission;
-                var rule = campaign.Content.RuntimeRules.AlienMissions[
-                    campaign.Content.RuntimeRules.AlienMissions.GetRequired(mission.RuleId)].Value;
-                if (mission.Interrupted || IsOver(mission, rule) || mission.NextWave >= rule.Waves.Count ||
-                    mission.SpawnCountdown > 30 || mission.MultiUfoRetaliationInProgress && !rule.MultiUfoRetaliationExtra) continue;
-                var regions = regionTotals;
-                var countries = countryTotals;
-                var directCandidate = false;
-                foreach (var step in DueWaveSteps(mission, rule))
-                {
-                    if (!IsDirectSiteWave(step, rule)) continue;
-                    if (forecast.Generated && !directCandidate)
-                    {
-                        if ((generatedDirectActivity ??= new()).Begin(mission.AlienBase!, false, regionTotals, countryTotals,
-                                ref activityWork, out regions, out countries,
-                                ForecastLimits.MissionSiteActivityForecastsWork) is { } choiceReason) return choiceReason;
-                        directCandidate = true;
-                    }
-                    if (DirectSiteActivityReason(step, rule, regions, countries, ref activityWork,
-                            guaranteedAward: !forecast.Generated && _pass.PossibleDailyMissionInterruptions?.Contains(mission.Id) != true) is { } reason) return reason;
-                }
-                if (directCandidate)
-                    GeneratedActivityAlternatives.Complete(regionTotals, countryTotals, regions, countries);
-            }
-        // time5Seconds applies takeoff mission points AFTER all half-hour scoring.
-        // Share these totals so individually safe awards cannot overflow together.
-        var terminalArrival = false;
-        for (var index = 0; index < _ufos.Count; index++)
-        {
-            var ufo = _ufos[index];
-            if (ufo.Status == UfoStatus.Landed && ufo.SecondsRemaining == 5 &&
-                TryLiftUfo(ufo, fromSite: false, out _, out var points) && points != 0 &&
-                CheckActivityScore(ufo.Position, points, regionTotals, countryTotals) is { } reason)
-                return reason;
-            if (ArrivesAtSite(index, highest))
-            {
-                var mission = ForecastMission(ufo.MissionId, highest);
-                var rule = MissionRule(mission);
-                if (rule.Objective != RuntimeMissionObjective.Infiltration &&
-                    CheckActivityScore(UfoAfterTimedTransitions(ufo, highest).Destination!.Position, rule.Points,
-                        regionTotals, countryTotals) is { } conversionReason) return conversionReason;
-            }
-            if (EndsUfoFlightPass(index, highest))
-            {
-                terminalArrival = true;
-                break;
-            }
-        }
-        // Newborn UFOs are appended after the saved actors. Their landed
-        // takeoffs follow site processing and every earlier UFO's movement.
-        GeneratedActivityAlternatives? generatedTakeoffActivity = null;
-        if (!terminalArrival && newbornTakeoffScores is not null)
-            foreach (var takeoff in newbornTakeoffScores)
-            {
-                var liftRegions = regionTotals;
-                var liftCountries = countryTotals;
-                if (takeoff.Source is { } source && (generatedTakeoffActivity ??= new()).Begin(source, takeoff.Hunting,
-                        regionTotals, countryTotals, ref activityWork, out liftRegions, out liftCountries) is { } choiceReason)
-                    return choiceReason;
-                foreach (var score in takeoff.Scores)
-                    if (CheckPossibleActivity(score.Positions, score.Points, liftRegions, liftCountries,
-                            guaranteedAward: takeoff.Source is null && !takeoff.Optional) is { } liftReason) return liftReason;
-                if (takeoff.Source is not null)
-                    GeneratedActivityAlternatives.Complete(regionTotals, countryTotals, liftRegions, liftCountries);
             }
         if (!CanAllocateUfoMarkerIds(possibleMarkerIds + _pass.PossibleHuntMarkerIds))
             return "UFO contact marker IDs are exhausted or collide with a saved UFO.";
@@ -523,16 +419,20 @@ internal sealed partial class CampaignWorld
         foreach (var region in campaign.RegionStates)
             if (WorldGeometry.InsideRegion(rules.Regions[region.Rule].Value, position))
             {
-                region.ActivityAlien[^1] = checked(region.ActivityAlien[^1] + score);
+                region.ActivityAlien[^1] = AddActivity(region.ActivityAlien[^1], score);
                 break;
             }
         foreach (var country in campaign.CountryStates)
             if (WorldGeometry.InsideCountry(rules.Countries[country.Rule].Value, position))
             {
-                country.ActivityAlien[^1] = checked(country.ActivityAlien[^1] + score);
+                country.ActivityAlien[^1] = AddActivity(country.ActivityAlien[^1], score);
                 break;
             }
     }
+
+    private static int AddActivity(int total, int score) =>
+        (long)total + score is var sum and >= int.MinValue and <= int.MaxValue
+            ? (int)sum : throw new SupportedRangeException(ForecastLimits.UfoAlienActivityRange);
 
     private UfoDetectionResult DetectUfoFromBases(UfoSnapshot ufo, RuntimeUfoRule ufoRule)
     {

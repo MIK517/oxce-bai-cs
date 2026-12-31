@@ -126,7 +126,7 @@ internal sealed partial class CampaignWorld
         if (mission.Interrupted || ufo.TrajectoryPoint + 1 >= trajectory.Waypoints.Count)
             return (position, UfoStatus.Destroyed, 0);
         if (IsSiteConversion(ufo, mission, trajectory))
-            return (position, MissionRule(mission).RespawnUfoAfterSiteDespawn && _pass.SuppressedUfoSites?.Contains(ufo.UniqueId) != true
+            return (position, MissionRule(mission).RespawnUfoAfterSiteDespawn
                 ? UfoStatus.IgnoreMe : UfoStatus.Destroyed, 0);
         // A base assault ends the five-second pass like a terminal arrival (branch 5 S7).
         if (IsBaseAssaultArrival(ufo, trajectory)) return (position, UfoStatus.Destroyed, 0);

@@ -10,6 +10,8 @@ internal sealed partial class CampaignWorld
             RuntimeMissionOperationType.EarthNewBaseIfNecessary or RuntimeMissionOperationType.EarthNewBase) &&
         !MissionOperationBases(rule, selectedRegion).Any();
 
+    private const string OperationBaseIdentityReason = "Mission operation base IDs are exhausted or collide.";
+
     private string? ReserveOperationBaseCreation(
         IReadOnlyCollection<(RuleHandle<AlienMissionRuleFamily> Mission, string Region)> choices,
         Dictionary<string, int> markerReservations, ActivityRange[] regionScores, ActivityRange[] countryScores,
@@ -65,17 +67,10 @@ internal sealed partial class CampaignWorld
             work += _alienBases.Count + (long)_sites.Count;
             foreach (var owner in campaign.BaseStates) work += 1L + owner.Crafts.Count + owner.Transfers.Count;
             if (work > MaximumMissionScriptChecks) return ForecastLimits.MissionOperationBaseCreationWork;
-            if (first <= 0 || (long)first + count > int.MaxValue ||
-                _alienBases.Any(existing => MarkerName(existing.DeploymentId) == marker &&
-                    existing.Id >= first && existing.Id < (long)first + count) ||
-                _sites.Any(existing => MarkerName(existing.DeploymentId) == marker &&
-                    existing.Id >= first && existing.Id < (long)first + count) ||
-                campaign.BaseStates.Any(owner => owner.Crafts.Any(craft =>
-                    rules.Crafts.GetExternalId(craft.Rule) == marker &&
-                    craft.Id >= first && craft.Id < (long)first + count) ||
-                    owner.Transfers.Any(transfer => !transfer.Delivered && transfer.Craft is { } incoming &&
-                        incoming.RuleId == marker && incoming.Id >= first && incoming.Id < (long)first + count)))
-                return "Mission operation base IDs are exhausted or collide.";
+            // The missions draw from the counter of a marker ALIEN_MISSIONS too, so the caller, which knows their draws, checks it.
+            if (marker == "ALIEN_MISSIONS") continue;
+            if (first <= 0 || (long)first + count > int.MaxValue || TargetIdentityHeld(marker, first, (long)first + count))
+                return OperationBaseIdentityReason;
         }
         for (var index = 0; index < regionScores.Length; index++)
             if (!regionScores[index].Add(minimumRegions[index], certain: false) ||

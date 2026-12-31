@@ -333,8 +333,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
         if ((long)_missions.Count + possible > 100_000 || next <= 0 ||
             (long)next + window > int.MaxValue ||
             _missions.Any(mission => mission.Id >= next && mission.Id < (long)next + window) ||
-            sharedBases != 0 && _alienBases.Any(existing => MarkerName(existing.DeploymentId) == "ALIEN_MISSIONS" &&
-                existing.Id >= next && existing.Id < (long)next + window))
+            sharedBases != 0 && TargetIdentityHeld("ALIEN_MISSIONS", next, (long)next + window))
             return ForecastLimits.AlienMissionIdsOrPopulationLimit;
         if (maximumMarkers is not null) maximumMarkers["ALIEN_MISSIONS"] = (long)next + window - 1;
         return null;

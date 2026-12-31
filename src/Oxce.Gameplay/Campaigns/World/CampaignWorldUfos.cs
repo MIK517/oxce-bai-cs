@@ -60,6 +60,7 @@ internal sealed partial class CampaignWorld
     private const string UfoStateReason = "UFO state requires world simulation.";
     private const string UfoDestinationReason = "UFO destination requires world simulation.";
     private const string UfoWaypointArrivalReason = "UFO waypoint arrival requires mission simulation.";
+    private const string SiteUfoExpiryReason = "Crashed UFO cannot expire while a mission site references it.";
     private const string UfoMissionLinkReason = "UFO mission link requires world simulation.";
 
     /// <summary>
@@ -70,7 +71,7 @@ internal sealed partial class CampaignWorld
     private AlienMissionSnapshot RequireUfoMission(UfoSnapshot ufo) =>
         FindMission(ufo.MissionId) ?? throw new UnsupportedTickException(UfoMissionLinkReason);
 
-    /// <summary>Records the first case of the UFO movement forecast that a shadow run decides (S15); the tick is marked.</summary>
+    /// <summary>Records the first case that the UFO movement forecast leaves to the shadow (S15), without effect since the level or an event promotes (ADR 0058).</summary>
     private void MarkUfoMovement(string reason) => _pass.UfoMovementUnproven ??= DecidedMark(reason);
 
     private string? UfoMovementReason(CampaignTimeTrigger highest)
@@ -109,14 +110,6 @@ internal sealed partial class CampaignWorld
         for (var index = 0; index < _ufos.Count; index++)
         {
             var ufo = SharedFlightAt(index, highest, out var destinationDistance);
-            if (_ufos[index].Status == UfoStatus.Crashed && ufo.Status == UfoStatus.Destroyed)
-            {
-                siteLinkWork += _sites.Count;
-                if (siteLinkWork > MaximumWorldWork) return ForecastLimits.DestroyedUfoCleanupWork;
-                foreach (var site in _sites)
-                    if (site.UfoUniqueId == ufo.UniqueId)
-                        return "Crashed UFO cannot expire while a mission site references it.";
-            }
             if (ufo.Status == UfoStatus.Crashed) continue;
             // GeoscapeState skips ignored UFOs until their associated site lifts them.
             if (ufo.Status == UfoStatus.IgnoreMe) continue;
@@ -620,7 +613,8 @@ internal sealed partial class CampaignWorld
             ufo = ufo with { Destination = target };
         RequireUfoMission(ufo);
         if (!TryLiftUfo(ufo, fromSite, out var lifted, out var score))
-            throw new UnsupportedTickException("UFO takeoff changed after world preflight.");
+            throw new UnsupportedTickException(fromSite
+                ? "Mission site UFO reactivation speed exceeds the supported range." : "UFO speed is invalid.");
         if (score != 0) ScoreUfoActivity(ufo.Position, score, campaign.Content.RuntimeRules);
         // ufoLifting retains the landing ID until the next airborne waypoint, and
         // does not move or recharge shields in this landed branch of time5Seconds.
@@ -638,6 +632,9 @@ internal sealed partial class CampaignWorld
         {
             var ufo = _ufos[index];
             if (ufo.Status != UfoStatus.Destroyed) continue;
+            // MissionSite::_ufo keeps pointing at the deleted UFO; only a save can link one that is not dormant (ADR 0045).
+            foreach (var site in _sites)
+                if (site.UfoUniqueId == ufo.UniqueId) throw new UnsupportedTickException(SiteUfoExpiryReason);
             for (var missionIndex = 0; missionIndex < _missions.Count; missionIndex++)
             {
                 var mission = _missions[missionIndex];

@@ -85,11 +85,11 @@ public sealed class StrategicWorldOptionalBaseGenerationTests
         content = Content(3, generation);
         initial = Snapshot(content, 17, 3, generation).WithNextId("DAILY_BASE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
+            OutOfRange("the day's tick"));
         content = Content(5, generation);
         initial = Snapshot(content, 17, 5, generation).WithNextId("DAILY_SITE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange("the day's tick"));
     }
 
     [Theory]

@@ -54,7 +54,7 @@ public sealed class StrategicWorldNewbornSiteResearchTests
         AssertEventTickRuns(CampaignState.Restore(StrategicWorldSiteResearchDirectBirthTests.Snapshot(content), content, new SplitMix64RandomSource(17)), popped: ["NEWBORN_EVENT", "NEWBORN_EVENT"]);
         content = StrategicWorldSiteResearchDirectBirthTests.Content(duration: 0);
         AssertTimeBlocked(CampaignState.Restore(StrategicWorldSiteResearchDirectBirthTests.Snapshot(content).WithNextId("RESEARCH_BORN_MARKER", int.MaxValue - 1), content, new SplitMix64RandomSource(17)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]

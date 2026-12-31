@@ -20,7 +20,7 @@ internal sealed partial class CampaignWorld
         registry.Restriction(CampaignPreflightOrder.WorldSimulation + 4, "UFO waves", (_, _, _) => _pass.UfoWaveUnproven);
     }
 
-    /// <summary>Records the first wave case the forecast left to a shadow run (S15e); the tick is marked.</summary>
+    /// <summary>Records the first wave case that the forecast leaves to the shadow (S15e), without effect since the level or an event promotes (ADR 0058).</summary>
     private string? MarkUfoWave(string reason)
     {
         _pass.UfoWaveUnproven ??= DecidedMark(reason);
@@ -73,15 +73,11 @@ internal sealed partial class CampaignWorld
         long geometryWork = 0;
         long landWork = _pass.UfoWaypointLandWork;
         long escortSelectionWork = 0;
-        Dictionary<string, int>? siteMarkerReservations = null;
-        var siteSpawns = 0;
-        GeneratedTargetReservations? generatedSites = null;
         GeneratedTargetReservations? generatedBases = null;
         GeneratedTargetReservations? generatedPactBases = null;
         foreach (var forecast in MissionWaveForecasts(highest, guaranteedResearch))
         {
             var mission = forecast.Mission;
-            var generatedSiteCandidate = false;
             var missionUfoSpawns = 0;
             var missionHuntContacts = 0;
             var rule = campaign.Content.RuntimeRules.AlienMissions[
@@ -108,31 +104,20 @@ internal sealed partial class CampaignWorld
                 if (CompletesInfiltration(step, rule, rule.Waves[step.NextWave]))
                 {
                     if (forecast.Generated) (generatedPactBases ??= new()).Begin(mission, forecast.Hunting);
-                    if (InfiltrationReason(step, rule, highest, siteMarkerReservations ??= new(StringComparer.Ordinal),
-                            ref geometryWork, forecast.Generated ? generatedPactBases : null,
+                    if (InfiltrationReason(step, rule, highest, ref geometryWork, forecast.Generated ? generatedPactBases : null,
                             forecast.Generated ? mission.AlienBase : null) is { } infiltrationReason)
                         return infiltrationReason;
                 }
                 if (CompletesBaseObjective(step, rule, rule.Waves[step.NextWave]))
                 {
                     if (forecast.Generated) (generatedBases ??= new()).Begin(mission, forecast.Hunting);
-                    siteMarkerReservations ??= new(StringComparer.Ordinal);
-                    if (ObjectiveBaseSpawnReason(step, rule, highest, siteMarkerReservations, ref geometryWork,
+                    if (ObjectiveBaseSpawnReason(step, rule, highest, ref geometryWork,
                             forecast.Generated ? generatedBases : null, forecast.Generated ? mission.AlienBase : null) is { } baseReason)
                         return baseReason;
                 }
                 if (RetaliationWaveReason(step, rule, ref geometryWork) is { } retaliationReason) return retaliationReason;
                 if (IsDirectSiteWave(step, rule))
                 {
-                    if (forecast.Generated && !generatedSiteCandidate)
-                    {
-                        (generatedSites ??= new()).Begin(mission, forecast.Hunting);
-                        generatedSiteCandidate = true;
-                    }
-                    siteMarkerReservations ??= new(StringComparer.Ordinal);
-                    if (DirectSiteSpawnReason(step, rule, highest, siteMarkerReservations, ref geometryWork, ref siteSpawns,
-                            processThisTick: !forecast.Hunting, generated: forecast.Generated ? generatedSites : null) is { } siteReason)
-                        return siteReason;
                     var finishes = step.NextWave + 1 == rule.Waves.Count &&
                         (ulong)step.NextUfoCounter + 1 >= rule.Waves[step.NextWave].UfoCount;
                     if (finishes && !(rule.Objective == RuntimeMissionObjective.Infiltration && rule.EndlessInfiltration) &&
@@ -394,6 +379,8 @@ internal sealed partial class CampaignWorld
                 throw new UnsupportedTickException(OrdinaryWaveRefusal(mission, rule, WaveSpawnReason));
             var wave = rule.Waves[mission.NextWave];
             if (InstantRetaliationWithoutTarget(mission, rule)) mission = mission with { Interrupted = true };
+            if (spawnsSite && (wave.Trajectory is null || !CanAdvanceWaveCounters(mission, rule, wave)))
+                throw new UnsupportedTickException(DirectSiteWaveReason);
             if (spawnsUfo) _ufos.Add(SpawnOrdinaryUfo(mission, wave));
             if (spawnsSite) SpawnDirectSite(mission, rule);
             var completesBase = CompletesBaseObjective(mission, rule, wave);
@@ -561,7 +548,6 @@ internal sealed partial class CampaignWorld
         // Conditional interruption, conversion and landing-base effects stay guarded.
         if (rule.Objective is not (RuntimeMissionObjective.Score or RuntimeMissionObjective.Supply or
                 RuntimeMissionObjective.Site or RuntimeMissionObjective.Base or RuntimeMissionObjective.Infiltration) ||
-            _pass.SiteResearchForecast?.PossibleExplicitTopics.Contains(rule.InterruptResearchId) == true ||
             !IsAirborne(trajectory.Altitude(0)) ||
             trajectory.Altitude(1) != 0 && !IsAirborne(trajectory.Altitude(1)) ||
             !(rule.Objective == RuntimeMissionObjective.Supply && wave.Objective) &&

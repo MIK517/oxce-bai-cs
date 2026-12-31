@@ -31,7 +31,7 @@ internal sealed partial class CampaignWorld
         if (beforeSites is not null)
         {
             // The stores as they stand now, with no uncertainty: not the stores at the refuel caller (S15 reads this). The
-            // flight-fuel refund bound reads them as exact, so a marked tick can be refused or accepted on stocks the hour
+            // flight-fuel refund bound reads them as exact, so a tick can be refused or accepted on stocks the hour
             // changes first; the shadow's checked arithmetic stops what cannot run, and a refund bound that cannot is S15's.
             beforeSites.Stocks = campaign.BaseStates.ToDictionary(owner => owner.Id, owner => new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items));
             beforeSites.Uncertainty = [];
@@ -54,8 +54,7 @@ internal sealed partial class CampaignWorld
             }
         if (highest >= CampaignTimeTrigger.OneDay && campaign.ResearchPreflight.HasDisabledDailyProjects(ref work))
             researchMayChangeStocks = true;
-        DailyResearchStockForecast? researchStocks = beforeSites?.Research;
-        if (researchStocks is not null) researchMayChangeStocks = false;
+        DailyResearchStockForecast? researchStocks = null;
         if (researchMayChangeStocks)
         {
             var supported = campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast);

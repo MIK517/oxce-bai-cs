@@ -54,13 +54,6 @@ public sealed class StrategicWorldDailyResearchSiteAlternativeAcceptanceTests
             initial = initial with { Bases = [initial.Bases[0] with { Research = [.. initial.Bases[0].Research, new("ACTIVE", 0, 0, 5)] }] };
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
             var before = campaign.Capture();
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var daily));
-            var forecast = campaign.MissionResearch.CreateForecast(CampaignTimeTrigger.OneDay, daily);
-            Assert.Null(forecast.Advance("SITE"));
-            Assert.Contains("ACTIVE", forecast.PossibleResearch);
-            Assert.DoesNotContain("ACTIVE", forecast.GuaranteedResearch);
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;
@@ -91,23 +84,12 @@ public sealed class StrategicWorldDailyResearchSiteAlternativeAcceptanceTests
     }
 
     [Fact]
-    public void DailySiteResearchAlternativesRetainDiaryAndSharedWorkGuards()
+    public void AFullResearchDiaryRefusesTheSitesGrantInTheDaysTick()
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = SiteContent(1);
         var initial = SiteSnapshot(content, 17) with { ResearchDiarySequence = ulong.MaxValue - 4 };
-        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        long work = 0;
-        Assert.True(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var daily));
-        Assert.Equal("Mission research diary exceeds its supported population or identity range.", campaign.MissionResearch.CreateForecast(CampaignTimeTrigger.OneDay, daily).Advance("SITE"));
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        AssertTimeBlocked(campaign, "Mission research diary exceeds its supported population or identity range.");
-        initial = initial with { ResearchDiarySequence = 0 };
-        campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        before = campaign.Capture();
-        var bounded = campaign.MissionResearch.CreateForecast(CampaignTimeTrigger.OneDay, daily, precedingWork: 999_999);
-        Assert.Equal("Mission research exceeds the supported discovery work limit.", bounded.Advance("SITE"));
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        AssertTimeRefusedByItsDraws(content, initial, "Mission research diary exceeds its supported population or identity range.",
+            static after => !after.CompletedResearch.Contains("SITE_AUTO"));
     }
 }

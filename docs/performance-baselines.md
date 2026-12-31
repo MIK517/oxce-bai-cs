@@ -1267,3 +1267,27 @@ controls were the slowest (85.4 and 87.8 in the last two). The allocation is the
 A promoted tick's steps, in microseconds, for UFO and TFTD and for Rosigma: shadow copy 113–192 and 348–420; shadow preflight 10–24 and
 16–27; handlers 4–19 and 7–16; validation 3–9 and 48–52; adoption 2–7 and 3–5. The test of the events takes 0.05 to 0.8 microseconds a
 tick, so 1 to 14 ms a day; the whole preflight that a five-second tick had before is gone.
+
+## Without the forecasts of mission sites (Phase 8 branch 6 S6, 2026-12-31)
+
+The same test and machine in Release, with no verify or test beside it; three runs in a row. "None" (ms / MB) and the allocation of the game are
+those of the last run, the game's time in ms is given for each run:
+
+| Save | None | Run 1 | Run 2 | Run 3 | MB |
+|---|---:|---:|---:|---:|---:|
+| UFO `Begining` | 27.7 / 0.5 | 81.6 | 77.1 | 73.4 | 25.5 |
+| UFO `IronMode` | 11.4 / 0 | 41.4 | 39.4 | 34.2 | 24.1 |
+| UFO `Middle` | 29 / 1.9 | 45.8 | 44.7 | 45.4 | 25.3 |
+| UFO `_autogeo_` | 26.8 / 1.9 | 35 | 29.9 | 29 | 25.3 |
+| TFTD `Begining` | 19.2 / 0.1 | 37.6 | 39.2 | 41.2 | 25.4 |
+| TFTD `IronMode` | 11 / 0 | 26.8 | 26.4 | 26.3 | 24.5 |
+| TFTD `Middle` | 11.3 / 0.1 | 37.2 | 25.8 | 26.4 | 23.2 |
+| Rosigma `Begining` | 13 / 0.6 | 76.1 | 109.3 | 74.9 | 26.2 |
+| Rosigma `Early` | 17.2 / 1.9 | 78.3 | 78.6 | 79.3 | 34.7 |
+| Rosigma `Middle` | 16 / 1.1 | 78.6 | 76.3 | 76.2 | 33.1 |
+| Rosigma `_autogeo_` | 15.6 / 1.1 | 77 | 77.8 | 77 | 33.1 |
+
+The goal of 100 ms is missed once, by Rosigma `Begining` with 109.3 in the second run (106.5 and 112.1 for its two steady days); the other two runs
+gave 76.1 and 74.9. The same save alone passed the goal in S5, with 101.6 in one of three runs. The recorded times of a promoted tick's steps are the same in all
+three runs (shadow copy 362 to 376 microseconds), so they do not show where the second run lost its time, and the cause is not known. Every other day
+stays below 82 ms, and the allocation is within 35.2 MB of the goal's 48. S6 took out forecasts that these saves rarely ran, so no gain was expected and none is seen.

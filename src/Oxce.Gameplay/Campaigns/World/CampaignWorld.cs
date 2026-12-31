@@ -39,8 +39,6 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         RegisterUfoOperations(registry);
         RegisterHunting(registry);
         RegisterMissionOperations(registry);
-        RegisterMarkerIdentities(registry);
-        RegisterSiteResearchMark(registry);
         RegisterUfoDetection(registry);
         RegisterSiteOperations(registry);
         RegisterAlienBaseOperations(registry);
@@ -666,18 +664,8 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         steps.Mark(Step + nameof(PrepareDailyGeneratedWaveForecasts));
         if (PrepareMissionCounterForecasts(highest) is { } counterReason) return counterReason;
         steps.Mark(Step + nameof(PrepareMissionCounterForecasts));
-        if (SiteDiscoveryReason(highest) is { } discoveryReason) return discoveryReason;
-        steps.Mark(Step + nameof(SiteDiscoveryReason));
-        if (SiteFollowerWorkReason(highest) is { } followerWorkReason) return followerWorkReason;
-        steps.Mark(Step + nameof(SiteFollowerWorkReason));
-        if (SiteUfoRepairReason(highest) is { } repairReason) return repairReason;
-        steps.Mark(Step + nameof(SiteUfoRepairReason));
-        if (PrepareSiteResearch(highest) is { } siteResearchReason) return siteResearchReason;
-        steps.Mark(Step + nameof(PrepareSiteResearch));
         if (HuntingReason(highest, speed) is { } huntingReason) return huntingReason;
         steps.Mark(Step + nameof(HuntingReason));
-        if (SiteResearchUfoWorkReason(highest) is { } siteFlightReason) return siteFlightReason;
-        steps.Mark(Step + nameof(SiteResearchUfoWorkReason));
         if (PrepareHuntingGeneratedWaveForecasts(highest, guaranteedResearch) is { } huntBirthReason) return huntBirthReason;
         steps.Mark(Step + nameof(PrepareHuntingGeneratedWaveForecasts));
         // The hunting and new-leader forecasts are final here. The UFO steps up to the half-hour step
@@ -718,11 +706,8 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         var baseDetectionReason = UfoBaseDetectionReason(highest);
         steps.Mark(Step + nameof(UfoBaseDetectionReason));
         if (baseDetectionReason is not null) return baseDetectionReason;
-        var siteReason = SiteTimingReason(highest);
-        steps.Mark(Step + nameof(SiteTimingReason));
-        if (siteReason is not null) return siteReason;
-        if (UfoSiteConversionsReason(highest) is { } conversionReason) return conversionReason;
-        steps.Mark(Step + nameof(UfoSiteConversionsReason));
+        if (LandingObjectiveBasesReason(highest) is { } landingReason) return landingReason;
+        steps.Mark(Step + nameof(LandingObjectiveBasesReason));
         if (ObjectiveBasePatrolReason(highest) is { } patrolReason) return patrolReason;
         steps.Mark(Step + nameof(ObjectiveBasePatrolReason));
         var detectionReason = UfoHalfHourReason(highest, guaranteedResearch);

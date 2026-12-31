@@ -42,8 +42,8 @@ The shared projection is constrained because its inputs change during the prefli
   temporary swap is bypassed the same way.
 - Hunting and escorting UFOs are not stored: steps inside the window can still create the hunting
   craft forecast their projection reads.
-- The `ForecastUfoStep` status is not stored: it reads `SuppressedUfoSites`, which
-  `UfoSiteConversionsReason` fills during the window.
+- The `ForecastUfoStep` status is not stored: it read `SuppressedUfoSites`, which
+  `UfoSiteConversionsReason` filled during the window. Both are gone since Phase 8 branch 6 S6.
 - A test-only mode recomputes every cached read and asserts equality. It runs over the public
   compatibility tests and the private corpus.
 

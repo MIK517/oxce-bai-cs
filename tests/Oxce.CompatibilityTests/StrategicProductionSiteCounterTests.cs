@@ -28,7 +28,7 @@ public sealed class StrategicProductionSiteCounterTests
             World = initial.World with { MissionSites = [new(1, "STR_ALIEN_TERROR", "EXPIRY_COUNTER", "RACE_A", 0.2, 0.1, 0) { Detected = true }] }
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 17, "production-expiry-before.sav");
-        AssertTimeBlocked(campaign, "Mission site custom counter exceeds the supported range.");
+        AssertTimeBlocked(campaign, OutOfRange("the hour's tick"));
     }
 
     [Theory]
@@ -98,7 +98,7 @@ public sealed class StrategicProductionSiteCounterTests
             },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            soldier ? IdentityHeld("STR_SOLDIER", 6) : IdentityHeld("SHIP", 3));
         initial = initial with { World = initial.World with { MissionSites = [] } };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(campaign, 1);

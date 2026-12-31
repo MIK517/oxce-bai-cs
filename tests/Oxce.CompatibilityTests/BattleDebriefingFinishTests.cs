@@ -354,20 +354,18 @@ public sealed class BattleDebriefingFinishTests
     }
 
     [Fact]
-    public void AnExhaustedForecastBudgetNeverStopsTheDebriefingsResearchGrant()
+    public void AGrantWhoseProofTakesMoreThanAMillionStepsIsTaken()
     {
-        // ADR 0048, audit S1-M2: the debriefing's research check runs with the budgets lifted, as a promoted tick's shadow
-        // does, so every budget divided to nothing still lets the battle finish and grant its research.
-        var arena = Open(BountyItem, OutcomeDeployment, "OUTCOME", more: OutcomeRules);
-        ForecastLimits.WorkBoundDivisor = long.MaxValue;
-        try
-        {
-            Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
-            Finish(arena, false, out _);
-        }
-        finally { ForecastLimits.WorkBoundDivisor = 0; }
-        Assert.True(arena.Campaign.ArcResearch.IsResearched("RES_WIN"));
-        Assert.False(ForecastLimits.Unbudgeted);
+        // The bound of the proof is a literal, 1,000,000,000 steps (ADR 0058), and no budget: a million was one.
+        var dependencies = string.Join(", ", Enumerable.Repeat("RES_WIN", 30));
+        var arena = Open(BountyItem, OutcomeDeployment, "OUTCOME", more: Replaced(OutcomeRules, "events:", string.Concat(Enumerable.Range(0, 200)
+            .Select(index => $"  - {{name: AUTO_{index}, cost: 0, dependencies: [{dependencies}]}}\n")) + "events:"));
+        var proof = arena.Campaign.MissionResearch.CreateForecast();
+        Assert.Null(proof.Advance("RES_WIN"));
+        Assert.InRange(proof.Work, 1_000_001, 1_000_000_000);
+        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+        Finish(arena, false, out _);
+        Assert.True(arena.Campaign.ArcResearch.IsResearched("AUTO_199"));
     }
 
     [Fact]

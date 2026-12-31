@@ -70,9 +70,8 @@ public sealed class StrategicWorldOptionalSupplySourceTests
     {
         var content = Content(0, points: score < 0 ? 7 : -7, followingScore: score);
         var initial = ScoreSnapshot(content, score < 0 ? int.MinValue + 3 : int.MaxValue - 3);
-        for (ulong seed = 1; seed <= 32; seed++)
-            AssertTimeBlocked(CampaignState.Restore(initial with { RandomState = seed }, content, new SplitMix64RandomSource(seed)),
-                "UFO alien activity exceeds the supported range.");
+        AssertTimeRefusedByItsDraws(content, initial, "UFO alien activity exceeds the supported range.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
     }
 
     [Theory]

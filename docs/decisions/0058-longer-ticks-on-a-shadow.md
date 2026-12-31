@@ -285,7 +285,7 @@ gave it (the research, births and removals before it, sequences of grants). Its 
 steps, which is what the lifted budget allows today, and `RunUnbudgeted` goes. All that add to the same count compare
 with that literal: the forecast, the choice of the free topic that it hands its bound to, and
 `ICampaignMissionResearchInterruption.ValidationReason`, which reads `ForecastLimits.Work` by itself and would otherwise
-refuse at 1,000,000 a grant that is taken today. (`ScoreBounds` gets the count too, but returns at once below an hour;
+refuse at 1,000,000 a grant that is taken today. (Built in S6: `MissionResearchForecast.MaximumWork`.) (`ScoreBounds` gets the count too, but returns at once below an hour;
 the call goes.) A grant that fails in a tick throws `UnsupportedTickException`.
 
 ### The test switch and the staged mode

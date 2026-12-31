@@ -297,7 +297,6 @@ OVERRIDES = {
     'Script tag names must be scalars.': 'input',
     '{what} names must be scalars.': 'input',
     "The content has no tags for the script type '{ownerType}'.": 'input',
-    'Direct mission site counters would reuse the identity of a living UFO.': 'input',
     'Mission site marker is another kind of target\'s type name.': 'input',
     # Content the reference reads without checking (it crashes, divides by zero, loops or reads past a list).
     'A custom craft deployment has no craft type.': 'input',
@@ -439,8 +438,6 @@ MARKS = {
     'Loaded idle escorts require same-tick newborn craft pursuit forecasts.',  # S15e, "UFO waves"
     'Loaded idle escorts require same-tick newborn waypoint forecasts.',  # S15e, "UFO waves"
     'New UFO escorts require craft retarget forecasts.',  # S15g, "UFO waves"
-    "A base or site marker's identity can repeat one the forecast does not follow.",  # S16b, S16c
-    "A mission site's research grant can follow a state the forecast does not order.",  # S16d
     'New base hunting supply waves require a live source forecast.',  # S16d, "UFO waves"
     # The world's other marks (CampaignWorld.WorldMarkReasons, branch audit X-M1): "UFO movement" and "UFO waves" take them too;
     # where the shadow cannot run the case it refuses with the same sentence (ADR 0045, S15a, S15b and S15f).
@@ -473,6 +470,8 @@ BUDGET_SOURCE = 'src/Oxce.Gameplay/Campaigns/ForecastLimits.cs'
 EXECUTION_WORK_BOUNDS = {
     # CampaignWorld.WaveWorkReason: the reference recurses without end for an endless infiltration whose waves all spawn at once.
     'Immediate mission waves exceed the supported work limit.',
+    # MissionResearchForecast.MaximumWork: the literal bound of the proof of a research grant.
+    'Mission research exceeds the supported discovery work limit.',
 }
 
 

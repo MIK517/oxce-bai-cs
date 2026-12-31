@@ -48,6 +48,13 @@ internal sealed partial class CampaignWorld
             ? "Item flight fuel refunds require a positive refuel rate." : null;
     }
 
+    /// <summary>The stores of each base after the hour's servicing, deliveries, production and refuelling, for the refunds.</summary>
+    private sealed class SiteResearchItemForecast
+    {
+        public Dictionary<int, Dictionary<RuleHandle<ItemRuleFamily>, int>> Stocks = [];
+        public Dictionary<int, Dictionary<RuleHandle<ItemRuleFamily>, int>> Uncertainty = [];
+    }
+
     private string? FlightFuelRefundReason(CampaignTimeTrigger highest)
     {
         if (highest < CampaignTimeTrigger.TenMinutes) return null;
@@ -92,7 +99,7 @@ internal sealed partial class CampaignWorld
         var originalForecast = _pass.HuntingCraftForecast;
         try
         {
-            var stocks = new SiteResearchItemForecast(null);
+            var stocks = new SiteResearchItemForecast();
             if (ForecastHuntingCrafts(highest, ref work, stocks) is { } reason) return reason;
             return Check(_pass.HuntingCraftSources!, stocks.Stocks, _pass.HuntingCraftForecast);
         }

@@ -334,7 +334,7 @@ public sealed class StrategicRetaliationSpawnTests
                 Reload(content, campaign, 17, "retaliation-direct-sites.sav");
                 if (!targetBase)
                     AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("RETAL_MARKER", int.MaxValue), content, new SplitMix64RandomSource(17)),
-                        "Mission site marker IDs are exhausted or collide with a saved target.");
+                        OutOfRange("the half hour's tick"));
             }
     }
 

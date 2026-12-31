@@ -66,7 +66,7 @@ public sealed class StrategicWorldTerminalResearchTests
             { Missions = [initial.World.Missions[0] with { RuleId = "MISSION_CONVERSION", MissionSiteZoneArea = 0 }] }
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange("the half hour's tick"));
     }
 
     private static RuntimeContent Content(string interrupt = "BONUS") =>

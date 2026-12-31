@@ -146,7 +146,7 @@ public sealed partial class CampaignState
                     if (work > ForecastLimits.Work) return ForecastLimits.CraftProductionWork;
                 }
             }
-        range = CustomCounters.BeforeWorldCreation(type, highest);
+        range = CustomCounters.AfterDailyResearch(type, highest);
         return null;
     }
 

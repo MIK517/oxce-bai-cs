@@ -61,39 +61,6 @@ public sealed class StrategicWorldSourceChoiceResearchTests
         {
             World = initial.World with { Events = [new GeoscapeEventSnapshot("AFTER_FIRST", 30)] },
         }, content, new SplitMix64RandomSource(17)), popped: []);
-        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var forecast = campaign.MissionResearch.CreateForecast();
-        Assert.Null(forecast.AdvanceSequenceChoices(new Func<string?>[]
-        {
-            () => forecast.Advance("CORE"),
-            () =>
-            {
-                Assert.DoesNotContain("CORE", forecast.GuaranteedResearch);
-                return forecast.Advance("BONUS");
-            },
-            () =>
-            {
-                Assert.DoesNotContain("BONUS", forecast.GuaranteedResearch);
-                return null;
-            },
-        }));
-        Assert.Empty(forecast.GuaranteedResearch);
-        Assert.Contains("CORE", forecast.PossibleResearch);
-        Assert.Contains("BONUS", forecast.PossibleResearch);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-    }
-
-    [Fact]
-    public void ExclusiveSequenceOutcomesRemainBoundedWithoutMutatingCampaign()
-    {
-        var content = Content();
-        var campaign = CampaignState.Restore(StrategicWorldOptionalGenerationResearchTests.Snapshot(content), content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var forecast = campaign.MissionResearch.CreateForecast();
-        Assert.Equal("Mission research exceeds the supported outcome limit.",
-            forecast.AdvanceSequenceChoices(Enumerable.Repeat<Func<string?>>(static () => null, 257)));
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
     internal static RuntimeContent Content(int variant = 0) => StrategicReadinessTestContent.Load(["strategic-world.rul"], $$$"""

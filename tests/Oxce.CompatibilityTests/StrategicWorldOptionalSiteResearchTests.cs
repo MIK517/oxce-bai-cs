@@ -50,31 +50,21 @@ public sealed class StrategicWorldOptionalSiteResearchTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void PossibleGrantCannotBypassDueEventAndOutcomeLimitsRemainAtomic(bool generated)
+    public void PossibleGrantCannotBypassADueEventAndNineDrawnDurationsPlay(bool generated)
     {
         var content = Content(generated, eventInterrupt: "BONUS");
         var initial = Snapshot(content, generated);
         AssertEventTickRuns(CampaignState.Restore(initial with { World = initial.World with { Events = [new GeoscapeEventSnapshot("NEWBORN_EVENT", 30)] } }, content, new SplitMix64RandomSource(17)), popped: []);
         content = Content(generated, count: 9);
-        AssertTimeBlocked(CampaignState.Restore(Snapshot(content, generated), content, new SplitMix64RandomSource(17)),
-            "Mission research exceeds the supported outcome limit.");
-    }
-
-    [Fact]
-    public void OptionalForecastPreservesCampaignAndSeparatesConditionalFromGuaranteedResearch()
-    {
-        var content = Content(generated: false);
-        var campaign = CampaignState.Restore(Snapshot(content, generated: false), content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var forecast = campaign.MissionResearch.CreateForecast();
-        Assert.Null(forecast.Advance("CORE"));
-        Assert.Null(forecast.AdvanceOptional("BONUS", out var whenGranted));
-        Assert.Contains("BONUS", whenGranted);
-        Assert.DoesNotContain("BONUS", forecast.GuaranteedResearch);
-        Assert.Contains("BONUS", forecast.PossibleResearch);
-        Assert.DoesNotContain("BONUS", forecast.GuaranteedExplicitTopics);
-        Assert.Contains("BONUS", forecast.PossibleExplicitTopics);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        var campaign = CampaignState.Restore(Snapshot(content, generated), content, new SplitMix64RandomSource(17));
+        AdvanceUnblocked(campaign, 1);
+        // Nine sites are born; those that drew no hour expire in the same tick, and their grant is there.
+        var after = campaign.Capture();
+        Assert.Equal(initial.NextIds.GetValueOrDefault("RESEARCH_BORN_MARKER", 1) + 9, after.NextIds["RESEARCH_BORN_MARKER"]);
+        Assert.InRange(after.World.MissionSites.Count, 1, 8);
+        Assert.All(after.World.MissionSites, site => Assert.Equal(("RESEARCH_BORN_SITE", 1800), (site.DeploymentId, site.SecondsRemaining)));
+        Assert.Equal(after.World.MissionSites.Count, after.World.MissionSites.Select(site => site.Id).Distinct().Count());
+        Assert.Contains("BONUS", after.CompletedResearch);
     }
 
     internal static RuntimeContent Content(bool generated, string eventInterrupt = "", int count = 2) =>

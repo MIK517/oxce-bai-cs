@@ -162,7 +162,7 @@ public sealed class StrategicInfiltrationTests
         var content = Load();
         var initial = Initial(content).WithNextId("INF_BASE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]

@@ -207,17 +207,61 @@ public sealed class StrategicWorldSiteUfoTests
     }
 
     [Fact]
-    public void ALinkedActiveUfoStopsBeforeSiteExpiry()
+    public void ALinkedLandedUfoLiftsWithItsSiteLikeADormantOne()
+    {
+        // AlienMission::ufoLifting plays LANDED as IGNORE_ME; only a save can link such a UFO.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
+        var dormant = LinkedSnapshot(content, 0);
+        var expected = CampaignState.Restore(dormant, content, new SplitMix64RandomSource(17));
+        var campaign = CampaignState.Restore(dormant with
+        {
+            World = dormant.World with { Ufos = [dormant.World.Ufos[0] with { Status = UfoStatus.Landed, SecondsRemaining = 80 }] },
+        }, content, new SplitMix64RandomSource(17));
+        AdvanceUnblocked(expected, 1);
+        AdvanceUnblocked(campaign, 1);
+        var after = campaign.Capture();
+        Assert.Empty(after.World.MissionSites);
+        // Unlike a dormant one it takes part in the half hour's detection, which no radar here makes, and scores there.
+        Assert.Equal(expected.Capture().World.Ufos[0] with { SecondsRemaining = 80, Detected = false }, Assert.Single(after.World.Ufos));
+        Assert.Equal(expected.Capture().Regions[0].ActivityAlien[^1] + 0, after.Regions[0].ActivityAlien[^1]);
+        Reload(content, campaign, 17, "site-landed-ufo.sav");
+    }
+
+    [Fact]
+    public void ALinkedCrashedUfoIsGoneWithItsSite()
+    {
+        // AlienMission::ufoLifting: "Mission expired", without the score of a lift. The next pass of the UFOs removes it.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
+        var snapshot = LinkedSnapshot(content, 0);
+        snapshot = snapshot with
+        {
+            World = snapshot.World with
+            { Ufos = [snapshot.World.Ufos[0] with { Status = UfoStatus.Crashed, SecondsRemaining = 36000, CrashId = 3 }] },
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
+        AdvanceUnblocked(campaign, 1);
+        var after = campaign.Capture();
+        Assert.Empty(after.World.MissionSites);
+        Assert.Empty(after.World.Ufos);
+        Assert.Equal(0, Assert.Single(after.World.Missions).LiveUfos);
+        Assert.Equal(9, after.Regions[0].ActivityAlien[^1] - snapshot.Regions[0].ActivityAlien[^1]);
+        Reload(content, campaign, 17, "site-crashed-ufo.sav");
+    }
+
+    [Theory]
+    [InlineData(UfoStatus.Flying)]
+    [InlineData(UfoStatus.Destroyed)]
+    public void ALinkedActiveUfoStopsBeforeSiteExpiry(UfoStatus status)
     {
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
         var snapshot = LinkedSnapshot(content, 0);
         snapshot = snapshot with
         {
             World = snapshot.World with
-            { Ufos = [snapshot.World.Ufos[0] with { Status = UfoStatus.Flying, Altitude = WorldAltitudes.VeryLow }] }
+            { Ufos = [snapshot.World.Ufos[0] with { Status = status, Altitude = WorldAltitudes.VeryLow }] }
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "Mission site UFO reactivation requires a dormant UFO.");
+        AssertTimeBlocked(campaign, "The UFO of an expiring mission site already flies or is destroyed.");
     }
 
     [Theory]

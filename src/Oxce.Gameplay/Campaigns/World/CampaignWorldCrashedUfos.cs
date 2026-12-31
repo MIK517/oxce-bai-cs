@@ -10,6 +10,9 @@ internal static class WorldCrashedUfo
     internal static UfoSnapshot FiveSeconds(UfoSnapshot ufo) => ufo.Status != UfoStatus.Crashed ? ufo :
         ufo.SecondsRemaining == 0 ? ufo with { Status = UfoStatus.Destroyed, Detected = false } :
         ufo.Detected ? ufo : ufo with { Detected = true };
+
+    /// <summary><c>AlienMission::ufoLifting</c> for a crashed UFO, whose mission site ends: it is gone.</summary>
+    internal static UfoSnapshot Lifted(UfoSnapshot ufo) => ufo with { Status = UfoStatus.Destroyed, Detected = false };
 }
 
 internal sealed partial class CampaignWorld

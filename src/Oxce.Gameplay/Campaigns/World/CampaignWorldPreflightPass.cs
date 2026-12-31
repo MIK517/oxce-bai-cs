@@ -49,9 +49,6 @@ internal sealed partial class CampaignWorld
         public HashSet<int>? PossibleDailyMissionInterruptions;
         public HashSet<int>? PossibleDailySupplySourceLoss;
         public Dictionary<int, AlienMissionSnapshot>? MissionCounterForecast;
-        public CampaignState.MissionResearchForecast? SiteResearchForecast;
-        public Dictionary<(string Deployment, int Id), IReadOnlySet<string>>? SiteResearchAfterSite;
-        public Dictionary<(AlienMissionSnapshot Mission, RuleHandle<AlienDeploymentRuleFamily> Deployment), IReadOnlySet<string>>? SiteResearchAfterBirth;
         public readonly Dictionary<(string Deployment, int Id, CampaignTimeTrigger Trigger), bool> SiteExpiryForecast = [];
         public List<(AlienMissionSnapshot Mission, bool Hunting)>? GeneratedWaveMissions;
         public HashSet<(int Source, string Deployment, string Mission)>? DailyGeneratedWaveProofs;
@@ -62,23 +59,15 @@ internal sealed partial class CampaignWorld
         public long EscortMissionLookupActors;
         public bool? NewHunterHasNoTarget;
         public CampaignTimeTrigger NewbornHighestTrigger;
-        public List<CustomCounterChange>? SiteBirthIdChanges;
         public int ObjectiveBaseBirths;
         public HashSet<CampaignState.CountryState>? InfiltrationCountries;
         public int PactBaseBirths;
-        public Dictionary<string, int>? PactBaseMarkerBirths;
         public int ObjectiveBasesBeforeHunting;
         public int ObjectiveBaseHuntingMissions;
         public List<(IReadOnlyList<SpawnArea> Positions, int Points, WorldTargetReference? Source, bool Hunting)>? ObjectiveBaseScores;
-        public List<CustomCounterChange>? SiteBirthExpiryIncreases;
-        public List<CustomCounterChange>? SiteBirthExpiryDecreases;
-        public List<CustomCounterForecast>? SiteConversionCounterForecast;
-        public List<CustomCounterForecast>? BeforeHuntingSiteCounterForecast;
-        public HashSet<string>? EarlyLiveWorldMarkers;
         // Research known to be complete after this tick's daily progress. One pure projection per
         // pass, shared by every daily check of both world and craft-movement preflights.
         public IReadOnlySet<string>? GuaranteedDailyResearch;
-        public HashSet<int>? SuppressedUfoSites;
         // Target::getDistance from a UFO to its destination, memoized by the exact bits of both
         // coordinates. Distance is a pure function of those four values, so an entry can never be
         // stale; re-projected UFOs (retarget, suppression, escort target updates) simply produce other
@@ -112,10 +101,6 @@ internal sealed partial class CampaignWorld
         /// <summary>The first wave case the forecast left to a shadow run (S15e); BeginWorld clears it.</summary>
         public string? UfoWaveUnproven;
 
-        /// <summary>Set when a base or site marker shares an identity counter with UFOs or missions (S16b); BeginWorld clears it.</summary>
-        public string? SharedMarkerIdentity;
-        /// <summary>Set when the research forecast of the tick's sites cannot follow a case (S16d); BeginWorld clears it.</summary>
-        public string? SiteResearchUnproven;
         public readonly List<WorldHuntCraft> HuntingCandidates = [];
         public readonly Dictionary<CampaignState.CraftState, HuntingCraftFacts> HuntingFacts =
             new(ReferenceEqualityComparer.Instance);
@@ -142,8 +127,6 @@ internal sealed partial class CampaignWorld
             RetargetingInputsUnproven = false;
             UfoMovementUnproven = null;
             UfoWaveUnproven = null;
-            SharedMarkerIdentity = null;
-            SiteResearchUnproven = null;
             UfoDestinationDistances.Clear();
             DailyResearchForecast = null;
             DailyResearchProjection = null;
@@ -153,9 +136,6 @@ internal sealed partial class CampaignWorld
             PossibleDailyMissionInterruptions = null;
             PossibleDailySupplySourceLoss = null;
             MissionCounterForecast = null;
-            SiteResearchForecast = null;
-            SiteResearchAfterSite = null;
-            SiteResearchAfterBirth = null;
             SiteExpiryForecast.Clear();
             GeneratedWaveMissions = null;
             DailyGeneratedWaveProofs = null;
@@ -166,21 +146,13 @@ internal sealed partial class CampaignWorld
             EscortMissionLookupActors = 0;
             NewHunterHasNoTarget = null;
             NewbornHighestTrigger = highest;
-            SiteBirthIdChanges = null;
             ObjectiveBaseBirths = 0;
             InfiltrationCountries = null;
             PactBaseBirths = 0;
-            PactBaseMarkerBirths = null;
             ObjectiveBasesBeforeHunting = 0;
             ObjectiveBaseHuntingMissions = 0;
             ObjectiveBaseScores = null;
-            SiteBirthExpiryIncreases = null;
-            SiteBirthExpiryDecreases = null;
-            SiteConversionCounterForecast = null;
-            BeforeHuntingSiteCounterForecast = null;
-            EarlyLiveWorldMarkers = null;
             GuaranteedDailyResearch = null;
-            SuppressedUfoSites = null;
             SharedFlightsReady = false;
             HunterAttackForecast = false;
             ResetSharedFlights();

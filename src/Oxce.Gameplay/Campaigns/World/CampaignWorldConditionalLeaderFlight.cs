@@ -20,7 +20,6 @@ internal sealed partial class CampaignWorld
         if (maximum is < 0 or > int.MaxValue) return ForecastLimits.UfoHuntingStatsRange;
         if (!(WorldGeometry.Distance(source.Position, destination.Position) > WorldGeometry.RadianSpeed(source.Speed)))
         {
-            if (_pass.SiteResearchForecast?.PossibleExplicitTopics.Contains(rule.InterruptResearchId) == true) return null;
             var trajectory = rules.UfoTrajectories.GetRequiredValue(source.TrajectoryId);
             var next = source.TrajectoryPoint + 1;
             // Ground, conversion and terminal pass interruption need their own proof.

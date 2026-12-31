@@ -57,7 +57,7 @@ public sealed class StrategicWorldSiteResearchGeneratedObjectiveTests
         Assert.Equal("CORE", Assert.Single(after.ResearchDiary).RuleId);
         Assert.Equivalent(after, Reload(content, campaign, 17, "late-final-unused-link.sav").Capture(), strict: true);
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_ALIEN_BASE", int.MaxValue), content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]
@@ -175,7 +175,7 @@ public sealed class StrategicWorldSiteResearchGeneratedObjectiveTests
         Assert.Equal(2, campaign.Capture().World.AlienBases.Count);
         Assert.Equal("CORE", Assert.Single(campaign.Capture().ResearchDiary).RuleId);
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_ALIEN_BASE", int.MaxValue), content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
+            OutOfRange("the day's tick"));
         Assert.Equivalent(campaign.Capture(), Reload(content, campaign, 17, "daily-final-unused-link.sav").Capture(), strict: true);
     }
 

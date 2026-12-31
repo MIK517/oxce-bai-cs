@@ -161,8 +161,9 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         var limited = VariantSnapshot(content, hunting);
         limited = limited with
         { Regions = [limited.Regions[0] with { ActivityAlien = [int.MaxValue - maximum + 1] }, .. limited.Regions.Skip(1)] };
-        AssertTimeBlocked(CampaignState.Restore(limited, content, new SplitMix64RandomSource(19)),
-            "UFO alien activity exceeds the supported range.");
+        // With alternatives a chain of one UFO stays within the range, so only the draws that take two are refused.
+        if (hunting) AssertTimeRefused(CampaignState.Restore(limited, content, new SplitMix64RandomSource(19)), ForecastLimits.UfoAlienActivityRange);
+        else AssertTimeRefusedByItsDraws(content, limited, ForecastLimits.UfoAlienActivityRange, after => after.World.Ufos.Count == 1);
     }
 
     private static RuntimeContent GeneratedVariantContent(string races, int targetOdds = 0, bool hunting = false,

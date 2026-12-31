@@ -231,7 +231,7 @@ public sealed class StrategicWorldSiteTimerTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
         Assert.Contains(campaign.Execute(new AdvanceCampaignTime(1)).Events,
-            item => item is CampaignActionBlocked action && action.Reason.Contains("counter", StringComparison.Ordinal));
+            item => item is CampaignActionBlocked action && action.Reason.StartsWith("A number computed in the ", StringComparison.Ordinal));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
@@ -261,7 +261,7 @@ public sealed class StrategicWorldSiteTimerTests
         {
             var before = campaign.Capture();
             Assert.Contains(campaign.Execute(new AdvanceCampaignTime(1)).Events,
-                item => item is CampaignActionBlocked action && action.Reason.Contains("counter", StringComparison.Ordinal));
+                item => item is CampaignActionBlocked action && action.Reason.StartsWith("A number computed in the ", StringComparison.Ordinal));
             Assert.Equivalent(before, campaign.Capture(), strict: true);
             return;
         }
@@ -326,7 +326,7 @@ public sealed class StrategicWorldSiteTimerTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
         Assert.Contains(campaign.Execute(new AdvanceCampaignTime(1)).Events,
-            item => item is CampaignActionBlocked action && action.Reason.Contains("counter", StringComparison.Ordinal));
+            item => item is CampaignActionBlocked action && action.Reason.StartsWith("A number computed in the ", StringComparison.Ordinal));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
@@ -401,7 +401,7 @@ public sealed class StrategicWorldSiteTimerTests
             }
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "Mission site discovery postponement exceeds the supported timer range.");
+        AssertTimeBlocked(campaign, OutOfRange("the hour's tick"));
     }
 
     [Fact]

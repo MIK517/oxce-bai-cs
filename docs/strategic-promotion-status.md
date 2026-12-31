@@ -19,7 +19,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S3b replanning: the level decided anew | Done (2026-12-31): documents only |
 | S4 the defects of today in a five-second tick, with the test of the events of S5 | Done (2026-12-31) |
 | S5 ten-minute ticks promoted, five-second ones by a test of their events | Done (2026-12-31) |
-| S6 the forecasts of mission sites | Planned |
+| S6 the forecasts of mission sites | Done (2026-12-31) |
 | S7 the forecasts of newborn ships and of a base's hunting | Planned |
 | S8 the forecasts of saved missions' waves and of alien bases | Planned |
 | S9 the forecasts of the UFOs' half hour, movement and events | Planned |
@@ -579,6 +579,62 @@ The test of the events takes 0.05 to 0.8 microseconds a tick. So it is not narro
 order in which several windows draw for their pilots has a test, two saves and not three are the exception (text), and the plan's
 row names the pilots' award.
 
+## S6 — The forecasts of mission sites (2026-12-31)
+
+`CampaignWorldSiteResearch.cs` and `CampaignWorldProductionCounters.cs` are gone, and so are the forecasts of
+`CampaignWorldSites`, `CampaignWorldSiteSpawning`, `CampaignWorldUfoSites` and `CampaignWorldUfoSiteFollowers`, those of an
+objective base's number and of the activity that a site, a lift and a conversion score, and `BeforeWorldCreation` of the
+custom counters (S13's row had it; its only reader went). What a site does on a tick is checked where it does it.
+
+**Each deleted sentence with its reason** (ADR 0058):
+
+| Sentence | Reason |
+|---|---|
+| The ten budgets (site creation, activity, counters, markers, despawn checks, follower lookups and repair, conversion, research links and stocks) | Played |
+| "A base or site marker's identity can repeat one the forecast does not follow.", "A mission site's research grant can follow a state the forecast does not order." (marks) | Played; a number that is held is refused at its draw |
+| "Direct mission site counters would reuse the identity of a living UFO." | Played where no UFO draws the number; otherwise refused by execution (`AllocateUfoId`; today S7's forecast says it first) |
+| "Mission site marker IDs are exhausted or collide with a saved target.", "Base objective IDs are exhausted or collide." | Refused by execution: `AllocateMarkerId`, which now sees crafts and those in a transfer; an exhausted counter by checked arithmetic |
+| "Mission site discovery postponement exceeds the supported timer range.", the site's counter past its range | Refused by execution: checked arithmetic, the general sentence for a number out of range |
+| The score of an activity past its range | Refused by execution: `ScoreUfoActivity`, same sentence |
+| A grant's score, diary or outcome | A guard made a refusal: `CampaignMissionResearch.Grant` |
+| "Direct mission site duration ..." and "UFO mission site duration ..." | Moved: `SiteIdentityAndTimer`, one sentence "Mission site duration is outside the supported range." |
+| The number of sites, the marker of another kind | Moved: `SiteIdentityAndTimer`, same sentences |
+| A missing texture; a missing deployment, which had no sentence | Moved: `SelectSiteDeployment` |
+| Weights past the range, which had the sentence of alien base missions | Moved: one of their own, "Mission site deployment or despawn event weights exceed the supported range." |
+| "Direct mission site wave counters or trajectory are invalid." | Moved: `ThinkMission` |
+| "Mission site UFO reactivation requires a dormant UFO." | Played for a landed and a crashed UFO, as `ufoLifting` does; a flying or destroyed one, on which it asserts, refused by `AdvanceSites`: "The UFO of an expiring mission site already flies or is destroyed." |
+| "... reactivation speed ...", a follower without its waypoint | Moved: `AdvanceSites`, `LiftUfo` |
+| "Crashed UFO cannot expire while a mission site references it." | Moved: `RemoveDestroyedUfos` |
+| "UFO site follower craft cannot change destination." | Moved: `TransferUfoSiteFollowers`. The reference flies such a craft (`Craft::think` asks no status), the port's `MoveCrafts` does not; only a save can hold one |
+| "Mission site research item stocks exceed the supported range." | Cannot happen any more: it said that the forecast's bounds of the stores contradicted each other. A grant reads the stores as they are |
+| "... follower speed changed after world preflight." (two), "UFO takeoff changed after world preflight." | Refused by execution, which now names the speed that is out of range |
+
+Each moved check was taken out in turn and a test failed.
+
+- **A possible refusal is one no more.** A forecast refused a tick if any draw could fail. Now the tick is refused only if its
+  own draws do, as in the reference. The random state is put back with the refusal, so the same tick fails again.
+- **The proof of a grant** (`MissionResearchForecast`) is for one grant, with the literal `MaximumWork` of 1,000,000,000 steps,
+  also for `ICampaignMissionResearchInterruption.ValidationReason`. `ForecastLimits.RunUnbudgeted` is gone.
+- **Kept until their readers go:** `UfoAfterTimedTransitions`, `SiteExpiresThisTick` and `ReturnsFromSiteBeforeMovement` (S9,
+  S10); `SiteResearchItemForecast`, now in `CampaignWorldFlightFuel.cs` (S10). Until S9 a UFO that arrives in the tick in which
+  a site's grant interrupts its mission is forecast as if not interrupted, and one whose
+  conversion finds no deployment for its site is forecast as dormant where execution destroys it, which ends the pass. The forecasts
+  that stay can then refuse for a later UFO or craft that does not move in that tick; malformed rules alone could notice either.
+- **A new operation base with the marker `ALIEN_MISSIONS`** takes the number after its mission's. An interception step and the
+  scheduling command run on the campaign itself, so their proofs now hold that number against the sites, bases and crafts:
+  the step's by the exact draw, the command's by its shared window. Without it `AllocateMarkerId` stopped the campaign there.
+- **For S10:** a docked craft with a destination, which only a save can hold, stays in its base, where the reference flies it.
+  When the check of craft movement goes, `TransferUfoSiteFollowers` alone refuses a follower's speed out of range; no test reaches
+  that line until then (`ReturnSiteCraftFollowers` has one, with a docked craft).
+- **The review of S5** (two Lows) is closed: the documents and comments that gave a mark as the reason for a shadow. The marks that
+  stay go with their families.
+
+**Measured** ([table](performance-baselines.md#without-the-forecasts-of-mission-sites-phase-8-branch-6-s6-2026-12-31)), three runs in
+Release with nothing beside them: a steady day takes 26 to 82 ms and 23 to 35 MB, but for Rosigma `Begining` in the second run, 109.3 ms, past the goal
+of 100 ms (76.1 and 74.9 in the others). The same save passed it once in S5. The cause is not known: the steps of its promoted ticks took
+the same time in all three runs. It promotes only two five-second ticks a day, so narrowing the test would hardly help it.
+The goal of 100 ms stays. S18 measures with nothing beside it and looks for the cause if the middle of its runs is over.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on" or section:
@@ -600,15 +656,15 @@ From this branch:
 - **S2:** `StrategicWorldTestSupport.Direct` (the control) and `AssertTimeRefused`; `StrategicLongerTickTests` (the shape of
   a promoted tick); `CampaignPreflightOrder.LastOfTheClock`; `CampaignState.ComparedShadows` (0 where a test measures
   promoted ticks);
-  `SupportedRangeException` for an overflow that names its number. Left open: the sentence of the mission sites' weights
-  (S6); a craft whose saved position is off the globe's range, refused in the tick that launches it (S15).
+  `SupportedRangeException` for an overflow that names its number. Left open: a craft
+  whose saved position is off the globe's range, refused in the tick that launches it (S15).
 - **S3:** the staged mode over the whole suite, `python tools/verify-local.py --staging`; a test of what a five-second tick
   does on the campaign itself sets `CampaignState.StageEveryTick` to false. `StrategicWorldTestSupport.Described`
   compares events in order, `AssertSameState` states with their lists in order;
   `PrivateStrategicWorldTests.AssertLikeADirectRun` runs the control of a private save.
 - **S3b:** the slices' new numbers, the tables of what goes and stays, the guards and the values to check in execution,
   above. Kept designs for S15: the 64-bit negative speed and the raw point (ADR 0058). Kept proofs, by literal bounds
-  (ADR 0058): a research grant (S6) and an event's ad hoc missions (S11) for the debriefing, a new operation base (S8)
+  (ADR 0058): a research grant (built in S6) and an event's ad hoc missions (S11) for the debriefing, a new operation base (S8)
   for the interception too; and without a bound the check before a craft is removed (S10), for a production's start and
   a base defense.
 - **S4:** `IFiveSecondEvents.DueEvent` and `CampaignState.DueFiveSecondEvent` (asks it in a test);
@@ -617,23 +673,26 @@ From this branch:
   `WorldPosition.Fold` for S15's raw point; `CloseInterceptionsOfRemovedCrafts` for any new way to remove a craft.
 - **S5:** `CampaignState.FiveSecondEvents` (counts the events asked for, in a test); `CampaignTimeProfile.FiveSecondEvents`; the budget
   sentences, which `AssertTimeBlocked` takes for "plays" until each family takes its own.
+- **S6:** `AllocateMarkerId` (every held number of a marker), `SiteIdentityAndTimer`; the third argument of
+  `WorldAlienMissionGeneration.Choose` and `Total`, a sentence for the weights; `StrategicWorldTestSupport.OutOfRange`,
+  `IdentityHeld` and `AssertTimeRefusedByItsDraws` (a tick that only some seeds refuse).
 
 ## Next
 
-**S6, the forecasts of mission sites** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S6; ADR 0058, "A forecast is
-deleted with a reason for each of its sentences" and "The debriefing keeps its proof of a research grant"). About 1,150
-changed lines, of which 1,100 of the source go. The first family to go whole:
+**S7, the forecasts of newborn ships and of a base's hunting** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S7;
+ADR 0058, "A forecast is deleted with a reason for each of its sentences").
 
-- What goes and what stays: "S3b", "What goes and what stays", row S6, with the shared helpers below the table
-  (`IsTargetKindMarker` stays). `SiteResearchItemForecast` moves to `CampaignWorldFlightFuel.cs` until S10.
-- Moved into execution first, each with a test: the values of "S3b", "Values that only a forecast looks at", S6 (a crashed ship
-  that a site still names, the limits on the number of sites, the crafts' part of `AllocateMarkerId` for sites and bases alike).
-- The guard that becomes a refusal: `CampaignMissionResearch.Grant`.
-- `MissionResearchForecast` reduced to the debriefing's proof, with a literal bound for all that add to its count
-  (`ICampaignMissionResearchInterruption.ValidationReason` too); `ForecastLimits.RunUnbudgeted` goes.
-- Weights past the range in a site's texture or despawn events get a sentence of their own (`WorldAlienMissionGeneration.Total`).
-- For each sentence that goes, this record says which of ADR 0058's four reasons holds. The budget sentences leave
-  `ForecastLimits.BudgetMarkReasons` and the inventory, and their tests with `AssertTimeBlocked` go or become outcomes.
-- The staged mode over the classes of sites, as execution on the shadow is now the only check.
+- What goes: "S3b", "What goes and what stays", row S7: `CampaignWorldNewborn*`, `CampaignWorldNewLeader*`,
+  `CampaignWorldConditionalLeaderFlight`, `CampaignWorldGeneratedWaves`, and the forecasts of `CampaignWorldAlienBaseHunting` and
+  `CampaignWorldRetaliationSpawning`, with what `CampaignWorldMissions` asks of them. Execution stays in the last two files
+  (`AdvanceAlienBaseHunting`, `GenerateHuntingMission`, `SpawnWave`, `RetaliationSpawnPosition` and their helpers).
+- "S3b" lists no guard and no value for S7. So look for both: read each sentence against `ThinkMission`, the birth of a UFO and
+  `GenerateHuntingMission`, and give each moved check a test that fails without it, as in S6.
+- "UFO unique IDs are exhausted or collide with a saved UFO." (`CampaignWorldMissions`, `CanAllocateUfoIds`) goes with the last
+  forecast that asks it. `AllocateUfoId` then refuses the drawn number, and its comment, which names the forecasts, is rewritten;
+  `AWaveUfoWhoseNumberADecreaseRepeatsIsRefusedWhereItIsBorn` names the new sentence.
+- The work limits of `ForecastLimits.BudgetMarkReasons` and the marks of "UFO waves" that this family sets go, with their tests
+  or as outcomes; regenerate the inventories.
+- The staged mode over the classes touched (newborn, generated waves, hunting, retaliation).
 
-Then S7 (newborn ships, the waves of a base's hunting). Open decisions: none.
+Then S8 (saved missions' waves and alien bases). Open decisions: none.

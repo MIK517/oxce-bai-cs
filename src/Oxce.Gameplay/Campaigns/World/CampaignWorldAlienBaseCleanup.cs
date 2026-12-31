@@ -5,7 +5,7 @@ namespace Oxce.Gameplay.Campaigns.World;
 internal sealed partial class CampaignWorld
 {
     // Inner signals between the uncertain-deletion forecast's functions, never a reason a tick returns: a case where the two
-    // research outcomes leave a craft with different fuel, speed or escort inputs is marked for a shadow run, which plays the
+    // research outcomes leave a craft with different fuel, speed or escort inputs is left to the shadow, which plays the
     // daily research phase and the craft's flight as the reference does (S17a).
     private const string CraftSpeedAlternativesSignal = "A deleted alien base's following craft speed alternatives are not followed by the forecast.";
     private const string EscortSpeedAlternativesSignal = "A deleted alien base's following escort speed alternatives are not followed by the forecast.";

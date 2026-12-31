@@ -221,7 +221,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
         var ufo = _ufos[index];
         if (destroy) _ufos[index] = ufo with { Status = UfoStatus.Destroyed };
         else if (ufo.Status is UfoStatus.Landed or UfoStatus.IgnoreMe) _ufos[index] = LiftUfo(ufo, fromSite: true);
-        else if (ufo.Status == UfoStatus.Crashed) _ufos[index] = ufo with { Detected = false, Status = UfoStatus.Destroyed };
+        else if (ufo.Status == UfoStatus.Crashed) _ufos[index] = WorldCrashedUfo.Lifted(ufo);
     }
 
     string? ICampaignDebriefingWorld.AlienBaseInBattlescape() => _alienBases.Find(static alienBase => alienBase.InBattlescape)?.Race;

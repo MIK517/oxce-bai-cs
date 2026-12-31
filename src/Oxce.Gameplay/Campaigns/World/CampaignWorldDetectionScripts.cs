@@ -93,8 +93,7 @@ internal sealed partial class CampaignWorld
     private bool DetectionScriptsMayRun(CampaignTimeTrigger highest)
     {
         if (highest < CampaignTimeTrigger.ThirtyMinutes || campaign.BaseStates.Count == 0 || !AnyDetectionScript) return false;
-        // A month's handlers can create the missions and UFOs its half-hour pass then detects (a mark found only after a
-        // stage point would be a refusal), so a month tick is marked whenever a script could run.
+        // A month's handlers can create the missions and UFOs that its half-hour pass then detects.
         if (highest >= CampaignTimeTrigger.OneMonth) return true;
         var rules = campaign.Content.RuntimeRules;
         // A day's handler (GenerateSupplyMission, from an alien base) can create the mission whose first wave spawns in the

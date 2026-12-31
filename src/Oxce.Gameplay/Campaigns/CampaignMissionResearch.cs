@@ -7,18 +7,18 @@ internal interface ICampaignMissionResearch
 {
     string? GrantReason(string id);
     bool Grant(string id, string deploymentId);
-    CampaignState.MissionResearchForecast CreateForecast(CampaignTimeTrigger highest = CampaignTimeTrigger.FiveSeconds,
-        DailyResearchStockForecast? precedingResearch = null,
-        IReadOnlyDictionary<RuleHandle<ItemRuleFamily>, int>? firstBaseItems = null, long precedingWork = 0,
-        int precedingMissionBirths = 0, IReadOnlySet<int>? precedingMissionRemovals = null,
-        IReadOnlyList<RuleHandle<ItemRuleFamily>>? uncertainFirstBaseItems = null,
-        IReadOnlyDictionary<RuleHandle<ItemRuleFamily>, int>? firstBaseItemUncertainty = null);
+
+    /// <summary>
+    /// The proof of a grant before it is due, when each of <paramref name="uncertainItems"/> may be in the first base's stores
+    /// by then or not; without them the stores as they stand.
+    /// </summary>
+    CampaignState.MissionResearchForecast CreateForecast(IReadOnlyCollection<RuleHandle<ItemRuleFamily>>? uncertainItems = null);
 }
 
 /// <summary>The world owns immediate interruption for the explicit mission-source grants.</summary>
 internal interface ICampaignMissionResearchInterruption
 {
-    string? ValidationReason(ref long work, IReadOnlySet<int>? precedingMissionRemovals = null);
+    string? ValidationReason(ref long work);
     void Interrupt(IReadOnlyList<string> explicitTopics);
 }
 
@@ -70,18 +70,13 @@ public sealed partial class CampaignState : ICampaignMissionResearch
         return MissionResearch.CreateForecast().Advance(id);
     }
 
-    MissionResearchForecast ICampaignMissionResearch.CreateForecast(CampaignTimeTrigger highest, DailyResearchStockForecast? precedingResearch,
-        IReadOnlyDictionary<RuleHandle<ItemRuleFamily>, int>? firstBaseItems, long precedingWork,
-        int precedingMissionBirths, IReadOnlySet<int>? precedingMissionRemovals,
-        IReadOnlyList<RuleHandle<ItemRuleFamily>>? uncertainFirstBaseItems,
-        IReadOnlyDictionary<RuleHandle<ItemRuleFamily>, int>? firstBaseItemUncertainty) =>
-        new(this, highest, precedingResearch, firstBaseItems, precedingWork, precedingMissionBirths, precedingMissionRemovals, uncertainFirstBaseItems, firstBaseItemUncertainty);
+    MissionResearchForecast ICampaignMissionResearch.CreateForecast(IReadOnlyCollection<RuleHandle<ItemRuleFamily>>? uncertainItems) =>
+        new(this, uncertainItems);
 
     bool ICampaignMissionResearch.Grant(string id, string deploymentId)
     {
         if (_bases.Count == 0 || !_content.RuntimeRules.Research.TryGet(id, out _)) return false;
-        // The grant's own check runs with the budgets lifted, as the debriefing's refusal did (ADR 0048, S1-M2).
-        if (ForecastLimits.RunUnbudgeted(() => MissionResearch.GrantReason(id)) is { } reason) throw new InvalidOperationException(reason);
+        if (MissionResearch.GrantReason(id) is { } reason) throw new UnsupportedTickException(reason);
         var discoveries = new List<string>();
         var topics = MissionResearchSequence.Apply(_content.RuntimeRules, id, (topic, source) =>
             RecordResearchDiary(topic, source, source == ResearchDiscoverySource.Mission ? deploymentId : id, considerDebug: false),

@@ -595,7 +595,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
                         if (++work > ForecastLimits.Work) return ForecastLimits.ProductionAccountingWork;
                         if (material.Item is not { } item) continue;
                         var rule = _content.RuntimeRules.Items[item].Value;
-                        // A price script is not forecast: the tick is marked and runs on a shadow (S13).
+                        // A price script is not forecast; the shadow that plays the tick runs it (S13).
                         if (PriceInvocationFor(material.Id, rule, false) is not null)
                         {
                             _productionPriceScripts = true;

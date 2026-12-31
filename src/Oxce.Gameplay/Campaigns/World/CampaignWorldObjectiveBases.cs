@@ -11,8 +11,32 @@ internal sealed partial class CampaignWorld
         rule.Objective == RuntimeMissionObjective.Base && !wave.ObjectiveOnTheLandingSite &&
         mission.NextWave + 1 == rule.Waves.Count && (ulong)mission.NextUfoCounter + 1 >= wave.UfoCount;
 
+    // A source selects one generated mission per caller. Keep the largest
+    // creation chain across its rule/region/race/area alternatives.
+    private sealed class GeneratedTargetReservations
+    {
+        private readonly Dictionary<(int Id, string Type, bool Hunting), int> _populations = [];
+        private (int Id, string Type, bool Hunting) _source;
+        private int _candidatePopulation;
+        public bool Hunting => _source.Hunting;
+
+        public void Begin(AlienMissionSnapshot mission, bool hunting)
+        {
+            _source = (mission.AlienBase!.Id, mission.AlienBase.TypeId, hunting);
+            _candidatePopulation = 0;
+        }
+
+        public int ReservePopulation()
+        {
+            var previous = _populations.GetValueOrDefault(_source);
+            var maximum = Math.Max(previous, ++_candidatePopulation);
+            _populations[_source] = maximum;
+            return maximum - previous;
+        }
+    }
+
     private string? ObjectiveBaseSpawnReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule,
-        CampaignTimeTrigger highest, Dictionary<string, int> markers, ref long work,
+        CampaignTimeTrigger highest, ref long work,
         GeneratedTargetReservations? generated = null, WorldTargetReference? source = null)
     {
         try
@@ -23,13 +47,13 @@ internal sealed partial class CampaignWorld
             long geometry = 1;
             foreach (var polygon in rules.Campaign.Globe.Polygons) geometry += polygon.Points.Count;
             work += 100L * (2 * geometry + region.Areas.Count + 1);
-            return ReserveObjectiveBase(rule, areas, highest, markers, ref work, generated: generated, source: source);
+            return ReserveObjectiveBase(rule, areas, highest, ref work, generated: generated, source: source);
         }
         catch (InvalidDataException error) { return error.Message; }
     }
 
     private string? ReserveObjectiveBase(RuntimeAlienMissionRule rule, IReadOnlyList<MissionArea> areas,
-        CampaignTimeTrigger highest, Dictionary<string, int> reservations, ref long work, bool landing = false,
+        CampaignTimeTrigger highest, ref long work, bool landing = false,
         GeneratedTargetReservations? generated = null, WorldTargetReference? source = null)
     {
         if (generated is not null) work += 8;
@@ -51,7 +75,6 @@ internal sealed partial class CampaignWorld
         var hunting = generated?.Hunting == true;
         if (!landing && !hunting) _pass.ObjectiveBasesBeforeHunting += additional;
         var rules = campaign.Content.RuntimeRules;
-        var markers = new HashSet<string>(StringComparer.Ordinal);
         var positions = new List<SpawnArea>();
         var canHunt = false;
         foreach (var area in areas)
@@ -68,74 +91,10 @@ internal sealed partial class CampaignWorld
                     return "Base objective hunting timer cannot be negative.";
                 if (!landing && !hunting && NewObjectiveBaseHuntingReason(rules.AlienDeployments.GetExternalId(candidate), deployment, area, position, highest, ref work, ref canHunt) is { } huntingReason)
                     return huntingReason;
-                var marker = deployment.MarkerName;
-                if (IsTargetKindMarker(marker)) return "Base objective marker is another kind of target's type name.";
-                if (SharesIdentityCounter(marker)) MarkSharedMarkerIdentity();
-                markers.Add(marker);
+                if (IsTargetKindMarker(deployment.MarkerName)) return "Base objective marker is another kind of target's type name.";
             }
         }
         if (canHunt) _pass.ObjectiveBaseHuntingMissions++;
-        foreach (var marker in markers)
-        {
-            if (generated is not null) work += 8;
-            if (work > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
-            if (ProductionCounterWorkReason(highest, ref work, ForecastLimits.BaseObjectiveCreationWork) is { } productionWork)
-                return productionWork;
-            var markerAdditional = generated?.ReserveMarker(marker) ?? 1;
-            if (pact)
-            {
-                var pactMarkers = _pass.PactBaseMarkerBirths ??= new(StringComparer.Ordinal);
-                var prior = pactMarkers.GetValueOrDefault(marker);
-                markerAdditional = Math.Min(markerAdditional, _pass.InfiltrationCountries!.Count - prior);
-                pactMarkers[marker] = prior + markerAdditional;
-            }
-            var count = reservations.GetValueOrDefault(marker) + markerAdditional;
-            reservations[marker] = count;
-            work += _alienBases.Count + (long)_sites.Count;
-            // ProductionCounterWorkReason already charges craft/transfer identity scans.
-            if (landing)
-                work += (_pass.SiteBirthIdChanges?.Count ?? 0) + 2L * (_pass.SiteConversionCounterForecast?.Count ?? 0);
-            // Counter forecasts include daily research; charge its scans too.
-            if (highest >= CampaignTimeTrigger.OneDay)
-            {
-                foreach (var research in rules.Research.Rules)
-                    work += (1L + research.Value.IncreaseCounters.Count + research.Value.DecreaseCounters.Count) * campaign.BaseStates.Count;
-                foreach (var owner in campaign.BaseStates)
-                    foreach (var project in owner.Research)
-                    {
-                        var research = rules.Research[project.Rule].Value;
-                        work += 1L + research.GetOneFree.Count;
-                        foreach (var group in research.GetOneFreeProtected) work += 1L + group.Topics.Count;
-                    }
-            }
-            if (work > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
-            if (landing && _pass.SiteBirthIdChanges?.Any(change => change.Name == marker) == true &&
-                _pass.SiteConversionCounterForecast?.Any(change => change.Change.Name == marker && !change.Change.Increase) == true)
-                MarkSharedMarkerIdentity(); // a decrease may repeat a newborn target's identity: the birth checks it (S16c)
-            if (hunting && LateHuntingMarkerReason(marker, highest, ref work) is { } huntingMarkerReason)
-                return huntingMarkerReason;
-            var range = campaign.CustomCounters.BeforeWorldCreation(marker, highest,
-                landing ? _pass.SiteConversionCounterForecast : hunting ? _pass.BeforeHuntingSiteCounterForecast : null, includeProduction: true);
-            if (landing && _pass.SiteConversionCounterForecast?.Any(change => change.Change.Name == marker && !change.Change.Increase) == true)
-            {
-                // A later decrease may reuse the ID of a craft born this hour, which the snapshot craft list cannot show: the
-                // tick is marked and the birth's allocation checks the identity (S16c).
-                if (ProductionCounterWorkReason(highest, ref work, ForecastLimits.BaseObjectiveCreationWork) is { } decreaseWork)
-                    return decreaseWork;
-                if (campaign.ProductionPreflight.CraftCounter(marker, highest, (1, 1)).Maximum > 1) MarkSharedMarkerIdentity();
-            }
-            var end = range.Maximum + count;
-            if (range.Minimum <= 0 || end > int.MaxValue ||
-                _alienBases.Any(existing => MarkerName(existing.DeploymentId) == marker && existing.Id >= range.Minimum && existing.Id < end) ||
-                _sites.Any(existing => MarkerName(existing.DeploymentId) == marker && existing.Id >= range.Minimum && existing.Id < end) ||
-                CraftIdCollision(marker, range.Minimum, end))
-                return "Base objective IDs are exhausted or collide.";
-            if (!landing)
-            {
-                if (markerAdditional != 0) (_pass.SiteBirthIdChanges ??= []).Add(new(marker, true));
-                if (!hunting) (_pass.EarlyLiveWorldMarkers ??= new(StringComparer.Ordinal)).Add(marker);
-            }
-        }
         // Patrol discovery runs after these births, including delivered craft.
         foreach (var owner in campaign.BaseStates) work += owner.Crafts.Count + (long)owner.Transfers.Count;
         long scoreGeometry = campaign.RegionStates.Count + (long)campaign.CountryStates.Count;
@@ -294,8 +253,19 @@ internal sealed partial class CampaignWorld
                 IsSiteConversion(ufo, mission, trajectory));
     }
 
-    private string? LandingObjectiveBaseReason(int index, CampaignTimeTrigger highest,
-        ref Dictionary<string, int>? reservations, ref long work)
+    /// <summary>The bases that this tick's landings make, in the order of the flight pass.</summary>
+    private string? LandingObjectiveBasesReason(CampaignTimeTrigger highest)
+    {
+        long work = 0;
+        for (var index = 0; index < _ufos.Count; index++)
+        {
+            if (LandingObjectiveBaseReason(index, highest, ref work) is { } reason) return reason;
+            if (EndsUfoFlightPass(index, highest)) break;
+        }
+        return null;
+    }
+
+    private string? LandingObjectiveBaseReason(int index, CampaignTimeTrigger highest, ref long work)
     {
         var ufo = SharedFlightAt(index, highest, out var distance);
         if (ufo.Hunting || ufo.Escorting || ufo.Status != UfoStatus.Flying || ufo.Destination is null ||
@@ -311,7 +281,7 @@ internal sealed partial class CampaignWorld
             // MissionArea's default texture is zero, rather than the arrival texture.
             return ReserveObjectiveBase(MissionRule(mission),
                 [new(position.Longitude, position.Longitude, position.Latitude, position.Latitude, 0, "")],
-                highest, reservations ??= new(StringComparer.Ordinal), ref work, landing: true);
+                highest, ref work, landing: true);
         }
         catch (InvalidDataException error) { return error.Message; }
     }

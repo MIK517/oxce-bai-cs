@@ -143,7 +143,7 @@ public sealed class StrategicInfiltrationRepeatTests
             },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange("the half hour's tick"));
         initial = initial.WithNextId("INF_BASE", 1).WithNextId("STR_LANDING_SITE", int.MaxValue);
         initial = initial with { World = initial.World with { Ufos = [initial.World.Ufos[0] with { Detected = true }] } };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));

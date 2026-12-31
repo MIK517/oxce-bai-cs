@@ -133,8 +133,7 @@ public sealed class StrategicWorldUfoSiteConversionTests
     [InlineData("STR_UFO_UNIQUE")]
     public void AConvertedSiteInAUfoIdNamespaceRunsOnAShadowAndReloads(string marker)
     {
-        // The site's identity comes from the counter the UFOs draw from; the forecast reserves it apart, so the tick is marked
-        // and a shadow plays it (S16b).
+        // The site's identity comes from the counter the UFOs draw from (S16b).
         var content = Load($"alienDeployments:\n  - {{type: UFO_NAMESPACE_SITE, markerName: {marker}, duration: [2, 2]}}\n" +
             "alienMissions:\n  - type: UFO_SITE_NAMESPACE\n    objective: 3\n    points: 5\n    siteType: UFO_NAMESPACE_SITE\n" +
             "    spawnZone: 0\n    waves: [{ufo: UFO_SCOUT, count: 1, trajectory: UFO_SITE_CONVERSION, timer: 3000, objective: true}]\n");
@@ -230,7 +229,7 @@ public sealed class StrategicWorldUfoSiteConversionTests
         snapshot = marker ? snapshot.WithNextId("DIRECT_MARKER", int.MaxValue) : snapshot with
         { Regions = [snapshot.Regions[0] with { ActivityAlien = [int.MaxValue - 4] }, .. snapshot.Regions.Skip(1)] };
         AssertTimeBlocked(CampaignState.Restore(snapshot, content, new QuarterChoices()), marker
-            ? "Mission site marker IDs are exhausted or collide with a saved target."
+            ? OutOfRange("the five seconds' tick")
             : "UFO alien activity exceeds the supported range.");
     }
 
@@ -286,8 +285,7 @@ public sealed class StrategicWorldUfoSiteConversionTests
     private static void ConvertedSiteAfterProducedCraft(bool both)
     {
         // The counter starts at 7 (the conversion snapshot): the production draws the craft's 7, the expiring site decreases
-        // the counter and the converted site draws below it. The forecast cannot show a craft born in the tick to the
-        // decrease, so the tick is marked and the allocation's check finds no collision (S16c).
+        // the counter and the converted site draws below it, a number that nothing holds (S16c).
         var overlay =
             "crafts:\n" +
             "  - {type: DIRECT_MARKER, damageMax: 100, fuelMax: 0, allowLanding: false}\n" +
@@ -319,9 +317,9 @@ public sealed class StrategicWorldUfoSiteConversionTests
         var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
         if (!both)
         {
-            // One decrease brings the counter back to the craft's 7: the converted site would draw the craft's number. The
-            // shadow's forecast window sees the produced craft as a saved one and refuses before the allocation does (S16c).
-            AssertTimeBlocked(campaign, "Mission site marker IDs are exhausted or collide with a saved target.");
+            // One decrease brings the counter back to the craft's 7: the converted site would draw the craft's number,
+            // which the allocation refuses (S16c).
+            AssertTimeBlocked(campaign, IdentityHeld("DIRECT_MARKER", 7));
             return;
         }
         AssertWaveTickPromoted(campaign);
@@ -352,7 +350,7 @@ public sealed class StrategicWorldUfoSiteConversionTests
         var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
         if (collision)
         {
-            AssertTimeBlocked(campaign, "Mission site marker IDs are exhausted or collide with a saved target.");
+            AssertTimeBlocked(campaign, IdentityHeld("DIRECT_MARKER", 2));
             return;
         }
         Assert.Contains(campaign.Execute(new AdvanceCampaignTime(1)).Events, item => item is MissionSiteDetected);
@@ -376,7 +374,7 @@ public sealed class StrategicWorldUfoSiteConversionTests
             },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new QuarterChoices()),
-            "Mission site marker IDs are exhausted or collide with a saved target.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]
@@ -555,12 +553,23 @@ public sealed class StrategicWorldUfoSiteConversionTests
         }
     }
 
+    [Fact]
+    public void AFollowerThatIsNotOutIsRefused()
+    {
+        // The reference flies such a craft to the site (Craft::think asks no status), which the port does not. Only a save holds one.
+        var content = Load();
+        var initial = Following(Snapshot(content, respawn: true), 1, new(1, 0.6))
+            .WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { Status = "STR_READY" } });
+        var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
+        AssertTimeBlocked(campaign, "UFO site follower craft cannot change destination.");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void AFollowerOfAnUnnamedBaseIsRedirectedLikeANamedBasesFollower(bool respawn)
     {
-        // UfoSiteFollowersReason refused a follower of an unnamed base; the reference never reads the base's name (S15e).
+        // A forecast once refused a follower of an unnamed base; the reference never reads the base's name (S15e).
         var content = Load();
         var initial = Following(Snapshot(content, respawn: respawn), 1, new(1, 0.6));
         var named = CampaignState.Restore(initial, content, new QuarterChoices());

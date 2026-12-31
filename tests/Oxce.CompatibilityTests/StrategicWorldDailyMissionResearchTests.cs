@@ -65,7 +65,7 @@ public sealed class StrategicWorldDailyMissionResearchTests
         var content = Content(5);
         var initial = Snapshot(content, 17, 5).WithNextId("ARRIVAL_BASE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
+            OutOfRange("the day's tick"));
         content = Content(0);
         initial = Snapshot(content, 17, 0).WithCraft("SHIP", craft => craft with
         {

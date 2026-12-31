@@ -431,15 +431,18 @@ public sealed class StrategicOperationBaseSpawnTests
         Reload(content, campaign, 17, "operation-base-held-ufo-number.sav");
     }
 
-    [Fact]
-    public void ABaseSharingTheMissionCounterIsCheckedAgainstTheSavedBasesOfTheWholeWindow()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABaseSharingTheMissionCounterIsCheckedAgainstTheSavedTargetsOfTheWholeWindow(bool site)
     {
-        // The mission takes id 1 and the base 2 (or the reverse): a saved base of the marker with id 2 is in the window.
+        // The mission takes id 1 and the base 2: a saved base or site of the marker with id 2 is in the window.
         var content = LoadCreation(2, marker: "ALIEN_MISSIONS");
         var initial = CreateSnapshot(content, "Operation base shared window") with { RandomState = 17 };
         initial = initial with
         {
-            World = initial.World with { AlienBases = [new(2, "OPERATION_BASE", "RACE_A", Degrees(8), Degrees(2))] },
+            World = site ? initial.World with { MissionSites = [new(2, "CREATE_OPERATION", "OPERATION_BASE", "RACE_A", 1, 0.5, 36000)] } :
+                initial.World with { AlienBases = [new(2, "OPERATION_BASE", "RACE_A", Degrees(8), Degrees(2))] },
         };
         AssertCommandBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
             "Alien mission IDs or population exceed the supported limit.");

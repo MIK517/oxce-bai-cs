@@ -8,8 +8,8 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 7 branch 8 S16d: the research forecast of a tick's sites that cannot prove a case (a daily research phase with no
-/// deterministic outcome, a wave it cannot enumerate) leaves the tick to its shadow, which plays the grants in the handlers' order.
+/// The research grants of a tick's sites beside a daily research phase with no deterministic outcome or a wave with many
+/// (Phase 7 branch 8 S16d): the shadow plays the grants in the handlers' order.
 /// </summary>
 public sealed class StrategicWorldSiteResearchPromotionTests
 {

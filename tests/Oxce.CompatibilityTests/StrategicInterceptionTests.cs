@@ -1032,18 +1032,73 @@ public sealed class StrategicInterceptionTests
             },
         };
         campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
-        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
-        var number = Start(campaign, world);
-        campaign.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
-        string? refusal = null;
-        for (var step = 0; step < 5000 && refusal is null; step++)
-        {
-            var result = campaign.Execute(new AdvanceInterceptions());
-            refusal = result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason;
-            if (result.Events.OfType<InterceptionEnded>().Any()) break;
-        }
+        var refusal = FightUntilRefused(campaign);
         var retaliations = campaign.Capture().World.Missions.Count(static mission => mission.RuleId == "MISSION_RETALIATION");
         Assert.Equal(shared ? "Mission operation base identity is ambiguous." : null, refusal);
         Assert.Equal(shared ? 0 : 1, retaliations);
+    }
+
+    [Theory]
+    [InlineData("site", 5, null)]
+    [InlineData("site", 6, "Mission operation base IDs are exhausted or collide.")]
+    [InlineData("site", 7, null)]
+    [InlineData("base", 6, "Mission operation base IDs are exhausted or collide.")]
+    [InlineData("mission", 6, "A new alien mission id is already held by another mission.")]
+    public void ARetaliationsNewBaseOfTheMissionsCounterIsHeldAgainstTheNumberAfterItsMissions(string held, int id, string? expected)
+    {
+        // AlienMission::start draws the mission's number, 5, and then its new base's, 6, from ALIEN_MISSIONS. The step's forecast
+        // has to find a number that is held, as the live step runs on the campaign itself.
+        var (content, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: """
+
+            alienDeployments:
+              - {type: RETAL_COUNTER_BASE, alienBase: true, markerName: ALIEN_MISSIONS}
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+              - type: MISSION_RETALIATION
+                operationType: 2
+                operationBaseType: RETAL_COUNTER_BASE
+                operationSpawnZone: 0
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
+
+            """);
+        var snapshot = campaign.Capture().WithNextId("ALIEN_MISSIONS", 5);
+        var world = snapshot.World;
+        snapshot = snapshot with
+        {
+            World = held switch
+            {
+                "site" => world with { MissionSites = [.. world.MissionSites, new MissionSiteSnapshot(id, "MISSION_SCOUT", "RETAL_COUNTER_BASE", "RACE_A", 1, 0.5, 36000)] },
+                "base" => world with { AlienBases = [.. world.AlienBases, new AlienBaseSnapshot(id, "RETAL_COUNTER_BASE", "RACE_A", 1, 0.5)] },
+                _ => world with { Missions = [.. world.Missions, world.Missions[0] with { Id = id, LiveUfos = 0 }] },
+            },
+        };
+        campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
+        Assert.Equal(expected, FightUntilRefused(campaign));
+        var after = campaign.Capture();
+        var retaliations = after.World.Missions.Where(static mission => mission.RuleId == "MISSION_RETALIATION").ToArray();
+        if (expected is not null)
+        {
+            Assert.Empty(retaliations);
+            return;
+        }
+        Assert.Equal((5, 6), (Assert.Single(retaliations).Id, retaliations[0].AlienBase!.Id));
+        Assert.Equal(7, after.NextIds["ALIEN_MISSIONS"]);
+    }
+
+    /// <summary>Fights the one interception until it ends, null, or a step is refused, its reason.</summary>
+    private static string? FightUntilRefused(CampaignState campaign)
+    {
+        var number = Start(campaign, (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!);
+        campaign.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
+        for (var step = 0; step < 5000; step++)
+        {
+            var result = campaign.Execute(new AdvanceInterceptions());
+            if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked) return blocked.Reason;
+            if (result.Events.OfType<InterceptionEnded>().Any()) break;
+        }
+        return null;
     }
 }

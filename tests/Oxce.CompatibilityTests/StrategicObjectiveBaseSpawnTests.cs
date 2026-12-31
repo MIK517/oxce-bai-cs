@@ -162,8 +162,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
     [InlineData("ALIEN_MISSIONS")]
     public void ABaseMarkerSharingAnIdCounterWithUfosOrMissionsRunsOnAShadowAndReloads(string marker)
     {
-        // The reference draws the base's ID from the shared counter; the forecast reserves it apart, so the tick is marked,
-        // a shadow plays it and the allocation checks the identity it drew (S16b).
+        // The base's ID comes from the shared counter, and the allocation checks the identity it drew (S16b).
         var content = LoadWorld(marker: marker);
         var campaign = CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17));
         AssertWaveTickPromoted(campaign);
@@ -253,7 +252,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
         var overflow = initial with { Regions = initial.Regions.Select(value => value with { ActivityAlien = [int.MaxValue - 13] }).ToArray() };
         AssertTimeBlocked(CampaignState.Restore(overflow, content, new SplitMix64RandomSource(17)), "UFO alien activity exceeds the supported range.");
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("OBJECTIVE_BASE", int.MaxValue - 1), content,
-            new SplitMix64RandomSource(17)), "Base objective IDs are exhausted or collide.");
+            new SplitMix64RandomSource(17)), OutOfRange("the half hour's tick"));
     }
 
     [Fact]
@@ -262,7 +261,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
         var content = LoadWorld();
         var initial = Initial(content);
         var collision = initial with { World = initial.World with { AlienBases = [new(1, "EXPLICIT", "RACE_A", 0.2, 0.1)] } };
-        AssertTimeBlocked(CampaignState.Restore(collision, content, new SplitMix64RandomSource(17)), "Base objective IDs are exhausted or collide.");
+        AssertTimeBlocked(CampaignState.Restore(collision, content, new SplitMix64RandomSource(17)), IdentityHeld("OBJECTIVE_BASE", 1));
         var exhausted = initial with { World = initial.World with { AlienBaseBirthSequence = ulong.MaxValue } };
         AssertTimeBlocked(CampaignState.Restore(exhausted, content, new SplitMix64RandomSource(17)), "Base objective birth sequence is exhausted.");
         content = LoadWorld(marker: "SHIP");
@@ -270,7 +269,13 @@ public sealed class StrategicObjectiveBaseSpawnTests
         var craftId = craftInitial.Bases.SelectMany(owner => owner.Crafts).First(craft => craft.RuleId == "SHIP").Id;
         Assert.Equal("SHIP", content.RuntimeRules.AlienDeployments[content.RuntimeRules.AlienDeployments.GetRequired("COLLISION_BASE")].Value.MarkerName);
         AssertTimeBlocked(CampaignState.Restore(craftInitial.WithNextId("SHIP", craftId), content,
-            new SplitMix64RandomSource(17)), "Base objective IDs are exhausted or collide.");
+            new SplitMix64RandomSource(17)), IdentityHeld("SHIP", 1));
+        // The same craft on its way in a transfer.
+        var owner = craftInitial.Bases[0];
+        var incoming = owner.Crafts.First(craft => craft.RuleId == "SHIP") with { Id = 11, PreservationKey = "" };
+        craftInitial = craftInitial with
+        { Bases = [owner with { Transfers = [new TransferSnapshot(77, 5, CampaignTransferKind.Craft, "SHIP", 1, Craft: incoming)] }, .. craftInitial.Bases.Skip(1)] };
+        AssertTimeRefused(CampaignState.Restore(craftInitial.WithNextId("SHIP", 11), content, new SplitMix64RandomSource(17)), IdentityHeld("SHIP", 11));
         content = LoadWorld(zone: 99);
         AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
             "A mission tried to use zone 99, but the region only defines 2 zones.");
@@ -418,7 +423,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
             initial.Regions.Sum(value => (long)value.ActivityAlien[^1])); // 2 UFOs*3 and 3 births*13
         Reload(content, campaign, 17, "composed-landing-bases.sav");
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("OBJECTIVE_BASE", int.MaxValue - 2),
-            content, new SplitMix64RandomSource(17)), "Base objective IDs are exhausted or collide.");
+            content, new SplitMix64RandomSource(17)), OutOfRange("the half hour's tick"));
         var overflow = initial with { Regions = initial.Regions.Select(value => value with { ActivityAlien = [int.MaxValue - 39] }).ToArray() };
         AssertTimeBlocked(CampaignState.Restore(overflow, content, new SplitMix64RandomSource(17)), "UFO alien activity exceeds the supported range.");
     }
@@ -427,8 +432,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
     public void LandingBaseAfterAnExpiryDecreaseDrawsBelowTheNewbornBasesOnAShadow()
     {
         // The landing base draws 10; the expiring site decreases the counter (three decreaseCounter fields) and the final wave's
-        // two births draw 8 and 9, below it. The forecast cannot follow the order of births and decreases, so the tick is
-        // marked and the allocation's check finds no collision (S16c).
+        // two births draw 8 and 9, below it, numbers that nothing holds (S16c).
         var content = LoadWorld(landing: true, zone: 0, decreased: "OBJECTIVE_BASE");
         var initial = LandingInitial(content) with { Time = new CampaignTime(1, 1, 1, 1999, 1, 29, 55) };
         initial = initial.WithNextId("OBJECTIVE_BASE", 10) with
@@ -453,8 +457,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
     public void LandingBaseWhoseDrawRepeatsANewbornBaseIsRefused()
     {
         // One decrease fewer than the fixture above: the counter after the landing base (11) falls to 9, so the final wave's
-        // second birth would draw 10, the landing base's identity. The forecast window sees the landing base as a saved one on
-        // the shadow and refuses before the allocation does (S16c, ADR 0045).
+        // second birth would draw 10, the landing base's identity, which the allocation refuses (S16c, ADR 0045).
         var content = LoadWorld(landing: true, zone: 0, decreased: "OBJECTIVE_BASE", decreaseAll: false);
         var initial = LandingInitial(content) with { Time = new CampaignTime(1, 1, 1, 1999, 1, 29, 55) };
         initial = initial.WithNextId("OBJECTIVE_BASE", 10) with
@@ -468,7 +471,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
             },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
+            IdentityHeld("OBJECTIVE_BASE", 10));
     }
 
     [Fact]
@@ -710,7 +713,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
             World = initial.World with { AlienBases = [new(nextCraft + 1, "COLLISION_BASE", "RACE_A", 0.2, 0.1)] },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective IDs are exhausted or collide.");
+            IdentityHeld("SHIP", 3));
         initial = initial with { World = initial.World with { AlienBases = [] } };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(campaign, 1);

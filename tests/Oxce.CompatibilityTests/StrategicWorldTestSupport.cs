@@ -155,6 +155,12 @@ internal static class StrategicWorldTestSupport
         Assert.IsType<CampaignTimeAdvanced>(Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events))
             .Summary.TickCount);
 
+    /// <summary>The refusal of a number out of range in a tick, which plain checked arithmetic leaves without a name.</summary>
+    public static string OutOfRange(string tick) => $"A number computed in {tick} exceeds the supported range.";
+
+    /// <summary>The refusal of a new site or base whose number a site, a base, a craft or a mission of its marker's name holds.</summary>
+    public static string IdentityHeld(string marker, int id) => $"A new {marker} identity {id} is already held by another target.";
+
     /// <summary>The next tick is refused with this one reason, with nothing changed or drawn, and the campaign can go on.</summary>
     public static void AssertTimeRefused(CampaignState campaign, string reason)
     {
@@ -167,6 +173,27 @@ internal static class StrategicWorldTestSupport
         Assert.Equal(before.RandomState, campaign.Random.State);
         Assert.Equal(promoted, CampaignState.PromotedTicks);
         Assert.Null(campaign.QueryFault());
+    }
+
+    /// <summary>
+    /// The next tick's draws decide whether it meets the limit: with some of 32 seeds it is refused with <paramref name="reason"/>,
+    /// with the others it plays and leaves a state for which <paramref name="within"/> holds.
+    /// </summary>
+    public static void AssertTimeRefusedByItsDraws(RuntimeContent content, CampaignSnapshot initial, string reason, Func<CampaignSnapshot, bool> within)
+    {
+        var refused = 0;
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var snapshot = initial with { RandomState = seed };
+            var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed));
+            if (campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>().Any())
+            {
+                AssertTimeRefused(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed)), reason);
+                refused++;
+            }
+            else Assert.True(within(campaign.Capture()));
+        }
+        Assert.InRange(refused, 1, 31);
     }
 
     /// <summary>Runs <paramref name="action"/> with ticks promoted from <paramref name="level"/> (ADR 0058, "The test switch and the staged mode").</summary>

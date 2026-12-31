@@ -35,12 +35,7 @@ public sealed class StrategicWorldSiteResearchFacilityTests
             Bases = [owner with { Research = [], Facilities = owner.Facilities.Select(facility => facility with { BuildTime = buildTime, Disabled = true }).ToArray() }],
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var forecast = campaign.MissionResearch.CreateForecast(daily ? CampaignTimeTrigger.OneDay : CampaignTimeTrigger.ThirtyMinutes);
-        Assert.Null(forecast.Advance("CORE"));
         var completes = buildTime <= (daily ? 1 : 0);
-        Assert.Equal(completes, forecast.GuaranteedResearch.Contains("AUTO"));
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
         var after = campaign.Capture();

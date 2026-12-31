@@ -8,7 +8,7 @@ namespace Oxce.CompatibilityTests;
 public sealed class StrategicWorldSharedFlightTests
 {
     /// <summary>
-    /// ADR 0033: the movement, site-conversion and half-hour steps read one stored flight projection
+    /// ADR 0033: the movement, landing-base and half-hour steps read one stored flight projection
     /// per UFO, and every test recomputes each stored read. This pins that the store is used, so the
     /// recomputation cannot pass vacuously.
     /// </summary>
@@ -23,8 +23,8 @@ public sealed class StrategicWorldSharedFlightTests
         // Only a tick on a shadow has forecasts, which read the flights (ADR 0058).
         AdvanceUnblocked(campaign, 1);
 
-        // The site-conversion step (arrival, landing base, flight end) and the half-hour
-        // arrival check reuse the projection stored by the movement step.
-        Assert.True(CampaignWorld.VerifiedSharedFlightReads - before >= 4);
+        // The landing-base step (arrival, flight end) and the half-hour arrival check reuse the
+        // projection stored by the movement step.
+        Assert.True(CampaignWorld.VerifiedSharedFlightReads - before >= 3);
     }
 }

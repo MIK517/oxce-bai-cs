@@ -71,11 +71,12 @@ public sealed class StrategicForecastBudgetTests
         CreateLifecycleSnapshot(content) with { Time = new CampaignTime(1, 31, 1, 1999, 23, 59, 55) };
 
     [Fact]
-    public void EveryWorkLimitSentenceIsABudgetMarkButTheEndlessWaveBound()
+    public void EveryWorkLimitSentenceIsABudgetButTheEndlessWavesAndTheGrantsProof()
     {
-        Assert.Equal(58, ForecastLimits.BudgetMarkReasons.Count);
+        Assert.Equal(48, ForecastLimits.BudgetMarkReasons.Count);
         Assert.All(ForecastLimits.BudgetMarkReasons, static reason => Assert.Contains("work limit.", reason, StringComparison.Ordinal));
         Assert.DoesNotContain("Immediate mission waves exceed the supported work limit.", ForecastLimits.BudgetMarkReasons);
+        Assert.DoesNotContain(ForecastLimits.MissionResearchDiscoveryWork, ForecastLimits.BudgetMarkReasons);
         Assert.Contains(ForecastLimits.NewUfoRetargetingWork, ForecastLimits.BudgetMarkReasons);
     }
 
