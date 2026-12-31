@@ -69,15 +69,13 @@ public sealed class StrategicWorldOptionalSupplyEscortSourceTests
     [Theory]
     [InlineData(0)]
     [InlineData(2)]
-    public void OptionalAttachmentCannotHideConsumedNegativeIdleSpeed(int point)
+    public void AnIdleEscortWithANegativeSpeedIsRefusedWhereItFliesWithItAndPlaysWhereALeaderGivesItAnother(int point)
     {
         var content = StrategicWorldOptionalSupplySourceTests.Content(0);
-        for (ulong seed = 1; seed <= 32; seed++)
-        {
-            var initial = Snapshot(content, seed, false);
-            initial = initial with { World = initial.World with { Ufos = [initial.World.Ufos[0] with { TrajectoryPoint = point, Speed = -1 }] } };
-            AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed)), "UFO speed is invalid.");
-        }
+        var initial = Snapshot(content, 17, false);
+        initial = initial with { World = initial.World with { Ufos = [initial.World.Ufos[0] with { TrajectoryPoint = point, Speed = -1 }] } };
+        AssertTimeRefusedByItsDraws(content, initial, "UFO speed is invalid.",
+            static after => after.World.Ufos.Single(static ufo => ufo.UniqueId == 9) is { Escorting: true, Speed: 2200 });
     }
 
     internal static CampaignSnapshot Snapshot(RuntimeContent content, ulong seed, bool arrival)

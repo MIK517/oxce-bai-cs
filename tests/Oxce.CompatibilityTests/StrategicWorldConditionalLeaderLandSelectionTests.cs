@@ -114,18 +114,6 @@ public sealed class StrategicWorldConditionalLeaderLandSelectionTests
     }
 
     [Fact]
-    public void LoadedAndNewbornRetriesShareOneBudget()
-    {
-        var content = Content(false, false, polygons: 280);
-        var initial = Snapshot(content, 17, false);
-        var control = initial with
-        { World = initial.World with { Ufos = [], Missions = [initial.World.Missions[0] with { LiveUfos = 0 }] } };
-        AdvanceUnblocked(CampaignState.Restore(control, content, new SplitMix64RandomSource(17)), 1);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien mission land selection exceeds the supported work limit.");
-    }
-
-    [Fact]
     public void ConditionalCityLookaheadPreservesTheNativeRetryBypass()
     {
         var polygons = string.Join("\n", Enumerable.Repeat("    - [10, 0, -10, 20, -10, 20, 10, 0, 10]", 5000));

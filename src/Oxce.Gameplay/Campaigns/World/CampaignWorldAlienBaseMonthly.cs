@@ -95,6 +95,9 @@ internal sealed partial class CampaignWorld : ICampaignWorldAlienBaseMonthly
         }
         work += craftReferences;
         foreach (var site in _sites) identities.TryAdd((MarkerName(site.DeploymentId), site.Id), -1);
+        // The saved bases before the births: a number that a base holds is not one that a birth could take.
+        for (var index = 0; index < _alienBases.Count; index++)
+            identities.TryAdd((MarkerName(_alienBases[index].DeploymentId), _alienBases[index].Id), index);
         var newbornOwners = new Dictionary<string, int>(StringComparer.Ordinal);
         if (prospectiveBases is not null && prospectiveMarkers is not null)
             foreach (var birth in prospectiveBases)
@@ -107,7 +110,8 @@ internal sealed partial class CampaignWorld : ICampaignWorldAlienBaseMonthly
                 for (long id = campaign.PeekNextId(marker); id <= prospectiveMarkers.GetValueOrDefault(marker); id++)
                 {
                     if (++work > MaximumWorldWork) return BaseMonthlyWorkReason;
-                    if (!identities.TryAdd((marker, checked((int)id)), owner)) return BaseUpgradeIdentityReason;
+                    // A number that is held refuses the base's birth where it is drawn, so it upgrades nothing.
+                    identities.TryAdd((marker, checked((int)id)), owner);
                 }
             }
         for (var index = 0; index < _alienBases.Count; index++)
@@ -118,6 +122,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldAlienBaseMonthly
                 var marker = MarkerName(birth.DeploymentId);
                 for (long id = campaign.PeekNextId(marker); id <= prospectiveMarkers.GetValueOrDefault(marker); id++)
                 {
+                    if (identities[(marker, checked((int)id))] != newbornOwners[marker]) continue;
                     var current = new AlienBaseSnapshot(checked((int)id), birth.DeploymentId, birth.Race, 0, 0)
                     { StartMonth = month };
                     if (Check(current, newbornOwners[marker]) is { } reason) return reason;

@@ -5,39 +5,16 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    private const string SupplyWaveLiveSourceReason = "New base hunting supply waves require a live source forecast.";
+    private const string ObjectiveBasePopulationReason = "Base objective population exceeds the supported limit.";
+    private const string ObjectiveBaseTimerReason = "Base objective hunting timer cannot be negative.";
+    private const string ObjectiveBaseMarkerReason = "Base objective marker is another kind of target's type name.";
 
     private static bool CompletesBaseObjective(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, RuntimeMissionWave wave) =>
         rule.Objective == RuntimeMissionObjective.Base && !wave.ObjectiveOnTheLandingSite &&
         mission.NextWave + 1 == rule.Waves.Count && (ulong)mission.NextUfoCounter + 1 >= wave.UfoCount;
 
-    // A source selects one generated mission per caller. Keep the largest
-    // creation chain across its rule/region/race/area alternatives.
-    private sealed class GeneratedTargetReservations
-    {
-        private readonly Dictionary<(int Id, string Type, bool Hunting), int> _populations = [];
-        private (int Id, string Type, bool Hunting) _source;
-        private int _candidatePopulation;
-        public bool Hunting => _source.Hunting;
-
-        public void Begin(AlienMissionSnapshot mission, bool hunting)
-        {
-            _source = (mission.AlienBase!.Id, mission.AlienBase.TypeId, hunting);
-            _candidatePopulation = 0;
-        }
-
-        public int ReservePopulation()
-        {
-            var previous = _populations.GetValueOrDefault(_source);
-            var maximum = Math.Max(previous, ++_candidatePopulation);
-            _populations[_source] = maximum;
-            return maximum - previous;
-        }
-    }
-
     private string? ObjectiveBaseSpawnReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule,
-        CampaignTimeTrigger highest, ref long work,
-        GeneratedTargetReservations? generated = null, WorldTargetReference? source = null)
+        CampaignTimeTrigger highest, ref long work)
     {
         try
         {
@@ -47,18 +24,16 @@ internal sealed partial class CampaignWorld
             long geometry = 1;
             foreach (var polygon in rules.Campaign.Globe.Polygons) geometry += polygon.Points.Count;
             work += 100L * (2 * geometry + region.Areas.Count + 1);
-            return ReserveObjectiveBase(rule, areas, highest, ref work, generated: generated, source: source);
+            return ReserveObjectiveBase(rule, areas, highest, ref work);
         }
         catch (InvalidDataException error) { return error.Message; }
     }
 
     private string? ReserveObjectiveBase(RuntimeAlienMissionRule rule, IReadOnlyList<MissionArea> areas,
-        CampaignTimeTrigger highest, ref long work, bool landing = false,
-        GeneratedTargetReservations? generated = null, WorldTargetReference? source = null)
+        CampaignTimeTrigger highest, ref long work, bool landing = false)
     {
-        if (generated is not null) work += 8;
         if (work > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
-        var additional = generated?.ReservePopulation() ?? 1;
+        var additional = 1;
         var pact = rule.Objective == RuntimeMissionObjective.Infiltration;
         if (pact)
         {
@@ -69,32 +44,25 @@ internal sealed partial class CampaignWorld
         }
         _pass.ObjectiveBaseBirths += additional;
         if (_pass.ObjectiveBaseBirths > 100_000 - _alienBases.Count)
-            return "Base objective population exceeds the supported limit.";
+            return ObjectiveBasePopulationReason;
         if (ulong.MaxValue - _alienBaseBirthSequence < (ulong)_pass.ObjectiveBaseBirths)
             return "Base objective birth sequence is exhausted.";
-        var hunting = generated?.Hunting == true;
-        if (!landing && !hunting) _pass.ObjectiveBasesBeforeHunting += additional;
+        if (!landing) _pass.ObjectiveBasesBeforeHunting += additional;
         var rules = campaign.Content.RuntimeRules;
         var positions = new List<SpawnArea>();
-        var canHunt = false;
         foreach (var area in areas)
         {
             work += 100L * (1 + (rule.SiteTypeId.Length != 0 ? 1 :
                 rules.Campaign.Globe.Textures.TryGetValue(area.Texture, out var texture) ? 3L * texture.Deployments.Count : 1));
             if (work > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
-            var position = SpawnAreaBound(area);
-            positions.Add(position);
+            positions.Add(SpawnAreaBound(area));
             foreach (var candidate in ObjectiveBaseDeployments(rule, area))
             {
                 var deployment = rules.AlienDeployments[candidate].Value;
-                if (deployment.HuntMissionMaxFrequency < 0)
-                    return "Base objective hunting timer cannot be negative.";
-                if (!landing && !hunting && NewObjectiveBaseHuntingReason(rules.AlienDeployments.GetExternalId(candidate), deployment, area, position, highest, ref work, ref canHunt) is { } huntingReason)
-                    return huntingReason;
-                if (IsTargetKindMarker(deployment.MarkerName)) return "Base objective marker is another kind of target's type name.";
+                if (deployment.HuntMissionMaxFrequency < 0) return ObjectiveBaseTimerReason;
+                if (IsTargetKindMarker(deployment.MarkerName)) return ObjectiveBaseMarkerReason;
             }
         }
-        if (canHunt) _pass.ObjectiveBaseHuntingMissions++;
         // Patrol discovery runs after these births, including delivered craft.
         foreach (var owner in campaign.BaseStates) work += owner.Crafts.Count + (long)owner.Transfers.Count;
         long scoreGeometry = campaign.RegionStates.Count + (long)campaign.CountryStates.Count;
@@ -102,7 +70,7 @@ internal sealed partial class CampaignWorld
         foreach (var state in campaign.CountryStates) scoreGeometry += rules.Countries[state.Rule].Value.Areas.Count;
         work += areas.Count * scoreGeometry;
         if (work > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
-        (_pass.ObjectiveBaseScores ??= []).Add((positions, rule.Points, source, hunting));
+        (_pass.ObjectiveBaseScores ??= []).Add((positions, rule.Points));
         return null;
     }
 
@@ -123,113 +91,6 @@ internal sealed partial class CampaignWorld
             return [rules.AlienDeployments.GetRequired("STR_ALIEN_BASE_ASSAULT")];
         }
         catch (KeyNotFoundException error) { throw new InvalidDataException("Base objective references an unavailable deployment.", error); }
-    }
-
-    private string? NewObjectiveBaseHuntingReason(string deploymentId, RuntimeAlienDeploymentRule deployment, MissionArea sourceArea, SpawnArea area,
-        CampaignTimeTrigger highest, ref long work, ref bool canGenerate)
-    {
-        if (highest < CampaignTimeTrigger.TenMinutes || deployment.BaseDetectionRange <= 0) return null;
-        if (deployment.HuntMissionMaxFrequency > int.MaxValue - 10)
-            return "New base objective hunting timer exceeds the supported range.";
-        if (deployment.BaseDetectionChance <= 0)
-            return BaseHuntingPopulationReason(highest, ref work, ForecastLimits.BaseObjectiveCreationWork);
-        var rules = campaign.Content.RuntimeRules;
-        var range = WorldGeometry.Nautical(deployment.BaseDetectionRange);
-        var possibleGeneration = false;
-        IReadOnlyList<(string Id, WorldPosition Position)>? sourceRegions = null;
-        foreach (var owner in campaign.BaseStates)
-        {
-            work += owner.Crafts.Count + (highest >= CampaignTimeTrigger.OneHour ? (long)owner.Transfers.Count : 0);
-            if (work > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
-            foreach (var craft in owner.Crafts)
-            {
-                if (craft.Logistics is not { } state || rules.Crafts[craft.Rule].Value.Undetectable) continue;
-                var craftRule = rules.Crafts[craft.Rule].Value;
-                var possible = false;
-                if (state.Status == "STR_OUT")
-                {
-                    if (BaseHuntingCraftRemovalReason(highest, ref work) is { } removalReason) return removalReason;
-                    var projected = state;
-                    if (state.Destination is { Kind: WorldTargetKind.Craft } ||
-                        _pass.BaseHuntingCraftRemovalTypes!.Contains(rules.Crafts.GetExternalId(craft.Rule)))
-                    {
-                        if (_pass.HuntingCraftForecast is null && ForecastHuntingCrafts(highest, ref work) is { } forecastReason)
-                            return forecastReason;
-                        if (!_pass.HuntingCraftForecast!.TryGetValue((rules.Crafts.GetExternalId(craft.Rule), craft.Id), out projected))
-                            continue;
-                    }
-                    else projected = AdvanceCraftFuel(owner, craft, state);
-                    possible = !projected.LowFuel && !projected.MissionComplete &&
-                        projected.Damage < CraftLogistics.EffectiveDamageMaximum(projected, craftRule, rules) &&
-                        Near(new(projected.Longitude, projected.Latitude));
-                }
-                else if (state.IsAutoPatrolling && craftRule.AutoPatrol &&
-                    (Near(new(state.Longitude, state.Latitude)) || Near(new(owner.Longitude, owner.Latitude))))
-                {
-                    if (_pass.HuntingCraftForecast is null && ForecastHuntingCrafts(highest, ref work) is { } forecastReason)
-                        return forecastReason;
-                    if (!_pass.HuntingCraftForecast!.TryGetValue((rules.Crafts.GetExternalId(craft.Rule), craft.Id), out var projected))
-                        continue;
-                    possible = projected.Status == "STR_OUT" && !projected.LowFuel && !projected.MissionComplete &&
-                        projected.Damage < CraftLogistics.EffectiveDamageMaximum(projected, craftRule, rules) &&
-                        Near(new(projected.Longitude, projected.Latitude));
-                }
-                if (possible && ChoiceReason(ref work) is { } reason) return reason;
-            }
-            if (highest < CampaignTimeTrigger.OneHour) continue;
-            foreach (var transfer in owner.Transfers)
-            {
-                if (transfer.Delivered || transfer.Hours > 1 ||
-                    transfer.Craft?.Logistics is not { IsAutoPatrolling: true }) continue;
-                var craft = rules.Crafts.GetRequiredValue(transfer.Craft.RuleId);
-                if (!craft.Undetectable && craft.AutoPatrol && Near(new(owner.Longitude, owner.Latitude)))
-                {
-                    if (_pass.HuntingCraftForecast is null && ForecastHuntingCrafts(highest, ref work) is { } forecastReason)
-                        return forecastReason;
-                    var projected = _pass.HuntingCraftForecast!.GetValueOrDefault((transfer.Craft.RuleId, transfer.Craft.Id));
-                    if (projected is { Status: "STR_OUT", LowFuel: false, MissionComplete: false } &&
-                        projected.Damage < CraftLogistics.EffectiveDamageMaximum(projected, craft, rules) &&
-                        Near(new(projected.Longitude, projected.Latitude)) && ChoiceReason(ref work) is { } reason) return reason;
-                }
-            }
-        }
-        canGenerate |= possibleGeneration;
-        return null;
-
-        bool Near(WorldPosition position) => WorldGeometry.Distance(position, area.Center) - area.Radius < range;
-
-        string? ChoiceReason(ref long checks)
-        {
-            if (deployment.BaseDetectionChance <= 0) return null;
-            var choices = WorldAlienBaseHunting.Weights(deployment.HuntMissions, unchecked((ulong)campaign.MonthsPassed));
-            checks += 2L * choices.Count;
-            if (checks > MaximumWorldWork) return ForecastLimits.BaseObjectiveCreationWork;
-            _ = WorldAlienMissionGeneration.Total(choices);
-            foreach (var choice in choices)
-            {
-                if (choice.Value == 0 || choice.Key.Length == 0) continue;
-                if (!rules.AlienMissions.TryGet(choice.Key, out var handle))
-                    return "Alien base hunting references an undefined mission.";
-                var mission = rules.AlienMissions[handle].Value;
-                // A mission with no waves reads past the end of the reference's wave list (AlienMissionRule::getWave): decided, ADR 0045.
-                if (mission.Waves.Count == 0)
-                    return "New base objective hunting names a mission with no waves.";
-                // The newborn base is the live source of an immediate supply wave: the forecast cannot follow it, so a shadow runs it.
-                if (mission.Waves[0].SpawnTimer / 30 / 2 <= 1 && mission.Objective == RuntimeMissionObjective.Supply &&
-                    mission.Waves.Any(wave => wave.Ufo is not null))
-                    MarkUfoWave(SupplyWaveLiveSourceReason);
-                sourceRegions ??= WorldGenerationRegions.Candidates(sourceArea,
-                    campaign.RegionStates.Select(region => (rules.Regions[region.Rule].Id, rules.Regions[region.Rule].Value)).ToArray(), ref checks);
-                foreach (var (region, position) in sourceRegions)
-                {
-                    var source = new AlienBaseSnapshot(0, deploymentId, "", position.Longitude, position.Latitude);
-                    if (HuntingMissionReason(source, deployment, mission, highest, ref checks, newborn: true, sourceRegion: region) is { } reason)
-                        return reason;
-                }
-                possibleGeneration = true;
-            }
-            return null;
-        }
     }
 
     private string? ObjectiveBasePatrolReason(CampaignTimeTrigger highest)
@@ -299,7 +160,12 @@ internal sealed partial class CampaignWorld
     {
         var rules = campaign.Content.RuntimeRules;
         var deployment = rules.AlienDeployments[handle].Value;
+        // The mission may be one that a base sent in this tick, which no forecast sees. What a save could not hold refuses the tick.
+        if (_alienBases.Count >= 100_000) throw new UnsupportedTickException(ObjectiveBasePopulationReason);
+        if (deployment.HuntMissionMaxFrequency < 0) throw new UnsupportedTickException(ObjectiveBaseTimerReason);
+        if (IsTargetKindMarker(deployment.MarkerName)) throw new UnsupportedTickException(ObjectiveBaseMarkerReason);
         var position = WorldPosition.Create(raw.Longitude, raw.Latitude);
+        if (!position.IsNormalized) throw new UnsupportedTickException("A mission area can generate an invalid alien base position.");
         var alienBase = new AlienBaseSnapshot(AllocateMarkerId(deployment.MarkerName),
             rules.AlienDeployments.GetExternalId(handle), mission.Race, position.Longitude, position.Latitude)
         {

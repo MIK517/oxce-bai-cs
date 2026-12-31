@@ -465,6 +465,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         if (mission is not null)
         {
             _ufos.RemoveAll(ufo => ufo.MissionId == mission.Id);
+            ClearLinksToRemovedUfos();
             _missions.RemoveAll(candidate => candidate.Id == mission.Id);
         }
         owner.RetaliationMissionId = null;

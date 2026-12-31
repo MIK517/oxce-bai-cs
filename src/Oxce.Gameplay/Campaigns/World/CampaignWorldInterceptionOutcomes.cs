@@ -410,30 +410,32 @@ internal sealed partial class CampaignWorld
             else world._missions.Add(created);
         }
 
-        private Dictionary<string, int>? _baseMarkers;
+        private readonly List<AlienBaseSnapshot> _createdBases = [];
         private ActivityRange[]? _baseRegionScores;
         private ActivityRange[]? _baseCountryScores;
         private int _basePopulation = -1;
         private long _baseWork;
 
-        // The forecast of AlienMission::start's operation base: the same draws as the live step, and a base about
-        // to be spawned reserves its marker ID and activity as mission scripts do. Several retaliations in one
-        // step share the reservation.
+        // The forecast of AlienMission::start's operation base: the draws of the live step, a base of an earlier window's
+        // retaliation among the candidates. A base about to be spawned reserves its activity as mission scripts do, shared by
+        // the retaliations of one step, and takes its number after its mission's from the counter of its marker, which the UFOs
+        // that come down in the step (STR_CRASH_SITE, STR_LANDING_SITE) and the later missions draw from too (S16b).
         private string? OperationBaseReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, string region)
         {
-            var (selected, spawn) = world.PlanMissionOperation(mission, rule);
-            if (selected is not null || spawn is null) return null;
-            _baseMarkers ??= new(StringComparer.Ordinal);
+            var (selected, spawn) = world.PlanMissionOperation(mission, rule, _createdBases);
+            if (selected is not null || spawn is not { } point) return null;
             _baseRegionScores ??= world.Campaign.RegionStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
             _baseCountryScores ??= world.Campaign.CountryStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
             if (_basePopulation < 0) _basePopulation = world._alienBases.Count;
-            if (world.ReserveOperationBaseCreation([(Rules.AlienMissions.GetRequired(mission.RuleId), region)], _baseMarkers,
-                    _baseRegionScores, _baseCountryScores, ref _basePopulation, ref _baseWork) is { } reason) return reason;
-            // A marker ALIEN_MISSIONS takes the missions' next number, after this mission's own (S16b); the missions of later
-            // retaliations of the step draw behind it.
-            if (Rules.AlienDeployments[rule.OperationBaseType!.Value].Value.MarkerName != "ALIEN_MISSIONS") return null;
-            var id = NextId("ALIEN_MISSIONS");
-            return Reason is null && world.TargetIdentityHeld("ALIEN_MISSIONS", id) ? OperationBaseIdentityReason : Reason;
+            if (world.ReserveOperationBaseCreation([(Rules.AlienMissions.GetRequired(mission.RuleId), region)], [],
+                    _baseRegionScores, _baseCountryScores, ref _basePopulation, ref _baseWork, numbersAreDrawn: true) is { } reason) return reason;
+            var deployment = rule.OperationBaseType!.Value;
+            var marker = Rules.AlienDeployments[deployment].Value.MarkerName;
+            var id = NextId(marker);
+            if (Reason is null && world.TargetIdentityHeld(marker, id)) return OperationBaseIdentityReason;
+            var position = WorldPosition.Create(point.Longitude, point.Latitude);
+            _createdBases.Add(new(id, Rules.AlienDeployments.GetExternalId(deployment), mission.Race, position.Longitude, position.Latitude));
+            return Reason;
         }
 
         private RuntimeAlienRaceRule? Race(string id)

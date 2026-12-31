@@ -12,10 +12,14 @@ internal sealed partial class CampaignWorld
 
     private const string OperationBaseIdentityReason = "Mission operation base IDs are exhausted or collide.";
 
+    /// <summary>
+    /// What a new operation base needs. With <paramref name="numbersAreDrawn"/> its number is left to the draw: an interception's
+    /// forecast makes it itself, and the month's tick runs on a shadow, where <see cref="AllocateMarkerId"/> refuses it.
+    /// </summary>
     private string? ReserveOperationBaseCreation(
         IReadOnlyCollection<(RuleHandle<AlienMissionRuleFamily> Mission, string Region)> choices,
         Dictionary<string, int> markerReservations, ActivityRange[] regionScores, ActivityRange[] countryScores,
-        ref int population, ref long work)
+        ref int population, ref long work, bool numbersAreDrawn = false)
     {
         if (ulong.MaxValue - _alienBaseBirthSequence < (ulong)(population - _alienBases.Count + 1))
             return "Mission operation base birth sequence is exhausted.";
@@ -68,7 +72,7 @@ internal sealed partial class CampaignWorld
             foreach (var owner in campaign.BaseStates) work += 1L + owner.Crafts.Count + owner.Transfers.Count;
             if (work > MaximumMissionScriptChecks) return ForecastLimits.MissionOperationBaseCreationWork;
             // The missions draw from the counter of a marker ALIEN_MISSIONS too, so the caller, which knows their draws, checks it.
-            if (marker == "ALIEN_MISSIONS") continue;
+            if (numbersAreDrawn || marker == "ALIEN_MISSIONS") continue;
             if (first <= 0 || (long)first + count > int.MaxValue || TargetIdentityHeld(marker, first, (long)first + count))
                 return OperationBaseIdentityReason;
         }

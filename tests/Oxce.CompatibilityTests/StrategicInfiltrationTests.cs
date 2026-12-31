@@ -65,7 +65,7 @@ public sealed class StrategicInfiltrationTests
                     area => WorldObjectiveBaseSpawn.Deployment(rules, mission, area, random),
                     _ => chance, _ => ++landCalls >= success && success != 0, _ => fake, ignoreTechnicalRegion: false);
             }
-            catch (KeyNotFoundException) { error = true; }
+            catch (InvalidDataException) { error = true; }
             var id = selected is { } value ? rules.AlienDeployments.GetExternalId(value.Deployment) : "";
             if (selected is { } result) Assert.Equal(new WorldPosition(x, 0.1), result.Position);
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[]
@@ -311,7 +311,7 @@ public sealed class StrategicInfiltrationTests
                     () => WorldObjectiveBaseSpawn.Deployment(rules, mission, new(0, 0, 0, 0, 100 + kind, ""), random),
                     _ => chance, _ => ++landCalls >= success && success != 0, _ => true, _ => fake);
             }
-            catch (KeyNotFoundException) { error = true; }
+            catch (InvalidDataException) { error = true; }
             var id = selected is { } value ? rules.AlienDeployments.GetExternalId(value.Deployment) : "";
             if (selected is { } result) Assert.Equal(new WorldPosition(geometry == 1 ? 0 : 0.2, 0.1), result.Position);
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[]

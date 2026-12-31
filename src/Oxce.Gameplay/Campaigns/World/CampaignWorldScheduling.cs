@@ -25,7 +25,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldScheduling
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthWorldScheduling,
             "monthly world scheduling", effects =>
             {
-                var result = ((ICampaignWorldScheduling)this).Schedule();
+                var result = Schedule(numbersAreDrawn: true);
                 if (result.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
                     throw new InvalidOperationException("Monthly world preflight failed after calendar advancement: " + blocked.Reason);
                 foreach (var notification in result.Events) effects.Notify(notification);
@@ -63,13 +63,16 @@ internal sealed partial class CampaignWorld : ICampaignWorldScheduling
         return result;
     }
 
-    CampaignCommandResult ICampaignWorldScheduling.Schedule()
+    CampaignCommandResult ICampaignWorldScheduling.Schedule() => Schedule(numbersAreDrawn: false);
+
+    /// <param name="numbersAreDrawn">On the shadow of the month's tick, where the draw of a number that is held refuses the tick.</param>
+    private CampaignCommandResult Schedule(bool numbersAreDrawn)
     {
         WorldSchedulingInputs inputs;
         try { inputs = campaign.WorldSchedulingInputs(isNewMonth: true); }
         catch (Exception error) when (error is OverflowException or InvalidDataException) { return Blocked(CampaignState.InputRefusal(error, "the month's scheduling")); }
         var context = campaign.WorldScriptContext(inputs.Score, inputs.Funds, _strategy.MissionRuns);
-        if (WorldSchedulingReason(context, out var arcs) is { } reason) return Blocked(reason);
+        if (WorldSchedulingReason(context, out var arcs, numbersAreDrawn) is { } reason) return Blocked(reason);
         return RunWorldScheduling(context, arcs);
     }
 
@@ -81,13 +84,13 @@ internal sealed partial class CampaignWorld : ICampaignWorldScheduling
             var month = checked(campaign.MonthsPassed + 1);
             var inputs = campaign.WorldSchedulingInputs(isNewMonth: true, schedulingMonth: month);
             var context = campaign.WorldScriptContext(inputs.Score, inputs.Funds, _strategy.MissionRuns) with { Month = month };
-            return WorldSchedulingReason(context, out _);
+            return WorldSchedulingReason(context, out _, numbersAreDrawn: true);
         }
         catch (Exception error) when (error is OverflowException or InvalidDataException) { return CampaignState.InputRefusal(error, "the month's scheduling"); }
     }
 
     private string? WorldSchedulingReason(WorldScriptContext context,
-        out RuntimeRule<RuntimeArcScriptRule>[] arcs)
+        out RuntimeRule<RuntimeArcScriptRule>[] arcs, bool numbersAreDrawn = false)
     {
         var rules = campaign.Content.RuntimeRules;
         arcs = rules.ArcScripts.Rules.Where(entry => WorldScriptEligibility.Matches(entry.Value.Criteria, context)).ToArray();
@@ -101,7 +104,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldScheduling
             (entry.Value.MaximumRuns == -1 || entry.Value.MaximumRuns > _strategy.MissionsRun(entry.Value.VariableName))).ToArray();
         if (missions.Length > ForecastLimits.ScriptCountBudget) return ForecastLimits.MissionScriptsWork;
         var births = new HashSet<MonthlyBaseBirthChoice>();
-        if (MissionScriptReason(missions, context.Month, runs, markers, births) is { } missionReason) return missionReason;
+        if (MissionScriptReason(missions, context.Month, runs, markers, births, numbersAreDrawn) is { } missionReason) return missionReason;
         var events = rules.EventScripts.Rules.Where(entry =>
             WorldScriptEligibility.MayMatch(entry.Value.Criteria, context, changed, runs, markers)).ToArray();
         if (events.Length > ForecastLimits.ScriptCountBudget) return ForecastLimits.EventScriptsWork;

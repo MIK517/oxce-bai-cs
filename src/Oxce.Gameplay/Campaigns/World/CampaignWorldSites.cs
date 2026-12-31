@@ -94,7 +94,7 @@ internal sealed partial class CampaignWorld
             {
                 var ufoIndex = UfoIndex(site.UfoUniqueId);
                 // AlienMission::ufoLifting asserts on a flying and on a destroyed UFO; only a save can link one, or a landed or
-                // a crashed one (ADR 0045). A load clears the link to a missing one, and no UFO goes while a site names it.
+                // a crashed one (ADR 0045). A site names no UFO that is gone: ClearLinksToRemovedUfos, RemoveDestroyedUfos.
                 _ufos[ufoIndex] = ufoIndex < 0 ? throw new UnsupportedTickException(SiteUfoLiftReason) : _ufos[ufoIndex].Status switch
                 {
                     UfoStatus.IgnoreMe or UfoStatus.Landed => LiftUfo(_ufos[ufoIndex], fromSite: true),
@@ -115,6 +115,16 @@ internal sealed partial class CampaignWorld
             }
             else _sites[index++] = site with { SecondsRemaining = transition.SecondsRemaining };
         }
+    }
+
+    /// <summary>
+    /// A site whose UFO a debriefing or the end of a retaliation took away names none from then on, as after a load. Only a save
+    /// can link a UFO that they take; the reference keeps a pointer to the deleted one.
+    /// </summary>
+    private void ClearLinksToRemovedUfos()
+    {
+        for (var index = 0; index < _sites.Count; index++)
+            if (_sites[index].UfoUniqueId != 0 && UfoIndex(_sites[index].UfoUniqueId) < 0) _sites[index] = _sites[index] with { UfoUniqueId = 0 };
     }
 
     private bool SiteExpiresThisTick(MissionSiteSnapshot site, CampaignTimeTrigger highest)

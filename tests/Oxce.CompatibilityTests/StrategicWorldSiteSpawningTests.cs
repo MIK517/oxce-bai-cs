@@ -508,7 +508,7 @@ public sealed class StrategicWorldSiteSpawningTests
         var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
         AdvanceUnblocked(campaign, 360);
         Assert.Equal(1, campaign.Capture().NextIds["STR_UFO_UNIQUE"]);
-        AssertTimeBlocked(campaign, "UFO unique IDs are exhausted or collide with a saved UFO.");
+        AssertTimeBlocked(campaign, "A new STR_UFO_UNIQUE identity 1 is already held by another UFO.");
     }
 
     private static RuntimeContent LoadUfoNamespaceSite(string marker, string counters) => StrategicReadinessTestContent.Load(

@@ -169,7 +169,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("DIRECT_MARKER", int.MaxValue - 1), content,
             new SplitMix64RandomSource(41)), OutOfRange(hunting ? "the half hour's tick" : "the day's tick"));
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO_UNIQUE", int.MaxValue), content,
-            new SplitMix64RandomSource(41)), "UFO unique IDs are exhausted or collide with a saved UFO.");
+            new SplitMix64RandomSource(41)), OutOfRange(hunting ? "the half hour's tick" : "the day's tick"));
     }
 
     [Theory]

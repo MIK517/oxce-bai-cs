@@ -61,7 +61,7 @@ public sealed class StrategicWorldNewbornFirstArrivalTests
         var content = Content(false);
         var initial = Snapshot(content, 17).WithNextId("STR_UFO_UNIQUE", int.MaxValue - 2);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO unique IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the half hour's tick"));
         initial = Snapshot(content, 17);
         initial = initial with { Regions = [initial.Regions[0] with { ActivityAlien = [int.MaxValue - 8] }] };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
@@ -168,7 +168,7 @@ public sealed class StrategicWorldNewbornFirstArrivalTests
     {
         var content = Content(false, hunterPercentage: hunter ? 100 : 0, firstSpeedPercentage: 100_000_000);
         AssertTimeBlocked(CampaignState.Restore(Snapshot(content, 17), content, new SplitMix64RandomSource(17)),
-            hunter ? "UFO initial trajectory speed exceeds the supported range." : "Alien mission wave spawning requires world simulation.");
+            "Alien mission wave spawning requires world simulation.");
     }
 
     [Theory]

@@ -102,7 +102,7 @@ public sealed class StrategicWorldSiteResearchGeneratedObjectiveTests
         var initial = Snapshot(content, hunting: true);
         initial = initial with { World = initial.World with { AlienBaseBirthSequence = ulong.MaxValue } };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective birth sequence is exhausted.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]

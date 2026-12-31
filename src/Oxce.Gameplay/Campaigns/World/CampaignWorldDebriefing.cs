@@ -298,6 +298,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
         for (var follower = 0; follower < _ufos.Count; follower++)
             if (follower != index && FollowsUfo(_ufos[follower].Destination, ufo)) _ufos[follower] = WorldHunting.Restore(_ufos[follower]);
         _ufos.RemoveAt(index);
+        ClearLinksToRemovedUfos();
         _interceptionUfos.Remove(ufo.UniqueId);
     }
 

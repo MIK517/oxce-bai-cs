@@ -92,7 +92,7 @@ public sealed class StrategicWorldOptionalSupplyEscortFollowerTests
         initial = Snapshot(content, 17, false, 10);
         initial = initial with { World = initial.World with { Ufos = initial.World.Ufos.Select(ufo => ufo.UniqueId == 10 ? ufo with { SecondsRemaining = 0 } : ufo).ToArray() } };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "A newborn leader's follower is not a flying escort with a waypoint, which the reference does not make.");
+            "Landed UFO timer or altitude is invalid.");
     }
 
     private static CampaignSnapshot Snapshot(RuntimeContent content, ulong seed, bool reverse, int timer)

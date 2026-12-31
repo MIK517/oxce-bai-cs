@@ -4,11 +4,8 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    // An inner signal, never a reason a tick returns: ImmediateNoObjectReason marks it for a shadow run (S17a).
-    private const string BaseGenerationImmediateReason = "Alien base generation's immediate wave is not followed by the forecast.";
-
     private string? AlienBaseGenerationReason(AlienBaseSnapshot alienBase, RuntimeAlienDeploymentRule deployment,
-        RuntimeAlienMissionRule mission, ref long work, string missionId = "", bool forecastImmediate = false)
+        RuntimeAlienMissionRule mission, ref long work)
     {
         if (alienBase.GenMissionCount == int.MaxValue)
             return "Alien base generation counter is exhausted.";
@@ -18,10 +15,6 @@ internal sealed partial class CampaignWorld
         var steps = timer / 30;
         if (timer > int.MaxValue || (steps / 2 + steps) * 30 > int.MaxValue)
             return "Alien base mission initial timer exceeds the supported range.";
-        if (steps / 2 <= 1 && !forecastImmediate &&
-            _pass.DailyGeneratedWaveProofs?.Contains((alienBase.Id, alienBase.DeploymentId, missionId)) != true &&
-            mission.Objective is not (RuntimeMissionObjective.Retaliation or RuntimeMissionObjective.InstantRetaliation) && ImmediateNoObjectReason(alienBase, deployment, mission, ref work,
-                BaseGenerationImmediateReason) is { } immediateReason) return immediateReason;
         if (!deployment.GenMissionRaceFromAlienBase && mission.HasRaceWeights)
         {
             var weights = WorldAlienMissionGeneration.WeightsAt(mission.RaceWeights,
@@ -67,12 +60,10 @@ internal sealed partial class CampaignWorld
         }
         if (work > MaximumWorldWork) return AlienBaseWorkReason;
         var rules = campaign.Content.RuntimeRules;
-        HashSet<string>? forecastRegions = forecastImmediate ? new(StringComparer.Ordinal) : null;
         foreach (var name in regions)
         {
             if (!rules.Regions.TryGet(name, out var handle))
                 return "Alien base mission references an undefined region.";
-            var regionId = name;
             var region = rules.Regions[handle].Value;
             // setRegion follows exactly one missionRegion indirection.
             if (region.MissionRegionId.Length != 0)
@@ -80,19 +71,11 @@ internal sealed partial class CampaignWorld
                 if (region.MissionRegion is not { } fallback)
                     return "Alien base mission references an undefined fallback region.";
                 region = rules.Regions[fallback].Value;
-                regionId = rules.Regions.GetExternalId(fallback);
             }
-            if (steps / 2 <= 1 && mission.Objective is (RuntimeMissionObjective.Retaliation or RuntimeMissionObjective.InstantRetaliation) &&
-                !forecastImmediate && _pass.DailyGeneratedWaveProofs?.Contains((alienBase.Id, alienBase.DeploymentId, missionId)) != true &&
-                ImmediateNoObjectReason(alienBase, deployment, mission, ref work, BaseGenerationImmediateReason, regionId) is { } retaliationReason)
-                return retaliationReason;
             if (mission.Objective == RuntimeMissionObjective.Site &&
                 (mission.SpawnZone < 0 || mission.SpawnZone >= region.MissionZones.Count))
                 return "Alien base site mission has an invalid spawn zone.";
-            if (forecastImmediate && forecastRegions!.Add(regionId) && CollectGeneratedWaveForecasts(alienBase, deployment, mission, missionId,
-                    regionId, hunting: false, ref work) is { } waveReason) return waveReason;
         }
-        if (forecastImmediate) (_pass.DailyGeneratedWaveProofs ??= []).Add((alienBase.Id, alienBase.DeploymentId, missionId));
         return null;
     }
 
@@ -113,6 +96,7 @@ internal sealed partial class CampaignWorld
             !Percent(deployment.GenMissionFrequency)) return;
         var rules = campaign.Content.RuntimeRules;
         var rule = rules.AlienMissions.GetRequiredValue(missionName);
+        RequireGeneratedMissionSource(alienBase, deployment);
         string regionId;
         if (Percent(rule.TargetBaseOdds))
         {

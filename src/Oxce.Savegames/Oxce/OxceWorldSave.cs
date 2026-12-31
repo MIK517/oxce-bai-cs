@@ -253,9 +253,10 @@ public static partial class OxceSaveAdapter
             RuntimeContent content, YamlMappingNode body)
         {
             foreach (var site in sites) _sites.Add((MarkerName(content, site.DeploymentId), site.Id));
+            // AlienMission::load takes the first base of a marker and id.
             foreach (var alienBase in alienBases)
-                _bases[(MarkerName(content, alienBase.DeploymentId), alienBase.Id)] =
-                    (alienBase.Longitude, alienBase.Latitude, alienBase.DeploymentId);
+                _bases.TryAdd((MarkerName(content, alienBase.DeploymentId), alienBase.Id),
+                    (alienBase.Longitude, alienBase.Latitude, alienBase.DeploymentId));
             foreach (var owner in Maps(body, "bases"))
                 foreach (var craft in Maps(owner, "crafts"))
                 {

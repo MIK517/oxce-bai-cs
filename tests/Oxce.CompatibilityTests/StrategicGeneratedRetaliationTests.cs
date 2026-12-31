@@ -69,7 +69,7 @@ public sealed class StrategicGeneratedRetaliationTests
             Assert.Empty(campaign.Capture().World.Missions);
         }
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO_UNIQUE", int.MaxValue), content,
-            new SplitMix64RandomSource(17)), "UFO unique IDs are exhausted or collide with a saved UFO.");
+            new SplitMix64RandomSource(17)), OutOfRange(hunting ? "the half hour's tick" : "the day's tick"));
     }
 
     [Theory]
@@ -125,7 +125,7 @@ public sealed class StrategicGeneratedRetaliationTests
         Assert.Equal(hunting ? 0 : 12, after.Regions[0].ActivityAlien[^1] - initial.Regions[0].ActivityAlien[^1]);
         Reload(content, campaign, 17, "override-only-retaliation-after.sav");
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO_UNIQUE", int.MaxValue - 1), content,
-            new SplitMix64RandomSource(17)), "UFO unique IDs are exhausted or collide with a saved UFO.");
+            new SplitMix64RandomSource(17)), OutOfRange(hunting ? "the half hour's tick" : "the day's tick"));
     }
 
     internal static RuntimeContent Content(bool hunting, bool replace, bool instant = false,

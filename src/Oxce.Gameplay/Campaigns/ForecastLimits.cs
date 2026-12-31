@@ -77,30 +77,25 @@ internal static class ForecastLimits
     /// </summary>
     internal static readonly IReadOnlySet<string> BudgetMarkReasons = new HashSet<string>(StringComparer.Ordinal)
     {
-        AlienMissionActivityForecastsWork, AlienMissionLandSelectionWork, AlienMissionSpawnGeometryWork, ArcScriptsWork,
+        ArcScriptsWork,
         BaseObjectiveCreationWork, CraftFlightFuelRefundsWork, CraftProductionIdForecastsWork, CraftProductionWork,
         CraftTargetRemovalWork, DestroyedUfoCleanupWork, DestroyedUfoFollowerCleanupWork,
         EventScriptsWork, InfiltrationCountrySearchWork, MissionOperationBaseCreationWork,
-        MissionScriptsWork, NewBaseHuntingRegionForecastsWork,
-        NewUfoEscortSelectionWork, ProductionArrivalsWork, RandomProductionHistoryWork, ResearchDiaryForecastsWork,
+        MissionScriptsWork, ProductionArrivalsWork, RandomProductionHistoryWork, ResearchDiaryForecastsWork,
         ResearchRecoveryWork, ResearchScoreForecastsWork, SoldierProductionWork, UfoRetargetingWork,
         UfoWaypointLandSelectionWork, AggressiveRetaliationBaseSelectionWork, AlienBaseActivityAndSightChecksWork,
         AlienBaseMonthlyProcessingWork, AlienMissionSourceBaseLookupsWork, ArrivalItemReuseWork, BaseObjectivePatrolDiscoveryWork,
-        ConditionalUfoEscortArrivalWork, CraftFlightFuelChecksWork, DestroyedUfoCleanupWithNewWavesWork, MissionScriptBaseTargetingWork,
-        NewUfoEscortMovementWork, NewUfoEscortOriginForecastsWork, NewUfoRetargetingWork,
+        CraftFlightFuelChecksWork, MissionScriptBaseTargetingWork, NewUfoRetargetingWork,
         ProductionAccountingWork, ProductionStaffingWork, ResearchCustomCountersWork, RetaliationMissionCleanupWork,
-        RetaliationTargetSelectionWork, UfoArrivalFollowerChecksWork, UfoEscortMovementWork, UfoOperationBaseLookupWork,
-        UfoRetargetingWithGeneratedMissionsWork, UfoTakeoffTargetLookupWork,
+        UfoArrivalFollowerChecksWork, UfoEscortMovementWork, UfoOperationBaseLookupWork,
+        UfoTakeoffTargetLookupWork,
     };
 
     /// <summary>True when <paramref name="reason"/> is an exhausted forecast budget (<see cref="BudgetMarkReasons"/>).</summary>
     internal static bool IsBudgetMark(string reason) => BudgetMarkReasons.Contains(reason);
 
     public const string AlienBaseMissionWeightsRange = "Alien base mission weights exceed the supported range.";
-    public const string AlienMissionActivityForecastsWork = "Alien mission activity forecasts exceed the supported work limit.";
     public const string AlienMissionIdsOrPopulationLimit = "Alien mission IDs or population exceed the supported limit.";
-    public const string AlienMissionLandSelectionWork = "Alien mission land selection exceeds the supported work limit.";
-    public const string AlienMissionSpawnGeometryWork = "Alien mission spawn geometry exceeds the supported work limit.";
     public const string ArcScriptsWork = "Arc scripts exceed the supported work limit.";
     public const string BaseObjectiveCreationWork = "Base objective creation exceeds the supported work limit.";
     public const string CraftFlightFuelRefundsWork = "Craft flight fuel refunds exceed the supported work limit.";
@@ -121,8 +116,6 @@ internal static class ForecastLimits
     public const string MissionResearchOutcomes = "Mission research exceeds the supported outcome limit.";
     public const string MissionResearchScoreRange = "Mission research score exceeds the supported range.";
     public const string MissionScriptsWork = "Mission scripts exceed the supported work limit.";
-    public const string NewBaseHuntingRegionForecastsWork = "New base hunting region forecasts exceed the supported work limit.";
-    public const string NewUfoEscortSelectionWork = "New UFO escort selection exceeds the supported work limit.";
     public const string ProducedCraftServiceValuesRange = "Produced craft service values exceed the supported range.";
     public const string ProductionAccountingRange = "Production accounting exceeds the supported range.";
     public const string ProductionArrivalsQuantityRange = "Production arrivals exceed the supported quantity range.";
@@ -160,22 +153,16 @@ internal static class ForecastLimits
     public const string AlienMissionSourceBaseLookupsWork = "Alien mission source base lookups exceed the supported work limit.";
     public const string ArrivalItemReuseWork = "Arrival item reuse exceeds the supported work limit.";
     public const string BaseObjectivePatrolDiscoveryWork = "Base objective patrol discovery exceeds the supported work limit.";
-    public const string ConditionalUfoEscortArrivalWork = "Conditional UFO escort arrival exceeds the supported work limit.";
     public const string CraftFlightFuelChecksWork = "Craft flight fuel checks exceed the supported work limit.";
-    public const string DestroyedUfoCleanupWithNewWavesWork = "Destroyed UFO cleanup with new waves exceeds the supported work limit.";
     public const string MissionScriptBaseTargetingWork = "Mission script base targeting exceeds the supported work limit.";
-    public const string NewUfoEscortMovementWork = "New UFO escort movement exceeds the supported work limit.";
-    public const string NewUfoEscortOriginForecastsWork = "New UFO escort origin forecasts exceed the supported work limit.";
     public const string NewUfoRetargetingWork = "New UFO retargeting exceeds the supported work limit.";
     public const string ProductionAccountingWork = "Production accounting exceeds the supported work limit.";
     public const string ProductionStaffingWork = "Production staffing exceeds the supported work limit.";
     public const string ResearchCustomCountersWork = "Research custom counters exceed the supported work limit.";
     public const string RetaliationMissionCleanupWork = "Retaliation mission cleanup exceeds the supported work limit.";
-    public const string RetaliationTargetSelectionWork = "Retaliation target selection exceeds the supported work limit.";
     public const string UfoArrivalFollowerChecksWork = "UFO arrival follower checks exceed the supported work limit.";
     public const string UfoEscortMovementWork = "UFO escort movement exceeds the supported work limit.";
     public const string UfoOperationBaseLookupWork = "UFO operation-base lookup exceeds the supported work limit.";
-    public const string UfoRetargetingWithGeneratedMissionsWork = "UFO retargeting with generated missions exceeds the supported work limit.";
     public const string UfoTakeoffTargetLookupWork = "UFO takeoff target lookup exceeds the supported work limit.";
     public const string XcomActivityRange = "X-COM activity exceeds the supported range.";
 }

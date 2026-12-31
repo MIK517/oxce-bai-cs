@@ -188,7 +188,7 @@ public sealed class StrategicRetaliationSpawnTests
             Assert.Equal(expected.State, campaign.Capture().RandomState);
             Reload(content, campaign, 17, "retaliation-assault.sav");
             AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO_UNIQUE", int.MaxValue), content, new SplitMix64RandomSource(17)),
-                "UFO unique IDs are exhausted or collide with a saved UFO.");
+                OutOfRange("the half hour's tick"));
         }
     }
 

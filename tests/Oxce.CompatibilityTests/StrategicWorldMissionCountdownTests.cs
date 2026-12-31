@@ -207,15 +207,16 @@ public sealed class StrategicWorldMissionCountdownTests
     }
 
     [Fact]
-    public void SpawnReservesAContactMarkerEvenWithoutRadarCoverage()
+    public void ASpawnThatNoRadarSeesDrawsNoContactNumber()
     {
-        // Preflight does not forecast radar coverage; an alerting spawn always reserves a marker.
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = CreateWaveCampaign(content, "MISSION_SPAWN_AIRBORNE");
         campaign = CampaignState.Restore(campaign.Capture().WithNextId("STR_UFO", int.MaxValue), content,
             new SplitMix64RandomSource(82));
 
-        AssertTimeBlocked(campaign, "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(0, Assert.Single(campaign.Capture().World.Ufos).Id);
+        Assert.Equal(int.MaxValue, campaign.Capture().NextIds["STR_UFO"]);
     }
 
     [Fact]
@@ -288,7 +289,7 @@ public sealed class StrategicWorldMissionCountdownTests
         }, content, new SplitMix64RandomSource(77));
 
         // One ID remains, but both missions spawn in the same boundary.
-        AssertTimeBlocked(campaign, "UFO unique IDs are exhausted or collide with a saved UFO.");
+        AssertTimeBlocked(campaign, OutOfRange("the half hour's tick"));
     }
 
     [Fact]

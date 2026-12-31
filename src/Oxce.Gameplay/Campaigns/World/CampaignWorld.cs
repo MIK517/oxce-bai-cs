@@ -649,7 +649,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         // Opt-in timing of each step (CampaignTimeProfile); a no-op without a profile.
         const string Step = CampaignTimeProfile.WorldPrefix;
         var steps = new CampaignTimeProfile.Steps(campaign.ActiveTimeProfile);
-        _pass.BeginWorld(highest);
+        _pass.BeginWorld();
         steps.Mark(Step + nameof(WorldPreflightPass.BeginWorld));
         if (FlightFuelValuesReason(highest) is { } fuelValuesReason) return fuelValuesReason;
         steps.Mark(Step + nameof(FlightFuelValuesReason));
@@ -660,15 +660,11 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         steps.Mark(Step + nameof(AlienBaseDestructionReason));
         if (destructionReason is not null) return destructionReason;
         _pass.DailyResearchForecast = guaranteedResearch;
-        if (PrepareDailyGeneratedWaveForecasts(highest, guaranteedResearch) is { } generationReason) return generationReason;
-        steps.Mark(Step + nameof(PrepareDailyGeneratedWaveForecasts));
         if (PrepareMissionCounterForecasts(highest) is { } counterReason) return counterReason;
         steps.Mark(Step + nameof(PrepareMissionCounterForecasts));
         if (HuntingReason(highest, speed) is { } huntingReason) return huntingReason;
         steps.Mark(Step + nameof(HuntingReason));
-        if (PrepareHuntingGeneratedWaveForecasts(highest, guaranteedResearch) is { } huntBirthReason) return huntBirthReason;
-        steps.Mark(Step + nameof(PrepareHuntingGeneratedWaveForecasts));
-        // The hunting and new-leader forecasts are final here. The UFO steps up to the half-hour step
+        // The hunting forecasts are final here. The UFO steps up to the half-hour step
         // share one flight projection per UFO (ADR 0033); the window closes before the flight fuel
         // step swaps the hunting craft forecast that projections read, and on every refusal.
         _pass.SharedFlightsReady = true;

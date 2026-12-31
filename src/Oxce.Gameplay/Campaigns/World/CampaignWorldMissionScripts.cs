@@ -127,7 +127,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
     private string? MissionScriptReason(
         RuntimeRule<RuntimeMissionScriptRule>[] available, int month,
         Dictionary<string, long>? maximumRuns = null, Dictionary<string, long>? maximumMarkers = null,
-        HashSet<MonthlyBaseBirthChoice>? prospectiveBases = null)
+        HashSet<MonthlyBaseBirthChoice>? prospectiveBases = null, bool numbersAreDrawn = false)
     {
         string? missionFailureReason = null;
         var labels = new HashSet<int>();
@@ -306,7 +306,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 baseRegionScores ??= campaign.RegionStates.Select(state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
                 baseCountryScores ??= campaign.CountryStates.Select(state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
                 if (ReserveOperationBaseCreation(creationChoices, baseMarkers, baseRegionScores, baseCountryScores,
-                        ref basePopulation, ref work) is { } baseReason) return baseReason;
+                        ref basePopulation, ref work, numbersAreDrawn) is { } baseReason) return baseReason;
             }
             if (script.Races.Count != 0 && Choices(script.Races, month, choice => choice.IsResolved) is { } raceReason)
                 return raceReason;
@@ -325,15 +325,16 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
             foreach (var pair in baseMarkers)
                 maximumMarkers[pair.Key] = (long)campaign.PeekNextId(pair.Key) + pair.Value - 1;
         // An operation base whose marker is ALIEN_MISSIONS draws its id from the missions' counter (S16b): the missions' ids
-        // and the bases' share one window, in whatever order the scripts run.
+        // and the bases' share one window, in whatever order the scripts run. It is as large as the scripts can make it, and a
+        // script that fails draws nothing, so only a command, which runs on the campaign itself, is refused for a number in it.
         var sharedBases = baseMarkers?.GetValueOrDefault("ALIEN_MISSIONS") ?? 0;
         if (possible == 0) return null;
         var next = campaign.PeekNextId("ALIEN_MISSIONS");
         var window = (long)possible + sharedBases;
-        if ((long)_missions.Count + possible > 100_000 || next <= 0 ||
+        if ((long)_missions.Count + possible > 100_000 || !numbersAreDrawn && (next <= 0 ||
             (long)next + window > int.MaxValue ||
             _missions.Any(mission => mission.Id >= next && mission.Id < (long)next + window) ||
-            sharedBases != 0 && TargetIdentityHeld("ALIEN_MISSIONS", next, (long)next + window))
+            sharedBases != 0 && TargetIdentityHeld("ALIEN_MISSIONS", next, (long)next + window)))
             return ForecastLimits.AlienMissionIdsOrPopulationLimit;
         if (maximumMarkers is not null) maximumMarkers["ALIEN_MISSIONS"] = (long)next + window - 1;
         return null;

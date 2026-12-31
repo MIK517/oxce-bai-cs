@@ -85,16 +85,18 @@ OVERRIDES = {
     "Alien base upgrades can collide with another world target's marker identity.": 'input',
     'Alien base generation requires a valid mission objective, operation and first wave.': 'input',
     'Alien base hunting requires a valid mission and first wave.': 'input',
-    'Alien base hunting source identity is ambiguous.': 'input',
     'Alien base self-destruction cannot resolve an ambiguous marker identity.': 'input',
     "A transferred craft follows the alien base, which a reference save cannot hold.": 'input',
     "The retaliation assault trajectory starts on the ground, where the reference sets no ground timer.": 'input',
     # Decided refusal of S16d (ADR 0045): a UFO that follows a site with no original waypoint is a use after free in the reference.
     "A despawning mission site has a UFO follower with no original waypoint to return to.": 'input',
-    # S16e (ADR 0045): a source area past a second pole leaves the latitude domain in Target::setLatitude (one fold only).
-    "New base hunting's source region runs past a second pole or outside the coordinate range.": 'input',
-    # S16d (ADR 0045): a hunting mission with no waves indexes past the end of the reference's wave list.
-    "New base objective hunting names a mission with no waves.": 'input',
+    # S16e (ADR 0045): an area past a second pole leaves the latitude domain in Target::setLatitude (one fold only).
+    'A mission area can generate an invalid UFO waypoint.': 'input',
+    'A mission area can generate an invalid alien base position.': 'input',
+    # AlienMission::ufoLifting asserts on such a UFO (ADR 0045).
+    'The UFO of an expiring mission site already flies or is destroyed.': 'input',
+    # A wave that the reference reads without what it needs, or that no save could hold (CampaignWorld.OrdinaryUfoWaveRun).
+    'Alien mission wave spawning requires world simulation.': 'input',
     # Decided refusals of S16b (ADR 0045, "Shared identity counters"): an allocation that would give two UFOs, missions, sites or bases one identity the reference resolves by first match.
     'A new alien mission id {id} is already held by another mission.': 'input',
     'A new alien mission id is already held by another mission.': 'input',
@@ -182,7 +184,7 @@ OVERRIDES = {
     # item flight fuel refund with no refuel rate is the division the reference does not guard (typed as invalid data).
     'Production rule contains an unsupported negative value.': 'input',
     'Item flight fuel refunds require a positive refuel rate.': 'input',
-    # A world mark's guard (branch audit X-M1): MarkUfoWave and MarkUfoMovement take only CampaignWorld.WorldMarkReasons.
+    # A world mark's guard (branch audit X-M1): MarkUfoMovement takes only CampaignWorld.WorldMarkReasons.
     "The mark '{reason}' is not a decided mark.": 'invariant',
     # The script catalog's lookups by the port's own parser and input names (branch 8 S1, branch audit A-L2 and A-L3): a call site
     # names a parser or input the catalog lacks, a defect of the code, not of the content.
@@ -364,7 +366,6 @@ DECIDED = {
     # is not ported (Phase 8 by its words) and the first wave's delay (a bound by its words).
     'Immediate generated mission source identity is ambiguous.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
     "A mission script reaches a mission, region or race the content does not define or cannot start.": ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
-    "A newborn leader's follower is not a flying escort with a waypoint, which the reference does not make.": ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
 }
 
 OVERRIDES_TAIL = {
@@ -435,20 +436,11 @@ MARKS = {
     'Production price scripts are not proven by a forecast.',  # S13
     'Production and stock forecasts of the UFO retargeting inputs are not proven.',  # S14, "UFO retargeting inputs"
     'UFO state requires world simulation.',  # S15a, "UFO movement"
-    'Loaded idle escorts require same-tick newborn craft pursuit forecasts.',  # S15e, "UFO waves"
-    'Loaded idle escorts require same-tick newborn waypoint forecasts.',  # S15e, "UFO waves"
-    'New UFO escorts require craft retarget forecasts.',  # S15g, "UFO waves"
-    'New base hunting supply waves require a live source forecast.',  # S16d, "UFO waves"
-    # The world's other marks (CampaignWorld.WorldMarkReasons, branch audit X-M1): "UFO movement" and "UFO waves" take them too;
+    # The world's other marks (CampaignWorld.WorldMarkReasons, branch audit X-M1): "UFO movement" takes them too;
     # where the shadow cannot run the case it refuses with the same sentence (ADR 0045, S15a, S15b and S15f).
     'UFO destination requires world simulation.',  # S15a, "UFO movement"
     'UFO waypoint arrival requires mission simulation.',  # S15a
     'UFO mission link requires world simulation.',  # S15b
-    'Alien mission wave spawning requires world simulation.',  # S15e, "UFO waves"
-    'Immediate generated mission waves require creation-tick lifecycle forecasts.',  # S15e
-    "Alien base generation's immediate wave is not followed by the forecast.",  # S17a, "UFO waves"
-    "Alien base hunting's immediate wave is not followed by the forecast.",  # S17a
-    "Alien base hunting's retaliation target discovery is not followed by the forecast.",  # S17a
     "A deleted alien base's following craft speed alternatives are not followed by the forecast.",  # S17a, "UFO movement"
     "A deleted alien base's following escort speed alternatives are not followed by the forecast.",  # S17a
 }

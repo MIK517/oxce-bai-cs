@@ -448,7 +448,59 @@ public sealed class StrategicOperationBaseSpawnTests
             "Alien mission IDs or population exceed the supported limit.");
     }
 
+    [Theory]
+    [InlineData("site", "ALIEN_MISSIONS")]
+    [InlineData("mission", "ALIEN_MISSIONS")]
+    [InlineData("site", "STR_ALIEN_BASE")]
+    [InlineData("base", "ALIEN_MISSIONS")]
+    [InlineData("base", "STR_ALIEN_BASE")]
+    public void AMonthPlaysPastANumberThatNoScriptDrawsWhereTheCommandIsRefused(string held, string marker)
+    {
+        // The command runs on the campaign, so every number that its scripts could draw has to be free. The month's tick runs on a
+        // shadow, where only a draw of the number refuses it: the second script's condition fails and it draws nothing.
+        var content = LoadCreation(2, marker: marker, extraScripts: 1, unmetSecond: true);
+        var initial = CreateSnapshot(content, "Operation base undrawn number") with { RandomState = 17, Time = new CampaignTime(7, 31, 1, 1999, 23, 59, 55) };
+        CampaignState Load(int id) => CampaignState.Restore(initial with
+        {
+            World = held == "site" ? initial.World with { MissionSites = [new(id, "CREATE_OPERATION", "OPERATION_BASE", "RACE_A", 1, 0.5, 7_200_000)] } :
+                held == "base" ? initial.World with { AlienBases = [new(id, "OPERATION_BASE", "RACE_A", 1, 0.5)] } :
+                initial.World with { Missions = [new(id, "CREATE_OPERATION", "OPERATION_REGION", "RACE_A", 1, 1, 900_000, 0, -1)] },
+        }, content, new SplitMix64RandomSource(17));
+        var (drawn, undrawn) = marker == "ALIEN_MISSIONS" ? (held == "mission" ? 1 : 2, 3) : (1, 2);
+        AssertCommandBlocked(Load(undrawn), marker == "ALIEN_MISSIONS" ? "Alien mission IDs or population exceed the supported limit." :
+            "Mission operation base IDs are exhausted or collide.");
+        var campaign = Load(undrawn);
+        AssertTimePromoted(campaign);
+        Assert.Equal(undrawn, campaign.Capture().NextIds[marker]);
+        AssertTimeRefused(Load(drawn), held == "mission" ? "A new alien mission id 1 is already held by another mission." :
+            $"A new {marker} identity {drawn} is already held by another target.");
+    }
+
     private const string TargetKindReason = "Mission operation base marker is another kind of target's type name.";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACraftHoldsTheNumberThatABaseOfTheMissionsCounterDrawsAfterItsMission(bool incoming)
+    {
+        // The craft has the base's marker for its type; it counts at a base and on its way there.
+        var content = LoadCreation(2, marker: "ALIEN_MISSIONS", craftType: "ALIEN_MISSIONS");
+        var initial = CreateSnapshot(content, "Operation base craft of the missions' counter") with { RandomState = 17 };
+        var owner = initial.Bases[0];
+        CampaignState Load(int id)
+        {
+            var craft = owner.Crafts.First(static candidate => candidate.RuleId == "SHIP") with { RuleId = "ALIEN_MISSIONS", Id = id, PreservationKey = "" };
+            return CampaignState.Restore(initial with
+            {
+                Bases = [incoming ? owner with { Transfers = [new TransferSnapshot(77, 1, CampaignTransferKind.Craft, "ALIEN_MISSIONS", 1, Craft: craft)] } :
+                    owner with { Crafts = [.. owner.Crafts, craft] }, .. initial.Bases.Skip(1)],
+            }, content, new SplitMix64RandomSource(17));
+        }
+        AssertCommandBlocked(Load(2), "Alien mission IDs or population exceed the supported limit.");
+        var campaign = Load(3);
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+        Assert.Equal(2, Assert.Single(campaign.Capture().World.AlienBases).Id);
+    }
 
     [Fact]
     public void IncomingCraftMarkerIdentityAlsoPreventsAmbiguousBaseCreation()
@@ -498,12 +550,14 @@ public sealed class StrategicOperationBaseSpawnTests
     }
 
     private static Oxce.Mods.Rulesets.Content.RuntimeContent LoadCreation(
-        int operation, int zone = 1, int objective = 0, bool additional = false, bool invalidTexture = false, bool? allow = null, int extraScripts = 0, bool adhoc = false, string marker = "STR_ALIEN_BASE", int regionAreaCopies = 1, int huntTimer = 90, bool polar = false, bool twin = false)
+        int operation, int zone = 1, int objective = 0, bool additional = false, bool invalidTexture = false, bool? allow = null, int extraScripts = 0, bool adhoc = false, string marker = "STR_ALIEN_BASE", int regionAreaCopies = 1, int huntTimer = 90, bool polar = false, bool twin = false, bool unmetSecond = false, string craftType = "")
     {
         TestFixtures.LoadVerifiedManifest("strategic-operation-base-spawn");
         var regionAreas = string.Join(", ", Enumerable.Repeat("[0, 90, -20, 20]", regionAreaCopies));
         var points = polar ? "[[8, 12, 85, 100]]" : invalidTexture ? "[[45, 45, 2, 2]]" : "[[8, 8, 2, 2], [12, 12, -2, -2]]";
         var twinBase = twin ? $"- type: OPERATION_BASE_TWIN\n    alienBase: true\n    markerName: {marker}" : "";
+        var crafts = craftType.Length == 0 ? "" : $"crafts:\n  - {{type: {craftType}, speedMax: 6000, damageMax: 100, fuelMax: 100, refuelRate: 100}}\n";
+        var (label, condition) = unmetSecond ? ("label: 1", "conditionals: [-1]") : ("", "");
         var option = allow is { } configured ? "allowAlienBasesOnWrongTextures: " + (configured ? "true" : "false") : "";
         var second = string.Join("\n", Enumerable.Range(0, additional ? 1 : extraScripts).Select(index => $$$"""
               - type: CREATE_SECOND_OPERATION_{{{index}}}
@@ -512,6 +566,7 @@ public sealed class StrategicOperationBaseSpawnTests
                 missionWeights: {0: {CREATE_OPERATION: 1}}
                 regionWeights: {0: {OPERATION_REGION: 1}}
                 raceWeights: {0: {RACE_A: 1}}
+                {{{condition}}}
             """));
         var tagged = adhoc ? """
             events:
@@ -528,6 +583,7 @@ public sealed class StrategicOperationBaseSpawnTests
             """ : "";
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], $$$"""
             {{{option}}}
+            {{{crafts}}}
             regions:
               - type: OPERATION_REGION
                 areas: [{{{regionAreas}}}]
@@ -557,6 +613,7 @@ public sealed class StrategicOperationBaseSpawnTests
                 missionWeights: {0: {CREATE_OPERATION: 1}}
                 regionWeights: {0: {OPERATION_REGION: 1}}
                 raceWeights: {0: {RACE_A: 1}}
+                {{{label}}}
             {{{second}}}
             {{{tagged}}}
             """);

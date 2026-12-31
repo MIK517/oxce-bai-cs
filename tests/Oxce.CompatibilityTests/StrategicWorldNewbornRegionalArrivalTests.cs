@@ -158,7 +158,7 @@ public sealed class StrategicWorldNewbornRegionalArrivalTests
         var content = Content(false, generation);
         var initial = Snapshot(content, 17, generation).WithNextId("STR_UFO_UNIQUE", int.MaxValue - 2);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO unique IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the day's tick"));
     }
 
     internal static CampaignSnapshot Snapshot(RuntimeContent content, ulong seed, int generation)

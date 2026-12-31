@@ -13,8 +13,7 @@ internal sealed partial class CampaignWorld
     /// links by <c>uniqueId</c>, <c>Ufo.cpp:217-225</c>, <c>SavedGame.cpp:628-636</c>; a craft's destination by marker id,
     /// <c>Craft.cpp:208-251</c>) and the restore rejects them. A landing or crash identity is only a display number
     /// (<c>Ufo.cpp:365-371</c>), and a site or base of the same marker is another kind of target, so neither is checked.
-    /// The forecasts of the callers prove this check (<c>CanAllocateUfoIds</c>, <c>CanAllocateUfoMarkerIds</c>), so it only
-    /// throws where a promoted shadow plays an unproven tick.
+    /// A UFO's birth meets this check alone; the contacts of the saved UFOs also have a forecast (<c>CanAllocateUfoMarkerIds</c>).
     /// </summary>
     private int AllocateUfoId(string name)
     {

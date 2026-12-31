@@ -65,9 +65,7 @@ internal sealed partial class CampaignWorld
                     // births above reserve suppression separately from interruption.
                     continue;
                 }
-                // Earth operations interrupt when the source disappears. Their
-                // surviving branch keeps all ordinary spawn/arrival proofs, while
-                // the interrupted branch can expire earlier or omit wave awards.
+                // Earth operations interrupt when the source disappears; the interrupted branch can expire earlier.
                 work += _ufos.Count;
                 if (work > MaximumWorldWork) return AlienBaseWorkReason;
                 // Native interruption does not reset hunting or escort flags.
@@ -75,7 +73,6 @@ internal sealed partial class CampaignWorld
                 // ordinary arrivals may terminate earlier in the interrupted branch.
                 if (mission.LiveUfos == 0 && MissionExpiryReason(mission, missionRule, ref work) is { } cleanupReason)
                     return cleanupReason;
-                (_pass.PossibleDailyMissionInterruptions ??= []).Add(mission.Id);
             }
         // Ordinary UFO destinations restore as anonymous waypoints. Their source
         // links are owned by missions; they do not follow an alien-base pointer.
@@ -227,13 +224,9 @@ internal sealed partial class CampaignWorld
         }
         catch (InvalidDataException error) { return error.Message; }
         if (!objectiveBirth) return null;
-        // Saved flight and newborn escort initialization consume the optional
-        // leader domain through their shared bounded owners after this phase.
         // Source loss suppresses objective UFOs without interrupting the mission.
         // Counter completion can therefore expire a zero-live mission earlier.
-        if (mission.LiveUfos == 0 && MissionExpiryReason(mission, rule, ref work) is { } expiryReason) return expiryReason;
-        (_pass.PossibleDailySupplySourceLoss ??= []).Add(mission.Id);
-        return null;
+        return mission.LiveUfos == 0 ? MissionExpiryReason(mission, rule, ref work) : null;
     }
 
     private RuntimeAlienMissionRule MissionRule(AlienMissionSnapshot mission) =>

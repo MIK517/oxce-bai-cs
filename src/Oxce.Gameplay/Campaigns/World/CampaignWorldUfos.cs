@@ -150,10 +150,9 @@ internal sealed partial class CampaignWorld
             }
             if (!ValidUfoShields(ufo))
                 return ForecastLimits.UfoShieldArithmeticRange;
-            if (ufo.Speed < 0)
-                return "UFO speed is invalid.";
             if (ufo.Status == UfoStatus.Landed)
             {
+                if (ufo.Speed < 0) return "UFO speed is invalid.";
                 if (ufo.Altitude != WorldAltitudes.Ground || ufo.SecondsRemaining < 5 || ufo.SecondsRemaining % 5 != 0)
                     return "Landed UFO timer or altitude is invalid.";
                 var mission = RequireUfoMission(ufo);
@@ -167,8 +166,7 @@ internal sealed partial class CampaignWorld
             {
                 if (ufo.OriginalWaypoint is not { IsNormalized: true }) return HuntStateReason;
                 if (ufo.Hunting && destination.Kind != WorldTargetKind.Craft ||
-                    ufo.Escorting && destination.Kind != WorldTargetKind.Ufo &&
-                    !ReferenceEquals(_pass.NewLeaderFlightForecast?.GetValueOrDefault(ufo.UniqueId), ufo))
+                    ufo.Escorting && destination.Kind != WorldTargetKind.Ufo)
                     return HuntStateReason;
                 if (ufo.Escorting && TargetUfo(destination) is { } escorted)
                 {
@@ -270,6 +268,8 @@ internal sealed partial class CampaignWorld
                 !SameTargetCoordinates(ufo.Destination!, target.Longitude, target.Latitude))
                 ufo = ufo with { Destination = target };
             var destination = ufo.Destination ?? throw new UnsupportedTickException(UfoDestinationReason);
+            // Checked where it flies: an idle escort takes a new speed from a leader that is born before it moves.
+            if (ufo.Speed < 0) throw new UnsupportedTickException("UFO speed is invalid.");
             var speedRadian = WorldGeometry.RadianSpeed(ufo.Speed);
             var vector = WorldGeometry.SpeedVector(ufo.Position, destination.Position, speedRadian);
             var distance = WorldGeometry.Distance(ufo.Position, destination.Position);
@@ -367,7 +367,7 @@ internal sealed partial class CampaignWorld
         if (!_pass.ArrivalLossFollowerScanRequired) return null;
         // Destruction returns from the entire flight pass, so at most one loss
         // scan can execute. Mission preflight has already bounded saved/new UFOs.
-        var maximumUfos = highest >= CampaignTimeTrigger.ThirtyMinutes || _pass.GeneratedWaveMissions is { Count: > 0 }
+        var maximumUfos = highest >= CampaignTimeTrigger.ThirtyMinutes
             ? 100_000L : _ufos.Count;
         long work = campaign.BaseStates.Count + maximumUfos;
         if (campaign.ProductionPreflight.CraftPopulationBound(highest, ref work, out var crafts) is { } reason) return reason;

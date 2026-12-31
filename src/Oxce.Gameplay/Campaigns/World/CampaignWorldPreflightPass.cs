@@ -46,25 +46,13 @@ internal sealed partial class CampaignWorld
         public bool DailyResearchProjectionSupported;
         public long DailyResearchProjectionWork;
         public HashSet<(string Deployment, int Id)>? PossibleDailyBaseDeletions;
-        public HashSet<int>? PossibleDailyMissionInterruptions;
-        public HashSet<int>? PossibleDailySupplySourceLoss;
         public Dictionary<int, AlienMissionSnapshot>? MissionCounterForecast;
         public readonly Dictionary<(string Deployment, int Id, CampaignTimeTrigger Trigger), bool> SiteExpiryForecast = [];
-        public List<(AlienMissionSnapshot Mission, bool Hunting)>? GeneratedWaveMissions;
-        public HashSet<(int Source, string Deployment, string Mission)>? DailyGeneratedWaveProofs;
-        public HashSet<(int Source, string Deployment, string Mission)>? HuntingGeneratedWaveProofs;
-        public bool CollectHuntingGeneratedWaves;
-        public int NewFlyingHunterBirths;
-        public long HuntingRetargetWorkBound;
-        public long EscortMissionLookupActors;
-        public bool? NewHunterHasNoTarget;
-        public CampaignTimeTrigger NewbornHighestTrigger;
         public int ObjectiveBaseBirths;
         public HashSet<CampaignState.CountryState>? InfiltrationCountries;
         public int PactBaseBirths;
         public int ObjectiveBasesBeforeHunting;
-        public int ObjectiveBaseHuntingMissions;
-        public List<(IReadOnlyList<SpawnArea> Positions, int Points, WorldTargetReference? Source, bool Hunting)>? ObjectiveBaseScores;
+        public List<(IReadOnlyList<SpawnArea> Positions, int Points)>? ObjectiveBaseScores;
         // Research known to be complete after this tick's daily progress. One pure projection per
         // pass, shared by every daily check of both world and craft-movement preflights.
         public IReadOnlySet<string>? GuaranteedDailyResearch;
@@ -79,7 +67,7 @@ internal sealed partial class CampaignWorld
         public readonly Dictionary<(long, long, long, long), double> UfoDestinationDistances = [];
         // Shared flight projection of each saved UFO (ADR 0033), by list index. Only the UFO
         // movement, site conversion and half-hour steps read it, between the point where the
-        // hunting and new-leader forecasts are final and the flight fuel step; SharedFlightsReady
+        // hunting forecasts are final and the flight fuel step; SharedFlightsReady
         // marks that window. An entry belongs to the saved snapshot it was computed from, and
         // hunting or escorting UFOs are never stored because later steps can still extend the
         // forecasts their projection reads.
@@ -98,59 +86,36 @@ internal sealed partial class CampaignWorld
         /// <summary>The first UFO movement case the forecast left to a shadow run (S15); BeginWorld clears it.</summary>
         public string? UfoMovementUnproven;
 
-        /// <summary>The first wave case the forecast left to a shadow run (S15e); BeginWorld clears it.</summary>
-        public string? UfoWaveUnproven;
-
         public readonly List<WorldHuntCraft> HuntingCandidates = [];
         public readonly Dictionary<CampaignState.CraftState, HuntingCraftFacts> HuntingFacts =
             new(ReferenceEqualityComparer.Instance);
-        public Dictionary<int, UfoSnapshot>? NewLeaderFlightForecast;
-        public HashSet<int>? InexactNewLeaderFlights;
         public int PossibleHuntMarkerIds;
         public bool ArrivalLossFollowerScanRequired;
-        public long HuntingForecastWork;
         public long UfoWaypointLandWork;
         public Dictionary<(string TypeId, int Id), CraftLogisticsState>? HuntingCraftForecast;
         public Dictionary<int, List<CampaignState.CraftState>>? HuntingCraftSources;
-        public long? BaseHuntingCraftPopulationBound;
-        public IReadOnlySet<string>? BaseHuntingCraftRemovalTypes;
-        public readonly HashSet<NewbornHuntingProof> NewbornNoTargetProofs = [];
-        public readonly HashSet<NewbornHuntingProof> NewbornSafeHuntingProofs = [];
         public List<WorldPosition>? EscortFlightPositions;
         public (UfoSnapshot? Source, UfoSnapshot? Projected)[]? EscortFlightTargets;
         public int EscortFlightEndIndex;
 
         /// <summary>Starts a world preflight pass.</summary>
-        public void BeginWorld(CampaignTimeTrigger highest)
+        public void BeginWorld()
         {
             ArrivalLossFollowerScanRequired = false;
             RetargetingInputsUnproven = false;
             UfoMovementUnproven = null;
-            UfoWaveUnproven = null;
             UfoDestinationDistances.Clear();
             DailyResearchForecast = null;
             DailyResearchProjection = null;
             DailyResearchProjectionSupported = false;
             DailyResearchProjectionWork = 0;
             PossibleDailyBaseDeletions = null;
-            PossibleDailyMissionInterruptions = null;
-            PossibleDailySupplySourceLoss = null;
             MissionCounterForecast = null;
             SiteExpiryForecast.Clear();
-            GeneratedWaveMissions = null;
-            DailyGeneratedWaveProofs = null;
-            HuntingGeneratedWaveProofs = null;
-            CollectHuntingGeneratedWaves = false;
-            NewFlyingHunterBirths = 0;
-            HuntingRetargetWorkBound = 0;
-            EscortMissionLookupActors = 0;
-            NewHunterHasNoTarget = null;
-            NewbornHighestTrigger = highest;
             ObjectiveBaseBirths = 0;
             InfiltrationCountries = null;
             PactBaseBirths = 0;
             ObjectiveBasesBeforeHunting = 0;
-            ObjectiveBaseHuntingMissions = 0;
             ObjectiveBaseScores = null;
             GuaranteedDailyResearch = null;
             SharedFlightsReady = false;
@@ -171,17 +136,10 @@ internal sealed partial class CampaignWorld
             RetargetForecast = null;
             HuntingCandidates.Clear();
             HuntingFacts.Clear();
-            NewLeaderFlightForecast = null;
-            InexactNewLeaderFlights = null;
             PossibleHuntMarkerIds = 0;
-            HuntingForecastWork = 0;
             UfoWaypointLandWork = 0;
             HuntingCraftForecast = null;
             HuntingCraftSources = null;
-            BaseHuntingCraftPopulationBound = null;
-            BaseHuntingCraftRemovalTypes = null;
-            NewbornNoTargetProofs.Clear();
-            NewbornSafeHuntingProofs.Clear();
             ResetEscortFlight();
         }
 

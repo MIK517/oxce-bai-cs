@@ -209,21 +209,22 @@ public sealed class StrategicWorldSiteUfoTests
     [Fact]
     public void ALinkedLandedUfoLiftsWithItsSiteLikeADormantOne()
     {
-        // AlienMission::ufoLifting plays LANDED as IGNORE_ME; only a save can link such a UFO.
+        // AlienMission::ufoLifting plays LANDED as IGNORE_ME and reads no timer; only a save can link such a UFO. Its timer, 77, is
+        // one that no landed UFO may have, so the tick plays only if the UFO is taken as lifted by the site.
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
         var dormant = LinkedSnapshot(content, 0);
         var expected = CampaignState.Restore(dormant, content, new SplitMix64RandomSource(17));
         var campaign = CampaignState.Restore(dormant with
         {
-            World = dormant.World with { Ufos = [dormant.World.Ufos[0] with { Status = UfoStatus.Landed, SecondsRemaining = 80 }] },
+            World = dormant.World with { Ufos = [dormant.World.Ufos[0] with { Status = UfoStatus.Landed }] },
         }, content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(expected, 1);
         AdvanceUnblocked(campaign, 1);
         var after = campaign.Capture();
         Assert.Empty(after.World.MissionSites);
-        // Unlike a dormant one it takes part in the half hour's detection, which no radar here makes, and scores there.
-        Assert.Equal(expected.Capture().World.Ufos[0] with { SecondsRemaining = 80, Detected = false }, Assert.Single(after.World.Ufos));
-        Assert.Equal(expected.Capture().Regions[0].ActivityAlien[^1] + 0, after.Regions[0].ActivityAlien[^1]);
+        // Unlike a dormant one it takes part in the half hour's detection, which no radar here makes. Its rule has no score.
+        Assert.Equal(expected.Capture().World.Ufos[0] with { Detected = false }, Assert.Single(after.World.Ufos));
+        Assert.Equal(expected.Capture().Regions[0].ActivityAlien[^1], after.Regions[0].ActivityAlien[^1]);
         Reload(content, campaign, 17, "site-landed-ufo.sav");
     }
 

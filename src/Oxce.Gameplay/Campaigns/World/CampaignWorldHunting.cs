@@ -54,10 +54,6 @@ internal sealed partial class CampaignWorld
             if (projected != ufo) (_pass.RetargetForecast ??= []).Add(saved.UniqueId, projected);
             if (alert && ufo.Id == 0) _pass.PossibleHuntMarkerIds++;
         }
-        foreach (var saved in _ufos)
-            if (ForecastNewLeaderFlight(UfoForFlight(saved, highest), highest, ref work) is { } leaderReason &&
-                LeaveToShadow(leaderReason) is { } leaderRefusal)
-                return leaderRefusal;
         // Each prefix actor and target lookup is visited at most once per tick.
         // Refuse before building the ordered position cache, never during mutation.
         foreach (var saved in _ufos)
@@ -68,7 +64,6 @@ internal sealed partial class CampaignWorld
             }
         if (work > MaximumWorldWork)
             return ForecastLimits.UfoEscortMovementWork;
-        _pass.HuntingForecastWork = work;
         return CanAllocateUfoMarkerIds(_pass.PossibleHuntMarkerIds)
             ? null : "UFO contact marker IDs are exhausted or collide with a saved UFO.";
     }
@@ -82,7 +77,7 @@ internal sealed partial class CampaignWorld
 
     // Only a forecast compares its work with a budget (ADR 0058, "No budgets and no marks").
     private string? ProjectHunting(UfoSnapshot ufo, CampaignTimeTrigger highest, bool due, bool forecastFuel,
-        ref long work, out UfoSnapshot projected, out bool alert, AlienMissionSnapshot? missionForecast = null)
+        ref long work, out UfoSnapshot projected, out bool alert)
     {
         projected = ufo;
         alert = false;
@@ -100,7 +95,7 @@ internal sealed partial class CampaignWorld
         var rule = rules.Ufos.GetRequiredValue(ufo.RuleId);
         work += _missions.Count;
         if (forecastFuel && work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
-        var mission = missionForecast ?? FindMission(ufo.MissionId);
+        var mission = FindMission(ufo.MissionId);
         // A UFO without a mission loads only before the first month, with the stats of its rule and no race bonus
         // (Ufo.cpp:62); only the escort search reads the mission in the reference (GeoscapeState.cpp:1707) (S15b).
         var bonus = mission is null ? Oxce.Mods.Rulesets.Runtime.RuntimeUfoStats.Empty : rule.RaceBonus(mission.Race);
@@ -216,7 +211,6 @@ internal sealed partial class CampaignWorld
     }
 
     private UfoSnapshot UfoForFlight(UfoSnapshot ufo, CampaignTimeTrigger highest) =>
-        _pass.NewLeaderFlightForecast?.GetValueOrDefault(ufo.UniqueId) ??
         _pass.RetargetForecast?.GetValueOrDefault(ufo.UniqueId) ?? UfoAfterTimedTransitions(ufo, highest);
 
     /// <summary>Test-only: recompute every shared flight read and fail on a difference (ADR 0033).
@@ -278,9 +272,6 @@ internal sealed partial class CampaignWorld
 
     private UfoSnapshot ProjectFlightTarget(UfoSnapshot ufo, CampaignTimeTrigger highest, bool buildingPrefix = false)
     {
-        // A regional leader/follower proof guarantees flying escort status but
-        // no exact movement target. Consumers use its envelope or status only.
-        if (_pass.InexactNewLeaderFlights?.Contains(ufo.UniqueId) == true) return ufo;
         if (ufo.Hunting && ufo.Destination is { Kind: WorldTargetKind.Craft } craft)
         {
             if (_pass.HuntingCraftForecast?.GetValueOrDefault((craft.TypeId, craft.Id)) is { } state)

@@ -38,22 +38,12 @@ internal sealed partial class CampaignWorld
                 break;
             }
         }
-        var hasDueWave = false;
-        foreach (var forecast in MissionWaveForecasts(highest, guaranteedResearch))
-        {
-            if (!halfHour && !forecast.Hunting) continue;
-            var mission = forecast.Mission;
-            if (mission.Interrupted || mission.SpawnCountdown > 30) continue;
-            hasDueWave = true;
-            break;
-        }
         var dailyBases = highest >= CampaignTimeTrigger.OneDay && _alienBases.Count != 0;
-        if (!hasUfoWork && !hasDueWave && !dailyBases && _pass.ObjectiveBaseScores is not { Count: > 0 })
+        if (!hasUfoWork && !dailyBases && _pass.ObjectiveBaseScores is not { Count: > 0 })
             return CanAllocateUfoMarkerIds(_pass.PossibleHuntMarkerIds)
                 ? null : "UFO contact marker IDs are exhausted or collide with a saved UFO.";
         var regionTotals = campaign.RegionStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
         var countryTotals = campaign.CountryStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
-        long activityWork = 0;
         if (dailyBases)
             foreach (var alienBase in _alienBases)
                 if (!BaseDestroyedAfterDailyResearch(alienBase, guaranteedResearch) && CheckActivityScore(alienBase.Position, AlienBaseRule(alienBase).Points,
@@ -61,19 +51,9 @@ internal sealed partial class CampaignWorld
                     return reason;
         if (_pass.ObjectiveBaseScores is not null)
         {
-            GeneratedActivityAlternatives? generatedBaseScores = null;
-            foreach (var birth in _pass.ObjectiveBaseScores)
-            {
-                var birthRegions = regionTotals;
-                var birthCountries = countryTotals;
-                if (birth.Source is { } source && (generatedBaseScores ??= new()).Begin(source, birth.Hunting,
-                        regionTotals, countryTotals, ref activityWork, out birthRegions, out birthCountries) is { } choiceReason)
-                    return choiceReason;
-                if (CheckPossibleActivity(birth.Positions, birth.Points, birthRegions, birthCountries, guaranteedAward: false) is { } reason)
+            foreach (var (positions, points) in _pass.ObjectiveBaseScores)
+                if (CheckPossibleActivity(positions, points, regionTotals, countryTotals) is { } reason)
                     return reason;
-                if (birth.Source is not null)
-                    GeneratedActivityAlternatives.Complete(regionTotals, countryTotals, birthRegions, birthCountries);
-            }
         }
         // Marker capacity is reserved for every contact that could be made, whatever the
         // radar coverage: only exhausted ID ranges can block, and they never occur in play.
@@ -122,119 +102,6 @@ internal sealed partial class CampaignWorld
                 LandingAllowed(ufo.Destination!.Position, rule))
                 possibleLandingIds++;
         }
-        // Ordinary mission think precedes scoring and detection; it uses pure birth positions.
-        Dictionary<(int Source, string Marker), (int Contacts, int Landings)>? generatedContacts = null;
-        GeneratedActivityAlternatives? generatedBirthActivity = null;
-        foreach (var forecast in MissionWaveForecasts(highest, guaranteedResearch))
-        {
-            if (!halfHour && !forecast.Hunting) continue;
-            var mission = forecast.Mission;
-            var rules = campaign.Content.RuntimeRules;
-            var missionRule = rules.AlienMissions.GetRequiredValue(mission.RuleId);
-            if (IsOver(mission, missionRule) || mission.Interrupted ||
-                mission.MultiUfoRetaliationInProgress && !missionRule.MultiUfoRetaliationExtra ||
-                mission.NextWave >= missionRule.Waves.Count || mission.SpawnCountdown > 30)
-                continue;
-            var missionContacts = 0;
-            var missionLandings = 0;
-            var birthRegions = regionTotals;
-            var birthCountries = countryTotals;
-            var birthCandidate = false;
-            List<SpawnArea>? leaderOrigins = null;
-            var certainLeader = false;
-            if (missionRule.Waves.Any(wave => NewEscortWave(missionRule, wave)))
-            {
-                activityWork += _ufos.Count;
-                if (activityWork > MaximumWorldWork) return ForecastLimits.AlienMissionActivityForecastsWork;
-                leaderOrigins = [];
-                if (WorldHunting.EscortLeader(mission.Id, _ufos) is { } leader)
-                {
-                    leaderOrigins.Add(new(leader.Position, 0));
-                    certainLeader = true;
-                }
-            }
-            foreach (var step in DueWaveSteps(mission, missionRule))
-            {
-                if (!CanSpawnOrdinaryUfoWave(step, missionRule)) continue;
-                var wave = SpawnWave(step, missionRule);
-                var trajectory = rules.UfoTrajectories[wave.Trajectory!.Value].Value;
-                var region = rules.Regions.GetRequiredValue(mission.RegionId);
-                if (!TryOrdinarySpawnPositions(step, missionRule, trajectory, region, out var positions))
-                {
-                    // CanSpawnOrdinaryUfoWave tested these positions already; a shadow plays the wave if they fail here.
-                    MarkUfoWave(WaveSpawnReason);
-                    continue;
-                }
-                var ordinaryOrigins = positions;
-                var percentage = missionRule.Objective == RuntimeMissionObjective.Supply && wave.Objective
-                    ? 0 : wave.HunterKillerPercentage == -1
-                        ? rules.Ufos[wave.Ufo!.Value].Value.HunterKillerPercentage : wave.HunterKillerPercentage;
-                // spawnUfo relocates a successful escort BEFORE this score pass.
-                // Earlier probabilistic births may or may not provide the first
-                // ordinary leader; preserve every possible outcome without RNG.
-                if (NewEscortWave(missionRule, wave) && leaderOrigins is { Count: > 0 })
-                    positions = percentage >= 100 && certainLeader ? leaderOrigins : [.. positions, .. leaderOrigins];
-                activityWork += (long)positions.Count * (regionTotals.Length + countryTotals.Length) * 2;
-                if (activityWork > MaximumWorldWork) return ForecastLimits.AlienMissionActivityForecastsWork;
-                var grounded = trajectory.Altitude(0) == 0;
-                if (!forecast.Hunting)
-                {
-                    if (forecast.Generated && !birthCandidate)
-                    {
-                        if ((generatedBirthActivity ??= new()).Begin(mission.AlienBase!, false, regionTotals, countryTotals,
-                                ref activityWork, out birthRegions, out birthCountries) is { } choiceReason) return choiceReason;
-                        birthCandidate = true;
-                    }
-                    if (CheckSpawnActivity(wave.UfoType, positions, birthRegions, birthCountries, grounded ? 2 : 1,
-                            guaranteedAward: !forecast.Generated && _pass.PossibleDailyMissionInterruptions?.Contains(mission.Id) != true &&
-                                !(missionRule.Objective == RuntimeMissionObjective.Supply && wave.Objective &&
-                                  _pass.PossibleDailySupplySourceLoss?.Contains(mission.Id) == true)) is { } reason) return reason;
-                }
-                if (!certainLeader && leaderOrigins is not null && percentage < 100)
-                {
-                    activityWork += ordinaryOrigins.Count;
-                    if (activityWork > MaximumWorldWork) return ForecastLimits.AlienMissionActivityForecastsWork;
-                    leaderOrigins.AddRange(ordinaryOrigins);
-                    certainLeader = percentage <= 0;
-                }
-                if (!forecast.Hunting && (!rules.Ufos[wave.Ufo!.Value].Value.NoAlert || NewbornCanRevealHunt(step, wave)))
-                {
-                    missionContacts++;
-                    if (grounded) missionLandings++;
-                }
-                // Detection precedes flight. Even a noAlert contact can receive
-                // a landing ID on its first ground arrival in the flying pass.
-                if (!forecast.Hunting && !grounded && trajectory.Altitude(1) == 0 &&
-                    TryOrdinarySpawnDestinations(step, missionRule, trajectory, region, out var destinations) &&
-                    FirstWaypointReachable(ordinaryOrigins, destinations,
-                        trajectory.Speed(0, rules.Ufos[wave.Ufo!.Value].Value.StatsForRace(mission.Race).SpeedMaximum)) &&
-                    NewbornLandingPossible(destinations, rules.Ufos[wave.Ufo!.Value].Value))
-                    missionLandings++;
-            }
-            if (birthCandidate) GeneratedActivityAlternatives.Complete(regionTotals, countryTotals, birthRegions, birthCountries);
-            if (forecast.Generated && (missionContacts != 0 || missionLandings != 0))
-            {
-                // One source creates one daily mission. Its rule, race, region and
-                // area choices are alternatives; reserve the largest contact chain.
-                var source = mission.AlienBase!;
-                generatedContacts ??= [];
-                var key = (source.Id, source.TypeId);
-                var previous = generatedContacts.GetValueOrDefault(key);
-                generatedContacts[key] = (Math.Max(previous.Contacts, missionContacts),
-                    Math.Max(previous.Landings, missionLandings));
-            }
-            else
-            {
-                possibleMarkerIds += missionContacts;
-                possibleLandingIds += missionLandings;
-            }
-        }
-        if (generatedContacts is not null)
-            foreach (var count in generatedContacts.Values)
-            {
-                possibleMarkerIds += count.Contacts;
-                possibleLandingIds += count.Landings;
-            }
         if (!CanAllocateUfoMarkerIds(possibleMarkerIds + _pass.PossibleHuntMarkerIds))
             return "UFO contact marker IDs are exhausted or collide with a saved UFO.";
         return CanAllocateUfoMarkerIds(possibleLandingIds, landing: true)
@@ -364,53 +231,34 @@ internal sealed partial class CampaignWorld
             return _minimum >= int.MinValue && _maximum <= int.MaxValue;
         }
 
-        public void IncludeAlternative(ActivityRange other)
-        {
-            _minimum = Math.Min(_minimum, other._minimum);
-            _maximum = Math.Max(_maximum, other._maximum);
-        }
     }
 
-    private string? CheckSpawnActivity(string ruleId, IReadOnlyList<SpawnArea> positions,
-        ActivityRange[] regions, ActivityRange[] countries, int multiplier, bool guaranteedAward = true)
+    private string? CheckPossibleActivity(IReadOnlyList<SpawnArea> positions, int score, ActivityRange[] regions, ActivityRange[] countries)
     {
-        var rules = campaign.Content.RuntimeRules;
-        var rule = rules.Ufos.GetRequiredValue(ruleId);
-        var score = (long)rule.MissionScore * multiplier;
-        if (score is < int.MinValue or > int.MaxValue) return ForecastLimits.UfoAlienActivityRange;
-        return CheckPossibleActivity(positions, (int)score, regions, countries, guaranteedAward);
-    }
-
-    private string? CheckPossibleActivity(IReadOnlyList<SpawnArea> positions, int score,
-        ActivityRange[] regions, ActivityRange[] countries, bool guaranteedAward = true)
-    {
-        var regionHits = new int[regions.Length];
-        var countryHits = new int[countries.Length];
+        var regionHits = new bool[regions.Length];
+        var countryHits = new bool[countries.Length];
         var rules = campaign.Content.RuntimeRules;
         foreach (var position in positions)
         {
             if (position.Radius != 0)
             {
-                // A regional rectangle may cross score boundaries. Reserve a possible
-                // award for each owner, never credit an uncertain negative score as
-                // overflow headroom. Actual scoring still uses ordered containment.
-                for (var index = 0; index < regions.Length; index++) regionHits[index] = -1;
-                for (var index = 0; index < countries.Length; index++) countryHits[index] = -1;
+                // A rectangle may cross score boundaries: every region and country could take the award.
+                Array.Fill(regionHits, true);
+                Array.Fill(countryHits, true);
                 break;
             }
             for (var index = 0; index < regions.Length; index++)
                 if (WorldGeometry.InsideRegion(rules.Regions[campaign.RegionStates[index].Rule].Value, position.Center))
-                { regionHits[index]++; break; }
+                { regionHits[index] = true; break; }
             for (var index = 0; index < countries.Length; index++)
                 if (WorldGeometry.InsideCountry(rules.Countries[campaign.CountryStates[index].Rule].Value, position.Center))
-                { countryHits[index]++; break; }
+                { countryHits[index] = true; break; }
         }
+        // Never credit an uncertain negative score as overflow headroom.
         for (var index = 0; index < regions.Length; index++)
-            if (regionHits[index] != 0 && !regions[index].Add(score, guaranteedAward && regionHits[index] == positions.Count))
-                return ForecastLimits.UfoAlienActivityRange;
+            if (regionHits[index] && !regions[index].Add(score, certain: false)) return ForecastLimits.UfoAlienActivityRange;
         for (var index = 0; index < countries.Length; index++)
-            if (countryHits[index] != 0 && !countries[index].Add(score, guaranteedAward && countryHits[index] == positions.Count))
-                return ForecastLimits.UfoAlienActivityRange;
+            if (countryHits[index] && !countries[index].Add(score, certain: false)) return ForecastLimits.UfoAlienActivityRange;
         return null;
     }
 

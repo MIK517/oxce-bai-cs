@@ -13,39 +13,6 @@ internal sealed partial class CampaignWorld
             static owner => new(owner.Longitude, owner.Latitude), static owner => owner.RetaliationTarget);
     }
 
-    private string? RetaliationWaveReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, ref long work)
-    {
-        if (rule.Objective is not (RuntimeMissionObjective.Retaliation or RuntimeMissionObjective.InstantRetaliation)) return null;
-        var rules = campaign.Content.RuntimeRules;
-        var region = rules.Regions.GetRequiredValue(mission.RegionId);
-        // Reserve repeated classification in counter, geometry, score and executor forecasts.
-        work += 32L * campaign.BaseStates.Count * (region.Areas.Count + 1L);
-        if (work > MaximumWorldWork) return ForecastLimits.RetaliationTargetSelectionWork;
-        if (HasRetaliationTarget(mission, rule))
-        {
-            var original = rule.Waves[mission.NextWave];
-            if (original.Trajectory is not { } originalPath || rules.UfoTrajectories[originalPath].Value.Waypoints.Count == 0)
-                return "Retaliation assault spawning requires a source trajectory.";
-            if (rule.SpawnUfo is null && original.Ufo is null)
-                return "Retaliation assault spawning requires a UFO rule.";
-            if (!rules.UfoTrajectories.TryGet(RuntimeUfoTrajectoryRule.RetaliationAssaultRun, out var assault))
-                return "Retaliation assault spawning requires the assault trajectory.";
-            if (rules.UfoTrajectories[assault].Value.Waypoints.Count == 0)
-                return "Retaliation assault spawning requires the assault trajectory.";
-            // A run that starts on the ground is the reference's defect (ADR 0045, S17a): the assault branch of spawnUfo never sets the ground timer.
-            if (rules.UfoTrajectories[assault].Value.Altitude(0) == 0)
-                return "The retaliation assault trajectory starts on the ground, where the reference sets no ground timer.";
-            // An instant retaliation attacks its base in the birth tick: name an unsupported attack outcome.
-            if (rule.Objective == RuntimeMissionObjective.InstantRetaliation)
-                foreach (var owner in RetaliationCandidates(mission, rule))
-                    if (BaseAssaultReason(SpawnWave(mission, rule).UfoType, rule, new WorldPosition(owner.Longitude, owner.Latitude)) is { } attackReason)
-                        return attackReason;
-            return null;
-        }
-        if (rule.Objective == RuntimeMissionObjective.InstantRetaliation && mission.LiveUfos == 0 &&
-            MissionExpiryReason(mission, rule, ref work) is { } expiryReason) return expiryReason;
-        return null;
-    }
     private bool HasRetaliationTarget(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule)
     {
         if (rule.Objective is not (RuntimeMissionObjective.Retaliation or RuntimeMissionObjective.InstantRetaliation)) return false;
@@ -57,16 +24,30 @@ internal sealed partial class CampaignWorld
         return false;
     }
 
+    /// <summary>
+    /// The wave that spawnUfo plays: an assault flies the assault run in place of the wave's own path, and with the mission's own
+    /// UFO if it names one. What the reference reads of an assault without a check refuses the tick.
+    /// </summary>
     private RuntimeMissionWave SpawnWave(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule)
     {
         var wave = rule.Waves[mission.NextWave];
         if (!HasRetaliationTarget(mission, rule)) return wave;
+        if ((rule.SpawnUfo ?? wave.Ufo) is null) throw new UnsupportedTickException("Retaliation assault spawning requires a UFO rule.");
+        var paths = campaign.Content.RuntimeRules.UfoTrajectories;
+        // The wave's own path gives the place of birth; think reads it before spawnUfo.
+        if (wave.Trajectory is not { } source || paths[source].Value.Waypoints.Count == 0)
+            throw new UnsupportedTickException("Retaliation assault spawning requires a source trajectory.");
+        if (!paths.TryGet(RuntimeUfoTrajectoryRule.RetaliationAssaultRun, out var assault) || paths[assault].Value.Waypoints.Count == 0)
+            throw new UnsupportedTickException("Retaliation assault spawning requires the assault trajectory.");
+        // The reference's defect (ADR 0045, S17a): the assault branch of spawnUfo never sets the ground timer.
+        if (paths[assault].Value.Altitude(0) == 0)
+            throw new UnsupportedTickException("The retaliation assault trajectory starts on the ground, where the reference sets no ground timer.");
         return wave with
         {
             UfoType = rule.SpawnUfo is null ? wave.UfoType : rule.SpawnUfoId,
             Ufo = rule.SpawnUfo ?? wave.Ufo,
             TrajectoryId = RuntimeUfoTrajectoryRule.RetaliationAssaultRun,
-            Trajectory = campaign.Content.RuntimeRules.UfoTrajectories.GetRequired(RuntimeUfoTrajectoryRule.RetaliationAssaultRun),
+            Trajectory = assault,
             HunterKillerPercentage = 0,
             HuntMode = 0,
             HuntBehavior = 0,

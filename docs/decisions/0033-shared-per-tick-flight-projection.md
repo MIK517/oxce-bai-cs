@@ -37,7 +37,8 @@ The shared projection is constrained because its inputs change during the prefli
 - The cached value is `ProjectFlightTarget(UfoForFlight(ufo))` per UFO index. It is filled no
   earlier than after `PrepareHuntingGeneratedWaveForecasts`, when `RetargetForecast` and
   `NewLeaderFlightForecast` are final, and read only up to the end of the half-hour step; other
-  callers compute directly.
+  callers compute directly. (Phase 8 branch 6 S7 deleted `NewLeaderFlightForecast` and the step
+  `PrepareHuntingGeneratedWaveForecasts`; `RetargetForecast` stays, final before the UFO movement step, where the window opens as before.)
 - `FlightFuelRefundReason` temporarily swaps `HuntingCraftForecast` and computes directly. Any other
   temporary swap is bypassed the same way.
 - Hunting and escorting UFOs are not stored: steps inside the window can still create the hunting

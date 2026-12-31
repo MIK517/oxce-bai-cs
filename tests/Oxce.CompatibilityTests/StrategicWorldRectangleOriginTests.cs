@@ -111,18 +111,6 @@ public sealed class StrategicWorldRectangleOriginTests
     }
 
     [Fact]
-    public void PopulatedLandRetriesAreBoundedBeforeCreatingAnyUfo()
-    {
-        var content = Load();
-        var snapshot = Snapshot(content, "RECT_ORIGIN_FAKE");
-        var template = snapshot.World.Missions[0];
-        snapshot = snapshot with
-        { World = snapshot.World with { Missions = Enumerable.Range(1, 1_000).Select(id => template with { Id = id }).ToArray() } };
-        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "Alien mission land selection exceeds the supported work limit.");
-    }
-
-    [Fact]
     public void SelectedRectangularOriginUsesFixedAreaAndIgnoresRegionContainment()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-world-lifecycle");
@@ -163,14 +151,14 @@ public sealed class StrategicWorldRectangleOriginTests
     [InlineData(1, false)]
     [InlineData(0, true)]
     [InlineData(1, true)]
-    public void PossiblePositiveAndNegativeAwardsBlockBeforeAnyDraw(int country, bool negative)
+    public void PositiveAndNegativeAwardsPastTheRangeAreRefusedWhereTheyAreDrawn(int country, bool negative)
     {
         var content = Load();
         var snapshot = Snapshot(content, negative ? "RECT_ORIGIN_NEGATIVE" : "RECT_ORIGIN_CROSSING");
         var countries = snapshot.Countries.ToArray();
         countries[country] = countries[country] with { ActivityAlien = [negative ? int.MinValue + 2 : int.MaxValue - 2] };
-        var campaign = CampaignState.Restore(snapshot with { Countries = countries }, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "UFO alien activity exceeds the supported range.");
+        AssertTimeRefusedByItsDraws(content, snapshot with { Countries = countries }, "UFO alien activity exceeds the supported range.",
+            after => after.Countries[country].ActivityAlien[^1] == countries[country].ActivityAlien[^1]);
     }
 
     [Fact]

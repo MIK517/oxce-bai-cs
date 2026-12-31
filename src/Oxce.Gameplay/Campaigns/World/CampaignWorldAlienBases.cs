@@ -43,19 +43,17 @@ internal sealed partial class CampaignWorld
 
     private string? AlienBaseActivityReason(CampaignTimeTrigger highest, IReadOnlySet<string>? guaranteedResearch)
     {
-        if (_alienBases.Count == 0 && _pass.ObjectiveBaseHuntingMissions == 0 || highest < CampaignTimeTrigger.TenMinutes) return null;
+        if (_alienBases.Count == 0 || highest < CampaignTimeTrigger.TenMinutes) return null;
         var daily = highest >= CampaignTimeTrigger.OneDay;
         var work = daily ? _alienBases.Count * (1L + campaign.RegionStates.Count + campaign.CountryStates.Count) : 0;
         if (work > MaximumWorldWork) return AlienBaseWorkReason;
         var undiscovered = 0;
-        var possibleMissions = _pass.ObjectiveBaseHuntingMissions;
+        var possibleMissions = 0;
         foreach (var alienBase in _alienBases)
         {
             if (daily && BaseDestroyedAfterDailyResearch(alienBase, guaranteedResearch)) continue;
             if (!alienBase.Discovered) undiscovered++;
             var rule = AlienBaseRule(alienBase);
-            if (AlienBaseHuntingReason(alienBase, rule, highest, ref work, out var canHunt) is { } huntingReason) return huntingReason;
-            if (canHunt) possibleMissions++;
             if (highest < CampaignTimeTrigger.OneDay) continue;
             work += rule.GenMission.Count;
             if (work > MaximumWorldWork) return AlienBaseWorkReason;
@@ -75,7 +73,7 @@ internal sealed partial class CampaignWorld
                     try
                     {
                         if (AlienBaseGenerationReason(alienBase, rule,
-                                campaign.Content.RuntimeRules.AlienMissions[mission].Value, ref work, choice.Key) is { } reason)
+                                campaign.Content.RuntimeRules.AlienMissions[mission].Value, ref work) is { } reason)
                             return reason;
                     }
                     catch (InvalidDataException error) { return error.Message; }
@@ -92,23 +90,6 @@ internal sealed partial class CampaignWorld
             foreach (var mission in _missions)
                 if (mission.Id >= next && mission.Id < (long)next + possibleMissions)
                     return ForecastLimits.AlienMissionIdsOrPopulationLimit;
-            // Both generation callers precede the ten-minute retarget pass.
-            // Existing hunters then search the enlarged mission list; reserve
-            // that work even for delayed/no-object newly created missions.
-            work += _ufos.Count;
-            if (work > MaximumWorldWork) return AlienBaseWorkReason;
-            var retargetWork = Math.Max(_pass.HuntingForecastWork, _pass.HuntingRetargetWorkBound) +
-                (long)_pass.NewFlyingHunterBirths * possibleMissions;
-            var escortActors = _pass.EscortMissionLookupActors;
-            foreach (var saved in _ufos)
-            {
-                var projected = UfoForFlight(saved, highest);
-                if (projected.Status == UfoStatus.Flying && projected.HunterKiller) retargetWork += possibleMissions;
-                if (projected.Escorting) escortActors = Math.Max(escortActors, _ufos.Count);
-            }
-            retargetWork += escortActors * possibleMissions;
-            if (retargetWork > MaximumWorldWork)
-                return ForecastLimits.UfoRetargetingWithGeneratedMissionsWork;
         }
         foreach (var owner in campaign.BaseStates)
         {

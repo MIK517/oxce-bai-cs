@@ -42,7 +42,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
                     area => WorldObjectiveBaseSpawn.Deployment(rules, mission, area, random),
                     _ => chance, _ => ++landCalls >= success && success != 0, _ => fake);
             }
-            catch (KeyNotFoundException) { error = true; }
+            catch (InvalidDataException) { error = true; }
             var id = selected is { } value ? rules.AlienDeployments.GetExternalId(value.Deployment) : "";
             if (selected is { } result) Assert.Equal(new WorldPosition(x, 0.1), result.Position);
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[]
@@ -578,7 +578,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
             },
         });
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien mission IDs or population exceed the supported limit.");
+            OutOfRange("the half hour's tick"));
         var hunting = CampaignState.Restore(initial.WithNextId("ALIEN_MISSIONS", 5), content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(hunting, 1);
         var hunt = Assert.Single(hunting.Capture().World.Missions);
@@ -596,7 +596,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
         Reload(content, campaign, 17, "new-base-hunting-timer.sav");
         content = LoadWorld(hunting: true, huntTimer: int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
-            "New base objective hunting timer exceeds the supported range.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]
@@ -622,7 +622,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
             },
         });
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "New base objective hunting names a mission with no waves.");
+            "Alien base hunting requires a valid mission and first wave.");
         // The same world with a mission that has waves is born and hunts (the control).
         var control = CampaignState.Restore(initial, LoadWorld(hunting: true, regional: true), new SplitMix64RandomSource(17));
         AdvanceUnblocked(control, 1);
@@ -663,20 +663,6 @@ public sealed class StrategicObjectiveBaseSpawnTests
         Assert.NotNull(hunt.AlienBase);
         Assert.Equal(0, alienBase.MinutesSinceLastHuntMissionGeneration);
         Reload(content, campaign, 17, "new-base-hunt-past-the-pole.sav");
-    }
-
-    [Fact]
-    public void ASourceAreaPastASecondFoldIsARefusedSourceBound()
-    {
-        var content = LoadWorld(hunting: true, polar: true);
-        var rules = content.RuntimeRules;
-        var wide = new MissionArea(0, 1, -0.1, 1.6 * Math.PI, 0, "");
-        long work = 0;
-        Assert.Equal("New base hunting's source region runs past a second pole or outside the coordinate range.",
-            Assert.Throws<InvalidDataException>(() => WorldGenerationRegions.Candidates(wide, [("R", rules.Regions[rules.Regions.GetRequired("OBJECTIVE_REGION")].Value)], ref work)).Message);
-        var far = new MissionArea(2e16, 2e16 + 1, 0, 0.1, 0, "");
-        Assert.Equal("New base hunting's source region runs past a second pole or outside the coordinate range.",
-            Assert.Throws<InvalidDataException>(() => WorldGenerationRegions.Candidates(far, [("R", rules.Regions[rules.Regions.GetRequired("OBJECTIVE_REGION")].Value)], ref work)).Message);
     }
 
     [Fact]

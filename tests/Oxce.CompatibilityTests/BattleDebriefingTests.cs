@@ -407,6 +407,23 @@ public sealed class BattleDebriefingTests
         Assert.Equal((abort, abort), (mission.AlienBase is not null, !mission.Interrupted));
     }
 
+    [Fact]
+    public void ASiteThatNamesTheDeletedUfoNamesNoneAfterwards()
+    {
+        // Only a save can link a landed UFO to a site. The reference keeps a pointer to the deleted UFO; a load finds none and clears it.
+        var arena = Landed(adjust: snapshot => snapshot with
+        {
+            World = snapshot.World with
+            {
+                MissionSites = [new MissionSiteSnapshot(8, "MISSION_SITE", "SITE_DEPLOY", "RACE_A", 1, 0.5, 36000) { UfoUniqueId = snapshot.World.Ufos[0].UniqueId }],
+            },
+        });
+        Debrief(arena, abort: false);
+        var after = arena.Campaign.Capture().World;
+        Assert.Empty(after.Ufos);
+        Assert.Equal(0, Assert.Single(after.MissionSites).UfoUniqueId);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

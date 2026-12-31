@@ -74,7 +74,7 @@ public sealed class StrategicWorldNewbornGroundStartTests
         Assert.All(campaign.Capture().World.Ufos, ufo => Assert.Equal(0, ufo.LandId));
         initial = initial.WithNextId("STR_LANDING_SITE", int.MaxValue - 2);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO landing marker IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the half hour's tick"));
     }
 
     [Fact]

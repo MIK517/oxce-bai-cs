@@ -91,7 +91,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
             return;
         }
         var reason = kind == "overflow"
-            ? "Alien base hunting timer exceeds the supported range."
+            ? OutOfRange("the ten minutes' tick")
             : "Alien base hunting timeline has no entry for the current month.";
         AssertTimeBlocked(CampaignState.Restore(snapshot, content, new MinimumChoices()), reason);
     }
@@ -109,18 +109,17 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     }
 
     [Fact]
-    public void TwoAlienBasesOfOneMarkerAndIdMakeHuntingADecidedRefusal()
+    public void OnlyTheFirstOfTwoAlienBasesOfOneMarkerAndIdSendsAHunt()
     {
-        // AlienMission::load binds a mission to the first base of its marker and id and clearLinksForAlienBase compares pointers; the
-        // port's follower and link matching is by marker and id, so it cannot tell the two apart (two deployments of one marker name
-        // and an id): a representation limit, ADR 0045 (S17a).
+        // AlienMission::load binds a mission to the first base of its marker and id, as the port does at every look: a mission of the
+        // first base has its own base after a save too, one of the second would have the other base's (ADR 0045, S17a).
         var content = Load();
         var snapshot = Snapshot(content, deployment: "HUNT_UNSAFE");
-        var twin = snapshot with
-        {
-            World = snapshot.World with { AlienBases = [snapshot.World.AlienBases[0], snapshot.World.AlienBases[0] with { DeploymentId = "HUNT_TIMER", Longitude = 0.3, PreservationKey = "alien-base:twin" }] },
-        };
-        AssertTimeBlocked(CampaignState.Restore(twin, content, new SplitMix64RandomSource(17)), "Alien base hunting source identity is ambiguous.");
+        var source = snapshot.World.AlienBases[0];
+        var twin = source with { DeploymentId = "HUNT_TIMER", Longitude = 0.3, PreservationKey = "alien-base:twin" };
+        AssertTimeBlocked(CampaignState.Restore(snapshot with { World = snapshot.World with { AlienBases = [twin, source] } }, content, new SplitMix64RandomSource(17)),
+            "Immediate generated mission source identity is ambiguous.");
+        AssertWaveTickPromoted(CampaignState.Restore(snapshot with { World = snapshot.World with { AlienBases = [source, twin] } }, content, new SplitMix64RandomSource(17)));
         // The control: one base of that identity is hunted.
         AssertWaveTickPromoted(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17)));
     }
@@ -239,14 +238,14 @@ public sealed class StrategicWorldAlienBaseHuntingTests
         Assert.Equal(30, Assert.Single(campaign.Capture().World.Missions).SpawnCountdown);
         Reload(content, campaign, 17, "hunting-half-hour.sav");
         AssertTimeBlocked(CampaignState.Restore(snapshot.WithNextId("ALIEN_MISSIONS", int.MaxValue), content, new MinimumChoices()),
-            "Alien mission IDs or population exceed the supported limit.");
+            OutOfRange("the half hour's tick"));
         var occupied = snapshot with
         {
             World = snapshot.World with
             { Missions = [new AlienMissionSnapshot(1, "MISSION_SCOUT", "REGION", "RACE_A", 0, 0, 9000, 0, -1)] }
         };
         AssertTimeBlocked(CampaignState.Restore(occupied.WithNextId("ALIEN_MISSIONS", 1), content, new MinimumChoices()),
-            "Alien mission IDs or population exceed the supported limit.");
+            "A new alien mission id 1 is already held by another mission.");
     }
 
     [Fact]

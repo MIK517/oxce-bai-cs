@@ -340,6 +340,30 @@ public sealed class StrategicBaseAttackTests
     }
 
     [Fact]
+    public void ASiteNamesNoUfoThatWentWithItsRetaliation()
+    {
+        // The site of a wave of the same mission waits with its UFO (respawnUfoAfterSiteDespawn). BaseDestroyedState deletes the
+        // mission's UFOs; the reference's site keeps the pointer, and a load finds no UFO and clears it.
+        var (content, campaign, _) = Create(defended: false, defenders: false);
+        var snapshot = campaign.Capture();
+        var (ufo, world) = (snapshot.World.Ufos[0], snapshot.World);
+        var dormant = ufo with { UniqueId = 10, Id = 4, Status = UfoStatus.IgnoreMe, Longitude = 1, Latitude = 0.5, Destination = null, Speed = 0 };
+        campaign = CampaignState.Restore(snapshot with
+        {
+            World = world with
+            {
+                Missions = [world.Missions[0] with { LiveUfos = 2 }],
+                Ufos = [ufo, dormant],
+                MissionSites = [new MissionSiteSnapshot(1, "MISSION_SITE", "SITE_DEPLOY", "RACE_A", 1, 0.5, 36000) { UfoUniqueId = 10 }],
+            },
+        }, content, new SplitMix64RandomSource(11));
+        Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<BaseDestroyed>());
+        var after = campaign.Capture().World;
+        Assert.Empty(after.Ufos);
+        Assert.Equal(0, Assert.Single(after.MissionSites).UfoUniqueId);
+    }
+
+    [Fact]
     public void ANuclearMissileDestroysAGarrisonedBase()
     {
         var (_, campaign, baseId) = Create(defended: false, ufoRules: Missiles(-1, stopChance: 100));

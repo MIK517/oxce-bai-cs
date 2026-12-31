@@ -84,15 +84,13 @@ public sealed class StrategicWorldWaveChainTests
         Reload(content, campaign, 66, "immediate-ufo-chain.sav");
     }
 
-    [Theory]
-    [InlineData("STR_UFO_UNIQUE", "UFO unique IDs are exhausted or collide with a saved UFO.")]
-    [InlineData("STR_UFO", "UFO contact marker IDs are exhausted or collide with a saved UFO.")]
-    public void WholeChainReservesIdsBeforeAnyMutation(string counter, string reason)
+    [Fact]
+    public void AChainThatRunsOutOfNumbersIsRefusedWhole()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = WaveSnapshot(content, "CHAIN_ufos").WithNextId(counter, int.MaxValue - 2);
+        var snapshot = WaveSnapshot(content, "CHAIN_ufos").WithNextId("STR_UFO_UNIQUE", int.MaxValue - 2);
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(66));
-        AssertTimeBlocked(campaign, reason);
+        AssertTimeRefused(campaign, OutOfRange("the half hour's tick"));
     }
 
     [Fact]

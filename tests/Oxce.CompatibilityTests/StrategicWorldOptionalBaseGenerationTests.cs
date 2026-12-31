@@ -81,7 +81,7 @@ public sealed class StrategicWorldOptionalBaseGenerationTests
         var content = Content(0, generation);
         var initial = Snapshot(content, 17, 0, generation).WithNextId("ALIEN_MISSIONS", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien mission IDs or population exceed the supported limit.");
+            generation == 2 ? OutOfRange("the day's tick") : "Alien mission IDs or population exceed the supported limit.");
         content = Content(3, generation);
         initial = Snapshot(content, 17, 3, generation).WithNextId("DAILY_BASE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),

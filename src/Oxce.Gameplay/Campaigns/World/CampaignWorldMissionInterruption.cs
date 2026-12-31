@@ -114,12 +114,8 @@ internal sealed partial class CampaignWorld : ICampaignMissionResearchInterrupti
             if (!guaranteedResearch.Contains(id))
             {
                 possibleResearch ??= campaign.ResearchPreflight.PossibleResearchAfterDailyProgress();
-                if (possibleResearch.Contains(id))
-                {
-                    (_pass.PossibleDailyMissionInterruptions ??= []).Add(mission.Id);
-                    if (mission.LiveUfos == 0 && MissionExpiryReason(mission, rule, ref cleanupWork) is { } cleanupReason)
-                        return cleanupReason;
-                }
+                if (possibleResearch.Contains(id) && mission.LiveUfos == 0 &&
+                    MissionExpiryReason(mission, rule, ref cleanupWork) is { } cleanupReason) return cleanupReason;
             }
         }
         return null;

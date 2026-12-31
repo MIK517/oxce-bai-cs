@@ -111,7 +111,7 @@ public sealed class StrategicWorldOptionalSupplySourceTests
         var content = Content(0);
         var initial = Snapshot(content, 17).WithNextId("STR_UFO_UNIQUE", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO unique IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the day's tick"));
         initial = Snapshot(content, 17);
         initial = initial with { Bases = [initial.Bases[0] with { RetaliationMissionId = 4 }] };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
