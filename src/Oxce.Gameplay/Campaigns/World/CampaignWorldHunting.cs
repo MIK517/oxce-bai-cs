@@ -73,6 +73,14 @@ internal sealed partial class CampaignWorld
             ? null : "UFO contact marker IDs are exhausted or collide with a saved UFO.";
     }
 
+    /// <summary>The UFO as the retargeting leaves it, for execution and the test of its events: on the campaign's own state, without a budget.</summary>
+    private string? ProjectHunting(UfoSnapshot ufo, bool due, out UfoSnapshot projected, out bool alert)
+    {
+        long work = 0;
+        return ProjectHunting(ufo, CampaignTimeTrigger.FiveSeconds, due, forecastFuel: false, ref work, out projected, out alert);
+    }
+
+    // Only a forecast compares its work with a budget (ADR 0058, "No budgets and no marks").
     private string? ProjectHunting(UfoSnapshot ufo, CampaignTimeTrigger highest, bool due, bool forecastFuel,
         ref long work, out UfoSnapshot projected, out bool alert, AlienMissionSnapshot? missionForecast = null)
     {
@@ -91,7 +99,7 @@ internal sealed partial class CampaignWorld
         var rules = campaign.Content.RuntimeRules;
         var rule = rules.Ufos.GetRequiredValue(ufo.RuleId);
         work += _missions.Count;
-        if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
+        if (forecastFuel && work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
         var mission = missionForecast ?? FindMission(ufo.MissionId);
         // A UFO without a mission loads only before the first month, with the stats of its rule and no race bonus
         // (Ufo.cpp:62); only the escort search reads the mission in the reference (GeoscapeState.cpp:1707) (S15b).
@@ -110,10 +118,10 @@ internal sealed partial class CampaignWorld
         crafts.Clear();
         foreach (var owner in campaign.BaseStates)
         {
-            if (++work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
+            if (++work > MaximumWorldWork && forecastFuel) return ForecastLimits.UfoRetargetingWork;
             foreach (var craft in forecastFuel ? _pass.HuntingCraftSources![owner.Id] : owner.Crafts)
             {
-                if (++work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
+                if (++work > MaximumWorldWork && forecastFuel) return ForecastLimits.UfoRetargetingWork;
                 var state = craft.Logistics;
                 var craftRule = rules.Crafts[craft.Rule].Value;
                 if (forecastFuel) state = _pass.HuntingCraftForecast!.GetValueOrDefault(
@@ -159,7 +167,7 @@ internal sealed partial class CampaignWorld
         if (ufo.Escort && !projected.Hunting && !projected.Escorting)
         {
             work += _ufos.Count;
-            if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
+            if (forecastFuel && work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
             foreach (var target in _ufos)
             {
                 if (target.MissionId != ufo.MissionId || target.HunterKiller) continue;
@@ -186,13 +194,11 @@ internal sealed partial class CampaignWorld
 
     private void RetargetUfosCore(CampaignState.TimeEffects effects, bool due)
     {
-        long work = 0;
         for (var index = 0; index < _ufos.Count; index++)
         {
             var ufo = _ufos[index];
             if (!Retargets(ufo)) continue;
-            if (ProjectHunting(ufo, CampaignTimeTrigger.FiveSeconds, due, forecastFuel: false,
-                    ref work, out var projected, out var alert) is { } reason)
+            if (ProjectHunting(ufo, due, out var projected, out var alert) is { } reason)
                 throw new UnsupportedTickException(reason);
             if (alert)
             {

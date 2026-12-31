@@ -159,11 +159,9 @@ public sealed class StrategicAdoptionTests
     }
 
     [Theory]
-    [InlineData(CampaignTimeTrigger.OneHour, 1)]
-    [InlineData(CampaignTimeTrigger.ThirtyMinutes, 2)]
-    [InlineData(CampaignTimeTrigger.TenMinutes, 6)]
+    [InlineData(CampaignTimeTrigger.TenMinutes, 7)]
     [InlineData(CampaignTimeTrigger.FiveSeconds, 720)]
-    public void TheSwitchPromotesEveryTickOfItsLevelOrLongerAndPlaysLikeTheControl(CampaignTimeTrigger level, int expected)
+    public void TheSwitchPromotesEveryTickOfItsLevelOrLongerAndOfAnEventAndPlaysLikeTheControl(CampaignTimeTrigger level, int expected)
     {
         var content = Content;
         var snapshot = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0)).Capture();
@@ -181,10 +179,12 @@ public sealed class StrategicAdoptionTests
         Assert.Equal(Described(direct), Described(events));
         AssertSameState(control.Capture(), campaign.Capture());
         Assert.Equal(control.Random.State, campaign.Random.State);
-        // The switch belongs to the flow that set it: afterwards the game's level holds, the half hour.
+        // The switch belongs to the flow that set it: afterwards the game's level holds, ten minutes, and the UFO arrives twice in this hour.
         before = CampaignState.PromotedTicks;
         campaign.Execute(hour);
-        Assert.Equal(before + 2, CampaignState.PromotedTicks);
+        Assert.Equal(before + 8, CampaignState.PromotedTicks);
+        // A direct ten-minute tick would have no check.
+        Assert.Throws<ArgumentOutOfRangeException>(static () => CampaignState.PromotedFrom = CampaignTimeTrigger.ThirtyMinutes);
     }
 
     [Fact]

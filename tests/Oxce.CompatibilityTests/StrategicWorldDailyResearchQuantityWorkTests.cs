@@ -31,7 +31,7 @@ public sealed class StrategicWorldDailyResearchQuantityWorkTests
         Assert.False(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out _));
         Assert.True(work > 1_000_000);
         Assert.Equivalent(initial, campaign.Capture(), strict: true);
-        // An exhausted budget marks the tick, which is promoted (ADR 0048, part 1).
+        // The tick runs on a shadow, whose budgets are lifted (ADR 0058).
         AssertTimeBlocked(campaign, "UFO retargeting exceeds the supported work limit.");
         var adopted = campaign.Capture();
         var control = CampaignState.Restore(adopted, content, new SplitMix64RandomSource(adopted.RandomState));

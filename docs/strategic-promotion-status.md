@@ -18,7 +18,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S3 the staged mode, the days against direct runs | Done (2026-12-31) |
 | S3b replanning: the level decided anew | Done (2026-12-31): documents only |
 | S4 the defects of today in a five-second tick, with the test of the events of S5 | Done (2026-12-31) |
-| S5 ten-minute ticks promoted, five-second ones by a test of their events | The test is done, with S4; the game does not ask it yet |
+| S5 ten-minute ticks promoted, five-second ones by a test of their events | Done (2026-12-31) |
 | S6 the forecasts of mission sites | Planned |
 | S7 the forecasts of newborn ships and of a base's hunting | Planned |
 | S8 the forecasts of saved missions' waves and of alien bases | Planned |
@@ -495,7 +495,7 @@ The level stays the half hour. This part has S4 whole and the first piece of S5,
 - `CraftLogistics.Arrive` compares the fuel with the capacity summed up in 64 bits. Burning and refuelling still refuse a
   capacity past 32 bits by name, so the clock stands at such a craft's next refuelling.
 - `ICampaignCraftRemoval.CloseInterceptionsOfRemovedCrafts` closes the open and pending windows whose craft is no longer at
-  its base, with their waiting messages. `Removed` calls it itself, so the two places that closed windows on their own
+  its base. `Removed` calls it itself, so the two places that closed windows on their own
   (`LoseDestroyedCraft`, `RemoveBaseAndCrafts`) no longer do. A sale calls it after its last refusal, so a refused one leaves
   the window (R4). A pending window can lose its craft too: a missile destroys the craft's base later in the pass in which
   a hunter attacked the craft.
@@ -532,7 +532,7 @@ preflight refuses or marks, budgets excepted, is one that the test calls direct.
 | Rosigma (4) | 2 to 4 | 0 to 6 | arrivals, lifts, ends |
 
 That is a tenth of the room that ADR 0058 names (about 55 a day on Rosigma, 130 on UFO and TFTD) or less, but for the
-first day of three saves, with 13 and 17 of the 130 and 6 of the 55. None of these days has a hunt or an interception, so the clauses for
+first day of two saves, with 17 of the 130 and 6 of the 55. None of these days has a hunt or an interception, so the clauses for
 them are held by the fixtures' tests alone.
 
 **Found and left:** the port never numbers a fight (`Craft::setInterceptionOrder`, `DogfightState.cpp:536-549`). It keeps the
@@ -541,6 +541,43 @@ number of a save, or sets it to 0, and numbers its windows by their slot; a save
 **The review of the plan** (R1 to R5, `d9604091`) is closed here: the comparison is for the private saves' days alone and the
 states that it left out are listed in "S3b" (R1); a craft's destination is read as the repair of its pursuit leaves it, in
 ADR 0058 and with a test (R2); two numbers of S0's table (R3); the window at a sale (R4); the caches (R5).
+
+## S5 — Ten-minute ticks and five-second events promoted (2026-12-31)
+
+`CampaignState.PromotionLevel` is ten minutes. `TimeEffects.Preflight` asks the clock's checks of every tick, then promotes it
+by its level or, at five seconds, by `IFiveSecondEvents.DueEvent`. A direct five-second tick runs no other check. A
+shadow, and a test's run at the level "none", run the whole old preflight with lifted budgets.
+
+- **Gone:** the promotion by a mark and the counting of marks; the defect "a shadow disagreed with its original's
+  preflight", as the campaign has no such preflight any more; the comparison of S4's test with it; the budgets of
+  `CraftRemoval.PlanReason` and of `ProjectHunting` for execution and the test of the events, which call an overload
+  without one (its forecasts compare until S10); `AssertBudgetMarked`; `StrategicWorldShortTickBudgetTests.cs`; the
+  headroom of the private saves. A mark has no effect. A forecast past even its lifted ceiling still refuses the tick,
+  whichever check says so (`CampaignHandlerTable.Refusal`), as it leaves the pass incomplete.
+- **The switch** takes five seconds, ten minutes or "none" alone: a direct ten-minute tick would have no check.
+- **The argument for each handler of a direct tick** (ADR 0058, "Why a direct five-second tick needs no proof"), read
+  again against `RetargetUfos`, `CheckCampaignEnding`, `MoveUfos`, `MoveCrafts` with `CraftThink`, `RepairCraftPursuit`,
+  `ArriveAtWorldTarget` and `QueueLanding`, the hunters of a returned craft, the waits and the clean-up of interceptions
+  and `RemoveDestroyedUfos`: nothing found that can still refuse or fail, and none of them reads the preflight's pass.
+  A window's craft is found by its key: a transfer in flight renames it (`Rebased`), a sale or a transfer from the hangar closes the
+  window (S4).
+- **States that last** (a UFO in a battle or without a mission, a craft whose target is itself) play their five-second
+  ticks directly. The level "none" still asks the old preflight there, so until S10 it refuses the last of these where the
+  game goes on to the next ten-minute tick.
+- **Better than before:** invalid data of a rule that an arriving UFO meets refuses the tick; in a direct tick it was a
+  defect (`InvalidRegionalWaypointIsRefusedBeforeTimeOrRandomStateChanges`).
+- `AssertTimeBlocked` with a budget's sentence now asserts that the tick plays like one with no promotion. These tests, and
+  names of theirs that still say "refuses" or "marked", go with their families (S6 to S13).
+
+**Measured** ([table](performance-baselines.md#ten-minute-ticks-and-five-second-events-promoted-phase-8-branch-6-s5-2026-12-31)):
+a steady day takes 26 to 88 ms and 23 to 35 MB, within the goal of 100 ms and 48 MB, on a machine that ran the unchanged
+control 1.2 to 1.8 times slower than in S2. One of three runs had one save at 102 ms. The private saves promote 0 to 5.7
+five-second ticks a day on the average of three days, and up to 17 on a first day at the shortest speed, as S4 counted.
+The test of the events takes 0.05 to 0.8 microseconds a tick. So it is not narrowed.
+
+**The review of S4's fixes** (one Medium, three Lows) is closed here: a pending window has no waiting message (text), the
+order in which several windows draw for their pilots has a test, two saves and not three are the exception (text), and the plan's
+row names the pilots' award.
 
 ## Left to build on
 
@@ -562,10 +599,10 @@ From this branch:
   there); the levels of `PrivateStrategicOneDayTests`.
 - **S2:** `StrategicWorldTestSupport.Direct` (the control) and `AssertTimeRefused`; `StrategicLongerTickTests` (the shape of
   a promoted tick); `CampaignPreflightOrder.LastOfTheClock`; `CampaignState.ComparedShadows` (0 where a test measures
-  promoted ticks); the file `StrategicWorldShortTickBudgetTests.cs` (the budgets of the short check, a case for each);
+  promoted ticks);
   `SupportedRangeException` for an overflow that names its number. Left open: the sentence of the mission sites' weights
   (S6); a craft whose saved position is off the globe's range, refused in the tick that launches it (S15).
-- **S3:** the staged mode over the whole suite, `python tools/verify-local.py --staging`; a test of what a short tick
+- **S3:** the staged mode over the whole suite, `python tools/verify-local.py --staging`; a test of what a five-second tick
   does on the campaign itself sets `CampaignState.StageEveryTick` to false. `StrategicWorldTestSupport.Described`
   compares events in order, `AssertSameState` states with their lists in order;
   `PrivateStrategicWorldTests.AssertLikeADirectRun` runs the control of a private save.
@@ -576,29 +613,27 @@ From this branch:
   a base defense.
 - **S4:** `IFiveSecondEvents.DueEvent` and `CampaignState.DueFiveSecondEvent` (asks it in a test);
   `StrategicWorldFiveSecondEventTests` (a test for each clause and lasting state; `AssertDirect` runs the tick on the campaign
-  itself), which a new event joins; the record of the comparison, which goes with the rest of S5;
+  itself), which a new event joins;
   `WorldPosition.Fold` for S15's raw point; `CloseInterceptionsOfRemovedCrafts` for any new way to remove a craft.
+- **S5:** `CampaignState.FiveSecondEvents` (counts the events asked for, in a test); `CampaignTimeProfile.FiveSecondEvents`; the budget
+  sentences, which `AssertTimeBlocked` takes for "plays" until each family takes its own.
 
 ## Next
 
-**S5, the rest: the level at ten minutes and five-second ticks by the test of their events**
-([plan](phase-8-plan.md#branch-6--strategic-promotion), row S5; ADR 0058, "The level is ten minutes" to "No budgets and no
-marks"; the points in "S3b", "For S5", which are not repeated here). About 600 changed lines and as many deleted. The
-test is there ("S4", above) and the defects are mended, so what is left:
+**S6, the forecasts of mission sites** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S6; ADR 0058, "A forecast is
+deleted with a reason for each of its sentences" and "The debriefing keeps its proof of a research grant"). About 1,150
+changed lines, of which 1,100 of the source go. The first family to go whole:
 
-- `CampaignState.PromotionLevel` becomes ten minutes, and `TimeEffects.Preflight` promotes a five-second tick for which
-  `IFiveSecondEvents.DueEvent` names an event. A direct one runs no other preflight.
-- The comparison with today's preflight (`CampaignState.FiveSecondEvents`, `RecordFiveSecondEvent`, the counting pass of
-  `PrivateStrategicOneDayTests`) ends with that preflight. The counts of events stay, as the measurement of promoted
-  five-second ticks a day.
-- Gone: the promotion by a mark, the counting of marks, the budgets of `ProjectHunting` and `CraftRemoval.PlanReason` with
-  the clock's test for one, `AssertBudgetMarked`, the ten-minute cases of `StrategicWorldShortTickBudgetTests.cs` and the
-  headroom in `PrivateStrategicOneDayTests`.
-- Tests whose tick for a lasting mark becomes a direct one are named in "For S5".
-- The argument for each handler of a direct tick checked against the code again, and the staged mode run over the classes
-  of the strategic campaign, as it shows a direct tick that differs from its shadow.
-- Measured in Release: the whole steady day of each private save against 100 ms and 48 MB; past it the test is narrowed
-  (ADR 0058, "When it is narrowed"). The counts of "S4" say that this is not expected.
+- What goes and what stays: "S3b", "What goes and what stays", row S6, with the shared helpers below the table
+  (`IsTargetKindMarker` stays). `SiteResearchItemForecast` moves to `CampaignWorldFlightFuel.cs` until S10.
+- Moved into execution first, each with a test: the values of "S3b", "Values that only a forecast looks at", S6 (a crashed ship
+  that a site still names, the limits on the number of sites, the crafts' part of `AllocateMarkerId` for sites and bases alike).
+- The guard that becomes a refusal: `CampaignMissionResearch.Grant`.
+- `MissionResearchForecast` reduced to the debriefing's proof, with a literal bound for all that add to its count
+  (`ICampaignMissionResearchInterruption.ValidationReason` too); `ForecastLimits.RunUnbudgeted` goes.
+- Weights past the range in a site's texture or despawn events get a sentence of their own (`WorldAlienMissionGeneration.Total`).
+- For each sentence that goes, this record says which of ADR 0058's four reasons holds. The budget sentences leave
+  `ForecastLimits.BudgetMarkReasons` and the inventory, and their tests with `AssertTimeBlocked` go or become outcomes.
+- The staged mode over the classes of sites, as execution on the shadow is now the only check.
 
-If it grows, the deletion of what marks and their tests leave behind becomes the next part; it has no effect by then.
-Then S6 (mission sites). Open decisions: none.
+Then S7 (newborn ships, the waves of a base's hunting). Open decisions: none.

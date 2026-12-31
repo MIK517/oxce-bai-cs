@@ -28,10 +28,10 @@ public sealed class CampaignCapabilityRegistryTests
     [Fact]
     public void StagePointsNeedAPromotedLevelAndTransientCopiesMustMatchByName()
     {
-        // ADR 0058: a tick below the half hour may run on the campaign itself, which nothing could put back after a recheck.
+        // ADR 0058: a five-second tick may run on the campaign itself, which nothing could put back after a recheck.
         var registry = new CampaignCapabilityRegistry();
-        foreach (var level in new[] { CampaignTimeTrigger.FiveSeconds, CampaignTimeTrigger.TenMinutes })
-            Assert.Throws<ArgumentOutOfRangeException>(() => registry.StagePoint(level, "no shadow", static (_, _) => true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => registry.StagePoint(CampaignTimeTrigger.FiveSeconds, "no shadow", static (_, _) => true));
+        registry.StagePoint(CampaignTimeTrigger.TenMinutes, "ten minutes", static (_, _) => false);
         registry.StagePoint(CampaignTimeTrigger.OneDay, "day", static (_, highest) => highest == CampaignTimeTrigger.OneMonth);
         registry.StagePoint(CampaignTimeTrigger.ThirtyMinutes, "half hour", static (_, _) => true);
         var original = new List<int> { 3 };

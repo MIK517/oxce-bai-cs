@@ -43,26 +43,28 @@ public sealed partial class CampaignState
     internal static readonly AsyncLocal<CampaignTimeTrigger?> PromotedFromInThisFlow = new();
 
     /// <summary>
-    /// The level from which every tick runs on a shadow that the campaign adopts, marked or not (ADR 0058, "The level is the
-    /// half hour"). A shorter tick is preflighted on the campaign and promoted only by a mark.
+    /// The level from which every tick runs on a shadow that the campaign adopts (ADR 0058, "The level is ten minutes"). A
+    /// five-second tick does so when an event is due in it (<see cref="World.IFiveSecondEvents"/>).
     /// </summary>
-    internal const CampaignTimeTrigger PromotionLevel = CampaignTimeTrigger.ThirtyMinutes;
+    internal const CampaignTimeTrigger PromotionLevel = CampaignTimeTrigger.TenMinutes;
 
     /// <summary>
     /// Test-only, for <see cref="PromotedFrom"/>: the level "none" (ADR 0058), the control of the copy. No tick is promoted;
-    /// each runs a promoted tick's steps on the campaign itself, with marks ignored and the forecast budgets lifted. A refusal
-    /// after the longer levels ran stops the campaign, as nothing can be put back.
+    /// each runs a promoted tick's steps on the campaign itself, with the forecast budgets lifted. A refusal after the longer
+    /// levels ran stops the campaign, as nothing can be put back.
     /// </summary>
     internal const CampaignTimeTrigger NeverPromoted = CampaignTimeTrigger.OneMonth + 1;
 
     /// <summary>
     /// Test-only (ADR 0058, "The test switch and the staged mode"): replaces <see cref="PromotionLevel"/> in the current async
-    /// flow. It is read once per advance command.
+    /// flow, by <see cref="CampaignTimeTrigger.FiveSeconds"/> or <see cref="NeverPromoted"/>; a level between them has no meaning,
+    /// as a direct ten-minute tick has no check. It is read once per advance command.
     /// </summary>
     internal static CampaignTimeTrigger PromotedFrom
     {
         get => PromotedFromInThisFlow.Value ?? (StageEveryTick ? CampaignTimeTrigger.FiveSeconds : PromotionLevel);
-        set => PromotedFromInThisFlow.Value = value;
+        set => PromotedFromInThisFlow.Value = value is CampaignTimeTrigger.FiveSeconds or PromotionLevel or NeverPromoted ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), "Ticks are promoted from ten minutes, from five seconds or never.");
     }
 
     /// <summary>
@@ -96,40 +98,19 @@ public sealed partial class CampaignState
     private static readonly AsyncLocal<long> ShadowComparisonsInThisFlow = new();
 
     /// <summary>
-    /// Test-only: what the test of the events says of the five-second ticks that the campaign preflights, beside what the
-    /// preflight says (ADR 0058, "The test switch and the staged mode"). It never changes a result.
+    /// Test-only: where the current async flow counts the five-second ticks that the test of their events was asked about, by
+    /// the event due, those without one included; null counts nothing. It is read once per advance command.
     /// </summary>
-    internal sealed class FiveSecondEventRecord
-    {
-        /// <summary>The ticks by the event that is due in them, those without one included.</summary>
-        internal Dictionary<World.FiveSecondEvent, int> Ticks { get; } = [];
-        /// <summary>The refusals and the marks, budgets excepted, of ticks in which the test finds no event.</summary>
-        internal SortedSet<string> Missed { get; } = new(StringComparer.Ordinal);
-    }
-
-    /// <summary>Test-only: where the current async flow records them; null records nothing. It is read once per advance command.</summary>
-    internal static FiveSecondEventRecord? FiveSecondEvents
+    internal static Dictionary<World.FiveSecondEvent, int>? FiveSecondEvents
     {
         get => FiveSecondEventsInThisFlow.Value;
         set => FiveSecondEventsInThisFlow.Value = value;
     }
 
-    private static readonly AsyncLocal<FiveSecondEventRecord?> FiveSecondEventsInThisFlow = new();
+    private static readonly AsyncLocal<Dictionary<World.FiveSecondEvent, int>?> FiveSecondEventsInThisFlow = new();
 
-    /// <summary>Test-only: the first event due in the next tick, were it a five-second one.</summary>
+    /// <summary>The first event due in the next tick, were it a five-second one.</summary>
     internal World.FiveSecondEvent DueFiveSecondEvent(CampaignTimeSpeed speed) => _handlers.Operation<World.IFiveSecondEvents>().DueEvent(speed);
-
-    private void RecordFiveSecondEvent(FiveSecondEventRecord record, CampaignTime next, CampaignTimeSpeed speed, string? refusal, List<string>? marks)
-    {
-        // The test is asked only once nothing holds the clock.
-        if (_handlers.ClockPreflight(next, CampaignTimeTrigger.FiveSeconds, speed, profile: null) is not null) return;
-        var due = DueFiveSecondEvent(speed);
-        record.Ticks[due] = record.Ticks.GetValueOrDefault(due) + 1;
-        if (due != World.FiveSecondEvent.None) return;
-        if (refusal is not null) record.Missed.Add(refusal);
-        foreach (var mark in marks ?? [])
-            if (!ForecastLimits.IsBudgetMark(mark)) record.Missed.Add(mark);
-    }
 
     private int _comparedShadows;
 

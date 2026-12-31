@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 139, bound 194, action 203, mark 78, input 497; 1132 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 140, bound 194, action 203, mark 78, input 497; 1133 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -167,6 +167,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The {parser} script of {owner} ({section}) is not in the content." — `Oxce.Gameplay/Battles/BattleBonusHooks.cs`
 - "The {scope} handler '{entry.Name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "The {what} '{name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
+- "Ticks are promoted from ten minutes, from five seconds or never." — `Oxce.Gameplay/Campaigns/CampaignPromotion.cs`
 - "Tile {tile} is outside the map." — `Oxce.Gameplay/Battles/BattleMovement.cs`
 - "Time script provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignTimeScriptValues.cs`
 - "Two {scope} handlers use order {entry.Order}; ordering must be explicit." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
@@ -589,7 +590,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "{player} is already attached." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "{player} is not attached to the session." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
 
-## Marks: a tick the forecasts cannot prove, or whose forecast exhausts its work budget (ADR 0048), runs on a shadow copy and is adopted (ADR 0035, "Promotion"); what the shadow cannot run is a decided refusal of ADR 0045
+## Marks: what the forecasts on a promoted tick's shadow cannot prove (ADR 0035, "Promotion"), or their work budgets, which are lifted there (ADR 0058); they have no effect, and what the shadow cannot run is a decided refusal of ADR 0045
 
 - "A base or site marker's identity can repeat one the forecast does not follow." — `Oxce.Gameplay/Campaigns/World/CampaignWorldIdentityNamespaces.cs`
 - "A deleted alien base's following craft speed alternatives are not followed by the forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs`

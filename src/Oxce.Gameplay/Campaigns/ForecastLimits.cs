@@ -7,7 +7,7 @@ namespace Oxce.Gameplay.Campaigns;
 /// </summary>
 internal static class ForecastLimits
 {
-    /// <summary>Work one campaign forecast pass may spend before it marks the tick (ADR 0048, part 1).</summary>
+    /// <summary>Work one campaign forecast pass may spend (ADR 0048, part 1); on a promoted tick's shadow it is lifted.</summary>
     public static long Work => Budget(1_000_000);
 
     /// <summary>
@@ -21,8 +21,8 @@ internal static class ForecastLimits
     private static readonly AsyncLocal<bool> UnbudgetedOnThisFlow = new();
 
     /// <summary>
-    /// Test-only (audit ST1, ADR 0048): every forecast work budget is divided by this in the current async flow, so a
-    /// test can drive a real campaign past its budgets (the day then completes by promotion). One by default.
+    /// Test-only (audit ST1, ADR 0048): every forecast work budget is divided by this in the current async flow. A tick must play
+    /// the same however small it is, as its forecasts run on a shadow, where the budgets are lifted. One by default.
     /// </summary>
     internal static long WorkBoundDivisor
     {
@@ -81,8 +81,8 @@ internal static class ForecastLimits
     }
 
     /// <summary>
-    /// Every reason a forecast returns when it exhausts a work budget (ADR 0048, part 1): the tick preflight takes one as a
-    /// mark, stops checking, and the tick is promoted. <c>tools/generate-refusal-inventory.py</c> reads this list into the
+    /// Every reason a forecast returns when it exhausts a work budget (ADR 0048, part 1). In a tick it can only be a budget lifted
+    /// on the shadow, past which the tick is refused. <c>tools/generate-refusal-inventory.py</c> reads this list into the
     /// inventory's mark class. The one work-limit sentence left out, <c>CampaignWorld.WaveWorkReason</c>, is an execution
     /// bound: an endless infiltration whose waves all spawn at once never ends in the reference.
     /// </summary>
@@ -104,21 +104,6 @@ internal static class ForecastLimits
         RetaliationTargetSelectionWork, UfoArrivalFollowerChecksWork, UfoEscortMovementWork, UfoOperationBaseLookupWork,
         UfoRetargetingWithGeneratedMissionsWork, UfoTakeoffTargetLookupWork,
     };
-
-    private static readonly AsyncLocal<long> BudgetMarksOnThisFlow = new();
-    private static readonly AsyncLocal<string?> LastBudgetMarkOnThisFlow = new();
-
-    /// <summary>Test-only: tick preflights in the current async flow that stopped at an exhausted budget.</summary>
-    internal static long BudgetMarks => BudgetMarksOnThisFlow.Value;
-
-    /// <summary>Test-only: the budget the last of <see cref="BudgetMarks"/> stopped at.</summary>
-    internal static string? LastBudgetMark => LastBudgetMarkOnThisFlow.Value;
-
-    internal static void CountBudgetMark(string reason)
-    {
-        BudgetMarksOnThisFlow.Value++;
-        LastBudgetMarkOnThisFlow.Value = reason;
-    }
 
     /// <summary>True when <paramref name="reason"/> is an exhausted forecast budget (<see cref="BudgetMarkReasons"/>).</summary>
     internal static bool IsBudgetMark(string reason) => BudgetMarkReasons.Contains(reason);

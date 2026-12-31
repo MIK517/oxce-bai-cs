@@ -227,22 +227,17 @@ internal static class StrategicWorldTestSupport
     /// </summary>
     /// <summary>
     /// The control of a promoted wave (S15e): a tick the forecast proves plays the same on a shadow as in place. One campaign
-    /// is restored with a capability that marks every tick, the other runs them directly (ADR 0058); after each tick their captures are equal.
+    /// runs with every tick promoted, the other with none (ADR 0058); after each tick their captures are equal.
     /// </summary>
     public static void AssertShadowPlaysLikeThePlainTick(RuntimeContent content, CampaignSnapshot snapshot, ulong seed, int ticks)
     {
-        var previous = CampaignState.TestCapabilities.Value;
-        CampaignState.TestCapabilities.Value = _ => [new DelegatedCampaignCapability(registry =>
-            registry.Restriction(9_990, "test restriction", static (_, _, _) => "Test restriction: every tick is promoted."))];
-        CampaignState forced;
-        try { forced = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed)); }
-        finally { CampaignState.TestCapabilities.Value = previous; }
+        var forced = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed));
         var plain = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed));
         for (var tick = 0; tick < ticks; tick++)
         {
             var promoted = CampaignState.PromotedTicks;
             Direct(() => plain.Execute(new AdvanceCampaignTime(1)));
-            forced.Execute(new AdvanceCampaignTime(1));
+            PromotedFrom(CampaignTimeTrigger.FiveSeconds, () => forced.Execute(new AdvanceCampaignTime(1)));
             Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             AssertSameState(plain.Capture(), forced.Capture());
         }
@@ -314,16 +309,16 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// Asserts that the next tick is refused with <paramref name="reason"/> and changes nothing. An exhausted forecast budget
-    /// (ADR 0048, part 1) marks a ten-minute or five-second tick instead: the real preflight must stop at exactly that budget, and
-    /// the tick is then promoted and adopted. A longer tick is promoted by its level and meets no budget (see <see cref="AssertBudgetMarked"/> for a promoted tick its shadow refuses).
+    /// Asserts that the next tick is refused with <paramref name="reason"/> and changes nothing. A forecast's budget is no
+    /// refusal: the forecasts run on the shadow of a promoted tick, where the budgets are lifted (ADR 0058), so a tick that would
+    /// exhaust one plays, and leaves the state of the same tick with no promotion. A five-second tick has no forecast at all.
     /// </summary>
     public static void AssertTimeBlocked(CampaignState campaign, string reason)
     {
         var before = campaign.Capture();
         if (ForecastLimits.IsBudgetMark(reason))
         {
-            AssertBudgetMarked(campaign, reason, before: before);
+            AssertPlaysPastABudget(campaign, before);
             return;
         }
         var result = campaign.Execute(new AdvanceCampaignTime(1));
@@ -332,53 +327,39 @@ internal static class StrategicWorldTestSupport
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
-    /// <summary>
-    /// The next tick's preflight stops at the budget <paramref name="reason"/> (ADR 0048, part 1) and the tick is promoted. A
-    /// half-hour or longer tick is promoted by its level (ADR 0058): its forecasts run only on the shadow, so no budget may be
-    /// met, however small. The shadow runs without budgets and is adopted (one tick, nothing blocks, the state of the same tick
-    /// run directly) when <paramref name="shadowRefusal"/> is null; otherwise the shadow meets that refusal and nothing changes.
-    /// </summary>
-    public static void AssertBudgetMarked(CampaignState campaign, string reason, string? shadowRefusal = null, CampaignSnapshot? before = null)
+    /// <summary>Whether the campaign promotes its next tick, by its level or by an event (ADR 0058).</summary>
+    private static bool PromotesNextTick(CampaignState campaign)
     {
-        before ??= campaign.Capture();
-        var marks = ForecastLimits.BudgetMarks;
-        var promoted = CampaignState.PromotedTicks;
+        campaign.Time.Advance(out var level);
+        return level >= CampaignState.PromotedFrom || campaign.DueFiveSecondEvent(CampaignTimeSpeed.FiveSeconds) != FiveSecondEvent.None;
+    }
+
+    private static void AssertPlaysPastABudget(CampaignState campaign, CampaignSnapshot before)
+    {
+        var promoted = CampaignState.PromotedTicks + (PromotesNextTick(campaign) ? 1 : 0);
         var result = campaign.Execute(new AdvanceCampaignTime(1));
-        before.Time.Advance(out var level);
-        if (level >= CampaignState.PromotedFrom) Assert.Equal(marks, ForecastLimits.BudgetMarks);
-        else Assert.Equal((marks + 1, reason), (ForecastLimits.BudgetMarks, ForecastLimits.LastBudgetMark));
-        var ticks = Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount;
-        if (shadowRefusal is null)
-        {
-            Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
-            Assert.Equal((1, promoted + 1), (ticks, CampaignState.PromotedTicks));
-            // A test's own random source does not go on from a snapshot's state.
-            if (campaign.Random is not SplitMix64RandomSource) return;
-            var direct = CampaignState.Restore(before, campaign.Content, new SplitMix64RandomSource(1));
-            Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(Direct(() => direct.Execute(new AdvanceCampaignTime(1))).Events[0]).Summary.TickCount);
-            AssertSameState(direct.Capture(), campaign.Capture());
-            return;
-        }
-        Assert.Equal((0, promoted), (ticks, CampaignState.PromotedTicks));
-        Assert.Equal(shadowRefusal, Assert.IsType<CampaignActionBlocked>(result.Events[^1]).Reason);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
+        Assert.Equal((1, promoted), (Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount, CampaignState.PromotedTicks));
+        // A test's own random source does not go on from a snapshot's state.
+        if (campaign.Random is not SplitMix64RandomSource) return;
+        var direct = CampaignState.Restore(before, campaign.Content, new SplitMix64RandomSource(1));
+        Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(Direct(() => direct.Execute(new AdvanceCampaignTime(1))).Events[0]).Summary.TickCount);
+        AssertSameState(direct.Capture(), campaign.Capture());
     }
 
     /// <summary>
     /// Asserts that the next tick, which a forecast could not prove once (S14), runs on a shadow and is adopted: it advances,
     /// nothing blocks it, it leaves the state and the events of the same tick run directly on a campaign (ADR 0058), and the
-    /// adopted campaign captures and restores to the same state. A second control strips what marks the tick (the hunters, or
-    /// what <paramref name="withoutMark"/> removes) and must leave the same funds, research and base stores; only a half-hour
-    /// or longer tick, or one that is <paramref name="controlAlsoMarked"/>, is promoted for it too.
+    /// adopted campaign captures and restores to the same state. A second control strips what the forecast could not prove (the hunters, or
+    /// what <paramref name="withoutMark"/> removes) and must leave the same funds, research and base stores.
     /// </summary>
     public static IReadOnlyList<ICampaignEvent> AssertTimePromoted(CampaignState campaign,
-        Func<CampaignSnapshot, CampaignSnapshot>? withoutMark = null, bool controlAlsoMarked = false)
+        Func<CampaignSnapshot, CampaignSnapshot>? withoutMark = null)
     {
         var promoted = CampaignState.PromotedTicks;
         var before = campaign.Capture();
         var direct = CampaignState.Restore(before, campaign.Content, new SplitMix64RandomSource(1));
-        // The same tick with no hunter needs no retargeting inputs, so it is not marked. What the production and the stocks did
-        // must be the same whether or not a hunter marked the tick.
+        // What the production and the stocks did must be the same whether or not a hunter is there.
         var control = CampaignState.Restore(withoutMark is not null ? withoutMark(before) : before with
         {
             World = before.World with { Ufos = [.. before.World.Ufos.Select(static ufo => ufo with { HunterKiller = false, Hunting = false })] },
@@ -387,11 +368,7 @@ internal static class StrategicWorldTestSupport
         Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
-        var plain = CampaignState.PromotedTicks;
         control.Execute(new AdvanceCampaignTime(1));
-        // (A scripted sale marks the tick whether or not a hunter is there: its control is promoted too.)
-        before.Time.Advance(out var level);
-        Assert.Equal(controlAlsoMarked || level >= CampaignState.PromotedFrom ? plain + 1 : plain, CampaignState.PromotedTicks);
         var expected = control.Capture();
         var adopted = campaign.Capture();
         Assert.Equal(Described(Direct(() => direct.Execute(new AdvanceCampaignTime(1)).Events)), Described(result.Events));

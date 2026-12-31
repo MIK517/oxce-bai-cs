@@ -1239,3 +1239,31 @@ A promoted tick's steps from the half hour, in microseconds, for UFO and TFTD an
 A mark or a budget can now be met by ten-minute and five-second ticks only. With every budget divided by up to 10,000, UFO and TFTD `Begining` meet
 one first at more than 2,000 and Rosigma `Early`, `Middle` and `_autogeo_` at more than 1,000; the other six saves meet none, so the test records
 no headroom for them.
+
+## Ten-minute ticks and five-second events promoted (Phase 8 branch 6 S5, 2026-12-31)
+
+The same test and machine, now that the game promotes every ten-minute and longer tick and a five-second one in which an event is due; a
+direct five-second tick has the test of its events in place of the preflight. The last of three runs in a row, in ms / MB, with the promoted
+five-second ticks a day (the average of all three days):
+
+| Save | None | The game | Events a day |
+|---|---:|---:|---:|
+| UFO `Begining` | 26.5 / 0.5 | 69.6 / 26.9 | 5.3 |
+| UFO `IronMode` | 12.4 / 0 | 37 / 23.9 | 0 |
+| UFO `Middle` | 19 / 1.9 | 33 / 25.4 | 4.3 |
+| UFO `_autogeo_` | 26.3 / 1.9 | 29.3 / 25.4 | 4.7 |
+| TFTD `Begining` | 17.8 / 0.1 | 27.5 / 25.6 | 5.7 |
+| TFTD `IronMode` | 11.9 / 0 | 26.4 / 24.7 | 0 |
+| TFTD `Middle` | 12.2 / 0.1 | 26.6 / 23.4 | 1 |
+| Rosigma `Begining` | 12.1 / 0.6 | 87.8 / 26.3 | 2 |
+| Rosigma `Early` | 19.4 / 1.9 | 76.9 / 34.8 | 4 |
+| Rosigma `Middle` | 17.5 / 1.1 | 75.2 / 33.3 | 2.7 |
+| Rosigma `_autogeo_` | 17.3 / 1.1 | 75.5 / 33.3 | 2.7 |
+
+The machine was slower than for the tables above, with other programs open: the control "none", whose steps did not change, took 1.2 to 1.8
+times S2's time. In the three runs the dearest day took 85 to 102 ms, once above the goal of 100 ms: Rosigma `Begining` with 101.6 in the second run, whose
+controls were the slowest (85.4 and 87.8 in the last two). The allocation is the same within 1 MB and does not depend on the machine.
+
+A promoted tick's steps, in microseconds, for UFO and TFTD and for Rosigma: shadow copy 113–192 and 348–420; shadow preflight 10–24 and
+16–27; handlers 4–19 and 7–16; validation 3–9 and 48–52; adoption 2–7 and 3–5. The test of the events takes 0.05 to 0.8 microseconds a
+tick, so 1 to 14 ms a day; the whole preflight that a five-second tick had before is gone.

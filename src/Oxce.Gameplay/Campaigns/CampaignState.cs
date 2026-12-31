@@ -610,51 +610,48 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         // GeoscapeState::popup's _pause.
         private bool _paused;
 
-        /// <summary>The unproven marks of the last preflight (ADR 0035, "Promotion"); null or empty when it had none.</summary>
-        internal List<string>? Marks;
-
         /// <summary>True on a promoted tick's shadow: a stage recheck that fails refuses the tick instead of faulting the campaign.</summary>
         private bool _promoting;
 
-        /// <summary>The level from which ticks are promoted, and whether it promotes the tick that was preflighted last.</summary>
+        /// <summary>The level from which ticks are promoted, five seconds only in tests.</summary>
         private readonly CampaignTimeTrigger _promotedFrom = PromotedFrom;
         private readonly int _fiveSecondShare = FiveSecondShare;
-        private bool _promotedByLevel;
-        private readonly FiveSecondEventRecord? _eventRecord = FiveSecondEvents;
+        private readonly Dictionary<World.FiveSecondEvent, int>? _countedEvents = FiveSecondEvents;
 
         /// <summary>The test level <see cref="NeverPromoted"/>: the steps of a promoted tick on the campaign itself.</summary>
         internal bool Direct => _promotedFrom == NeverPromoted;
 
+        // ADR 0058, "The shape of a promoted tick": the campaign checks only what holds the clock. A tick that is not promoted then
+        // needs no other check ("Why a direct five-second tick needs no proof"); a shadow, and a direct run, check all.
         public string? Preflight(CampaignTime nextTime, CampaignTimeTrigger highestTrigger)
         {
-            Marks?.Clear();
-            _promotedByLevel = !_promoting && highestTrigger >= _promotedFrom &&
-                (highestTrigger != CampaignTimeTrigger.FiveSeconds || InFiveSecondShare(nextTime, _fiveSecondShare));
-            // ADR 0058, "The shape of a promoted tick": the campaign checks only what holds the clock, the shadow all.
-            if (_promotedByLevel) return campaign._handlers.ClockPreflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile);
-            var reason = campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile, ref Marks);
-            if (_eventRecord is not null && !_promoting && highestTrigger == CampaignTimeTrigger.FiveSeconds)
-                campaign.RecordFiveSecondEvent(_eventRecord, nextTime, SelectedSpeed, reason, Marks);
-            // Directly run, a mark is ignored, but a budget past its lifted ceiling left the pass incomplete.
-            return reason ?? (Direct ? BudgetMark : null);
+            HasPromotion = false;
+            if (_promoting || Direct) return campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile);
+            if (campaign._handlers.ClockPreflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile) is { } held) return held;
+            HasPromotion = highestTrigger >= PromotionLevel ||
+                _promotedFrom == CampaignTimeTrigger.FiveSeconds && InFiveSecondShare(nextTime, _fiveSecondShare) || HasDueEvent();
+            return null;
         }
 
-        private string? BudgetMark => Marks?.Find(ForecastLimits.IsBudgetMark);
+        private bool HasDueEvent()
+        {
+            var steps = new CampaignTimeProfile.Steps(campaign._timeProfile);
+            var due = campaign.DueFiveSecondEvent(SelectedSpeed);
+            steps.Mark(CampaignTimeProfile.FiveSecondEvents);
+            if (_countedEvents is not null) _countedEvents[due] = _countedEvents.GetValueOrDefault(due) + 1;
+            return due != World.FiveSecondEvent.None;
+        }
 
-        public bool HasPromotion => _promotedByLevel || (!Direct && Marks is { Count: > 0 });
+        public bool HasPromotion { get; private set; }
 
-        // ADR 0058: a half-hour or longer tick, and a shorter one that the preflight could only mark (ADR 0035, "Promotion"),
-        // runs on a shadow with every level. If the shadow's handlers complete, the campaign adopts its state, the random
-        // source's state (shared, so already advanced) and its notifications; otherwise the tick is refused with the reason
-        // and the real campaign is untouched.
+        // ADR 0058: a ten-minute or longer tick, and a five-second one in which an event is due, runs on a shadow with every level.
+        // If the shadow's handlers complete, the campaign adopts its state, the random source's state (shared, so already
+        // advanced) and its notifications; otherwise the tick is refused with the reason and the real campaign is untouched.
         public string? Promote(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, out bool paused)
         {
             paused = false;
             var randomState = campaign._random.State;
             var budgeted = !ForecastLimits.Unbudgeted;
-            // A tick promoted by its level has its first whole preflight on the shadow, so a refusal there is the tick's; so has
-            // one whose real preflight stopped at a budget. Otherwise that preflight completed and the shadow must agree with it.
-            var preflightedHere = _promotedByLevel || BudgetMark is not null;
             var (refusable, adopted) = (false, false);
             try
             {
@@ -668,16 +665,10 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 // ADR 0048, part 1: the shadow's forecasts run without their work budgets, so the pass its execution reads is
                 // complete.
                 ForecastLimits.Unbudgeted = true;
-                refusable = preflightedHere;
-                if (effects.Preflight(nextTime, highestTrigger) is { } first)
-                {
-                    if (preflightedHere) return first;
-                    throw new InvalidOperationException($"A shadow campaign disagreed with its original's preflight: {first}");
-                }
-                // A forecast past even its lifted ceiling (ForecastLimits.UnbudgetedCeiling) refuses the tick: nothing real
-                // has changed (audit S1-H1).
-                if (effects.BudgetMark is { } exhausted) return exhausted;
                 refusable = true;
+                // The tick's first whole preflight, so a refusal is the tick's, as is a forecast past even its lifted ceiling
+                // (ForecastLimits.UnbudgetedCeiling): nothing real has changed (audit S1-H1).
+                if (effects.Preflight(nextTime, highestTrigger) is { } refusal) return refusal;
                 steps.Mark(CampaignTimeProfile.PromotionPrefix + "shadow preflight");
                 var stages = effects.StagePoints(nextTime, highestTrigger) & ((2 << (int)highestTrigger) - 2);
                 var shadowPaused = false;
@@ -703,8 +694,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 return null;
             }
             // From the shadow's first preflight to the validators these refuse the tick, as nothing real has changed. Before and
-            // after they are defects: a copy that cannot be made of what the campaign holds, a shadow that fails a preflight which
-            // the campaign passed, and an adoption that stops half way.
+            // after they are defects: a copy that cannot be made of what the campaign holds, and an adoption that stops half way.
             catch (Exception error) when (refusable && TickRefusal(error, highestTrigger) is not null) { return TickRefusal(error, highestTrigger); }
             finally
             {
@@ -729,8 +719,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         // On a promoted tick's shadow, or directly run on the campaign itself; no other tick has a stage point.
         public void Restage(CampaignTime current, CampaignTimeTrigger remainingHighestTrigger)
         {
-            // A mark is expected here, but a budget past its lifted ceiling left the pass incomplete: the tick is refused (S1-H1).
-            if ((Preflight(current, remainingHighestTrigger) ?? BudgetMark) is not { } reason) return;
+            if (Preflight(current, remainingHighestTrigger) is not { } reason) return;
             if (_promoting) throw new UnsupportedTickException(reason);
             // The higher levels already ran, so the campaign is mid-tick: refuse every later command.
             campaign._faulted = $"A tick run without a shadow was refused after its longer levels: {reason}";
@@ -741,11 +730,11 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private static readonly AsyncLocal<bool?> StageEveryTickOnThisFlow = new();
 
     /// <summary>
-    /// Test-only, the staged mode (ADR 0058, "The test switch and the staged mode"): ten-minute and five-second ticks are
+    /// Test-only, the staged mode (ADR 0058, "The test switch and the staged mode"): five-second ticks without an event are
     /// promoted too (<see cref="PromotedFrom"/>, <see cref="FiveSecondShare"/>) and every new shadow is compared
-    /// (<see cref="ComparedShadows"/>). It never changes a state; a difference is a defect in the copy, in the adoption or in a
-    /// forecast. Setting it applies to the current async flow, ahead of <see cref="StageEveryTickEverywhere"/>, so a test of what
-    /// a short tick does on the campaign itself (its marks, its cost, its draws from a test's own source) can turn it off.
+    /// (<see cref="ComparedShadows"/>). It never changes a state; a difference is a defect in the copy, in the adoption, in a
+    /// forecast or in the test of the events. Setting it applies to the current async flow, ahead of
+    /// <see cref="StageEveryTickEverywhere"/>, so a test of what a five-second tick does on the campaign itself can turn it off.
     /// </summary>
     internal static bool StageEveryTick
     {

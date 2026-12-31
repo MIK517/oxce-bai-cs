@@ -19,8 +19,8 @@ public interface ICampaignTimeEffects
     void Restage(CampaignTime current, CampaignTimeTrigger remainingHighestTrigger) { }
 
     /// <summary>
-    /// True when the tick that passed the last preflight is promoted: by its level, from the half hour on (ADR 0058), for which
-    /// the preflight checked only what holds the clock, or by an unproven mark (ADR 0035, "Promotion").
+    /// True when the tick that passed the last preflight, which checked only what holds the clock, is promoted (ADR 0058): by its
+    /// level, from ten minutes on, or for an event that is due in its five seconds.
     /// </summary>
     bool HasPromotion => false;
 

@@ -7,9 +7,9 @@ using static Oxce.Benchmarks.PublicCampaignFixtures;
 namespace Oxce.Benchmarks;
 
 /// <summary>
-/// One midnight tick of a populated world, run on a shadow copy that is adopted, as every half-hour and longer tick is (Phase 8
+/// One midnight tick of a populated world, run on a shadow copy that is adopted, as every ten-minute and longer tick is (Phase 8
 /// branch 6, ADR 0058), and with the same steps directly on the campaign. The difference is the cost of a promotion: a
-/// capture, a restore, the validators and the adoption, 48 times a day.
+/// capture, a restore, the validators and the adoption, 144 times a day.
 /// </summary>
 [MemoryDiagnoser]
 [InvocationCount(1)]

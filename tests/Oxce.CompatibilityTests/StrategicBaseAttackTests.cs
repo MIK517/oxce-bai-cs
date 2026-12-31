@@ -101,23 +101,17 @@ public sealed class StrategicBaseAttackTests
     [Fact]
     public void APromotedTickThatOpensTheDefenseWindowAdoptsItWithTheParkedUfo()
     {
-        // The staged mode would promote the control too.
-        CampaignState.StageEveryTick = false;
         // The window is not saved and parks its UFO without a destination, which a snapshot captures as an anonymous waypoint;
         // the campaign that adopts the shadow takes the live record back and the window with it (S15e).
         var (content, original, baseId) = Create(defended: true);
         var snapshot = original.Capture();
-        var previous = CampaignState.TestCapabilities.Value;
-        CampaignState.TestCapabilities.Value = _ => [new DelegatedCampaignCapability(registry =>
-            registry.Restriction(9_990, "test restriction", static (_, _, _) => "Test restriction: every tick is promoted."))];
-        CampaignState campaign;
-        try { campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11)); }
-        finally { CampaignState.TestCapabilities.Value = previous; }
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
         var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
         var promoted = CampaignState.PromotedTicks;
 
+        // The UFO arrives at the base, which is an event of a five-second tick.
         var result = campaign.Execute(new AdvanceCampaignTime(1));
-        var expected = control.Execute(new AdvanceCampaignTime(1));
+        var expected = Direct(() => control.Execute(new AdvanceCampaignTime(1)));
 
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
@@ -142,10 +136,10 @@ public sealed class StrategicBaseAttackTests
         var snapshot = original.Capture();
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
         var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
-        var expected = control.Execute(new AdvanceCampaignTime(1)).Events;
+        var expected = Direct(() => control.Execute(new AdvanceCampaignTime(1)).Events);
         var promoted = CampaignState.PromotedTicks;
 
-        var events = PromotedFrom(CampaignTimeTrigger.FiveSeconds, () => campaign.Execute(new AdvanceCampaignTime(1)).Events);
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
 
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.Single(events.OfType<DeploymentRequested>());

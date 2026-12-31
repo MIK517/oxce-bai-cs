@@ -66,14 +66,13 @@ prints where the time goes by phase, and confirm with the benchmark.
 Ticks that run on a shadow copy have a goal of their own within that target
 ([ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes)), measured by
 `PrivateStrategicOneDayTests` on every staged save, on the days after the first. It is for a day with every tick of ten
-minutes and longer promoted and every five-second tick in which one of ADR 0058's events is due, which the game has from
-Phase 8 branch 6 S5 on. The measured numbers are from the test switch at ten minutes (S1 and S2): without the five-second
-ticks, and with a second preflight for each ten-minute tick, which S5 to S14 take away:
+minutes and longer promoted and every five-second tick in which one of ADR 0058's events is due, which the game has since
+Phase 8 branch 6 S5. The preflight on each shadow is still in the numbers; S6 to S14 take it away:
 
 | Goal for a steady day, Release, every staged save | Measured (2026-12-31, Release, Windows) | Status |
 |---|---:|---|
-| at most 100 ms | 25 to 69 ms from ten minutes; 15 to 36 ms from the half hour, the level until S5 | Met without the five-second ticks, which S5 measures. |
-| at most 48 MB allocated | 23 to 34 MB from ten minutes; 7.9 to 13.0 MB from the half hour | The same ([S1's](performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31) and [S2's numbers](performance-baselines.md#every-half-hour-and-longer-tick-promoted-phase-8-branch-6-s2-2026-12-31)). |
+| at most 100 ms | 26 to 88 ms (S5), on a day on which the machine was slower than for S2's 25 to 69 ms | Met; one save took 102 ms in one of three runs, whose controls were slow too. |
+| at most 48 MB allocated | 23 to 35 MB | Met ([S5's numbers](performance-baselines.md#ten-minute-ticks-and-five-second-events-promoted-phase-8-branch-6-s5-2026-12-31)). |
 
 The soft 0.6 s above stays the outer target. If a day misses the goal, fewer five-second ticks are promoted (ADR 0058).
 The allocation goal was 32 MB while only half hours were promoted, twice what Rosigma allocated before; neither number is

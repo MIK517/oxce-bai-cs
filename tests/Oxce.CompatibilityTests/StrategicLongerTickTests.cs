@@ -7,20 +7,21 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 8 branch 6 S2 (ADR 0058, "The shape of a promoted tick"): every half-hour and longer tick runs on a shadow that the
-/// campaign adopts. The campaign itself checks only what holds the clock; the shadow repeats the old preflight, runs the longer
-/// levels, then the short check once on the state they left, then the ten-minute and five-second levels. The test level
-/// "none" runs the same steps on the campaign itself.
+/// Phase 8 branch 6 (ADR 0058, "The shape of a promoted tick"): every ten-minute and longer tick runs on a shadow that the
+/// campaign adopts. The campaign itself checks only what holds the clock, which is all that a five-second tick needs; the shadow
+/// repeats the old preflight, runs the longer levels, then the short check once on the state they left, then the ten-minute and
+/// five-second levels. The test level "none" runs the same steps on the campaign itself.
 /// </summary>
 public sealed class StrategicLongerTickTests
 {
-    // The staged mode promotes the ten-minute ticks too, which here show what is not promoted by its level.
+    // The staged mode promotes the five-second ticks too, which here show what is not promoted.
     public StrategicLongerTickTests() => CampaignState.StageEveryTick = false;
 
     private const string Counter = "longer-tick-test";
     private static readonly CampaignTime MonthEnd = new(1, 31, 1, 1999, 23, 59, 55);
     private static readonly CampaignTime HalfHourEnd = new(5, 1, 1, 1999, 1, 29, 55);
     private static readonly CampaignTime TenMinutesEnd = new(5, 1, 1, 1999, 1, 9, 55);
+    private static readonly CampaignTime FiveSecondsEnd = new(5, 1, 1, 1999, 1, 9, 45);
 
     private static RuntimeContent Content => StrategicReadinessTestContent.Load("strategic-world.rul");
 
@@ -63,14 +64,16 @@ public sealed class StrategicLongerTickTests
         // (ADR 0035) stays until S11.
         { "month", ["shadow check 5", "shadow run 5", "shadow check 4", "shadow run 4", "shadow run 3", "shadow run 2", "shadow check 1", "shadow run 1", "shadow run 0"] },
         { "half hour", ["shadow check 2", "shadow run 2", "shadow check 1", "shadow run 1", "shadow run 0"] },
-        { "ten minutes", ["campaign check 1", "campaign run 1", "campaign run 0"] },
+        { "ten minutes", ["shadow check 1", "shadow run 1", "shadow run 0"] },
+        { "five seconds", ["campaign run 0"] },
     };
 
     private static CampaignTime Time(string tick) => tick switch
     {
         "month" => MonthEnd,
         "half hour" => HalfHourEnd,
-        _ => TenMinutesEnd,
+        "ten minutes" => TenMinutesEnd,
+        _ => FiveSecondsEnd,
     };
 
     [Theory]
@@ -86,9 +89,10 @@ public sealed class StrategicLongerTickTests
         var direct = Direct(() => control.Execute(new AdvanceCampaignTime(1)).Events);
 
         Assert.Equal(steps, trace);
-        Assert.Equal(promoted + (tick == "ten minutes" ? 0 : 1), CampaignState.PromotedTicks);
-        // Without a shadow the same steps run on the campaign itself, with the same outcome.
-        Assert.Equal(steps.Select(static step => step.Replace("shadow", "campaign", StringComparison.Ordinal)), directTrace);
+        Assert.Equal(promoted + (tick == "five seconds" ? 0 : 1), CampaignState.PromotedTicks);
+        // Without a shadow the same steps run on the campaign itself, with the same outcome, and a five-second tick has its check.
+        string[] directSteps = [.. steps.Select(static step => step.Replace("shadow", "campaign", StringComparison.Ordinal))];
+        Assert.Equal(tick == "five seconds" ? ["campaign check 0", .. directSteps] : directSteps, directTrace);
         Assert.Equal(Described(direct), Described(events));
         AssertSameState(control.Capture(), campaign.Capture());
         Assert.Equal(control.Random.State, campaign.Random.State);
@@ -104,11 +108,14 @@ public sealed class StrategicLongerTickTests
         Assert.Equal(["shadow check 2", "shadow run 2", "shadow check 1", "shadow run 1", "shadow run 0"], trace);
     }
 
-    [Fact]
-    public void WhatHoldsTheClockIsCheckedOnTheCampaignBeforeAShadowIsMade()
+    [Theory]
+    [InlineData("half hour")]
+    [InlineData("ten minutes")]
+    [InlineData("five seconds")]
+    public void WhatHoldsTheClockIsCheckedOnTheCampaignBeforeAnyTick(string tick)
     {
         List<string> trace = [];
-        var campaign = Build(HalfHourEnd, trace, static (_, own, registry) =>
+        var campaign = Build(Time(tick), trace, static (_, own, registry) =>
             registry.Preflight(CampaignPreflightOrder.LastOfTheClock - 1, "test hold", (_, _) => own ? "Test hold." : null));
         AssertTimeRefused(campaign, "Test hold.");
         Assert.Empty(trace);
@@ -130,31 +137,10 @@ public sealed class StrategicLongerTickTests
             }));
         AssertTimeRefused(campaign, "Test refusal.");
         Assert.Equal([false], asked);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AMarkOfTheClocksChecksIsIgnoredOnTheCampaign(bool budget)
-    {
-        // CraftRemoval.PlanReason charges a budget there until S5, and the checks after the mark must still be asked.
-        const string hold = "Test hold behind the mark.";
-        var held = false;
-        var campaign = Build(HalfHourEnd, null, (_, own, registry) =>
-        {
-            const int order = CampaignPreflightOrder.LastOfTheClock - 2;
-            if (budget) registry.Preflight(order, "test mark", (_, _) => own ? ForecastLimits.CraftTargetRemovalWork : null);
-            else registry.Restriction(order, "test mark", (_, _, _) => own ? "Test mark." : null);
-            registry.Preflight(order + 1, "test hold", (_, _) => own && held ? hold : null);
-        });
-        var (promoted, marks) = (CampaignState.PromotedTicks, ForecastLimits.BudgetMarks);
-        held = true;
-        AssertTimeRefused(campaign, hold);
-        held = false;
-
+        // A direct five-second tick has no forecast at all.
+        typeof(CampaignState).GetProperty(nameof(CampaignState.Time))!.SetValue(campaign, FiveSecondsEnd);
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(campaign.Execute(new AdvanceCampaignTime(1)).Events[0]).Summary.TickCount);
-
-        Assert.Equal((promoted + 1, marks), (CampaignState.PromotedTicks, ForecastLimits.BudgetMarks));
+        Assert.Equal([false], asked);
     }
 
     [Theory]
@@ -197,6 +183,7 @@ public sealed class StrategicLongerTickTests
     }
 
     [Theory]
+    [InlineData(0, "the five seconds' tick")]
     [InlineData(1, "the ten minutes' tick")]
     [InlineData(2, "the half hour's tick")]
     [InlineData(3, "the hour's tick")]
@@ -206,6 +193,7 @@ public sealed class StrategicLongerTickTests
     {
         CampaignTime time = level switch
         {
+            0 => FiveSecondsEnd,
             1 => TenMinutesEnd,
             2 => HalfHourEnd,
             3 => new(5, 1, 1, 1999, 1, 59, 55),
@@ -214,12 +202,12 @@ public sealed class StrategicLongerTickTests
         };
         var largest = int.MaxValue;
         var campaign = Build(time, null, (_, _, registry) =>
+            registry.Timed((CampaignTimeTrigger)Math.Min(level, 1), 9_100, "test overflow", _ => largest = checked(largest + 1)));
+        PromotedFrom(level == 0 ? CampaignTimeTrigger.FiveSeconds : CampaignState.PromotionLevel, () =>
         {
-            // The ten-minute tick is promoted by a mark.
-            registry.Restriction(9_940, "test mark", static (_, _, _) => "Test mark.");
-            registry.Timed(CampaignTimeTrigger.TenMinutes, 9_100, "test overflow", _ => largest = checked(largest + 1));
+            AssertTimeRefused(campaign, OutOfRange(place));
+            return true;
         });
-        AssertTimeRefused(campaign, OutOfRange(place));
     }
 
     [Theory]
@@ -227,41 +215,16 @@ public sealed class StrategicLongerTickTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void AShadowThatCannotBeMadeIsADefect(bool marked, bool overflow)
+    public void AShadowThatCannotBeMadeIsADefect(bool tenMinutes, bool overflow)
     {
         // Audit S2-M2: the shadow is restored from what the campaign has just captured, so no rule or save is judged there.
         Exception error = overflow ? new OverflowException("Test copy.") : new System.IO.InvalidDataException("Test copy.");
-        var campaign = Build(marked ? TenMinutesEnd : HalfHourEnd, null, (_, own, registry) =>
+        var campaign = Build(tenMinutes ? TenMinutesEnd : HalfHourEnd, null, (_, own, registry) =>
         {
-            if (marked) registry.Restriction(9_940, "test mark", static (_, _, _) => "Test mark.");
             registry.Restore(_ => { if (!own) throw error; });
             registry.Adopt("test copy", registry, static (_, _) => { });
         });
         AssertDefect(campaign, error);
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void AnExceptionOfAShadowsPreflightThatTheCampaignPassedIsADefect(int kind)
-    {
-        // Audit S2-M2: like a reason there (StrategicPromotionTests), for a tick that only a mark promoted.
-        Exception error = kind switch
-        {
-            0 => new OverflowException("Test failure."),
-            1 => new System.IO.InvalidDataException("Test failure."),
-            _ => new UnsupportedTickException("Test failure."),
-        };
-        CampaignState Marked(bool budget) => Build(TenMinutesEnd, null, (_, own, registry) =>
-        {
-            if (budget) registry.Preflight(9_940, "test budget", static (_, _) => ForecastLimits.Budget(1_000) < 2_000 ? ForecastLimits.ArcScriptsWork : null);
-            else registry.Restriction(9_940, "test mark", static (_, _, _) => "Test mark.");
-            registry.Preflight(9_950, "test failure", (_, _) => own ? null : throw error);
-        });
-        AssertDefect(Marked(budget: false), error);
-        // The campaign's preflight stopped at a budget, so the shadow is the first to ask the check behind it.
-        AssertTimeRefused(Marked(budget: true), kind == 0 ? OutOfRange("the ten minutes' tick") : error.Message);
     }
 
     private static void AssertDefect(CampaignState campaign, Exception error)
@@ -274,20 +237,28 @@ public sealed class StrategicLongerTickTests
         Assert.False(ForecastLimits.Unbudgeted);
     }
 
-    [Fact]
-    public void ABudgetPastItsLiftedCeilingOnlyOnWhatTheHalfHourLeftRefusesTheTick()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABudgetPastItsLiftedCeilingOnlyOnWhatTheHalfHourLeftRefusesTheTick(bool marks)
     {
+        // Also where every other reason of the check is a mark without effect.
         // Audit S2-M4: the charge passes a thousand times the bound, but only at the short check; the first preflight and every
         // other forecast stay within theirs.
         var charge = 2_000L * ForecastLimits.UnbudgetedCeiling;
         List<CampaignTimeTrigger> charged = [];
         var campaign = Build(HalfHourEnd, null, (owner, _, registry) =>
-            registry.Preflight(9_950, "test short budget", (_, highest) =>
+        {
+            if (marks) registry.Restriction(9_950, "test short budget", (_, highest, _) => Check(highest));
+            else registry.Preflight(9_950, "test short budget", (_, highest) => Check(highest));
+
+            string? Check(CampaignTimeTrigger highest)
             {
                 if (owner.PeekNextId(Counter) == 1) return null;
                 charged.Add(highest);
                 return charge > ForecastLimits.Budget(1_000) ? ForecastLimits.ArcScriptsWork : null;
-            }));
+            }
+        });
         AssertTimeRefused(campaign, ForecastLimits.ArcScriptsWork);
         Assert.Equal([CampaignTimeTrigger.TenMinutes], charged);
         charge = 2_000;
@@ -309,9 +280,9 @@ public sealed class StrategicLongerTickTests
     }
 
     [Fact]
-    public void WithoutAShadowMarksAreIgnoredAndTheBudgetsLiftedOnEveryTick()
+    public void MarksAreIgnoredAndTheBudgetsLiftedWithAndWithoutAShadow()
     {
-        // Both ticks of the ten minutes to the half hour: a marked one would be promoted, a plain budget would stop the control.
+        // From one ten-minute tick to the next, a half hour: a mark or a plain budget would stop either run.
         List<bool> lifted = [];
         void Marked(CampaignState owner, bool own, CampaignCapabilityRegistry registry)
         {
@@ -326,7 +297,8 @@ public sealed class StrategicLongerTickTests
         Assert.False(ForecastLimits.Unbudgeted);
         var promoted = CampaignState.PromotedTicks;
         Advance(campaign);
-        Assert.Equal(promoted + 121, CampaignState.PromotedTicks);
+        Assert.Equal(promoted + 2, CampaignState.PromotedTicks);
+        Assert.Equal([true, true, true, true], lifted);
         AssertSameState(control.Capture(), campaign.Capture());
 
         // Every tick pauses, as the test handlers notify.

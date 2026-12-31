@@ -3993,7 +3993,7 @@ public sealed partial class StrategicWorldHuntingTests
                 if (scripted)
                 {
                     // A scripted sale has no forecast: what the funds decide later in the hour waits for S14's mark.
-                    AssertTimePromoted(campaign, controlAlsoMarked: true);
+                    AssertTimePromoted(campaign);
                     continue;
                 }
                 var result = campaign.Execute(new AdvanceCampaignTime(1));

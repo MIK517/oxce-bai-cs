@@ -178,9 +178,9 @@ internal sealed class CampaignCapabilityRegistry
     }
 
     /// <summary>
-    /// A named restriction that promotion may lift (ADR 0035, "Promotion"): a check whose reason is an unproven mark, not a
-    /// refusal. The check goes on building what execution reads, the tick runs on a shadow and is adopted when its handlers
-    /// complete; a handler that meets a case it cannot run throws <see cref="UnsupportedTickException"/> and the tick is refused.
+    /// A check whose reason is a mark, not a refusal (ADR 0035, "Promotion"): what its forecast cannot prove. Every tick that is
+    /// checked runs on a shadow (ADR 0058), so the mark has no effect; a handler that meets a case it cannot run throws
+    /// <see cref="UnsupportedTickException"/> and the tick is refused.
     /// </summary>
     public void Restriction(int order, string name, CampaignTimePreflight check)
     {
@@ -197,8 +197,8 @@ internal sealed class CampaignCapabilityRegistry
 
     /// <summary>
     /// A stage point (ADR 0035): when <paramref name="applies"/> holds for the next tick, the rest of that tick after
-    /// <paramref name="level"/> is preflighted again on the shadow that has run the handlers down to that level. Only a tick
-    /// that is promoted by its level always has a shadow (ADR 0058), so a shorter level can have none.
+    /// <paramref name="level"/> is preflighted again on the shadow that has run the handlers down to that level. Only a
+    /// ten-minute or longer tick always has a shadow (ADR 0058), so a five-second one can have none.
     /// </summary>
     public void StagePoint(CampaignTimeTrigger level, string name, Func<CampaignTime, CampaignTimeTrigger, bool> applies)
     {
@@ -219,7 +219,7 @@ internal sealed class CampaignCapabilityRegistry
 
     /// <summary>
     /// Takes the capability's whole state over from the same capability of a shadow that ran a promoted tick (ADR 0058, "The
-    /// level is the half hour"): what its snapshot holds and what its <see cref="Transient"/> copies. The shadow is not used
+    /// level is ten minutes"): what its snapshot holds and what its <see cref="Transient"/> copies. The shadow is not used
     /// afterwards, so its lists and maps may be moved. What belongs to the campaign and no tick changes (open quotes, caches of
     /// the rules) stays.
     /// </summary>
@@ -384,43 +384,31 @@ internal sealed class CampaignHandlerTable(
 
     public IReadOnlyCollection<Type> CommandTypes => commands.Keys;
 
-    /// <summary>The first refusal, or null, a mark counting as one (the table without promotion).</summary>
+    /// <summary>The first refusal of all the checks, on a promoted tick's shadow or in a run without one; or null.</summary>
     public string? Preflight(CampaignTime next, CampaignTimeTrigger highest,
-        CampaignTimeSpeed selectedSpeed = CampaignTimeSpeed.FiveSeconds, CampaignTimeProfile? profile = null)
-    {
-        List<string>? marks = null;
-        return Preflight(next, highest, selectedSpeed, profile, ref marks) ?? marks?[0];
-    }
-
-    /// <summary>
-    /// The first refusal, or null. A reason of a promotable check is an unproven mark: it is added to
-    /// <paramref name="marks"/> (created on the first one, so a tick with none allocates nothing) and the checks go on.
-    /// </summary>
-    public string? Preflight(CampaignTime next, CampaignTimeTrigger highest,
-        CampaignTimeSpeed selectedSpeed, CampaignTimeProfile? profile, ref List<string>? marks)
-    {
-        if (profile is not null) return ProfiledPreflight(next, highest, selectedSpeed, profile, ref marks);
-        foreach (var check in preflights)
-            if (check.Handler(next, highest, selectedSpeed) is { } reason && Refuses(check.Promotable, reason, ref marks) is { } refusal)
-                return refusal == string.Empty ? null : refusal;
-        return null;
-    }
+        CampaignTimeSpeed selectedSpeed = CampaignTimeSpeed.FiveSeconds, CampaignTimeProfile? profile = null) =>
+        Refusal(preflights, next, highest, selectedSpeed, profile);
 
     private readonly CampaignCapabilityRegistry.Ordered<CampaignTimePreflight>[] _clockPreflights =
         [.. preflights.Where(static check => check.Order <= CampaignPreflightOrder.LastOfTheClock)];
 
+    /// <summary>The first refusal of the checks of what holds the clock, all that the campaign itself checks (ADR 0058); or null.</summary>
+    public string? ClockPreflight(CampaignTime next, CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed, CampaignTimeProfile? profile) =>
+        Refusal(_clockPreflights, next, highest, selectedSpeed, profile);
+
     /// <summary>
-    /// The first refusal of the checks of what holds the clock, before a tick that its level promotes (ADR 0058). A mark is
-    /// ignored and not counted: the tick runs on a shadow anyway, which checks again.
+    /// The reason of a promotable check is a mark, which has no effect, but for a forecast past even its lifted budget
+    /// (<see cref="ForecastLimits.UnbudgetedCeiling"/>): it left what the later checks and the handlers read incomplete.
     /// </summary>
-    public string? ClockPreflight(CampaignTime next, CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed, CampaignTimeProfile? profile)
+    private static string? Refusal(CampaignCapabilityRegistry.Ordered<CampaignTimePreflight>[] checks, CampaignTime next,
+        CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed, CampaignTimeProfile? profile)
     {
-        foreach (var check in _clockPreflights)
+        foreach (var check in checks)
         {
             var started = profile is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
             var reason = check.Handler(next, highest, selectedSpeed);
             profile?.Record(check.ProfileName, started);
-            if (reason is not null && !check.Promotable && !ForecastLimits.IsBudgetMark(reason)) return reason;
+            if (reason is not null && (!check.Promotable || ForecastLimits.IsBudgetMark(reason))) return reason;
         }
         return null;
     }
@@ -433,39 +421,6 @@ internal sealed class CampaignHandlerTable(
             return;
         }
         foreach (var handler in handlers[(int)trigger]) handler.Handler(effects);
-    }
-
-    private string? ProfiledPreflight(CampaignTime next, CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed,
-        CampaignTimeProfile profile, ref List<string>? marks)
-    {
-        foreach (var check in preflights)
-        {
-            var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            var reason = check.Handler(next, highest, selectedSpeed);
-            profile.Record(check.ProfileName, started);
-            if (reason is null) continue;
-            if (Refuses(check.Promotable, reason, ref marks) is { } refusal) return refusal == string.Empty ? null : refusal;
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// Sorts a check's reason: a refusal is returned; a mark is added to <paramref name="marks"/> and null returned, so the
-    /// checks go on. An exhausted forecast budget (ADR 0048, part 1) is a mark of any check, and the preflight stops there
-    /// (the empty string): the checks after it would read a pass the exhausted forecast left incomplete, and the promoted
-    /// shadow repeats them all without budgets.
-    /// </summary>
-    private static string? Refuses(bool promotable, string reason, ref List<string>? marks)
-    {
-        if (ForecastLimits.IsBudgetMark(reason))
-        {
-            (marks ??= []).Add(reason);
-            ForecastLimits.CountBudgetMark(reason);
-            return string.Empty;
-        }
-        if (!promotable) return reason;
-        (marks ??= []).Add(reason);
-        return null;
     }
 
     private void ProfiledApply(CampaignTimeTrigger trigger, CampaignState.TimeEffects effects, CampaignTimeProfile profile)

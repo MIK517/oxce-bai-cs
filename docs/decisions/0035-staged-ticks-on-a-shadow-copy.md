@@ -1,10 +1,10 @@
 # 0035: Staged ticks on a shadow copy
 
-Status: accepted for Phase 6 branch 6 (2026-10-17). Since Phase 8 branch 6 S2 every half-hour and longer
-tick is promoted ([ADR 0058](0058-longer-ticks-on-a-shadow.md)), so in the game no tick is staged on a shadow that is thrown
+Status: accepted for Phase 6 branch 6 (2026-10-17). Since Phase 8 branch 6 every ten-minute and longer
+tick is promoted, and a five-second one by a test of its events ([ADR 0058](0058-longer-ticks-on-a-shadow.md)), so in the game no tick is staged on a shadow that is thrown
 away: the stage points below are rechecked on the promoted tick's own shadow, with the short check after the half hour. S3 took the
-discarded shadow out of the code: "Shadow copy", "Random state" and "Real tick" below describe what Phase 6 and 7 had. S5 of that
-branch promotes from ten minutes, and a five-second tick by a test of its events, and takes out the promotion by a mark; S6 to S13
+discarded shadow out of the code: "Shadow copy", "Random state" and "Real tick" below describe what Phase 6 and 7 had. S5 took
+out the promotion by a mark; S6 to S13
 delete the forecasts, and S14 rewrites the stage points and "Forecasts kept" here. Until each is built, the text below says what the code does.
 
 ## Problem
@@ -66,12 +66,12 @@ preflights, used as designed, on the state that stage really starts from.
 - **Completeness of the copy.** Anything a handler or preflight reads must be in the snapshot or in
   the declared transient capture. A capability that adds state outside both must add it to the
   transient capture. The staged mode, for tests alone (`CampaignState.StageEveryTick`; `OXCE_VERIFY_STAGING=1` turns it
-  on for a whole test run), promotes ten-minute and five-second ticks too: every one on the fixtures, a part of the
-  five-second ones on the private saves ([ADR 0058](0058-longer-ticks-on-a-shadow.md#the-test-switch-and-the-staged-mode)). The test
+  on for a whole test run), promotes the five-second ticks without an event too: every one on the fixtures, a part of
+  them on the private saves ([ADR 0058](0058-longer-ticks-on-a-shadow.md#the-test-switch-and-the-staged-mode)). The test
   assemblies compare a new shadow's snapshot with the original's (`CampaignState.CompareNewShadows`): the first two of
   each campaign, in the staged mode all. Both are compared as they are, lists in their order and with no load in between, so a
   part that `Restore` drops shows, as long as the snapshot has it; state in neither the snapshot nor a transient copy does not. That a shadow ends where the campaign would is checked against runs that make
-  none (the level "none"), events and final snapshots included. Tests that measure the cost of ticks, ask what a short tick does on the
+  none (the level "none"), events and final snapshots included. Tests that measure the cost of ticks, ask what a five-second tick does on the
   campaign itself or record every random draw turn the mode off for themselves. The transient state each capability copies is listed in
   the [branch 6 status](../strategic-campaign-cycle-status.md#s2--staged-ticks-2026-10-17).
 
@@ -105,16 +105,13 @@ preflights, used as designed, on the state that stage really starts from.
 Accepted for Phase 7 branch 8 (S12, 2026-12-06), as [ADR 0038](0038-battle-aggregate.md) decided. The shadow also carries the
 named restrictions that a forecast cannot prove.
 
-- **The level** (Phase 8 branch 6 S2). A tick whose highest level is the half hour or longer is promoted without a mark. The
-  campaign checks only what holds the clock, and a refusal by the shadow's preflight is the tick's. The marks below decide for
-  ten-minute and five-second ticks alone. S5 of that branch puts the level at ten minutes
-  ([ADR 0058](0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes)).
-- **The mark** (gone with S5 of that branch: a five-second tick is promoted by
-  [a test of its events](0058-longer-ticks-on-a-shadow.md#a-five-second-tick-is-promoted-by-a-test-of-its-events), and no forecast runs on the
-  campaign that could set one). A restriction is registered with `CampaignCapabilityRegistry.Restriction`. Its reason is an unproven mark, not a
-  refusal: the preflight goes on to the later checks (a hard refusal still stops the tick) and builds the pass execution reads.
-  A tick with no mark is checked and run as before, with no extra allocation.
-- **The promoted tick.** A tick with a mark is not run on the real campaign. A shadow is made (the copy above), repeats the
+- **The level** (Phase 8 branch 6). A tick whose highest level is [ten minutes](0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes)
+  or longer is promoted, and a five-second one by
+  [a test of its events](0058-longer-ticks-on-a-shadow.md#a-five-second-tick-is-promoted-by-a-test-of-its-events). The
+  campaign checks only what holds the clock, and a refusal by the shadow's preflight is the tick's.
+- **The mark** decided before. A restriction is registered with `CampaignCapabilityRegistry.Restriction`. Its reason is an unproven mark, not a
+  refusal: the preflight goes on to the later checks. It has no effect any more, as the forecasts that set one run on a shadow alone.
+- **The promoted tick.** It is not run on the real campaign. A shadow is made (the copy above), does the
   tick's preflight and runs every level, the five-second one included, with each stage point's recheck on its own state. A
   failing recheck refuses the tick; it does not fault the campaign, which the shadow alone has run.
 - **Adoption.** If the handlers complete, the campaign takes the shadow's state: its clock and counters, histories, graph and
@@ -152,4 +149,4 @@ named restrictions that a forecast cannot prove.
 - **Cost.** One shadow copy and one adoption per promoted tick: 0.4-2.0 ms and 0.1-0.8 ms on the staged saves (Debug build,
   [status record](../battle-scripts-corpus-status.md#s12-shadow-promotion-the-mechanism-2026-12-06)). Ordinary ticks are
   unchanged. `CampaignTimeProfile` records a promoted tick's copy, preflight on the shadow, handlers, validators and adoption;
-  the present numbers are in the [baselines](../performance-baselines.md#every-half-hour-and-longer-tick-promoted-phase-8-branch-6-s2-2026-12-31).
+  the present numbers are in the [baselines](../performance-baselines.md#ten-minute-ticks-and-five-second-events-promoted-phase-8-branch-6-s5-2026-12-31).

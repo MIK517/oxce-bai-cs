@@ -9,8 +9,8 @@ internal static class GameplayVerification
 {
     /// <summary>
     /// Every test recomputes each shared per-tick flight projection read (ADR 0033) and compares the first shadow
-    /// copies of each campaign with it (ADR 0058). With <c>OXCE_VERIFY_STAGING=1</c>, the staged mode, ten-minute and
-    /// five-second ticks run on an adopted shadow too, as every longer tick does (on real mods a part of the five-second ones),
+    /// copies of each campaign with it (ADR 0058). With <c>OXCE_VERIFY_STAGING=1</c>, the staged mode, the
+    /// five-second ticks without an event run on an adopted shadow too, as every longer tick does (on real mods a part of them),
     /// and every shadow is compared; that run is slower and is made at slice validation rather than on every build.
     /// </summary>
     [ModuleInitializer]

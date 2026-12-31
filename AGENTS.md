@@ -145,9 +145,9 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
   entries.
 - Verify with `python tools/verify-local.py` from the repository root: the build, `dotnet format`, the code map, the
   refusal inventory and every test suite in Release (the compatibility tests with the server GC); `--routine` leaves
-  out the slow classes below, `--quick` runs the checks only, `--staging` promotes the ten-minute and five-second
-  ticks too, as every longer one is (`OXCE_VERIFY_STAGING=1`, ADR 0058; on the private saves a part of the five-second
-  ones), `--fail-on-skip` fails on a skipped test (proves the private corpus was present). Each run writes a summary
+  out the slow classes below, `--quick` runs the checks only, `--staging` promotes the five-second ticks
+  without an event too, as every longer one is (`OXCE_VERIFY_STAGING=1`, ADR 0058; on the private saves a part of
+  them), `--fail-on-skip` fails on a skipped test (proves the private corpus was present). Each run writes a summary
   to `artifacts/verify/`. A plain `dotnet test` runs everything in Debug, over an hour; for a routine run by hand use
   `dotnet test --filter-not-trait "Category=PrivateCorpus" --filter-not-trait "Category=BattleOracle"`. Run times are
   in `docs/testing-strategy.md`, "Running the suites".

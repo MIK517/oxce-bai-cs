@@ -17,13 +17,14 @@ public sealed class StrategicWorldSharedFlightTests
     {
         Assert.True(CampaignWorld.VerifySharedFlights);
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 5));
+        var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 9, 55));
         var before = CampaignWorld.VerifiedSharedFlightReads;
 
-        AdvanceUnblocked(campaign, 10);
+        // Only a tick on a shadow has forecasts, which read the flights (ADR 0058).
+        AdvanceUnblocked(campaign, 1);
 
-        // Per tick: the site-conversion step (arrival, landing base, flight end) and the half-hour
+        // The site-conversion step (arrival, landing base, flight end) and the half-hour
         // arrival check reuse the projection stored by the movement step.
-        Assert.True(CampaignWorld.VerifiedSharedFlightReads - before >= 10 * 4);
+        Assert.True(CampaignWorld.VerifiedSharedFlightReads - before >= 4);
     }
 }

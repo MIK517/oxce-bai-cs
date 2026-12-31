@@ -605,14 +605,14 @@ public sealed class StrategicInterceptionTests
         FightToTheEnd(plain, plainWorld, Start(plain, plainWorld));
         var crashed = Assert.Single(marked.Capture().World.Ufos);
         Assert.Equal((UfoStatus.Crashed, (WorldTargetReference?)null), (crashed.Status, crashed.Destination));
-        // The two promoted ticks counted below are the half hours, by the game's level.
+        // The promoted ticks counted below are the hour's ten-minute boundaries, by the game's level.
         CampaignState.StageEveryTick = false;
         var promoted = CampaignState.PromotedTicks;
 
         AdvanceUnblocked(marked, 720);
         Direct(() => AdvanceUnblocked(plain, 720));
 
-        Assert.Equal(promoted + 2, CampaignState.PromotedTicks);
+        Assert.Equal(promoted + 6, CampaignState.PromotedTicks);
         Assert.Equal(crashed.SecondsRemaining - 3600, Assert.Single(marked.Capture().World.Ufos).SecondsRemaining);
         AssertSameState(plain.Capture(), marked.Capture());
     }

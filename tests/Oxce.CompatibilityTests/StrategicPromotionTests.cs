@@ -11,15 +11,14 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 7 branch 8 S12 (ADR 0035, "Promotion"): a tick whose preflight only marks a restriction runs on a shadow with
-/// every level; if its handlers complete the campaign adopts the shadow's state, random state and notifications, and if
-/// one throws <see cref="UnsupportedTickException"/> the tick is refused with its reason and nothing is changed. Since Phase 8
-/// branch 6 only a ten-minute or five-second tick needs a mark for that (<see cref="StrategicLongerTickTests"/> for the
-/// longer ones), so the test restriction marks the ticks that reach the ten-minute level; its handler there draws, numbers and notifies.
+/// Phase 7 branch 8 S12 (ADR 0035, "Promotion"; ADR 0058): a promoted tick runs on a shadow with every level; if its handlers
+/// complete the campaign adopts the shadow's state, random state and notifications, and if one throws
+/// <see cref="UnsupportedTickException"/> the tick is refused with its reason and nothing is changed. Every ten-minute tick is
+/// promoted, and the mark of a test restriction changes nothing; the test's handler there draws, numbers and notifies.
 /// </summary>
 public sealed class StrategicPromotionTests
 {
-    // The staged mode promotes the short ticks without a mark, which is what these compare with.
+    // The staged mode promotes the five-second ticks too, which are counted below.
     public StrategicPromotionTests() => CampaignState.StageEveryTick = false;
 
     private const CampaignTimeTrigger Level = CampaignTimeTrigger.TenMinutes;
@@ -61,7 +60,7 @@ public sealed class StrategicPromotionTests
     private static CampaignSnapshot HalfHourSnapshot(RuntimeContent content) =>
         CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 1, 29, 55) };
 
-    /// <summary>The same handler in every variant; the control runs it unmarked, directly on the real campaign.</summary>
+    /// <summary>The same handler in every variant; a control is run by <see cref="Direct{T}"/>, on the campaign itself.</summary>
     private static CampaignState Build(RuntimeContent content, CampaignSnapshot snapshot, Variant variant, int[]? restores = null,
         Window[]? window = null, bool moveCraft = false, CampaignTimeTrigger level = Level)
     {
@@ -113,7 +112,7 @@ public sealed class StrategicPromotionTests
     }
 
     [Fact]
-    public void AMarkedTickRunsOnAShadowAndIsAdoptedLikeAnUnmarkedControl()
+    public void ATenMinuteTickRunsOnAShadowAndIsAdoptedLikeTheControl()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = ShortTickSnapshot(content);
@@ -123,7 +122,7 @@ public sealed class StrategicPromotionTests
         var before = CampaignState.PromotedTicks;
 
         var result = promoted.Execute(new AdvanceCampaignTime(3));
-        var expected = control.Execute(new AdvanceCampaignTime(3));
+        var expected = Direct(() => control.Execute(new AdvanceCampaignTime(3)));
 
         Assert.Equal(before + 1, CampaignState.PromotedTicks);
         Assert.Equal(2, promoted.PeekNextId(Counter));
@@ -154,14 +153,14 @@ public sealed class StrategicPromotionTests
     [Fact]
     public void ACommandThatThrowsAfterItsFirstChangeFaultsTheCampaignUntilALoad()
     {
-        // Audit ST7 (the battle's fault model, ADR 0038): the unmarked handler numbers and draws, then throws. The tick
-        // stopped half way, so the campaign refuses every later command and the save; a load of the last save goes on.
+        // Audit ST7 (the battle's fault model, ADR 0038): the handler, on the campaign itself, numbers and draws, then throws. The
+        // tick stopped half way, so the campaign refuses every later command and the save; a load of the last save goes on.
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = ShortTickSnapshot(content);
         var campaign = Build(content, snapshot, Variant.ControlDefect);
         Assert.Null(campaign.QueryFault());
 
-        var failure = Assert.Throws<InvalidOperationException>(() => campaign.Execute(new AdvanceCampaignTime(3)));
+        var failure = Direct(() => Assert.Throws<InvalidOperationException>(() => campaign.Execute(new AdvanceCampaignTime(3))));
         Assert.Equal(Defect, failure.Message);
         var fault = campaign.QueryFault();
         Assert.Equal($"The campaign stopped after an internal error (InvalidOperationException: {Defect}) and refuses further commands; load the last save.", fault);
@@ -189,7 +188,7 @@ public sealed class StrategicPromotionTests
         var promoted = Build(content, snapshot, Variant.Marked);
         var control = Build(content, snapshot, Variant.Control);
         promoted.Execute(new AdvanceCampaignTime(1));
-        control.Execute(new AdvanceCampaignTime(1));
+        Direct(() => control.Execute(new AdvanceCampaignTime(1)));
 
         var saved = promoted.Capture();
         var reloaded = Build(content, saved, Variant.Control);
@@ -271,7 +270,7 @@ public sealed class StrategicPromotionTests
         var control = Build(content, snapshot, Variant.Control, window: controlWindow, moveCraft: true);
 
         promoted.Execute(new AdvanceCampaignTime(3));
-        control.Execute(new AdvanceCampaignTime(3));
+        Direct(() => control.Execute(new AdvanceCampaignTime(3)));
 
         Assert.Equal(42, controlWindow[0].Value);
         Assert.Equal(42, promotedWindow[0].Value);
@@ -310,17 +309,13 @@ public sealed class StrategicPromotionTests
         Assert.Equal(1, campaign.PeekNextId(Counter));
     }
 
-    /// <summary>A campaign with a UFO on its way, whose ticks are all marked, with a test capability of its own.</summary>
-    private static CampaignState WithCapability(Action<CampaignState, CampaignCapabilityRegistry> register, bool marked = true)
+    /// <summary>A campaign with a UFO on its way, whose next tick is a ten-minute one, with a test capability of its own.</summary>
+    private static CampaignState WithCapability(Action<CampaignState, CampaignCapabilityRegistry> register)
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0)).Capture();
+        var snapshot = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 9, 55)).Capture();
         var previous = CampaignState.TestCapabilities.Value;
-        CampaignState.TestCapabilities.Value = campaign => [new DelegatedCampaignCapability(registry =>
-        {
-            if (marked) registry.Restriction(9_990, "test restriction", static (_, _, _) => Mark);
-            register(campaign, registry);
-        })];
+        CampaignState.TestCapabilities.Value = campaign => [new DelegatedCampaignCapability(registry => register(campaign, registry))];
         try { return CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(40)); }
         finally { CampaignState.TestCapabilities.Value = previous; }
     }
@@ -382,35 +377,18 @@ public sealed class StrategicPromotionTests
         Assert.Equal(fault, refusal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ARefusalOnTheShadowIsTheTicksWhenItsLevelPromotesItAndADefectWhenAMarkDoes(bool marked)
+    [Fact]
+    public void ARefusalOfTheShadowsPreflightIsTheTicks()
     {
-        // A marked tick's whole preflight passed on the campaign, so its shadow must agree. One promoted by its level has that
-        // preflight on the shadow alone.
+        // The whole preflight runs on the shadow alone.
         const string refusal = "Test refusal on the shadow.";
         CampaignState? real = null;
         var campaign = WithCapability((owner, registry) =>
         {
             real ??= owner;
             registry.Preflight(9_995, "test shadow refusal", (_, _) => ReferenceEquals(real, owner) ? null : refusal);
-        }, marked);
-        var before = campaign.Capture();
-
-        if (marked)
-        {
-            var failure = Assert.Throws<InvalidOperationException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
-            Assert.Equal("A shadow campaign disagreed with its original's preflight: " + refusal, failure.Message);
-        }
-        else
-        {
-            var result = PromotedFrom(CampaignTimeTrigger.FiveSeconds, () => campaign.Execute(new AdvanceCampaignTime(1)));
-            Assert.Equal(refusal, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
-            Assert.Null(campaign.QueryFault());
-        }
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        Assert.Equal(before.RandomState, campaign.Random.State);
+        });
+        AssertTimeRefused(campaign, refusal);
     }
 
     [Fact]
@@ -438,17 +416,12 @@ public sealed class StrategicPromotionTests
         // the shadow over (S15e), so the window steps against the campaign's craft and UFO and not the discarded shadow's.
         var (content, original, _) = StrategicInterceptionTests.Create();
         var snapshot = original.Capture();
-        var previous = CampaignState.TestCapabilities.Value;
-        CampaignState.TestCapabilities.Value = _ => [new DelegatedCampaignCapability(registry =>
-            registry.Restriction(9_990, "test restriction", (_, _, _) => Mark))];
-        CampaignState campaign;
-        try { campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7)); }
-        finally { CampaignState.TestCapabilities.Value = previous; }
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
         var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
         var promoted = CampaignState.PromotedTicks;
 
         var result = campaign.Execute(new AdvanceCampaignTime(1));
-        var expected = control.Execute(new AdvanceCampaignTime(1));
+        var expected = Direct(() => control.Execute(new AdvanceCampaignTime(1)));
 
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
@@ -478,14 +451,15 @@ public sealed class StrategicPromotionTests
     }
 
     [Fact]
-    public void AShortTickWithNoMarkIsNotPromoted()
+    public void AFiveSecondTickWithoutAnEventIsNotPromoted()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var control = Build(content, ShortTickSnapshot(content), Variant.Control);
+        var control = Build(content, ShortTickSnapshot(content) with { Time = new(5, 1, 1, 1999, 1, 9, 35) }, Variant.Marked, level: CampaignTimeTrigger.FiveSeconds);
         var before = CampaignState.PromotedTicks;
 
         control.Execute(new AdvanceCampaignTime(3));
 
+        Assert.Equal(2, control.PeekNextId(Counter));
         Assert.Equal(before, CampaignState.PromotedTicks);
     }
 }

@@ -210,8 +210,8 @@ public sealed class CampaignFoundationTests
 
     [Theory]
     [InlineData(false, 16_384)]
-    // The 48 half hours of a day each run on a copy of this small campaign: 6.1 MB measured 2026-12-31.
-    [InlineData(true, 8_388_608)]
+    // The 144 ten-minute ticks of a day each run on a copy of this small campaign: 17.6 MB measured 2026-12-31.
+    [InlineData(true, 25_165_824)]
     public void PopulatedReadinessAdvanceHasABoundedPerDayAllocationBudget(bool promoted, long bytesPerDay)
     {
         // Measures the game's ticks, also in the staged mode (ADR 0058), without the tests' comparison of a new shadow.

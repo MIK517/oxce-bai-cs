@@ -45,7 +45,7 @@ CLASSES = [
      r'does not control unit|^the destination|^the landing target|^the ufo contact|^the interception does|^that (base|landing)|'
      r'^a craft cannot|not a clock speed|comes from a player|^order contains|^a wing needs|^a sale quantity|not available for this base type|'
      r'craft production cannot be infinite'),
-    ('mark', 'Marks: a tick the forecasts cannot prove, or whose forecast exhausts its work budget (ADR 0048), runs on a shadow copy and is adopted (ADR 0035, "Promotion"); what the shadow cannot run is a decided refusal of ADR 0045',
+    ('mark', 'Marks: what the forecasts on a promoted tick\'s shadow cannot prove (ADR 0035, "Promotion"), or their work budgets, which are lifted there (ADR 0058); they have no effect, and what the shadow cannot run is a decided refusal of ADR 0045',
      r'forecast|ambiguous|shares|may reuse|unsupported|not supported|requires? world simulation|simulation is unavailable|latitude domain|'
      r'namespace|alternatives|guaranteed|bounded|compiler-owned|dormant ufo|reference the same|unavailable world transition|repair|require'),
     # No fallback: a sentence no pattern and no override places is an error (audit ST4). The families below are content and save
@@ -104,6 +104,8 @@ OVERRIDES = {
     "The starting base's location is no place on the globe.": 'input',
     "The save's header has a turn and no mission.": 'input',
     'Unsupported stock kind.': 'invariant',
+    # The setter of a switch for tests (ADR 0058).
+    'Ticks are promoted from ten minutes, from five seconds or never.': 'invariant',
     # Restore-only checks of a loaded battle save, wrapped as "Battle save is corrupted: ..." (Phase 7 branch 2 audit).
     'Battle item ID {highest} leaves no ID for the next item.': 'input',
     'Battle item ID {item.Id} is saved twice.': 'input',

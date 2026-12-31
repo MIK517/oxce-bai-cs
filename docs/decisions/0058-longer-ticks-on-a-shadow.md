@@ -2,8 +2,8 @@
 
 Status: accepted for Phase 8 (branch 6 planning slice, 2026-12-31); the level and the budgets decided anew the same day
 (S3b), as the maintainer left the level to the branch. Implemented by Phase 8 branch 6
-([Phase 8 plan](../phase-8-plan.md#branch-6--strategic-promotion)), which records what it changes: **until its S5 the
-code promotes from the half hour**, as S2 built it. Carries out part 2 of
+([Phase 8 plan](../phase-8-plan.md#branch-6--strategic-promotion)), which records what it changes. The level, the test of the events and the
+end of budgets and marks on the campaign are built (S5). Carries out part 2 of
 [ADR 0048](0048-forecast-budgets-and-promotion.md) and goes further than it; amends
 [ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) (marks, stage points, the staged mode, "Forecasts kept"). Builds on
 [ADR 0033](0033-shared-per-tick-flight-projection.md), whose shared flights go with the last forecast, and
@@ -123,14 +123,14 @@ shadow refuses, by which the clock stands. From this follows:
 
 **What it costs:** one pass over UFOs and crafts, with a distance for each flying UFO, a second projection for each hunter
 or escort and the sums of each craft's equipment. It replaces the whole preflight of today on the 17,136 five-second
-ticks a day. S5 measures it.
+ticks a day, and takes 0.05 to 0.8 microseconds in each (S5).
 
-**When it is narrowed:** S5 counts the promoted five-second ticks on the private saves and measures the day with them
-against the goal above. They have no bound of their own. By what one costs, the allocation binds first: there is room for
-about 55 of them a day on Rosigma and 130 on UFO and TFTD; S4, which built the test, counted 0 to 6 on the average of
-three days, and up to 17 on a first one. If the day misses the goal, the test is narrowed to arrivals
-that make a site, a base or an assault, and to broken states; the ordinary waypoints and lifts then run directly, and S5
-says for each value that they read which check proves it.
+**When it is narrowed:** S5 measured the day with the promoted five-second ticks against the goal above, and it is met, so
+the test stays as it is. They have no bound of their own. By what one costs, the allocation binds first: there is room for
+about 55 of them a day on Rosigma and 130 on UFO and TFTD; the private saves have 0 to 6 on the average of
+three days, and up to 17 on a first one. If a day misses the goal later, the test is narrowed to arrivals
+that make a site, a base or an assault, and to broken states; the ordinary waypoints and lifts then run directly, and the
+slice says for each value that they read which check proves it.
 
 ### Why a direct five-second tick needs no proof
 
@@ -156,7 +156,7 @@ A fourth defect throws nothing, but would break the argument: a hunter's attack 
 last saw (`ClearInterceptionsForHunterKiller`), and one put back could lift or arrive later in the same pass. S4 mended it too.
 
 **With S4 done**, and as long as the test sees the state that the handlers see, with nothing between them, a direct tick
-cannot fail. By handler, from `GeoscapeState::time5Seconds` and the port's code; S5 checks it again and has a test for
+cannot fail. By handler, from `GeoscapeState::time5Seconds` and the port's code, checked again by S5, with a test for
 each clause:
 
 - **New targets:** execution calls the same function on the same state. The projection of one UFO reads missions,
@@ -238,7 +238,7 @@ hangars (`BaseDefenseOutcomeReason`). Without it the first would fail with the m
 each craft and UFO, so it needs no bound.
 
 Execution charges no budget. Today some handlers compare with one: `ProjectHunting` without the fuel forecast and
-`CraftRemoval.PlanReason` (gone in S5, as five-second ticks and the clock's checks use them), `EvolvedRace` and the three
+`CraftRemoval.PlanReason` (gone since S5, as five-second ticks and the clock's checks use them), `EvolvedRace` and the three
 schedulers with `ScriptCountBudget` (gone in S11). Those comparisons go. Where
 a loop needs a bound to end, it keeps a literal one that is no budget, as `EvolvedRace` does with its 100 transitions.
 

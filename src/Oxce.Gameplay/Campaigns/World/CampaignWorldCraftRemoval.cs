@@ -5,6 +5,10 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal interface ICampaignCraftRemoval
 {
+    /// <summary>
+    /// Why the crafts may not be removed: a craft that follows one needs a speed to return with, and a UFO that hunts one a waypoint
+    /// to go back to. It looks once at each craft and UFO, so it has no budget (ADR 0058).
+    /// </summary>
     string? PlanReason(IReadOnlyList<(string TypeId, int Id)> targets);
     void Removed(string typeId, int id, CampaignState.TimeEffects? effects);
     /// <summary>
@@ -45,9 +49,6 @@ internal sealed partial class CampaignWorld : ICampaignCraftRemoval
     string? ICampaignCraftRemoval.PlanReason(IReadOnlyList<(string TypeId, int Id)> targets)
     {
         if (targets.Count == 0) return null;
-        long work = targets.Count + (long)_ufos.Count;
-        foreach (var owner in campaign.BaseStates) work += owner.Crafts.Count + (long)owner.Transfers.Count;
-        if (work > MaximumWorldWork) return ForecastLimits.CraftTargetRemovalWork;
         var keys = targets.ToHashSet();
         foreach (var owner in campaign.BaseStates)
         {

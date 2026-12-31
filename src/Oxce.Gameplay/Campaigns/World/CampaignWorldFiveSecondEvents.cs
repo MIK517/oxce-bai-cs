@@ -77,15 +77,13 @@ internal sealed partial class CampaignWorld : IFiveSecondEvents
     private FiveSecondEvent DueRetargeting(CampaignTimeSpeed speed)
     {
         var due = WorldHunting.RetargetDue(CampaignTimeTrigger.FiveSeconds, speed, campaign.Content.RuntimeRules.Campaign.HunterKillerFastRetarget);
-        long work = 0;
         foreach (var ufo in _ufos)
         {
             var projected = ufo;
             if (ufo.Status == UfoStatus.Flying)
             {
                 if (ufo.Destination is null) return FiveSecondEvent.UfoWithoutDestination;
-                if (Retargets(ufo) && (ProjectHunting(ufo, CampaignTimeTrigger.FiveSeconds, due, forecastFuel: false, ref work, out projected,
-                        out var alert) is not null || alert))
+                if (Retargets(ufo) && (ProjectHunting(ufo, due, out projected, out var alert) is not null || alert))
                     return FiveSecondEvent.Hunt;
             }
             _eventUfos.Add(projected);

@@ -1,6 +1,7 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Campaigns.World.Interception;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 
@@ -46,10 +47,10 @@ public sealed class StrategicInterceptionExperienceTests
     }
 
     /// <summary>Two crafts, each with one pilot, that reach one UFO beside their base in one tick, and their pilots.</summary>
-    private static (CampaignState Campaign, CampaignWorld World, int[] Pilots) TwoCrafts()
+    private static (CampaignState Campaign, CampaignWorld World, int[] Pilots) TwoCrafts(string pilotRules = PilotRules)
     {
         var (content, created, _) = StrategicInterceptionTests.Create(shipRules: "    soldiers: 1\n    pilots: 1\n", longitude: 0.2, latitude: 0.1,
-            extraRules: PilotRules);
+            extraRules: pilotRules);
         var snapshot = created.Capture();
         var owner = snapshot.Bases[0];
         var ship = owner.Crafts.Single(static craft => craft.RuleId == "SHIP");
@@ -100,8 +101,50 @@ public sealed class StrategicInterceptionExperienceTests
         ufos[0] = ufos[0] with { Damage = 24 };
     }
 
-    private static List<UfoSnapshot> Ufos(CampaignWorld world) => (List<UfoSnapshot>)typeof(CampaignWorld)
-        .GetField("_ufos", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(world)!;
+    private static List<UfoSnapshot> Ufos(CampaignWorld world) => List<UfoSnapshot>(world, "_ufos");
+
+    private static List<T> List<T>(CampaignWorld world, string field) => (List<T>)typeof(CampaignWorld)
+        .GetField(field, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(world)!;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheWindowsDrawForTheirPilotsInTheirOrderAndThoseThatWaitToOpenLast(bool waiting)
+    {
+        // GeoscapeState::handleDogfightExperience goes through _dogfights, then through _dogfightsToBeStarted.
+        HashSet<bool> differs = [];
+        for (ulong seed = 1; seed <= 8; seed++)
+        {
+            var (campaign, world, pilots) = TwoCrafts(PilotRules.Replace("dogfightExperience: {firing: 100, reactions: 100, bravery: 100}",
+                "dogfightExperience: {firing: 50, reactions: 50, bravery: 50}", StringComparison.Ordinal));
+            FireOnce(campaign, world, 1);
+            FireOnce(campaign, world, 2);
+            var open = List<Dogfight>(world, "_interceptions");
+            Assert.Equal([2, 1], world.QueryInterceptions().Select(static window => window.CraftId));
+            foreach (var window in open) window.Ufo.Damage = window.Ufo.Stats.DamageMaximum;
+            int[] order = [pilots[1], pilots[0]];
+            if (waiting)
+            {
+                List<Dogfight>(world, "_pendingInterceptions").Add(open[0]);
+                open.RemoveAt(0);
+                order = pilots;
+            }
+            for (var skipped = 0UL; skipped < seed; skipped++) campaign.Random.NextInclusive(0, 99);
+            var draws = new SplitMix64RandomSource(campaign.Capture().RandomState);
+            var expected = order.ToDictionary(static pilot => pilot, _ => new SoldierDogfightExperience(Draw(1), Draw(1), Draw(10)));
+
+            var type = typeof(CampaignWorld).GetNestedType("InterceptionWorld", System.Reflection.BindingFlags.NonPublic)!;
+            ((IDogfightWorld)Activator.CreateInstance(type, world, false, null)!).DogfightExperience();
+
+            foreach (var pilot in pilots)
+                Assert.Equal(expected[pilot], campaign.BaseStates[0].Soldiers.Single(soldier => soldier.Id == pilot).Personal!.DailyDogfightExperience);
+            Assert.Equal(draws.State, campaign.Capture().RandomState);
+            differs.Add(expected[pilots[0]] != expected[pilots[1]]);
+
+            int Draw(int amount) => RandomChance.Percent(draws, 50) ? amount : 0;
+        }
+        Assert.Contains(true, differs);
+    }
 
     [Theory]
     [InlineData(Fate.Recalled)]

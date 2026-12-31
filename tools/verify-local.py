@@ -4,7 +4,7 @@ Usage:
     python tools/verify-local.py                  # everything, the private corpus and the reference battle oracle included
     python tools/verify-local.py --routine        # without Category=PrivateCorpus and Category=BattleOracle (minutes)
     python tools/verify-local.py --quick          # format, code map and inventories only (no build, no tests)
-    python tools/verify-local.py --staging        # ten-minute and five-second ticks also run on an adopted shadow (OXCE_VERIFY_STAGING=1, ADR 0058)
+    python tools/verify-local.py --staging        # five-second ticks without an event also run on an adopted shadow (OXCE_VERIFY_STAGING=1, ADR 0058)
     python tools/verify-local.py --fail-on-skip   # a skipped test fails the run (proves the private corpus was present)
 
 The options combine (`--routine --staging`). The solution is built once in Release; the test executables then run
@@ -217,7 +217,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--routine", action="store_true", help="leave out the private corpus classes and the battle oracle")
     parser.add_argument("--quick", action="store_true", help="format, code map and inventories only")
-    parser.add_argument("--staging", action="store_true", help="run ten-minute and five-second ticks on an adopted shadow too, a part of the latter on the private saves (OXCE_VERIFY_STAGING=1)")
+    parser.add_argument("--staging", action="store_true", help="run the five-second ticks without an event on an adopted shadow too, a part of them on the private saves (OXCE_VERIFY_STAGING=1)")
     parser.add_argument("--fail-on-skip", action="store_true", help="a skipped test fails the run")
     options = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)

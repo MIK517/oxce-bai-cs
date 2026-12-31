@@ -28,7 +28,7 @@ internal sealed partial class CampaignWorld
     }
 
     /// <summary>
-    /// Every reason the world's preflight marks a tick with for a shadow run (ADR 0035, "Promotion"): <see cref="MarkUfoWave"/> and
+    /// Every reason the world's preflight on a shadow gives as a mark, for what the run itself decides (ADR 0035, "Promotion"): <see cref="MarkUfoWave"/> and
     /// <see cref="MarkUfoMovement"/> take no other, and <c>tools/generate-refusal-inventory.py</c> reads this list into the inventory's
     /// mark class, which its <c>MARKS</c> must hold (branch audit X-M1). A sentence here may also refuse a tick the shadow cannot run
     /// (ADR 0045).

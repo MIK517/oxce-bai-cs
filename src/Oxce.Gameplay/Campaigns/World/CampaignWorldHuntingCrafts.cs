@@ -6,7 +6,7 @@ internal sealed partial class CampaignWorld
 {
     /// <summary>
     /// The craft states the retargeting callers read. A case the forecast cannot bound (<see cref="ForecastLimits.RetargetingInputsUnproven"/>)
-    /// marks the tick and leaves the crafts as they stand: the shadow run reads the real states, and what it cannot run stops
+    /// leaves the crafts as they stand, with a mark: the shadow run reads the real states, and what it cannot run stops
     /// with an <see cref="UnsupportedTickException"/>.
     /// </summary>
     private string? ForecastHuntingCrafts(CampaignTimeTrigger highest, ref long work, SiteResearchItemForecast? beforeSites = null)

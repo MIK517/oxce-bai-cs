@@ -8,28 +8,24 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 8 branch 1 S1 (ADR 0048, part 1): a forecast that exhausts its work budget marks the tick instead of refusing it.
-/// The real preflight stops at the budget, the tick is promoted, the shadow repeats the preflight without budgets and its
-/// execution is adopted. Execution bounds stay refusals. Since
-/// Phase 8 branch 6 (ADR 0058) only ten-minute and five-second ticks have a preflight with budgets: a longer one runs on a
-/// shadow in any case, whose budgets are lifted.
+/// The forecasts' work budgets (ADR 0048, part 1), which no tick meets since Phase 8 branch 6 (ADR 0058, "No budgets and no
+/// marks"): a forecast runs only on a promoted tick's shadow, where every budget is lifted, and one past even its lifted ceiling
+/// refuses the tick. Execution bounds stay refusals.
 /// </summary>
 public sealed class StrategicForecastBudgetTests
 {
-    // The staged mode promotes the short ticks too, which then meet no budget either.
+    // The promoted ticks counted below are those that the game promotes.
     public StrategicForecastBudgetTests() => CampaignState.StageEveryTick = false;
 
     private const string Counter = "budget-test";
-    private const string HardRefusal = "Test hard refusal behind the budget.";
     private const string Budget = ForecastLimits.ArcScriptsWork;
 
-    public enum Variant { Control, BudgetFirst, BudgetBeforeRefusal, BudgetAtStage }
+    public enum Variant { Control, BudgetFirst, BudgetAtStage }
 
     /// <summary>
     /// A handler that numbers, draws and notifies. <see cref="Variant.BudgetFirst"/> has a check that exhausts a
-    /// budget on every tick of the level unless the forecasts run unbudgeted; <see cref="Variant.BudgetBeforeRefusal"/> adds a hard
-    /// refusal after it; <see cref="Variant.BudgetAtStage"/> exhausts the budget only at the stage recheck after the
-    /// handler ran.
+    /// budget on every tick of the level unless the forecasts run unbudgeted; <see cref="Variant.BudgetAtStage"/> exhausts the
+    /// budget only at the stage recheck after the handler ran.
     /// </summary>
     private static CampaignState Build(RuntimeContent content, CampaignSnapshot snapshot, Variant variant, List<bool>? unbudgeted = null,
         CampaignTimeTrigger level = CampaignTimeTrigger.TenMinutes)
@@ -37,15 +33,13 @@ public sealed class StrategicForecastBudgetTests
         var previous = CampaignState.TestCapabilities.Value;
         CampaignState.TestCapabilities.Value = campaign => [new DelegatedCampaignCapability(registry =>
         {
-            if (variant is Variant.BudgetFirst or Variant.BudgetBeforeRefusal)
+            if (variant == Variant.BudgetFirst)
                 registry.Preflight(9_990, "test budget", (_, highest) =>
                 {
                     if (highest < level) return null;
                     unbudgeted?.Add(ForecastLimits.Unbudgeted);
                     return Exhausted() ? Budget : null;
                 });
-            if (variant == Variant.BudgetBeforeRefusal)
-                registry.Preflight(9_991, "test hard refusal", (_, highest) => highest >= level ? HardRefusal : null);
             if (variant == Variant.BudgetAtStage)
             {
                 registry.StagePoint(level, "test stage", (_, highest) => highest >= level);
@@ -85,78 +79,37 @@ public sealed class StrategicForecastBudgetTests
         Assert.Contains(ForecastLimits.NewUfoRetargetingWork, ForecastLimits.BudgetMarkReasons);
     }
 
-    [Fact]
-    public void AShortTickPastABudgetIsPromotedAdoptedAndReloadsLikeTheControl()
-    {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = TenMinutesEnd(content);
-        List<bool> unbudgeted = [];
-        var promoted = Build(content, snapshot, Variant.BudgetFirst, unbudgeted);
-        var control = Build(content, snapshot, Variant.Control);
-        var before = CampaignState.PromotedTicks;
-
-        var result = promoted.Execute(new AdvanceCampaignTime(3));
-        var expected = control.Execute(new AdvanceCampaignTime(3));
-
-        Assert.Equal(before + 1, CampaignState.PromotedTicks);
-        Assert.Equal(Described(expected.Events), Described(result.Events));
-        Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked { Reason: Budget });
-        Assert.Equal(2, promoted.PeekNextId(Counter));
-        AssertSameState(control.Capture(), promoted.Capture());
-        Assert.Equal(control.Random.State, promoted.Random.State);
-        // The real preflight met the budget; the promoted shadow ran the same check without it.
-        Assert.Equal((true, true), (unbudgeted.Contains(false), unbudgeted.Contains(true)));
-        Assert.False(ForecastLimits.Unbudgeted);
-
-        var reloaded = Reload(content, promoted, snapshot.RandomState, "budget-promoted.sav");
-        var controlReloaded = Reload(content, control, snapshot.RandomState, "budget-control.sav");
-        AssertContinuesLike(controlReloaded, reloaded, 400);
-    }
-
     [Theory]
-    [InlineData(Variant.BudgetFirst)]
-    [InlineData(Variant.BudgetAtStage)]
-    public void ALongerTickMeetsNoBudgetAsItIsPromotedByItsLevel(Variant variant)
+    [InlineData(Variant.BudgetFirst, CampaignTimeTrigger.TenMinutes)]
+    [InlineData(Variant.BudgetAtStage, CampaignTimeTrigger.TenMinutes)]
+    [InlineData(Variant.BudgetFirst, CampaignTimeTrigger.OneMonth)]
+    [InlineData(Variant.BudgetAtStage, CampaignTimeTrigger.OneMonth)]
+    public void ATickMeetsNoBudgetAsItsForecastsRunOnItsShadow(Variant variant, CampaignTimeTrigger level)
     {
         // ADR 0058: the campaign checks only what holds the clock, and on the shadow every budget is lifted.
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = level == CampaignTimeTrigger.OneMonth ? MonthEnd(content) : TenMinutesEnd(content);
         List<bool> unbudgeted = [];
-        var campaign = Build(content, MonthEnd(content), variant, unbudgeted, CampaignTimeTrigger.OneMonth);
-        var control = Build(content, MonthEnd(content), Variant.Control, level: CampaignTimeTrigger.OneMonth);
-        var (promoted, marks) = (CampaignState.PromotedTicks, ForecastLimits.BudgetMarks);
+        var campaign = Build(content, snapshot, variant, unbudgeted, level);
+        var control = Build(content, snapshot, Variant.Control, level: level);
+        var promoted = CampaignState.PromotedTicks;
 
         var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
 
-        Assert.Equal((promoted + 1, marks), (CampaignState.PromotedTicks, ForecastLimits.BudgetMarks));
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.True(unbudgeted.Count > 0);
         Assert.All(unbudgeted, Assert.True);
-        Assert.Equivalent(Direct(() => control.Execute(new AdvanceCampaignTime(1)).Events), events, strict: true);
+        Assert.Equal(Described(Direct(() => control.Execute(new AdvanceCampaignTime(1)).Events)), Described(events));
+        Assert.Equal(2, campaign.PeekNextId(Counter));
         AssertSameState(control.Capture(), campaign.Capture());
         Assert.False(ForecastLimits.Unbudgeted);
     }
 
     [Fact]
-    public void ARefusalBehindAnExhaustedBudgetRefusesTheTickOnTheShadowWithNothingChanged()
+    public void AWorldWhoseForecastsWouldPassTheirBudgetsPlaysAndReloadsLikeTheControl()
     {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = Build(content, TenMinutesEnd(content), Variant.BudgetBeforeRefusal);
-        var before = campaign.Capture();
-        var promoted = CampaignState.PromotedTicks;
-
-        var result = campaign.Execute(new AdvanceCampaignTime(3));
-
-        Assert.Equal(HardRefusal, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
-        Assert.Equal(promoted, CampaignState.PromotedTicks);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        Assert.Equal(1, campaign.PeekNextId(Counter));
-        Assert.False(ForecastLimits.Unbudgeted);
-    }
-
-    [Fact]
-    public void AWorldForecastPastItsBudgetIsPromotedAdoptedAndReloadsLikeTheControl()
-    {
-        // Every forecast budget divided to nothing: each world forecast that charges work exhausts it, and the ten-minute
-        // ticks run on promoted shadows that read the pass their own unbudgeted preflight built, as the half-hour ones do anyway.
+        // Every forecast budget divided to nothing: each world forecast that charges work would exhaust it, were it not lifted on
+        // the shadows of the two hours' ten-minute and longer ticks. A five-second tick on the campaign itself charges none.
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = CreateLifecycleSnapshot(content);
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState));
@@ -165,15 +118,13 @@ public sealed class StrategicForecastBudgetTests
 
         var promoted = CampaignState.PromotedTicks;
         AdvanceUnblocked(control, ticks);
-        Assert.Equal(promoted + 4, CampaignState.PromotedTicks);
-        promoted = CampaignState.PromotedTicks;
-        var marks = ForecastLimits.BudgetMarks;
+        promoted = CampaignState.PromotedTicks - promoted;
+        Assert.InRange(promoted, 12, 20); // the UFO arrives and lifts too
+        var before = CampaignState.PromotedTicks;
         ForecastLimits.WorkBoundDivisor = long.MaxValue;
         try { AdvanceUnblocked(campaign, ticks); }
         finally { ForecastLimits.WorkBoundDivisor = 0; }
-        marks = ForecastLimits.BudgetMarks - marks;
-        Assert.True(marks >= 4, $"{marks} ticks met a budget.");
-        Assert.Equal(promoted + 4 + marks, CampaignState.PromotedTicks);
+        Assert.Equal(before + promoted, CampaignState.PromotedTicks);
         AssertSameState(control.Capture(), campaign.Capture());
 
         var reloaded = Reload(content, campaign, snapshot.RandomState, "budget-world.sav");
@@ -213,9 +164,8 @@ public sealed class StrategicForecastBudgetTests
 
     /// <summary>
     /// Audit S1-M1 and S1-M4: a month-end world (the lifecycle's landed UFO and its crafts, an alien base, three mission
-    /// scripts) run once undivided and then with each budget class divided down to small budgets. No divided month tick meets
-    /// one, as it is promoted by its level (ADR 0058) and its shadow runs, restages and executes unbudgeted; the ten-minute
-    /// ticks of the next half hour do, and the campaign plays on like the control.
+    /// scripts) run once undivided and then with each budget class divided down to small budgets. No tick meets one (ADR 0058): the
+    /// shadows of the month and of the ten-minute ticks after it run, restage and execute unbudgeted, like the control.
     /// </summary>
     [Fact]
     public void AMonthTickWhoseForecastsWouldPassTheirBudgetsMeetsNoneAndPlaysLikeTheControl()
@@ -250,27 +200,22 @@ public sealed class StrategicForecastBudgetTests
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.True(control.Capture().World.Missions.Count >= 2);
         AdvanceUnblocked(control, 360);
-        HashSet<string> marked = [];
         // Each budget class (the campaign's 10^6, the world's 10^8, the spawn land search's 10^10, the script count's 4,096)
         // brought down to small budgets in turn: the fixture's charges are small counts.
         var divisors = BudgetClasses
             .SelectMany(static bound => Enumerable.Range(0, 7).Select(shift => bound >> shift)).Append(long.MaxValue).Distinct();
         foreach (var divisor in divisors)
         {
-            var marks = ForecastLimits.BudgetMarks;
             ForecastLimits.WorkBoundDivisor = divisor;
             CampaignState campaign;
             try
             {
                 campaign = Month();
-                Assert.Equal(marks, ForecastLimits.BudgetMarks);
                 AdvanceUnblocked(campaign, 360);
             }
             finally { ForecastLimits.WorkBoundDivisor = 0; }
-            if (ForecastLimits.BudgetMarks != marks) marked.Add(ForecastLimits.LastBudgetMark!);
             AssertSameState(control.Capture(), campaign.Capture());
         }
-        Assert.NotEmpty(marked);
     }
 
     /// <summary>
@@ -332,14 +277,12 @@ public sealed class StrategicForecastBudgetTests
         var promoted = CampaignState.PromotedTicks;
         var expected = Direct(() => control.Execute(new AdvanceCampaignTime(1)));
         Assert.Single(control.Capture().World.AlienBases);
-        var marks = ForecastLimits.BudgetMarks;
         // The world budget (10^6 with fixture bounds) at 3,125: past the new base's daily charge, within the creation's.
         ForecastLimits.WorkBoundDivisor = 320;
         CampaignCommandResult result;
         try { result = campaign.Execute(new AdvanceCampaignTime(1)); }
         finally { ForecastLimits.WorkBoundDivisor = 0; }
 
-        Assert.Equal(marks, ForecastLimits.BudgetMarks);
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
         Assert.Equal(Described(expected.Events), Described(result.Events));

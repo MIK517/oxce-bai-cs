@@ -11,11 +11,14 @@ namespace Oxce.CompatibilityTests;
 
 /// <summary>
 /// Phase 8 branch 6 S4 and S5 (ADR 0058, "A five-second tick is promoted by a test of its events"): each clause of the test, and the
-/// states that last, for which it may not ask for a promotion. The game does not ask it yet; the private saves' days compare it with
-/// today's preflight (<see cref="PrivateStrategicOneDayTests"/>).
+/// states that last, for which it may not ask for a promotion. The private saves' days count its events
+/// (<see cref="PrivateStrategicOneDayTests"/>).
 /// </summary>
 public sealed class StrategicWorldFiveSecondEventTests
 {
+    // The staged mode promotes the ticks without an event too.
+    public StrategicWorldFiveSecondEventTests() => CampaignState.StageEveryTick = false;
+
     private static readonly WorldPosition Alpha = new(0.2, 0.1);
     private static readonly WorldPosition UfoStart = new(0.4, 0.2);
     private static readonly double UfoStep = WorldGeometry.RadianSpeed(2200);
@@ -87,11 +90,13 @@ public sealed class StrategicWorldFiveSecondEventTests
         return due;
     }
 
-    /// <summary>No event is due, and the tick runs on the campaign itself, its marks ignored, as every such tick will.</summary>
+    /// <summary>No event is due, and the tick runs on the campaign itself; a shadow would play it alike, but for the state its old preflight refuses.</summary>
     private static IReadOnlyList<ICampaignEvent> AssertDirect(CampaignState campaign, CampaignTimeSpeed speed = CampaignTimeSpeed.FiveSeconds)
     {
         Assert.Equal(FiveSecondEvent.None, Due(campaign, speed));
-        var events = Direct(() => campaign.Execute(new AdvanceCampaignTime(1) { SelectedSpeed = speed })).Events;
+        var promoted = CampaignState.PromotedTicks;
+        var events = campaign.Execute(new AdvanceCampaignTime(1) { SelectedSpeed = speed }).Events;
+        Assert.Equal(promoted, CampaignState.PromotedTicks);
         Assert.Equal(1, Assert.Single(events.OfType<CampaignTimeAdvanced>()).Summary.TickCount);
         Assert.Empty(events.OfType<CampaignActionBlocked>());
         return events;
@@ -471,27 +476,51 @@ public sealed class StrategicWorldFiveSecondEventTests
     }
 
     [Fact]
-    public void ThePreflightOfTodayIsComparedWithTheTest()
+    public void ATickWithAnEventRunsOnAShadowAndOneWithoutOnTheCampaign()
     {
-        // The record sees the ticks that the campaign preflights itself, and what today's check refuses or marks in one that the test
-        // calls direct: here a UFO in a battle.
         var content = Content();
-        var record = new CampaignState.FiveSecondEventRecord();
-        CampaignState.FiveSecondEvents = record;
+        Dictionary<FiveSecondEvent, int> counted = [];
+        CampaignState.FiveSecondEvents = counted;
         try
         {
-            CampaignState.StageEveryTick = false;
-            AdvanceUnblocked(Restore(content, Start(content)), 3);
-            Assert.Equal([(FiveSecondEvent.None, 3)], record.Ticks.Select(static pair => (pair.Key, pair.Value)));
-            Assert.Empty(record.Missed);
-            AdvanceOne(Restore(content, With(Start(content), static ufo => ufo with { Destination = WorldTargetReference.ForWaypoint(0, UfoStart) })));
-            Assert.Equal(1, record.Ticks[FiveSecondEvent.UfoArrival]);
-            Assert.Empty(record.Missed);
-            Restore(content, With(Start(content), static ufo => ufo with { InBattlescape = true })).Execute(new AdvanceCampaignTime(1));
-            Assert.Equal(4, record.Ticks[FiveSecondEvent.None]);
-            Assert.NotEmpty(record.Missed);
+            var arriving = With(Start(content), static ufo => ufo with { Destination = WorldTargetReference.ForWaypoint(0, UfoStart) });
+            var (campaign, control) = (Restore(content, arriving), Restore(content, arriving));
+            var promoted = CampaignState.PromotedTicks;
+            var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(Described(Direct(() => control.Execute(new AdvanceCampaignTime(1)).Events)), Described(events));
+            AssertSameState(control.Capture(), campaign.Capture());
+            // Asked again for each tick, on the state that the last one left.
+            AdvanceUnblocked(campaign, 3);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal([(FiveSecondEvent.None, 3), (FiveSecondEvent.UfoArrival, 1)], counted.OrderBy(static pair => pair.Key).Select(static pair => (pair.Key, pair.Value)));
+            // A longer tick asks nothing, and what holds the clock comes first: here the report of the month.
+            var month = Restore(content, arriving with { Time = new(1, 31, 1, 1999, 23, 59, 55) });
+            AdvanceUnblocked(month, 1);
+            AssertTimeRefused(month, CampaignState.MonthlyReportOpen);
+            Assert.Equal(4, counted.Values.Sum());
         }
         finally { CampaignState.FiveSecondEvents = null; }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFiveSecondTickMeetsNoBudget(bool lost)
+    {
+        // Neither the projection of a hunter nor the clock's check of a destroyed craft compares its work with one (ADR 0058).
+        var content = Content();
+        var start = With(Start(content), static ufo => ufo with { HunterKiller = true, Escort = true });
+        if (lost) start = Ship(start, static state => state with { Damage = 10_000, Status = "STR_REPAIRS" });
+        var (campaign, control) = (Restore(content, start), Restore(content, start));
+        AdvanceUnblocked(control, 1);
+        var promoted = CampaignState.PromotedTicks;
+        ForecastLimits.WorkBoundDivisor = long.MaxValue;
+        try { AdvanceUnblocked(campaign, 1); }
+        finally { ForecastLimits.WorkBoundDivisor = 0; }
+        Assert.Equal(promoted + (lost ? 1 : 0), CampaignState.PromotedTicks);
+        Assert.Equal(lost ? 0 : 1, campaign.Capture().Bases[0].Crafts.Count);
+        AssertSameState(control.Capture(), campaign.Capture());
     }
 
     [Fact]

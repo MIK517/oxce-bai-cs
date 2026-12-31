@@ -41,7 +41,7 @@ internal sealed partial class CampaignWorld
     /// Copies the open and pending interceptions to <paramref name="target"/>, a promoted tick's shadow or the campaign that adopts
     /// it (ADR 0035, "Promotion"; branch audit X-H2): each window with its craft, one copy of each UFO (up to four windows share
     /// one), and a step view of the target, which reads the target's own windows. A tick on one side then changes nothing
-    /// of the other's, so a tick with a mark is promoted while an interception is open or pending, as the reference runs it.
+    /// of the other's, so a tick is promoted while an interception is open or pending, too.
     /// </summary>
     private void CopyInterceptionsTo(CampaignWorld target)
     {

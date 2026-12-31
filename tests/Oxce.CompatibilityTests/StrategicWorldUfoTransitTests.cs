@@ -564,10 +564,8 @@ public sealed class StrategicWorldUfoTransitTests
     }
 
     [Fact]
-    public void InvalidRegionalWaypointIsRejectedBeforeTimeOrRandomStateChanges()
+    public void InvalidRegionalWaypointIsRefusedBeforeTimeOrRandomStateChanges()
     {
-        // On the campaign itself invalid data is a defect; a tick on a shadow, as in the staged mode, is refused.
-        CampaignState.StageEveryTick = false;
         var content = StrategicReadinessTestContent.Load("strategic-world-invalid-area.rul");
         var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0),
             ufoRuleId: "UFO_SCOUT", speed: 2200, missionRuleId: "MISSION_INVALID_AREA",
@@ -586,12 +584,9 @@ public sealed class StrategicWorldUfoTransitTests
                 }],
             },
         }, content, new SplitMix64RandomSource(72));
-        var before = arriving.Capture();
 
-        var error = Assert.Throws<InvalidDataException>(() => arriving.Execute(new AdvanceCampaignTime(1)));
-
-        Assert.Equal("A mission area can generate an invalid UFO waypoint.", error.Message);
-        Assert.Equivalent(before, arriving.Capture(), strict: true);
+        // The arrival promotes the tick, and on a shadow invalid data of a rule refuses it.
+        AssertTimeRefused(arriving, "A mission area can generate an invalid UFO waypoint.");
     }
 
     [Fact]

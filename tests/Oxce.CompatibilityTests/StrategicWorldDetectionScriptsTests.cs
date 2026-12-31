@@ -297,10 +297,10 @@ public sealed class StrategicWorldDetectionScriptsTests
     }
 
     [Fact]
-    public void ADayTickWithAnAlienBaseIsMarkedBeforeItsHandlerCreatesTheMissionThatSpawnsAUfo()
+    public void ADayTickWithAnAlienBasePlaysTheScriptThoughItsHandlerCreatesTheMissionThatSpawnsAUfo()
     {
         // GenerateSupplyMission runs in the day's handler and the mission's first wave can spawn in the same tick's half-hour
-        // pass: with no mission and no UFO yet, an alien base alone has to mark the tick.
+        // pass, with no mission and no UFO before.
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-activity");
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-alien-base-activity.rul"], extraRules: """
             ufos:

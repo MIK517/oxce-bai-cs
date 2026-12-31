@@ -8,8 +8,8 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// The staged mode (<c>OXCE_VERIFY_STAGING=1</c>; ADR 0058, "The test switch and the staged mode"): ten-minute and five-second
-/// ticks run on an adopted shadow too, each shadow compared with its campaign (<see cref="CampaignState.CompareNewShadows"/>),
+/// The staged mode (<c>OXCE_VERIFY_STAGING=1</c>; ADR 0058, "The test switch and the staged mode"): every five-second
+/// tick runs on an adopted shadow too, each shadow compared with its campaign (<see cref="CampaignState.CompareNewShadows"/>),
 /// and a run ends as one that never made a shadow. On real mods only a part of the five-second ticks is promoted.
 /// </summary>
 public sealed class StrategicStagedTickTests
@@ -46,19 +46,24 @@ public sealed class StrategicStagedTickTests
         var (direct, directEvents) = Play(content, snapshot, ticks, CampaignState.NeverPromoted);
         CampaignWorld.ProductionWorkBounds = true;
         CampaignState.StageEveryTick = true;
+        Dictionary<FiveSecondEvent, int> events = [];
+        CampaignState.FiveSecondEvents = events;
         var promoted = CampaignState.PromotedTicks;
 
         var (staged, stagedEvents) = Play(content, snapshot, ticks, CampaignState.PromotedFrom);
 
-        // The hour's six ten-minute boundaries, and of its other ticks the 97th, 194th and so on to the 679th.
-        Assert.Equal(6 + 7, CampaignState.PromotedTicks - promoted);
+        // The hour's six ten-minute boundaries, of its other ticks the 97th, 194th and so on to the 679th, and those in which the
+        // UFO lifts or arrives.
+        const int due = 4;
+        Assert.Equal(due, events.Where(static pair => pair.Key != FiveSecondEvent.None).Sum(static pair => pair.Value));
+        Assert.Equal(6 + 7 + due, CampaignState.PromotedTicks - promoted);
         Assert.Equal(directEvents, stagedEvents);
         AssertSameState(direct.Capture(), staged.Capture());
-        // Without the mode the same bounds change nothing: the two half hours alone.
+        // Without the mode the same bounds change nothing: the ten-minute boundaries and the events alone.
         CampaignState.StageEveryTick = false;
         promoted = CampaignState.PromotedTicks;
         Play(content, snapshot, ticks, CampaignState.PromotedFrom);
-        Assert.Equal(2, CampaignState.PromotedTicks - promoted);
+        Assert.Equal(6 + due, CampaignState.PromotedTicks - promoted);
     }
 
     [Fact]

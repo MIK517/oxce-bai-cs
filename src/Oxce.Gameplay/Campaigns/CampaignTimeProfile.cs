@@ -26,6 +26,9 @@ public sealed class CampaignTimeProfile
     /// </summary>
     public const string PromotionPrefix = "promotion: ";
 
+    /// <summary>The test of a five-second tick's events (ADR 0058), which decides whether the tick is promoted.</summary>
+    public const string FiveSecondEvents = PreflightPrefix + "five-second events";
+
     /// <summary>Prefix of world-simulation preflight steps, which are part of its preflight check.</summary>
     public const string WorldPrefix = "world simulation/";
 
