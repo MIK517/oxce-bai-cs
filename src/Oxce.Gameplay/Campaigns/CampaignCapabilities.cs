@@ -93,6 +93,9 @@ internal static class CampaignPreflightOrder
     public const int Battle = 121;
     public const int Landings = 122;
     public const int DestroyedCrafts = 125;
+    // The checks up to here read what holds the clock as it stands: all that the campaign checks before a promoted tick
+    // (ADR 0058). The rest runs on the shadow.
+    public const int LastOfTheClock = DestroyedCrafts;
     public const int WorldSimulation = 150;
     public const int CraftMovement = 200;
     public const int MonthlyWorldScheduling = 350;
@@ -399,6 +402,25 @@ internal sealed class CampaignHandlerTable(
         foreach (var check in preflights)
             if (check.Handler(next, highest, selectedSpeed) is { } reason && Refuses(check.Promotable, reason, ref marks) is { } refusal)
                 return refusal == string.Empty ? null : refusal;
+        return null;
+    }
+
+    private readonly CampaignCapabilityRegistry.Ordered<CampaignTimePreflight>[] _clockPreflights =
+        [.. preflights.Where(static check => check.Order <= CampaignPreflightOrder.LastOfTheClock)];
+
+    /// <summary>
+    /// The first refusal of the checks of what holds the clock, before a tick that its level promotes (ADR 0058). A mark is
+    /// ignored and not counted: the tick runs on a shadow anyway, which checks again.
+    /// </summary>
+    public string? ClockPreflight(CampaignTime next, CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed, CampaignTimeProfile? profile)
+    {
+        foreach (var check in _clockPreflights)
+        {
+            var started = profile is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+            var reason = check.Handler(next, highest, selectedSpeed);
+            profile?.Record(check.ProfileName, started);
+            if (reason is not null && !check.Promotable && !ForecastLimits.IsBudgetMark(reason)) return reason;
+        }
         return null;
     }
 

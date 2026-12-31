@@ -558,7 +558,7 @@ public sealed class StrategicInterceptionTests
         AssertTimeBlocked(campaign, WorldCommandReasons.InterceptionsOpen);
     }
 
-    // A detection script that returns what it is given: the half-hour tick is marked and promoted, and plays as the unscripted tick.
+    // A detection script that returns what it is given: the half-hour tick is promoted, and plays as the unscripted tick run directly.
     private const string IdentityDetectionScript =
         "\nufos:\n  - type: UFO_SCOUT\n    scripts:\n      detectUfoFromBase: |\n        return detection_type detection_chance;\n";
 
@@ -566,10 +566,10 @@ public sealed class StrategicInterceptionTests
     private const int TicksBeforeTheHalfHour = 358;
 
     [Fact]
-    public void AMarkedTickIsPromotedWhileAMinimizedInterceptionIsOpenAndPlaysAsTheUnmarkedTick()
+    public void AHalfHourIsPromotedWhileAMinimizedInterceptionIsOpenAndPlaysAsTheDirectTick()
     {
-        // Branch audit X-H2: with every dogfight minimized the reference's timer runs (GeoscapeState.cpp:778-786), so a tick the
-        // preflight marks runs on a shadow with copies of the windows and is adopted instead of being refused with its mark.
+        // Branch audit X-H2: with every dogfight minimized the reference's timer runs (GeoscapeState.cpp:778-786), so a promoted
+        // tick runs on a shadow with copies of the windows and is adopted.
         var (_, marked, markedWorld) = Create(extraRules: IdentityDetectionScript);
         var (_, plain, plainWorld) = Create();
         Assert.Empty(marked.Execute(new MinimizeInterception(Start(marked, markedWorld))).Events);
@@ -577,7 +577,7 @@ public sealed class StrategicInterceptionTests
         for (var tick = 0; tick < TicksBeforeTheHalfHour + 20; tick++)
         {
             var promoted = CampaignState.PromotedTicks;
-            var expected = plain.Execute(new AdvanceCampaignTime(1));
+            var expected = Direct(() => plain.Execute(new AdvanceCampaignTime(1)));
             var actual = marked.Execute(new AdvanceCampaignTime(1));
             Assert.Empty(actual.Events.OfType<CampaignActionBlocked>());
             Assert.Equal(expected.Events.Select(static e => e.ToString()), actual.Events.Select(static e => e.ToString()));
@@ -608,7 +608,7 @@ public sealed class StrategicInterceptionTests
         var promoted = CampaignState.PromotedTicks;
 
         AdvanceUnblocked(marked, 720);
-        AdvanceUnblocked(plain, 720);
+        Direct(() => AdvanceUnblocked(plain, 720));
 
         Assert.Equal(promoted + 2, CampaignState.PromotedTicks);
         Assert.Equal(crashed.SecondsRemaining - 3600, Assert.Single(marked.Capture().World.Ufos).SecondsRemaining);

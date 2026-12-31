@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 138, bound 193, action 203, mark 78, input 497; 1130 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 138, bound 194, action 203, mark 78, input 497; 1131 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -191,6 +191,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A globe coordinate is outside the supported range." — `Oxce.Gameplay/Campaigns/World/WorldGeometry.cs`
 - "A globe distance is outside the supported range." — `Oxce.Gameplay/Campaigns/World/WorldGeometry.cs`
 - "A mission script's first wave spawn timer exceeds the supported range of the saved timer." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
+- "A number computed in {place} exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignPromotion.cs`
 - "A possible bonus of the unit's soldier template exceeds the counter range." — `Oxce.Gameplay/Battles/BattleDebriefing.cs`
 - "A possible soldier production template bonus exceeds the counter range." — `Oxce.Gameplay/Campaigns/CampaignProductionSoldierPreflight.cs`
 - "A possible soldier template bonus exceeds the counter range." — `Oxce.Gameplay/Campaigns/CampaignRecruitment.cs`

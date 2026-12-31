@@ -446,12 +446,9 @@ public sealed class StrategicEventPayloadTests
         var snapshot = World("STR_FUNDS") with { Time = new(1, 31, 1, 1999, 23, 59, 55) };
         var campaign = CampaignState.Restore(snapshot, Content.Value, new SplitMix64RandomSource(5));
         var control = CampaignState.Restore(snapshot, Content.Value, new SplitMix64RandomSource(5));
-        var expected = AssertEventTickRuns(control);
+        var expected = Direct(() => AssertEventTickRuns(control));
         var promoted = CampaignState.PromotedTicks;
-        IReadOnlyList<ICampaignEvent> events;
-        CampaignState.PromotedFrom = CampaignTimeTrigger.ThirtyMinutes;
-        try { events = campaign.Execute(new AdvanceCampaignTime(1)).Events; }
-        finally { CampaignState.PromotedFrom = null; }
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
 
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.Equivalent(expected, events, strict: true);

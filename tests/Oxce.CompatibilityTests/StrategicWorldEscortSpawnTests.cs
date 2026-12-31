@@ -357,7 +357,7 @@ public sealed class StrategicWorldEscortSpawnTests
     }
 
     // S15g: a newborn escort whose hunting the forecast cannot prove (its own spawn zone has 257 areas, one more than the
-    // forecast enumerates, all the same point; its saved leader gives the origins) marks the tick and a shadow plays it. The control has 256 areas, which the forecast
+    // forecast enumerates, all the same point; its saved leader gives the origins) is played by a shadow, as every half hour is (ADR 0058). The control has 256 areas, which the forecast
     // proves, and the same point, so the draws and the result are the same. The promoted tick completes and reloads (the open interception window the hunter's attack may leave is not saved, so there is no next-tick comparison).
     [Fact]
     public void NewEscortWithMoreSpawnAreasThanTheForecastEnumeratesRunsOnAShadow()
@@ -373,7 +373,7 @@ public sealed class StrategicWorldEscortSpawnTests
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
             var promoted = CampaignState.PromotedTicks;
             AssertNewbornHuntRuns(campaign);
-            Assert.Equal(count == 256 ? promoted : promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             Assert.Equal(2, campaign.Capture().World.Ufos.Count);
             captures.Add(campaign.Capture());
             Reload(content, campaign, 81, "new-escort-areas.sav");
@@ -397,7 +397,7 @@ public sealed class StrategicWorldEscortSpawnTests
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
             var promoted = CampaignState.PromotedTicks;
             AssertNewbornHuntRuns(campaign);
-            Assert.Equal(count == 256 ? promoted : promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             Assert.Equal(2, campaign.Capture().World.Ufos.Count);
             captures.Add(campaign.Capture());
             Reload(content, campaign, 81, "new-escort-origins.sav");

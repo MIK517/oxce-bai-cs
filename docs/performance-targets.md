@@ -69,9 +69,9 @@ Ticks that run on a shadow copy have a goal of their own within that target
 
 | Goal for a steady day with every half-hour and longer tick promoted | Measured (2026-12-31, Release, Windows) | Status |
 |---|---:|---|
-| under 0.6 s | 15 to 35 ms | Met. |
-| at most 25 ms more than with marked ticks only | at most 11 ms more | Met. |
-| at most 32 MB allocated | 8.0 to 13.1 MB | Met ([numbers](performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31)). |
+| under 0.6 s | 15 to 36 ms | Met. |
+| at most 25 ms more than with marked ticks only | at most 11 ms more in S1; at most 20 ms more than with no copy at all in S2 | Met. |
+| at most 32 MB allocated | 7.9 to 13.0 MB | Met ([numbers](performance-baselines.md#every-half-hour-and-longer-tick-promoted-phase-8-branch-6-s2-2026-12-31)). |
 
 Tactical simulation, pathfinding, visibility, and AI budgets will be added with their
 first representative scenarios. AI turns may legitimately exceed one display frame,

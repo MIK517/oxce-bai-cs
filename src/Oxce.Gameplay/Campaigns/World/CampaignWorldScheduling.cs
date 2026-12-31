@@ -44,7 +44,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldScheduling
             inputs = campaign.WorldSchedulingInputs(isNewMonth: true, schedulingMonth: 0);
             entry = calendar.Prepare();
         }
-        catch (Exception error) when (error is OverflowException or InvalidDataException) { return Blocked(error.Message); }
+        catch (Exception error) when (error is OverflowException or InvalidDataException) { return Blocked(CampaignState.InputRefusal(error, "the start of the first month")); }
         // Legacy month -1 UFOs bypass load validation. Entering month zero must not
         // turn an accepted legacy snapshot into a corrupt mission/trajectory graph.
         var rules = campaign.Content.RuntimeRules;
@@ -67,7 +67,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldScheduling
     {
         WorldSchedulingInputs inputs;
         try { inputs = campaign.WorldSchedulingInputs(isNewMonth: true); }
-        catch (Exception error) when (error is OverflowException or InvalidDataException) { return Blocked(error.Message); }
+        catch (Exception error) when (error is OverflowException or InvalidDataException) { return Blocked(CampaignState.InputRefusal(error, "the month's scheduling")); }
         var context = campaign.WorldScriptContext(inputs.Score, inputs.Funds, _strategy.MissionRuns);
         if (WorldSchedulingReason(context, out var arcs) is { } reason) return Blocked(reason);
         return RunWorldScheduling(context, arcs);
@@ -83,7 +83,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldScheduling
             var context = campaign.WorldScriptContext(inputs.Score, inputs.Funds, _strategy.MissionRuns) with { Month = month };
             return WorldSchedulingReason(context, out _);
         }
-        catch (Exception error) when (error is OverflowException or InvalidDataException) { return error.Message; }
+        catch (Exception error) when (error is OverflowException or InvalidDataException) { return CampaignState.InputRefusal(error, "the month's scheduling"); }
     }
 
     private string? WorldSchedulingReason(WorldScriptContext context,

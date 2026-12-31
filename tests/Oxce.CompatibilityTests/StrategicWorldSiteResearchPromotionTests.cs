@@ -32,8 +32,8 @@ public sealed class StrategicWorldSiteResearchPromotionTests
     }
 
     // A due wave's spawn zone of 257 areas (all the one point of CITY_SPAWN) is more than the forecast enumerates, so the site
-    // research cannot prove the wave's birth; the tick is marked and a shadow plays it. The control has 256 areas, which the
-    // forecast proves and plays unmarked; the point is the same, so both end in the same state.
+    // research cannot prove the wave's birth; a shadow plays it. The control has 256 areas, which the forecast proves (its
+    // half hour is promoted all the same, ADR 0058); the point is the same, so both end in the same state.
     [Fact]
     public void AWaveWhoseSpawnZoneHasMoreAreasThanTheForecastEnumeratesRunsTheSiteResearchOnAShadow()
     {
@@ -44,7 +44,7 @@ public sealed class StrategicWorldSiteResearchPromotionTests
             var campaign = CampaignState.Restore(WideSnapshot(content), content, new SplitMix64RandomSource(66));
             var promoted = CampaignState.PromotedTicks;
             AdvanceUnblocked(campaign, 1);
-            Assert.Equal(count == 256 ? promoted : promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             var after = campaign.Capture();
             Assert.Single(after.World.Ufos);
             Assert.Empty(after.World.MissionSites);
@@ -110,7 +110,7 @@ public sealed class StrategicWorldSiteResearchPromotionTests
     }
 
     // The same for a daily mission an alien base generates: its immediate wave's zone has 257 areas, so the research forecast
-    // cannot prove the generation. The control (256 areas) is proven and plays unmarked.
+    // cannot prove the generation. The control (256 areas) is proven.
     [Fact]
     public void ADailyGeneratedWaveWhoseSpawnZoneHasMoreAreasThanTheForecastEnumeratesRunsTheSiteResearchOnAShadow()
     {
@@ -127,7 +127,7 @@ public sealed class StrategicWorldSiteResearchPromotionTests
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
             var promoted = CampaignState.PromotedTicks;
             AdvanceUnblocked(campaign, 1);
-            Assert.Equal(count == 256 ? promoted : promoted + 1, CampaignState.PromotedTicks);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             var after = campaign.Capture();
             Assert.Equal("CORE", Assert.Single(after.ResearchDiary).RuleId);
             Assert.Single(after.World.Ufos);

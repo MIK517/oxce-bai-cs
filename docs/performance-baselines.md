@@ -725,7 +725,11 @@ dotnet run -c Release --project benchmarks/Oxce.Benchmarks -- --filter "*Interce
 
 ### Staged ticks on a shadow copy (branch 6 S2, 2026-10-17)
 
-`StagedTickBenchmarks` times one midnight tick of a world with 8 or 128 flying UFOs, run directly and staged
+*History:* since Phase 8 branch 6 S2 no tick of the game is staged, and `StagedTickBenchmarks` measures the same midnight tick
+promoted (its validators and adoption included) and run directly, so this table cannot be repeated. The present cost is [measured on the
+real saves](#every-half-hour-and-longer-tick-promoted-phase-8-branch-6-s2-2026-12-31).
+
+`StagedTickBenchmarks` timed one midnight tick of a world with 8 or 128 flying UFOs, run directly and staged
 after its day level on a shadow copy ([ADR 0035](decisions/0035-staged-ticks-on-a-shadow-copy.md)). Windows
 workstation, BenchmarkDotNet short job, one invocation per iteration so that every measurement is a fresh
 midnight tick (which makes each one a cold, single tick):
@@ -1209,3 +1213,29 @@ Where a promoted tick's time goes from the half hour (`CampaignTimeProfile`), in
 | Adoption | 2–4 | 4–5 |
 
 The copy is what is left to make cheaper, if it is ever needed: its restore checks a snapshot that was just taken as if it came from a file.
+
+## Every half-hour and longer tick promoted (Phase 8 branch 6 S2, 2026-12-31)
+
+The same test and machine, one run with nothing else running, now that the game promotes from the half hour. The first column is the
+control "none": the same steps on the campaign itself, without a copy, which on Rosigma is less than "today" was in S1, as its marked half hours
+had copies then. The tests' comparison of a new shadow is off. In ms / MB:
+
+| Save | None | From the half hour (the game) | From ten minutes |
+|---|---:|---:|---:|
+| UFO `Begining` | 21.0 / 0.5 | 29.8 / 9 | 47.2 / 25.2 |
+| UFO `IronMode` | 10.2 / 0 | 15.8 / 8.3 | 30.7 / 24.5 |
+| UFO `Middle` | 15.4 / 1.9 | 20.8 / 9.6 | 30.4 / 24.7 |
+| UFO `_autogeo_` | 14.8 / 1.9 | 20.6 / 9.6 | 32.2 / 24.7 |
+| TFTD `Begining` | 10.6 / 0.1 | 17.6 / 8.7 | 26.8 / 25.5 |
+| TFTD `IronMode` | 9.6 / 0 | 15.6 / 8.3 | 25.1 / 24.6 |
+| TFTD `Middle` | 9.8 / 0.1 | 15.4 / 7.9 | 25.2 / 23.3 |
+| Rosigma `Begining` | 7.2 / 0.6 | 24.5 / 9.3 | 56.9 / 25.7 |
+| Rosigma `Early` | 15.8 / 1.9 | 35.3 / 13 | 69.1 / 34.1 |
+| Rosigma `Middle` | 14.6 / 1.1 | 33.2 / 12 | 68.8 / 32.8 |
+| Rosigma `_autogeo_` | 14.3 / 1.1 | 33.5 / 12 | 68.8 / 32.8 |
+
+A promoted tick's steps from the half hour, in microseconds, for UFO and TFTD and for Rosigma: shadow copy 100–131 and 362–424; shadow preflight 12–23 and 33–45; handlers 7–15 and 16–22; validation 3–4 and 43–46; adoption 2–4 and 3–4.
+
+A mark or a budget can now be met by ten-minute and five-second ticks only. With every budget divided by up to 10,000, UFO and TFTD `Begining` meet
+one first at more than 2,000 and Rosigma `Early`, `Middle` and `_autogeo_` at more than 1,000; the other six saves meet none, so the test records
+no headroom for them.

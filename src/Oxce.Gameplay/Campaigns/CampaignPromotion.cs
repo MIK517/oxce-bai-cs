@@ -9,23 +9,93 @@ internal sealed class UnsupportedTickException(string reason) : InvalidOperation
     public string Reason { get; } = reason;
 }
 
+/// <summary>An overflow whose sentence says which number is out of range; that of checked arithmetic names nothing.</summary>
+internal sealed class SupportedRangeException(string reason) : OverflowException(reason);
+
 public sealed partial class CampaignState
 {
+    /// <summary>
+    /// Why an exception refuses a tick of <paramref name="level"/> that has changed nothing real (ADR 0058, "The shape of a
+    /// promoted tick"), or null when it is a defect.
+    /// </summary>
+    private static string? TickRefusal(Exception error, CampaignTimeTrigger level) => error switch
+    {
+        UnsupportedTickException unsupported => unsupported.Reason,
+        InvalidDataException or OverflowException => InputRefusal(error, level switch
+        {
+            CampaignTimeTrigger.OneMonth => "the month's tick",
+            CampaignTimeTrigger.OneDay => "the day's tick",
+            CampaignTimeTrigger.OneHour => "the hour's tick",
+            CampaignTimeTrigger.ThirtyMinutes => "the half hour's tick",
+            CampaignTimeTrigger.TenMinutes => "the ten minutes' tick",
+            _ => "the five seconds' tick",
+        }),
+        _ => null,
+    };
+
+    /// <summary>The refusal of invalid data or of a number out of range, which plain checked arithmetic leaves without a name.</summary>
+    internal static string InputRefusal(Exception error, string place) => error is OverflowException and not SupportedRangeException
+        ? $"A number computed in {place} exceeds the supported range." : error.Message;
+
     private static readonly AsyncLocal<long> PromotedTicksInThisFlow = new();
     private static readonly AsyncLocal<CampaignTimeTrigger?> PromotedFromInThisFlow = new();
 
     /// <summary>
-    /// Test-only (ADR 0058, "The test switch and the staged mode"): every tick whose highest level is this one or longer is
-    /// promoted, marked or not. Null, as in the game, promotes marked ticks only. It is read once per advance command.
+    /// The level from which every tick runs on a shadow that the campaign adopts, marked or not (ADR 0058, "The level is the
+    /// half hour"). A shorter tick is preflighted on the campaign and promoted only by a mark.
     /// </summary>
-    internal static CampaignTimeTrigger? PromotedFrom
+    internal const CampaignTimeTrigger PromotionLevel = CampaignTimeTrigger.ThirtyMinutes;
+
+    /// <summary>
+    /// Test-only, for <see cref="PromotedFrom"/>: the level "none" (ADR 0058), the control of the copy. No tick is promoted;
+    /// each runs a promoted tick's steps on the campaign itself, with marks ignored and the forecast budgets lifted. A refusal
+    /// after the longer levels ran stops the campaign, as nothing can be put back.
+    /// </summary>
+    internal const CampaignTimeTrigger NeverPromoted = CampaignTimeTrigger.OneMonth + 1;
+
+    /// <summary>
+    /// Test-only (ADR 0058, "The test switch and the staged mode"): replaces <see cref="PromotionLevel"/> in the current async
+    /// flow. It is read once per advance command.
+    /// </summary>
+    internal static CampaignTimeTrigger PromotedFrom
     {
-        get => PromotedFromInThisFlow.Value;
+        get => PromotedFromInThisFlow.Value ?? PromotionLevel;
         set => PromotedFromInThisFlow.Value = value;
     }
 
     /// <summary>Test-only: promoted ticks adopted in the current async flow.</summary>
     internal static long PromotedTicks => PromotedTicksInThisFlow.Value;
+
+    /// <summary>
+    /// Test-only: how many of a campaign's shadows <see cref="VerifyNewShadow"/> compares when not every tick is staged. A test
+    /// that measures promoted ticks sets it to 0 for its async flow.
+    /// </summary>
+    internal static int ComparedShadows
+    {
+        get => ComparedShadowsInThisFlow.Value ?? 2;
+        set => ComparedShadowsInThisFlow.Value = value;
+    }
+
+    private static readonly AsyncLocal<int?> ComparedShadowsInThisFlow = new();
+
+    /// <summary>Test-only: new shadows compared with their original in the current async flow.</summary>
+    internal static long ShadowComparisons => ShadowComparisonsInThisFlow.Value;
+
+    private static readonly AsyncLocal<long> ShadowComparisonsInThisFlow = new();
+
+    private int _comparedShadows;
+
+    /// <summary>
+    /// Verification only (<see cref="VerifyStagedSnapshots"/>): a new shadow holds what its original holds. Every longer tick
+    /// makes a shadow, so an ordinary run compares the first ones of each campaign and the staged mode compares all.
+    /// </summary>
+    private void VerifyNewShadow(CampaignState shadow)
+    {
+        if (!VerifyStagedSnapshots || (!StageEveryTick && _comparedShadows >= ComparedShadows)) return;
+        _comparedShadows++;
+        ShadowComparisonsInThisFlow.Value++;
+        StagingVerification.AssertSame(StagingVerification.Canonical(Capture(), ScriptTags), shadow.Capture(), ScriptTags, "a new shadow copy");
+    }
 
     /// <summary>
     /// Makes this campaign's state the shadow's after a promoted tick that completed on it (ADR 0035, "Promotion").

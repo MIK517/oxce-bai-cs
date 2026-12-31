@@ -109,7 +109,7 @@ public static class CraftLogistics
         IReadOnlyList<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules)
     {
         if (!TryEffectiveSpeedMaximum(rule, weapons, rules, out var speed))
-            throw new OverflowException("Craft weapon speed bonuses exceed the supported range.");
+            throw new SupportedRangeException("Craft weapon speed bonuses exceed the supported range.");
         return speed;
     }
 
@@ -333,7 +333,7 @@ public static class CraftLogistics
         CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules, int fuel)
     {
         if (!TryEffectiveFuelMaximum(rule, state.Weapons, rules, out var maximum))
-            throw new OverflowException("Craft weapon bonuses exceed the supported fuel capacity range.");
+            throw new SupportedRangeException("Craft weapon bonuses exceed the supported fuel capacity range.");
         return SetFuel(state, rule, maximum, fuel);
     }
 
@@ -468,7 +468,7 @@ public static class CraftLogistics
     private static int SupportedValue(long value)
     {
         if (!IsSupportedValue(value))
-            throw new OverflowException(ForecastLimits.CraftWeaponBonusesCapacityRange);
+            throw new SupportedRangeException(ForecastLimits.CraftWeaponBonusesCapacityRange);
         return (int)value;
     }
 

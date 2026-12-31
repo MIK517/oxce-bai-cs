@@ -20,12 +20,15 @@ public interface ICampaignTimeEffects
     /// <summary>Preflights the rest of the current tick on real state after a stage point; it must pass.</summary>
     void Restage(CampaignTime current, CampaignTimeTrigger remainingHighestTrigger) { }
 
-    /// <summary>True when the last preflight passed with unproven marks, so the tick is promoted (ADR 0035, "Promotion").</summary>
+    /// <summary>
+    /// True when the tick that passed the last preflight is promoted: by its level, from the half hour on (ADR 0058), for which
+    /// the preflight checked only what holds the clock, or by an unproven mark (ADR 0035, "Promotion").
+    /// </summary>
     bool HasPromotion => false;
 
     /// <summary>
-    /// Runs the marked tick on a shadow and adopts it when its handlers complete; returns the refusal, with nothing changed,
-    /// when they meet a case they cannot run.
+    /// Checks and runs the tick on a shadow and adopts it when its handlers complete; returns the refusal, with nothing changed,
+    /// when a check refuses it or they meet a case they cannot run.
     /// </summary>
     string? Promote(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, out bool paused)
     {

@@ -155,6 +155,45 @@ internal static class StrategicWorldTestSupport
         Assert.IsType<CampaignTimeAdvanced>(Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events))
             .Summary.TickCount);
 
+    /// <summary>The next tick is refused with this one reason, with nothing changed or drawn, and the campaign can go on.</summary>
+    public static void AssertTimeRefused(CampaignState campaign, string reason)
+    {
+        var before = campaign.Capture();
+        var promoted = CampaignState.PromotedTicks;
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+        Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
+        Assert.Equal([reason], result.Events.OfType<CampaignActionBlocked>().Select(static e => e.Reason));
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        Assert.Equal(before.RandomState, campaign.Random.State);
+        Assert.Equal(promoted, CampaignState.PromotedTicks);
+        Assert.Null(campaign.QueryFault());
+    }
+
+    /// <summary>Runs <paramref name="action"/> with ticks promoted from <paramref name="level"/> (ADR 0058, "The test switch and the staged mode").</summary>
+    public static T PromotedFrom<T>(CampaignTimeTrigger level, Func<T> action)
+    {
+        var previous = CampaignState.PromotedFrom;
+        CampaignState.PromotedFrom = level;
+        try { return action(); }
+        finally { CampaignState.PromotedFrom = previous; }
+    }
+
+    /// <summary>Runs <paramref name="action"/> with no tick on a shadow: the control of the copy (ADR 0058, the level "none").</summary>
+    public static T Direct<T>(Func<T> action)
+    {
+        var (promoted, staged) = (CampaignState.PromotedTicks, CampaignState.StagedTicksOnThisThread);
+        var result = PromotedFrom(CampaignState.NeverPromoted, action);
+        Assert.Equal((promoted, staged), (CampaignState.PromotedTicks, CampaignState.StagedTicksOnThisThread));
+        return result;
+    }
+
+    /// <inheritdoc cref="Direct{T}(Func{T})"/>
+    public static void Direct(Action action) => Direct(() =>
+    {
+        action();
+        return true;
+    });
+
     /// <summary>Advances <paramref name="ticks"/> ticks, resuming after pausing notifications.</summary>
     public static void AdvanceUnblocked(CampaignState campaign, int ticks)
     {
@@ -174,7 +213,7 @@ internal static class StrategicWorldTestSupport
     /// </summary>
     /// <summary>
     /// The control of a promoted wave (S15e): a tick the forecast proves plays the same on a shadow as in place. One campaign
-    /// is restored with a capability that marks every tick, the other plain; after each tick their captures are equal.
+    /// is restored with a capability that marks every tick, the other runs them directly (ADR 0058); after each tick their captures are equal.
     /// </summary>
     public static void AssertShadowPlaysLikeThePlainTick(RuntimeContent content, CampaignSnapshot snapshot, ulong seed, int ticks)
     {
@@ -188,8 +227,7 @@ internal static class StrategicWorldTestSupport
         for (var tick = 0; tick < ticks; tick++)
         {
             var promoted = CampaignState.PromotedTicks;
-            plain.Execute(new AdvanceCampaignTime(1));
-            Assert.Equal(promoted, CampaignState.PromotedTicks);
+            Direct(() => plain.Execute(new AdvanceCampaignTime(1)));
             forced.Execute(new AdvanceCampaignTime(1));
             Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             Assert.Equivalent(plain.Capture(), forced.Capture(), strict: true);
@@ -263,8 +301,8 @@ internal static class StrategicWorldTestSupport
 
     /// <summary>
     /// Asserts that the next tick is refused with <paramref name="reason"/> and changes nothing. An exhausted forecast budget
-    /// (ADR 0048, part 1) marks instead: the real preflight must stop at exactly that budget, and the tick is then promoted
-    /// and adopted (see <see cref="AssertBudgetMarked"/> for a promoted tick its shadow refuses).
+    /// (ADR 0048, part 1) marks a ten-minute or five-second tick instead: the real preflight must stop at exactly that budget, and
+    /// the tick is then promoted and adopted. A longer tick is promoted by its level and meets no budget (see <see cref="AssertBudgetMarked"/> for a promoted tick its shadow refuses).
     /// </summary>
     public static void AssertTimeBlocked(CampaignState campaign, string reason)
     {
@@ -281,9 +319,10 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// The next tick's preflight stops at the budget <paramref name="reason"/> (ADR 0048, part 1) and the tick is promoted. Its
-    /// shadow runs without budgets and is adopted (one tick, nothing blocks) when <paramref name="shadowRefusal"/> is null;
-    /// otherwise the shadow meets that refusal and nothing changes.
+    /// The next tick's preflight stops at the budget <paramref name="reason"/> (ADR 0048, part 1) and the tick is promoted. A
+    /// half-hour or longer tick is promoted by its level (ADR 0058): its forecasts run only on the shadow, so no budget may be
+    /// met, however small. The shadow runs without budgets and is adopted (one tick, nothing blocks, the state of the same tick
+    /// run directly) when <paramref name="shadowRefusal"/> is null; otherwise the shadow meets that refusal and nothing changes.
     /// </summary>
     public static void AssertBudgetMarked(CampaignState campaign, string reason, string? shadowRefusal = null, CampaignSnapshot? before = null)
     {
@@ -291,12 +330,19 @@ internal static class StrategicWorldTestSupport
         var marks = ForecastLimits.BudgetMarks;
         var promoted = CampaignState.PromotedTicks;
         var result = campaign.Execute(new AdvanceCampaignTime(1));
-        Assert.Equal((marks + 1, reason), (ForecastLimits.BudgetMarks, ForecastLimits.LastBudgetMark));
+        before.Time.Advance(out var level);
+        if (level >= CampaignState.PromotionLevel) Assert.Equal(marks, ForecastLimits.BudgetMarks);
+        else Assert.Equal((marks + 1, reason), (ForecastLimits.BudgetMarks, ForecastLimits.LastBudgetMark));
         var ticks = Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount;
         if (shadowRefusal is null)
         {
             Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
             Assert.Equal((1, promoted + 1), (ticks, CampaignState.PromotedTicks));
+            // A test's own random source does not go on from a snapshot's state.
+            if (campaign.Random is not SplitMix64RandomSource) return;
+            var direct = CampaignState.Restore(before, campaign.Content, new SplitMix64RandomSource(1));
+            Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(Direct(() => direct.Execute(new AdvanceCampaignTime(1))).Events[0]).Summary.TickCount);
+            Assert.Equivalent(direct.Capture(), campaign.Capture(), strict: true);
             return;
         }
         Assert.Equal((0, promoted), (ticks, CampaignState.PromotedTicks));
@@ -306,17 +352,19 @@ internal static class StrategicWorldTestSupport
 
     /// <summary>
     /// Asserts that the next tick, which a forecast could not prove once (S14), runs on a shadow and is adopted: it advances,
-    /// nothing blocks it, and the adopted campaign captures and restores to the same state (a shadow adoption that dropped
-    /// or invented state would not survive the round trip). The control run strips what marks the tick (the hunters, or what
-    /// <paramref name="withoutMark"/> removes) and must leave the same funds, research and base stores.
+    /// nothing blocks it, it leaves the state and the events of the same tick run directly on a campaign (ADR 0058), and the
+    /// adopted campaign captures and restores to the same state. A second control strips what marks the tick (the hunters, or
+    /// what <paramref name="withoutMark"/> removes) and must leave the same funds, research and base stores; only a half-hour
+    /// or longer tick, or one that is <paramref name="controlAlsoMarked"/>, is promoted for it too.
     /// </summary>
     public static IReadOnlyList<ICampaignEvent> AssertTimePromoted(CampaignState campaign,
         Func<CampaignSnapshot, CampaignSnapshot>? withoutMark = null, bool controlAlsoMarked = false)
     {
         var promoted = CampaignState.PromotedTicks;
         var before = campaign.Capture();
-        // The control: the same tick with no hunter, which needs no retargeting inputs, so the tick is not marked and runs
-        // plainly. What the production and the stocks did must be the same whether or not a hunter marked the tick.
+        var direct = CampaignState.Restore(before, campaign.Content, new SplitMix64RandomSource(1));
+        // The same tick with no hunter needs no retargeting inputs, so it is not marked. What the production and the stocks did
+        // must be the same whether or not a hunter marked the tick.
         var control = CampaignState.Restore(withoutMark is not null ? withoutMark(before) : before with
         {
             World = before.World with { Ufos = [.. before.World.Ufos.Select(static ufo => ufo with { HunterKiller = false, Hunting = false })] },
@@ -328,9 +376,12 @@ internal static class StrategicWorldTestSupport
         var plain = CampaignState.PromotedTicks;
         control.Execute(new AdvanceCampaignTime(1));
         // (A scripted sale marks the tick whether or not a hunter is there: its control is promoted too.)
-        Assert.Equal(controlAlsoMarked ? plain + 1 : plain, CampaignState.PromotedTicks);
+        before.Time.Advance(out var level);
+        Assert.Equal(controlAlsoMarked || level >= CampaignState.PromotionLevel ? plain + 1 : plain, CampaignState.PromotedTicks);
         var expected = control.Capture();
         var adopted = campaign.Capture();
+        Assert.Equivalent(Direct(() => direct.Execute(new AdvanceCampaignTime(1)).Events), result.Events, strict: true);
+        Assert.Equivalent(direct.Capture(), adopted, strict: true);
         Assert.Equivalent(expected.Funds, adopted.Funds, strict: true);
         Assert.Equivalent(expected.Incomes, adopted.Incomes, strict: true);
         Assert.Equivalent(expected.Expenditures, adopted.Expenditures, strict: true);

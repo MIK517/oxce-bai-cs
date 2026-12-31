@@ -11,10 +11,10 @@ public sealed class StrategicWorldTimeProfileTests
     [Fact]
     public void AProfileTimesEveryPhaseWithoutChangingTheCampaign()
     {
-        // Counts the calls of unstaged ticks, also in a staging verification run (ADR 0035).
+        // Counts the calls of unstaged ticks, also in a staging verification run (ADR 0035). Twenty minutes: no tick is promoted.
         CampaignState.StageEveryTick = false;
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = CreateSnapshot(content, "Profile").WithCraft("SHIP", craft => craft with
+        var snapshot = (CreateSnapshot(content, "Profile") with { Time = new CampaignTime(1, 1, 1, 1999, 1, 0, 0) }).WithCraft("SHIP", craft => craft with
         {
             Logistics = craft.Logistics! with { Status = "STR_READY", Fuel = 100, Weapons = [], Items = new Dictionary<string, int>() },
         });
@@ -54,21 +54,18 @@ public sealed class StrategicWorldTimeProfileTests
         var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(5));
         var profile = new CampaignTimeProfile();
         campaign.TimeProfile = profile;
-        CampaignState.PromotedFrom = CampaignTimeTrigger.ThirtyMinutes;
-        try
-        {
-            AdvanceUnblocked(campaign, 720);
-            AdvanceUnblocked(control, 720);
-        }
-        finally { CampaignState.PromotedFrom = null; }
+        AdvanceUnblocked(campaign, 720);
+        Direct(() => AdvanceUnblocked(control, 720));
 
         Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
         var calls = profile.Entries.ToDictionary(static entry => entry.Name, static entry => entry.Calls);
         foreach (var step in new[] { "shadow copy", "shadow preflight", "handlers", "validation", "adoption" })
             Assert.Equal(2, calls[CampaignTimeProfile.PromotionPrefix + step]);
         Assert.Equal(5, calls.Keys.Count(static name => name.StartsWith(CampaignTimeProfile.PromotionPrefix, StringComparison.Ordinal)));
-        // Every tick's handlers are recorded once, on the shadow or not; a promoted tick is preflighted on both.
+        // Every tick's handlers are recorded once, on the shadow or not. A promoted tick is preflighted on the shadow only, at its
+        // start and after its half-hour level; what holds the clock is checked on the campaign too.
         Assert.Equal(720, calls[CampaignTimeProfile.ApplyPrefix + "world craft movement"]);
         Assert.Equal(722, calls[CampaignTimeProfile.PreflightPrefix + "world simulation"]);
+        Assert.Equal(724, calls[CampaignTimeProfile.PreflightPrefix + "destroyed crafts"]);
     }
 }

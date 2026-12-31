@@ -59,7 +59,7 @@ public sealed class StrategicAdoptionTests
         "CampaignState._priceTime", "CampaignState._researchCountersPresent", "CampaignState._researchEventWeightsFit", "CampaignState._productionPriceScripts",
         "CampaignState._content", "CampaignState._random", "CampaignState._transactionGate", "CampaignState._handlers", "CampaignState.UserOptions",
         "CampaignState._timeProfile", "CampaignState._scriptTags", "CampaignState.Identity", "CampaignState.Options", "CampaignState._battleTerrainFiles",
-        "CampaignState.Difficulty", "CampaignState._actor", "CampaignState._faulted", "CampaignWorld.campaign>P", "CampaignWorld._damagedBase",
+        "CampaignState.Difficulty", "CampaignState._actor", "CampaignState._faulted", "CampaignState._comparedShadows", "CampaignWorld.campaign>P", "CampaignWorld._damagedBase",
         "CampaignWorld._destroyedBase", "CampaignWorld._followedWaypointIds", "CampaignWorld._possibleCraftReturns", "CampaignWorld._returnedCraftTargets",
         "CampaignWorld._baseRadars", "CampaignWorld._baseRadarEnds", "CampaignWorld._percent", "CampaignWorld._detectionTime",
         "CampaignWorld._detectionShieldCapacity", "CampaignWorld._detectionDamageMaximum", "CampaignWorld._detectionScripts", "CampaignWorld._detectionDefaults",
@@ -152,14 +152,6 @@ public sealed class StrategicAdoptionTests
         };
     }
 
-    private static T PromotedFrom<T>(CampaignTimeTrigger level, Func<T> action)
-    {
-        var previous = CampaignState.PromotedFrom;
-        CampaignState.PromotedFrom = level;
-        try { return action(); }
-        finally { CampaignState.PromotedFrom = previous; }
-    }
-
     [Theory]
     [InlineData(CampaignTimeTrigger.OneHour, 1)]
     [InlineData(CampaignTimeTrigger.ThirtyMinutes, 2)]
@@ -173,8 +165,7 @@ public sealed class StrategicAdoptionTests
         var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(40));
         var hour = new AdvanceCampaignTime(720);
         var before = CampaignState.PromotedTicks;
-        var direct = control.Execute(hour).Events;
-        Assert.Equal(before, CampaignState.PromotedTicks);
+        var direct = Direct(() => control.Execute(hour).Events);
 
         var events = PromotedFrom(level, () => campaign.Execute(hour).Events);
 
@@ -182,10 +173,10 @@ public sealed class StrategicAdoptionTests
         Assert.Equivalent(direct, events, strict: true);
         Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
         Assert.Equal(control.Random.State, campaign.Random.State);
-        // The switch belongs to the flow that set it: afterwards nothing is promoted.
+        // The switch belongs to the flow that set it: afterwards the game's level holds, the half hour.
         before = CampaignState.PromotedTicks;
         campaign.Execute(hour);
-        Assert.Equal(before, CampaignState.PromotedTicks);
+        Assert.Equal(before + 2, CampaignState.PromotedTicks);
     }
 
     [Fact]

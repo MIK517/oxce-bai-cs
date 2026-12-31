@@ -259,10 +259,10 @@ public sealed class StrategicWorldUfoSiteConversionTests
                 },
             };
             var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
-            // A birth and a decrease in one tick mark it (the forecast reserves the ids apart); a shadow plays it (S16b).
+            // A birth and a decrease in one tick, whose ids the forecast reserves apart, were marked (S16b); a shadow plays every half hour.
             var promoted = CampaignState.PromotedTicks;
             var result = campaign.Execute(new AdvanceCampaignTime(1));
-            Assert.Equal(birth && decrease ? promoted + 1 : promoted, CampaignState.PromotedTicks);
+            Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
             Assert.Contains(result.Events, item => item is MissionSiteDetected);
             var after = campaign.Capture();
             var converted = after.World.MissionSites[^1];

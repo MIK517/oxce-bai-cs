@@ -11,19 +11,20 @@ namespace Oxce.CompatibilityTests;
 /// <summary>
 /// Branch 6 S2 (ADR 0035): a tick with a stage point preflights the rest of the tick on a shadow copy that has run
 /// the handlers down to the stage level. A refusal there stops time before the tick with the campaign and its
-/// random state untouched; otherwise the real tick runs and its own recheck agrees. The test assemblies also compare
-/// every shadow's snapshot with the original's (<see cref="CampaignState.VerifyStagedSnapshots"/>).
+/// random state untouched; otherwise the real tick runs and its own recheck agrees. Since Phase 8 branch 6 a longer tick is
+/// promoted instead (ADR 0058), so the test's stage point is at the ten-minute level. The test assemblies also compare
+/// new shadows' snapshots with the original's (<see cref="CampaignState.VerifyStagedSnapshots"/>).
 /// </summary>
 public sealed class StrategicStagedTickTests
 {
-    private const string Refusal = "Test stage refusal after the day handlers.";
+    private const string Refusal = "Test stage refusal after the handlers.";
 
     [Fact]
     public void ARefusalAfterTheStagePointStopsBeforeTheTickWithNothingChanged()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 23, 59, 55) };
-        var campaign = WithDayStage(content, snapshot, refuseAfterDay: snapshot.DaysPassed + 1);
+        var snapshot = CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 1, 9, 55) };
+        var campaign = WithStage(content, snapshot, refuses: true);
         var before = campaign.Capture();
 
         var result = campaign.Execute(new AdvanceCampaignTime(3));
@@ -38,17 +39,17 @@ public sealed class StrategicStagedTickTests
     public void WhenTheShadowPassesTheRealTickRunsAndItsRecheckAgrees()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var snapshot = CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 23, 59, 55) };
-        var staged = WithDayStage(content, snapshot, refuseAfterDay: -1);
-        var direct = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState));
+        var snapshot = CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 1, 9, 55) };
+        var staged = WithStage(content, snapshot, refuses: false);
+        var direct = WithStage(content, snapshot, refuses: false);
         var stagedBefore = CampaignState.StagedTicksOnThisThread;
 
         Unstaged(() => AdvanceUnblocked(staged, 3));
         var stagedTicks = CampaignState.StagedTicksOnThisThread - stagedBefore;
-        Unstaged(() => AdvanceUnblocked(direct, 3));
+        Unstaged(() => Direct(() => AdvanceUnblocked(direct, 3)));
 
         Assert.Equal(1, stagedTicks);
-        Assert.Equal(snapshot.DaysPassed + 1, staged.DaysPassed);
+        Assert.Equal(10, staged.Time.Minute);
         Assert.Equivalent(direct.Capture(), staged.Capture(), strict: true);
     }
 
@@ -62,12 +63,12 @@ public sealed class StrategicStagedTickTests
         var staged = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState));
         const int ticks = 2 * 24 * 720;
         List<string> directEvents = [];
-        Unstaged(() => directEvents = Run(direct, ticks));
+        Unstaged(() => directEvents = Direct(() => Run(direct, ticks)));
         var stagedBefore = CampaignState.StagedTicksOnThisThread;
         var stagedEvents = Staged(() => Run(staged, ticks));
 
-        // Every ten-minute boundary of the two days is staged.
-        Assert.Equal(2 * 24 * 6, CampaignState.StagedTicksOnThisThread - stagedBefore);
+        // Every ten-minute boundary of the two days is staged but the half hours, which are promoted.
+        Assert.Equal(2 * 24 * 4, CampaignState.StagedTicksOnThisThread - stagedBefore);
         Assert.Equal(snapshot.Time.Day + 2, staged.Time.Day);
         Assert.Equal(directEvents, stagedEvents);
         Assert.Equivalent(direct.Capture(), staged.Capture(), strict: true);
@@ -124,15 +125,16 @@ public sealed class StrategicStagedTickTests
         finally { CampaignState.StageEveryTick = previous; }
     }
 
-    /// <summary>A campaign with a test stage point after the day handlers and a refusal that sees their result.</summary>
-    private static CampaignState WithDayStage(RuntimeContent content, CampaignSnapshot snapshot, int refuseAfterDay)
+    /// <summary>A campaign with a test stage point after the ten-minute handlers and a refusal that sees their result.</summary>
+    private static CampaignState WithStage(RuntimeContent content, CampaignSnapshot snapshot, bool refuses)
     {
         var previous = CampaignState.TestCapabilities.Value;
         CampaignState.TestCapabilities.Value = campaign => [new DelegatedCampaignCapability(registry =>
         {
-            registry.StagePoint(CampaignTimeTrigger.OneDay, "test day stage", static (_, highest) => highest >= CampaignTimeTrigger.OneDay);
+            registry.StagePoint(CampaignTimeTrigger.TenMinutes, "test stage", static (_, highest) => highest >= CampaignTimeTrigger.TenMinutes);
+            registry.Timed(CampaignTimeTrigger.TenMinutes, 9_000, "test handler", _ => campaign.NextId("staged-test"));
             registry.Preflight(9_999, "test stage refusal", (_, highest) =>
-                highest < CampaignTimeTrigger.OneDay && campaign.DaysPassed == refuseAfterDay ? Refusal : null);
+                refuses && highest < CampaignTimeTrigger.TenMinutes && campaign.PeekNextId("staged-test") > 1 ? Refusal : null);
         })];
         try { return CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState)); }
         finally { CampaignState.TestCapabilities.Value = previous; }

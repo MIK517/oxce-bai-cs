@@ -91,15 +91,18 @@ public sealed class StrategicWorldConditionalLeaderLandSelectionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void LoadedLandRetryWorkIsBoundedBeforeAnyBirthOrArrival(bool conditional)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void LoadedLandRetryWorkIsBoundedBeforeAnyBirthOrArrival(bool conditional, bool shortTick)
     {
         var content = Content(false, false, polygons: 5000);
         var initial = Snapshot(content, 17, false);
         var source = initial.World.Ufos[0];
         initial = initial with
         {
+            // A loaded UFO arrives in a ten-minute tick too, whose preflight has the budget (audit S2-M5).
+            Time = shortTick ? initial.Time with { Minute = 9 } : initial.Time,
             World = initial.World with
             {
                 Missions = [initial.World.Missions[0] with { LiveUfos = 2, SpawnCountdown = conditional ? 0 : 60 }],

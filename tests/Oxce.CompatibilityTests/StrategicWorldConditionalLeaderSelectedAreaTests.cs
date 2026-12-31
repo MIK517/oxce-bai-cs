@@ -103,10 +103,7 @@ public sealed class StrategicWorldConditionalLeaderSelectedAreaTests
         initial = initial with
         { World = initial.World with { Missions = [initial.World.Missions[0] with { MissionSiteZoneArea = 2 }] } };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var error = Assert.Throws<InvalidDataException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
-        Assert.Equal("Mission zone 5 has no area 2.", error.Message);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        AssertTimeRefused(campaign, "Mission zone 5 has no area 2.");
     }
 
     internal static CampaignSnapshot Snapshot(RuntimeContent content, ulong seed)

@@ -13,15 +13,15 @@ namespace Oxce.CompatibilityTests;
 /// answering every window:
 /// <list type="bullet">
 /// <item>ST2: three game days, each timed with its allocation, ticks, promoted ticks (ADR 0035, "Promotion") and staged ticks.</item>
-/// <item>ADR 0058: the same three days with every tick promoted from the half hour, and from ten minutes (a number for the
-/// maintainer's decision only), by <see cref="CampaignState.PromotedFrom"/>. The levels take turns, in two unmeasured rounds
-/// for the JIT and then in measured ones, and the round with the median time is kept; each ends in the state of the days as the game plays them today.
-/// A profiled day more tells what a promoted tick's steps cost.</item>
+/// <item>ADR 0058: the same three days with no tick on a shadow (<see cref="CampaignState.NeverPromoted"/>, the control), as the
+/// game plays them (from the half hour), and with every tick promoted from ten minutes (a number for the maintainer's decision
+/// only). The levels take turns, in two unmeasured rounds for the JIT and then in measured ones, and the round with the
+/// median time is kept; each ends in the control's state. A profiled day more tells what a promoted tick's steps cost.</item>
 /// <item>ST1 as a regression check (ADR 0048, part 1): one day played again with every forecast work budget divided by 2, 5,
-/// 10, 20 and so on (<see cref="ForecastLimits.WorkBoundDivisor"/>) until a tick preflight meets a budget, which every save
-/// does by 10,000. Each divided day must stop where the undivided day stops: a tick past a budget is promoted, never refused.
-/// The largest divisor at which no preflight met a budget is the save's headroom, and the campaign budget's peak charge is
-/// at most the budget divided by it.</item>
+/// 10, 20 and so on up to 10,000 (<see cref="ForecastLimits.WorkBoundDivisor"/>) until a tick preflight meets a budget, which
+/// only a ten-minute or five-second tick can (ADR 0058), so a save need not. Each divided day must stop where the undivided day
+/// stops: a tick past a budget is promoted, never refused. The largest divisor at which no preflight met a budget is the
+/// save's headroom, recorded where one was met; the campaign budget's peak charge is at most the budget divided by it.</item>
 /// </list>
 /// The measurements go to artifacts/private-one-day-measurements.json; nothing is asserted about their size.
 /// </summary>
@@ -35,7 +35,7 @@ public sealed class PrivateStrategicOneDayTests
     private const int Days = 3;
     private const int WarmupRounds = 2;
     private const int MeasuredRounds = 5;
-    private static readonly CampaignTimeTrigger?[] Levels = [null, CampaignTimeTrigger.ThirtyMinutes, CampaignTimeTrigger.TenMinutes];
+    private static readonly CampaignTimeTrigger[] Levels = [CampaignState.NeverPromoted, CampaignState.PromotionLevel, CampaignTimeTrigger.TenMinutes];
     private static readonly long[] Divisors = [2, 5, 10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000];
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
@@ -50,8 +50,9 @@ public sealed class PrivateStrategicOneDayTests
     {
         var installation = TestFixtures.RequirePrivateInstallation();
         Assert.SkipUnless(Directory.Exists(TestFixtures.RepositoryPath("fixtures", "private", "saves")), "Private saves are not staged.");
-        // Staging every tick would time the verification's own copies, not the game's.
+        // Staging every tick, or comparing new shadows, would time the verification's own copies, not the game's.
         CampaignState.StageEveryTick = false;
+        CampaignState.ComparedShadows = 0;
         var cacheDirectory = Directory.CreateTempSubdirectory("oxce-private-one-day-cache-");
         List<object> measurements = [];
         try
@@ -79,7 +80,7 @@ public sealed class PrivateStrategicOneDayTests
 
                     var levels = Enumerable.Range(0, Levels.Length).Select(static _ => new List<List<Day>>()).ToArray();
                     string? stop = null;
-                    CampaignSnapshot? today = null;
+                    CampaignSnapshot? control = null;
                     for (var round = -WarmupRounds; round < MeasuredRounds; round++)
                         for (var index = 0; index < Levels.Length; index++)
                         {
@@ -88,14 +89,14 @@ public sealed class PrivateStrategicOneDayTests
                             {
                                 var campaign = Load();
                                 var (days, reason) = PlayDays(campaign);
-                                if (today is null) (stop, today) = (reason, campaign.Capture());
-                                Assert.True(reason == stop, $"{label} promoted from {Levels[index]} stopped at '{reason}', not '{stop}'.");
-                                Assert.Equivalent(today, campaign.Capture(), strict: true);
-                                if (Levels[index] is { } level && stop is null)
-                                    Assert.All(days, day => Assert.True(day.PromotedTicks >= (level == CampaignTimeTrigger.TenMinutes ? 144 : 48)));
+                                if (control is null) (stop, control) = (reason, campaign.Capture());
+                                Assert.True(reason == stop, $"{label} promoted from {Name(Levels[index])} stopped at '{reason}', not '{stop}'.");
+                                Assert.Equivalent(control, campaign.Capture(), strict: true);
+                                if (Levels[index] == CampaignState.NeverPromoted) Assert.All(days, static day => Assert.Equal(0, day.PromotedTicks));
+                                else if (stop is null) Assert.All(days, day => Assert.True(day.PromotedTicks >= (Levels[index] == CampaignTimeTrigger.TenMinutes ? 144 : 48)));
                                 if (round >= 0) levels[index].Add(days);
                             }
-                            finally { CampaignState.PromotedFrom = null; }
+                            finally { CampaignState.PromotedFrom = CampaignState.PromotionLevel; }
                         }
 
                     // The same first day with the budgets divided: it stops where the undivided day stops, by promotion past
@@ -123,7 +124,6 @@ public sealed class PrivateStrategicOneDayTests
                         if (marks != 0) break;
                         headroom = divisor;
                     }
-                    Assert.True(budgetMarksPastPeak > 0, $"{label} met no budget with the budgets divided by {Divisors[^1]}.");
 
                     measurements.Add(new
                     {
@@ -131,8 +131,9 @@ public sealed class PrivateStrategicOneDayTests
                         Save = name,
                         Stop = stop,
                         Levels = Levels.Select((from, index) => Measured(from, levels[index], ProfiledSteps(Load(), from))).ToList(),
-                        ForecastHeadroomAtLeast = headroom,
-                        PeakCampaignBudgetChargeAtMost = 1_000_000 / headroom,
+                        // Null where no short tick met a budget: no forecast that charges one ran.
+                        ForecastHeadroomAtLeast = budgetMarksPastPeak > 0 ? headroom : (long?)null,
+                        PeakCampaignBudgetChargeAtMost = budgetMarksPastPeak > 0 ? 1_000_000 / headroom : (long?)null,
                         BudgetMarksPastPeak = budgetMarksPastPeak,
                     });
                 }
@@ -162,23 +163,25 @@ public sealed class PrivateStrategicOneDayTests
     }
 
     /// <summary>The later days are the steady state: the first holds what a save's first ticks owe (a month, overdue waves).</summary>
-    private static Level Measured(CampaignTimeTrigger? from, List<List<Day>> rounds, Dictionary<string, double> steps)
+    private static Level Measured(CampaignTimeTrigger from, List<List<Day>> rounds, Dictionary<string, double> steps)
     {
         var days = rounds.OrderBy(Milliseconds).ElementAt(rounds.Count / 2);
-        return new(from?.ToString() ?? "marked ticks only (today)", days, Math.Round(Milliseconds(days), 1),
+        return new(Name(from), days, Math.Round(Milliseconds(days), 1),
             Math.Round(Steady(days).Average(static d => d.AllocatedBytes) / 1048576.0, 1), Math.Round(days.Average(static d => (double)d.PromotedTicks), 1), steps);
 
         static IEnumerable<Day> Steady(List<Day> days) => days.Count > 1 ? days.Skip(1) : days;
         static double Milliseconds(List<Day> days) => Steady(days).Average(static d => d.Milliseconds);
     }
 
-    private static Dictionary<string, double> ProfiledSteps(CampaignState campaign, CampaignTimeTrigger? from)
+    private static string Name(CampaignTimeTrigger from) => from == CampaignState.NeverPromoted ? "none" : from.ToString();
+
+    private static Dictionary<string, double> ProfiledSteps(CampaignState campaign, CampaignTimeTrigger from)
     {
         var profile = new CampaignTimeProfile();
         campaign.TimeProfile = profile;
         CampaignState.PromotedFrom = from;
         try { PlayDay(campaign); }
-        finally { CampaignState.PromotedFrom = null; }
+        finally { CampaignState.PromotedFrom = CampaignState.PromotionLevel; }
         return profile.Entries.Where(static entry => entry.Name.StartsWith(CampaignTimeProfile.PromotionPrefix, StringComparison.Ordinal))
             .ToDictionary(static entry => entry.Name[CampaignTimeProfile.PromotionPrefix.Length..],
                 static entry => Math.Round(entry.Elapsed.TotalMicroseconds / entry.Calls, 1));

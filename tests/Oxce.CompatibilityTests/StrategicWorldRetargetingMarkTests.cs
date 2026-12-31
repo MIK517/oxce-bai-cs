@@ -124,9 +124,9 @@ public sealed partial class StrategicWorldHuntingTests
         var named = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
         var unnamed = CampaignState.Restore(initial with { Bases = [initial.Bases[0] with { Name = "" }] }, content, new SplitMix64RandomSource(17));
         var promoted = CampaignState.PromotedTicks;
-        var expected = named.Execute(new AdvanceCampaignTime(1)).Events;
+        var expected = Direct(() => named.Execute(new AdvanceCampaignTime(1)).Events);
         var events = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
-        Assert.Equal(promoted, CampaignState.PromotedTicks);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.DoesNotContain(events, static e => e is CampaignActionBlocked);
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(events[0]).Summary.TickCount);
         Assert.Contains(events, static e => e is UfoStartedHunting);
@@ -147,12 +147,11 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void ADockedAutoPatrolCraftAtAnUnnormalizedPositionIsMarkedAndTheShadowFliesTheHunterToIt()
+    public void ADockedAutoPatrolCraftAtAnUnnormalizedPositionIsRefusedInTheTickOfItsLaunch()
     {
-        // The hunter has no craft destination yet, so nothing validates the docked craft's own position before the hunting
-        // forecast reads it; the forecast cannot bound it (the mark, not a refusal string) and the shadow plays the craft and the
-        // hunter. A craft's position is as the save recorded it (Target::load does not normalize it) and the hunter's destination
-        // follows it, so the world's validation no longer refuses it (S15e); the tick completes and the save reloads.
+        // A craft's position is as the save recorded it (Target::load does not normalize it), and the port flies none from outside
+        // the globe's range. A docked one waits there without harm; launched by the half hour, it stopped the clock one tick later,
+        // when the next preflight saw it in the air. The short check sees what the half hour left (ADR 0058), so the launch itself is refused.
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             crafts: [{type: SHIP, fuelMax: 1000, refuelRate: 40, autoPatrol: true}]
             ufos: [{type: UFO_HUNTER, radarRange: 20000}]
@@ -169,8 +168,17 @@ public sealed partial class StrategicWorldHuntingTests
             }],
         };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertTimePromoted(campaign);
-        Reload(content, campaign, 17, "retargeting-unnormalized-after.sav");
+        AssertTimeBlocked(campaign, "Airborne craft coordinates are invalid.");
+        var flying = campaign.Capture();
+        flying = flying with
+        {
+            Bases = [flying.Bases[0] with
+            {
+                Crafts = [flying.Bases[0].Crafts[0] with { Logistics = flying.Bases[0].Crafts[0].Logistics! with { Status = "STR_OUT", Takeoff = 60 } }],
+            }],
+            Time = new CampaignTime(1, 1, 1, 1999, 1, 0, 0),
+        };
+        AssertTimeBlocked(CampaignState.Restore(flying, content, new SplitMix64RandomSource(17)), "Airborne craft coordinates are invalid.");
     }
 
     private static (RuntimeContent Content, CampaignSnapshot Snapshot) RetargetingProductionScenario(string site)

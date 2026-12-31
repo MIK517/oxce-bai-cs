@@ -178,8 +178,8 @@ public sealed class CampaignFoundationTests
     [Fact]
     public void TimeAdvanceRetainsConstantSizeSummaryAndReplaysOrderedTriggers()
     {
-        // Measures unstaged ticks, also in a staging verification run (ADR 0035).
-        CampaignState.StageEveryTick = false;
+        // The handlers and their checks allocate nothing of their own; the copies of the longer ticks (ADR 0058) are measured below.
+        CampaignState.PromotedFrom = CampaignState.NeverPromoted;
         var content = LoadFixture();
         var populated = CampaignFactory.Create(
             content, Request(), new SplitMix64RandomSource(7), new FixedClock());
@@ -191,7 +191,7 @@ public sealed class CampaignFoundationTests
             Bases = snapshot.Bases.Select(state => state with { Crafts = [], Soldiers = [], Transfers = [] }).ToArray()
         }, content, new SplitMix64RandomSource(7));
         campaign.Execute(new AdvanceCampaignTime(1));
-        // Up to the month boundary: the month tick is staged and opens the monthly report (branch 6 S3).
+        // Up to the month boundary: the month tick opens the monthly report (branch 6 S3).
         var ticks = TicksBeforeMonth(campaign.Time);
         var allocatedBefore = AllocationMeasurement.Start();
         var result = campaign.Execute(new AdvanceCampaignTime(ticks));
@@ -208,16 +208,21 @@ public sealed class CampaignFoundationTests
         Assert.Equal(advanced.Summary.TickCount, replayed.Sum());
     }
 
-    [Fact]
-    public void PopulatedReadinessAdvanceHasABoundedPerDayAllocationBudget()
+    [Theory]
+    [InlineData(false, 16_384)]
+    // The 48 half hours of a day each run on a copy of this small campaign: 6.1 MB measured 2026-12-31.
+    [InlineData(true, 8_388_608)]
+    public void PopulatedReadinessAdvanceHasABoundedPerDayAllocationBudget(bool promoted, long bytesPerDay)
     {
-        // Measures unstaged ticks, also in a staging verification run (ADR 0035).
+        // Measures unstaged ticks, also in a staging verification run (ADR 0035), without the tests' comparison of a new shadow.
         CampaignState.StageEveryTick = false;
+        CampaignState.ComparedShadows = 0;
+        if (!promoted) CampaignState.PromotedFrom = CampaignState.NeverPromoted;
         var campaign = CampaignFactory.Create(
             LoadFixture(), Request(), new SplitMix64RandomSource(7), new FixedClock());
         campaign.Execute(new AdvanceCampaignTime(1));
         var daysBefore = campaign.DaysPassed;
-        // Up to the month boundary, whose staged tick has its own cost (branch 6 S3).
+        // Up to the month boundary, whose tick has its own cost (branch 6 S3).
         var ticks = TicksBeforeMonth(campaign.Time);
         var allocatedBefore = AllocationMeasurement.Start();
 
@@ -226,7 +231,7 @@ public sealed class CampaignFoundationTests
         var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
         var simulatedDays = campaign.DaysPassed - daysBefore;
         Assert.True(simulatedDays > 0);
-        Assert.InRange(allocated, 0, 16_384L * (simulatedDays + 1));
+        Assert.InRange(allocated, 0, bytesPerDay * (simulatedDays + 1));
     }
 
     /// <summary>Five-second ticks from <paramref name="time"/> up to, not including, the next month boundary.</summary>

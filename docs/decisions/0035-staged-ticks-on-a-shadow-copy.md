@@ -1,8 +1,9 @@
 # 0035: Staged ticks on a shadow copy
 
-Status: accepted for Phase 6 branch 6 (2026-10-17). Phase 8 branch 6 promotes every half-hour and longer
-tick, by which the stage points go ([ADR 0058](0058-longer-ticks-on-a-shadow.md)); until its slices are built, this text
-describes the code.
+Status: accepted for Phase 6 branch 6 (2026-10-17). Since Phase 8 branch 6 S2 every half-hour and longer
+tick is promoted ([ADR 0058](0058-longer-ticks-on-a-shadow.md)), so in the game no tick is staged on a shadow that is thrown
+away: the stage points below are rechecked on the promoted tick's own shadow, with the short check after the half hour. A
+discarded shadow is left only to the staged mode's ten-minute ticks. S3 and S11 of that branch rewrite this text.
 
 ## Problem
 
@@ -101,6 +102,9 @@ preflights, used as designed, on the state that stage really starts from.
 Accepted for Phase 7 branch 8 (S12, 2026-12-06), as [ADR 0038](0038-battle-aggregate.md) decided. The shadow also carries the
 named restrictions that a forecast cannot prove.
 
+- **The level** (Phase 8 branch 6 S2). A tick whose highest level is the half hour or longer is promoted without a mark. The
+  campaign checks only what holds the clock, and a refusal by the shadow's preflight is the tick's. The marks below decide for
+  ten-minute and five-second ticks alone.
 - **The mark.** A restriction is registered with `CampaignCapabilityRegistry.Restriction`. Its reason is an unproven mark, not a
   refusal: the preflight goes on to the later checks (a hard refusal still stops the tick) and builds the pass execution reads.
   A tick with no mark is checked and run as before, with no extra allocation.
@@ -141,4 +145,4 @@ named restrictions that a forecast cannot prove.
 - **Cost.** One shadow copy and one adoption per promoted tick: 0.4-2.0 ms and 0.1-0.8 ms on the staged saves (Debug build,
   [status record](../battle-scripts-corpus-status.md#s12-shadow-promotion-the-mechanism-2026-12-06)). Ordinary ticks are
   unchanged. `CampaignTimeProfile` records a promoted tick's copy, preflight on the shadow, handlers, validators and adoption;
-  the present numbers are in the [baselines](../performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31).
+  the present numbers are in the [baselines](../performance-baselines.md#every-half-hour-and-longer-tick-promoted-phase-8-branch-6-s2-2026-12-31).

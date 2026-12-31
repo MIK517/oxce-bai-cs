@@ -8,8 +8,8 @@ namespace Oxce.TestSupport;
 internal static class GameplayVerification
 {
     /// <summary>
-    /// Every test recomputes each shared per-tick flight projection read (ADR 0033) and compares every staged
-    /// tick's shadow copy with the original (ADR 0035). With
+    /// Every test recomputes each shared per-tick flight projection read (ADR 0033) and compares the first shadow
+    /// copies of each campaign, and every staged tick, with the original (ADR 0035, ADR 0058). With
     /// <c>OXCE_VERIFY_STAGING=1</c>, every tick is also staged on a shadow copy (ADR 0035); that run is slower and
     /// is made at slice validation rather than on every build.
     /// </summary>

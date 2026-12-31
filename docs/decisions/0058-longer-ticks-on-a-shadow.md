@@ -69,6 +69,11 @@ level. ADR 0035 does the second already when an event's payload is due (`Restage
 `UnsupportedTickException`, `InvalidDataException` and `OverflowException` refuse the tick before it, with the campaign
 untouched and the random source put back. Any other exception is a defect and reaches the host.
 
+*S2:* this holds from the shadow's first preflight to the validators, where rules and saves are judged. The three are defects too
+in the copy, which restores what the campaign has just captured, in the first preflight of a tick that only a mark promoted, as
+the campaign passed the same one, and in the adoption. An overflow of plain checked arithmetic is refused with a sentence of
+the port's that names the tick.
+
 **On the way there** nothing is unchecked. From S2 on every longer tick is promoted, and the shadow still runs the old
 preflight at the tick's start and the rechecks after the month and after an event's payload. They go in S11, once no
 forecast of a longer level is left for them to run.
@@ -170,7 +175,7 @@ seconds; S2 adds the level "none". The game never sets it.
 
 A new shadow's snapshot is compared with the original's in test runs. Today only the stage points do so, which a
 promoted tick skips, so the comparison moves into the promotion in S2, the slice that makes a copy the rule. As every
-longer tick then has a shadow, an ordinary run compares the first shadows of each campaign only, or the suite would
+longer tick then has a shadow, an ordinary run compares the first shadows of each campaign only (two, S2), or the suite would
 become slow; the staged mode compares every one.
 
 ### A newborn UFO is what the reference makes of it

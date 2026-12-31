@@ -118,8 +118,7 @@ public sealed class StrategicWorldSiteExpiryTests
             }
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        Assert.Throws<InvalidDataException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
-        Assert.Equivalent(snapshot, campaign.Capture(), strict: true);
+        AssertTimeRefused(campaign, ForecastLimits.AlienBaseMissionWeightsRange);
     }
 
     [Fact]

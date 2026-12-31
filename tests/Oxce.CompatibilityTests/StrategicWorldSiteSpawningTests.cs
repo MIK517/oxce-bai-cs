@@ -190,16 +190,14 @@ public sealed class StrategicWorldSiteSpawningTests
     }
 
     [Theory]
-    [InlineData("SITE_MISSING_TEXTURE")]
-    [InlineData("SITE_OVERFLOW_WEIGHTS")]
-    public void MalformedTerrainChoicesFailBeforeTickMutation(string region)
+    [InlineData("SITE_MISSING_TEXTURE", "Mission site texture 99 does not exist.")]
+    [InlineData("SITE_OVERFLOW_WEIGHTS", ForecastLimits.AlienBaseMissionWeightsRange)]
+    public void MalformedTerrainChoicesFailBeforeTickMutation(string region, string reason)
     {
         var content = Load();
         var campaign = CampaignState.Restore(Snapshot(content, "DIRECT_TERRAIN", region: region),
             content, new QuarterChoices());
-        var before = campaign.Capture();
-        Assert.Throws<InvalidDataException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        AssertTimeRefused(campaign, reason);
     }
 
     [Fact]

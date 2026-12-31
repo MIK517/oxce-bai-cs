@@ -100,10 +100,7 @@ public sealed class StrategicWorldWaveChainTests
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = CampaignState.Restore(WaveSnapshot(content, "CHAIN_excessive"), content, new SplitMix64RandomSource(66));
-        var before = campaign.Capture();
-        var error = Assert.Throws<InvalidDataException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
-        Assert.Equal("Immediate mission waves exceed the supported work limit.", error.Message);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        AssertTimeRefused(campaign, "Immediate mission waves exceed the supported work limit.");
     }
 
     private static CampaignSnapshot WaveSnapshot(RuntimeContent content, string ruleId)

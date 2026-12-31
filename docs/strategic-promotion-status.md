@@ -14,7 +14,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 |---|---|
 | S0 planning | Done (2026-12-31): the slices, ADR 0058, this record |
 | S1 the measurement, the profile, a cheaper copy | Done (2026-12-31): the goal is met by the first measure |
-| S2 every half-hour and longer tick promoted | Planned |
+| S2 every half-hour and longer tick promoted | Done (2026-12-31) |
 | S3 the staged mode, the days against direct runs | Planned |
 | S4 the forecasts of mission sites | Planned |
 | S5 the forecasts of hunting, crafts and fuel | Planned |
@@ -131,7 +131,7 @@ Those of an invalid result of the random source stay defects.
 - A negative maximum speed is refused by the short check in `CampaignWorldHunting`, `CampaignWorldUfos`
   (`TryUfoLiftSpeed`, which execution uses too), `CampaignWorldMissions` (`NewEscortSpawnReason`),
   `CampaignWorldNewbornHunting` (twice), `CampaignWorldNewLeaderFlight`, `CampaignWorldNewLeaderPursuit` and
-  `CampaignWorldConditionalLeaderFlight`; the last also refuses a negative speed (S12).
+  `CampaignWorldConditionalLeaderFlight` (from the half hour on only, S6); the last also refuses a negative speed (S12).
 - `ValidatePosition` in `CampaignWorld` refuses a save whose UFO is off the globe, which the reference writes (S12).
 - The payload of a debriefing's event runs on the real campaign, and its ad hoc scripts ask `MissionScriptReason` (S8).
 
@@ -183,6 +183,68 @@ reload, which gives the UFO a destination again. Crashed and destroyed UFOs may 
 strategic tests with every tick from the half hour promoted showed it; its other failures were counts of promoted ticks,
 of profile calls and of allocation, which S2 meets again where it changes the default.
 
+## S2 — Every half-hour and longer tick promoted (2026-12-31)
+
+**The level** is the constant `CampaignState.PromotionLevel`, the half hour. `TimeEffects.Preflight` asks the campaign only
+for what holds the clock (`CampaignHandlerTable.ClockPreflight`, orders 110 to 125), where a mark is ignored and not counted.
+`Promote` then does the rest on the shadow: the old preflight at the start, the levels from the highest down, the month's
+recheck, the **short check** once after the half hour (it is the recheck after an event's payload too), the validators and
+the adoption. A refusal by any of them is the tick's; for a tick that only a mark promoted, a shadow that refuses at its
+start is still a defect, as its whole preflight passed on the campaign. From the shadow's first preflight to the validators
+`UnsupportedTickException`, `InvalidDataException` and `OverflowException` refuse the tick; those of the shadow's preflights
+stopped the campaign as a defect before. They stay defects in three places, where no rule or save is judged: in the copy, which
+restores what the campaign has just captured; in the first preflight of a tick that only a mark promoted; and in the adoption.
+A defect stops the campaign until a load, as before S2. Six tests with broken rules (an endless chain of waves, weights past the range, a missing
+texture or zone area) expected that exception and expect the refusal now, by `StrategicWorldTestSupport.AssertTimeRefused`.
+
+**An overflow** of checked arithmetic says only that an operation overflowed. The refusal now says that a number computed in the
+month's (day's, hour's, half hour's) tick exceeds the supported range (`CampaignState.InputRefusal`, which the month's scheduling and
+the entry into the world use too); an overflow with a sentence of its own is a `SupportedRangeException` and keeps it. The months
+and days passed are counted with a check: a wrapped count failed the validators with an exception that refuses nothing. The
+reference's signed overflow is undefined.
+
+**The order of the levels** is `GeoscapeState::timeAdvance`'s (`GeoscapeState.cpp:895-921`): each trigger falls through to all
+shorter ones, and `_pause` is only read between ticks. `StrategicLongerTickTests` holds the sequence of levels and checks for a
+month, a half hour and ten minutes.
+
+**The level "none"** (`CampaignState.NeverPromoted`) runs the same steps on the campaign itself, marks ignored and budgets
+lifted for the whole command. A refusal after the longer levels stops the campaign, as nothing can be put back. The tests use it
+as the control of the copy (`StrategicWorldTestSupport.Direct`): `AssertTimePromoted`, `AssertTimeBlocked` on a budget and
+`AssertShadowPlaysLikeThePlainTick` now compare whole states with it, where they compared with an unmarked tick or some of the
+stores, and so do the tests of the adoption, events, interceptions, budgets, staged ticks and the time profile that need a control.
+`StrategicPromotionTests` keeps its unmarked ten-minute tick, which runs directly by itself.
+
+**The comparison of a new shadow** is in `CampaignState.VerifyNewShadow`: the first two of each campaign, all in the staged mode.
+
+**What the tests of budgets say now.** A longer tick meets no budget, however small, since its forecasts run on the shadow
+alone. `AssertBudgetMarked` therefore asks for the mark only below the half hour; above, that none is counted and that the tick
+ends as a direct one does. `StrategicForecastBudgetTests` and `StrategicPromotionTests` moved their marks to ten-minute ticks.
+
+Seventeen budgets were then met by no test's tick. The ten that a short tick can still meet have a ten-minute case each, with a
+divided budget, beside the same tick with the whole one: nine in `StrategicWorldShortTickBudgetTests` (land selection, spawn
+geometry, activity, escort selection, base objectives, infiltration, direct sites and retargeting with generated missions, by a mission that a
+base's hunting starts; and craft removal, by a destroyed craft), and `UfoWaypointLandSelectionWork` in
+`StrategicWorldConditionalLeaderLandSelectionTests`, by a UFO's ordinary arrival. The other seven are charged from the half hour on
+only and go with their forecasts: `MissionSiteDespawnChecksWork` (S4), `BaseObjectivePatrolDiscoveryWork` (S6),
+`CraftProductionWork`, `SoldierProductionWork` and `ArrivalItemReuseWork` (S9), `ResearchDiaryForecastsWork` and
+`ResearchScoreForecastsWork` (S10). `ForecastNewLeaderFlight`, the one caller of `CampaignWorldConditionalLeaderFlight`, returns below the half hour,
+so that file does not stay for the short check as S0's table has it (S6).
+
+**One tick earlier.** What the longer levels leave and the next tick's preflight would refuse is now refused by the short
+check, in the same tick. One test showed it: a docked craft whose saved position is outside the globe's range, which the half
+hour launches. The clock stopped one tick after the launch, and stops before it now. The reference flies such a craft
+(`Target::load` does not normalize, and the first step's `setLongitude` brings it back). S12, which handles positions off the
+globe, plays it so.
+
+**A sentence of another subject.** Weights past the range in a mission site's texture or in its despawn events are refused as "Alien base
+mission weights exceed the supported range.", since `WorldAlienMissionGeneration.Total` words it for all its callers. S4 gives those
+of the mission sites their own.
+
+**The days** were measured again in Release with nothing else running ([numbers](performance-baselines.md#every-half-hour-and-longer-tick-promoted-phase-8-branch-6-s2-2026-12-31)): 15 to
+36 ms and 7.9 to 13.0 MB for a steady day, at most 20 ms more than with no copy at all. Six of the eleven saves no longer meet
+a budget, even with every one divided by 10,000, so `PrivateStrategicOneDayTests` records the headroom only of a save that does;
+that a marked ten-minute tick is counted and promoted is held by `StrategicForecastBudgetTests` and `StrategicPromotionTests`.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on" or section:
@@ -197,34 +259,31 @@ From earlier branches, by the name of the entry in their own "Left to build on" 
 From this branch:
 
 - **S0:** the table of the forecasts by slice and the list of the guards, above.
-- **S1:** `CampaignState.PromotedFrom` (the switch; tests set it in a `try`/`finally`); `CampaignCapabilityRegistry.Adopt`
+- **S1:** `CampaignState.PromotedFrom` (the switch; tests use `StrategicWorldTestSupport.PromotedFrom` and `Direct`); `CampaignCapabilityRegistry.Adopt`
   and `Install`; `CampaignTimeProfile.PromotionPrefix` with the five steps of a promoted tick; `StrategicAdoptionTests`,
   whose lists of fields a new field joins (a live one is also given a value there); the levels of `PrivateStrategicOneDayTests`.
+- **S2:** `StrategicWorldTestSupport.Direct` (the control) and `AssertTimeRefused`; `StrategicLongerTickTests` (the shape of a promoted tick);
+  `CampaignPreflightOrder.LastOfTheClock`; `CampaignState.ComparedShadows` (0 where a test measures promoted ticks);
+  `StrategicWorldShortTickBudgetTests` (the budgets of the short check, a case for each); `SupportedRangeException` for an overflow that names its number.
+  Left open: the sentence of the mission sites' weights (S4); a craft whose saved position is off the globe's range, refused in the
+  tick that launches it (S12).
 
 ## Next
 
-**S2: every half-hour and longer tick promoted** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S2; ADR
-0058, "The shape of a promoted tick" and "The test switch and the staged mode").
+**S3: the staged mode, and the days against direct runs** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S3; ADR
+0058, "The test switch and the staged mode").
 
-- The level becomes one constant, the half hour (`CampaignTimeDispatcher.Advance`, `CampaignState.TimeEffects`), in place
-  of null for `PromotedFrom`.
-- The real campaign checks only what holds the clock (`CampaignPreflightOrder` 110 to 125); a mark from these orders is
-  ignored. The shadow runs the longer levels, then the short check once on the state they leave, then the short levels.
-- The old preflight at the tick's start and its rechecks after the month and an event's payload still run on the shadow,
-  with budgets lifted. They go in S11.
-- The snapshot comparison of a new shadow (`VerifyStagedSnapshots`) moves from the stage points into `Promote`: for the
-  first shadows of a campaign in ordinary runs, for all in the staged mode.
-- The switch's level "none": the same steps on the real campaign, with marks ignored and budgets lifted. It is the control
-  of the copy. If the slice grows, this is the piece that becomes the next part.
-- `AssertTimePromoted` (26 uses) asserts that its control is not promoted, and the tests that count promoted ticks,
-  profile calls or allocation change with the default. To list them first, let `PromotedFrom` be the half hour
-  and run the strategic tests: S1 counted 76 failures of 2,899, of which 5 were the defect mended there and 12 a test
-  capability since given its `Adopt`.
-- `PrivateStrategicOneDayTests` no longer asks that every save meets a budget: the headroom is recorded where one is met,
-  and a fixture's marked ten-minute tick holds the mark and its promotion.
-- Check the order of the levels against `GeoscapeState::timeAdvance` (`GeoscapeState.cpp:852-950`) and the fall through
-  of its triggers.
+- `OXCE_VERIFY_STAGING=1` gets its new meaning: ten-minute and five-second ticks are promoted too (`PromotedFrom` five
+  seconds), every one in the fixtures' tests and a part of them on the private saves. Today it stages ten-minute ticks on
+  a shadow that is thrown away (`TimeEffects.StagePoints` with `StageEveryTick`, `PreflightStages`) and rechecks a longer
+  tick after its highest level, and has every new shadow compared.
+- What only that use keeps then: `StagedTicksOnThisThread`, `_stagedSnapshots`, `_budgetAtStage`,
+  `ForecastLimits.StageBudgetMarks` and `StrategicStagedTickTests`. The rechecks on the promoted shadow (`Restage`) stay
+  until S11. Tests that set `StageEveryTick` to false, because they count or measure, need the same against the new meaning.
+- The private saves' days are compared with the level "none", final snapshots and events included.
+  `PrivateStrategicOneDayTests` compares three days' final snapshots with it already, not the events; the longer horizons are
+  in `PrivateStrategicWorldTests`.
+- ADR 0035's staged mode, `AGENTS.md` on `--staging`, the help of `tools/verify-local.py` and the comment of
+  `GameplayVerification` are brought up to date.
 
-Measure the days again in Release with nothing else running, as the campaign's own preflight goes from a promoted tick.
-
-Uses "S1", "The shadow and its tests" and "The days on real saves" above. Open decisions: none.
+Uses "S1", "S2", "The shadow and its tests" and "The days on real saves" above. Open decisions: none.

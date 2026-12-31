@@ -87,5 +87,11 @@ public sealed class CampaignTimeProfile
             profile.Record(name, _last);
             _last = Stopwatch.GetTimestamp();
         }
+
+        /// <summary>Leaves the time since the last mark out of every step.</summary>
+        public void Skip()
+        {
+            if (profile is not null) _last = Stopwatch.GetTimestamp();
+        }
     }
 }

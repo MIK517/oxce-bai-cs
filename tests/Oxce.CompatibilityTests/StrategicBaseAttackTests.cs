@@ -143,10 +143,7 @@ public sealed class StrategicBaseAttackTests
         var expected = control.Execute(new AdvanceCampaignTime(1)).Events;
         var promoted = CampaignState.PromotedTicks;
 
-        CampaignState.PromotedFrom = CampaignTimeTrigger.FiveSeconds;
-        IReadOnlyList<ICampaignEvent> events;
-        try { events = campaign.Execute(new AdvanceCampaignTime(1)).Events; }
-        finally { CampaignState.PromotedFrom = null; }
+        var events = PromotedFrom(CampaignTimeTrigger.FiveSeconds, () => campaign.Execute(new AdvanceCampaignTime(1)).Events);
 
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.Single(events.OfType<DeploymentRequested>());
