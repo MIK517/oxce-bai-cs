@@ -1558,15 +1558,15 @@ public sealed class GameApplicationTests : IDisposable
         bool Lacks(string name) => CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, name);
         Assert.True(Lacks("GMSTORY"));
         Assert.False(Lacks("GMGEO"));
-        Assert.EndsWith("; music: none; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);
+        Assert.EndsWith("; music: none; empty music buffers: 0", Describe(game), StringComparison.Ordinal);
         _soundLoads.Run();
         Cycle();
         Assert.Equal(format, game.Audio.MusicFormat);
         Assert.False(Lacks("GMSTORY"));
-        Assert.EndsWith($"; music asked for: GMSTORY; music: GMSTORY, playing as {format}; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);
+        Assert.EndsWith($"; music asked for: GMSTORY; music: GMSTORY, playing as {format}; empty music buffers: 0", Describe(game), StringComparison.Ordinal);
         game.Audio.StopMusic();
         Assert.True(Lacks("GMSTORY"));
-        Assert.EndsWith("; music: GMSTORY, not playing; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);
+        Assert.EndsWith("; music: GMSTORY, not playing; empty music buffers: 0", Describe(game), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1604,7 +1604,7 @@ public sealed class GameApplicationTests : IDisposable
         RunToMenu();
         _soundLoads.Run();
         Cycle();
-        var description = CampaignComposition.DescribeSounds(game.Audio);
+        var description = Describe(game);
         if (there) Assert.EndsWith($"; music: GMSTORY, playing as Midi with the instruments 'Made font' ({Path.Combine(folder, "made.sf2")}); empty music buffers: 0", description, StringComparison.Ordinal);
         else Assert.EndsWith("; music: none; empty music buffers: 0", description, StringComparison.Ordinal);
         Assert.Equal(there ? 0 : 1, Log.Count(static line => line.Contains("The option portSoundFont names an SF2 file", StringComparison.Ordinal)));
@@ -1647,7 +1647,7 @@ public sealed class GameApplicationTests : IDisposable
         RunToMenu();
         _soundLoads.Run();
         Cycle();
-        Assert.EndsWith(there ? $"; music: GMSTORY, playing as Midi with the instruments 'Made DLS' ({path}); empty music buffers: 0" : "; music: none; empty music buffers: 0", CampaignComposition.DescribeSounds(game.Audio), StringComparison.Ordinal);
+        Assert.EndsWith(there ? $"; music: GMSTORY, playing as Midi with the instruments 'Made DLS' ({path}); empty music buffers: 0" : "; music: none; empty music buffers: 0", Describe(game), StringComparison.Ordinal);
         Assert.Equal(there ? 0 : 1, Log.Count(static line => line.Contains("The system has none. The option portSoundFont names an SF2 file", StringComparison.Ordinal)));
     }
 
@@ -2263,6 +2263,8 @@ public sealed class GameApplicationTests : IDisposable
     public void ClosingTheWindowDuringTheLoadStopsItAndSavesTheOptions()
     {
         Install();
+        // A fast machine has loaded the content by then, and the fixture has no sound files, which a game with a device tells of.
+        _noDevice = true;
         var game = OpenLoading("-strafe", "true", "-allowResize", "true");
         game.App.HandleInput(GameInputEvent.Resize(0, 1, 960, 600));
         game.Close();
@@ -2595,6 +2597,9 @@ public sealed class GameApplicationTests : IDisposable
     }
 
     private void AssertClosed(GameSession session) => Assert.Throws<ObjectDisposedException>(() => session.Show(_game!.App));
+
+    // The devices here are recorded, and SDL is not there on every machine that runs the tests.
+    private static string Describe(GameApplication game) => CampaignComposition.DescribeSounds(game.Audio, driver: static () => "recorded");
 
     private static GameInputEvent Key(uint key) => GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, key, InputKeyModifiers.None, false);
 

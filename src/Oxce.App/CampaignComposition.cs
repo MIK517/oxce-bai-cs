@@ -117,7 +117,8 @@ internal static class CampaignComposition
     /// <summary>What an unattended run tells of the sounds: how many of the last cues came to what, the music in the order in which it was asked for with the tracks chosen, the last track with whether it plays, and what the device's callback has cost.</summary>
     /// <param name="audio">The audio service.</param>
     /// <param name="since">Its <see cref="AudioService.CuesLogged"/> from which on the cues count.</param>
-    public static string DescribeSounds(AudioService audio, long since = 0)
+    /// <param name="driver">The name of the driver; null for SDL's own, and only a test, which may run without SDL, names another.</param>
+    public static string DescribeSounds(AudioService audio, long since = 0, Func<string?>? driver = null)
     {
         ArgumentNullException.ThrowIfNull(audio);
         var cues = audio.Cues;
@@ -125,7 +126,7 @@ internal static class CampaignComposition
         var asked = counted.Where(static cue => cue.Kind is AudioCueKind.Track or AudioCueKind.LoopedTrack)
             .Select(static cue => cue.Set + (cue.Track is { } track && track != cue.Set ? $" ({track})" : "") + (cue.Outcome == AudioCueOutcome.Played ? "" : $" {cue.Outcome}"));
         var outcomes = counted.GroupBy(static cue => cue.Outcome).OrderBy(static group => group.Key).Select(static group => $"{group.Key} {group.Count()}");
-        return $"SDL audio driver: {(audio.Mute ? "(none)" : SdlRuntimeInfo.CurrentAudioDriver)}; sound cues: {string.Join(", ", outcomes.DefaultIfEmpty("none"))}; music asked for: {string.Join(", ", asked.DefaultIfEmpty("none"))}; " +
+        return $"SDL audio driver: {(audio.Mute ? "(none)" : driver is null ? SdlRuntimeInfo.CurrentAudioDriver : driver())}; sound cues: {string.Join(", ", outcomes.DefaultIfEmpty("none"))}; music asked for: {string.Join(", ", asked.DefaultIfEmpty("none"))}; " +
             (audio.CurrentTrack.Length == 0 ? "music: none" : $"music: {audio.CurrentTrack}, {(audio.IsMusicPlaying ? $"playing as {audio.MusicFormat}" : "not playing")}") +
             (audio.MusicFormat == RuntimeMusicFormat.Midi ? $" with the instruments '{audio.SoundFont?.Load()?.Name}' ({audio.SoundFont?.Path})" : "") +
             $"; empty music buffers: {audio.EmptyMusicBuffers}{DescribeCost(audio.CallbackCost)}";

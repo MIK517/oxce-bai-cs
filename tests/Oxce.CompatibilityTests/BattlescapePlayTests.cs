@@ -66,6 +66,9 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         public BattleUiContext Context { get; }
         public BattlescapeState Screen { get; }
         public long Now { get; set; } = 1000;
+
+        /// <summary>Whether what a release or a key opens thinks before its first init, as in the game; most tests count the steps without it.</summary>
+        public bool ThinksAfterInput { get; set; }
         public List<object?> Saves { get; } = [];
         public List<(CampaignMenu Menu, BattleMenuState State)> Menus { get; } = [];
         public object? Top => Context.Screens.Top;
@@ -112,7 +115,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
         }
 
         public void Up(int x, int y, byte button = 1) =>
-            Context.Screens.HandleInput(ScreenHarness.LayerPress(Context.Layer, x, y) with { Kind = GameInputEventKind.PointerReleased, PointerButton = button, PointerButtons = 0 });
+            Context.Screens.HandleInput(ScreenHarness.LayerPress(Context.Layer, x, y) with { Kind = GameInputEventKind.PointerReleased, PointerButton = button, PointerButtons = 0 }, ThinksAfterInput);
 
         public void Click(Surface surface, byte button = 1) => Click(surface.X + surface.Width / 2, surface.Y + surface.Height / 2, button);
 
@@ -123,7 +126,7 @@ public sealed partial class BattlescapePlayTests(BattleScreenMods mods) : IClass
             Key(unchecked((uint)code), modifiers);
         }
 
-        public void Key(uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) => Context.Screens.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers));
+        public void Key(uint key, InputKeyModifiers modifiers = InputKeyModifiers.None) => Context.Screens.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, key, modifiers), ThinksAfterInput);
 
         /// <summary>The place of a tile of the level shown on the screen.</summary>
         public (int X, int Y) PlaceOf(int x, int y)
