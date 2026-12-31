@@ -340,7 +340,8 @@ input and display, audio, the client session port). Branch 1 (presentation found
 merged (PR #88): [menus, saves and options status](menus-saves-options-status.md). Branch 3 (the battle map) is
 complete and merged (PR #94): [battle map status](battle-map-status.md). Branch 4 (the battle's screens and the inventory) is
 complete and merged (PR #103): [battle screens and inventory status](battle-screens-inventory-status.md). Branch 5 (game
-audio) is in progress: [game audio status](game-audio-status.md).
+audio) is complete and merged (PR #104): [game audio status](game-audio-status.md). Branch 6 (strategic promotion) is in
+progress: [strategic promotion status](strategic-promotion-status.md).
 
 Deliverables:
 
@@ -443,7 +444,8 @@ Phase 7 is closed and merged (PR #85; [Phase 7 status](phase-7-status.md)). The
    `claude/menus-saves-options` ([status](menus-saves-options-status.md)): done. Branch 3, `claude/battle-map`
    ([status](battle-map-status.md)): done. Branch 4, `claude/battle-screens-inventory`
    ([status](battle-screens-inventory-status.md)): done. Branch 5, `claude/game-audio`
-   ([status](game-audio-status.md)): in progress.
+   ([status](game-audio-status.md)): done. Branch 6, `claude/strategic-promotion`
+   ([status](strategic-promotion-status.md)): in progress.
 5. Continue adding focused executable C++ probes, compatibility matrix entries, and controlled benchmarks with every
    compatibility-sensitive slice.
 

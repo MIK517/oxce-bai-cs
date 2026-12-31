@@ -5,8 +5,8 @@ Reference: `../oxce-bai` (`4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`).
 Status: branch 1 is complete and audited: [presentation foundation status](presentation-foundation-status.md).
 Branch 2 is complete and audited: [menus, saves and options status](menus-saves-options-status.md). Branch 3 is complete and
 audited: [battle map status](battle-map-status.md). Branch 4 is complete and audited: [battle screens and inventory
-status](battle-screens-inventory-status.md). Branch 5 is in progress: [game audio status](game-audio-status.md). Branches 6
-to 14 are planned.
+status](battle-screens-inventory-status.md). Branch 5 is complete and audited: [game audio status](game-audio-status.md). Branch 6 is in
+progress: [strategic promotion status](strategic-promotion-status.md). Branches 7 to 14 are planned.
 
 ## Goal and scope
 
@@ -71,6 +71,7 @@ Each is an ADR written by this planning slice; the branch that implements it rec
 | D8 | The battle's screens on the application's stack; the event list, payload fields and views that drawing needs; the scripts' runner; the map and sight component (branch 3) | [0055](decisions/0055-battle-map.md) | BA1, BA2, BA8 |
 | D9 | The inventory open on the host while its screen is; layouts as data and as campaign state; the hit log on the client; auto combat as a switch of each player's slot; the inventory component (branch 4) | [0056](decisions/0056-battle-screens-and-inventory.md) | BA1, BA5 |
 | D10 | One audio service with a cue log; sounds decoded on demand, music streamed; a lookup that goes on until a track opens; MIDI by the system's instruments or a sound font of the player's own, none shipped; who chooses a sound (branch 5) | [0057](decisions/0057-game-audio-playback.md) | UI5 |
+| D11 | How D1's promotion is built: the short ticks' check once more on the shadow's own state, a reason for each deleted sentence, the entry into the world on a shadow; the newborn UFO's 64-bit speed; manufacture shortcuts made at the load (branch 6) | [0058](decisions/0058-longer-ticks-on-a-shadow.md) | ST1, ST3, BA7, TD8 |
 
 Later branches add their own ADRs at their S0: the scalers, shaders and display scaling, packaging and the updater
 strategy, accessibility (branch 12), the original save import's differences (branch 13), and each area's intentional
@@ -89,7 +90,7 @@ whose test is missing; CI runs it. The inventory is the screen count's one sourc
 Sequential feature branches, each from the previous merged `main`, each with a status record (Progress table, "Left to
 build on", and "Next" as its last section) and slices sized for one worker (about 1,200 changed lines of source and
 tests together, working and testable alone, reference files named). A branch's S0 writes its slices' scope into this
-plan; the status record keeps their state, audits and evidence. The slices of branches 1 to 5 are below. A screen is
+plan; the status record keeps their state, audits and evidence. The slices of branches 1 to 6 are below. A screen is
 ported with its commands and queries; gameplay a screen needs that is missing is ported in the same branch, headless
 first. An options page is ported in branch 2 and stores its values; the branch that owns the behaviour applies them
 (audio in 5, display scaling and scalers in 12).
@@ -465,9 +466,48 @@ inventory; no client code refuses what the hand-off table gives branch 5; the ro
 
 ### Branch 6 — Strategic promotion
 
-ADR 0048 part 2: every half-hour and longer tick runs on a shadow; the forecasts that only prove those ticks and
-their work-limit sentences are deleted; ADR 0035 amended. Then the strategic rules left: the newborn wave case
-(ADR 0045, S15f), manufacture shortcuts, the memorial soldier's transformation; BA7 and TD8.
+Reference: `src/Geoscape/GeoscapeState.cpp` (`time5Seconds` to `time1Month`, `ufoHuntingAndEscorting`, `baseHunting`,
+`processMissionSite`, `ufoDetection`, `determineAlienMissions`), `src/Savegame/` `AlienMission`, `Ufo`, `MovingTarget`,
+`Target`, `Production`, `ResearchProject`, `Soldier`, `Base`, `src/Mod/` `RuleManufacture`, `RuleManufactureShortcut`,
+`UfoTrajectory`, `src/Basescape/SoldierTransformationState`. ADR 0048 part 2: every half-hour and longer tick runs on a
+shadow; the forecasts that only prove those ticks and their work-limit sentences are deleted; ADR 0035 amended. Then the
+hand-off rows owned by 6. The decisions are in [ADR 0048](decisions/0048-forecast-budgets-and-promotion.md) and, for
+this branch's own, [ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md). Ten-minute and five-second ticks keep their
+check, the **short check**; S4 to S10 leave what it calls. That the ten-minute ticks are promoted too is only a proposal
+to the maintainer there, and nothing below depends on it.
+
+| Slice | Scope |
+|---|---|
+| S0 | This section, [ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md), the status record |
+| S1 | The measurement ADR 0048 asks for: a test switch for the level from which ticks are promoted (half hour, ten minutes, five seconds), the staged saves' days measured as today and from the half hour, and from ten minutes for the proposal alone (`PrivateStrategicOneDayTests`); a promoted tick's copy, handlers and adoption in `CampaignTimeProfile`; the copy made cheaper as far as ADR 0058's goal needs (`CampaignState.CreateShadow`, `AdoptFrom`), first by an operation with which each capability takes its state over from the shadow's in place of `Restore` and `Transient`, which changes the count of restores that `StrategicPromotionTests` asserts; the goal in `docs/performance-targets.md`, the numbers in `docs/performance-baselines.md` |
+| S2 | Every half-hour and longer tick promoted, the level one constant (`CampaignTimeDispatcher.Advance`, `CampaignState.TimeEffects`): the real campaign checks only what holds the clock; the shadow runs the longer levels, then the short check once on the state they leave, then the short levels; the old preflight and its rechecks after the month and an event's payload still run on the shadow, budgets lifted; a mark from the real campaign's orders 110 to 125 ignored; the snapshot comparison of a new shadow moved into the promotion (`Promote`), for the first shadows of a campaign in ordinary runs and for all in the staged mode; the switch's level "none", which runs the same steps on the real campaign with marks ignored and budgets lifted; `AssertTimePromoted` and the promotion tests; `PrivateStrategicOneDayTests` no longer asks that every save meets a budget, as only a direct short tick can: the headroom is recorded where one is met, and a fixture's marked ten-minute tick holds the mark and its promotion; the order of the levels checked against `GeoscapeState::timeAdvance` (`:852-950`) and the fall through of its triggers |
+| S3 | The staged mode's new meaning (`OXCE_VERIFY_STAGING=1` promotes ten-minute and five-second ticks too); the private saves' days compared with the level "none", final snapshots and events included; ADR 0035's staged mode, `AGENTS.md` on `--staging` and the help of `tools/verify-local.py` brought up to date |
+| S4 | Mission sites without longer ticks' forecasts: `CampaignWorldSiteResearch`, the half-hour parts of `CampaignWorldSites`, `CampaignWorldSiteSpawning` and `CampaignWorldUfoSites`; `MissionResearchForecast` reduced to the proof of a grant, with a literal bound for all that add to its count (`ICampaignMissionResearchInterruption.ValidationReason` in `CampaignWorldMissionInterruption` too), and `ForecastLimits.RunUnbudgeted` gone (ADR 0058); a grant with between 1,000,000 and 1,000,000,000 steps still taken by the debriefing. Stays: the UFO that becomes a site (`UfoSiteConversionsReason`, `CampaignWorldUfoSiteFollowers`), a hunting mission's direct site. Reference `processMissionSite` (`:1805-1886`), `AlienMission::spawnMissionSite` (`:1450-1515`) |
+| S5 | Hunting, crafts and fuel: `CampaignWorldHuntingInputs`; the longer parts of `CampaignWorldHuntingCrafts`, `CampaignWorldHunting`, `CampaignWorldFlightFuel` (`FlightFuelRefundReason` from the half hour on), `CampaignWorldCrafts`; no handler reads `WorldPreflightPass` or charges a budget (`ProjectHunting`, `CampaignWorldCraftRemoval`). Stays: `ForecastHuntingCrafts` with the crafts as they stand, fuel with the ten-minute form of the refund, pursuit, craft losses. Reference `time10Minutes` (`:1535-1623`), `ufoHuntingAndEscorting` (`:1624-1721`) |
+| S6 | Waves of saved missions and alien bases by day: `CampaignWorldAlienBaseCleanup`'s uncertain cases, `CampaignWorldAlienBaseGeneration`, the daily part of `CampaignWorldGeneratedWaves`, the longer parts of `CampaignWorldMissionInterruption`, `CampaignWorldAlienBases`, `CampaignWorldAlienBaseHunting`, `CampaignWorldObjectiveBases`, `CampaignWorldInfiltration` and `CampaignWorldMissions`. Stays: the UFO that lands to make a base (`ReserveObjectiveBase`), the missions that a base's hunting starts with their newborn ships (`CampaignWorldNewborn*`, `CampaignWorldNewLeader*`, `CampaignWorldConditionalLeaderFlight`, `CampaignWorldRetaliationSpawning`), `CampaignWorldIdentityNamespaces`. Reference `AlienMission::think` (`:170-413`), `spawnUfo` (`:468-718`), `start` (`:719-842`), `spawnAlienBase` (`:1176-1210`), `baseHunting` (`:1722-1804`), the bases' part of `time1Day` |
+| S7 | The half hour of the UFOs, detection and events: the half-hour parts of `CampaignWorldDetection`, `CampaignWorldActivityAlternatives`, `CampaignWorldUfos` and `CampaignWorldCrashedUfos`, `CampaignWorldDetectionScripts` and `WorldDetectionArmorLinks`; `CampaignWorldEvents`' scheduling reason; the script providers' guards made refusals. Stays: contacts, landings and activity below the half hour. Reference `time30Minutes` (`:1887-2212`), `ufoDetection` (`:2213-2276`) |
+| S8 | The month and the entry into the world: `EnterCampaignWorld` and the internal scheduling commands on a shadow that is adopted (ADR 0058); `WorldSchedulingReason` with the reasons of arc, mission and event scripts, `CampaignWorldAlienBaseMonthly`'s; `ScriptCountBudget` and `EvolvedRace`'s budget gone from execution. Stays, without the month's parts and with literal bounds: `MissionScriptReason` with `SiteScriptReason` for the ad hoc scripts of a debriefing's event, asked by `InstantEventReason` alone, and `ReserveOperationBaseCreation` for it and for the interception command (`CampaignWorldInterceptionOutcomes`); a test with an event whose drawn choice runs and whose other choice cannot, refused before the debriefing changes anything. Reference `time1Month` (`:3004-3054`), `determineAlienMissions` (`:3722`), `GeoscapeState::init` |
+| S9 | Production, transfers and servicing: `CampaignProductionStockForecast`, the other `CampaignProduction*Forecast` and `*Preflight` files (of `CampaignProductionCraftPreflight` the preflight parts only: `ProducedCraftLogistics` is execution's), `ProductionOutputEnvelope`, `ProductionAccountingCapacity`, `PreflightTransfers`, `CraftServicing.TryForecastRearm*`, the hourly parts of `CampaignWorldProductionCounters` and `CampaignWorldCraftRemoval`; `PreflightServicing` stays as far as `CampaignReadinessQueries` asks it. Reference `Production::step` (`Production.cpp:134`), `time1Hour` (`:2277-2520`) |
+| S10 | Research: `CampaignResearchStockForecast`, `CampaignResearchStockAlternatives`, `CampaignResearchCounterPreflight`, `CampaignResearchScorePreflight`, `ResearchScoreCapacity`, the preflight parts of `CampaignResearchDiary`, `CampaignResearchRecovery` and `CampaignResearchProduction`, the daily and hourly parts of `CampaignCustomCounters` (`CapacityReason` stays for the debriefing, `BeforeWorldCreation` for the short check). Reference `ResearchProject::step`, `time1Day` (`:2521-3003`) |
+| S11 | What is left made plain: the short check with its two levels only, stage points, `PreflightStages`, `Restage` and the old preflight on the shadow gone, `WorldPreflightPass` and `ForecastLimits` with only what the short check needs (`Unbudgeted`, `WorkBoundDivisor`, `BudgetMarkReasons` stay for it), the scan for preflight-only code run again, so that nothing of a longer tick is left; ADR 0035's stage points and "Forecasts kept" rewritten; the days measured again |
+| S12 | The newborn UFO of the reference (ADR 0045, S15f; ADR 0058): born crashed, a negative shield capacity, a negative speed with the 64-bit build's value, from `AlienMission::spawnUfo` through `Ufo::setAltitude`, `isCrashed`, `isDestroyed` (`Ufo.cpp:572-616`), `setShield` (`:1104-1107`), `UfoTrajectory::applySpeedPercentage` (`UfoTrajectory.h:81`) with its five callers, `MovingTarget::move`, and `ufoReachedWaypoint` (`AlienMission.cpp:843-1027`): in the spawn, the half-hour handler (score, detection, the crashed ship's end; with 0 seconds in the tick of its birth), the short check with its refusals of a negative maximum, hunting and interception; the raw point of a ship off the globe, for which no region or country is found, beside its folded position, saved and loaded as the reference writes it (`Target::setLatitude`, `RuleRegion::insideRegion`); a step past `WorldPosition.CoordinateLimit` near a pole, with its test |
+| S13 | Manufacture shortcuts: `Mod::afterLoad` (`Mod.cpp:2419-2443`) and `RuleManufacture::breakDown` (`RuleManufacture.cpp:150-210`) while the content is linked: `startFrom` and `breakDownItems` that name an earlier shortcut, 32-bit numbers that wrap, the breakdown without an end as a load error (ADR 0058), equal list orders by name, the compiled cache; a project of one started, saved and finished |
+| S14 | The memorial soldier's transformation, the rule and its command without a screen (branch 8's): `SoldierTransformationState::performTransformation` and `retire` (`:433-584`), `Soldier::isEligibleForTransformation` (`Soldier.cpp:1658-1750`), `Soldier::transform` (`:1755-1963`): the soldier brought back by a transfer, the clone whose source stays in the memorial, the item made of the dead; the rank only when the type changes. The starting base's `inBattlescape` and `retaliationTarget` (`Base::load`, `Base.cpp:174`, `:216`) without their warnings |
+| S15 | BA7: the next stage's and the briefing's trial copies, the debriefing's shadows of the campaign and the rule on `IsTrialCopy` recorded in ADR 0038, a test that a trial changes nothing of the campaign; TD8: the exception in `AGENTS.md` (both ADR 0058). The acceptance below: the private saves' days and horizons, the staged mode over the whole suite and the private saves, the oracles, the matrices, the refusal inventory |
+| S16 | Branch audit: every slice and the branch as a whole, and the reviews of its fixes |
+
+Each slice is planned at no more than about 1,200 lines of source and tests added or edited; what S4 to S11 delete with
+whole methods and files comes on top. The estimates of both, and where the fullest slices may be cut, are in the
+[status record](strategic-promotion-status.md#s0--planning-2026-12-31).
+
+Acceptance: every half-hour and longer tick runs on a shadow, and a refused one leaves the campaign as it was, random
+source included; no forecast that only such a tick needs is left, no campaign can be stopped by a work budget of one,
+and every sentence that went has its reason in the record; a new strategic rule that runs only there is written on the
+execution path alone; the private UFO, TFTD and Rosigma saves reach at least the days they reached before, with the same
+states up to there; a day meets the goal of ADR 0058, measured in Release, or the record says by how much it does not
+and why; the staged mode and the oracles pass; the hand-off rows owned by 6 are played as in the reference, but for the
+differences that ADR 0058 names, the memorial's transformation by command; no sentence of the refusal inventory's Phase 8
+class is this branch's; the routine suite passes.
 
 ### Branch 7 — Geoscape screens
 

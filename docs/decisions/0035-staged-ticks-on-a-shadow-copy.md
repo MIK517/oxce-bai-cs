@@ -1,6 +1,8 @@
 # 0035: Staged ticks on a shadow copy
 
-Status: accepted for Phase 6 branch 6 (2026-10-17).
+Status: accepted for Phase 6 branch 6 (2026-10-17). Phase 8 branch 6 promotes every half-hour and longer
+tick, by which the stage points go ([ADR 0058](0058-longer-ticks-on-a-shadow.md)); until its slices are built, this text
+describes the code.
 
 ## Problem
 

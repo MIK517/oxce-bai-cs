@@ -1,8 +1,9 @@
 # ADR 0048: Forecast work budgets mark; then every half-hour and longer tick is promoted
 
 Status: accepted for Phase 8 (planning slice, 2026-12-13; maintainer's choice). Part 1 is Phase 8 branch 1 S1, part 2
-is branch 6 ([Phase 8 plan](../phase-8-plan.md)). Amends [ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) ("Forecasts
-kept").
+is branch 6 ([Phase 8 plan](../phase-8-plan.md)), whose [ADR 0058](0058-longer-ticks-on-a-shadow.md) carries it out at
+this level; its S1 makes the measurement that part 2 asks for. Amends
+[ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) ("Forecasts kept").
 
 ## Context
 
