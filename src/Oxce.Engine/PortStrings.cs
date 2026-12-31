@@ -18,15 +18,19 @@ public static class PortStrings
         ["PORT_CAMPAIGN_OPTIONS_REFUSED"] = "The running campaign cannot play with these options: {0}",
 
         // The port's own options, with the tooltips of the advanced options' page.
+        ["PORT_ENGINE"] = "C# PORT",
+        ["PORT_AUDIO"] = "Audio",
         ["PORT_OTHERS_PLAY_PRESS"] = "Click while others act",
         ["PORT_OTHERS_PLAY_PRESS_DESC"] = "A click or key while aliens, civilians or panicking soldiers act: 0> does nothing, 1> speeds up their movement, 2> skips ahead.",
         ["PORT_SOUND_FONT"] = "Instruments for MIDI music",
-        ["PORT_SOUND_FONT_DESC"] = "What MIDI and GM music is played with: the system's own instruments, or a sound font (SF2) in the user folder's SoundFonts.",
+        ["PORT_SOUND_FONT_DESC"] = "What MIDI and GM music is played with: the system's own instruments, or a sound font (SF2) in the user folder's SoundFonts. A click takes the next.",
         ["PORT_SOUND_FONT_NONE"] = "None (no MIDI)",
         ["PORT_SOUND_FONT_NONE_DESC"] = "This system has no instruments for MIDI and GM music: put a sound font (SF2) into the user folder's SoundFonts and choose it here.",
         ["PORT_SOUND_FONT_SYSTEM"] = "System",
         ["PORT_AMBIENCE_VOLUME"] = "Battle ambience",
-        ["PORT_AMBIENCE_VOLUME_DESC"] = "The volume of a battle's surroundings, such as waves and bubbles, against its other sounds. The right end is the original volume.",
+        ["PORT_AMBIENCE_VOLUME_DESC"] = "The volume of a battle's surroundings, such as waves and bubbles, in percent of the original volume. 0 is silent.",
+        ["PORT_ORIGINAL_SAMPLE_SPEED"] = "Original speed of sound files",
+        ["PORT_ORIGINAL_SAMPLE_SPEED_DESC"] = "Sounds and music in files of unusual sample rates, such as 48000 Hz, play too slow or too fast, as in the original engine. Counts from the next sound or track on.",
 
         // The battle screens.
         ["PORT_CUTSCENE"] = "Cutscene: {0}",

@@ -160,7 +160,7 @@ public sealed partial class ScreenApp
         if (Context.Language is { } language) Options = Options.With("language", language.Id);
     }
 
-    /// <summary>The volumes in force: the options', or while a slider of the audio page moves the draft's.</summary>
+    /// <summary>The volumes in force: the options', or while the options are edited the draft's, which a slider of the audio page or a click in the advanced options previews.</summary>
     public GameVolumes Volumes { get; private set; }
 
     /// <summary><c>Game::setVolume</c>, called with the <see cref="Volumes"/> in force when it is set, then with every change. <see cref="UseAudio"/> sets it.</summary>
@@ -193,7 +193,7 @@ public sealed partial class ScreenApp
     }
 
     private void TakeOptions(AudioService audio) =>
-        (audio.Stereo, audio.MusicAlwaysLoops) = (Options.GetBool("StereoSound"), Options.GetBool("musicAlwaysLoop"));
+        (audio.Stereo, audio.MusicAlwaysLoops, audio.OriginalSpeed) = (Options.GetBool("StereoSound"), Options.GetBool("musicAlwaysLoop"), Options.GetBool(UserOptionCatalog.OriginalSampleSpeedId));
 
     /// <summary>Takes the volumes of the options, which need not be the application's yet.</summary>
     public void SetVolumes(UserOptions options)

@@ -57,6 +57,8 @@ public sealed class OplSource : PcmAudioSource
 
     public override bool HasOwnVolume => true;
 
+    public override bool IsSynthesized => true;
+
     public override int Read(Span<short> destination)
     {
         for (var at = 0; at < destination.Length; at += 2)

@@ -60,6 +60,19 @@ public sealed class AudioServiceMusicTests : IDisposable
         Assert.Empty(_diagnostics.Snapshot());
     }
 
+    /// <summary>What starts after the option has changed has it; the track that plays keeps its own.</summary>
+    [Fact]
+    public void TheReferencesSpeedCountsForTheNextTrack()
+    {
+        foreach (var original in new[] { false, true })
+        {
+            _audio.OriginalSpeed = original;
+            _audio.PlayMusic($"GMGEO{original}", () => Source());
+            Settle();
+        }
+        Assert.Equal([false, true], Device.OriginalSpeeds);
+    }
+
     [Fact]
     public void ATrackThatCannotBeOpenedLeavesTheOneThatPlays()
     {

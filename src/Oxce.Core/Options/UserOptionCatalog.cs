@@ -17,20 +17,24 @@ public static partial class UserOptionCatalog
     public const string OthersPlayPressId = "portOthersPlayPress";
 
     /// <summary>
-    /// The instruments of MIDI music (ADR 0057): empty for the system's, the name of a file in the user folder's <c>SoundFonts</c>, or a whole path. It has no category, so that no mod sets it (<see cref="ModUserOptions"/>) and only the
-    /// audio page shows it.
+    /// The instruments of MIDI music (ADR 0057): empty for the system's, the name of a file in the user folder's <c>SoundFonts</c>, or a whole path. No mod sets it, as the game opens
+    /// what it names.
     /// </summary>
     public const string SoundFontId = "portSoundFont";
 
-    /// <summary>How much of the reference's volume a battle's ambience has, in percent (ADR 0057). Without a category like <see cref="SoundFontId"/>, as it is the player's taste alone.</summary>
+    /// <summary>How much of the reference's volume a battle's ambience has, in percent (ADR 0057).</summary>
     public const string AmbienceVolumeId = "portAmbienceVolume";
+
+    /// <summary>Whether sound and music files are heard at the speed that the reference's conversion of their rate gives them, and not at their own (ADR 0057).</summary>
+    public const string OriginalSampleSpeedId = "portOriginalSampleSpeed";
 
     /// <summary>The options that the reference does not have. They come last, so that the load of the reference's own options stops where it does there.</summary>
     public static IReadOnlyList<UserOptionInfo> PortOnly { get; } =
     [
-        new(OthersPlayPressId, UserOptionType.Number, "1", "STR_BATTLESCAPE", "PORT_OTHERS_PLAY_PRESS", UserOptionOwner.Other),
-        new(SoundFontId, UserOptionType.Text, "", "", "", UserOptionOwner.Other),
-        new(AmbienceVolumeId, UserOptionType.Number, "100", "", "", UserOptionOwner.Other),
+        new(OthersPlayPressId, UserOptionType.Number, "1", "STR_BATTLESCAPE", "PORT_OTHERS_PLAY_PRESS", UserOptionOwner.Port),
+        new(SoundFontId, UserOptionType.Text, "", "PORT_AUDIO", "PORT_SOUND_FONT", UserOptionOwner.Port) { PlayerOnly = true },
+        new(AmbienceVolumeId, UserOptionType.Number, "100", "PORT_AUDIO", "PORT_AMBIENCE_VOLUME", UserOptionOwner.Port) { PlayerOnly = true },
+        new(OriginalSampleSpeedId, UserOptionType.Boolean, "false", "PORT_AUDIO", "PORT_ORIGINAL_SAMPLE_SPEED", UserOptionOwner.Port) { PlayerOnly = true },
     ];
 
     private static readonly FrozenDictionary<string, UserOptionInfo> ById;

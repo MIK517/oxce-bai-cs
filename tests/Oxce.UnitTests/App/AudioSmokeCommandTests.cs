@@ -104,7 +104,7 @@ public sealed class AudioSmokeCommandTests
 
         public IAudioPlayback Play(PcmAudioClip clip, AudioPlaybackOptions options) => mixer.Play(clip, options);
 
-        public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus) => TakesTracks ? mixer.PlayStream(audio, bus) : NullAudioOutput.Instance.PlayStream(audio, bus);
+        public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus, bool originalSpeed = false) => TakesTracks ? mixer.PlayStream(audio, bus, originalSpeed) : NullAudioOutput.Instance.PlayStream(audio, bus);
 
         public void PauseAll() => mixer.PauseAll();
 

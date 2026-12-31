@@ -13,7 +13,7 @@ public sealed class OplSourceTests
     {
         var whole = new MadePlayer();
         using var source = new OplSource(whole);
-        Assert.Equal((44_100, 2, 4, true), (source.SampleRate, source.Channels, source.Scale, source.HasOwnVolume));
+        Assert.Equal((44_100, 2, 4, true, true), (source.SampleRate, source.Channels, source.Scale, source.HasOwnVolume, source.IsSynthesized));
         Assert.Equal((1, 0), (whole.Starts, whole.Ticks));
         var expected = new short[2 * (2 * OplSource.TickFrames + 1)];
         Assert.Equal(2 * 2 * 629, source.Read(expected.AsSpan(0, 2 * 2 * 629)));

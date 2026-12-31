@@ -275,7 +275,8 @@ internal sealed class GameApplication : IGameApplication, IDisposable
     }
 
     public IReadOnlySet<string> FixedOptions =>
-        Loaded.Content.RuntimeRules.Campaign.FixedUserOptions.Keys.Except(ModUserOptions.RemovedFixed, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+        Loaded.Content.RuntimeRules.Campaign.FixedUserOptions.Keys.Except(ModUserOptions.RemovedFixed, StringComparer.Ordinal)
+            .Where(static id => !UserOptionCatalog.TryGet(id, out var info) || !info.PlayerOnly).ToHashSet(StringComparer.Ordinal);
 
     public LoadFailure? LoadCampaign(string? fileName)
     {

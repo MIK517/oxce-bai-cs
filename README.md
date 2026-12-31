@@ -98,9 +98,14 @@ Terror from the Deep has only MIDI music, and UFO has it besides its AdLib music
 
 - By default it plays with the system's own: those of Windows or macOS, or a sound font (SF2) that a Linux distribution has installed. This has been tried on Windows only so far.
 - We recommend [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS), which is free. Get it from its project's page, put its `.sf2` file into the
-  folder `SoundFonts` of the user folder (make the folder if there is none), and choose it in the main menu under Options, Audio, "Instruments for MIDI music".
+  folder `SoundFonts` of the user folder (make the folder if there is none), and choose it in the main menu under Options, Advanced, "C# PORT": click "Instruments for MIDI music" until it shows the file's name.
   Other SF2 fonts are chosen the same way, but not every one works: a font of more than 256 MiB, or with more than 64 regions for one note, is refused, and one that depends on its modulators sounds different from what its author meant.
 - Without either, or when the file cannot be read, there is no MIDI music, and `openxcom.log` says so once.
+
+### Sound files that OXCE plays too slow or too fast
+
+OXCE plays sound and music files of some sample rates at a wrong speed: those of 48,000 Hz, which some mods have, a little lower and slower. This game plays them as they were made. If you want them as you know them from
+OXCE, turn on "Original speed of sound files" under Options, Advanced, "C# PORT".
 
 ## Campaign view
 

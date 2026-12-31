@@ -231,7 +231,7 @@ public sealed partial class AudioService
             return AudioCueOutcome.Silent;
         }
         SetMusicGain(audio.HasOwnVolume);
-        var playback = Output.PlayStream(audio, AudioBus.Music);
+        var playback = Output.PlayStream(audio, AudioBus.Music, OriginalSpeed);
         if (!playback.Started)
         {
             Close(audio);

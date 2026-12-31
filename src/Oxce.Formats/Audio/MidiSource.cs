@@ -59,6 +59,8 @@ public sealed class MidiSource : PcmAudioSource
 
     public override int Channels => 2;
 
+    public override bool IsSynthesized => true;
+
     public override int Scale => LouderBy;
 
     public override int Read(Span<short> destination)

@@ -29,7 +29,8 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S13 the geoscape's fights heard | Done (2026-12-30) |
 | S14 the geoscape's windows heard, `SelectMusicTrackState` | Done (2026-12-30) |
 | S15 acceptance, the unattended part | Done (2026-12-30); [a person's part](#for-a-person-on-a-real-device) is the maintainer's |
-| S16 branch audit | Done (2026-12-31); [what is left](#next) is a person's |
+| S16 branch audit | Done (2026-12-31) |
+| S17 the reference's speed of files as an option, the port's own list of options | Done (2026-12-31); [what is left](#next) is a person's |
 
 ## S0 — Planning (2026-12-28)
 
@@ -390,10 +391,11 @@ The options, each read where the table says and named by a test:
 |---|---|---|
 | `audioSampleRate`, `audioChunkSize` | `CampaignComposition.OpenAudioDevice`, at the start and at a restart | `AudioSmokeCommandTests`, `GameApplicationTests` |
 | `audioBitDepth` | `RuntimePresentationContent.LoadMusicTracks`: 8 turns AdLib off, as there; the output has always 16 bits | `MusicLibraryTests` |
-| `soundVolume`, `musicVolume`, `uiVolume`, `portAmbienceVolume` | `ScreenApp`, at once while a slider moves | `GameApplicationTests`, `OptionsPageTests`, `AudioServiceTests` |
+| `soundVolume`, `musicVolume`, `uiVolume`, `portAmbienceVolume` | `ScreenApp`, at once with each change in the options | `GameApplicationTests`, `OptionsPageTests`, `OptionsListStateTests`, `AudioServiceTests` |
 | `StereoSound`, `backgroundMute`, `musicAlwaysLoop` | `ScreenApp` for `AudioService` | `GameApplicationTests`, `AudioServiceTests`, `AudioServiceNamedMusicTests` |
 | `preferredSound`, `preferredMusic` | `RuntimePresentationContent`, at a load of the content | `SoundLibraryTests`, `MusicLibraryTests` |
 | `portSoundFont` | `CampaignComposition`, at a load of the content | `GameApplicationTests` |
+| `portOriginalSampleSpeed` (S17) | `ScreenApp` for `AudioService`, for what starts after the OK | `GameApplicationTests`, `AudioServiceMusicTests`, `ManagedAudioMixerTests`, `SampleRateFixtureTests` |
 | `oxceEnableUnitResponseSounds`, `oxcePlayBriefingMusicDuringEquipment` | `UiOptions` for `BattleUiContext` | `BattlescapePlayTests`, `BattleHeardTests` |
 | `keySelectMusicTrack` | `BattlescapeState`, `GeoscapeClient` | `BattlescapePlayTests`, `GeoscapeWindowSoundTests` |
 | `mute` | Not an option of the file: set without a device (`AudioService.Mute`) | `GameApplicationTests` |
@@ -410,9 +412,9 @@ The maintainer's part of the acceptance. `artifacts/play-test` starts each game 
 | [ ] | UFO from the menu on, with the music volume at its maximum too | AdLib's music on the menu, the globe, in a battle and at the debriefing |
 | [ ] | TFTD without a chosen font, from the menu on, on the globe and in a battle | Its music with Windows' own instruments; no burst of noise on high notes, no track that ends early, no instrument that is plainly wrong |
 | [ ] | The same for the tracks not heard yet with GeneralUser GS, and UFO with `preferredMusic: 7` in `options.cfg`, with both sets of instruments; the End key lists the tracks | The same |
-| [ ] | TFTD's battle, the slider for the ambience on the audio page | Bubbles and waves softer at once while it moves, and silent at 0 |
+| [ ] | TFTD's battle, "Battle ambience" under Options, Advanced, "C# PORT" | Bubbles and waves softer at once with each click, and silent at 0 |
 | [ ] | Rosigma from the menu on | The menu's music and presses, then the globe's |
-| [ ] | Rosigma's sounds of 48,000 Hz, if you know them from OXCE | They are a little higher and faster than there (0.92 of the speed there): is that right? See [Next](#next) |
+| [ ] | Rosigma's sounds of 48,000 Hz, without and with "Original speed of sound files" (Options, Advanced, "C# PORT"), if you know them from OXCE | Without: a little higher and faster than there. With: as there |
 | [ ] | Rosigma: select a soldier, start a walk, click a weapon; then Ctrl and X | An answer now and then, one at a time; none after Ctrl and X |
 | [ ] | A soldier of Rosigma who panics or goes berserk | The unit's sound with the message |
 | [ ] | An interception, better one with an escort or two crafts | The shots, hits and the crash in time with the window; `GMINTER` while it lasts |
@@ -427,11 +429,22 @@ The maintainer's part of the acceptance. `artifacts/play-test` starts each game 
 The whole branch, S1 to S15, was read in eight ranges against the reference, the plan's acceptance and its own documents: 2 High, 5 Medium and 20 Low, all closed. Each change of behaviour has a test, which was seen to fail with the change undone. What differs from the reference is in ADR 0057, under the slice that it belongs to.
 
 - **High.** A WAV file whose sizes do not fit exactly was refused where the reference plays it: sounds and tracks have one reader now, which passes over a wrong size of the whole file and cuts a part of a frame (R2-1). A file was MIDI by its name: it is by its first bytes, so that a MIDI file with another name plays and one without instruments is no damaged file (R6-1).
-- **Medium.** The values of GS and XG parameters changed the range of the bend (R6-2). In the documents: the speed of files whose rate SDL 1.2 cannot convert (R1-2, a question to the maintainer, see [Next](#next)), how WAV tracks differ (R2-2), AdLib's fixed rate against `audioSampleRate` (R5-1), and four that told the state before the branch (R8-1).
+- **Medium.** The values of GS and XG parameters changed the range of the bend (R6-2). In the documents: the speed of files whose rate SDL 1.2 cannot convert (R1-2; the maintainer decided for an option, S17), how WAV tracks differ (R2-2), AdLib's fixed rate against `audioSampleRate` (R5-1), and four that told the state before the branch (R8-1).
 - **Low, in the code.** `soundDefs` outside the `resourceConfig` file no longer ask for their files (R1-1). A track without samples ends the one before it (R2-3). The samples of all channels count for the longest sound, and pages, tags and other bytes without sound have limits together, not only one by one, also for MP3, which the audit did not name (R2-4, R3-1, R3-2).
   The messages of a panic, of a soldier who falls and of one under alien control have the soldier's stat string (R4-1). A damaged track that the player chooses while a name is being opened does not silence that name (R7-1), and one that opens then ends the name before it. An index near the largest number is refused and does not end the load with an overflow (R7-2). Whatever a decoder throws, but for a lack of memory, makes the file one that cannot be played, once (R8-6). A pause that nobody asked for and a second way to the battle's set are gone (R8-4).
 - **Low, in the tests, the documents and the build.** AdLib's track that repeats and ends in one step has a test (R5-2); more than two channels (R3-3); the note that a bend can still take too high (R6-3); which screens hold a base defense's sounds (R7-3); `selectBaseSound` since S14 (R7-4); the licence texts as branch 12's (R8-2); the engine's use of the audio sources in `architecture.md`, which `AGENTS.md` allows (R8-3); the native validation runs when the decoders change (R8-5); the acceptance in two halves (R8-7).
   The test of what the callback costs could fail on a busy machine (R7-5): S15 has a clock of the test's own there since it was amended.
+
+## S17 — The reference's speed of files, and the port's own list of options (2026-12-31)
+
+Asked for by the maintainer after S16. Reference: `SDL_BuildAudioCVT` of SDL 1.2 (`SDL_audiocvt.c`), `OptionsAdvancedState`, `OptionsAudioState`. What was built: ADR 0057, "As built in S17", and ADR 0046, "The port's own list".
+
+- **Proven first:** the reference's `SDL.dll` halves and doubles only, as R1-2 of S16 read it, and every format of SDL_mixer goes through it. The capture is `sample-rate` (`tools/capture-sample-rate-reference.ps1`): what the function answers, and how many frames `Mix_LoadWAV_RW` makes of a sound.
+  The tracks, those of WAV files among them, and the other formats were counted by a script only (`.agent-tmp/s17/probe.py`), each to its end, for the three outputs that ADR 0057 names.
+- **The parts:** `OriginalSampleSpeed.RateOf`; `AudioPlaybackOptions.OriginalSpeed` and the parameter of `IAudioOutput.PlayStream`, by which the mixer chooses the rate when a voice starts; `PcmAudioSource.IsSynthesized`; `AudioService.OriginalSpeed`.
+- **The list:** `UserOptionOwner.Port`, `OptionsListState.Port` with the button "C# PORT" on the advanced page only, `UserOptionInfo.PlayerOnly` for what no mod sets. All four options of the port are there: `portOthersPlayPress`, `portSoundFont`, `portAmbienceVolume`, `portOriginalSampleSpeed`. A search of the catalog and the pages found no other.
+- **The audio page** is the reference's again: its snapshot is, byte for byte, the one from before the port's own controls came.
+- **Changed by the move:** the ambience goes by clicks in steps of 5 and not by a slider, and the fonts one after the other and not from a list that opens. The list is there also in a game without a sound device, where the audio page is a message.
 
 ## Left to build on
 
@@ -467,11 +480,10 @@ From this branch:
 - **S15:** a new rule with a sound needs nothing in `EverySoundAndMusicOfTheRulesIsThere` if "Sound" is in its name and its rule's set is the right one of `NamedSounds.OfTheGeoscape`. `PrivateCampaignHeardTests` plays a campaign over the mixer: a later branch that changes what is heard from the globe to the debriefing changes the names there, with the reference's place. `InstallationContentLoader` reads strictly by default;
   a test that draws or plays a mod's files takes `InputValidationMode.Compatibility`, as the game does (`WithFamily(mode:)`).
 - **S16:** a new format's source is chosen by the first bytes in `SoundFileCodec`, and every loop over what gives no sound needs a limit of its sum, as an archive's entry may unpack to gigabytes. A sound's length is checked by `SoundFileCodec.CheckLength`. Tests: `JoinedStream` for such an entry without its memory.
+- **S17:** a new option of the port goes into `UserOptionCatalog.PortOnly` with `UserOptionOwner.Port`, a category that `OptionsAdvancedState` lists and texts in `PortStrings`, and is in the list then; a number needs its range there. A new kind of source that is made as it plays says so by `PcmAudioSource.IsSynthesized`.
 
 ## Next
 
-Nothing is left to build in this branch. What is left is the maintainer's:
+Nothing is left to build in this branch. The question of S16, at which speed files of other rates play, is decided: at their own, and at the reference's with an option (S17). What is left is the maintainer's:
 
 - **Listening on a real device:** the open lines of [the list](#for-a-person-on-a-real-device). What they find is fixed before the branch is merged, or named here.
-- **An open question:** is a file to keep its true speed where SDL 1.2 cannot convert its rate? The reference plays Rosigma's and 40k's files of 48,000 Hz about one and a half semitones lower and 8% slower at the default `audioSampleRate`; the port plays them as they were made ([ADR 0057](decisions/0057-game-audio-playback.md), "As built in S2").
-  It stays so unless the maintainer wants the reference's speed, which is a change of a few lines in the mixer.

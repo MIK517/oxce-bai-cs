@@ -12,6 +12,9 @@ internal sealed class RecordingAudioDevice : IAudioDevice, IAudioOutput
     /// <summary>The tracks, with what was done to each: "paused", "resumed", "halted", or "halted late" when its source was closed under the voice.</summary>
     public List<(StreamedAudio Audio, AudioBus Bus, List<string> Done)> Streams { get; } = [];
 
+    /// <summary>Whether each track was asked for at the reference's speed.</summary>
+    public List<bool> OriginalSpeeds { get; } = [];
+
     public Dictionary<AudioBus, double> Gains { get; } = [];
 
     public List<AudioBus> Stopped { get; } = [];
@@ -49,9 +52,10 @@ internal sealed class RecordingAudioDevice : IAudioDevice, IAudioOutput
         return new Playback(true);
     }
 
-    public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus)
+    public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus, bool originalSpeed = false)
     {
         if (Full) return new Playback(false);
+        OriginalSpeeds.Add(originalSpeed);
         var done = new List<string>();
         Streams.Add((audio, bus, done));
         _playing.Add(bus);

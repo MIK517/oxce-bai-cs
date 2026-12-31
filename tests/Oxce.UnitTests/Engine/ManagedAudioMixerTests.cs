@@ -21,6 +21,62 @@ public sealed class ManagedAudioMixerTests
         audio.Stop();
     }
 
+    /// <summary>
+    /// 32,000 Hz are neither halved nor doubled for 22,050, so a sound or a track of a file gives a frame for each of the output's; at its own speed, or made as it plays, it is over sooner.
+    /// </summary>
+    [Fact]
+    public void AFileIsHeardAtTheReferencesSpeedOnlyWhereItIsAskedForAndNothingIsSynthesized()
+    {
+        var samples = MadeAudioSource.Ramp(3_200);
+        Assert.Equal((3_200, 3_200), (Clip(true), Track(true, synthesized: false)));
+        Assert.Equal((2_205, 2_205, 2_205), (Clip(false), Track(false, synthesized: false), Track(true, synthesized: true)));
+
+        int Clip(bool original)
+        {
+            using var mixer = new ManagedAudioMixer(22_050);
+            using var playback = mixer.Play(new PcmAudioClip(samples, 32_000, 1), new AudioPlaybackOptions(AudioBus.Effects, OriginalSpeed: original));
+            return Heard(mixer);
+        }
+
+        int Track(bool original, bool synthesized)
+        {
+            using var mixer = new ManagedAudioMixer(22_050);
+            var audio = new StreamedAudio(new MadeAudioSource(samples, 32_000) { Synthesized = synthesized });
+            while (audio.Fill())
+            {
+            }
+            using var playback = mixer.PlayStream(audio, AudioBus.Music, original);
+            var frames = Heard(mixer);
+            audio.Stop();
+            return frames;
+        }
+
+        static int Heard(ManagedAudioMixer mixer)
+        {
+            var output = new short[8_000];
+            mixer.Mix(output);
+            // No sample is a silent one.
+            return output.Where(static (_, index) => index % 2 == 0).Count(static sample => sample != 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(48_000, 22_050, 44_100)]
+    [InlineData(44_100, 22_050, 44_100)]
+    [InlineData(36_000, 22_050, 22_050)]
+    [InlineData(22_050, 22_050, 22_050)]
+    [InlineData(16_000, 22_050, 22_050)]
+    [InlineData(8_000, 22_050, 11_025)]
+    [InlineData(8_000, 48_000, 12_000)]
+    // Half a frame is rounded up, and what is alike in hundreds is alike.
+    [InlineData(5_500, 22_050, 5_513)]
+    [InlineData(22_099, 22_050, 22_050)]
+    [InlineData(1, 1, 1)]
+    // More steps than SDL has room for.
+    [InlineData(1, 22_050, 1)]
+    [InlineData(384_000, 8_000, 256_000)]
+    public void TheReferencesSpeedIsTheOutputsRateTimesAPowerOfTwo(int file, int output, int heard) => Assert.Equal(heard, OriginalSampleSpeed.RateOf(file, output));
+
     [Fact]
     public void MixAppliesBusVoiceAndLinearPanGains()
     {

@@ -70,6 +70,11 @@ public sealed partial class AudioService : IDisposable
     /// <summary><c>Options::StereoSound</c>: whether a sound's angle counts.</summary>
     public bool Stereo { get; set; } = true;
 
+    /// <summary>
+    /// The port's own <c>portOriginalSampleSpeed</c>: whether the files of sounds and tracks are heard as fast as in the reference. It counts for what starts from now on.
+    /// </summary>
+    public bool OriginalSpeed { get; set; }
+
     /// <summary><c>Options::currentSound</c>: the edition whose sound files were found.</summary>
     public RuntimeSoundFormat SoundFormat => _library?.Sets.Format ?? RuntimeSoundFormat.Automatic;
 
@@ -360,7 +365,7 @@ public sealed partial class AudioService : IDisposable
 
         AudioCueOutcome Send(Formats.Audio.PcmAudioData audio)
         {
-            var options = new AudioPlaybackOptions(cue.Bus!.Value, cue.Kind == AudioCueKind.Loop ? -1 : 0, Pan: Stereo ? PanOf(cue.Angle) : 0);
+            var options = new AudioPlaybackOptions(cue.Bus!.Value, cue.Kind == AudioCueKind.Loop ? -1 : 0, Pan: Stereo ? PanOf(cue.Angle) : 0, OriginalSpeed: OriginalSpeed);
             return Output.Play(PcmAudioClip.Over(audio.Samples, audio.SampleRate, audio.Channels), options).Started ? AudioCueOutcome.Played : AudioCueOutcome.Dropped;
         }
     }

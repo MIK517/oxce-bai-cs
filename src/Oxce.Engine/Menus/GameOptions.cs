@@ -195,7 +195,7 @@ public sealed class GameOptions
             _app.ApplyOptions(saved);
             _campaignChanged?.Invoke();
         }
-        // After a refusal the volumes a slider previewed give way to those in force (btnCancelClick's setVolume); the capture in force stays.
+        // After a refusal the volumes that the pages previewed give way to those in force (btnCancelClick's setVolume); the capture in force stays.
         else _app.SetVolumes(_app.Options);
         _app.CaptureMouse(_app.MouseCaptured);
     }

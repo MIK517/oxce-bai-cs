@@ -1,0 +1,845 @@
+{
+  "frames": 4096,
+  "rows": [
+    {
+      "channels": 1,
+      "lengthRatio": 0.25,
+      "output": 11025,
+      "rate": 96000,
+      "soundFrames": 512
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.125,
+      "output": 11025,
+      "rate": 96000,
+      "soundFrames": 512
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 0.5,
+      "output": 11025,
+      "rate": 48000,
+      "soundFrames": 1024
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.25,
+      "output": 11025,
+      "rate": 48000,
+      "soundFrames": 1024
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 0.5,
+      "output": 11025,
+      "rate": 47999,
+      "soundFrames": 1024
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.25,
+      "output": 11025,
+      "rate": 47999,
+      "soundFrames": 1024
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 0.5,
+      "output": 11025,
+      "rate": 44100,
+      "soundFrames": 1024
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.25,
+      "output": 11025,
+      "rate": 44100,
+      "soundFrames": 1024
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 44099,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 11025,
+      "rate": 44099,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 36000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 11025,
+      "rate": 36000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 32000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 11025,
+      "rate": 32000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 24000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 11025,
+      "rate": 24000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 22100,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 11025,
+      "rate": 22100,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 22099,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 11025,
+      "rate": 22099,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 22050,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 11025,
+      "rate": 22050,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 11025,
+      "rate": 16000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 16000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 11025,
+      "rate": 12000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 12000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 11025,
+      "rate": 11025,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 11025,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 11025,
+      "rate": 8000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 11025,
+      "rate": 8000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 0.5,
+      "output": 22050,
+      "rate": 96000,
+      "soundFrames": 1024
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.25,
+      "output": 22050,
+      "rate": 96000,
+      "soundFrames": 1024
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 48000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 22050,
+      "rate": 48000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 47999,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 22050,
+      "rate": 47999,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 44100,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 22050,
+      "rate": 44100,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 44099,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 44099,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 36000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 36000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 32000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 32000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 24000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 24000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 22100,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 22100,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 22099,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 22099,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 22050,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 22050,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 16000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 16000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 12000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 22050,
+      "rate": 12000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 22050,
+      "rate": 11025,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 11025,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 22050,
+      "rate": 8000,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 22050,
+      "rate": 8000,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 44100,
+      "rate": 96000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 44100,
+      "rate": 96000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 48000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 44100,
+      "rate": 48000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 47999,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 44100,
+      "rate": 47999,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 44100,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 44100,
+      "rate": 44100,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 44099,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 44100,
+      "rate": 44099,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 36000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 44100,
+      "rate": 36000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 32000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 44100,
+      "rate": 32000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 24000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 44100,
+      "rate": 24000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 22100,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 44100,
+      "rate": 22100,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 44100,
+      "rate": 22099,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 22099,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 44100,
+      "rate": 22050,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 22050,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 44100,
+      "rate": 16000,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 16000,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 44100,
+      "rate": 12000,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 44100,
+      "rate": 12000,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 8,
+      "output": 44100,
+      "rate": 11025,
+      "soundFrames": 16384
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 4,
+      "output": 44100,
+      "rate": 11025,
+      "soundFrames": 16384
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 8,
+      "output": 44100,
+      "rate": 8000,
+      "soundFrames": 16384
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 4,
+      "output": 44100,
+      "rate": 8000,
+      "soundFrames": 16384
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 1,
+      "output": 48000,
+      "rate": 96000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 0.5,
+      "output": 48000,
+      "rate": 96000,
+      "soundFrames": 2048
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 48000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 48000,
+      "rate": 48000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 47999,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 48000,
+      "rate": 47999,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 44100,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 48000,
+      "rate": 44100,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 44099,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 48000,
+      "rate": 44099,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 36000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 48000,
+      "rate": 36000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 32000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 1,
+      "output": 48000,
+      "rate": 32000,
+      "soundFrames": 4096
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 48000,
+      "rate": 24000,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 24000,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 48000,
+      "rate": 22100,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 22100,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 48000,
+      "rate": 22099,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 22099,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 48000,
+      "rate": 22050,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 22050,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 4,
+      "output": 48000,
+      "rate": 16000,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 2,
+      "output": 48000,
+      "rate": 16000,
+      "soundFrames": 8192
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 8,
+      "output": 48000,
+      "rate": 12000,
+      "soundFrames": 16384
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 4,
+      "output": 48000,
+      "rate": 12000,
+      "soundFrames": 16384
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 8,
+      "output": 48000,
+      "rate": 11025,
+      "soundFrames": 16384
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 4,
+      "output": 48000,
+      "rate": 11025,
+      "soundFrames": 16384
+    },
+    {
+      "channels": 1,
+      "lengthRatio": 8,
+      "output": 48000,
+      "rate": 8000,
+      "soundFrames": 16384
+    },
+    {
+      "channels": 2,
+      "lengthRatio": 4,
+      "output": 48000,
+      "rate": 8000,
+      "soundFrames": 16384
+    }
+  ]
+}

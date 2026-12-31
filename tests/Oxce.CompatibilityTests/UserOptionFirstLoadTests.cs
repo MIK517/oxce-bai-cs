@@ -63,13 +63,13 @@ public sealed class UserOptionFirstLoadTests
         Assert.Equal(35, store.Load().GetInt("oxceMaxEquipmentLayoutTemplates"));
     }
 
-    /// <summary>The font's value is a path that the game would open, a share of another computer among them, and the ambience's volume is the player's taste.</summary>
+    /// <summary>The font's value is a path that the game would open, a share of another computer among them, and the others are the player's taste.</summary>
     [Fact]
-    public void NoModSetsTheSoundFontOrTheVolumeOfTheAmbience()
+    public void NoModSetsThePortsOptionsOfTheAudio()
     {
-        var map = Map((UserOptionCatalog.SoundFontId, "//other/share/a.sf2"), (UserOptionCatalog.AmbienceVolumeId, "5"), ("strafe", "true"));
+        var map = Map((UserOptionCatalog.SoundFontId, "//other/share/a.sf2"), (UserOptionCatalog.AmbienceVolumeId, "5"), (UserOptionCatalog.OriginalSampleSpeedId, "true"), ("strafe", "true"));
         var applied = ModUserOptions.Apply(new InMemoryUserOptionsStore(), map, map);
-        Assert.Equal(("", 100, true), (applied.GetString(UserOptionCatalog.SoundFontId), applied.GetInt(UserOptionCatalog.AmbienceVolumeId), applied.GetBool("strafe")));
+        Assert.Equal(("", 100, false, true), (applied.GetString(UserOptionCatalog.SoundFontId), applied.GetInt(UserOptionCatalog.AmbienceVolumeId), applied.GetBool(UserOptionCatalog.OriginalSampleSpeedId), applied.GetBool("strafe")));
     }
 
     [Fact]

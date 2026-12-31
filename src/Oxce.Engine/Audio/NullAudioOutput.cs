@@ -39,7 +39,7 @@ public sealed class NullAudioOutput : IAudioOutput
         return NullAudioPlayback.Instance;
     }
 
-    public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus)
+    public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus, bool originalSpeed = false)
     {
         ArgumentNullException.ThrowIfNull(audio);
         ValidateBus(bus);

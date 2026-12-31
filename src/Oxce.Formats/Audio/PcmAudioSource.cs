@@ -25,6 +25,11 @@ public abstract class PcmAudioSource : IDisposable
     /// </summary>
     public virtual bool HasOwnVolume => false;
 
+    /// <summary>
+    /// Whether the samples are made as they are played, at a rate that the port chose, as AdLib's and MIDI's are. They are no recording, whose rate the reference would convert.
+    /// </summary>
+    public virtual bool IsSynthesized => false;
+
     /// <summary>The next interleaved samples.</summary>
     /// <param name="destination">Room for whole frames.</param>
     /// <returns>How many samples were written, in whole frames. Fewer than there is room for means that the end was reached.</returns>

@@ -89,11 +89,11 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
         return Start(clip, null, options);
     }
 
-    public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus)
+    public IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus, bool originalSpeed = false)
     {
         ArgumentNullException.ThrowIfNull(audio);
         ValidateBus(bus);
-        return Start(null, audio, new AudioPlaybackOptions(bus, Gain: audio.Scale));
+        return Start(null, audio, new AudioPlaybackOptions(bus, Gain: audio.Scale, OriginalSpeed: originalSpeed && !audio.IsSynthesized));
     }
 
     public void Mix(Span<short> destination)
@@ -216,7 +216,8 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
                 return new ManagedAudioPlayback(this, Voice.Stopped);
             }
 
-            var voice = new Voice(clip, stream, options);
+            var rate = clip?.SampleRate ?? stream!.SampleRate;
+            var voice = new Voice(clip, stream, options, options.OriginalSpeed ? OriginalSampleSpeed.RateOf(rate, SampleRate) : rate);
             _voices.Add(voice);
             return new ManagedAudioPlayback(this, voice);
         }
@@ -296,12 +297,12 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
     {
         if (voice.Stream is not { } stream)
         {
-            voice.SourcePhase += voice.Clip!.SampleRate;
-            NormalizePosition(voice, voice.Clip);
+            voice.SourcePhase += voice.SourceRate;
+            NormalizePosition(voice, voice.Clip!);
             return;
         }
 
-        voice.SourcePhase += stream.SampleRate;
+        voice.SourcePhase += voice.SourceRate;
         var passed = (int)Math.Min(voice.SourcePhase / SampleRate, stream.AvailableFrames);
         if (passed != 0)
         {
@@ -444,8 +445,9 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
         }
 
         /// <summary>One of a clip or of a track.</summary>
-        internal Voice(PcmAudioClip? clip, StreamedAudio? stream, AudioPlaybackOptions options)
+        internal Voice(PcmAudioClip? clip, StreamedAudio? stream, AudioPlaybackOptions options, int sourceRate)
         {
+            SourceRate = sourceRate;
             Clip = clip;
             Stream = stream;
             Options = options;
@@ -458,6 +460,9 @@ public sealed class ManagedAudioMixer : IAudioOutput, IAudioSampleSource
         internal StreamedAudio? Stream { get; }
 
         internal AudioPlaybackOptions Options { get; }
+
+        /// <summary>How many frames of the source are heard in a second.</summary>
+        internal int SourceRate { get; }
 
         /// <summary>The position in the clip, or from the track's next frame on, in frames times the output's rate.</summary>
         internal long SourcePhase { get; set; }

@@ -9,11 +9,17 @@ public enum AudioBus
     Music,
 }
 
+/// <param name="Bus">The bus.</param>
+/// <param name="LoopCount">How often it is repeated after its first time; -1 for ever.</param>
+/// <param name="Gain">The volume, from 0 to 1.</param>
+/// <param name="Pan">From -1, left, to 1, right.</param>
+/// <param name="OriginalSpeed">Whether it plays as fast as in the reference (<see cref="OriginalSampleSpeed"/>) and not as its rate says.</param>
 public readonly record struct AudioPlaybackOptions(
     AudioBus Bus,
     int LoopCount = 0,
     float Gain = 1,
-    float Pan = 0)
+    float Pan = 0,
+    bool OriginalSpeed = false)
 {
     public void Validate()
     {
@@ -115,7 +121,10 @@ public interface IAudioOutput : IDisposable
     IAudioPlayback Play(PcmAudioClip clip, AudioPlaybackOptions options);
 
     /// <summary>Plays a track while it is decoded; it repeats by itself. It can be played once, and whoever halts it stops it too.</summary>
-    IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus);
+    /// <param name="audio">The track.</param>
+    /// <param name="bus">The bus.</param>
+    /// <param name="originalSpeed"><see cref="AudioPlaybackOptions.OriginalSpeed"/>; it means nothing for a track that is synthesized.</param>
+    IAudioPlayback PlayStream(StreamedAudio audio, AudioBus bus, bool originalSpeed = false);
 
     void PauseAll();
 

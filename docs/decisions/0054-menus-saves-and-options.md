@@ -316,7 +316,7 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
   unattended runs get no opener and log the folder.
 - *The pause menu* opens the geoscape's or the battlescape's page by the section it was opened from.
 
-**The lists** (settled by S12).
+**The lists** (settled by S12). The advanced options have a fourth list, for the port's own ([ADR 0046](0046-user-options.md), "The port's own list").
 
 - *A key waited for is not taken from anyone*, as in the reference, where the application reacts to a key first, then the list, then the
   page's buttons. So Enter is bound and presses OK, which saves it; Escape is bound and presses Cancel, which drops it; Page Up and Page

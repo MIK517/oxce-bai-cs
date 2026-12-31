@@ -81,7 +81,7 @@ public sealed class MidiSourceTests
         foreach (var (program, note, hertz) in new[] { (0, 0x90, 441), (1, 0x90, 882), (0, 0x99, 882) })
         {
             using var source = Open(MidiTestFile.Make([0, 0xC0, (byte)program, 20, (byte)note, 69, 127, .. MidiTestFile.End(200)]));
-            Assert.Equal((Rate, 2, 4, false), (source.SampleRate, source.Channels, source.Scale, source.HasOwnVolume));
+            Assert.Equal((Rate, 2, 4, false, true), (source.SampleRate, source.Channels, source.Scale, source.HasOwnVolume, source.IsSynthesized));
             var left = Left(source, out var frames);
             // 48,510 frames in whole blocks.
             Assert.Equal(48_512, frames);

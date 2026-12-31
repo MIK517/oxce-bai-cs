@@ -107,14 +107,15 @@ public sealed class GameApplicationTests : IDisposable
     [Fact]
     public void AModsOptionsCountAndWhatThePlayerDidToTheWindowMeanwhileStays()
     {
-        Install("recommendedUserOptions:\n  FPS: 30\nfixedUserOptions:\n  strafe: true\n  oxceLinks: true\n");
+        Install("recommendedUserOptions:\n  FPS: 30\nfixedUserOptions:\n  strafe: true\n  oxceLinks: true\n  portAmbienceVolume: 5\n");
         var game = Open("-playIntro", "false", "-allowResize", "true", "-geoscapeScale", "1");
         game.App.HandleInput(GameInputEvent.Resize(0, 1, 1280, 800));
         game.App.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 1, 0, 'g', InputKeyModifiers.Control, false));
         var captured = game.App.Options.GetBool("captureMouse");
         RunToMenu();
         var options = game.App.Options;
-        // A mod cannot fix oxceLinks.
+        // A mod can fix neither oxceLinks nor what is the player's alone.
+        Assert.Equal(100, options.GetInt("portAmbienceVolume"));
         Assert.Equal(["strafe"], game.FixedOptions);
         Assert.False(options.GetBool("oxceLinks"));
         Assert.Equal((1280, 800, 30, true), (options.GetInt("displayWidth"), options.GetInt("displayHeight"), options.GetInt("FPS"), options.GetBool("strafe")));
@@ -1415,7 +1416,7 @@ public sealed class GameApplicationTests : IDisposable
     {
         Install("constants:\n  buttonPress: 4\n  windowPopup: [2, 2, 2]\n  ufoFire: 3\n");
         InstallSounds();
-        var game = Open("-audioSampleRate", "44100", "-backgroundMute", "true", "-StereoSound", "false", "-soundVolume", "42", "-uiVolume", "84", "-musicVolume", "128");
+        var game = Open("-audioSampleRate", "44100", "-backgroundMute", "true", "-StereoSound", "false", "-portOriginalSampleSpeed", "true", "-soundVolume", "42", "-uiVolume", "84", "-musicVolume", "128");
         Assert.False(game.Mute);
         var device = Assert.Single(_devices).Device;
         Assert.Equal(44100, _devices[0].Options.GetInt("audioSampleRate"));
@@ -1432,6 +1433,7 @@ public sealed class GameApplicationTests : IDisposable
         Assert.All(game.Audio.Cues, static cue => Assert.Equal(AudioCueOutcome.Played, cue.Outcome));
         Assert.Equal([(short)SoundLibraryTests.Ufo(2), (short)SoundLibraryTests.Ufo(4)], device.Played.Select(static played => played.FirstSample));
         Assert.Equal((false, RuntimeSoundFormat.Version10), (game.Audio.Stereo, game.Audio.SoundFormat));
+        Assert.All(device.Played, static played => Assert.True(played.Options.OriginalSpeed));
 
         // The loop starts a sound that had to be loaded.
         game.Audio.Play("GEO.CAT", 9);
@@ -1448,8 +1450,8 @@ public sealed class GameApplicationTests : IDisposable
         Cycle(GameInputEvent.Simple(GameInputEventKind.FocusGained, 0, 1));
         Assert.Equal((15, 48, 128), Gains());
 
-        game.App.ApplyOptions(game.App.Options.With("audioSampleRate", "22050").With("StereoSound", "true"));
-        Assert.True(game.Audio.Stereo);
+        game.App.ApplyOptions(game.App.Options.With("audioSampleRate", "22050").With("StereoSound", "true").With("portOriginalSampleSpeed", "false"));
+        Assert.Equal((true, false), (game.Audio.Stereo, game.Audio.OriginalSpeed));
         game.Restart();
         Assert.Equal(RuntimeSoundFormat.Automatic, game.Audio.SoundFormat);
         Cycle();
@@ -1459,7 +1461,7 @@ public sealed class GameApplicationTests : IDisposable
         Assert.Equal((15, 48, 128), Gains());
         RunToMenu();
         Settle();
-        Assert.Equal((short)SoundLibraryTests.Ufo(2), Assert.Single(device.Played).FirstSample);
+        Assert.Equal(((short)SoundLibraryTests.Ufo(2), false), (Assert.Single(device.Played).FirstSample, device.Played[0].Options.OriginalSpeed));
         game.Close();
         Assert.True(device.Disposed);
     }
