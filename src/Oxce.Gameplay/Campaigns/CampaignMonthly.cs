@@ -100,6 +100,8 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
             static (_, highest) => highest >= CampaignTimeTrigger.OneMonth);
         registry.Transient("monthly report", this, static (source, shadow) =>
             (shadow._monthlyReport, shadow._monthlyReportTick) = (source._monthlyReport, source._monthlyReportTick));
+        registry.Adopt("monthly report", this, static (shadow, campaign) =>
+            (campaign._monthlyReport, campaign._monthlyReportTick) = (shadow._monthlyReport, shadow._monthlyReportTick));
         registry.Timed(CampaignTimeTrigger.OneDay, CampaignTimeOrder.DayAutosave, "daily autosave", RequestDailySave);
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthPsiTraining, "monthly psi training", TrainPsiMonthly);
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthFunding, "monthly funding", _ =>

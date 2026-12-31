@@ -595,6 +595,27 @@ public sealed class StrategicInterceptionTests
     }
 
     [Fact]
+    public void ATickIsPromotedWhileAShotDownUfoWithoutADestinationLiesAtItsCrashSite()
+    {
+        // DogfightState's setDestination(0): the live UFO has no destination until a load gives it one. The shadow's validation
+        // refused it, so a campaign whose half-hour ticks are all promoted (Rosigma) stood still from the first crash to a load.
+        var (_, marked, markedWorld) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: IdentityDetectionScript);
+        var (_, plain, plainWorld) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0);
+        FightToTheEnd(marked, markedWorld, Start(marked, markedWorld));
+        FightToTheEnd(plain, plainWorld, Start(plain, plainWorld));
+        var crashed = Assert.Single(marked.Capture().World.Ufos);
+        Assert.Equal((UfoStatus.Crashed, (WorldTargetReference?)null), (crashed.Status, crashed.Destination));
+        var promoted = CampaignState.PromotedTicks;
+
+        AdvanceUnblocked(marked, 720);
+        AdvanceUnblocked(plain, 720);
+
+        Assert.Equal(promoted + 2, CampaignState.PromotedTicks);
+        Assert.Equal(crashed.SecondsRemaining - 3600, Assert.Single(marked.Capture().World.Ufos).SecondsRemaining);
+        Assert.Equivalent(plain.Capture(), marked.Capture(), strict: true);
+    }
+
+    [Fact]
     public void AShadowsInterceptionsAreCopiesWhoseStepsLeaveTheCampaignsAlone()
     {
         // Branch audit X-H2: a promoted tick's five-second levels step the shadow's windows, its craft and its UFO; a refused tick

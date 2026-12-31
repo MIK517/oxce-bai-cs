@@ -612,6 +612,10 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         /// <summary>True on a promoted tick's shadow: a stage recheck that fails refuses the tick instead of faulting the campaign.</summary>
         private bool _promoting;
 
+        /// <summary>The test switch <see cref="PromotedFrom"/>, and whether it promotes the tick that was preflighted last.</summary>
+        private readonly CampaignTimeTrigger? _promotedFrom = PromotedFrom;
+        private bool _promotedByLevel;
+
         /// <summary>True when the budget mark in <see cref="Marks"/> came from a stage recheck, not the tick's first preflight.</summary>
         private bool _budgetAtStage;
 
@@ -619,10 +623,11 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         {
             Marks?.Clear();
             _budgetAtStage = false;
+            _promotedByLevel = !_promoting && highestTrigger >= _promotedFrom;
             return campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile, ref Marks);
         }
 
-        public bool HasPromotion => Marks is { Count: > 0 };
+        public bool HasPromotion => _promotedByLevel || Marks is { Count: > 0 };
 
         // ADR 0035, "Promotion": a tick the preflight could only mark runs on a shadow with every level. If the shadow's
         // handlers complete, the campaign adopts its state, the random source's state (shared, so already advanced) and its
@@ -635,7 +640,10 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             var adopted = false;
             try
             {
+                var steps = new CampaignTimeProfile.Steps(campaign._timeProfile);
                 var shadow = campaign.CreateShadow();
+                steps.Mark(CampaignTimeProfile.PromotionPrefix + "shadow copy");
+                shadow._timeProfile = campaign._timeProfile;
                 var effects = new TimeEffects(shadow, SelectedSpeed) { _promoting = true };
                 // ADR 0048, part 1: the shadow's forecasts run without their work budgets, so the pass its execution reads is
                 // complete. Past a budget exhausted at the real first preflight that preflight checked nothing more, so a
@@ -644,12 +652,14 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 ForecastLimits.Unbudgeted = true;
                 if (effects.Preflight(nextTime, highestTrigger) is { } first)
                 {
-                    if (!_budgetAtStage && Marks!.Exists(ForecastLimits.IsBudgetMark)) return first;
+                    // A tick promoted by its level may have no mark at all, and then no list.
+                    if (!_budgetAtStage && Marks?.Exists(ForecastLimits.IsBudgetMark) == true) return first;
                     throw new InvalidOperationException($"A shadow campaign disagreed with its original's preflight: {first}");
                 }
                 // A forecast past even its lifted ceiling (ForecastLimits.UnbudgetedCeiling) refuses the tick: nothing real
                 // has changed (audit S1-H1).
                 if (effects.Marks?.Find(ForecastLimits.IsBudgetMark) is { } exhausted) return exhausted;
+                steps.Mark(CampaignTimeProfile.PromotionPrefix + "shadow preflight");
                 var stages = effects.StagePoints(nextTime, highestTrigger) & ((2 << (int)highestTrigger) - 2);
                 var shadowPaused = false;
                 try
@@ -659,13 +669,16 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                         shadowPaused |= effects.Apply(nextTime, (CampaignTimeTrigger)trigger);
                         if ((stages & (1 << trigger)) != 0) effects.Restage(nextTime, (CampaignTimeTrigger)(trigger - 1));
                     }
+                    steps.Mark(CampaignTimeProfile.PromotionPrefix + "handlers");
                     // A shadow that cannot stand as a campaign refuses the tick before anything real changes.
                     shadow.ValidateState();
                     shadow._handlers.Validate();
+                    steps.Mark(CampaignTimeProfile.PromotionPrefix + "validation");
                 }
                 catch (UnsupportedTickException error) { return error.Reason; }
                 catch (Exception error) when (error is InvalidDataException or OverflowException) { return error.Message; }
                 campaign.AdoptFrom(shadow);
+                steps.Mark(CampaignTimeProfile.PromotionPrefix + "adoption");
                 adopted = true;
                 if (effects.Events is { } notifications)
                     foreach (var notification in notifications) Notify(notification);

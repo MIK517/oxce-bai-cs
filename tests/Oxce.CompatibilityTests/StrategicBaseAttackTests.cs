@@ -132,6 +132,28 @@ public sealed class StrategicBaseAttackTests
         Assert.Equal(control.Random.State, campaign.Random.State);
     }
 
+    [Fact]
+    public void APromotedTickWhoseAssaultMeetsNoDefensesIsAdoptedLikeTheControl()
+    {
+        // The attack is over in the tick and leaves its destroyed UFO without a destination, which the shadow's validation takes.
+        var (content, original, _) = Create(defended: false);
+        var snapshot = original.Capture();
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        var expected = control.Execute(new AdvanceCampaignTime(1)).Events;
+        var promoted = CampaignState.PromotedTicks;
+
+        CampaignState.PromotedFrom = CampaignTimeTrigger.FiveSeconds;
+        IReadOnlyList<ICampaignEvent> events;
+        try { events = campaign.Execute(new AdvanceCampaignTime(1)).Events; }
+        finally { CampaignState.PromotedFrom = null; }
+
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        Assert.Single(events.OfType<DeploymentRequested>());
+        Assert.Equal(expected.Select(static e => e.ToString()), events.Select(static e => e.ToString()));
+        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

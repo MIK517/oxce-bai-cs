@@ -16,6 +16,8 @@ internal interface ICampaignCapability
 internal sealed class DelegatedCampaignCapability(Action<CampaignCapabilityRegistry> register) : ICampaignCapability
 {
     public void Register(CampaignCapabilityRegistry registry) => register(registry);
+
+    public override string ToString() => register.Method.Name;
 }
 
 /// <summary>Checks the next tick without mutating state; returns a stop reason or null.</summary>
@@ -116,8 +118,22 @@ internal sealed class CampaignCapabilityRegistry
     private readonly List<Func<string?>> _saveGates = [];
     private readonly List<CampaignStagePoint> _stagePoints = [];
     private readonly List<CampaignTransientCopy> _transients = [];
+    private readonly List<CampaignTransientCopy> _adoptions = [];
 
     internal const int TriggerCount = (int)CampaignTimeTrigger.OneMonth + 1;
+
+    /// <summary>
+    /// Registers a capability. One that keeps state (it captures, restores or copies it to a shadow) must also register how a
+    /// campaign adopts it (<see cref="Adopt"/>), or a promoted tick would lose what it changed.
+    /// </summary>
+    public void Install(ICampaignCapability capability)
+    {
+        ArgumentNullException.ThrowIfNull(capability);
+        var (state, adoptions) = (_captures.Count + _restores.Count + _transients.Count, _adoptions.Count);
+        capability.Register(this);
+        if (_captures.Count + _restores.Count + _transients.Count != state && _adoptions.Count == adoptions)
+            throw new InvalidOperationException($"The capability '{capability}' keeps state but does not register its adoption.");
+    }
 
     public void Command<TCommand>(Func<TCommand, CampaignCommandResult> handler)
         where TCommand : class, ICampaignCommand
@@ -194,14 +210,27 @@ internal sealed class CampaignCapabilityRegistry
     /// (ADR 0035). The shadow only runs handlers above five seconds and preflights; it never changes what it
     /// shares with the original.
     /// </summary>
-    public void Transient<TCapability>(string name, TCapability owner, Action<TCapability, TCapability> copyTo) where TCapability : class
+    public void Transient<TCapability>(string name, TCapability owner, Action<TCapability, TCapability> copyTo) where TCapability : class =>
+        AddCopy(_transients, "transient copy", name, owner, copyTo);
+
+    /// <summary>
+    /// Takes the capability's whole state over from the same capability of a shadow that ran a promoted tick (ADR 0058, "The
+    /// level is the half hour"): what its snapshot holds and what its <see cref="Transient"/> copies. The shadow is not used
+    /// afterwards, so its lists and maps may be moved. What belongs to the campaign and no tick changes (open quotes, caches of
+    /// the rules) stays.
+    /// </summary>
+    public void Adopt<TCapability>(string name, TCapability owner, Action<TCapability, TCapability> moveTo) where TCapability : class =>
+        AddCopy(_adoptions, "adoption", name, owner, moveTo);
+
+    private static void AddCopy<TCapability>(List<CampaignTransientCopy> target, string what, string name, TCapability owner,
+        Action<TCapability, TCapability> copyTo) where TCapability : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(copyTo);
-        if (_transients.Any(existing => existing.Name == name))
-            throw new InvalidOperationException($"The transient copy '{name}' is registered twice.");
-        _transients.Add(new(name, owner, (source, shadow) => copyTo((TCapability)source, (TCapability)shadow)));
+        if (target.Any(existing => existing.Name == name))
+            throw new InvalidOperationException($"The {what} '{name}' is registered twice.");
+        target.Add(new(name, owner, (source, other) => copyTo((TCapability)source, (TCapability)other)));
     }
 
     /// <summary>Adds this capability's owned state to a captured snapshot.</summary>
@@ -253,7 +282,8 @@ internal sealed class CampaignCapabilityRegistry
         [.. _commandGates],
         [.. _saveGates],
         [.. _stagePoints],
-        [.. _transients]);
+        [.. _transients],
+        [.. _adoptions]);
 
     /// <summary>Internal operations run only within the caller's existing campaign transaction.</summary>
     public void Operation<TOperation>(TOperation implementation) where TOperation : class
@@ -297,7 +327,8 @@ internal sealed class CampaignHandlerTable(
     Func<ICampaignCommand, CampaignCommandResult?>[] commandGates,
     Func<string?>[] saveGates,
     CampaignStagePoint[] stagePoints,
-    CampaignTransientCopy[] transients)
+    CampaignTransientCopy[] transients,
+    CampaignTransientCopy[] adoptions)
 {
     /// <summary>The stage points of the next tick as a bit per trigger level (ADR 0035).</summary>
     public int StagePoints(CampaignTime next, CampaignTimeTrigger highest)
@@ -309,18 +340,23 @@ internal sealed class CampaignHandlerTable(
     }
 
     private readonly CampaignTransientCopy[] _transients = transients;
+    private readonly CampaignTransientCopy[] _adoptions = adoptions;
 
     /// <summary>Copies transient state into a shadow built from the same registrations.</summary>
-    public void CopyTransientTo(CampaignHandlerTable shadow)
+    public void CopyTransientTo(CampaignHandlerTable shadow) => Copy(_transients, shadow._transients, "transient");
+
+    /// <summary>Moves every capability's state from a shadow built from the same registrations into this campaign's.</summary>
+    public void AdoptFrom(CampaignHandlerTable shadow) => Copy(shadow._adoptions, _adoptions, "adoption");
+
+    private static void Copy(CampaignTransientCopy[] source, CampaignTransientCopy[] target, string what)
     {
-        if (shadow._transients.Length != _transients.Length)
-            throw new InvalidOperationException("A shadow campaign must have the same transient registrations.");
-        for (var index = 0; index < _transients.Length; index++)
+        if (target.Length != source.Length)
+            throw new InvalidOperationException($"A shadow campaign must have the same {what} registrations.");
+        for (var index = 0; index < source.Length; index++)
         {
-            if (shadow._transients[index].Name != _transients[index].Name ||
-                shadow._transients[index].Owner.GetType() != _transients[index].Owner.GetType())
-                throw new InvalidOperationException("A shadow campaign must have the same transient registrations.");
-            _transients[index].CopyTo(_transients[index].Owner, shadow._transients[index].Owner);
+            if (target[index].Name != source[index].Name || target[index].Owner.GetType() != source[index].Owner.GetType())
+                throw new InvalidOperationException($"A shadow campaign must have the same {what} registrations.");
+            source[index].CopyTo(source[index].Owner, target[index].Owner);
         }
     }
 

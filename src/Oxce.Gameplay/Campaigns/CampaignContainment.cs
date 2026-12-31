@@ -32,8 +32,13 @@ public sealed partial class CampaignState : IContainmentQuery
         registry.SaveGate(() => _containmentDecisions.Count != 0 ? ContainmentReasons.Pending.Text : null);
         registry.Transient("containment decisions", this, static (source, shadow) =>
         {
-            shadow._containmentDecisions.Clear();
-            shadow._containmentDecisions.AddRange(source._containmentDecisions);
+            Replace(shadow._containmentDecisions, source._containmentDecisions);
+            shadow._nextContainmentDecision = source._nextContainmentDecision;
+        });
+        registry.Adopt("containment decisions", this, static (shadow, campaign) =>
+        {
+            Replace(campaign._containmentDecisions, shadow._containmentDecisions);
+            campaign._nextContainmentDecision = shadow._nextContainmentDecision;
         });
     }
 

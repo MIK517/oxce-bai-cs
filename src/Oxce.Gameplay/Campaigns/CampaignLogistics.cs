@@ -28,6 +28,10 @@ public sealed partial class CampaignState
             _monthlyPurchaseLog = new Dictionary<string, int>(snapshot.MonthlyPurchaseLog, StringComparer.Ordinal);
             CustomRuleCraftDeployments = CopyCraftDeployments(snapshot.CustomRuleCraftDeployments);
         });
+        // The open quotes stay: they are the players', and no shadow has them.
+        registry.Adopt("logistics", this, static (shadow, campaign) =>
+            (campaign._monthlyPurchaseLog, campaign.CustomRuleCraftDeployments, campaign._randomSaleRights) =
+            (shadow._monthlyPurchaseLog, shadow.CustomRuleCraftDeployments, shadow._randomSaleRights));
     }
 
     private static ReadOnlyDictionary<string, IReadOnlyList<IReadOnlyList<int>>> CopyCraftDeployments(

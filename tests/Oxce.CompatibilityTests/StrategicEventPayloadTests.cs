@@ -440,6 +440,29 @@ public sealed class StrategicEventPayloadTests
     }
 
     [Fact]
+    public void APromotedMonthTickHandsItsReportAndEventWindowOverLikeTheControls()
+    {
+        // Phase 8 branch 6 S1: both windows are state that no snapshot holds, opened on the shadow and answered on the campaign.
+        var snapshot = World("STR_FUNDS") with { Time = new(1, 31, 1, 1999, 23, 59, 55) };
+        var campaign = CampaignState.Restore(snapshot, Content.Value, new SplitMix64RandomSource(5));
+        var control = CampaignState.Restore(snapshot, Content.Value, new SplitMix64RandomSource(5));
+        var expected = AssertEventTickRuns(control);
+        var promoted = CampaignState.PromotedTicks;
+        IReadOnlyList<ICampaignEvent> events;
+        CampaignState.PromotedFrom = CampaignTimeTrigger.ThirtyMinutes;
+        try { events = campaign.Execute(new AdvanceCampaignTime(1)).Events; }
+        finally { CampaignState.PromotedFrom = null; }
+
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        Assert.Equivalent(expected, events, strict: true);
+        Assert.NotNull(campaign.GetQuery<ICampaignMonthlyReportQuery>()!.QueryMonthlyReport());
+        Assert.Single(campaign.GetQuery<ICampaignEventWindowQuery>()!.QueryEventWindows());
+        foreach (var answer in new ICampaignCommand[] { new AdvanceCampaignTime(1), new AcknowledgeMonthlyReport(), new AdvanceCampaignTime(1), new AcknowledgeCampaignEvent(), new AdvanceCampaignTime(1) })
+            Assert.Equivalent(control.Execute(answer).Events, campaign.Execute(answer).Events, strict: true);
+        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+    }
+
+    [Fact]
     public void AReloadDropsAnOpenEventWindowAndKeepsItsPayload()
     {
         var campaign = CampaignState.Restore(World("STR_FUNDS"), Content.Value, new SplitMix64RandomSource(5));

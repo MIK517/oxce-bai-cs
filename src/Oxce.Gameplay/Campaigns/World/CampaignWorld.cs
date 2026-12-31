@@ -34,6 +34,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         registry.Validate(Validate);
         registry.Initialize(Initialize);
         registry.Transient("world windows and queues", this, static (source, shadow) => source.CopyTransientTo(shadow));
+        registry.Adopt("world", this, static (shadow, campaign) => shadow.MoveTo(campaign));
         registry.Preflight(CampaignPreflightOrder.WorldSimulation, "world simulation", (_, highest, speed) => LiveWorldReason(highest, speed));
         RegisterUfoOperations(registry);
         RegisterHunting(registry);
@@ -59,8 +60,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
     internal AlienStrategyState Strategy => _strategy;
 
     /// <summary>
-    /// State that saves drop, for a shadow copy (ADR 0035) and for a promoted tick's adoption, which runs it from the
-    /// shadow to the campaign: open and pending interceptions with their UFOs and wait messages, the landing queue and
+    /// State that saves drop, for a shadow copy (ADR 0035): open and pending interceptions with their UFOs and wait messages, the landing queue and
     /// its numbering and ignored contacts (the request hand-off flag is captured) and the base-defense window. Interceptions
     /// are copied with their crafts and UFOs and bound to the target (<see cref="CopyInterceptionsTo"/>), so a promoted tick's
     /// five-second levels step the shadow's windows only and the campaign takes them over when it adopts the tick. The window parks its UFO without
@@ -85,15 +85,49 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 if (live.Logistics.Destination != copy.Logistics.Destination)
                     shadowBases[baseIndex].Crafts[craftIndex] = copy with { Logistics = copy.Logistics with { Destination = live.Logistics.Destination } };
             }
-        // The target is made equal to this state, so a promoted tick's adoption (shadow to real) can reuse it.
-        CopyInterceptionsTo(shadow);
-        shadow._landings.Clear();
-        shadow._landings.AddRange(_landings);
-        shadow._nextLanding = _nextLanding;
-        shadow._ignoredUfoContacts.Clear();
-        shadow._ignoredUfoContacts.UnionWith(_ignoredUfoContacts);
+        CopyWindowsTo(shadow);
+    }
+
+    /// <summary>
+    /// Hands the whole state of a shadow that ran a promoted tick over to the campaign's world: what <see cref="Restore"/>
+    /// restores, as it is live, and what <see cref="CopyTransientTo"/> copies. The bases with their crafts are the campaign's part.
+    /// </summary>
+    private void MoveTo(CampaignWorld target)
+    {
+        Move(_missions, target._missions);
+        Move(_ufos, target._ufos);
+        Move(_waypoints, target._waypoints);
+        Move(_sites, target._sites);
+        Move(_alienBases, target._alienBases);
+        Move(_events, target._events);
+        target._generatedEvents.Clear();
+        foreach (var pair in _generatedEvents) target._generatedEvents.Add(pair.Key, pair.Value);
+        target._alienBaseBirthSequence = _alienBaseBirthSequence;
+        target._craftLostDogfight = _craftLostDogfight;
+        target._vehiclesLost = _vehiclesLost;
+        target._craftLostMission = _craftLostMission;
+        target._deploymentRequest = _deploymentRequest;
+        target._strategy = _strategy;
+        CopyWindowsTo(target);
+
+        static void Move<T>(List<T> source, List<T> to)
+        {
+            to.Clear();
+            to.AddRange(source);
+        }
+    }
+
+    /// <summary>The windows and queues that saves drop, copied and bound to the target.</summary>
+    private void CopyWindowsTo(CampaignWorld target)
+    {
+        CopyInterceptionsTo(target);
+        target._landings.Clear();
+        target._landings.AddRange(_landings);
+        target._nextLanding = _nextLanding;
+        target._ignoredUfoContacts.Clear();
+        target._ignoredUfoContacts.UnionWith(_ignoredUfoContacts);
         // The window is not saved; a promoted tick that opened it hands it over with the parked UFO (S15e).
-        shadow._baseDefense = _baseDefense;
+        target._baseDefense = _baseDefense;
     }
 
     internal IReadOnlyList<AlienMissionSnapshot> Missions => _missions;
@@ -506,7 +540,10 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
             if (ufo.SecondsRemaining < 0 || ufo.Damage < 0)
                 throw new InvalidDataException("UFO counters cannot be negative.");
             ValidateReference(ufo.Destination, "UFO destination");
-            if (ufo.Destination is null && !(_baseDefense is { } window && window.UfoUniqueId == ufo.UniqueId))
+            // A load gives every UFO one, so this looks at a promoted tick's live state, where a shot down UFO has none
+            // (DogfightState's setDestination(0)) for as long as its crash site lasts, and one that attacks a base none either.
+            if (ufo.Destination is null && ufo.Status is not (UfoStatus.Crashed or UfoStatus.Destroyed) &&
+                !(_baseDefense is { } window && window.UfoUniqueId == ufo.UniqueId))
                 throw new InvalidDataException("A UFO must have a destination.");
         }
 

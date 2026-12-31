@@ -48,6 +48,9 @@ as far as the goal needs:
 
 If the goal is still missed, the number is recorded with its reason, as the targets ask, and the branch goes on.
 
+*S1 (2026-12-31):* the first measure met the goal, so the second and third are not taken
+([numbers](../performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31)).
+
 ### The shape of a promoted tick
 
 1. The real campaign checks only what holds the clock: the monthly report, event windows, the containment decision, open
@@ -285,7 +288,12 @@ forecast. Gameplay would be the same: the same handlers, order and random draws;
 can be played would differ.
 
 *What it would cost:* by the record above at most about 48 MB and 190 ms a day for Rosigma with today's copy, less with
-S1's. S1 measures ten minutes as well, for this proposal alone.
+S1's. S1 measured it, for this proposal alone
+([numbers](../performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31)): a steady day takes 25 to 67 ms and
+allocates 23 to 34 MB, which is 15 to 35 ms and 16 to 26 MB more than today, and 8 to 35 ms and 15 to 21 MB more
+than from the half hour. That is far under the 0.6 s of a day; on Rosigma it passes the 32 MB of the half hour's goal by
+up to 2.3 MB, with the first measure alone. The numbers keep the preflight that a direct tick has beside the shadow's, which
+a yes would remove.
 
 *What it would change:* two or three slices more, after S11 and with nothing of S1 to S11 undone: hunting, fuel and
 detection; the waves with `CampaignWorldNewborn*`, `CampaignWorldNewLeader*`, `CampaignWorldGeneratedWaves` and the

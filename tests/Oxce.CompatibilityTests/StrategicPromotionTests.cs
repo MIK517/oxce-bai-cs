@@ -65,6 +65,7 @@ public sealed class StrategicPromotionTests
             var own = new Window();
             if (window is not null) window[0] ??= own;
             registry.Transient("promotion test window", own, static (source, shadow) => shadow.Value = source.Value);
+            registry.Adopt("promotion test window", own, static (shadow, real) => real.Value = shadow.Value);
             if (variant is not (Variant.Control or Variant.UnmarkedLateMark or Variant.ControlDefect))
                 registry.Restriction(9_990, "test restriction", (_, highest, _) => highest >= CampaignTimeTrigger.OneDay ? Mark : null);
             if (variant == Variant.MarkedInvalidState)
@@ -122,9 +123,9 @@ public sealed class StrategicPromotionTests
         Assert.Contains(result.Events, static e => e is CampaignActionBlocked { Reason: "Test notification of the day handler." });
         Assert.Equivalent(control.Capture(), promoted.Capture(), strict: true);
         Assert.Equal(control.Random.State, promoted.Random.State);
-        // The capabilities restored the shadow's state: the campaign, the shadow and the adoption each restore once.
+        // The campaign and the shadow each restore once; the adoption moves the shadow's state and restores nothing (ADR 0058).
         // A staging verification run also stages the control's tick on a shadow, which restores once more.
-        Assert.Equal((3, CampaignState.StageEveryTick ? 2 : 1), (restores[0], controlRestores[0]));
+        Assert.Equal((2, CampaignState.StageEveryTick ? 2 : 1), (restores[0], controlRestores[0]));
     }
 
     [Fact]
@@ -300,6 +301,94 @@ public sealed class StrategicPromotionTests
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         Assert.Equal(before.RandomState, campaign.Random.State);
         Assert.Equal(1, campaign.PeekNextId(Counter));
+    }
+
+    /// <summary>A campaign with a UFO on its way, whose ticks are all marked, with a test capability of its own.</summary>
+    private static CampaignState WithCapability(Action<CampaignState, CampaignCapabilityRegistry> register, bool marked = true)
+    {
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0)).Capture();
+        var previous = CampaignState.TestCapabilities.Value;
+        CampaignState.TestCapabilities.Value = campaign => [new DelegatedCampaignCapability(registry =>
+        {
+            if (marked) registry.Restriction(9_990, "test restriction", static (_, _, _) => Mark);
+            register(campaign, registry);
+        })];
+        try { return CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(40)); }
+        finally { CampaignState.TestCapabilities.Value = previous; }
+    }
+
+    [Theory]
+    [InlineData(UfoStatus.Flying)]
+    [InlineData(UfoStatus.Landed)]
+    [InlineData(UfoStatus.IgnoreMe)]
+    public void ALiveUfoLeftWithoutADestinationRefusesThePromotedTick(UfoStatus status)
+    {
+        // The reference clears the destination of a UFO that is shot down (DogfightState.cpp:1168-1171, :1260-1263) or attacks a
+        // base (GeoscapeState.cpp:1078) only, so on any other the shadow is wrong and must not be adopted.
+        var lose = true;
+        var campaign = WithCapability((owner, registry) => registry.Timed(CampaignTimeTrigger.FiveSeconds, 9_000, "test destination loss", _ =>
+        {
+            var world = owner.GetQuery<ICampaignWorldQuery>()!;
+            var ufos = (List<UfoSnapshot>)typeof(CampaignWorld).GetField("_ufos", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(world)!;
+            if (lose) ufos[0] = ufos[0] with { Status = status, Destination = null };
+        }));
+        var before = campaign.Capture();
+        var promoted = CampaignState.PromotedTicks;
+
+        var result = campaign.Execute(new AdvanceCampaignTime(1));
+
+        Assert.Equal("A UFO must have a destination.", Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        Assert.Equal(before.RandomState, campaign.Random.State);
+        Assert.Equal(promoted, CampaignState.PromotedTicks);
+        Assert.Null(campaign.QueryFault());
+        // The campaign's own UFO kept its destination: without the loss the same tick is adopted.
+        lose = false;
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+    }
+
+    [Fact]
+    public void AnAdoptionThatFailsHalfWayFaultsTheCampaignUntilALoad()
+    {
+        // The one failure that leaves the campaign changed: its own part is taken over before the capabilities adopt theirs. An
+        // ArgumentException, which Execute takes for the caller's argument and does not make a fault of itself.
+        const string fault = "A promoted tick's state could not be adopted.";
+        var campaign = WithCapability(static (owner, registry) =>
+            registry.Adopt("test failing adoption", owner, static (_, _) => throw new ArgumentException(Defect)));
+        var time = campaign.Time;
+        var promoted = CampaignState.PromotedTicks;
+
+        Assert.Equal(Defect, Assert.Throws<ArgumentException>(() => campaign.Execute(new AdvanceCampaignTime(1))).Message);
+
+        Assert.NotEqual(time, campaign.Time);
+        Assert.Equal(promoted, CampaignState.PromotedTicks);
+        Assert.Equal(fault, campaign.QueryFault());
+        Assert.Equal(fault, Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events)).Reason);
+        Assert.Null(campaign.CaptureForSave(out var refusal));
+        Assert.Equal(fault, refusal);
+    }
+
+    [Fact]
+    public void AShadowThatDisagreesWithATickPromotedByItsLevelSaysWhy()
+    {
+        // Such a tick has no mark, so the campaign's preflight never made the list of them.
+        CampaignState? real = null;
+        var campaign = WithCapability((owner, registry) =>
+        {
+            real ??= owner;
+            registry.Preflight(9_995, "test shadow refusal", (_, _) => ReferenceEquals(real, owner) ? null : "Test refusal on the shadow.");
+        }, marked: false);
+        var before = campaign.Capture();
+
+        CampaignState.PromotedFrom = CampaignTimeTrigger.FiveSeconds;
+        InvalidOperationException failure;
+        try { failure = Assert.Throws<InvalidOperationException>(() => campaign.Execute(new AdvanceCampaignTime(1))); }
+        finally { CampaignState.PromotedFrom = null; }
+
+        Assert.Equal("A shadow campaign disagreed with its original's preflight: Test refusal on the shadow.", failure.Message);
+        Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
     [Fact]

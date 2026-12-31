@@ -13,7 +13,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | Slice | State |
 |---|---|
 | S0 planning | Done (2026-12-31): the slices, ADR 0058, this record |
-| S1 the measurement, the profile, a cheaper copy | Planned |
+| S1 the measurement, the profile, a cheaper copy | Done (2026-12-31): the goal is met by the first measure |
 | S2 every half-hour and longer tick promoted | Planned |
 | S3 the staged mode, the days against direct runs | Planned |
 | S4 the forecasts of mission sites | Planned |
@@ -158,6 +158,31 @@ state over (L8), a shortcut without time (L9). S2, S8 and S12 grew by it; S8 del
 ([ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md#proposed-to-the-maintainer-ten-minute-ticks-too)). A yes adds two
 or three slices after S11; without an answer the branch ends as planned.
 
+## S1 — The measurement, the profile and a cheaper copy (2026-12-31)
+
+**The switch.** `CampaignState.PromotedFrom` (an `AsyncLocal`, null in the game) is the level from which every tick is
+promoted, read once for each command that advances the time. A tick below it still promotes itself by a mark.
+
+**The copy.** Measure 1 of ADR 0058: each capability with state registers an `Adopt` that takes its whole state over
+from the shadow's instance, in place of a second capture and restore. One that has state and no `Adopt` does not
+install. `StrategicAdoptionTests` holds that nothing is forgotten: every field of `CampaignState` and `CampaignWorld` is
+named as in a snapshot, as live state that no snapshot holds, or as the campaign's own; every part of a snapshot and
+every live field differs before the adoption and is equal after it. The number of the last containment decision was not copied to a shadow before; it is now. Measures 2 (a
+restore without the checks for files) and 3 (sharing) are not taken, as the goal does not need them.
+
+**The numbers** are in the [baselines](performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31),
+the goal in the [targets](performance-targets.md#initial-budgets), and the ten minutes' in ADR 0058's proposal: from the
+half hour a steady day costs at most 11 ms more than today and allocates at most 13.1 MB. Every level ends each save's
+days in the same state. A promoted tick is preflighted on the campaign and on the shadow; S2 takes the first away.
+
+**Found and mended: a shot down UFO stopped every promoted tick.** It loses its destination in the dogfight
+(`DogfightState.cpp:1171`, `:1263`), as does one that attacked a base (`GeoscapeState.cpp:1078`), and `CampaignWorld.Validate`
+refused a shadow with "A UFO must have a destination.", since only a base's attacker with its window open was let through.
+In a mod whose half-hour ticks are all marked (Rosigma) the clock therefore stood still from the first crash site until a
+reload, which gives the UFO a destination again. Crashed and destroyed UFOs may lack one now; the sentence stays for the rest. A run of all
+strategic tests with every tick from the half hour promoted showed it; its other failures were counts of promoted ticks,
+of profile calls and of allocation, which S2 meets again where it changes the default.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on" or section:
@@ -172,29 +197,34 @@ From earlier branches, by the name of the entry in their own "Left to build on" 
 From this branch:
 
 - **S0:** the table of the forecasts by slice and the list of the guards, above.
+- **S1:** `CampaignState.PromotedFrom` (the switch; tests set it in a `try`/`finally`); `CampaignCapabilityRegistry.Adopt`
+  and `Install`; `CampaignTimeProfile.PromotionPrefix` with the five steps of a promoted tick; `StrategicAdoptionTests`,
+  whose lists of fields a new field joins (a live one is also given a value there); the levels of `PrivateStrategicOneDayTests`.
 
 ## Next
 
-**S1: the measurement, the profile and a cheaper copy** ([plan](phase-8-plan.md#branch-6--strategic-promotion); ADR
-0058, "The level is the half hour" and "The test switch and the staged mode").
+**S2: every half-hour and longer tick promoted** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S2; ADR
+0058, "The shape of a promoted tick" and "The test switch and the staged mode").
 
-- A test switch (an `AsyncLocal`, no option of the player's) for the level from which ticks are promoted.
-  `PrivateStrategicOneDayTests` measures the staged saves as today, from the half hour, and from ten minutes: time,
-  allocation, promoted ticks. The last is a number for the proposal to the maintainer and decides nothing.
-- `CampaignTimeProfile` records a promoted tick's copy, handlers and adoption.
-- Measure in Release with nothing else running: a loaded machine gave times 3 to 10 times too high before, while the
-  allocation agreed.
-- Then make the copy cheaper in the ADR's order, only as far as the half hour's goal needs: at most 25 ms more than
-  today and at most 32 MB a steady day, under 0.6 s. If it is still missed, record the number with its reason and go on.
-- The first measure gives each capability an operation that takes its state over from the shadow's, in place of
-  `Restore` and `Transient` at adoption.
-  `StrategicPromotionTests.AMarkedTickRunsOnAShadowAndIsAdoptedLikeAnUnmarkedControl` counts three restores and then
-  sees two; its craft on the way to a target holds the destinations.
-- Write the goal to `docs/performance-targets.md`, the numbers to `docs/performance-baselines.md` and here, and the ten
-  minutes' numbers into ADR 0058's proposal.
+- The level becomes one constant, the half hour (`CampaignTimeDispatcher.Advance`, `CampaignState.TimeEffects`), in place
+  of null for `PromotedFrom`.
+- The real campaign checks only what holds the clock (`CampaignPreflightOrder` 110 to 125); a mark from these orders is
+  ignored. The shadow runs the longer levels, then the short check once on the state they leave, then the short levels.
+- The old preflight at the tick's start and its rechecks after the month and an event's payload still run on the shadow,
+  with budgets lifted. They go in S11.
+- The snapshot comparison of a new shadow (`VerifyStagedSnapshots`) moves from the stage points into `Promote`: for the
+  first shadows of a campaign in ordinary runs, for all in the staged mode.
+- The switch's level "none": the same steps on the real campaign, with marks ignored and budgets lifted. It is the control
+  of the copy. If the slice grows, this is the piece that becomes the next part.
+- `AssertTimePromoted` (26 uses) asserts that its control is not promoted, and the tests that count promoted ticks,
+  profile calls or allocation change with the default. To list them first, let `PromotedFrom` be the half hour
+  and run the strategic tests: S1 counted 76 failures of 2,899, of which 5 were the defect mended there and 12 a test
+  capability since given its `Adopt`.
+- `PrivateStrategicOneDayTests` no longer asks that every save meets a budget: the headroom is recorded where one is met,
+  and a fixture's marked ten-minute tick holds the mark and its promotion.
+- Check the order of the levels against `GeoscapeState::timeAdvance` (`GeoscapeState.cpp:852-950`) and the fall through
+  of its triggers.
 
-It changes no rule and no refusal: without the switch every tick runs as before. "None", direct longer ticks with the
-short check, is S2's. A cheaper copy also serves the ticks promoted today, so the staged mode and the promotion tests
-run with it.
+Measure the days again in Release with nothing else running, as the campaign's own preflight goes from a promoted tick.
 
-Uses "The shadow and its tests" and "The days on real saves" above. Open decisions: none.
+Uses "S1", "The shadow and its tests" and "The days on real saves" above. Open decisions: none.

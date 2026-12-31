@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 136, bound 193, action 203, mark 78, input 497; 1128 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 138, bound 193, action 203, mark 78, input 497; 1130 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -57,11 +57,12 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A promoted tick's state could not be adopted." — `Oxce.Gameplay/Campaigns/CampaignPromotion.cs`
 - "A psi attack has a weapon." — `Oxce.Gameplay/Battles/BattlePsi.cs`
 - "A reaction is never a throw." — `Oxce.Gameplay/Battles/BattleAiScore.cs`
-- "A shadow campaign must have the same transient registrations." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs` (+1)
+- "A shadow campaign must have the same {what} registrations." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs` (+1)
 - "A shadow copy lost UFOs." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A soldier template with tags needs the script tag catalog." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs`
 - "A stage point needs a later level to check." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "A staged tick's campaign differs from {what} near: {Excerpt(actualJson, start)} (expected {Excerpt(expected, start)})." — `Oxce.Gameplay/Campaigns/StagingVerification.cs`
+- "A tick with a battle cannot be adopted." — `Oxce.Gameplay/Battles/CampaignBattles.cs`
 - "A trial copy needs the battle's runtime." — `Oxce.Gameplay/Battles/CampaignBattles.cs`
 - "A {what} has an unsupported kind." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Accounting bounds are reversed." — `Oxce.Gameplay/Campaigns/ProductionAccountingCapacity.cs`
@@ -141,6 +142,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The battle has no rules to see by." — `Oxce.Gameplay/Battles/BattleSight.cs`
 - "The battle has no rules." — `Oxce.Gameplay/Battles/BattleField.cs` (+2)
 - "The battle's rules are not the campaign's." — `Oxce.Gameplay/Battles/BattleRuntime.cs`
+- "The capability '{capability}' keeps state but does not register its adoption." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "The clock cannot be pumped from a session event callback." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "The command was refused with '{refusal.Code}' after it had changed the battle." — `Oxce.Gameplay/Battles/BattleRuntime.cs`
 - "The debriefing's last part runs once." — `Oxce.Gameplay/Battles/BattleDebriefingFinish.cs`
@@ -160,10 +162,10 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The script host has no battle." — `Oxce.Gameplay/Battles/BattleScriptBindings.cs`
 - "The script tag table was made for other content." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The start {start} is outside the map." — `Oxce.Gameplay/Battles/BattlePathfinding.cs`
-- "The transient copy '{name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "The walk of battle unit {unit.Id} does not end." — `Oxce.Gameplay/Battles/BattleWalk.cs`
 - "The {parser} script of {owner} ({section}) is not in the content." — `Oxce.Gameplay/Battles/BattleBonusHooks.cs`
 - "The {scope} handler '{entry.Name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
+- "The {what} '{name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "Tile {tile} is outside the map." — `Oxce.Gameplay/Battles/BattleMovement.cs`
 - "Time script provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignTimeScriptValues.cs`
 - "Two {scope} handlers use order {entry.Order}; ordering must be explicit." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`

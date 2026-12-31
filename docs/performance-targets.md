@@ -63,6 +63,16 @@ prints where the time goes by phase, and confirm with the benchmark.
 | 8, 32 flying UFOs; 32 with pursuit; 8 leaders with 24 escorts; 32 hunters with 16 craft | 0.12–0.43 s | Within target. |
 | 128 flying UFOs | 0.91 s; about 0.63 s after branch 5 S1 ([Windows paired runs](performance-baselines.md#shared-per-tick-flight-projection-branch-5-s1-2026-10-12)) | Exceeded. Reason: every tick is preflighted completely before it mutates anything, so a tick the port cannot simulate is refused atomically ([ADR 0025](decisions/0025-strategic-time-and-mobile-save-ownership.md), [4c closure](phase-6-world-integration-plan.md#branch-4c-closure-2026-10-11)). Since S1 each UFO's flight is projected once per tick ([ADR 0033](decisions/0033-shared-per-tick-flight-projection.md)); the remaining preflight (one projection, distance and validation per UFO) costs about as much as the movement it guards. Capture-and-restore ticks would not be cheaper (ADR 0033). |
 
+Ticks that run on a shadow copy have a goal of their own within that target
+([ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md#the-level-is-the-half-hour)), measured by
+`PrivateStrategicOneDayTests` on every staged save, on the days after the first:
+
+| Goal for a steady day with every half-hour and longer tick promoted | Measured (2026-12-31, Release, Windows) | Status |
+|---|---:|---|
+| under 0.6 s | 15 to 35 ms | Met. |
+| at most 25 ms more than with marked ticks only | at most 11 ms more | Met. |
+| at most 32 MB allocated | 8.0 to 13.1 MB | Met ([numbers](performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31)). |
+
 Tactical simulation, pathfinding, visibility, and AI budgets will be added with their
 first representative scenarios. AI turns may legitimately exceed one display frame,
 but input, rendering, and audio must remain responsive while bounded background or

@@ -12,6 +12,17 @@ internal sealed class UnsupportedTickException(string reason) : InvalidOperation
 public sealed partial class CampaignState
 {
     private static readonly AsyncLocal<long> PromotedTicksInThisFlow = new();
+    private static readonly AsyncLocal<CampaignTimeTrigger?> PromotedFromInThisFlow = new();
+
+    /// <summary>
+    /// Test-only (ADR 0058, "The test switch and the staged mode"): every tick whose highest level is this one or longer is
+    /// promoted, marked or not. Null, as in the game, promotes marked ticks only. It is read once per advance command.
+    /// </summary>
+    internal static CampaignTimeTrigger? PromotedFrom
+    {
+        get => PromotedFromInThisFlow.Value;
+        set => PromotedFromInThisFlow.Value = value;
+    }
 
     /// <summary>Test-only: promoted ticks adopted in the current async flow.</summary>
     internal static long PromotedTicks => PromotedTicksInThisFlow.Value;
@@ -23,8 +34,8 @@ public sealed partial class CampaignState
     /// </summary>
     internal void AdoptFrom(CampaignState shadow)
     {
-        // The promoted tick validated the shadow before calling this (the tick is refused, not faulted, if it fails).
-        var snapshot = shadow.Capture();
+        // The promoted tick validated the shadow before calling this (the tick is refused, not faulted, if it fails). Nobody
+        // uses the shadow afterwards, so its state is moved: no snapshot, and no repair that only a load makes.
         Time = shadow.Time;
         Ending = shadow.Ending;
         MonthsPassed = shadow.MonthsPassed;
@@ -38,25 +49,22 @@ public sealed partial class CampaignState
         foreach (var pair in shadow._nextIds) _nextIds.Add(pair.Key, pair.Value);
         Replace(_countries, shadow._countries);
         Replace(_regions, shadow._regions);
-        // Each base gets its own craft list: the capabilities' restore below normalizes the craft destinations the way a
-        // load does, and the transient copy then puts the shadow's live destinations back from the lists it left alone.
+        // Each base gets its own lists.
         Replace(_bases, shadow._bases.Select(static owner => owner.Clone()).ToList());
         Replace(_deadSoldiers, shadow._deadSoldiers);
         _scriptValues = shadow._scriptValues;
         _debugMode = shadow._debugMode;
-        _randomSaleRights = new(shadow._randomSaleRights);
         Warned = shadow.Warned;
         TogglePersonalLight = shadow.TogglePersonalLight;
         MapVision = shadow.MapVision;
         MissionStatistics = shadow.MissionStatistics;
         try
         {
-            _handlers.Restore(snapshot);
-            shadow._handlers.CopyTransientTo(_handlers);
+            _handlers.AdoptFrom(shadow._handlers);
         }
         catch
         {
-            // The graph is half taken over: a defect of a capability's restore, not a case to refuse.
+            // The graph is half taken over: a defect of a capability's adoption, not a case to refuse.
             _faulted = "A promoted tick's state could not be adopted.";
             throw;
         }

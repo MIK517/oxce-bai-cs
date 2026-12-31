@@ -129,6 +129,11 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         });
         registry.Capture(snapshot => _battle is null ? snapshot : snapshot with { Battle = _battle.Capture() });
         registry.Restore(Restore);
+        // A battle holds the clock, so no tick runs with one and no shadow that is adopted has one.
+        registry.Adopt("battle", this, static (shadow, campaign) =>
+        {
+            if (shadow._battle is not null || campaign._battle is not null) throw new InvalidOperationException("A tick with a battle cannot be adopted.");
+        });
     }
 
     /// <summary>

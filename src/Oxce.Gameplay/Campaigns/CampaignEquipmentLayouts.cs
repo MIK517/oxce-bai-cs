@@ -61,6 +61,8 @@ public sealed partial class CampaignState
     {
         registry.Capture(snapshot => snapshot with { GlobalEquipmentLayouts = GlobalEquipmentLayout.Trimmed(_globalEquipmentLayouts) });
         registry.Restore(snapshot => RestoreGlobalLayouts(snapshot.GlobalEquipmentLayouts));
+        registry.Adopt("equipment layouts", this, static (shadow, campaign) =>
+            shadow._globalEquipmentLayouts.CopyTo(campaign._globalEquipmentLayouts, 0));
     }
 
     private void RestoreGlobalLayouts(IReadOnlyList<GlobalEquipmentLayout> layouts)

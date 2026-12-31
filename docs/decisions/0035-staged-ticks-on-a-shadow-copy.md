@@ -108,8 +108,10 @@ named restrictions that a forecast cannot prove.
   tick's preflight and runs every level, the five-second one included, with each stage point's recheck on its own state. A
   failing recheck refuses the tick; it does not fault the campaign, which the shadow alone has run.
 - **Adoption.** If the handlers complete, the campaign takes the shadow's state: its clock and counters, histories, graph and
-  every capability's state (each is restored from the shadow's capture, the shadow having passed the validators first; a shadow
-  that fails them refuses the tick), its transient state (the copy runs from the shadow to the campaign) and its notifications. The random source is the one the
+  every capability's state and its notifications. The shadow passes the validators first; one that fails them refuses the tick. Nobody
+  uses the shadow afterwards, so its state is moved, not captured and restored (Phase 8 branch 6 S1, [ADR 0058](0058-longer-ticks-on-a-shadow.md)):
+  a capability with state registers an `Adopt` that takes over all that its `Restore` and `Transient` do, and one that has state but no
+  `Adopt` does not install. An open logistics quote belongs to its actor and stays the campaign's. The random source is the one the
   shadow shared, so it is already where the tick left it. The real campaign never ran the tick, so nothing is undone and
   "no rollback" holds.
 - **Refusal.** A handler that meets a case it cannot run throws `UnsupportedTickException` (an `InvalidDataException` or an
@@ -123,11 +125,11 @@ named restrictions that a forecast cannot prove.
   reference's timer does (`GeoscapeState.cpp:778-786`), a refused one leaves the campaign's windows as they were, and adoption
   copies the shadow's windows back bound to the campaign. Everything a tick leaves on the shadow is handed over, so none is refused after it
   ran (the `AdoptionGate` that did so had no user since S15e and is gone). The base-defense window,
-  which parks its UFO with no destination and is not saved, is handed over with the live UFO record (`CopyTransientTo` copies
-  the window; the shadow's validation lets that one UFO have no destination). A mark found after a stage point of a tick that
+  which parks its UFO with no destination and is not saved, is handed over with the live UFO record (`MoveTo` moves
+  the record and copies the window with `CopyWindowsTo`; the shadow's validation lets that one UFO have no destination, and one that is crashed or destroyed, since a shot down UFO loses
+  its own, `DogfightState.cpp:1171`, which no save shows). A mark found after a stage point of a tick that
   had none is a refusal, as before.
-  Adoption gives the campaign its own copy of each base so the capabilities' restore does not rewrite the shadow's live craft
-  destinations before the transient copy puts them back.
+  Adoption gives the campaign its own copy of each base.
   The test-only counter `CampaignState.PromotedTicks` (an `AsyncLocal`, so per test flow and no process-wide state) counts the
   adopted ticks for `AssertTimePromoted`; the simulation increments it and reads nothing from it.
 - **Forecasts kept (S14).** Amended by [ADR 0048](0048-forecast-budgets-and-promotion.md) (Phase 8): an exhausted
@@ -138,4 +140,5 @@ named restrictions that a forecast cannot prove.
   runs on the shadow with the crafts as they stand; an exact forecast is not rebuilt for them.
 - **Cost.** One shadow copy and one adoption per promoted tick: 0.4-2.0 ms and 0.1-0.8 ms on the staged saves (Debug build,
   [status record](../battle-scripts-corpus-status.md#s12-shadow-promotion-the-mechanism-2026-12-06)). Ordinary ticks are
-  unchanged. The shadow is not profiled (`CampaignTimeProfile` records a promoted tick's preflight only).
+  unchanged. `CampaignTimeProfile` records a promoted tick's copy, preflight on the shadow, handlers, validators and adoption;
+  the present numbers are in the [baselines](../performance-baselines.md#promoted-ticks-by-level-phase-8-branch-6-s1-2026-12-31).

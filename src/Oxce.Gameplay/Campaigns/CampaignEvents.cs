@@ -60,9 +60,13 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         registry.SaveGate(() => _eventWindows.Count != 0 ? EventWindowOpen : null);
         registry.Transient("event windows", this, static (source, shadow) =>
         {
-            shadow._eventWindows.Clear();
-            shadow._eventWindows.AddRange(source._eventWindows);
+            Replace(shadow._eventWindows, source._eventWindows);
             shadow._eventWindowTick = source._eventWindowTick;
+        });
+        registry.Adopt("event windows", this, static (shadow, campaign) =>
+        {
+            Replace(campaign._eventWindows, shadow._eventWindows);
+            campaign._eventWindowTick = shadow._eventWindowTick;
         });
     }
 

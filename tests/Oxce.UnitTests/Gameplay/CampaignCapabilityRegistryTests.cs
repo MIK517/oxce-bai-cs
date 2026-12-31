@@ -59,6 +59,46 @@ public sealed class CampaignCapabilityRegistryTests
     }
 
     [Fact]
+    public void ACapabilityThatKeepsStateMustRegisterItsAdoption()
+    {
+        // ADR 0058: an adoption that is forgotten would lose what a promoted tick changed.
+        Action<CampaignCapabilityRegistry>[] keepers =
+        [
+            static registry => registry.Capture(static snapshot => snapshot),
+            static registry => registry.Restore(static _ => { }),
+            static registry => registry.Transient("numbers", new List<int>(), static (_, _) => { }),
+        ];
+        foreach (var keeper in keepers)
+        {
+            Assert.Contains("does not register its adoption", Assert.Throws<InvalidOperationException>(() =>
+                new CampaignCapabilityRegistry().Install(new DelegatedCampaignCapability(keeper))).Message);
+            new CampaignCapabilityRegistry().Install(new DelegatedCampaignCapability(registry =>
+            {
+                keeper(registry);
+                registry.Adopt("numbers", new List<int>(), static (_, _) => { });
+            }));
+        }
+        new CampaignCapabilityRegistry().Install(new DelegatedCampaignCapability(static registry => registry.Validate(static () => { })));
+
+        // The adoption runs from the shadow's table to the campaign's, between the same registrations only.
+        var (mine, shadows) = (new List<int> { 1 }, new List<int> { 2 });
+        var campaign = WithNumbers("numbers", mine);
+        campaign.AdoptFrom(WithNumbers("numbers", shadows));
+        Assert.Equal([1, 2], mine);
+        Assert.Equal([2], shadows);
+        Assert.Throws<InvalidOperationException>(() => campaign.AdoptFrom(WithNumbers("other numbers", shadows)));
+        Assert.Throws<InvalidOperationException>(() => campaign.AdoptFrom(new CampaignCapabilityRegistry().Build()));
+
+        static CampaignHandlerTable WithNumbers(string name, List<int> numbers)
+        {
+            var registry = new CampaignCapabilityRegistry();
+            registry.Adopt(name, numbers, static (shadow, campaign) => campaign.AddRange(shadow));
+            Assert.Throws<InvalidOperationException>(() => registry.Adopt(name, numbers, static (_, _) => { }));
+            return registry.Build();
+        }
+    }
+
+    [Fact]
     public void AmbiguousRegistrationsAreRejected()
     {
         var registry = new CampaignCapabilityRegistry();

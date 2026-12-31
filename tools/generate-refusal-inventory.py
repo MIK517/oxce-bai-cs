@@ -174,6 +174,8 @@ OVERRIDES = {
     'Monthly world accounting requires a known soldier armor rule.': 'input',
     'Mission site UFO reactivation requires a dormant UFO.': 'input',
     "A promoted tick's state could not be adopted.": 'invariant',
+    "A tick with a battle cannot be adopted.": 'invariant',
+    "The capability '{capability}' keeps state but does not register its adoption.": 'invariant',
     # Phase 7 branch 8 S14: a production rule with a negative value is content the reference reads without checking, and the
     # item flight fuel refund with no refuel rate is the division the reference does not guard (typed as invalid data).
     'Production rule contains an unsupported negative value.': 'input',

@@ -97,6 +97,14 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             _manufactureRuleStatus = new Dictionary<string, int>(snapshot.ManufactureRuleStatus, StringComparer.Ordinal);
             RestoreResearchDiary(snapshot);
         });
+        registry.Adopt("research and production", this, static (shadow, campaign) =>
+        {
+            campaign._completedResearch = shadow._completedResearch;
+            campaign._researchRuleStatus = shadow._researchRuleStatus;
+            campaign._manufactureRuleStatus = shadow._manufactureRuleStatus;
+            campaign._researchDiary = shadow._researchDiary;
+            campaign._researchDiarySequence = shadow._researchDiarySequence;
+        });
     }
 
     private bool? _researchEventWeightsFit;

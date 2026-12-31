@@ -1168,3 +1168,44 @@ The very first call is not in these numbers. In the profile, which counts it, it
 |---|---:|---:|---:|---:|
 | Windows' `gm.dls` | 0.79 ms | 2.2 ms | 3.2 ms | 13.3 ms |
 | GeneralUser GS 2.0.3 | 1.27 ms | 3.2 ms | 5.1 ms | 13.3 ms |
+
+## Promoted ticks by level (Phase 8 branch 6 S1, 2026-12-31)
+
+`PrivateStrategicOneDayTests`, Release, server GC, AMD Ryzen 9 7940HS, Windows 11, .NET 10,
+nothing else running. Three days at the one-day speed on each staged save, with the ticks promoted that are today (marked ones), every one
+from the half hour, and every one from ten minutes. Two rounds warm up, then the levels take turns for five; the median round counts. The
+numbers are the mean of the second and third day, in ms / MB. Every level ends in the same state.
+
+The test writes `artifacts/private-one-day-measurements.json` anew at every run, also under load or in Debug, so that file need not hold
+the numbers below. They are of the second of three runs on that day. The third, also with nothing else running, came within 8 ms and 0.2 MB of
+every one. The first is not used: its times were disturbed (UFO `Begining` 123.8 ms today, 157.6 from the half hour and 85.3 from ten minutes,
+which is the most work), while it allocated the same within 1.5 MB.
+
+| Save | Today | From the half hour | From ten minutes |
+|---|---:|---:|---:|
+| UFO `Begining` | 19.8 / 0.5 | 30.8 / 9.0 | 47.4 / 25.5 |
+| UFO `IronMode` | 11.1 / 0 | 16.2 / 8.4 | 35.5 / 24.7 |
+| UFO `Middle` | 15.1 / 1.9 | 20.5 / 9.7 | 31.4 / 24.9 |
+| UFO `_autogeo_` | 14.8 / 1.9 | 20.2 / 9.7 | 30.4 / 24.9 |
+| TFTD `Begining` | 10.2 / 0.1 | 18.4 / 8.8 | 26.7 / 25.8 |
+| TFTD `IronMode` | 9.3 / 0 | 14.7 / 8.4 | 24.7 / 24.8 |
+| TFTD `Middle` | 9.6 / 0.1 | 15.2 / 8.0 | 25.3 / 23.5 |
+| Rosigma `Begining` | 24.9 / 9.4 | 22.8 / 9.4 | 56.2 / 25.9 |
+| Rosigma `Early` | 39.3 / 13.1 | 34.8 / 13.1 | 67.0 / 34.3 |
+| Rosigma `Middle` | 32.5 / 12.1 | 32.8 / 12.1 | 66.6 / 33.0 |
+| Rosigma `_autogeo_` | 32.8 / 12.1 | 32.5 / 12.1 | 67.4 / 33.0 |
+
+Rosigma promotes its 48 half-hour ticks already, all marked, so its first two columns are the same work and their difference is noise.
+Its days allocated 11.7 to 15.7 MB before the campaign took the shadow's state over by moving it.
+
+Where a promoted tick's time goes from the half hour (`CampaignTimeProfile`), in microseconds:
+
+| Step | UFO and TFTD | Rosigma |
+|---|---:|---:|
+| Shadow copy | 102–130 | 391–463 |
+| Preflight on the shadow | 12–31 | 29–40 |
+| Handlers | 3–12 | 14–18 |
+| Validators | 3–4 | 43–46 |
+| Adoption | 2–4 | 4–5 |
+
+The copy is what is left to make cheaper, if it is ever needed: its restore checks a snapshot that was just taken as if it came from a file.
