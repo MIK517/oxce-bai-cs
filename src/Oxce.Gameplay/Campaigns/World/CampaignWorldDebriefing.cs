@@ -55,6 +55,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
         if (removed && _missions.Find(candidate => candidate.Id == battleUfo.MissionId) is { LiveUfos: <= 0 }) return "Destroyed UFO count exceeds its mission's live count.";
         if (battleUfo.Status == UfoStatus.Landed && !aborted && anySurvivor && campaign.MonthsPassed > -1)
         {
+            if (!HasUfoStatistics(battleUfo)) return UfoStatisticsReason;
             // The retaliation and the damage's interrupt roll run on overlays first, with the stream put back.
             return campaign.Random.WithStreamRestored(() =>
             {

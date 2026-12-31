@@ -23,10 +23,6 @@ internal sealed partial class CampaignWorld
         // The retargeting input forecast leaves what it cannot bound to a shadow run (S14).
         registry.Restriction(CampaignPreflightOrder.WorldSimulation + 2, "UFO retargeting inputs",
             (_, _, _) => _pass.RetargetingInputsUnproven ? ForecastLimits.RetargetingInputsUnproven : null);
-        // The UFO movement forecast leaves a battle UFO, a UFO with no waypoint or one at a waypoint it cannot advance to a
-        // shadow run (S15); the reason is the one the forecast refused with before.
-        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 3, "UFO movement",
-            (_, _, _) => _pass.UfoMovementUnproven);
         registry.Timed(CampaignTimeTrigger.TenMinutes, CampaignTimeOrder.TenMinutesWorldUfoRetarget,
             "UFO hunting and escort retargeting", effects => RetargetUfos(effects, due: true));
         registry.Timed(CampaignTimeTrigger.FiveSeconds, CampaignTimeOrder.FiveSecondsWorldUfoRetarget,
@@ -49,23 +45,10 @@ internal sealed partial class CampaignWorld
                 if (ForecastHuntingCrafts(highest, ref work) is { } craftReason)
                     return craftReason;
             }
-            if (ProjectHunting(ufo, highest, due, forecastFuel: true, ref work, out var projected, out var alert) is { } reason)
+            if (ProjectHunting(ufo, highest, due, forecastFuel: true, ref work, out _, out _) is { } reason)
                 return reason;
-            if (projected != ufo) (_pass.RetargetForecast ??= []).Add(saved.UniqueId, projected);
-            if (alert && ufo.Id == 0) _pass.PossibleHuntMarkerIds++;
         }
-        // Each prefix actor and target lookup is visited at most once per tick.
-        // Refuse before building the ordered position cache, never during mutation.
-        foreach (var saved in _ufos)
-            if (UfoForFlight(saved, highest).Escorting)
-            {
-                work += 4L * _ufos.Count * _ufos.Count + (long)_ufos.Count * _missions.Count;
-                break;
-            }
-        if (work > MaximumWorldWork)
-            return ForecastLimits.UfoEscortMovementWork;
-        return CanAllocateUfoMarkerIds(_pass.PossibleHuntMarkerIds)
-            ? null : "UFO contact marker IDs are exhausted or collide with a saved UFO.";
+        return null;
     }
 
     /// <summary>The UFO as the retargeting leaves it, for execution and the test of its events: on the campaign's own state, without a budget.</summary>
@@ -99,11 +82,7 @@ internal sealed partial class CampaignWorld
         // A UFO without a mission loads only before the first month, with the stats of its rule and no race bonus
         // (Ufo.cpp:62); only the escort search reads the mission in the reference (GeoscapeState.cpp:1707) (S15b).
         var bonus = mission is null ? Oxce.Mods.Rulesets.Runtime.RuntimeUfoStats.Empty : rule.RaceBonus(mission.Race);
-        if (mission is null && ufo.Escort && !ufo.Hunting && !ufo.Escorting)
-        {
-            if (!forecastFuel) return UfoMissionLinkReason;
-            MarkUfoMovement(UfoMissionLinkReason);
-        }
+        if (mission is null && !forecastFuel && ufo.Escort && !ufo.Hunting && !ufo.Escorting) return UfoMissionLinkReason;
         var maximum = (long)rule.Stats.SpeedMaximum + bonus.SpeedMaximum;
         var radar = (long)rule.Stats.RadarRange + bonus.RadarRange;
         if (maximum is < 0 or > int.MaxValue || radar is < int.MinValue or > int.MaxValue)
@@ -208,117 +187,6 @@ internal sealed partial class CampaignWorld
             }
             _ufos[index] = projected;
         }
-    }
-
-    private UfoSnapshot UfoForFlight(UfoSnapshot ufo, CampaignTimeTrigger highest) =>
-        _pass.RetargetForecast?.GetValueOrDefault(ufo.UniqueId) ?? UfoAfterTimedTransitions(ufo, highest);
-
-    /// <summary>Test-only: recompute every shared flight read and fail on a difference (ADR 0033).
-    /// The test assemblies enable it for every test; it never changes a result.</summary>
-    internal static bool VerifySharedFlights { get; set; }
-
-    [ThreadStatic] private static long _verifiedSharedFlightReads;
-
-    /// <summary>Test-only: stored shared flight reads verified on the current thread, which shows that
-    /// the shared projection is actually used.</summary>
-    internal static long VerifiedSharedFlightReads => _verifiedSharedFlightReads;
-
-    /// <summary>
-    /// <c>ProjectFlightTarget(UfoForFlight(_ufos[index]))</c> and the distance to its destination,
-    /// shared by the UFO movement, site conversion and half-hour steps (ADR 0033). Outside that
-    /// window, and for hunting or escorting UFOs, it computes directly.
-    /// </summary>
-    private UfoSnapshot SharedFlightAt(int index, CampaignTimeTrigger highest, out double distance)
-    {
-        var saved = _ufos[index];
-        if (!_pass.SharedFlightsReady) return ComputeFlight(saved, highest, memoize: true, out distance);
-        if (_pass.SharedFlights is null || _pass.SharedFlights.Length < _ufos.Count)
-            Array.Resize(ref _pass.SharedFlights, _ufos.Count);
-        ref var entry = ref _pass.SharedFlights[index];
-        if (!ReferenceEquals(entry.Source, saved))
-        {
-            var projected = ProjectFlightTarget(UfoForFlight(saved, highest), highest);
-            var shared = !projected.Hunting && !projected.Escorting;
-            // A stored entry holds its own distance, so it bypasses the distance memo.
-            distance = FlightDistance(projected, memoize: !shared);
-            if (shared) entry = new SharedFlight { Source = saved, Projected = projected, Distance = distance };
-            return projected;
-        }
-        if (VerifySharedFlights)
-        {
-            var expected = ComputeFlight(saved, highest, memoize: false, out var expectedDistance);
-            if (!expected.Equals(entry.Projected) ||
-                BitConverter.DoubleToInt64Bits(expectedDistance) != BitConverter.DoubleToInt64Bits(entry.Distance))
-                throw new InvalidOperationException($"Shared flight of UFO {saved.UniqueId} differs from its recomputation.");
-            _verifiedSharedFlightReads++;
-        }
-        distance = entry.Distance;
-        return entry.Projected;
-    }
-
-    private UfoSnapshot ComputeFlight(UfoSnapshot saved, CampaignTimeTrigger highest, bool memoize, out double distance)
-    {
-        var projected = ProjectFlightTarget(UfoForFlight(saved, highest), highest);
-        distance = FlightDistance(projected, memoize);
-        return projected;
-    }
-
-    private double FlightDistance(UfoSnapshot projected, bool memoize) =>
-        projected.Destination is not { } destination ? double.NaN :
-        memoize ? UfoDestinationDistance(projected) : WorldGeometry.Distance(projected.Position, destination.Position);
-
-    private bool PlannedHuntMarker(UfoSnapshot ufo) => ufo.Id == 0 &&
-        _pass.RetargetForecast?.TryGetValue(ufo.UniqueId, out var projected) == true && projected.Detected;
-
-    private UfoSnapshot ProjectFlightTarget(UfoSnapshot ufo, CampaignTimeTrigger highest, bool buildingPrefix = false)
-    {
-        if (ufo.Hunting && ufo.Destination is { Kind: WorldTargetKind.Craft } craft)
-        {
-            if (_pass.HuntingCraftForecast?.GetValueOrDefault((craft.TypeId, craft.Id)) is { } state)
-                return SameTargetCoordinates(craft, state.Longitude, state.Latitude) ? ufo :
-                    ufo with { Destination = craft with { Longitude = state.Longitude, Latitude = state.Latitude } };
-            return Resolve(craft) is { } resolved && !SameTargetCoordinates(craft, resolved.Longitude, resolved.Latitude)
-                ? ufo with { Destination = resolved } : ufo;
-        }
-        if (!ufo.Escorting || ufo.Destination is not { Kind: WorldTargetKind.Ufo } reference || TargetUfo(reference) is not { } target)
-            return ufo;
-        var index = UfoIndex(ufo.UniqueId);
-        if (index >= 0 && _pass.EscortFlightTargets is { } cached && index < cached.Length &&
-            ReferenceEquals(cached[index].Source, ufo)) return cached[index].Projected!;
-        var position = UfoForFlight(target, highest).Position;
-        // Reference target pointers see earlier actors after movement and later
-        // actors before movement. Even cycles only depend on earlier list entries.
-        var targetIndex = UfoIndex(target.UniqueId);
-        if (targetIndex < index)
-            position = buildingPrefix ? _pass.EscortFlightPositions![targetIndex] : EscortFlightPosition(targetIndex, highest);
-        var projected = reference.Position == position ? ufo : ufo with
-        { Destination = reference with { Longitude = position.Longitude, Latitude = position.Latitude } };
-        if (index >= 0)
-        {
-            if (_pass.EscortFlightTargets is null || _pass.EscortFlightTargets.Length < _ufos.Count)
-                Array.Resize(ref _pass.EscortFlightTargets, _ufos.Count);
-            _pass.EscortFlightTargets[index] = (ufo, projected);
-        }
-        return projected;
-    }
-
-    private WorldPosition EscortFlightPosition(int targetIndex, CampaignTimeTrigger highest)
-    {
-        _pass.EscortFlightPositions ??= [];
-        for (var index = _pass.EscortFlightPositions.Count; index <= targetIndex; index++)
-        {
-            var actor = ProjectFlightTarget(UfoForFlight(_ufos[index], highest), highest, buildingPrefix: true);
-            if (index > _pass.EscortFlightEndIndex)
-            {
-                _pass.EscortFlightPositions.Add(actor.Position);
-                continue;
-            }
-            var flight = ForecastUfoStep(actor, highest);
-            _pass.EscortFlightPositions.Add(flight.Position);
-            if (actor.Status == UfoStatus.Flying && flight.Status == UfoStatus.Destroyed)
-                _pass.EscortFlightEndIndex = index;
-        }
-        return _pass.EscortFlightPositions[targetIndex];
     }
 
     private int UfoIndex(int uniqueId)

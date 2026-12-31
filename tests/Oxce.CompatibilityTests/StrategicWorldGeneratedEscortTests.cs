@@ -160,7 +160,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             mode: 2, percentage: 50, count: 2);
         var initial = TargetedGeneratedEscortSnapshot(content, hunting, new(Degrees(10), Degrees(8)));
         AssertTimeRefusedByItsDraws(content, initial.WithNextId("STR_UFO", int.MaxValue - 1),
-            hunting ? OutOfRange("the half hour's tick") : "UFO contact marker IDs are exhausted or collide with a saved UFO.", static after => after.World.Ufos.Count(static ufo => ufo.Id != 0) < 2);
+            OutOfRange(hunting ? "the half hour's tick" : "the day's tick"), static after => after.World.Ufos.Count(static ufo => ufo.Id != 0) < 2);
         HashSet<(bool First, bool Second)> outcomes = [];
         for (ulong seed = 1; seed <= 32; seed++)
         {

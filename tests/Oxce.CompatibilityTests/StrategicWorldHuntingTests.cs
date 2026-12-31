@@ -16,17 +16,14 @@ namespace Oxce.CompatibilityTests;
 
 public sealed partial class StrategicWorldHuntingTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void HunterCandidateScansChargeEmptyBasesBeforeMutation(bool newborn)
+    [Fact]
+    public void HunterCandidateScansChargeEmptyBases()
     {
-        var content = Load(newborn ? "alienMissions: [{type: EMPTY_BASE_HUNTERS, objective: 0, waves: [{ufo: SPAWN_HUNTER_DEFAULTS, count: 1001, trajectory: TRAJ_SPAWN_FIXED, timer: 0}]}]\n" : null);
+        var content = Load();
         var initial = HuntingSnapshot(content);
         var owner = initial.Bases[0];
         initial = initial with
         {
-            Time = newborn ? new(1, 1, 1, 1999, 1, 29, 55) : initial.Time,
             Bases = Enumerable.Range(0, 1001).Select(index => owner with
             {
                 Id = index,
@@ -39,23 +36,21 @@ public sealed partial class StrategicWorldHuntingTests
             }).ToArray(),
             World = initial.World with
             {
-                Missions = newborn ? [new(4, "EMPTY_BASE_HUNTERS", "REGION", "RACE_A", 0, 0, 0, 0, -1)]
-                    : [initial.World.Missions[0] with { LiveUfos = 1001 }],
-                Ufos = newborn ? [] : Enumerable.Range(0, 1001).Select(index => initial.World.Ufos[0] with { UniqueId = 9 + index, Id = 3 + index }).ToArray(),
+                Missions = [initial.World.Missions[0] with { LiveUfos = 1001 }],
+                Ufos = Enumerable.Range(0, 1001).Select(index => initial.World.Ufos[0] with { UniqueId = 9 + index, Id = 3 + index }).ToArray(),
             },
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            newborn ? "New UFO retargeting exceeds the supported work limit." : "UFO retargeting exceeds the supported work limit.");
+            "UFO retargeting exceeds the supported work limit.");
     }
 
     [Theory]
-    [InlineData(0)]
     [InlineData(1)]
     [InlineData(3)]
     public void DelayedProductionBirthsDoNotEnterTheCreationTickHunterPopulation(int delay)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
-        Assert.Contains(TestFixtures.Rows(oracle.RootElement, "productionCraftBirthRows"), row => row[2].GetInt32() == delay && row[5].GetInt32() == (delay == 0 ? 0 : 1));
+        Assert.Contains(TestFixtures.Rows(oracle.RootElement, "productionCraftBirthRows"), row => row[2].GetInt32() == delay && row[5].GetInt32() == 1);
         var content = Load($"alienMissions: [{{type: DELAYED_POPULATION_HUNTERS, objective: 0, waves: [{{ufo: SPAWN_HUNTER_DEFAULTS, count: 1001, trajectory: TRAJ_SPAWN_FIXED, timer: 0}}]}}]\nmanufacture: [{{name: DELAYED_POPULATION_PRODUCT, category: STR_CRAFT, time: 1, transferTimes: [0, 0, {delay}], producedItems: {{SHIP: 1}}}}]\nfacilities: [{{type: DELAYED_POPULATION_WORKSHOP, mapName: LOGISTICS, workshops: 1100}}]\n");
         var initial = CreateSnapshot(content, "Delayed craft population") with
         {
@@ -72,11 +67,6 @@ public sealed partial class StrategicWorldHuntingTests
         }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "delayed-population-before.sav");
-        if (delay == 0)
-        {
-            AssertTimeBlocked(campaign, "New UFO retargeting exceeds the supported work limit.");
-            return;
-        }
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
         var after = campaign.Capture();
@@ -124,37 +114,6 @@ public sealed partial class StrategicWorldHuntingTests
         }
     }
 
-    [Fact]
-    public void EscortPrefixesChargeMissionLookupsBeforeMutation()
-    {
-        var content = Load();
-        var initial = HuntingSnapshot(content);
-        initial = initial with
-        {
-            World = initial.World with
-            {
-                Missions = Enumerable.Range(0, 5001).Select(index => initial.World.Missions[0] with
-                { Id = 4 + index, LiveUfos = index == 5000 ? 200 : 0 }).ToArray(),
-                Ufos = Enumerable.Range(0, 200).Select(index => initial.World.Ufos[0] with
-                {
-                    UniqueId = 9 + index,
-                    Id = 3 + index,
-                    MissionId = 5004,
-                    HunterKiller = false,
-                    Status = index == 199 ? UfoStatus.Flying : UfoStatus.Landed,
-                    Altitude = index == 199 ? WorldAltitudes.High : WorldAltitudes.Ground,
-                    SecondsRemaining = 5,
-                    Escorting = index == 199,
-                    OriginalWaypoint = index == 199 ? new(1, 0.6) : null,
-                    Destination = index == 199 ? new(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 201, 0.4, 0.2) { UniqueId = 207 }
-                        : initial.World.Ufos[0].Destination,
-                }).ToArray(),
-            }
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "UFO escort movement exceeds the supported work limit.");
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -198,31 +157,6 @@ public sealed partial class StrategicWorldHuntingTests
             campaign = Reload(content, campaign, 81, "deferred-hunter-after.sav");
         }
         AssertInterceptionStarts(campaign);
-    }
-
-    [Fact]
-    public void LargeEscortGraphsRefuseBeforePositionForecasts()
-    {
-        var content = Load();
-        var initial = HuntingSnapshot(content);
-        initial = initial with
-        {
-            World = initial.World with
-            {
-                Missions = [initial.World.Missions[0] with { LiveUfos = 501 }],
-                Ufos = Enumerable.Range(0, 501).Select(index => initial.World.Ufos[0] with
-                {
-                    UniqueId = 9 + index,
-                    Id = 3 + index,
-                    HunterKiller = false,
-                    Escorting = true,
-                    OriginalWaypoint = new(1, 0.6),
-                    Destination = new(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 3, 0.4, 0.2) { UniqueId = 9 },
-                }).ToArray(),
-            }
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "UFO escort movement exceeds the supported work limit.");
     }
 
     [Fact]
@@ -1168,52 +1102,6 @@ public sealed partial class StrategicWorldHuntingTests
         Assert.True(ufo.HunterKiller);
         Assert.False(ufo.Hunting);
         Reload(content, campaign, 81, "undetectable-target-hunter-spawn.sav");
-    }
-
-    [Fact]
-    public void NewHunterRetargetWorkIsReservedBeforeTheCreationTickMutates()
-    {
-        var content = Load(overlay: "alienMissions:\n  - type: MASS_HUNTER_AIR\n    objective: 0\n    waves:\n      - {ufo: SPAWN_HUNTER_DEFAULTS, count: 1001, trajectory: TRAJ_SPAWN_FIXED, timer: 0}\n");
-        var snapshot = CreateSnapshot(content, "Hunter work reservation");
-        var craft = snapshot.Bases[0].Crafts.Single(item => item.RuleId == "SHIP");
-        snapshot = snapshot with
-        {
-            Time = new CampaignTime(1, 1, 1, 1999, 1, 29, 55),
-            Bases = [snapshot.Bases[0] with
-            {
-                Soldiers = [],
-                Crafts = Enumerable.Range(1, 1001).Select(id => craft with { Id = id }).ToArray(),
-            }],
-            World = new WorldSnapshot
-            {
-                Missions = [new(4, "MASS_HUNTER_AIR", "REGION", "RACE_A", 0, 0, 0, 0, -1)],
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(81)),
-            "New UFO retargeting exceeds the supported work limit.");
-    }
-
-    [Fact]
-    public void NewHunterWorkReservesFiniteCraftProductionBeforeSpawning()
-    {
-        var content = Load(overlay: $"alienMissions:\n  - type: PRODUCTION_HUNTER_WAVE\n    objective: 0\n    waves:\n      - {{ufo: SPAWN_HUNTER_DEFAULTS, count: 1001, trajectory: TRAJ_SPAWN_FIXED, timer: 0}}\nmanufacture:\n  - name: HUNTER_CRAFT_PRODUCT\n    category: STR_CRAFT\n    time: 1\n    producedItems: {{SHIP: 1}}\nfacilities:\n  - type: HUNTER_WORKSHOP\n    mapName: LOGISTICS\n    size: 1\n    workshops: 2000\n");
-        var snapshot = CreateSnapshot(content, "Produced craft hunter work");
-        snapshot = snapshot with
-        {
-            Time = new CampaignTime(1, 1, 1, 1999, 1, 59, 55),
-            Bases = [snapshot.Bases[0] with
-            {
-                Facilities = [.. snapshot.Bases[0].Facilities, new("HUNTER_WORKSHOP", 5, 5, 0, 0, false, false, false)],
-                Productions = [new("HUNTER_CRAFT_PRODUCT", 1001, 0, 1001, false, false, false,
-                    new Dictionary<string, int>())],
-            }],
-            World = new WorldSnapshot
-            {
-                Missions = [new(4, "PRODUCTION_HUNTER_WAVE", "REGION", "RACE_A", 0, 0, 0, 0, -1)],
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(81)),
-            "New UFO retargeting exceeds the supported work limit.");
     }
 
     private static RuntimeContent Load(string? overlay = null) =>
@@ -4865,7 +4753,7 @@ public sealed partial class StrategicWorldHuntingTests
         };
         if (marker) initial = initial.WithNextId("STR_UFO", int.MaxValue);
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
-        if (marker) AssertTimeBlocked(campaign, "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+        if (marker) AssertTimeBlocked(campaign, OutOfRange("the five seconds' tick"));
         else AssertInterceptionStarts(campaign, ufoAttacking: true);
     }
 
@@ -4923,24 +4811,6 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void DestroyedFollowerCleanupIsBoundedBeforeItsNestedScan()
-    {
-        var content = Load();
-        var initial = HuntingSnapshot(content);
-        initial = initial with
-        {
-            World = initial.World with
-            {
-                Missions = [initial.World.Missions[0] with { LiveUfos = 1001 }],
-                Ufos = Enumerable.Range(0, 1001).Select(index => initial.World.Ufos[0] with
-                { UniqueId = 9 + index, Id = 3 + index, HunterKiller = false, Status = UfoStatus.Destroyed }).ToArray(),
-            }
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Destroyed UFO follower cleanup exceeds the supported work limit.");
-    }
-
-    [Fact]
     public void HunterRevelationCannotBypassAnImportedCraftInterceptionGuard()
     {
         var content = Load();
@@ -4965,8 +4835,11 @@ public sealed partial class StrategicWorldHuntingTests
         Assert.False(WorldHunting.TryAttraction(0, true, units, speed, damage, damageMaximum, out _));
 
 
-    [Fact]
-    public void AHunterKillerReachingItsCraftOpensAnAttackWindowAndStopsTheClock()
+    [Theory]
+    [InlineData(0)]
+    // GeoscapeState::time5Seconds goes on to the next UFO before the recharge, so a shield that a recharge refuses is not asked.
+    [InlineData(-2)]
+    public void AHunterKillerReachingItsCraftOpensAnAttackWindowAndStopsTheClock(int shield)
     {
         // Branch 5 S4: GeoscapeState::time5Seconds starts a hunter-killer dogfight when the hunting UFO
         // reaches its craft; the window offers only the hunter-killer modes and cannot be minimized.
@@ -4976,6 +4849,7 @@ public sealed partial class StrategicWorldHuntingTests
         {
             HunterKiller = true,
             Hunting = true,
+            Shield = shield,
             OriginalWaypoint = new(1, 0.6),
             Longitude = 0.45,
             Latitude = 0.21,

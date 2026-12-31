@@ -1,6 +1,8 @@
 # 0033: Atomic tick preflight with shared per-tick flight projection
 
-Status: accepted for Phase 6 branch 5 (kickoff decision, 2026-10-12).
+Status: accepted for Phase 6 branch 5 (kickoff decision, 2026-10-12). Superseded: the shared projection, its recomputation in the
+tests (`VerifySharedFlights`) and the forecast that read them went with Phase 8 branch 6 S9
+([ADR 0058](0058-longer-ticks-on-a-shadow.md)).
 
 ## Problem
 

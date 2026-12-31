@@ -98,8 +98,7 @@ internal sealed partial class CampaignWorld : IFiveSecondEvents
         {
             case UfoStatus.Landed:
                 if (ufo.SecondsRemaining == 5) return FiveSecondEvent.UfoLift;
-                return ufo.SecondsRemaining <= 0 || ufo.SecondsRemaining % 5 != 0 || ufo.Altitude != WorldAltitudes.Ground
-                    ? FiveSecondEvent.LandedUfoState : FiveSecondEvent.None;
+                return HasInvalidLanding(ufo) ? FiveSecondEvent.LandedUfoState : FiveSecondEvent.None;
             case UfoStatus.Crashed when WorldCrashedUfo.FiveSeconds(ufo).Status == UfoStatus.Destroyed:
             case UfoStatus.Destroyed:
                 return FiveSecondEvent.UfoEnd;
@@ -108,7 +107,7 @@ internal sealed partial class CampaignWorld : IFiveSecondEvents
             default:
                 return FiveSecondEvent.None;
         }
-        if (ufo.Speed < 0 || !ValidUfoShields(ufo))
+        if (ufo.Speed < 0 || !TryUfoShields(ufo, out _, out _))
             return FiveSecondEvent.UfoNumbers;
         // An escort's arrival at its leader changes nothing.
         if (ufo.Escorting && !ufo.Hunting) return FiveSecondEvent.None;

@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 134, bound 174, action 203, mark 37, input 493; 1062 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 131, bound 174, action 203, mark 24, input 496; 1049 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -71,7 +71,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "An intercepting craft no longer exists." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs` (+1)
 - "An operation must have a unique interface registration." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "Arrival provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
-- "Base detection changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
 - "Battle command '{typeof(TCommand).Name}' has more than one handler." — `Oxce.Gameplay/Battles/BattleCommandTable.cs` (+1)
 - "Battle unit {Id} has no AI module." — `Oxce.Gameplay/Battles/BattleUnitState.cs`
 - "Battle unit {Id} is not on the map." — `Oxce.Gameplay/Battles/BattleMovement.cs`
@@ -93,17 +92,17 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Craft speed changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs` (+2)
 - "Craft speed range was checked before the craft changed base." — `Oxce.Gameplay/Campaigns/CampaignAirborneTransfers.cs`
 - "Craft was not found or is unresolved." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
-- "Detection UFO provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
-- "Detection armor link was not preflighted." — `Oxce.Gameplay/Campaigns/World/WorldDetectionArmorLinks.cs`
-- "Detection armor provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionUnitStats.cs`
-- "Detection craft provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
-- "Detection craft rule provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
-- "Detection immutable rule receiver was not preflighted." — `Oxce.Gameplay/Campaigns/World/WorldDetectionRuleQueries.cs`
-- "Detection item provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/WorldDetectionItemQueries.cs`
-- "Detection provider receiver was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
+- "Detection UFO provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
+- "Detection armor link has no handler." — `Oxce.Gameplay/Campaigns/World/WorldDetectionArmorLinks.cs`
+- "Detection armor provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionUnitStats.cs`
+- "Detection craft provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
+- "Detection craft rule provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
+- "Detection immutable rule receiver has no handler." — `Oxce.Gameplay/Campaigns/World/WorldDetectionRuleQueries.cs`
+- "Detection item provider has no handler." — `Oxce.Gameplay/Campaigns/World/WorldDetectionItemQueries.cs`
+- "Detection provider receiver has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
 - "Detection script requires unsupported binding {binding.Name}." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionScripts.cs`
-- "Detection soldier provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionUnitStats.cs`
-- "Detection text receiver was not preflighted." — `Oxce.Gameplay/Campaigns/World/WorldDetectionTextQueries.cs`
+- "Detection soldier provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionUnitStats.cs`
+- "Detection text receiver has no handler." — `Oxce.Gameplay/Campaigns/World/WorldDetectionTextQueries.cs`
 - "Guaranteed score bounds are inconsistent." — `Oxce.Gameplay/Campaigns/ResearchScoreCapacity.cs`
 - "Item tile {position} is outside the map." — `Oxce.Gameplay/Battles/BattleState.cs`
 - "Item {ItemType} has no bound rule." — `Oxce.Gameplay/Battles/BattleItem.cs`
@@ -122,7 +121,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Rule binding {name} has no handler." — `Oxce.Gameplay/Battles/BattleScriptRuleBindings.cs`
 - "Sale quantity exceeds available inventory." — `Oxce.Gameplay/Campaigns/CampaignSales.cs`
 - "Score bounds are reversed." — `Oxce.Gameplay/Campaigns/ResearchScoreCapacity.cs`
-- "Shared flight of UFO {saved.UniqueId} differs from its recomputation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHunting.cs`
 - "Site script generated a mission outside its candidate list." — `Oxce.Gameplay/Campaigns/World/WorldMissionSiteSelection.cs`
 - "Site script generated mission is outside its candidate list." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs`
 - "Site script region lost its preflighted candidates." — `Oxce.Gameplay/Campaigns/World/WorldMissionSiteSelection.cs`
@@ -148,7 +146,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The debriefing's units loop runs once." — `Oxce.Gameplay/Battles/BattleDebriefingLoop.cs`
 - "The deployment request was not checked before generation." — `Oxce.Gameplay/Battles/BattleGenerator.cs`
 - "The falling units do not come to rest." — `Oxce.Gameplay/Battles/BattleGravity.cs`
-- "The mark '{reason}' is not a decided mark." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "The parser {Parser} has no input {name}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
 - "The parser {parser} has no input {name}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
 - "The player's flags are restored part by part." — `Oxce.Gameplay/Battles/BattleMap.cs`
@@ -165,7 +162,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The {what} '{name}' is registered twice." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "Ticks are promoted from ten minutes, from five seconds or never." — `Oxce.Gameplay/Campaigns/CampaignPromotion.cs`
 - "Tile {tile} is outside the map." — `Oxce.Gameplay/Battles/BattleMovement.cs`
-- "Time script provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignTimeScriptValues.cs`
+- "Time script provider has no handler." — `Oxce.Gameplay/Campaigns/CampaignTimeScriptValues.cs`
 - "Two {scope} handlers use order {entry.Order}; ordering must be explicit." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "Unit {unit.Id} does not use the brutal AI." — `Oxce.Gameplay/Battles/BattleAiBrutalThink.cs`
 - "Unit {unit.Id} uses the brutal AI; the classic decision does not think for it." — `Oxce.Gameplay/Battles/BattleAiClassic.cs`
@@ -345,11 +342,11 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Transformation history exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Transformation identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs` (+1)
 - "UFO alien activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO contact marker IDs are exhausted or collide with a saved UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs` (+1)
 - "UFO escort speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "UFO hunt speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "UFO hunting stats exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "UFO shield arithmetic exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
+- "UFO statistics with the race bonus exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "Vehicle dimensions exceed their supported range." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
 - "Waypoint IDs are exhausted or collide with a saved waypoint." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "Weighted option totals exceed the supported range." — `Oxce.Gameplay/Campaigns/World/WorldWeightedOptions.cs`
@@ -566,7 +563,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 
 ## Marks: what the forecasts on a promoted tick's shadow cannot prove (ADR 0035, "Promotion"), or their work budgets, which are lifted there (ADR 0058); they have no effect, and what the shadow cannot run is a decided refusal of ADR 0045
 
-- "Aggressive retaliation base selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Alien base monthly processing exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Arc scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Arrival item reuse exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
@@ -575,14 +571,10 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Craft production ID forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Craft production exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Craft target removal exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Destroyed UFO cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Destroyed UFO follower cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Detection scripts are not proven by a forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs`
 - "Event scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Mission operation base creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Mission script base targeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Mission scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "New UFO retargeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Production accounting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Production and stock forecasts of the UFO retargeting inputs are not proven." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Production arrivals exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
@@ -594,15 +586,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Research recovery exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Research score forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Soldier production exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO arrival follower checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO destination requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
-- "UFO escort movement exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO mission link requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
-- "UFO operation-base lookup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "UFO retargeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO state requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
-- "UFO takeoff target lookup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO waypoint arrival requires mission simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 
 ## Invalid content or save input (the reference throws, crashes or misbehaves; ADR 0036 and earlier decision records hold the choices)
 
@@ -828,7 +812,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Crashed UFO cannot expire while a mission site references it." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "Default armor {pick} does not exist." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Deployment data has a negative alien rank {alienRank}." — `Oxce.Gameplay/Battles/Generation/AlienDeployment.cs`
-- "Destroyed UFO count exceeds its mission's live count." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDebriefing.cs` (+1)
+- "Destroyed UFO count exceeds its mission's live count." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDebriefing.cs`
 - "Detection inventory movement requires a nonnull destination." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
 - "Detection inventory movement requires missing cost {sourceInventory.Id} -> {targetInventory.Id}." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
 - "Detection script requires missing inventory {DetectionInventoryRole(name)}." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
@@ -1067,13 +1051,16 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "UFO altitude '{ufo.Altitude}' is not a reference altitude." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "UFO base detection requires a valid mission link." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
 - "UFO counters cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
+- "UFO destination requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "UFO dispatch requires its stable unique identity." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "UFO hunting or escort state requires a valid original waypoint." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHunting.cs`
+- "UFO mission link requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "UFO site follower craft cannot change destination." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfoSiteFollowers.cs`
-- "UFO speed is invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs` (+3)
+- "UFO speed is invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs` (+1)
 - "UFO status is invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "UFO trajectory '{ufo.TrajectoryId}' has no waypoint {ufo.TrajectoryPoint}." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "UFO unique IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
+- "UFO waypoint arrival requires mission simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "UFO {_inputs.CustomUfo} does not exist." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "UFO {_ufoType} has no map block in group 0." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Undelivered transfer arrival requires positive remaining hours." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)

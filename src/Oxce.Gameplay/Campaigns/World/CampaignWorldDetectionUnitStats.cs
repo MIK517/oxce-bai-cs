@@ -66,7 +66,7 @@ internal sealed partial class CampaignWorld
             1 => rule.MinimumStats,
             2 => rule.MaximumStats,
             3 => rule.StatCaps,
-            _ => throw new InvalidOperationException("Detection soldier provider was not preflighted."),
+            _ => throw new UnsupportedTickException("Detection soldier provider has no handler."),
         };
         return values.GetValueOrDefault(key!);
     }
@@ -102,7 +102,7 @@ internal sealed partial class CampaignWorld
             "RuleArmor.MoveCost.getBaseNormalEnergyPercent" => rule.Script.MoveCostBaseNormal.Energy,
             "RuleArmor.MoveCost.getBaseFlyTimePercent" => rule.Script.MoveCostBaseFly.Time,
             "RuleArmor.MoveCost.getBaseFlyEnergyPercent" => rule.Script.MoveCostBaseFly.Energy,
-            _ => throw new InvalidOperationException("Detection armor provider was not preflighted."),
+            _ => throw new UnsupportedTickException("Detection armor provider has no handler."),
         };
     }
 

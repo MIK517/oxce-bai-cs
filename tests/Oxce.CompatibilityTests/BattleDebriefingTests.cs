@@ -281,6 +281,18 @@ public sealed class BattleDebriefingTests
     }
 
     [Fact]
+    public void ALostLandedUfoWhoseNumbersPassTheRangeIsRefusedBeforeAnythingChanges()
+    {
+        // Phase 8 branch 6 S9: the loss reads the UFO's stats on the campaign itself; one that takes off again needs none.
+        var arena = Landed(rules: static rules => Replaced(rules, "\nufos:\n",
+            "\nufos:\n  - type: UFO_HUNTER\n    shieldRechargeInGeoscape: 2147483647\n    raceBonus: {RACE_A: {shieldRechargeInGeoscape: 1}}\n"),
+            adjust: static snapshot => snapshot with { World = snapshot.World with { Ufos = [snapshot.World.Ufos[0] with { RuleId = "UFO_HUNTER" }] } });
+        Assert.Contains("UFO statistics with the race bonus exceed the supported range.", BattleDebriefing.Refusal(arena.Campaign, arena.Battle)!.Text, StringComparison.Ordinal);
+        arena.Battle.AbortMission();
+        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+    }
+
+    [Fact]
     public void AnInterruptRollFollowsTheUfosWaveWithNoRetaliationDrawn()
     {
         // The mission's second wave (the hunters) interrupts it by 50 percent: one draw, taken after the UFO's damage.

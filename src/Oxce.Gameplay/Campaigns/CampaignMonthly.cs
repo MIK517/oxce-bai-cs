@@ -174,18 +174,10 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         SyncMonthlyPacts(countries);
         // Modders' handles on the political situation: the pact events of the countries in the lists.
         var events = _handlers.Operation<ICampaignEventScheduling>();
-        try
-        {
-            foreach (var id in evaluation.Pacts)
-                if (CountryRule(id).SignedPactEvent is not null) events.Schedule(CountryRule(id).SignedPactEventId);
-            foreach (var id in evaluation.CancelledPacts)
-                if (CountryRule(id).RejoinedXcomEvent is not null) events.Schedule(CountryRule(id).RejoinedXcomEventId);
-        }
-        catch (InvalidOperationException error)
-        {
-            // The event history is full or a timer is out of range: refuse the month (the promoted tick reports it).
-            throw new InvalidDataException(error.Message, error);
-        }
+        foreach (var id in evaluation.Pacts)
+            if (CountryRule(id).SignedPactEvent is not null) events.Schedule(CountryRule(id).SignedPactEventId);
+        foreach (var id in evaluation.CancelledPacts)
+            if (CountryRule(id).RejoinedXcomEvent is not null) events.Schedule(CountryRule(id).RejoinedXcomEventId);
         // The report names the month that just ended.
         var month = Time.Month - 1;
         var year = Time.Year;

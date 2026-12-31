@@ -244,7 +244,7 @@ internal sealed partial class CampaignWorld
                         "GeoscapeGame.difficultyLevel" => (int)campaign.Difficulty,
                         "GeoscapeGame.getDaysPassed" => campaign.DaysPassed,
                         "GeoscapeGame.getMonthsPassed" => campaign.MonthsPassed,
-                        _ => throw new InvalidOperationException("Detection provider receiver was not preflighted."),
+                        _ => throw new UnsupportedTickException("Detection provider receiver has no handler."),
                     });
                 break;
         }
@@ -291,7 +291,7 @@ internal sealed partial class CampaignWorld
         {
             "Ufo.getShieldMax" => capacity,
             "Ufo.getShieldPercentage" => capacity == 0 ? 0 : unchecked(ufo.Shield * 100) / capacity,
-            _ => throw new InvalidOperationException("Detection UFO provider was not preflighted."),
+            _ => throw new UnsupportedTickException("Detection UFO provider has no handler."),
         };
     }
 
@@ -313,7 +313,7 @@ internal sealed partial class CampaignWorld
                 unchecked(craft.Logistics.Shield * 100) / maximum;
         }
         var key = DetectionCraftStatKey(name)
-            ?? throw new InvalidOperationException("Detection craft provider was not preflighted.");
+            ?? throw new UnsupportedTickException("Detection craft provider has no handler.");
         return unchecked((int)DetectionCraftStat(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
             craft.Logistics, key));
     }
@@ -335,7 +335,7 @@ internal sealed partial class CampaignWorld
             "RuleCraft.getSoldiersMax" => rule.SoldierCapacity,
             "RuleCraft.getVehiclesMax" => rule.VehicleCapacity,
             "RuleCraft.getWeaponsMax" => rule.WeaponSlots,
-            _ => throw new InvalidOperationException("Detection craft rule provider was not preflighted."),
+            _ => throw new UnsupportedTickException("Detection craft rule provider has no handler."),
         };
 
     internal static string? DetectionCraftStatKey(string name) => name switch

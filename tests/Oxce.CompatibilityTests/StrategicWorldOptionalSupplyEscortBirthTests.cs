@@ -70,7 +70,7 @@ public sealed class StrategicWorldOptionalSupplyEscortBirthTests
         initial = StrategicWorldOptionalSupplyHunterBirthTests.Target(StrategicWorldOptionalSupplySourceTests.Snapshot(content, 17, 6), false)
             .WithNextId("STR_UFO", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the day's tick"));
     }
 
 }

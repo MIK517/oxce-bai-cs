@@ -79,34 +79,6 @@ internal sealed partial class CampaignWorld
             program.Registers.Where(static register => register.IsInput).Select(static register => register.Name).ToArray());
     }
 
-    private bool? _anyDetectionScript;
-
-    /// <summary>Whether any UFO rule has a detection script that is not the identity (content is immutable, so once).</summary>
-    private bool AnyDetectionScript => _anyDetectionScript ??= campaign.Content.RuntimeRules.Ufos.Rules.Any(entry =>
-        !ReferenceEquals(GetDetectionScript(entry.Id, false), IdentityDetectionScript) ||
-        !ReferenceEquals(GetDetectionScript(entry.Id, true), IdentityDetectionScript));
-
-    /// <summary>
-    /// Whether this tick may run a detection script that is not the identity: the half-hour pass of a campaign with a base
-    /// (<c>Base::detect</c>, <c>Craft::detect</c>) with a flying or landed UFO, or a mission that can spawn one.
-    /// </summary>
-    private bool DetectionScriptsMayRun(CampaignTimeTrigger highest)
-    {
-        if (highest < CampaignTimeTrigger.ThirtyMinutes || campaign.BaseStates.Count == 0 || !AnyDetectionScript) return false;
-        // A month's handlers can create the missions and UFOs that its half-hour pass then detects.
-        if (highest >= CampaignTimeTrigger.OneMonth) return true;
-        var rules = campaign.Content.RuntimeRules;
-        // A day's handler (GenerateSupplyMission, from an alien base) can create the mission whose first wave spawns in the
-        // same tick's half-hour pass, so a day tick with an alien base looks at every UFO rule as well.
-        IEnumerable<string> ruleIds = _missions.Count != 0 || (highest >= CampaignTimeTrigger.OneDay && _alienBases.Count != 0)
-            ? rules.Ufos.Rules.Select(static entry => entry.Id)
-            : _ufos.Where(static ufo => ufo.Status is UfoStatus.Flying or UfoStatus.Landed).Select(static ufo => ufo.RuleId).Distinct();
-        foreach (var id in ruleIds)
-            if (!ReferenceEquals(GetDetectionScript(id, false), IdentityDetectionScript) ||
-                !ReferenceEquals(GetDetectionScript(id, true), IdentityDetectionScript)) return true;
-        return false;
-    }
-
     private (UfoDetectionResult Type, int Chance) RunDetectionScript(
         UfoSnapshot ufo, WorldUfoDetectionInputs caller, CampaignState.CraftState? craft = null)
     {

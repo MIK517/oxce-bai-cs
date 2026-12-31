@@ -35,8 +35,8 @@ public sealed class StrategicWorldTimeProfileTests
         Assert.Null(plain.TimeProfile);
         var calls = profile.Entries.ToDictionary(static entry => entry.Name, static entry => entry.Calls);
         Assert.Equal(2, calls[CampaignTimeProfile.PreflightPrefix + "world simulation"]);
-        Assert.Equal(2, calls[CampaignTimeProfile.WorldPrefix + "UfoMovementReason"]);
-        Assert.Equal(2, calls[CampaignTimeProfile.WorldPrefix + "EventSchedulingReason"]);
+        Assert.Equal(2, calls[CampaignTimeProfile.WorldPrefix + "HuntingReason"]);
+        Assert.Equal(2, calls[CampaignTimeProfile.WorldPrefix + "FlightFuelRefundReason"]);
         Assert.Equal(238, calls[CampaignTimeProfile.FiveSecondEvents]);
         Assert.Equal(240, calls[CampaignTimeProfile.ApplyPrefix + "world craft movement"]);
         Assert.All(profile.Entries, static entry => Assert.True(entry.Elapsed >= TimeSpan.Zero));

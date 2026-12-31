@@ -6,7 +6,7 @@ Status: accepted for Phase 8 (branch 6 planning slice, 2026-12-31); the level an
 end of budgets and marks on the campaign are built (S5). Carries out part 2 of
 [ADR 0048](0048-forecast-budgets-and-promotion.md) and goes further than it; amends
 [ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) (marks, stage points, the staged mode, "Forecasts kept"). Builds on
-[ADR 0033](0033-shared-per-tick-flight-projection.md), whose shared flights go with the last forecast, and
+[ADR 0033](0033-shared-per-tick-flight-projection.md), whose shared flights went with the forecast of the movement (S9), and
 [ADR 0038](0038-battle-aggregate.md).
 
 ## Context

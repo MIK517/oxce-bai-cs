@@ -1247,34 +1247,6 @@ public sealed class StrategicWorldEscortSpawnTests
         }
     }
 
-    [Fact]
-    public void LoadedEscortNewLeaderScansAreBoundedBeforeAnyBirth()
-    {
-        var content = Load(overlay: """
-            alienMissions:
-              - type: MANY_IDLE_ESCORT_LEADERS
-                objective: 0
-                waves:
-                  - {ufo: UFO_SCOUT, count: 400, trajectory: TRAJ_SPAWN_FIXED, timer: 0}
-            """);
-        var initial = IdleEscortSnapshot(content, "MANY_IDLE_ESCORT_LEADERS");
-        var source = initial.World.Ufos[0];
-        initial = initial with
-        {
-            World = initial.World with
-            {
-                Missions = [initial.World.Missions[0] with { LiveUfos = 800 }],
-                Ufos = Enumerable.Range(0, 800).Select(index => source with
-                {
-                    UniqueId = 10000 + index,
-                    Id = 10000 + index,
-                }).ToArray(),
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "UFO escort movement exceeds the supported work limit.");
-    }
-
     [Theory]
     [InlineData(false, 2, 1)]
     [InlineData(true, 2, 1)]

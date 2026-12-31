@@ -407,6 +407,7 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
                     CloseStaleLandings();
                     return new CampaignCommandResult([new LandingRefused(owner.Id, landing.CraftTypeId, landing.CraftId, refusal)]);
                 }
+                if (TargetUfo(landing.Target) is { } landed && !HasUfoStatistics(landed)) return Blocked(UfoStatisticsReason);
                 // The reference throws "No mission available!"; the port refuses Yes and leaves No and Patrol.
                 if (DeploymentRequestFor(owner, craft, landing) is not { } request) return Blocked(WorldCommandReasons.LandingTargetGone);
                 // Craft::destroyRequiredItems, then the request records the craft's load.

@@ -17,17 +17,6 @@ internal static class WorldCrashedUfo
 
 internal sealed partial class CampaignWorld
 {
-    private bool HasDestroyedUfoAfterTransitions(CampaignTimeTrigger highest)
-    {
-        foreach (var ufo in _ufos)
-            if (UfoDestroyedAfterTimers(ufo, highest)) return true;
-        return false;
-    }
-
-    private static bool UfoDestroyedAfterTimers(UfoSnapshot ufo, CampaignTimeTrigger highest) =>
-        ufo.Status == UfoStatus.Destroyed || ufo.Status == UfoStatus.Crashed &&
-        (ufo.SecondsRemaining == 0 || highest >= CampaignTimeTrigger.ThirtyMinutes && ufo.SecondsRemaining <= 1800);
-
     private void ExpireCrashedUfos(CampaignState.TimeEffects _)
     {
         for (var index = 0; index < _ufos.Count; index++) _ufos[index] = WorldCrashedUfo.HalfHour(_ufos[index]);

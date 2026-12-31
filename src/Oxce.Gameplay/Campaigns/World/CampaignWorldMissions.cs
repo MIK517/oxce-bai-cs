@@ -19,20 +19,6 @@ internal sealed partial class CampaignWorld
     }
 
     /// <summary>
-    /// Every reason the world's preflight on a shadow gives as a mark, for what the run itself decides (ADR 0035, "Promotion"):
-    /// <see cref="MarkUfoMovement"/> takes no other, and <c>tools/generate-refusal-inventory.py</c> reads this list into the inventory's
-    /// mark class, which its <c>MARKS</c> must hold (branch audit X-M1). A sentence here may also refuse a tick the shadow cannot run
-    /// (ADR 0045).
-    /// </summary>
-    internal static readonly IReadOnlySet<string> WorldMarkReasons = new HashSet<string>(StringComparer.Ordinal)
-    {
-        UfoStateReason, UfoDestinationReason, UfoWaypointArrivalReason, UfoMissionLinkReason,
-    };
-
-    private static string DecidedMark(string reason) => WorldMarkReasons.Contains(reason) ? reason
-        : throw new InvalidOperationException($"The mark '{reason}' is not a decided mark.");
-
-    /// <summary>
     /// What still names a mission that ends, where the reference deletes it: a UFO keeps a dangling pointer, and so does a base whose
     /// link <c>time30Minutes</c> clears for a retaliation alone (ADR 0045). A saved count of living UFOs may say that there are none.
     /// </summary>

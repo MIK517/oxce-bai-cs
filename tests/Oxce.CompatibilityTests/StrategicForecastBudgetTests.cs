@@ -73,11 +73,11 @@ public sealed class StrategicForecastBudgetTests
     [Fact]
     public void EveryWorkLimitSentenceIsABudgetButTheEndlessWavesAndTheGrantsProof()
     {
-        Assert.Equal(30, ForecastLimits.BudgetMarkReasons.Count);
+        Assert.Equal(22, ForecastLimits.BudgetMarkReasons.Count);
         Assert.All(ForecastLimits.BudgetMarkReasons, static reason => Assert.Contains("work limit.", reason, StringComparison.Ordinal));
         Assert.DoesNotContain("Immediate mission waves exceed the supported work limit.", ForecastLimits.BudgetMarkReasons);
         Assert.DoesNotContain(ForecastLimits.MissionResearchDiscoveryWork, ForecastLimits.BudgetMarkReasons);
-        Assert.Contains(ForecastLimits.NewUfoRetargetingWork, ForecastLimits.BudgetMarkReasons);
+        Assert.Contains(ForecastLimits.UfoRetargetingWork, ForecastLimits.BudgetMarkReasons);
     }
 
     [Theory]

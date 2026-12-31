@@ -66,7 +66,7 @@ public sealed class StrategicAdoptionTests
         "CampaignWorld._destroyedBase", "CampaignWorld._followedWaypointIds", "CampaignWorld._possibleCraftReturns", "CampaignWorld._returnedCraftTargets",
         "CampaignWorld._baseRadars", "CampaignWorld._baseRadarEnds", "CampaignWorld._percent", "CampaignWorld._detectionTime",
         "CampaignWorld._detectionShieldCapacity", "CampaignWorld._detectionDamageMaximum", "CampaignWorld._detectionScripts", "CampaignWorld._detectionDefaults",
-        "CampaignWorld._detectionFrame", "CampaignWorld._detectionInputs", "CampaignWorld._detectionOutputs", "CampaignWorld._anyDetectionScript",
+        "CampaignWorld._detectionFrame", "CampaignWorld._detectionInputs", "CampaignWorld._detectionOutputs",
         "CampaignWorld._detectionUfoStats", "CampaignWorld._detectionUfoBonus", "CampaignWorld._huntingCandidates", "CampaignWorld._huntingFacts",
         "CampaignWorld._eventUfos", "CampaignWorld._eventUfoPositions",
         "CampaignWorld._ufoIsAttackingThisTick", "CampaignWorld._finalResearch",

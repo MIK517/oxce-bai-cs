@@ -52,7 +52,7 @@ public sealed class StrategicWorldCraftRadarTests
     }
 
     [Fact]
-    public void HourlyRearmingRelaunchReservesContactMarkerBeforeServicing()
+    public void AnHourlyRearmedCraftThatDetectsAUfoNeedsAContactNumber()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 59, 55),
@@ -61,7 +61,7 @@ public sealed class StrategicWorldCraftRadarTests
             .WithNextId("STR_UFO", int.MaxValue);
         campaign = CampaignState.Restore(UfoNearBase(snapshot, untracked: true), content, new SplitMix64RandomSource(88));
 
-        AssertTimeBlocked(campaign, "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+        AssertTimeBlocked(campaign, OutOfRange("the hour's tick"));
     }
 
     [Theory]
@@ -84,7 +84,7 @@ public sealed class StrategicWorldCraftRadarTests
         var campaign = CreateItemFuelPatrolCampaign(source, exhausted);
         if (exhausted)
         {
-            AssertTimeBlocked(campaign, "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+            AssertTimeBlocked(campaign, OutOfRange(source.Contains("research", StringComparison.Ordinal) ? "the day's tick" : "the hour's tick"));
             return;
         }
 
@@ -134,13 +134,12 @@ public sealed class StrategicWorldCraftRadarTests
     }
 
     [Fact]
-    public void ExhaustedContactMarkersBlockWheneverAnUndetectedUfoIsScanned()
+    public void ExhaustedContactNumbersDoNotStopATickThatDetectsNothing()
     {
-        // Preflight reserves a marker for every undetected alerting UFO instead of
-        // forecasting radar coverage; only an exhausted ID range can make this block.
         var campaign = CreateItemFuelPatrolCampaign("none", exhausted: true);
 
-        AssertTimeBlocked(campaign, "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+        AdvanceUnblocked(campaign, 1);
+        Assert.False(Assert.Single(campaign.Capture().World.Ufos).Detected);
     }
 
     /// <summary><paramref name="boostedRadar"/> installs RADAR_EXCESS, whose 101% chance is legal.</summary>

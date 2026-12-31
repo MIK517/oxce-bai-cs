@@ -17,7 +17,7 @@ internal static class CampaignTimeScriptValues
         "Time.getSecond" => time.Second,
         "Time.getSecondsPastMidnight" => time.Hour * 3600 + time.Minute * 60 + time.Second,
         "Time.getDaysPastEpoch" => DaysPastEpoch(time),
-        _ => throw new InvalidOperationException("Time script provider was not preflighted."),
+        _ => throw new UnsupportedTickException("Time script provider has no handler."),
     };
 
     /// <summary>

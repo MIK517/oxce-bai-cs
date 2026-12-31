@@ -23,21 +23,9 @@ internal static class WorldDetectionArmorLinks
                 ? Item(armor.Script.CorpseBattle[part], rules) : null,
             "RuleArmor.getRequiredResearch" => armor.Script.RequiredResearch is { } research
                 ? rules.Research.GetExternalId(research) : null,
-            _ => throw new InvalidOperationException("Detection armor link was not preflighted."),
+            _ => throw new UnsupportedTickException("Detection armor link has no handler."),
         };
     }
-
-    /// <summary>Every result any part index can produce, including null.</summary>
-    internal static IEnumerable<object?> Possible(string name, RuntimeArmorRule? armor, RuntimeRuleCatalog rules)
-    {
-        yield return null;
-        if (armor is null) yield break;
-        if (name == "RuleArmor.getCorpseBattlescape")
-            for (var part = 0; part < armor.Script.CorpseBattle.Count; part++) yield return Value(name, armor, part, rules);
-        else yield return Value(name, armor, 0, rules);
-    }
-
-    internal static long Work(RuntimeArmorRule? armor) => 2L + (armor?.Script.CorpseBattle.Count ?? 0);
 
     private static RuntimeItemRule? Item(RuleHandle<ItemRuleFamily>? handle, RuntimeRuleCatalog rules) =>
         handle is { } item ? rules.Items[item].Value : null;

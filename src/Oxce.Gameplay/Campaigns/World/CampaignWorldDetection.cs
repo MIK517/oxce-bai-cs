@@ -11,47 +11,8 @@ internal sealed partial class CampaignWorld
     private void RegisterUfoDetection(CampaignCapabilityRegistry registry)
     {
         registry.Command<IgnoreUfoContact>(IgnoreContact);
-        // A detection script runs on a shadow (ADR 0035, "Promotion"); its inputs are not forecast.
-        registry.Restriction(CampaignPreflightOrder.WorldSimulation + 1, "detection scripts",
-            (_, highest, _) => DetectionScriptsMayRun(highest) ? "Detection scripts are not proven by a forecast." : null);
         registry.Timed(CampaignTimeTrigger.ThirtyMinutes, CampaignTimeOrder.ThirtyMinutesWorldUfoDetection,
             "UFO activity and base detection", ProcessUfoHalfHour);
-    }
-
-    private string? UfoHalfHourReason(CampaignTimeTrigger highest)
-    {
-        // Marker capacity is reserved for every contact that could be made, whatever the
-        // radar coverage: only exhausted ID ranges can block, and they never occur in play.
-        var possibleMarkerIds = _pass.PossibleHuntMarkerIds;
-        if (highest >= CampaignTimeTrigger.ThirtyMinutes)
-            foreach (var ufo in _ufos)
-            {
-                // time30Minutes reads each UFO's mission before its status switch, so a UFO of any status without one crashes the
-                // reference there; a shadow runs the tick and ProcessUfoHalfHour stops it (S15b).
-                if (FindMission(ufo.MissionId) is not { } mission)
-                {
-                    MarkUfoMovement(UfoMissionLinkReason);
-                    continue;
-                }
-                // GeoscapeState::time30Minutes skips instant retaliation UFOs before
-                // activity, detection, and hidden-contact accounting.
-                if (ufo.Status is not (UfoStatus.Flying or UfoStatus.Landed) || IsInstantRetaliation(mission)) continue;
-                if (!ufo.Detected && ufo.Id == 0 && !campaign.Content.RuntimeRules.Ufos.GetRequiredValue(ufo.RuleId).NoAlert &&
-                    !_ignoredUfoContacts.Contains(ufo.Id) && !PlannedHuntMarker(ufo)) possibleMarkerIds++;
-            }
-        return CanAllocateUfoMarkerIds(possibleMarkerIds) ? null : "UFO contact marker IDs are exhausted or collide with a saved UFO.";
-    }
-
-    private bool CanAllocateUfoMarkerIds(int count)
-    {
-        if (count == 0) return true;
-        var first = campaign.PeekNextId("STR_UFO");
-        var afterLast = (long)first + count;
-        if (afterLast > int.MaxValue) return false;
-        foreach (var ufo in _ufos)
-            if (ufo.Id >= first && ufo.Id < afterLast)
-                return false;
-        return true;
     }
 
     // Completed base radars, projected once per half-hour and reused across boundaries.

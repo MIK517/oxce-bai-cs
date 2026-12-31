@@ -68,7 +68,7 @@ public sealed class StrategicWorldOptionalBaseAutoPatrolTests
             "Waypoint IDs are exhausted or collide with a saved waypoint.");
         initial = Snapshot(content, 17, "STR_REFUELLING").WithNextId("STR_UFO", int.MaxValue);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+            OutOfRange("the day's tick"));
         initial = Snapshot(content, 17, "STR_REFUELLING");
         var craft = initial.Bases[0].Crafts[0].Logistics!;
         initial = initial with { World = initial.World with { Ufos = [initial.World.Ufos[0] with { Longitude = craft.Longitude, Latitude = craft.Latitude }] } };

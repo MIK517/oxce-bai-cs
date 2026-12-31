@@ -94,68 +94,6 @@ internal sealed partial class CampaignWorld
             personal.CraftType == type && personal.CraftId == craft.Id);
     }
 
-    // Only deterministic position/status projection is needed here. Random waypoint selection
-    // happens after the UFO reaches its old destination and cannot change that arrival position.
-    // Preflight neither executes scripts nor consumes RNG.
-    private (WorldPosition Position, UfoStatus Status, int Speed) ForecastUfoStep(UfoSnapshot ufo,
-        CampaignTimeTrigger highest, bool needPosition = true, double? knownDistance = null)
-    {
-        if (ufo.Status == UfoStatus.Landed)
-        {
-            if (ufo.SecondsRemaining != 5) return (ufo.Position, ufo.Status, ufo.Speed);
-            var liftRules = campaign.Content.RuntimeRules;
-            var ufoRule = liftRules.Ufos.GetRequiredValue(ufo.RuleId);
-            var maximum = ufoRule.Stats.WithBonus(UfoRaceBonus(ufoRule, ufo)).SpeedMaximum;
-            return (ufo.Position, UfoStatus.Flying,
-                liftRules.UfoTrajectories[liftRules.UfoTrajectories.GetRequired(ufo.TrajectoryId)].Value.Speed(ufo.TrajectoryPoint, maximum));
-        }
-        if (ufo.Status != UfoStatus.Flying) return (ufo.Position, ufo.Status, ufo.Speed);
-        var speedRadian = WorldGeometry.RadianSpeed(ufo.Speed);
-        var distance = knownDistance ?? UfoDestinationDistance(ufo);
-        var destination = ufo.Destination!.Position;
-        // Status-only callers skip MovingTarget::move. The speed vector is only used for a step
-        // that does not reach the destination; an arriving step snaps to it.
-        var position = !needPosition ? ufo.Position : WorldGeometry.Move(ufo.Position, destination, speedRadian,
-            distance > speedRadian ? WorldGeometry.SpeedVector(ufo.Position, destination, speedRadian) : default, distance);
-        if (distance > speedRadian)
-            return (position, ufo.Status, ufo.Speed);
-        if (ufo.Hunting || ufo.Escorting) return (position, ufo.Status, ufo.Speed);
-        var mission = RequireUfoMission(ufo);
-        var rules = campaign.Content.RuntimeRules;
-        var trajectory = rules.UfoTrajectories.GetRequiredValue(ufo.TrajectoryId);
-        if (mission.Interrupted || ufo.TrajectoryPoint + 1 >= trajectory.Waypoints.Count)
-            return (position, UfoStatus.Destroyed, 0);
-        if (IsSiteConversion(ufo, mission, trajectory))
-            return (position, MissionRule(mission).RespawnUfoAfterSiteDespawn
-                ? UfoStatus.IgnoreMe : UfoStatus.Destroyed, 0);
-        // A base assault ends the five-second pass like a terminal arrival (branch 5 S7).
-        if (IsBaseAssaultArrival(ufo, trajectory)) return (position, UfoStatus.Destroyed, 0);
-        var rule = rules.Ufos.GetRequiredValue(ufo.RuleId);
-        var landing = trajectory.Altitude(ufo.TrajectoryPoint + 1) == 0;
-        return (position, landing ? UfoStatus.Landed : UfoStatus.Flying,
-            landing ? 0 : ArrivalSpeed(trajectory, ufo.TrajectoryPoint + 1, rule.StatsForRace(mission.Race).SpeedMaximum));
-    }
-
-    /// <summary>
-    /// The speed a UFO takes at its next waypoint. The reference's int product wraps; a product outside the range is read as 0
-    /// here and the arrival's own check (<see cref="CanAdvanceOrdinaryWaypoint"/>) refuses the tick with a named reason (S15e).
-    /// </summary>
-    private static int ArrivalSpeed(RuntimeUfoTrajectoryRule trajectory, int waypoint, int baseSpeed)
-    {
-        try { return trajectory.Speed(waypoint, baseSpeed); }
-        catch (OverflowException) { return 0; }
-    }
-
-    /// <summary>Whether the saved UFO at <paramref name="index"/> ends this tick's flight pass (its arrival
-    /// destroys it), through the shared flight projection. The step's status is not shared: a suppressed
-    /// site conversion changes it during the pass.</summary>
-    private bool EndsUfoFlightPass(int index, CampaignTimeTrigger highest)
-    {
-        var ufo = SharedFlightAt(index, highest, out var distance);
-        return ufo.Status == UfoStatus.Flying &&
-            ForecastUfoStep(ufo, highest, needPosition: false, distance).Status == UfoStatus.Destroyed;
-    }
-
     // Arrivals need no refusal since branch 5 S4-S6: a flying UFO opens an interception and a landing
     // target queues a confirmation. Only a craft told to escort itself is refused.
     private string? CraftArrivalReason(CampaignState.CraftState craft, CraftLogisticsState state) =>

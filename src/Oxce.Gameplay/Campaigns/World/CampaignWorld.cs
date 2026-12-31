@@ -527,7 +527,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                     throw new InvalidDataException("Unknown UFO mission; the save is corrupt.");
                 // Ufo::load accepts any wave number, including negative values from old saves;
                 // an out-of-range wave only matters when AlienMission::ufoReachedWaypoint reads
-                // it, and the arrival preflight stops time there instead of rejecting the save.
+                // it, and the arrival refuses its tick there instead of rejecting the save.
                 if (!rules.UfoTrajectories.TryGet(ufo.TrajectoryId, out var trajectory))
                     throw new InvalidDataException("Unknown UFO trajectory; the save is corrupt.");
                 var waypoints = rules.UfoTrajectories[trajectory].Value.Waypoints;
@@ -655,40 +655,9 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         steps.Mark(Step + nameof(FlightFuelValuesReason));
         if (HuntingReason(highest, speed) is { } huntingReason) return huntingReason;
         steps.Mark(Step + nameof(HuntingReason));
-        // The hunting forecasts are final here. The UFO steps up to the half-hour step
-        // share one flight projection per UFO (ADR 0033); the window closes before the flight fuel
-        // step swaps the hunting craft forecast that projections read, and on every refusal.
-        _pass.SharedFlightsReady = true;
-        try
-        {
-            if (SharedFlightStepsReason(highest, ref steps) is { } sharedReason) return sharedReason;
-        }
-        finally
-        {
-            _pass.SharedFlightsReady = false;
-        }
         if (FlightFuelRefundReason(highest) is { } fuelRefundReason) return fuelRefundReason;
         steps.Mark(Step + nameof(FlightFuelRefundReason));
-        var eventReason = EventSchedulingReason(highest);
-        steps.Mark(Step + nameof(EventSchedulingReason));
-        return eventReason;
-    }
-
-    /// <summary>The world preflight steps that read the shared flight projection (ADR 0033).</summary>
-    private string? SharedFlightStepsReason(CampaignTimeTrigger highest, ref CampaignTimeProfile.Steps steps)
-    {
-        const string Step = CampaignTimeProfile.WorldPrefix;
-        var ufoReason = UfoMovementReason(highest);
-        steps.Mark(Step + nameof(UfoMovementReason));
-        if (ufoReason is not null) return ufoReason;
-        if (ArrivalContactLossReason(highest) is { } arrivalLossReason) return arrivalLossReason;
-        steps.Mark(Step + nameof(ArrivalContactLossReason));
-        var baseDetectionReason = UfoBaseDetectionReason(highest);
-        steps.Mark(Step + nameof(UfoBaseDetectionReason));
-        if (baseDetectionReason is not null) return baseDetectionReason;
-        var detectionReason = UfoHalfHourReason(highest);
-        steps.Mark(Step + nameof(UfoHalfHourReason));
-        return detectionReason;
+        return null;
     }
 
     private CampaignWorldUfoDetails UfoDetails(UfoSnapshot ufo)

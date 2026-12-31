@@ -82,7 +82,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         AdvanceUnblocked(campaign, 12);
         Reload(content, campaign, 81, "generated-pursuit-following.sav");
         AssertTimeBlocked(CampaignState.Restore(initial.WithNextId("STR_UFO", int.MaxValue), content,
-            new SplitMix64RandomSource(81)), "UFO contact marker IDs are exhausted or collide with a saved UFO.");
+            new SplitMix64RandomSource(81)), OutOfRange("the day's tick"));
         var owner = initial.Bases[0];
         initial = initial with
         {

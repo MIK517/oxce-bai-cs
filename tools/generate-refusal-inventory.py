@@ -21,7 +21,7 @@ CLASSES = [
      r'is open|are open|pending|stop the clock|stops the clock|campaign has ended|until it is|answered|still running|has paused time|halted until|'
      r'turn is running'),
     ('invariant', 'Internal consistency checks (a stage, provider, recomputation or registration the code itself guarantees)',
-     r'not preflighted|changed after|shadow|more than one|could not compile|disagreed|lost ufos|not reserved|did not stop|'
+     r'has no handler|changed after|shadow|more than one|could not compile|disagreed|lost ufos|not reserved|did not stop|'
      r'differs from|failed after|lost its preflighted|was not|^random source returned|registered twice|ordering must be explicit|'
      r'runs? once|has not run|does not end|do not come to rest|did not produce|exact concrete type|published through interfaces|'
      r'interface registration|needs a level from which|opened twice|has no refusal of its own|^the action (has no actor|is not a shot)|'
@@ -183,8 +183,6 @@ OVERRIDES = {
     # item flight fuel refund with no refuel rate is the division the reference does not guard (typed as invalid data).
     'Production rule contains an unsupported negative value.': 'input',
     'Item flight fuel refunds require a positive refuel rate.': 'input',
-    # A world mark's guard (branch audit X-M1): MarkUfoMovement takes only CampaignWorld.WorldMarkReasons.
-    "The mark '{reason}' is not a decided mark.": 'invariant',
     # The script catalog's lookups by the port's own parser and input names (branch 8 S1, branch audit A-L2 and A-L3): a call site
     # names a parser or input the catalog lacks, a defect of the code, not of the content.
     'The parser {parser} has no input {name}.': 'invariant',
@@ -231,7 +229,6 @@ OVERRIDES = {
     'Sale quantity exceeds available inventory.': 'invariant',
     'Only walls keep a door frame in the save.': 'invariant',
     "The player's flags are restored part by part.": 'invariant',
-    'Rule binding {name} has no handler.': 'invariant',
     '{command.GetType().Name} is not a known clock request.': 'invariant',
     # Words of a content family on a caller invariant: reversed accounting bounds, a tile the caller took off the map, the detection
     # catalog's own query names, the site script's own candidate list, a base defense generated without its base.
@@ -343,8 +340,8 @@ NOT_REASONS = {
 }
 
 # The restrictions S13-S16 decided rather than marked (Phase 7 closure, S20), each with the decision it relies on (branch audit
-# X-M6): the generator checks that the record holds the cited heading. A sentence a world mark function takes is in the mark class
-# whatever this says (see MARK_SOURCE).
+# X-M6): the generator checks that the record holds the cited heading. A sentence of an exhausted budget is in the mark class
+# whatever this says (see BUDGET_SOURCE).
 ADR_0045 = 'docs/decisions/0045-battle-script-intentional-differences.md'
 DECIDED = {
     # Every binding the detection, price and country parsers can call runs (branch audit X-H1): the check guards a catalog change;
@@ -364,6 +361,9 @@ DECIDED = {
     # a follower the reference never makes). The played cases have their own sentences (branch audit X-M2): the wave whose newborn
     # is not ported (Phase 8 by its words) and the first wave's delay (a bound by its words).
     'Immediate generated mission source identity is ambiguous.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
+    'UFO destination requires world simulation.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
+    'UFO waypoint arrival requires mission simulation.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
+    'UFO mission link requires world simulation.': ('input', ADR_0045, '## The UFO mission link (S15b)'),
     "A mission script reaches a mission, region or race the content does not define or cannot start.": ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
 }
 
@@ -431,15 +431,8 @@ OVERRIDES_TAIL = {
 # The marks (Phase 7 closure, S20): every sentence of the mark class is one of these, so a new sentence the patterns put there
 # needs a decision (a mark with a test that completes and reloads, or an override to its class).
 MARKS = {
-    'Detection scripts are not proven by a forecast.',  # S13, "detection scripts"
     'Production price scripts are not proven by a forecast.',  # S13
     'Production and stock forecasts of the UFO retargeting inputs are not proven.',  # S14, "UFO retargeting inputs"
-    'UFO state requires world simulation.',  # S15a, "UFO movement"
-    # The world's other marks (CampaignWorld.WorldMarkReasons, branch audit X-M1): "UFO movement" takes them too;
-    # where the shadow cannot run the case it refuses with the same sentence (ADR 0045, S15a, S15b and S15f).
-    'UFO destination requires world simulation.',  # S15a, "UFO movement"
-    'UFO waypoint arrival requires mission simulation.',  # S15a
-    'UFO mission link requires world simulation.',  # S15b
 }
 
 OVERRIDES.update(OVERRIDES_TAIL)
@@ -448,9 +441,6 @@ for _text, (_key, _record, _heading) in DECIDED.items():
         raise SystemExit(f'the decision of "{_text}" cites {_heading!r}, which {_record} does not hold')
     OVERRIDES[_text] = _key
 
-# The world's marks in the code (branch audit X-M1): every sentence the mark functions take is in the mark class, so MARKS checks
-# a new one too.
-MARK_SOURCE = 'src/Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs'
 # The exhausted forecast budgets (ADR 0048, part 1): ForecastLimits.BudgetMarkReasons. Each is a decided mark: the tick
 # preflight stops there and the tick is promoted (StrategicForecastBudgetTests).
 BUDGET_SOURCE = 'src/Oxce.Gameplay/Campaigns/ForecastLimits.cs'
@@ -470,22 +460,6 @@ def listed_names(path, name):
     if not body:
         raise SystemExit(name + ' was not found in ' + path)
     return [name.strip() for name in body.group(1).split(',') if name.strip()]
-
-
-def code_marks():
-    names = listed_names(MARK_SOURCE, 'WorldMarkReasons') + listed_names(BUDGET_SOURCE, 'BudgetMarkReasons')
-    constants = {}
-    for root in ROOTS:
-        for folder, _, files in os.walk(root):
-            for name in files:
-                if name.endswith('.cs'):
-                    text = io.open(os.path.join(folder, name), encoding='utf-8').read()
-                    for match in re.finditer(r'const string (\w+) =\s*"((?:[^"\\]|\\.)*)";', text):
-                        constants[match.group(1)] = match.group(2).replace("\\'", "'")
-    missing = [name for name in names if name not in constants]
-    if missing:
-        raise SystemExit('the world marks name no constant: ' + ', '.join(missing))
-    return {constants[name] for name in names}
 
 
 def budget_marks():
@@ -531,8 +505,8 @@ def classify(text):
     return None
 
 
-CODE_MARKS = code_marks()
-MARKS |= budget_marks()
+CODE_MARKS = budget_marks()
+MARKS |= CODE_MARKS
 
 
 def source_file(place):

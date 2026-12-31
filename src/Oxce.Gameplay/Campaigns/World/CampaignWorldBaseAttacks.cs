@@ -122,14 +122,6 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         return null;
     }
 
-    /// <summary>The preflight of a base assault arrival: only outcomes the port can apply may run.</summary>
-    private string? BaseAssaultReason(string ufoRuleId, RuntimeAlienMissionRule rule, WorldPosition arrival)
-    {
-        if (BaseAt(arrival) is not { } owner) return null;
-        if (BaseDefenseSetup.For(owner, campaign.Content.RuntimeRules).Defenses.Count != 0 && !rule.IgnoreBaseDefenses) return null;
-        return BaseDefenseOutcomeReason(owner, ufoRuleId);
-    }
-
     // The checks of handleBaseDefense's missile damage: any craft in the base's hangars may be destroyed, and
     // the base's hunters return to their waypoints (SavedGame::stopHuntingXcomCrafts).
     private string? BaseDefenseOutcomeReason(CampaignState.BaseState owner, string ufoRuleId)
@@ -139,14 +131,19 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var crafts = owner.Crafts.Where(static craft => craft.Logistics.Status != "STR_OUT")
             .Select(craft => (rules.Crafts.GetExternalId(craft.Rule), craft.Id)).ToArray();
         if (((ICampaignCraftRemoval)this).PlanReason(crafts) is { } removal) return removal;
+        return HasHunterWithoutWaypoint(owner) ? HuntStateReason : null;
+    }
+
+    // SavedGame::stopHuntingXcomCraft throws for such a hunter, whatever its state.
+    private bool HasHunterWithoutWaypoint(CampaignState.BaseState owner)
+    {
         foreach (var craft in owner.Crafts)
         {
-            var type = rules.Crafts.GetExternalId(craft.Rule);
+            var type = campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule);
             foreach (var ufo in _ufos)
-                if (ufo.Destination is { Kind: WorldTargetKind.Craft } target && target.TypeId == type && target.Id == craft.Id &&
-                    ufo.OriginalWaypoint is not { IsNormalized: true }) return HuntStateReason;
+                if (FollowsCraft(ufo.Destination, type, craft.Id) && ufo.OriginalWaypoint is not { IsNormalized: true }) return true;
         }
-        return null;
+        return false;
     }
 
     /// <summary>
@@ -212,7 +209,10 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var region = rules.Regions.GetRequiredValue(mission.RegionId);
         var ufoRule = rules.Ufos.GetRequiredValue(ufo.RuleId);
         var missionRule = MissionRule(mission);
-        var wave = missionRule.Waves[MissionWaveIndex(ufo, mission, missionRule)];
+        // The reference reads past its list of waves here.
+        var waveIndex = MissionWaveIndex(ufo, mission, missionRule);
+        if ((uint)waveIndex >= (uint)missionRule.Waves.Count) throw new UnsupportedTickException(UfoWaypointArrivalReason);
+        var wave = missionRule.Waves[waveIndex];
         // getWaypoint's random choices happen before the assault branch ignores them.
         _ = OrdinaryWaypoint(mission, trajectory, nextWaypoint, region, ufoRule, wave);
         if (campaign.Options.AggressiveRetaliation && missionRule.Objective == RuntimeMissionObjective.Retaliation &&
@@ -252,6 +252,8 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         _ufos[index] = arrived;
         // Only spawn mission if the base is still there.
         if (owner is null) return;
+        // Asked before the window opens, as ResolveBaseDefense runs on the campaign itself.
+        if (!HasUfoStatistics(ufo)) throw new UnsupportedTickException(UfoStatisticsReason);
 
         var missionIndex = _missions.FindIndex(candidate => candidate.Id == mission.Id);
         var countdown = WorldTrajectory.ShotDownDelay(campaign.Random);
@@ -268,6 +270,8 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             effects.Notify(new BaseDefenseStarted(owner.Id, ufo.UniqueId, instaHyper));
             return;
         }
+        // What ResolveBaseDefense asks by BaseDefenseOutcomeReason; the followers of a craft that is destroyed are checked as they turn home.
+        if (ufoRule.MissilePower > 0 && HasHunterWithoutWaypoint(owner)) throw new UnsupportedTickException(HuntStateReason);
         if (HandleBaseDefense(owner, index) is { } request) effects.Notify(new DeploymentRequested(request));
         else if (TakeBaseOutcome() is { } outcome) effects.Notify(outcome);
     }

@@ -471,7 +471,7 @@ public sealed class StrategicWorldUfoTransitTests
     [InlineData("hunter", "UFO hunting or escort state requires a valid original waypoint.")]
     [InlineData("shield", "UFO shield arithmetic exceeds the supported range.")]
     [InlineData("speed", "UFO speed is invalid.")]
-    public void UnsupportedUfoStateReportsItsPreflightReason(string condition, string reason)
+    public void UnsupportedUfoStateRefusesTheTickWithItsReason(string condition, string reason)
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0));
@@ -624,11 +624,11 @@ public sealed class StrategicWorldUfoTransitTests
                 Ufos = [ufo with { Status = UfoStatus.Destroyed }],
             },
         }, content, new SplitMix64RandomSource(48));
-        AssertTimeBlocked(malformed, "Destroyed UFO count exceeds its mission's live count.");
+        AssertTimeBlocked(malformed, "A destroyed UFO has no live mission count to release.");
     }
 
     [Fact]
-    public void TerminalArrivalRechecksRestoredMissionLiveCountBeforeCleanup()
+    public void ADestroyedArrivalNeedsItsMissionsLiveCountAtTheCleanupOfTheNextTick()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0));
@@ -647,6 +647,6 @@ public sealed class StrategicWorldUfoTransitTests
 
         AdvanceOne(restored);
         Assert.Equal(UfoStatus.Destroyed, Assert.Single(restored.Capture().World.Ufos).Status);
-        AssertTimeBlocked(restored, "Destroyed UFO count exceeds its mission's live count.");
+        AssertTimeBlocked(restored, "A destroyed UFO has no live mission count to release.");
     }
 }
