@@ -323,29 +323,6 @@ public sealed class StrategicWorldAlienBaseActivityTests
         Assert.Empty(TestFixtures.LoadLogisticsSave(rewritten, content, 40, "base-deleted.sav").Campaign.Capture().World.AlienBases);
     }
 
-    [Fact]
-    public void ExcessiveSightCrossProductStopsBeforeAnyRollOrFuelTransition()
-    {
-        var content = Load();
-        var snapshot = Patrol(Snapshot(content), 0, 100, false);
-        var owner = snapshot.Bases[0];
-        var craft = owner.Crafts.Single(candidate => candidate.RuleId == "SHIP");
-        snapshot = snapshot with
-        {
-            Bases = [owner with { Crafts = [.. owner.Crafts.Where(candidate => candidate.RuleId != "SHIP"),
-                .. Enumerable.Range(1, 1000).Select(id => craft with { Id = id })] }],
-            World = snapshot.World with
-            {
-                AlienBases = [.. Enumerable.Range(1, 1001)
-                .Select(id => new AlienBaseSnapshot(id, snapshot.World.AlienBases[0].DeploymentId,
-                    snapshot.World.AlienBases[0].Race, snapshot.World.AlienBases[0].Longitude,
-                    snapshot.World.AlienBases[0].Latitude))]
-            },
-        };
-        AssertTimeBlocked(Restore(content, snapshot),
-            "Alien base activity and sight checks exceed the supported work limit.");
-    }
-
     private static RuntimeContent Load()
     {
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-activity");

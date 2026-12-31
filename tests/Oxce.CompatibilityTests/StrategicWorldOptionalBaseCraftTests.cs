@@ -58,8 +58,8 @@ public sealed class StrategicWorldOptionalBaseCraftTests
         {
             Logistics = craft.Logistics! with { Weapons = [new("SPEED_EXCESS", 0), null] },
         });
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Craft speed exceeds the supported range.");
+        AssertTimeRefusedByItsDraws(content, initial, "Craft speed exceeds the supported range.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
     }
 
     internal static RuntimeContent Content(string code = "BONUS", bool itemFuel = false, int escortRange = 20, int speedMaximum = 6000, int escortSpeedMaximum = 2000) =>

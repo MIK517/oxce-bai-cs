@@ -1124,7 +1124,7 @@ public sealed class StrategicWorldEscortSpawnTests
     }
 
     [Fact]
-    public void CancelledArrivalForecastDoesNotOverflowAnUnvalidatedPriorBirth()
+    public void AUfoThatItsMissionCannotCountIsNotBorn()
     {
         var content = Load("""
             alienMissions:
@@ -1144,7 +1144,7 @@ public sealed class StrategicWorldEscortSpawnTests
             }
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Mission counter forecasts exceed the supported range.");
+            "Alien mission wave spawning requires world simulation.");
     }
 
     [Fact]

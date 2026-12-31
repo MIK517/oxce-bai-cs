@@ -120,7 +120,7 @@ internal sealed partial class CampaignWorld
         if (distance > speedRadian)
             return (position, ufo.Status, ufo.Speed);
         if (ufo.Hunting || ufo.Escorting) return (position, ufo.Status, ufo.Speed);
-        var mission = ForecastMission(ufo.MissionId, highest);
+        var mission = RequireUfoMission(ufo);
         var rules = campaign.Content.RuntimeRules;
         var trajectory = rules.UfoTrajectories.GetRequiredValue(ufo.TrajectoryId);
         if (mission.Interrupted || ufo.TrajectoryPoint + 1 >= trajectory.Waypoints.Count)

@@ -587,6 +587,14 @@ public sealed class StrategicWorldUfoTransitTests
 
         // The arrival promotes the tick, and on a shadow invalid data of a rule refuses it.
         AssertTimeRefused(arriving, "A mission area can generate an invalid UFO waypoint.");
+        // An area that is off the globe in part refuses only the place that is drawn there.
+        content = StrategicReadinessTestContent.Load(["strategic-world-invalid-area.rul"], """
+            regions:
+              - type: REGION
+                missionZones: [[[2, 28, -18, 18, 10]], [[8, 8, 2, 500, 10]]]
+            """, extraRulesAfterOverlays: true);
+        AssertTimeRefusedByItsDraws(content, arriving.Capture(), "A mission area can generate an invalid UFO waypoint.",
+            static after => after.World.Ufos[0].TrajectoryPoint == 1);
     }
 
     [Fact]

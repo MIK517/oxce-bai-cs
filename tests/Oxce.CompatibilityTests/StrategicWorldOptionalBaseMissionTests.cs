@@ -98,14 +98,15 @@ public sealed class StrategicWorldOptionalBaseMissionTests
         var content = FlightContent(0);
         var initial = Source(StrategicWorldDailyMissionResearchTests.Snapshot(content, 17, 0));
         initial = initial with { World = initial.World with { Missions = [initial.World.Missions[0] with { LiveUfos = 0, NextWave = 0 }] } };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), "Alien mission cannot expire while UFOs still reference it.");
+        AssertTimeRefusedByItsDraws(content, initial, "Alien mission cannot expire while UFOs still reference it.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
         initial = initial with
         {
             Bases = [initial.Bases[0] with { RetaliationMissionId = initial.World.Missions[0].Id }],
             World = initial.World with { Ufos = [] },
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "A non-retaliation mission cannot expire while a base links it as retaliation.");
+        AssertTimeRefusedByItsDraws(content, initial, "A non-retaliation mission cannot expire while a base links it as retaliation.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
     }
 
     [Fact]

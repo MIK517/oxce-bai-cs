@@ -6,11 +6,6 @@ internal sealed partial class CampaignWorld
 {
     private readonly WorldPreflightPass _pass = new();
 
-    private IReadOnlySet<string> GuaranteedDailyResearch() =>
-        _pass.GuaranteedDailyResearch ??= TryDailyResearchProjection(out var daily)
-            ? daily.CompletedResearch!
-            : campaign.ResearchPreflight.GuaranteedResearchAfterDailyProgress();
-
     private bool TryDailyResearchProjection(out DailyResearchStockForecast forecast)
     {
         if (_pass.DailyResearchProjection is null)
@@ -39,23 +34,11 @@ internal sealed partial class CampaignWorld
     {
         // Reset by BeginWorld, when the world preflight starts.
 
-        // GuaranteedDailyResearch when a daily mission interruption or alien base self-destruction
-        // depends on it, otherwise null; missions are projected through it after daily progress.
-        public IReadOnlySet<string>? DailyResearchForecast;
+        // Research known to be complete after this tick's daily progress: one pure projection per pass.
         public DailyResearchStockForecast? DailyResearchProjection;
         public bool DailyResearchProjectionSupported;
         public long DailyResearchProjectionWork;
-        public HashSet<(string Deployment, int Id)>? PossibleDailyBaseDeletions;
-        public Dictionary<int, AlienMissionSnapshot>? MissionCounterForecast;
         public readonly Dictionary<(string Deployment, int Id, CampaignTimeTrigger Trigger), bool> SiteExpiryForecast = [];
-        public int ObjectiveBaseBirths;
-        public HashSet<CampaignState.CountryState>? InfiltrationCountries;
-        public int PactBaseBirths;
-        public int ObjectiveBasesBeforeHunting;
-        public List<(IReadOnlyList<SpawnArea> Positions, int Points)>? ObjectiveBaseScores;
-        // Research known to be complete after this tick's daily progress. One pure projection per
-        // pass, shared by every daily check of both world and craft-movement preflights.
-        public IReadOnlySet<string>? GuaranteedDailyResearch;
         // Target::getDistance from a UFO to its destination, memoized by the exact bits of both
         // coordinates. Distance is a pure function of those four values, so an entry can never be
         // stale; re-projected UFOs (retarget, suppression, escort target updates) simply produce other
@@ -91,7 +74,6 @@ internal sealed partial class CampaignWorld
             new(ReferenceEqualityComparer.Instance);
         public int PossibleHuntMarkerIds;
         public bool ArrivalLossFollowerScanRequired;
-        public long UfoWaypointLandWork;
         public Dictionary<(string TypeId, int Id), CraftLogisticsState>? HuntingCraftForecast;
         public Dictionary<int, List<CampaignState.CraftState>>? HuntingCraftSources;
         public List<WorldPosition>? EscortFlightPositions;
@@ -105,19 +87,10 @@ internal sealed partial class CampaignWorld
             RetargetingInputsUnproven = false;
             UfoMovementUnproven = null;
             UfoDestinationDistances.Clear();
-            DailyResearchForecast = null;
             DailyResearchProjection = null;
             DailyResearchProjectionSupported = false;
             DailyResearchProjectionWork = 0;
-            PossibleDailyBaseDeletions = null;
-            MissionCounterForecast = null;
             SiteExpiryForecast.Clear();
-            ObjectiveBaseBirths = 0;
-            InfiltrationCountries = null;
-            PactBaseBirths = 0;
-            ObjectiveBasesBeforeHunting = 0;
-            ObjectiveBaseScores = null;
-            GuaranteedDailyResearch = null;
             SharedFlightsReady = false;
             HunterAttackForecast = false;
             ResetSharedFlights();
@@ -137,7 +110,6 @@ internal sealed partial class CampaignWorld
             HuntingCandidates.Clear();
             HuntingFacts.Clear();
             PossibleHuntMarkerIds = 0;
-            UfoWaypointLandWork = 0;
             HuntingCraftForecast = null;
             HuntingCraftSources = null;
             ResetEscortFlight();

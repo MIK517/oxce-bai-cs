@@ -6,16 +6,14 @@ namespace Oxce.Gameplay.Campaigns.World;
 internal sealed partial class CampaignWorld
 {
     // The world forecasts' shared work budget (ForecastLimits.Work is the campaign forecasts'): a bound on the
-    // forecasts' own work and the worst case they admit. Geometry terms grow with the globe: one base
-    // objective on Rosigma's 3,253-point globe is charged about 650,000 (branch 6 S3), so the fixture-calibrated
-    // 1,000,000 stopped real campaigns.
+    // forecasts' own work and the worst case they admit.
     private static long MaximumWorldWork => ForecastLimits.Budget(FixtureWorkBounds ? 1_000_000 : 100_000_000);
 
     private static readonly AsyncLocal<bool?> ProductionWorkBoundsOnThisFlow = new();
 
     /// <summary>
-    /// Test-only: the forecast work bounds at the sizes the fixture tests were calibrated with (1,000,000 checks, and
-    /// 10,000,000 for land selection), so those tests keep small workloads. The test assemblies set it for the process.
+    /// Test-only: the forecast work bounds at the sizes the fixture tests were calibrated with (1,000,000 checks), so those
+    /// tests keep small workloads. The test assemblies set it for the process.
     /// </summary>
     internal static bool FixtureWorkBoundsEverywhere { get; set; }
 
@@ -27,7 +25,6 @@ internal sealed partial class CampaignWorld
     }
 
     private static bool FixtureWorkBounds => FixtureWorkBoundsEverywhere && !ProductionWorkBounds;
-    private const string AlienBaseWorkReason = ForecastLimits.AlienBaseActivityAndSightChecksWork;
 
     private void RegisterAlienBaseOperations(CampaignCapabilityRegistry registry)
     {
@@ -40,77 +37,6 @@ internal sealed partial class CampaignWorld
     private RuntimeAlienDeploymentRule AlienBaseRule(AlienBaseSnapshot alienBase) =>
         campaign.Content.RuntimeRules.AlienDeployments[
             campaign.Content.RuntimeRules.AlienDeployments.GetRequired(alienBase.DeploymentId)].Value;
-
-    private string? AlienBaseActivityReason(CampaignTimeTrigger highest, IReadOnlySet<string>? guaranteedResearch)
-    {
-        if (_alienBases.Count == 0 || highest < CampaignTimeTrigger.TenMinutes) return null;
-        var daily = highest >= CampaignTimeTrigger.OneDay;
-        var work = daily ? _alienBases.Count * (1L + campaign.RegionStates.Count + campaign.CountryStates.Count) : 0;
-        if (work > MaximumWorldWork) return AlienBaseWorkReason;
-        var undiscovered = 0;
-        var possibleMissions = 0;
-        foreach (var alienBase in _alienBases)
-        {
-            if (daily && BaseDestroyedAfterDailyResearch(alienBase, guaranteedResearch)) continue;
-            if (!alienBase.Discovered) undiscovered++;
-            var rule = AlienBaseRule(alienBase);
-            if (highest < CampaignTimeTrigger.OneDay) continue;
-            work += rule.GenMission.Count;
-            if (work > MaximumWorldWork) return AlienBaseWorkReason;
-            ulong total = 0;
-            var canGenerate = false;
-            foreach (var choice in rule.GenMission)
-            {
-                if (choice.Value > (ulong)int.MaxValue - total)
-                    return ForecastLimits.AlienBaseMissionWeightsRange;
-                total += choice.Value;
-                if (choice.Value == 0 || choice.Key.Length == 0) continue;
-                if (!campaign.Content.RuntimeRules.AlienMissions.TryGet(choice.Key, out var mission))
-                    return "Alien base generation references an undefined alien mission.";
-                if (alienBase.GenMissionCount < rule.GenMissionLimit && rule.GenMissionFrequency > 0)
-                {
-                    canGenerate = true;
-                    try
-                    {
-                        if (AlienBaseGenerationReason(alienBase, rule,
-                                campaign.Content.RuntimeRules.AlienMissions[mission].Value, ref work) is { } reason)
-                            return reason;
-                    }
-                    catch (InvalidDataException error) { return error.Message; }
-                }
-            }
-            if (canGenerate) possibleMissions++;
-        }
-        if (possibleMissions != 0)
-        {
-            var next = campaign.PeekNextId("ALIEN_MISSIONS");
-            if ((long)_missions.Count + possibleMissions > 100_000 || next <= 0 ||
-                (long)next + possibleMissions > int.MaxValue)
-                return ForecastLimits.AlienMissionIdsOrPopulationLimit;
-            foreach (var mission in _missions)
-                if (mission.Id >= next && mission.Id < (long)next + possibleMissions)
-                    return ForecastLimits.AlienMissionIdsOrPopulationLimit;
-        }
-        foreach (var owner in campaign.BaseStates)
-        {
-            if (daily)
-            {
-                work += (long)undiscovered * owner.Facilities.Count;
-                if (work > MaximumWorldWork) return AlienBaseWorkReason;
-            }
-            foreach (var craft in owner.Crafts)
-                if (craft.Logistics is { Status: "STR_OUT", Destination: null } state)
-                {
-                    if (!CraftLogistics.TryEffectiveSightRange(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
-                            state.Weapons, campaign.Content.RuntimeRules, out var range))
-                        return "Craft weapon sight bonuses exceed the supported range.";
-                    if (range <= 0) continue;
-                    work += _alienBases.Count;
-                    if (work > MaximumWorldWork) return AlienBaseWorkReason;
-                }
-        }
-        return null;
-    }
 
     private void ProcessAlienBasesDaily(CampaignState.TimeEffects effects)
     {
@@ -146,7 +72,7 @@ internal sealed partial class CampaignWorld
         if (_alienBases.Count == 0 || state.Destination is not null) return;
         var rules = campaign.Content.RuntimeRules;
         if (!CraftLogistics.TryEffectiveSightRange(rules.Crafts[craftRule].Value, state.Weapons, rules, out var range))
-            throw new UnsupportedTickException("Craft sight range changed after world preflight.");
+            throw new UnsupportedTickException("Craft weapon sight bonuses exceed the supported range.");
         if (range <= 0) return;
         for (var index = 0; index < _alienBases.Count; index++)
         {

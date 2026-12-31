@@ -156,7 +156,6 @@ OVERRIDES = {
     'Initial world entry requires a valid UFO mission and trajectory.': 'input',
     'UFO hunting or escort state requires a valid original waypoint.': 'input',
     'UFO base detection requires a valid mission link.': 'input',
-    'UFO forecast requires a mission link.': 'input',
     'Craft logistics state is required for sale or transfer.': 'input',
     'Soldier personal state is required for transfer or dismissal.': 'input',
     'Soldier arrival requires complete personal state.': 'input',
@@ -441,8 +440,6 @@ MARKS = {
     'UFO destination requires world simulation.',  # S15a, "UFO movement"
     'UFO waypoint arrival requires mission simulation.',  # S15a
     'UFO mission link requires world simulation.',  # S15b
-    "A deleted alien base's following craft speed alternatives are not followed by the forecast.",  # S17a, "UFO movement"
-    "A deleted alien base's following escort speed alternatives are not followed by the forecast.",  # S17a
 }
 
 OVERRIDES.update(OVERRIDES_TAIL)

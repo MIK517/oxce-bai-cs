@@ -167,6 +167,28 @@ public sealed class StrategicBaseAttackTests
         Assert.Equivalent(capture with { Bases = [capture.Bases[0] with { Name = "" }, .. capture.Bases.Skip(1)] }, unnamed.Capture(), strict: true);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(400)]
+    public void AnAssaultWhoseBaseIsGoneFliesOnToAPlaceOnTheGlobe(int latitude)
+    {
+        // Two folds would bring a latitude of 400 degrees back; Target's setters fold once.
+        var zones = string.Join(", ", Enumerable.Repeat($"[[8, 8, {latitude}, {latitude}]]", 6));
+        var snapshot = Create(defended: false).Campaign.Capture();
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"],
+            Defense + $"\nregions:\n  - {{type: REGION, missionZones: [{zones}]}}\n", extraRulesAfterOverlays: true);
+        snapshot = snapshot with { Bases = [snapshot.Bases[0] with { Latitude = snapshot.Bases[0].Latitude + 0.05 }, .. snapshot.Bases.Skip(1)] };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        if (latitude > 270)
+        {
+            AssertTimeRefused(campaign, "A mission area can generate an invalid UFO waypoint.");
+            return;
+        }
+        AdvanceUnblocked(campaign, 1);
+        Assert.Single(campaign.Capture().World.Missions);
+        Assert.DoesNotContain(campaign.Capture().World.Ufos, static ufo => ufo.Status == UfoStatus.Flying);
+    }
+
     [Fact]
     public void AMonthlyReportOpenedInTheSameTickIsAnsweredBeforeTheBaseDefense()
     {

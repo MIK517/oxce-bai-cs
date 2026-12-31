@@ -263,7 +263,7 @@ public sealed class StrategicObjectiveBaseSpawnTests
         var collision = initial with { World = initial.World with { AlienBases = [new(1, "EXPLICIT", "RACE_A", 0.2, 0.1)] } };
         AssertTimeBlocked(CampaignState.Restore(collision, content, new SplitMix64RandomSource(17)), IdentityHeld("OBJECTIVE_BASE", 1));
         var exhausted = initial with { World = initial.World with { AlienBaseBirthSequence = ulong.MaxValue } };
-        AssertTimeBlocked(CampaignState.Restore(exhausted, content, new SplitMix64RandomSource(17)), "Base objective birth sequence is exhausted.");
+        AssertTimeBlocked(CampaignState.Restore(exhausted, content, new SplitMix64RandomSource(17)), OutOfRange("the half hour's tick"));
         content = LoadWorld(marker: "SHIP");
         var craftInitial = Initial(content);
         var craftId = craftInitial.Bases.SelectMany(owner => owner.Crafts).First(craft => craft.RuleId == "SHIP").Id;
@@ -500,57 +500,6 @@ public sealed class StrategicObjectiveBaseSpawnTests
         Assert.Equal("1,10/8/9", string.Join(",", after.Bases[0].Crafts.Where(craft => craft.RuleId == "SHIP").Select(craft => craft.Id)) + "/" +
             string.Join(",", after.World.AlienBases.Select(value => value.Id)) + "/" + after.NextIds["SHIP"]);
         Reload(content, campaign, 17, "landing-base-below-produced-craft.sav");
-    }
-
-    [Fact]
-    public void LandingCounterForecastWorkIsBoundedAcrossExpiringSitesAndManyBirths()
-    {
-        var content = LoadWorld(landing: true, zone: 0);
-        var initial = LandingInitial(content) with { Time = new CampaignTime(1, 1, 1, 1999, 1, 29, 55) };
-        initial = initial with
-        {
-            World = initial.World with
-            {
-                Missions = [initial.World.Missions[0] with { LiveUfos = 100 }],
-                Ufos = Enumerable.Range(1, 100).Select(id => initial.World.Ufos[0] with { UniqueId = id }).ToArray(),
-                MissionSites = Enumerable.Range(1, 3000).Select(id =>
-                    new MissionSiteSnapshot(id, "MISSION_SCOUT", "COUNTER_SITE", "RACE_A", 0.2, 0.1, 0)
-                    { Detected = true }).ToArray(),
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective creation exceeds the supported work limit.");
-    }
-
-    [Fact]
-    public void ObjectiveBirthsReserveCombinedExistingAndNewBasePatrolDiscoveryWork()
-    {
-        var content = LoadWorld();
-        var initial = Initial(content);
-        var owner = initial.Bases[0];
-        var prototype = owner.Crafts.First(craft => craft.RuleId == "SHIP");
-        Assert.True(content.RuntimeRules.Crafts[content.RuntimeRules.Crafts.GetRequired("SHIP")].Value.SightRange > 0);
-        initial = initial with
-        {
-            Bases = [owner with
-            {
-                Crafts = [.. owner.Crafts, .. Enumerable.Range(1000, 4000).Select(id => prototype with
-                {
-                    Id = id, Logistics = prototype.Logistics! with
-                    {
-                        Status = "STR_OUT", Takeoff = 0, Destination = null, Speed = 0, Fuel = 100, Damage = 0,
-                        Longitude = owner.Longitude, Latitude = owner.Latitude,
-                    },
-                })],
-            }],
-            World = initial.World with
-            {
-                Missions = Enumerable.Range(1, 80).Select(id => initial.World.Missions[0] with { Id = id }).ToArray(),
-                AlienBases = Enumerable.Range(1000, 190).Select(id => new AlienBaseSnapshot(id, "EXPLICIT", "RACE_A", 0.2, 0.1)).ToArray(),
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective patrol discovery exceeds the supported work limit.");
     }
 
     [Theory]

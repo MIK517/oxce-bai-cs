@@ -89,11 +89,7 @@ public sealed class StrategicWorldOptionalPactResearchTests
             AssertTimeRefusedByItsDraws(content, initial, OutOfRange("the day's tick"), static after => !after.CompletedResearch.Contains("BONUS"));
             initial = Snapshot(content, 17, caller, flags);
             initial = initial with { World = initial.World with { AlienBaseBirthSequence = ulong.MaxValue } };
-            if (caller == 1)
-                AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-                    "Base objective birth sequence is exhausted.");
-            else
-                AssertTimeRefusedByItsDraws(content, initial, OutOfRange("the day's tick"), static after => !after.CompletedResearch.Contains("BONUS"));
+            AssertTimeRefusedByItsDraws(content, initial, OutOfRange("the day's tick"), static after => !after.CompletedResearch.Contains("BONUS"));
         }
     }
 

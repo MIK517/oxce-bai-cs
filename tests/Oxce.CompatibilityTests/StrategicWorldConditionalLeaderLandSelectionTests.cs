@@ -90,29 +90,6 @@ public sealed class StrategicWorldConditionalLeaderLandSelectionTests
         Assert.Equal(8, patterns.Count);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public void LoadedLandRetryWorkIsBoundedBeforeAnyBirthOrArrival(bool conditional, bool shortTick)
-    {
-        var content = Content(false, false, polygons: 5000);
-        var initial = Snapshot(content, 17, false);
-        var source = initial.World.Ufos[0];
-        initial = initial with
-        {
-            // A loaded UFO arrives in a ten-minute tick too, whose preflight has the budget (audit S2-M5).
-            Time = shortTick ? initial.Time with { Minute = 9 } : initial.Time,
-            World = initial.World with
-            {
-                Missions = [initial.World.Missions[0] with { LiveUfos = 2, SpawnCountdown = conditional ? 0 : 60 }],
-                Ufos = [source, source with { UniqueId = 10, Id = 10 }],
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "UFO waypoint land selection exceeds the supported work limit.");
-    }
-
     [Fact]
     public void ConditionalCityLookaheadPreservesTheNativeRetryBypass()
     {

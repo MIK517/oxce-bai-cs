@@ -79,6 +79,44 @@ public sealed class StrategicGeneratedMissionCheckTests
             "UFO escort speed exceeds the supported range.");
 
     [Fact]
+    public void ADailyMissionIsReadBeforeTheLimitAndItsPlaceAfterIt()
+    {
+        const string Undefined = "Alien base generation references an undefined alien mission.";
+        AssertRefused(false, Scout, "", Undefined, hunted: "UNDEFINED");
+        // The reference throws for the name before it looks at the limit, and for all else only past it.
+        AssertTimeRefused(Spent(Content(false, Scout, hunted: "UNDEFINED")), Undefined);
+        AdvanceUnblocked(Spent(Content(false, Scout, weights: "UNDEFINED: 1")), 1);
+        AssertRefused(false, Scout, "", "Alien base mission references an undefined region.", weights: "UNDEFINED: 1");
+        AssertRefused(false, Scout, "", "Alien base mission selects an empty region.", weights: "\"\": 1");
+        // The mission's own timer, with half of it added by the draw.
+        var content = Content(false, Scout.Replace("timer: 0", "timer: 2147483647", StringComparison.Ordinal));
+        AssertTimeRefusedByItsDraws(content, Initial(content, false), OutOfRange("the day's tick"), static after => after.World.Missions.Count == 1);
+
+        static CampaignState Spent(RuntimeContent content)
+        {
+            var initial = Initial(content, false);
+            return CampaignState.Restore(initial with
+            { World = initial.World with { AlienBases = [initial.World.AlienBases[0] with { GenMissionCount = 1 }] } }, content, new SplitMix64RandomSource(17));
+        }
+    }
+
+    [Fact]
+    public void ADailyMissionAgainstAPlayerBaseLocatesEveryBase()
+    {
+        const string Unlocated = "Alien base mission cannot locate a player base region.";
+        var content = Content(false, "targetBaseOdds: 100\n    " + Scout);
+        var initial = Initial(content, false);
+        AdvanceUnblocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 1);
+        // No region reaches 31 degrees east. The base that is drawn is another one with some seeds, which the reference does not ask.
+        var second = initial.Bases[0] with
+        { Id = initial.Bases.Max(static owner => owner.Id) + 1, Name = "Far base", Longitude = 0.55, Crafts = [], Soldiers = [], Transfers = [], Productions = [] };
+        for (ulong seed = 1; seed <= 8; seed++)
+            AssertTimeRefused(CampaignState.Restore(initial with { RandomState = seed, Bases = [.. initial.Bases, second] }, content, new SplitMix64RandomSource(seed)), Unlocated);
+        AssertTimeRefused(CampaignState.Restore(initial with { Bases = [] }, content, new SplitMix64RandomSource(17)),
+            "Alien base mission has no player base to target.");
+    }
+
+    [Fact]
     public void AHuntReadsItsMissionAndItsRegion()
     {
         AssertRefused(true, Scout, "", "Alien base hunting references an undefined mission.", hunted: "UNDEFINED");
@@ -148,9 +186,9 @@ public sealed class StrategicGeneratedMissionCheckTests
         Reload(content, campaign, 17, "generated-mission-check.sav");
     }
 
-    private static void AssertRefused(bool hunting, string mission, string extra, string reason, string newBase = "", string hunted = "CHECK_MISSION")
+    private static void AssertRefused(bool hunting, string mission, string extra, string reason, string newBase = "", string hunted = "CHECK_MISSION", string weights = "REGION: 1")
     {
-        var content = Content(hunting, mission, extra, newBase, hunted);
+        var content = Content(hunting, mission, extra, newBase, hunted, weights);
         AssertTimeRefused(CampaignState.Restore(Initial(content, hunting), content, new SplitMix64RandomSource(17)), reason);
     }
 
@@ -160,14 +198,15 @@ public sealed class StrategicGeneratedMissionCheckTests
         return initial with { World = initial.World with { AlienBases = [initial.World.AlienBases[0] with { DeploymentId = "CHECK_BASE" }] } };
     }
 
-    private static RuntimeContent Content(bool hunting, string mission, string extra = "", string newBase = "", string hunted = "CHECK_MISSION") =>
+    private static RuntimeContent Content(bool hunting, string mission, string extra = "", string newBase = "", string hunted = "CHECK_MISSION",
+        string weights = "REGION: 1") =>
         StrategicReadinessTestContent.Load(["strategic-world.rul"], $$$"""
 alienDeployments:
   - {type: CHECK_NEW_BASE, alienBase: true, {{{(newBase.Length == 0 ? "markerName: CHECK_MARKER" : newBase)}}}}
   - type: CHECK_BASE
     alienBase: true
     markerName: STR_ALIEN_BASE
-    genMission: {CHECK_MISSION: 1}
+    genMission: {{{{(hunting ? "CHECK_MISSION" : hunted)}}}: 1}
     genMissionFreq: {{{(hunting ? 0 : 100)}}}
     genMissionLimit: 1
     baseDetectionRange: {{{(hunting ? 100 : 0)}}}
@@ -176,7 +215,7 @@ alienDeployments:
     huntMissionWeights: {0: {{{{hunted}}}: 1}}
 alienMissions:
   - type: CHECK_MISSION
-    regionWeights: {0: {REGION: 1}}
+    regionWeights: {0: {{{{weights}}}}}
     {{{mission}}}
 {{{extra}}}
 """, extraRulesAfterOverlays: true);

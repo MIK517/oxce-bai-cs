@@ -229,7 +229,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var owner = BaseAt(position);
         // setDestination recalculates the speed vector and direction: towards the new waypoint, which a UFO
         // whose base is gone keeps, or none at all for the base it is standing on.
-        var next = WorldPosition.Create(waypoint.Longitude, waypoint.Latitude);
+        var next = owner is null ? NormalizeWaypoint(waypoint) : default;
         var vector = owner is null ? WorldGeometry.SpeedVector(position, next, ufo.SpeedRadian) : (Longitude: 0.0, Latitude: 0.0);
         var arrived = ufo with
         {

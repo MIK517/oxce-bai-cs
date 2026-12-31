@@ -73,7 +73,7 @@ public sealed class StrategicWorldNewbornObjectiveArrivalTests
         var initial = Snapshot(content, 17, objective);
         initial = initial with { World = initial.World with { AlienBaseBirthSequence = ulong.MaxValue } };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Base objective birth sequence is exhausted.");
+            OutOfRange("the half hour's tick"));
     }
 
     internal static RuntimeContent Content(int objective, bool earth, int hunterPercentage = 0, bool waveObjective = true) =>

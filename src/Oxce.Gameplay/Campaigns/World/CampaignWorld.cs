@@ -653,15 +653,6 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         steps.Mark(Step + nameof(WorldPreflightPass.BeginWorld));
         if (FlightFuelValuesReason(highest) is { } fuelValuesReason) return fuelValuesReason;
         steps.Mark(Step + nameof(FlightFuelValuesReason));
-        var interruptionReason = MissionInterruptionReason(highest, out var guaranteedResearch);
-        steps.Mark(Step + nameof(MissionInterruptionReason));
-        if (interruptionReason is not null) return interruptionReason;
-        var destructionReason = AlienBaseDestructionReason(highest, ref guaranteedResearch);
-        steps.Mark(Step + nameof(AlienBaseDestructionReason));
-        if (destructionReason is not null) return destructionReason;
-        _pass.DailyResearchForecast = guaranteedResearch;
-        if (PrepareMissionCounterForecasts(highest) is { } counterReason) return counterReason;
-        steps.Mark(Step + nameof(PrepareMissionCounterForecasts));
         if (HuntingReason(highest, speed) is { } huntingReason) return huntingReason;
         steps.Mark(Step + nameof(HuntingReason));
         // The hunting forecasts are final here. The UFO steps up to the half-hour step
@@ -670,7 +661,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         _pass.SharedFlightsReady = true;
         try
         {
-            if (SharedFlightStepsReason(highest, guaranteedResearch, ref steps) is { } sharedReason) return sharedReason;
+            if (SharedFlightStepsReason(highest, ref steps) is { } sharedReason) return sharedReason;
         }
         finally
         {
@@ -684,29 +675,18 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
     }
 
     /// <summary>The world preflight steps that read the shared flight projection (ADR 0033).</summary>
-    private string? SharedFlightStepsReason(CampaignTimeTrigger highest, IReadOnlySet<string>? guaranteedResearch,
-        ref CampaignTimeProfile.Steps steps)
+    private string? SharedFlightStepsReason(CampaignTimeTrigger highest, ref CampaignTimeProfile.Steps steps)
     {
         const string Step = CampaignTimeProfile.WorldPrefix;
         var ufoReason = UfoMovementReason(highest);
         steps.Mark(Step + nameof(UfoMovementReason));
         if (ufoReason is not null) return ufoReason;
-        var missionReason = MissionSchedulingReason(highest, guaranteedResearch);
-        steps.Mark(Step + nameof(MissionSchedulingReason));
-        if (missionReason is not null) return missionReason;
         if (ArrivalContactLossReason(highest) is { } arrivalLossReason) return arrivalLossReason;
         steps.Mark(Step + nameof(ArrivalContactLossReason));
-        var alienBaseReason = AlienBaseActivityReason(highest, guaranteedResearch);
-        steps.Mark(Step + nameof(AlienBaseActivityReason));
-        if (alienBaseReason is not null) return alienBaseReason;
         var baseDetectionReason = UfoBaseDetectionReason(highest);
         steps.Mark(Step + nameof(UfoBaseDetectionReason));
         if (baseDetectionReason is not null) return baseDetectionReason;
-        if (LandingObjectiveBasesReason(highest) is { } landingReason) return landingReason;
-        steps.Mark(Step + nameof(LandingObjectiveBasesReason));
-        if (ObjectiveBasePatrolReason(highest) is { } patrolReason) return patrolReason;
-        steps.Mark(Step + nameof(ObjectiveBasePatrolReason));
-        var detectionReason = UfoHalfHourReason(highest, guaranteedResearch);
+        var detectionReason = UfoHalfHourReason(highest);
         steps.Mark(Step + nameof(UfoHalfHourReason));
         return detectionReason;
     }

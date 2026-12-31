@@ -165,30 +165,6 @@ public sealed class StrategicWorldAlienBaseHuntingTests
         Reload(content, campaign, 17, "hunting-72-hours.sav");
     }
 
-    [Theory]
-    [InlineData("HUNT_TIMER")]
-    [InlineData("HUNT_ZERO_CHANCE")]
-    public void HuntingCraftChecksAreBoundedBeforeMutation(string deployment)
-    {
-        var content = Load();
-        var snapshot = Snapshot(content, "grounded");
-        var owner = snapshot.Bases[0];
-        var craft = owner.Crafts.Single(c => c.RuleId == "SHIP");
-        snapshot = snapshot with
-        {
-            Bases = [owner with { Crafts = [.. owner.Crafts.Where(c => c.RuleId != "SHIP"),
-                .. Enumerable.Range(1, 1000).Select(id => craft with { Id = id })] }],
-            World = snapshot.World with
-            {
-                AlienBases = Enumerable.Range(1, 1001).Select(id => new AlienBaseSnapshot(id,
-                deployment, "RACE_A", 0.2, 0.1)
-                { MinutesSinceLastHuntMissionGeneration = 50 }).ToArray()
-            },
-        };
-        AssertTimeBlocked(CampaignState.Restore(snapshot, content, new MinimumChoices()),
-            "Alien base activity and sight checks exceed the supported work limit.");
-    }
-
     [Fact]
     public void DelayedHuntingCreationMatchesReferenceAndPersists()
     {

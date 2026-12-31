@@ -4,81 +4,6 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
-    private string? AlienBaseGenerationReason(AlienBaseSnapshot alienBase, RuntimeAlienDeploymentRule deployment,
-        RuntimeAlienMissionRule mission, ref long work)
-    {
-        if (alienBase.GenMissionCount == int.MaxValue)
-            return "Alien base generation counter is exhausted.";
-        if (!Enum.IsDefined(mission.Objective) || !Enum.IsDefined(mission.OperationType) || mission.Waves.Count == 0)
-            return "Alien base generation requires a valid mission objective, operation and first wave.";
-        var timer = mission.Waves[0].SpawnTimer;
-        var steps = timer / 30;
-        if (timer > int.MaxValue || (steps / 2 + steps) * 30 > int.MaxValue)
-            return "Alien base mission initial timer exceeds the supported range.";
-        if (!deployment.GenMissionRaceFromAlienBase && mission.HasRaceWeights)
-        {
-            var weights = WorldAlienMissionGeneration.WeightsAt(mission.RaceWeights,
-                unchecked((ulong)campaign.MonthsPassed), race: true);
-            work += weights.Count;
-            if (work > MaximumWorldWork) return AlienBaseWorkReason;
-            _ = WorldAlienMissionGeneration.Total(weights);
-        }
-        var regions = new List<string>();
-        if (mission.TargetBaseOdds > 0)
-        {
-            if (campaign.BaseStates.Count == 0) return "Alien base mission has no player base to target.";
-            foreach (var owner in campaign.BaseStates)
-            {
-                work += campaign.RegionStates.Count;
-                if (work > MaximumWorldWork) return AlienBaseWorkReason;
-                if (LocateGenerationRegion(new(owner.Longitude, owner.Latitude)) is not { } region)
-                    return "Alien base mission cannot locate a player base region.";
-                regions.Add(region);
-            }
-        }
-        if (mission.TargetBaseOdds < 100)
-        {
-            if (mission.HasRegionWeights)
-            {
-                var weights = WorldAlienMissionGeneration.WeightsAt(mission.RegionWeights,
-                    unchecked((ulong)campaign.MonthsPassed), race: false);
-                work += weights.Count;
-                if (work > MaximumWorldWork) return AlienBaseWorkReason;
-                if (WorldAlienMissionGeneration.Total(weights) == 0)
-                    return "Alien base mission selects an empty region.";
-                foreach (var choice in weights)
-                    if (choice.Value != 0) regions.Add(choice.Key);
-            }
-            else
-            {
-                work += campaign.RegionStates.Count;
-                if (work > MaximumWorldWork) return AlienBaseWorkReason;
-                if (LocateGenerationRegion(alienBase.Position) is not { } region)
-                    return "Alien base mission cannot locate its source base region.";
-                regions.Add(region);
-            }
-        }
-        if (work > MaximumWorldWork) return AlienBaseWorkReason;
-        var rules = campaign.Content.RuntimeRules;
-        foreach (var name in regions)
-        {
-            if (!rules.Regions.TryGet(name, out var handle))
-                return "Alien base mission references an undefined region.";
-            var region = rules.Regions[handle].Value;
-            // setRegion follows exactly one missionRegion indirection.
-            if (region.MissionRegionId.Length != 0)
-            {
-                if (region.MissionRegion is not { } fallback)
-                    return "Alien base mission references an undefined fallback region.";
-                region = rules.Regions[fallback].Value;
-            }
-            if (mission.Objective == RuntimeMissionObjective.Site &&
-                (mission.SpawnZone < 0 || mission.SpawnZone >= region.MissionZones.Count))
-                return "Alien base site mission has an invalid spawn zone.";
-        }
-        return null;
-    }
-
     private string? LocateGenerationRegion(WorldPosition position)
     {
         var rules = campaign.Content.RuntimeRules;
@@ -92,24 +17,50 @@ internal sealed partial class CampaignWorld
         var alienBase = _alienBases[index];
         var deployment = AlienBaseRule(alienBase);
         var missionName = WorldAlienMissionGeneration.Choose(deployment.GenMission, campaign.Random);
-        if (missionName.Length == 0 || alienBase.GenMissionCount >= deployment.GenMissionLimit ||
-            !Percent(deployment.GenMissionFrequency)) return;
+        if (missionName.Length == 0) return;
         var rules = campaign.Content.RuntimeRules;
-        var rule = rules.AlienMissions.GetRequiredValue(missionName);
+        // GenerateSupplyMission throws for a mission that no rule defines, whatever the limit and the frequency say.
+        if (!rules.AlienMissions.TryGet(missionName, out var handle))
+            throw new UnsupportedTickException("Alien base generation references an undefined alien mission.");
+        if (alienBase.GenMissionCount >= deployment.GenMissionLimit || !Percent(deployment.GenMissionFrequency)) return;
+        var rule = rules.AlienMissions[handle].Value;
+        // AlienMission::start reads the first wave unchecked (ADR 0045).
+        if (!Enum.IsDefined(rule.Objective) || !Enum.IsDefined(rule.OperationType) || rule.Waves.Count == 0)
+            throw new UnsupportedTickException("Alien base generation requires a valid mission objective, operation and first wave.");
         RequireGeneratedMissionSource(alienBase, deployment);
         string regionId;
         if (Percent(rule.TargetBaseOdds))
         {
-            // Preserve base list order and duplicate regions, as in GenerateSupplyMission.
-            var owner = campaign.BaseStates[campaign.Random.NextInclusive(0, campaign.BaseStates.Count - 1)];
-            regionId = LocateGenerationRegion(new(owner.Longitude, owner.Latitude))!;
+            // The reference locates every base before it draws one, and reads each region unchecked.
+            if (campaign.BaseStates.Count == 0) throw new UnsupportedTickException("Alien base mission has no player base to target.");
+            var regions = new List<string>();
+            foreach (var owner in campaign.BaseStates)
+                regions.Add(LocateGenerationRegion(new(owner.Longitude, owner.Latitude)) ??
+                    throw new UnsupportedTickException("Alien base mission cannot locate a player base region."));
+            regionId = regions[campaign.Random.NextInclusive(0, regions.Count - 1)];
         }
         else if (rule.HasRegionWeights)
+        {
             regionId = WorldAlienMissionGeneration.Choose(WorldAlienMissionGeneration.WeightsAt(rule.RegionWeights,
                 unchecked((ulong)campaign.MonthsPassed), race: false), campaign.Random);
-        else regionId = LocateGenerationRegion(alienBase.Position)!;
-        var region = rules.Regions.GetRequiredValue(regionId);
-        if (region.MissionRegionId.Length != 0) regionId = region.MissionRegionId;
+            if (regionId.Length == 0) throw new UnsupportedTickException("Alien base mission selects an empty region.");
+        }
+        else
+            regionId = LocateGenerationRegion(alienBase.Position) ??
+                throw new UnsupportedTickException("Alien base mission cannot locate its source base region.");
+        if (!rules.Regions.TryGet(regionId, out var regionHandle))
+            throw new UnsupportedTickException("Alien base mission references an undefined region.");
+        var region = rules.Regions[regionHandle].Value;
+        // setRegion follows exactly one missionRegion.
+        if (region.MissionRegionId.Length != 0)
+        {
+            if (region.MissionRegion is not { } fallback)
+                throw new UnsupportedTickException("Alien base mission references an undefined fallback region.");
+            region = rules.Regions[fallback].Value;
+            regionId = rules.Regions.GetExternalId(fallback);
+        }
+        if (rule.Objective == RuntimeMissionObjective.Site && (uint)rule.SpawnZone >= (uint)region.MissionZones.Count)
+            throw new UnsupportedTickException("Alien base site mission has an invalid spawn zone.");
         var id = AllocateMissionId();
         var race = !deployment.GenMissionRaceFromAlienBase && rule.HasRaceWeights
             ? WorldAlienMissionGeneration.Choose(WorldAlienMissionGeneration.WeightsAt(rule.RaceWeights,
@@ -118,7 +69,7 @@ internal sealed partial class CampaignWorld
         var area = -1;
         if (rule.Objective == RuntimeMissionObjective.Site)
         {
-            var areas = rules.Regions.GetRequiredValue(regionId).MissionZones[rule.SpawnZone].Areas;
+            var areas = region.MissionZones[rule.SpawnZone].Areas;
             if (areas.Count != 0) area = campaign.Random.NextInclusive(0, areas.Count - 1);
         }
         var countdown = WorldTrajectory.SpawnCountdown(checked((int)rule.Waves[0].SpawnTimer), campaign.Random);

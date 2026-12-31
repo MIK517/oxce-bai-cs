@@ -82,8 +82,8 @@ public sealed class StrategicWorldDailyBaseResearchTests
                 { DeploymentId = "QUIET_OTHER_BASE", PreservationKey = "alien-base:generated:9" }],
             },
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien base self-destruction cannot resolve an ambiguous marker identity.");
+        AssertTimeRefusedByItsDraws(content, initial, "Alien base self-destruction cannot resolve an ambiguous marker identity.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
     }
 
     internal static CampaignSnapshot Snapshot(RuntimeContent content, ulong seed, bool visible)
@@ -107,20 +107,48 @@ public sealed class StrategicWorldDailyBaseResearchTests
     [Fact]
     public void ATransferredCraftThatFollowsADeletedBaseIsARefusalOfTheReferenceLoadCrash()
     {
+        const string reason = "A transferred craft follows the alien base, which a reference save cannot hold.";
         var content = Content();
-        var initial = Snapshot(content, 17, false);
+        AssertTimeRefusedByItsDraws(content, WithTransferredFollower(Snapshot(content, 17, false), delivered: false), reason,
+            static after => !after.CompletedResearch.Contains("BONUS"));
+        // The same with research that is certain to destroy the base.
+        var certain = Content("CORE");
+        AssertTimeRefused(CampaignState.Restore(WithTransferredFollower(Snapshot(certain, 17, false), delivered: false), certain,
+            new SplitMix64RandomSource(17)), reason);
+    }
+
+    [Fact]
+    public void ADeliveredTransferIsNoFollowerOfADeletedBase()
+    {
+        var content = Content("CORE");
+        var campaign = CampaignState.Restore(WithTransferredFollower(Snapshot(content, 17, false), delivered: true), content,
+            new SplitMix64RandomSource(17));
+        campaign = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(campaign.Capture()), content, 17,
+            "delivered-follower-before.sav").Campaign;
+        var before = Assert.Single(campaign.Capture().Bases[0].Transfers);
+        Assert.True(before.Delivered);
+        Assert.Equal(WorldTargetKind.AlienBase, before.Craft!.Logistics!.Destination!.Kind);
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(7, Assert.Single(campaign.Capture().World.AlienBases).Id);
+        // Only the delivered craft still names the base that is gone, and its save loads and goes on.
+        campaign = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(campaign.Capture()), content, 17,
+            "delivered-follower-after.sav").Campaign;
+        AdvanceUnblocked(campaign, 1);
+    }
+
+    private static CampaignSnapshot WithTransferredFollower(CampaignSnapshot initial, bool delivered)
+    {
+        var owner = initial.Bases[0];
+        var ship = owner.Crafts.Single(craft => craft.RuleId == "SHIP");
         var target = new WorldTargetReference(WorldTargetKind.AlienBase, "QUIET_RESEARCH_MARKER", 6, 0.2, 0.1);
-        initial = initial with
+        return initial with
         {
-            Bases = [initial.Bases[0] with
+            Bases = [owner with
             {
-                Transfers = [new(101, 1, CampaignTransferKind.Craft, "SHIP", 1, Craft:
-                    initial.Bases[0].Crafts.Single(craft => craft.RuleId == "SHIP") with { Id = 999, Logistics =
-                        initial.Bases[0].Crafts.Single(craft => craft.RuleId == "SHIP").Logistics! with { Destination = target } })],
+                Transfers = [new(101, delivered ? 0 : 1, CampaignTransferKind.Craft, "SHIP", 1,
+                    Craft: ship with { Id = 999, Logistics = ship.Logistics! with { Destination = target } }, Delivered: delivered)],
             }],
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "A transferred craft follows the alien base, which a reference save cannot hold.");
     }
 
     [Fact]
@@ -186,14 +214,13 @@ public sealed class StrategicWorldDailyBaseResearchTests
     [Theory]
     [InlineData(-5)]
     [InlineData(5)]
-    public void OptionalBaseActivityCannotMaskLaterScoreOverflow(int score)
+    public void AScoreOverflowsOnlyWithoutTheBaseThatBalancesIt(int score)
     {
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-activity");
         var content = Content(points: score < 0 ? 7 : -7, followingScore: score);
         var initial = ActivitySnapshot(content, score < 0 ? int.MinValue + 3 : int.MaxValue - 3);
-        for (ulong seed = 1; seed <= 32; seed++)
-            AssertTimeBlocked(CampaignState.Restore(initial with { RandomState = seed }, content, new SplitMix64RandomSource(seed)),
-                "UFO alien activity exceeds the supported range.");
+        AssertTimeRefusedByItsDraws(content, initial, "UFO alien activity exceeds the supported range.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
     }
 
     [Theory]

@@ -52,7 +52,7 @@ internal static class WorldObjectiveBaseSpawn
         var areas = WorldGeometry.MissionAreas(region, zone);
         RuleHandle<AlienDeploymentRuleFamily> selected = default;
         var wantsFake = false;
-        for (var attempt = 1; attempt <= 100; attempt++)
+        for (var attempt = 1; ; attempt++)
         {
             var area = areas[random.NextInclusive(0, areas.Count - 1)];
             var point = new WorldPosition(
@@ -71,6 +71,5 @@ internal static class WorldObjectiveBaseSpawn
             if (insideLand(point) && WorldGeometry.InsideRegion(region, point, ignoreTechnicalRegion) &&
                 insideFakeWater(point) == wantsFake) return new(point, selected);
         }
-        throw new InvalidOperationException("Base objective search exceeded its finite bound.");
     }
 }

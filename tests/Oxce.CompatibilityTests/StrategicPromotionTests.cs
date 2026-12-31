@@ -225,7 +225,7 @@ public sealed class StrategicPromotionTests
         // Branch audit X-M1: MarkUfoMovement refuses a reason that is not in WorldMarkReasons, the list the refusal
         // inventory's generator reads into its mark class and checks against its MARKS.
         var decided = typeof(CampaignWorld).GetMethod("DecidedMark", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-        Assert.Equal(6, CampaignWorld.WorldMarkReasons.Count);
+        Assert.Equal(4, CampaignWorld.WorldMarkReasons.Count);
         foreach (var reason in CampaignWorld.WorldMarkReasons) Assert.Equal(reason, decided.Invoke(null, [reason]));
         var error = Assert.Throws<System.Reflection.TargetInvocationException>(() => decided.Invoke(null, ["A new restriction."]));
         Assert.Equal("The mark 'A new restriction.' is not a decided mark.", Assert.IsType<InvalidOperationException>(error.InnerException).Message);

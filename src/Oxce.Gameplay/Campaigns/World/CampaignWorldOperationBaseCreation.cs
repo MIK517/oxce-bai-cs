@@ -1,3 +1,4 @@
+using Oxce.Mods.Rulesets.CampaignStart;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
@@ -77,12 +78,12 @@ internal sealed partial class CampaignWorld
                 return OperationBaseIdentityReason;
         }
         for (var index = 0; index < regionScores.Length; index++)
-            if (!regionScores[index].Add(minimumRegions[index], certain: false) ||
-                !regionScores[index].Add(maximumRegions[index], certain: false))
+            if (!regionScores[index].Add(minimumRegions[index]) ||
+                !regionScores[index].Add(maximumRegions[index]))
                 return ForecastLimits.MissionOperationBaseActivityRange;
         for (var index = 0; index < countryScores.Length; index++)
-            if (!countryScores[index].Add(minimumCountries[index], certain: false) ||
-                !countryScores[index].Add(maximumCountries[index], certain: false))
+            if (!countryScores[index].Add(minimumCountries[index]) ||
+                !countryScores[index].Add(maximumCountries[index]))
                 return ForecastLimits.MissionOperationBaseActivityRange;
         return null;
 
@@ -107,4 +108,39 @@ internal sealed partial class CampaignWorld
                 }
         }
     }
+
+    private readonly record struct SpawnArea(WorldPosition Center, double Radius);
+
+    private static bool TrySpawnArea(MissionArea area, out SpawnArea result)
+    {
+        result = default;
+        ValidateWaypointPosition(area.LongitudeMinimum, area.LatitudeMinimum);
+        ValidateWaypointPosition(area.LongitudeMaximum, area.LatitudeMaximum);
+        // A point has no uncertain latitude interval. Preserve Target's pole
+        // normalization already supported by the former point-origin projection.
+        if (area.IsPoint)
+        {
+            result = new(WorldPosition.Create(area.LongitudeMinimum, area.LatitudeMinimum), 0);
+            return true;
+        }
+        // Keep the whole raw latitude interval within a single pole domain.
+        if (Math.Min(area.LatitudeMinimum, area.LatitudeMaximum) < -Math.PI / 2 ||
+            Math.Max(area.LatitudeMinimum, area.LatitudeMaximum) > Math.PI / 2) return false;
+        var longitudeWidth = Math.Abs(area.LongitudeMaximum - area.LongitudeMinimum);
+        var latitudeWidth = Math.Abs(area.LatitudeMaximum - area.LatitudeMinimum);
+        var center = WorldPosition.Create((area.LongitudeMinimum + area.LongitudeMaximum) / 2,
+            (area.LatitudeMinimum + area.LatitudeMaximum) / 2);
+        // A path along the meridian and parallel bounds every point in the rectangle.
+        result = new(center, Math.Min(Math.PI, (longitudeWidth + latitudeWidth) / 2));
+        return true;
+    }
+
+    /// <summary>
+    /// The bound of where a rectangle's birth can land. A latitude beyond a pole is folded by the target's setters to anywhere
+    /// on the other side of the meridian, so the whole globe bounds it (S16a); a point or an interval inside the domain is the
+    /// exact bound of <see cref="TrySpawnArea"/>.
+    /// </summary>
+    private static SpawnArea SpawnAreaBound(MissionArea area) =>
+        TrySpawnArea(area, out var bound) ? bound : new(WorldPosition.Create(
+            (area.LongitudeMinimum + area.LongitudeMaximum) / 2, (area.LatitudeMinimum + area.LatitudeMaximum) / 2), Math.PI);
 }

@@ -166,16 +166,6 @@ public sealed class StrategicInfiltrationTests
     }
 
     [Fact]
-    public void SuppressedCountriesReserveAllPossibleSearchRetriesBeforeMutation()
-    {
-        var countryRules = string.Join("\n", Enumerable.Range(0, 4000).Select(index =>
-            $"  - {{type: INF_C{index}, labelLon: 8, labelLat: 2, areas: [[0, 20, -10, 10]]}}"));
-        var content = Load("allowAlienBasesOnWrongTextures: false\nalienDeployments:\n  - {type: INF_BASE, fakeUnderwaterSpawnChance: 100}\ncountries:\n" + countryRules);
-        AssertTimeBlocked(CampaignState.Restore(Initial(content), content, new SplitMix64RandomSource(17)),
-            "Infiltration country search exceeds the supported work limit.");
-    }
-
-    [Fact]
     public void CountryBorderBirthIgnoresRegionSpawnZoneAndUsesDummyTexture()
     {
         var content = Load("""

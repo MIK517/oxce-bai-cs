@@ -35,8 +35,6 @@ public interface ICampaignResearchProductionQuery
 /// <summary>Read-only proof for guards that run before the daily research handler.</summary>
 internal interface ICampaignResearchPreflight
 {
-    IReadOnlySet<string> GuaranteedResearchAfterDailyProgress();
-    IReadOnlySet<string> PossibleResearchAfterDailyProgress();
     bool TryForecastDailyStocks(ref long work, out DailyResearchStockForecast forecast, bool includeDiscoveries = false);
     bool TryForecastDailyWorldStocks(ref long work, out DailyResearchStockForecast forecast);
     bool HasDisabledDailyProjects(ref long work);
@@ -201,46 +199,6 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             additions += slotAdditions;
         }
         return ResearchDiaryCapacityFits(additions);
-    }
-
-    IReadOnlySet<string> ICampaignResearchPreflight.GuaranteedResearchAfterDailyProgress()
-    {
-        var rules = _content.RuntimeRules.Research;
-        var finishing = FinishingResearchTopics();
-        if (finishing.Count == 0) return _completedResearch;
-
-        var possible = DailyResearchPossibilities(finishing);
-        var possiblyDisabled = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var id in possible)
-            if (rules.TryGet(id, out var handle)) possiblyDisabled.UnionWith(rules[handle].Value.Disables);
-
-        var guaranteed = new HashSet<string>(_completedResearch, StringComparer.Ordinal);
-        foreach (var id in finishing)
-        {
-            AddGuaranteed(id);
-            AddGuaranteed(rules.GetRequiredValue(id).Lookup);
-        }
-        guaranteed.ExceptWith(possiblyDisabled);
-        return guaranteed;
-
-        void AddGuaranteed(string id)
-        {
-            // Repeatable research is not marked discovered, and disabled topics are ignored.
-            // Re-enabling and random/automatic discoveries can only add uncertain outcomes;
-            // they must not authorize an otherwise unavailable event payload tick.
-            if (rules.TryGet(id, out var handle) && !rules[handle].Value.Repeatable &&
-                _researchRuleStatus.GetValueOrDefault(id) != 2)
-                guaranteed.Add(id);
-        }
-    }
-
-    IReadOnlySet<string> ICampaignResearchPreflight.PossibleResearchAfterDailyProgress()
-    {
-        var finishing = FinishingResearchTopics();
-        if (finishing.Count == 0) return _completedResearch;
-        var possible = DailyResearchPossibilities(finishing);
-        possible.UnionWith(_completedResearch);
-        return possible;
     }
 
     private HashSet<string> FinishingResearchTopics()

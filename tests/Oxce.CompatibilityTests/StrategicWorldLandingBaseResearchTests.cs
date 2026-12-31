@@ -77,8 +77,7 @@ public sealed class StrategicWorldLandingBaseResearchTests
         AssertTimeRefusedByItsDraws(content, initial.WithNextId("ARRIVAL_BASE", int.MaxValue), OutOfRange("the half hour's tick"),
             static after => after.World.AlienBases.Count == 0);
         var exhausted = initial with { World = initial.World with { AlienBaseBirthSequence = ulong.MaxValue } };
-        AssertTimeBlocked(CampaignState.Restore(exhausted, content, new SplitMix64RandomSource(17)),
-            "Base objective birth sequence is exhausted.");
+        AssertTimeRefusedByItsDraws(content, exhausted, OutOfRange("the half hour's tick"), static after => after.World.AlienBases.Count == 0);
         var score = initial with { Regions = initial.Regions.Select(region => region with { ActivityAlien = [int.MaxValue] }).ToArray() };
         AssertTimeBlocked(CampaignState.Restore(score, content, new SplitMix64RandomSource(17)),
             "UFO alien activity exceeds the supported range.");

@@ -69,7 +69,7 @@ public sealed class StrategicAdoptionTests
         "CampaignWorld._detectionFrame", "CampaignWorld._detectionInputs", "CampaignWorld._detectionOutputs", "CampaignWorld._anyDetectionScript",
         "CampaignWorld._detectionUfoStats", "CampaignWorld._detectionUfoBonus", "CampaignWorld._huntingCandidates", "CampaignWorld._huntingFacts",
         "CampaignWorld._eventUfos", "CampaignWorld._eventUfoPositions",
-        "CampaignWorld._ufoIsAttackingThisTick", "CampaignWorld._finalResearch", "CampaignWorld._globeLandQueryWork",
+        "CampaignWorld._ufoIsAttackingThisTick", "CampaignWorld._finalResearch",
         "CampaignWorld._pass", "CampaignWorld._ufoArrivalEndedTick",
     ];
 

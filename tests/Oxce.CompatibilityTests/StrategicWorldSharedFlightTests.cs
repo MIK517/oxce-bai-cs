@@ -23,8 +23,7 @@ public sealed class StrategicWorldSharedFlightTests
         // Only a tick on a shadow has forecasts, which read the flights (ADR 0058).
         AdvanceUnblocked(campaign, 1);
 
-        // The landing-base step (arrival, flight end) and the half-hour arrival check reuse the
-        // projection stored by the movement step.
-        Assert.True(CampaignWorld.VerifiedSharedFlightReads - before >= 3);
+        // The movement step asks for the end of the flight pass with the projection that it stored.
+        Assert.True(CampaignWorld.VerifiedSharedFlightReads - before >= 1);
     }
 }

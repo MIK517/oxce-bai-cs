@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 136, bound 183, action 203, mark 46, input 494; 1083 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 134, bound 174, action 203, mark 37, input 493; 1062 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -90,11 +90,9 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Country provider '{name}' was not preflighted." — `Oxce.Gameplay/Campaigns/GeoscapeCountryQueries.cs`
 - "Country script requires unsupported binding {binding.Name}." — `Oxce.Gameplay/Campaigns/CampaignMonthly.cs`
 - "Craft shield stats changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
-- "Craft sight range changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBases.cs`
 - "Craft speed changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs` (+2)
 - "Craft speed range was checked before the craft changed base." — `Oxce.Gameplay/Campaigns/CampaignAirborneTransfers.cs`
 - "Craft was not found or is unresolved." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
-- "Deleted base follower speed changed after preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs`
 - "Detection UFO provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
 - "Detection armor link was not preflighted." — `Oxce.Gameplay/Campaigns/World/WorldDetectionArmorLinks.cs`
 - "Detection armor provider was not preflighted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionUnitStats.cs`
@@ -196,8 +194,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A resized battle map of {width}x{length}x{height} is outside the supported size." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "A retaliation spawn timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "A strategic event payload spawns more soldiers than supported." — `Oxce.Gameplay/Campaigns/CampaignEvents.cs`
-- "Alien base generation counter is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
-- "Alien base mission initial timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
 - "Alien base mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Alien bases or mission sites exceed the supported population limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseMonthly.cs`
 - "Alien containment usage for prison type {prisonType} exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
@@ -215,9 +211,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Base coordinates are outside their supported range." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs`
 - "Base detection inputs are outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
 - "Base identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs`
-- "Base objective birth sequence is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
 - "Base objective population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
-- "Base objective search exceeded its finite bound." — `Oxce.Gameplay/Campaigns/World/WorldObjectiveBaseSpawn.cs`
 - "Base personnel including incoming transfers exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Base staff released from unknown projects exceeds the supported range." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Construction reduction exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
@@ -250,7 +244,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Detection script exceeds the supported event execution limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionScripts.cs`
 - "Encoded extension state is {stream.Length} bytes; the limit is {limits.MaximumEncodedBytes}." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Encoded extension state is {utf8Json.Length} bytes; the limit is {limits.MaximumEncodedBytes}." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
-- "Endless infiltration restart timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInfiltration.cs`
 - "Extension manifest exceeds the {maximumBytes}-byte limit." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "Extension root contains {directories.Length} directories; the limit is {options.MaximumExtensions}." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "Extension state exceeds the depth limit of {limits.MaximumDepth}." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
@@ -270,10 +263,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Ignored UFO contacts exceed the supported limit." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "Immediate mission waves exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "Incoming quantity for item '{transfer.RuleId}' exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
-- "Infiltration country search exceeded its finite bound." — `Oxce.Gameplay/Campaigns/World/WorldInfiltration.cs`
 - "Lost craft count exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCraftLosses.cs`
 - "Marker identity range is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
-- "Mission counter forecasts exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionInterruption.cs`
 - "Mission operation base IDs are exhausted or collide." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
 - "Mission operation base activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Mission operation base birth sequence is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
@@ -290,7 +281,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Mission site deployment or despawn event weights exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
 - "Mission site duration is outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteSpawning.cs`
 - "OXCE save exceeds the {maximumBytes}-byte YAML input limit." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
-- "Operation-base search exceeded its finite bound." — `Oxce.Gameplay/Campaigns/World/WorldOperationBaseSpawn.cs`
 - "Order accounting exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)
 - "Order exceeds the bounded transfer count." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Order exceeds the reference 32-bit transaction range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
@@ -355,11 +345,10 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Transformation history exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Transformation identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs` (+1)
 - "UFO alien activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO contact marker IDs are exhausted or collide with a saved UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs` (+2)
+- "UFO contact marker IDs are exhausted or collide with a saved UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs` (+1)
 - "UFO escort speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "UFO hunt speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "UFO hunting stats exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "UFO landing marker IDs are exhausted or collide with a saved UFO." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs`
 - "UFO shield arithmetic exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Vehicle dimensions exceed their supported range." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
 - "Waypoint IDs are exhausted or collide with a saved waypoint." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -577,16 +566,10 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 
 ## Marks: what the forecasts on a promoted tick's shadow cannot prove (ADR 0035, "Promotion"), or their work budgets, which are lifted there (ADR 0058); they have no effect, and what the shadow cannot run is a decided refusal of ADR 0045
 
-- "A deleted alien base's following craft speed alternatives are not followed by the forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs`
-- "A deleted alien base's following escort speed alternatives are not followed by the forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs`
 - "Aggressive retaliation base selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Alien base activity and sight checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Alien base monthly processing exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Alien mission source base lookups exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Arc scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Arrival item reuse exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Base objective creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Base objective patrol discovery exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Craft flight fuel checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Craft flight fuel refunds exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Craft production ID forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
@@ -596,7 +579,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Destroyed UFO follower cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Detection scripts are not proven by a forecast." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetection.cs`
 - "Event scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Infiltration country search exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Mission operation base creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Mission script base targeting exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Mission scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
@@ -611,7 +593,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Research diary forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Research recovery exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Research score forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Retaliation mission cleanup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Soldier production exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "UFO arrival follower checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "UFO destination requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
@@ -622,7 +603,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "UFO state requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "UFO takeoff target lookup exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "UFO waypoint arrival requires mission simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
-- "UFO waypoint land selection exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 
 ## Invalid content or save input (the reference throws, crashes or misbehaves; ADR 0036 and earlier decision records hold the choices)
 
@@ -674,13 +654,13 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A {what} must reference a positive identity." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A {what} position is not finite." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A {what} position is outside the globe coordinate range." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Airborne craft coordinates are invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs` (+1)
+- "Airborne craft coordinates are invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Airborne craft fuel or takeoff state is out of range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Alien Deployment {name} not found." — `Oxce.Gameplay/Battles/BattleNextStage.cs`
 - "Alien base IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Alien base birth identity exceeds its saved sequence." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Alien base counters cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Alien base generation references an undefined alien mission." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBases.cs`
+- "Alien base generation references an undefined alien mission." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
 - "Alien base generation requires a valid mission objective, operation and first wave." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseGeneration.cs`
 - "Alien base hunting cannot locate its source region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
 - "Alien base hunting references an undefined fallback region." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
@@ -705,7 +685,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Alien mission IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Alien mission cannot expire while UFOs still reference it." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "Alien mission counters cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Alien mission interruption references undefined research." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionInterruption.cs` (+1)
+- "Alien mission interruption references undefined research." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionInterruption.cs`
 - "Alien mission wave spawning requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "An intercepted UFO's race is not defined." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "An intercepted UFO's wave is not defined." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
@@ -726,8 +706,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Base module tile {x}, {y}, {z} lies past the last whole block of the {_map.Width}x{_map.Length} base defense map." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Base objective hunting timer cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
 - "Base objective marker is another kind of target's type name." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
-- "Base objective references an unavailable deployment." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs` (+1)
-- "Base objective texture weights select an unavailable deployment." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs` (+1)
+- "Base objective references an unavailable deployment." — `Oxce.Gameplay/Campaigns/World/WorldObjectiveBaseSpawn.cs`
+- "Base objective texture weights select an unavailable deployment." — `Oxce.Gameplay/Campaigns/World/WorldObjectiveBaseSpawn.cs`
 - "Base personnel counts cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Battle generation needs the installation's terrain files, which the host has not attached." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "Battle item ID {highest} leaves no ID for the next item." — `Oxce.Gameplay/Battles/BattleStateItems.cs`
@@ -890,7 +870,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Fixed weapon {weapon.ItemType} loads several layout ammo items from the craft inventory tile." — `Oxce.Gameplay/Battles/Generation/XcomCargo.cs`
 - "Generated event history contains an invalid name or count." — `Oxce.Gameplay/Campaigns/World/CampaignWorldEvents.cs`
 - "Immediate generated mission source identity is ambiguous." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseHunting.cs`
-- "Infiltration country has no spawn areas." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInfiltration.cs` (+1)
+- "Infiltration country has no spawn areas." — `Oxce.Gameplay/Campaigns/World/WorldInfiltration.cs`
 - "Initial world entry requires a valid UFO mission and trajectory." — `Oxce.Gameplay/Campaigns/World/CampaignWorldScheduling.cs`
 - "Invalid craft weapon maintenance values." — `Oxce.Gameplay/Campaigns/CraftServicing.cs`
 - "Invalid facility refund item." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
@@ -1088,7 +1068,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "UFO base detection requires a valid mission link." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
 - "UFO counters cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "UFO dispatch requires its stable unique identity." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
-- "UFO forecast requires a mission link." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionInterruption.cs`
 - "UFO hunting or escort state requires a valid original waypoint." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHunting.cs`
 - "UFO site follower craft cannot change destination." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfoSiteFollowers.cs`
 - "UFO speed is invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs` (+3)

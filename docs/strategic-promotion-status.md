@@ -21,7 +21,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S5 ten-minute ticks promoted, five-second ones by a test of their events | Done (2026-12-31) |
 | S6 the forecasts of mission sites | Done (2026-12-31) |
 | S7 the forecasts of newborn ships and of a base's hunting | Done (2026-12-31) |
-| S8 the forecasts of saved missions' waves and of alien bases | Planned |
+| S8 the forecasts of saved missions' waves and of alien bases | Done (2026-12-31) |
 | S9 the forecasts of the UFOs' half hour, movement and events | Planned |
 | S10 the forecasts of hunting, crafts and fuel | Planned |
 | S11 the month and the entry into the world | Planned |
@@ -691,6 +691,52 @@ left; it goes with the rest in S9 and S10.
 **The review of S7** (2 Medium, 3 Low) is closed: a month plays past an undrawn number that an alien base holds too, as the saved
 bases enter `AlienBaseMonthlyReason` before the possible births; the shared marker and number as above; and texts and blank lines.
 
+## S8 — The forecasts of saved missions' waves and of alien bases (2026-12-31)
+
+Gone: `MissionSchedulingReason`, `DueWaveSteps` and the geometry work of `CampaignWorldMissions`; the forecasts of
+`CampaignWorldObjectiveBases`, `CampaignWorldInfiltration`, `CampaignWorldAlienBases`, `CampaignWorldAlienBaseCleanup`,
+`CampaignWorldAlienBaseGeneration` and `CampaignWorldMissionInterruption`; the scores and the landing numbers of the UFOs' half
+hour, `ArrivesOnGround`, the research that a tick may or must complete (`GuaranteedResearchAfterDailyProgress`,
+`PossibleResearchAfterDailyProgress`), and what all these kept in `CampaignWorldPreflightPass`.
+
+**Each deleted sentence with its reason** (ADR 0058):
+
+| Sentence | Reason |
+|---|---|
+| Seven budgets (base objective creation and patrol discovery, the infiltration's countries, a UFO's waypoint on land, alien base activity and sight, source base lookups, retaliation cleanup) | Played |
+| The two marks of a deleted base's followers (craft and escort speed alternatives) | Played |
+| "Immediate mission waves exceed the supported work limit." over all missions | Played: `ThinkMission` keeps the bound for one mission |
+| "UFO alien activity exceeds the supported range." for a base, an objective or a UFO | Refused by execution: `ScoreUfoActivity`, same sentence, when the sum itself leaves the range; a landed UFO's doubled score past it plays where the sum stays inside |
+| "UFO landing marker IDs are exhausted or collide with a saved UFO." | Exhausted: refused by execution, checked arithmetic, where a number is drawn. Held: played, as two UFOs may show one landing number in the reference, which finds a UFO by its unique number |
+| "Base objective birth sequence is exhausted.", "Alien base mission initial timer exceeds ..." | Refused by execution: checked arithmetic, the general sentence |
+| "Mission counter forecasts exceed ...", "Endless infiltration restart timer exceeds ..." | Refused by execution: `CanAdvanceWaveCounters` and `OrdinaryUfoWaveRun`, "Alien mission wave spawning requires world simulation." |
+| "Alien mission IDs or population ..." for a daily mission | Refused by execution: `AllocateMissionId`, checked arithmetic and `RequireGeneratedMissionSource` |
+| "Alien base generation counter is exhausted." | Cannot happen: a base sends a mission only while its count is below the limit |
+| The markers' numbers, population, position and deployment of an objective base; a country without areas; weights past the range; a mission that ends while a UFO or a base names it; a wave that cannot run | Refused by execution since S6 and S7, or by `WorldInfiltration`, same sentences |
+| "Alien base self-destruction references undefined research.", "... cannot resolve an ambiguous marker identity.", "A transferred craft follows the alien base ..." | Moved: `DestroyAlienBasesDaily`, same sentences; the last two only for a base that is destroyed, the last now also when the research is certain, where the day played before, and not for a delivered transfer, which is no craft any more |
+| "Alien mission interruption references undefined research." | Moved: `InterruptMissionsDaily`, same sentence |
+| The daily generation's: undefined mission; objective, operation and first wave; no player base, one without a region; empty, undefined and fallback region; source region; site zone | Moved: `GenerateAlienBaseMission`, same sentences. The undefined mission before the limit and the frequency, as in the reference; all else only for a mission that is sent |
+| "A mission area can generate an invalid UFO waypoint." for a whole area | Moved: `AdvanceOrdinaryWaypoint` and `ArriveForBaseAssault`, for the place that is drawn |
+| "UFO forecast requires a mission link." | Refused by what stays: `RequireUfoMission` |
+
+- **Guards made refusals or gone:** "Craft sight range changed after world preflight." is "Craft weapon sight bonuses exceed the supported
+  range." and "Deleted base follower speed changed after preflight." the sentence of a craft's speed; the searches of `WorldInfiltration`,
+  `WorldObjectiveBaseSpawn` and `WorldOperationBaseSpawn` have no end past their last attempt, which always returned.
+- **A tick is refused by its own draws alone:** a base that uncertain research may destroy, a score that only one outcome overflows.
+- **The landing numbers were S9's.** They went now because the half hour can no longer tell which wave a UFO without a wave number belongs to
+  after the missions' pass, by which it refused a tick that makes a site and draws no number.
+- **Until S9 and S10** the forecasts of the UFOs' movement read a mission that the same tick interrupts as going on, and those of
+  hunting a craft that follows a base destroyed in the tick as still flying to it. Only invalid data could then refuse where execution
+  plays.
+- **The debriefing** destroys a base by `ReturnAlienBaseCraftFollowers` and `ClearAlienBaseLinks`, which run without a shadow and got no new check.
+
+The moved checks were taken out in three batches, and their tests failed. "Alien base mission selects an empty region." stands behind another
+check of the same test in its batch and is known by reading: without it the next sentence, of an undefined region, comes. Tests that only met a
+budget are gone.
+
+**The review of S8** (5 Medium, 2 Low) is closed: a landed UFO's doubled score by the sum; tests of that, of a delivered transfer, of the
+transferred craft under certain research and of the wave limit for each mission alone; and the texts of ADR 0045, a comment and the inventory's tool.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on" or section:
@@ -734,27 +780,24 @@ From this branch:
   `IdentityHeld` and `AssertTimeRefusedByItsDraws` (a tick that only some seeds refuse).
 - **S7:** `RequireGeneratedMissionSource`, `MissionExpiryReason(mission, rule)`, the checks of `SpawnMissionAlienBase`; `StrategicGeneratedMissionCheckTests`
   (a mission that a base sends, daily and against a craft, with one invalid value each), which a check of a generated mission joins.
+- **S8:** the checks of `GenerateAlienBaseMission`, `RequireDeletableAlienBase`; `StrategicGeneratedMissionCheckTests` with the daily
+  mission's own values (`weights`).
 
 ## Next
 
-**S8, the forecasts of saved missions' waves and of alien bases** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S8;
-ADR 0058, "A forecast is deleted with a reason for each of its sentences"). If it grows, the bases by day become the next part.
+**S9, the forecasts of the UFOs' half hour, movement and events** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S9;
+ADR 0058, "A forecast is deleted with a reason for each of its sentences").
 
-- What goes: "S3b", "What goes and what stays", row S8: the forecasts of `CampaignWorldMissions` (`MissionSchedulingReason`,
-  `DueWaveSteps`, the geometry work), `CampaignWorldObjectiveBases` (`LandingObjectiveBaseReason`, `ReserveObjectiveBase`),
-  `CampaignWorldAlienBases`, `CampaignWorldAlienBaseCleanup`, `CampaignWorldAlienBaseGeneration`, `CampaignWorldInfiltration`,
-  `CampaignWorldMissionInterruption` and `CampaignWorldIdentityNamespaces`.
-- What stays: `ReserveOperationBaseCreation` and `PlanMissionOperation`, for the interception, the scheduling command and the
-  debriefing, which run on the campaign itself: they must stay as strict as execution (`numbersAreDrawn` tells the month's shadow
-  from them). `SpawnAreaBound` and `LocateGenerationRegion` stay with them.
-- Already in execution since S7, for a mission born in the tick: the limits of an objective base, the end of a mission that
-  something names, a chain's length, a waypoint off the globe, the source's identity, the number of missions. Read each sentence of the saved missions
-  against these first; most need a test for the saved case alone.
-- Values that only a forecast looks at: the area of a waypoint at an arrival (`ValidateWaypointAreas`; a birth asks `NormalizeWaypoint` for the drawn place), and what the daily generation asks of its
-  mission, zone and fallback region (`CampaignWorldAlienBaseGeneration`). Guards: the searches past their bound in
-  `WorldInfiltration`, `WorldObjectiveBaseSpawn` and `WorldOperationBaseSpawn`.
-- `CampaignWorldPreflightPass` loses `ObjectiveBasesBeforeHunting` and the scores of objective bases with their last reader.
-- The budgets and marks that this family sets go, with their tests or as outcomes; regenerate the inventories. The staged mode over
-  the classes touched (waves, objective bases, infiltration, alien bases, interruption).
+- What goes: "S3b", "What goes and what stays", row S9: the forecasts of `CampaignWorldDetection` (`UfoHalfHourReason`, which has the contact
+  numbers left), `CampaignWorldUfos` (`UfoMovementReason`), `CampaignWorldEvents`, `CampaignWorldDetectionScripts` and
+  `CampaignWorldBaseDetection`, with their budgets and marks.
+- What stays: what an interception step proves on the campaign itself (`ActivityRange`, the numbers of a step), and the event's ad hoc
+  missions for the debriefing, which S11 takes.
+- Values that only a forecast looks at: a UFO's shield numbers, a landed ship's timer and altitude, and what a base assault's outcome asks of the
+  base's crafts and their hunters (`BaseAssaultReason`). A held contact number (`STR_UFO`) is already refused by `AllocateUfoId`.
+- Guards: `CampaignWorldEvents.Schedule`, the "not preflighted" providers of the detection scripts and `CampaignTimeScriptValues`.
+- The forecasts of hunting and crafts (S10) still read `UfoAfterTimedTransitions`, `EndsUfoFlightPass` and the pursuit's steps: look for the
+  readers before a helper goes.
+- Regenerate the inventories. The staged mode over the classes touched (transit, landing, detection, events, base attacks).
 
-Then S9 (the UFOs' half hour, movement and events). Open decisions: none.
+Then S10 (hunting, crafts and fuel). Open decisions: none.

@@ -153,24 +153,17 @@ internal sealed partial class CampaignWorld
                 var key = (rules.Crafts.GetExternalId(craft.Rule), craft.Id);
                 var state = _pass.HuntingCraftForecast[key];
                 var returnHome = false;
-                // Daily base removal and half-hour site expiry return followers
-                // before the ten-minute fuel and hunter target-selection callers.
+                // Half-hour site expiry returns followers before the ten-minute fuel and hunter target-selection
+                // callers. Daily base removal does so too, which only execution reads (S8, until S10).
                 if (state.Destination is { Kind: WorldTargetKind.MissionSite } siteTarget && highest >= CampaignTimeTrigger.ThirtyMinutes)
                 {
                     work += _sites.Count;
                     if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
                     returnHome = ReturnsFromSiteBeforeMovement(siteTarget, highest);
                 }
-                if (state.Destination is { Kind: WorldTargetKind.AlienBase } baseTarget && highest >= CampaignTimeTrigger.OneDay)
-                {
-                    work += _alienBases.Count;
-                    if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;
-                    returnHome = _alienBases.Any(alienBase => FollowsAlienBase(baseTarget, alienBase) &&
-                        BaseDestroyedAfterDailyResearch(alienBase, _pass.DailyResearchForecast));
-                }
                 if (state.Status != "STR_OUT" && !returnHome) continue;
                 // The reference reads no base name and no normalization. A position the forecast cannot bound leaves the craft to the shadow;
-                // an STR_OUT craft is refused earlier by CraftMovementReason, so this is reached by a craft returning home from a site or base.
+                // an STR_OUT craft is refused earlier by CraftMovementReason, so this is reached by a craft returning home from a site.
                 if (!new WorldPosition(state.Longitude, state.Latitude).IsNormalized) return ForecastLimits.RetargetingInputsUnproven;
                 work += state.Weapons.Count * 5L;
                 if (work > MaximumWorldWork) return ForecastLimits.UfoRetargetingWork;

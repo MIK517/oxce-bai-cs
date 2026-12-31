@@ -27,70 +27,15 @@ internal sealed partial class CampaignWorld
     internal static readonly IReadOnlySet<string> WorldMarkReasons = new HashSet<string>(StringComparer.Ordinal)
     {
         UfoStateReason, UfoDestinationReason, UfoWaypointArrivalReason, UfoMissionLinkReason,
-        CraftSpeedAlternativesSignal, EscortSpeedAlternativesSignal,
     };
 
     private static string DecidedMark(string reason) => WorldMarkReasons.Contains(reason) ? reason
         : throw new InvalidOperationException($"The mark '{reason}' is not a decided mark.");
 
-    private string? MissionSchedulingReason(CampaignTimeTrigger highest, IReadOnlySet<string>? guaranteedResearch)
-    {
-        if (highest < CampaignTimeTrigger.ThirtyMinutes) return null;
-        var work = 0;
-        long sourceBaseWork = 0;
-        long cleanupWork = 0;
-        long geometryWork = 0;
-        foreach (var saved in _missions)
-        {
-            var mission = MissionAfterDailyResearch(saved, guaranteedResearch);
-            var rule = campaign.Content.RuntimeRules.AlienMissions[
-                campaign.Content.RuntimeRules.AlienMissions.GetRequired(mission.RuleId)].Value;
-            if (IsOver(mission, rule))
-            {
-                if (MissionExpiryReason(mission, rule, ref cleanupWork) is { } expiryReason) return expiryReason;
-                continue;
-            }
-            if (mission.Interrupted || mission.MultiUfoRetaliationInProgress && !rule.MultiUfoRetaliationExtra ||
-                mission.NextWave >= rule.Waves.Count)
-                continue;
-            if (mission.SpawnCountdown > 30) continue;
-            if (rule.Objective == RuntimeMissionObjective.Infiltration && rule.EndlessInfiltration &&
-                rule.Waves.All(wave => wave.SpawnTimer == 0)) return WaveWorkReason;
-            foreach (var step in DueWaveSteps(mission, rule))
-            {
-                if (++work > MaximumImmediateWaveSteps) return WaveWorkReason;
-                if (step.AlienBase is not null)
-                {
-                    sourceBaseWork += _alienBases.Count;
-                    if (sourceBaseWork > MaximumWorldWork) return ForecastLimits.AlienMissionSourceBaseLookupsWork;
-                }
-                if (CompletesInfiltration(step, rule, rule.Waves[step.NextWave]) &&
-                    InfiltrationReason(step, rule, highest, ref geometryWork) is { } infiltrationReason) return infiltrationReason;
-                if (CompletesBaseObjective(step, rule, rule.Waves[step.NextWave]) &&
-                    ObjectiveBaseSpawnReason(step, rule, highest, ref geometryWork) is { } baseReason) return baseReason;
-                if (IsDirectSiteWave(step, rule) || CanAdvanceNoObjectWave(step, rule))
-                {
-                    var finishes = step.NextWave + 1 == rule.Waves.Count &&
-                        (ulong)step.NextUfoCounter + 1 >= rule.Waves[step.NextWave].UfoCount;
-                    if (finishes && !(rule.Objective == RuntimeMissionObjective.Infiltration && rule.EndlessInfiltration) &&
-                        step.LiveUfos == 0 &&
-                        MissionExpiryReason(step, rule, ref cleanupWork) is { } expiryReason) return expiryReason;
-                    continue;
-                }
-                if (!CanRunOrdinaryUfoWave(step, rule)) return OrdinaryWaveRefusal(step, rule, WaveSpawnReason);
-            }
-        }
-        return null;
-    }
-
-    private string? MissionExpiryReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, ref long work)
-    {
-        // Check both existing completion and completion forecast within this tick.
-        // Saved live counts alone cannot prove that deleting the mission is safe.
-        work += _ufos.Count + (long)campaign.BaseStates.Count;
-        return work > MaximumWorldWork ? ForecastLimits.RetaliationMissionCleanupWork : MissionExpiryReason(mission, rule);
-    }
-
+    /// <summary>
+    /// What still names a mission that ends, where the reference deletes it: a UFO keeps a dangling pointer, and so does a base whose
+    /// link <c>time30Minutes</c> clears for a retaliation alone (ADR 0045). A saved count of living UFOs may say that there are none.
+    /// </summary>
     private string? MissionExpiryReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule)
     {
         foreach (var ufo in _ufos)
@@ -165,9 +110,8 @@ internal sealed partial class CampaignWorld
                 throw new UnsupportedTickException(WaveWorkReason);
             var spawnsUfo = CanRunOrdinaryUfoWave(mission, rule);
             var spawnsSite = IsDirectSiteWave(mission, rule);
-            // A mission that the tick itself made meets the decided refusals (ADR 0045) here alone; a saved one also in the forecast.
             if (!spawnsUfo && !spawnsSite && !CanAdvanceNoObjectWave(mission, rule))
-                throw new UnsupportedTickException(OrdinaryWaveRefusal(mission, rule, WaveSpawnReason));
+                throw new UnsupportedTickException(OrdinaryWaveRefusal(mission, rule));
             var wave = rule.Waves[mission.NextWave];
             if (InstantRetaliationWithoutTarget(mission, rule)) mission = mission with { Interrupted = true };
             if (spawnsSite && (wave.Trajectory is null || !CanAdvanceWaveCounters(mission, rule, wave)))
@@ -225,11 +169,11 @@ internal sealed partial class CampaignWorld
         OrdinaryUfoWaveRun(mission, rule) == OrdinaryWave.Runs;
 
     /// <summary>
-    /// The refusal of an ordinary wave the execution cannot run: <paramref name="boundary"/>, or <see cref="WaveNotPortedReason"/>
-    /// when the reference plays the wave and the port has not ported it (branch audit X-M2).
+    /// The refusal of an ordinary wave the execution cannot run: <see cref="WaveSpawnReason"/> (ADR 0045), or
+    /// <see cref="WaveNotPortedReason"/> when the reference plays the wave and the port has not ported it (branch audit X-M2).
     /// </summary>
-    private string OrdinaryWaveRefusal(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, string boundary) =>
-        OrdinaryUfoWaveRun(mission, rule) == OrdinaryWave.NotPorted ? WaveNotPortedReason : boundary;
+    private string OrdinaryWaveRefusal(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule) =>
+        OrdinaryUfoWaveRun(mission, rule) == OrdinaryWave.NotPorted ? WaveNotPortedReason : WaveSpawnReason;
 
     private enum OrdinaryWave { Runs, Refused, NotPorted }
 
@@ -271,33 +215,6 @@ internal sealed partial class CampaignWorld
         return value is >= 0 and <= int.MaxValue;
     }
 
-    private long OrdinaryWaypointLandWork(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule,
-        RuntimeMissionWave wave, RuntimeUfoTrajectoryRule trajectory, RuntimeRegionRule region, int point)
-    {
-        var selected = mission.MissionSiteZoneArea != -1 && wave.Objective && trajectory.Zone(point) == rule.SpawnZone;
-        if (selected && !wave.ObjectiveOnTheLandingSite) return 0;
-        if (!selected && (trajectory.Waypoints.Count <= point + 1 || trajectory.Altitude(point + 1) != 0)) return 0;
-        if (!selected && WorldGeometry.MissionAreas(region, trajectory.Zone(point))[0].IsPoint) return 0;
-        var scan = GlobeLandQueryWork();
-        // Selected site areas omit the ordinary region query and city bypass.
-        // Callers reserve once at birth and twice at ordinary waypoint arrival.
-        return 100 * (2 * scan + (selected ? 0 : region.Areas.Count) + 1);
-    }
-
-    // Runtime globe rules are immutable for this campaign; avoid rescanning the
-    // polygon collection for each candidate wave and each preflight caller.
-    private long? _globeLandQueryWork;
-
-    private long GlobeLandQueryWork()
-    {
-        if (_globeLandQueryWork is { } cached) return cached;
-        long scan = 1;
-        foreach (var polygon in campaign.Content.RuntimeRules.Campaign.Globe.Polygons)
-            scan += 1L + 4L * polygon.Points.Count;
-        _globeLandQueryWork = scan;
-        return scan;
-    }
-
     private AlienBaseSnapshot? MissionSourceBase(AlienMissionSnapshot mission)
     {
         if (mission.AlienBase is null) return null;
@@ -315,47 +232,6 @@ internal sealed partial class CampaignWorld
         ValidateWaypointPosition(area.LongitudeMaximum, area.LatitudeMaximum);
         return area;
     }
-
-    private readonly record struct SpawnArea(WorldPosition Center, double Radius);
-
-    // A bound on the worst case the land forecasts admit (100 tries scanning every polygon per selection). Real
-    // globes need far more than the fixture globes did: on Rosigma's 3,253-point globe each newborn replacement is
-    // charged about 5,560,000; one month tick of Early.sav about 183,000,000 (branch 6 S3) and of Begining.sav about
-    // 2,550,000,000 (branch 6 S5).
-    private static long MaximumSpawnLandWork => ForecastLimits.Budget(FixtureWorkBounds ? 10_000_000 : 10_000_000_000);
-
-    private static bool TrySpawnArea(MissionArea area, out SpawnArea result)
-    {
-        result = default;
-        ValidateWaypointPosition(area.LongitudeMinimum, area.LatitudeMinimum);
-        ValidateWaypointPosition(area.LongitudeMaximum, area.LatitudeMaximum);
-        // A point has no uncertain latitude interval. Preserve Target's pole
-        // normalization already supported by the former point-origin projection.
-        if (area.IsPoint)
-        {
-            result = new(WorldPosition.Create(area.LongitudeMinimum, area.LatitudeMinimum), 0);
-            return true;
-        }
-        // Keep the whole raw latitude interval within a single pole domain.
-        if (Math.Min(area.LatitudeMinimum, area.LatitudeMaximum) < -Math.PI / 2 ||
-            Math.Max(area.LatitudeMinimum, area.LatitudeMaximum) > Math.PI / 2) return false;
-        var longitudeWidth = Math.Abs(area.LongitudeMaximum - area.LongitudeMinimum);
-        var latitudeWidth = Math.Abs(area.LatitudeMaximum - area.LatitudeMinimum);
-        var center = WorldPosition.Create((area.LongitudeMinimum + area.LongitudeMaximum) / 2,
-            (area.LatitudeMinimum + area.LatitudeMaximum) / 2);
-        // A path along the meridian and parallel bounds every point in the rectangle.
-        result = new(center, Math.Min(Math.PI, (longitudeWidth + latitudeWidth) / 2));
-        return true;
-    }
-
-    /// <summary>
-    /// The bound of where a rectangle's birth can land. A latitude beyond a pole is folded by the target's setters to anywhere
-    /// on the other side of the meridian, so the whole globe bounds it (S16a); a point or an interval inside the domain is the
-    /// exact bound of <see cref="TrySpawnArea"/>.
-    /// </summary>
-    private static SpawnArea SpawnAreaBound(MissionArea area) =>
-        TrySpawnArea(area, out var bound) ? bound : new(WorldPosition.Create(
-            (area.LongitudeMinimum + area.LongitudeMaximum) / 2, (area.LatitudeMinimum + area.LatitudeMaximum) / 2), Math.PI);
 
     private UfoSnapshot SpawnOrdinaryUfo(AlienMissionSnapshot mission, RuntimeMissionWave wave)
     {
@@ -448,7 +324,6 @@ internal sealed partial class CampaignWorld
             nextWave = 0;
         }
         var timer = rule.Waves[nextWave].SpawnTimer;
-        // DueWaveSteps validates the entire immediate chain before any mutation/RNG.
         if (timer > int.MaxValue) return false;
         var steps = (long)(timer / 30);
         return (steps / 2 + steps) * 30 <= int.MaxValue;
@@ -459,31 +334,4 @@ internal sealed partial class CampaignWorld
         "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8).";
     private const int MaximumImmediateWaveSteps = 4096;
     private const string WaveWorkReason = "Immediate mission waves exceed the supported work limit.";
-
-    /// <summary>Forecasts only counters, never object creation, scripts or random choices.</summary>
-    private IEnumerable<AlienMissionSnapshot> DueWaveSteps(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule)
-    {
-        for (var work = 0; ; work++)
-        {
-            if (work >= MaximumImmediateWaveSteps) throw new InvalidDataException(WaveWorkReason);
-            yield return mission;
-            var wave = rule.Waves[mission.NextWave];
-            if (InstantRetaliationWithoutTarget(mission, rule)) yield break;
-            var counter = (ulong)mission.NextUfoCounter + 1;
-            var nextWave = mission.NextWave;
-            if (counter >= wave.UfoCount) { counter = 0; nextWave++; }
-            if (nextWave == rule.Waves.Count && rule.Objective == RuntimeMissionObjective.Infiltration && rule.EndlessInfiltration)
-                nextWave = 0;
-            if (nextWave == rule.Waves.Count || rule.Waves[nextWave].SpawnTimer != 0) yield break;
-            var spawned = SpawnWave(mission, rule);
-            mission = mission with
-            {
-                NextWave = nextWave,
-                NextUfoCounter = checked((int)counter),
-                SpawnCountdown = 0,
-                LiveUfos = spawned.Ufo is not null && !SuppressedSupplyWave(mission, rule, spawned)
-                    ? checked(mission.LiveUfos + 1) : mission.LiveUfos
-            };
-        }
-    }
 }

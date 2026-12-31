@@ -190,7 +190,7 @@ internal sealed partial class CampaignWorld
             if (!(destinationDistance > speedRadian))
             {
                 _pass.ArrivalLossFollowerScanRequired = true;
-                var mission = ForecastMission(ufo.MissionId, highest);
+                var mission = RequireUfoMission(ufo);
                 var trajectory = campaign.Content.RuntimeRules.UfoTrajectories[
                     campaign.Content.RuntimeRules.UfoTrajectories.GetRequired(ufo.TrajectoryId)].Value;
                 if (mission.AlienBase is not null)
@@ -211,10 +211,6 @@ internal sealed partial class CampaignWorld
                     }
                     if (IsBaseAssaultArrival(ufo, trajectory) && !IsSiteConversion(ufo, mission, trajectory))
                     {
-                        // The base assault ends this five-second pass (branch 5 S7). Its waypoint draws read
-                        // the next zone, which CanAdvanceOrdinaryWaypoint would otherwise have validated.
-                        ValidateWaypointAreas(campaign.Content.RuntimeRules.Regions[
-                            campaign.Content.RuntimeRules.Regions.GetRequired(mission.RegionId)].Value, trajectory.Zone(ufo.TrajectoryPoint + 1));
                         if (BaseAssaultReason(ufo.RuleId, MissionRule(mission), destination.Position) is { } assaultReason) return assaultReason;
                     }
                     else if (!CanAdvanceOrdinaryWaypoint(ufo, mission, trajectory))
@@ -226,13 +222,6 @@ internal sealed partial class CampaignWorld
                     // Crafts react to the new CRASHED status later in this time5Seconds pass: a landing
                     // confirmation or the return home (branch 5 S6). Escorts keep following the crashed
                     // leader until its removal sends them back to their own waypoints (Target::~Target).
-                    var regionForWaypoint = campaign.Content.RuntimeRules.Regions[
-                        campaign.Content.RuntimeRules.Regions.GetRequired(mission.RegionId)].Value;
-                    var wave = rule.Waves[MissionWaveIndex(ufo, mission, rule)];
-                    _pass.UfoWaypointLandWork += 2 * OrdinaryWaypointLandWork(mission, rule, wave, trajectory,
-                        regionForWaypoint, ufo.TrajectoryPoint + 1);
-                    if (_pass.UfoWaypointLandWork > MaximumSpawnLandWork)
-                        return ForecastLimits.UfoWaypointLandSelectionWork;
                 }
             }
         }
@@ -396,19 +385,9 @@ internal sealed partial class CampaignWorld
         var missionRule = rules.AlienMissions.GetRequiredValue(mission.RuleId);
         var waveIndex = MissionWaveIndex(ufo, mission, missionRule);
         if ((uint)waveIndex >= (uint)missionRule.Waves.Count) return false;
-        var wave = missionRule.Waves[waveIndex];
-        var zone = trajectory.Zone(nextWaypoint);
-        // AlienMission::getWaypoint only takes its mission-site path for an objective
-        // wave in the mission's spawn zone. The other objective flags do not affect
-        // ordinary regional waypoint selection.
-
         var conversion = IsSiteConversion(ufo, mission, trajectory);
         if (altitude == 0 && ufo.TrajectoryId == RuntimeUfoTrajectoryRule.RetaliationAssaultRun && !conversion)
             return false;
-        var region = rules.Regions.GetRequiredValue(mission.RegionId);
-        ValidateWaypointAreas(region, zone);
-        if (mission.MissionSiteZoneArea != -1 && wave.Objective && zone == missionRule.SpawnZone)
-            _ = SelectedMissionArea(region, zone, mission.MissionSiteZoneArea);
         var ufoRule = rules.Ufos.GetRequiredValue(ufo.RuleId);
         if (altitude == 0)
         {
@@ -423,15 +402,6 @@ internal sealed partial class CampaignWorld
     /// <summary>Ufo::isCrashed: destroyed, or past half damage unless kamikaze or unmanned.</summary>
     private static bool IsCrashed(UfoSnapshot ufo, RuntimeUfoRule rule, int damageMaximum) =>
         ufo.Damage >= damageMaximum || !rule.Unmanned && ufo.HuntBehavior != 1 && ufo.Damage > damageMaximum / 2;
-
-    private static void ValidateWaypointAreas(RuntimeRegionRule region, int zone)
-    {
-        foreach (var area in WorldGeometry.MissionAreas(region, zone))
-        {
-            ValidateWaypointPosition(area.LongitudeMinimum, area.LatitudeMinimum);
-            ValidateWaypointPosition(area.LongitudeMaximum, area.LatitudeMaximum);
-        }
-    }
 
     private static void ValidateWaypointPosition(double longitude, double latitude)
     {
@@ -467,7 +437,7 @@ internal sealed partial class CampaignWorld
         var randomPosition = OrdinaryWaypoint(mission, trajectory, nextWaypoint, region, ufoRule, wave);
         // AlienMission::ufoReachedWaypoint assigns the raw regional point through
         // Target::setLongitude/setLatitude, which wrap coordinates across the globe.
-        var nextPosition = WorldPosition.Create(randomPosition.Longitude, randomPosition.Latitude);
+        var nextPosition = NormalizeWaypoint(randomPosition);
         var landed = trajectory.Altitude(nextWaypoint) == 0;
         var conversion = IsSiteConversion(ufo, mission, trajectory);
         var landingAllowed = landed && LandingAllowed(position, ufoRule);
@@ -525,20 +495,6 @@ internal sealed partial class CampaignWorld
         WorldGeometry.InsideLand(campaign.Content.RuntimeRules.Campaign.Globe, position) &&
         (!WorldGeometry.InsideFakeUnderwaterTexture(campaign.Content.RuntimeRules.Campaign.Globe, position) ||
             rule.FakeWaterLandingChance > 0);
-
-    private bool ArrivesOnGround(UfoSnapshot ufo, CampaignTimeTrigger highest)
-    {
-        if (ufo.Hunting || ufo.Escorting || ufo.Status != UfoStatus.Flying ||
-            UfoDestinationDistance(ufo) > WorldGeometry.RadianSpeed(ufo.Speed))
-            return false;
-        var rules = campaign.Content.RuntimeRules;
-        var trajectory = rules.UfoTrajectories.GetRequiredValue(ufo.TrajectoryId);
-        var next = ufo.TrajectoryPoint + 1;
-        var mission = ForecastMission(ufo.MissionId, highest);
-        if (IsSiteConversion(ufo, mission, trajectory)) return false;
-        return next < trajectory.Waypoints.Count && trajectory.Altitude(next) == 0 &&
-            !mission.Interrupted;
-    }
 
     private double UfoDestinationDistance(UfoSnapshot ufo)
     {

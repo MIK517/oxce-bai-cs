@@ -114,8 +114,8 @@ public sealed class StrategicWorldOptionalSupplySourceTests
             OutOfRange("the day's tick"));
         initial = Snapshot(content, 17);
         initial = initial with { Bases = [initial.Bases[0] with { RetaliationMissionId = 4 }] };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "A non-retaliation mission cannot expire while a base links it as retaliation.");
+        AssertTimeRefusedByItsDraws(content, initial, "A non-retaliation mission cannot expire while a base links it as retaliation.",
+            static after => !after.CompletedResearch.Contains("BONUS"));
     }
 
     [Fact]

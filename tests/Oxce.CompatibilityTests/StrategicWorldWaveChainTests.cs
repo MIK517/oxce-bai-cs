@@ -101,6 +101,22 @@ public sealed class StrategicWorldWaveChainTests
         AssertTimeRefused(campaign, "Immediate mission waves exceed the supported work limit.");
     }
 
+    [Fact]
+    public void TheWorkLimitHoldsForEachMissionAlone()
+    {
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
+            alienMissions:
+              - type: CHAIN_long
+                waves: [{count: 2500, trajectory: TRAJ_PATROL, timer: 0}]
+            """);
+        var snapshot = WaveSnapshot(content, "CHAIN_long");
+        var mission = Assert.Single(snapshot.World.Missions) with { LiveUfos = 1 }; // Keeps the completed mission.
+        snapshot = snapshot with { World = snapshot.World with { Missions = [mission, mission with { Id = 5 }] } };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(66));
+        AdvanceOne(campaign);
+        Assert.Equal([1, 1], campaign.Capture().World.Missions.Select(static after => after.NextWave));
+    }
+
     private static CampaignSnapshot WaveSnapshot(RuntimeContent content, string ruleId)
     {
         var snapshot = CreateSnapshot(content, "Immediate mission waves");
