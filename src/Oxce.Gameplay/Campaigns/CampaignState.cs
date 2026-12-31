@@ -618,19 +618,17 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
 
         /// <summary>The level from which ticks are promoted, and whether it promotes the tick that was preflighted last.</summary>
         private readonly CampaignTimeTrigger _promotedFrom = PromotedFrom;
+        private readonly int _fiveSecondShare = FiveSecondShare;
         private bool _promotedByLevel;
 
         /// <summary>The test level <see cref="NeverPromoted"/>: the steps of a promoted tick on the campaign itself.</summary>
         internal bool Direct => _promotedFrom == NeverPromoted;
 
-        /// <summary>True when the budget mark in <see cref="Marks"/> came from a stage recheck, not the tick's first preflight.</summary>
-        private bool _budgetAtStage;
-
         public string? Preflight(CampaignTime nextTime, CampaignTimeTrigger highestTrigger)
         {
             Marks?.Clear();
-            _budgetAtStage = false;
-            _promotedByLevel = !_promoting && highestTrigger >= _promotedFrom;
+            _promotedByLevel = !_promoting && highestTrigger >= _promotedFrom &&
+                (highestTrigger != CampaignTimeTrigger.FiveSeconds || InFiveSecondShare(nextTime, _fiveSecondShare));
             // ADR 0058, "The shape of a promoted tick": the campaign checks only what holds the clock, the shadow all.
             if (_promotedByLevel) return campaign._handlers.ClockPreflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile);
             var reason = campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile, ref Marks);
@@ -652,9 +650,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             var randomState = campaign._random.State;
             var budgeted = !ForecastLimits.Unbudgeted;
             // A tick promoted by its level has its first whole preflight on the shadow, so a refusal there is the tick's; so has
-            // one whose real preflight stopped at a budget. Otherwise (no budget, or one found only at a stage recheck) that
-            // preflight completed and the shadow must agree with it.
-            var preflightedHere = _promotedByLevel || (!_budgetAtStage && BudgetMark is not null);
+            // one whose real preflight stopped at a budget. Otherwise that preflight completed and the shadow must agree with it.
+            var preflightedHere = _promotedByLevel || BudgetMark is not null;
             var (refusable, adopted) = (false, false);
             try
             {
@@ -724,87 +721,28 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         // longer levels left (ADR 0058). It is the recheck after an event's payload too, which so runs only once.
         public int StagePoints(CampaignTime nextTime, CampaignTimeTrigger highestTrigger) =>
             campaign._handlers.StagePoints(nextTime, highestTrigger) |
-            ((_promoting || Direct) && highestTrigger >= CampaignTimeTrigger.ThirtyMinutes ? 1 << (int)CampaignTimeTrigger.ThirtyMinutes : 0) |
-            (StageEveryTick && !Direct && highestTrigger > CampaignTimeTrigger.FiveSeconds ? 1 << (int)highestTrigger : 0);
+            ((_promoting || Direct) && highestTrigger >= CampaignTimeTrigger.ThirtyMinutes ? 1 << (int)CampaignTimeTrigger.ThirtyMinutes : 0);
 
-        /// <summary>Verification only: the shadow's snapshots at each stage point, compared by <see cref="Restage"/>.</summary>
-        private Queue<string>? _stagedSnapshots;
-
-        // ADR 0035: the shadow runs the tick down to each stage point and preflights the rest there. It shares the
-        // random source, whose state is put back afterwards, so the real tick draws the same values.
-        public string? PreflightStages(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, int stagePoints)
-        {
-            // Directly run, nothing makes a shadow: the rechecks run on the campaign itself.
-            if (Direct) return null;
-            var randomState = campaign._random.State;
-            try
-            {
-                var shadow = campaign.CreateShadow();
-                StagedTicksOnThisThread++;
-                campaign.VerifyNewShadow(shadow);
-                if (VerifyStagedSnapshots) _stagedSnapshots = new();
-                var effects = new TimeEffects(shadow, SelectedSpeed);
-                // Execution reads the pass its own preflight builds, so the shadow needs the same first preflight.
-                if (effects.Preflight(nextTime, highestTrigger) is { } first)
-                    throw new InvalidOperationException($"A shadow campaign disagreed with its original's preflight: {first}");
-                for (var trigger = (int)highestTrigger; trigger > 0; trigger--)
-                {
-                    // A handler that finds input it cannot use (malformed histories, arithmetic the reference leaves
-                    // undefined, a script it cannot run) refuses the tick here, before the real campaign changes.
-                    try { effects.Apply(nextTime, (CampaignTimeTrigger)trigger); }
-                    catch (Exception error) when (TickRefusal(error, highestTrigger) is not null) { return TickRefusal(error, highestTrigger); }
-                    if ((stagePoints & (1 << trigger)) == 0) continue;
-                    _stagedSnapshots?.Enqueue(StagingVerification.Canonical(shadow.Capture(), campaign.ScriptTags));
-                    if (effects.Preflight(nextTime, (CampaignTimeTrigger)(trigger - 1)) is { } reason) return reason;
-                    // A restriction that only marks, found after the levels above ran, would leave the real tick running
-                    // a case that was never proven: refuse it, as the restriction did before it could mark. This holds
-                    // when a budget mark follows it at the same recheck.
-                    if (effects.Marks?.Find(static mark => !ForecastLimits.IsBudgetMark(mark)) is { } unproven) return unproven;
-                    // An exhausted forecast budget found here promotes the whole tick (ADR 0048, part 1): nothing real has
-                    // changed yet, so the stage shadow is dropped and the tick runs from its start on a promoted shadow.
-                    if (effects.BudgetMark is { } exhausted)
-                    {
-                        (Marks ??= []).Add(exhausted);
-                        _budgetAtStage = true;
-                        ForecastLimits.CountStageBudgetMark();
-                        return null;
-                    }
-                    if ((stagePoints & ((1 << trigger) - 1)) == 0) break;
-                }
-                return null;
-            }
-            finally
-            {
-                campaign._random.Restore(randomState);
-            }
-        }
-
+        // On a promoted tick's shadow, or directly run on the campaign itself; no other tick has a stage point.
         public void Restage(CampaignTime current, CampaignTimeTrigger remainingHighestTrigger)
         {
-            if (_stagedSnapshots is { Count: > 0 } snapshots)
-                StagingVerification.AssertSame(snapshots.Dequeue(), campaign.Capture(), campaign.ScriptTags, "its shadow copy at a stage point");
-            var reason = Preflight(current, remainingHighestTrigger);
-            // A mark on the shadow of a promoted tick is expected; on the real tick it is a case the staged preflight missed.
-            // A budget past its lifted ceiling on the promoted shadow left the pass incomplete: the tick is refused (S1-H1).
-            if (reason is null && HasPromotion) reason = _promoting ? BudgetMark : Marks![0];
-            if (reason is not null)
-            {
-                if (_promoting) throw new UnsupportedTickException(reason);
-                // The higher levels already ran, so the campaign is mid-tick: refuse every later command.
-                campaign._faulted = Direct ? $"A tick run without a shadow was refused after its longer levels: {reason}"
-                    : $"A staged time preflight disagreed with its shadow copy: {reason}";
-                throw new InvalidOperationException(campaign._faulted);
-            }
+            // A mark is expected here, but a budget past its lifted ceiling left the pass incomplete: the tick is refused (S1-H1).
+            if ((Preflight(current, remainingHighestTrigger) ?? BudgetMark) is not { } reason) return;
+            if (_promoting) throw new UnsupportedTickException(reason);
+            // The higher levels already ran, so the campaign is mid-tick: refuse every later command.
+            campaign._faulted = $"A tick run without a shadow was refused after its longer levels: {reason}";
+            throw new InvalidOperationException(campaign._faulted);
         }
     }
 
     private static readonly AsyncLocal<bool?> StageEveryTickOnThisFlow = new();
 
     /// <summary>
-    /// Test-only (ADR 0035): stage every tick after its highest level, so verification runs exercise the shadow
-    /// copy everywhere. It never changes a result; a difference is a defect in the copy or in a forecast. Setting it
-    /// applies to the current async flow, ahead of <see cref="StageEveryTickEverywhere"/>, so a test that measures
-    /// unstaged cost can turn it off.
+    /// Test-only, the staged mode (ADR 0058, "The test switch and the staged mode"): ten-minute and five-second ticks are
+    /// promoted too (<see cref="PromotedFrom"/>, <see cref="FiveSecondShare"/>) and every new shadow is compared
+    /// (<see cref="ComparedShadows"/>). It never changes a state; a difference is a defect in the copy, in the adoption or in a
+    /// forecast. Setting it applies to the current async flow, ahead of <see cref="StageEveryTickEverywhere"/>, so a test of what
+    /// a short tick does on the campaign itself (its marks, its cost, its draws from a test's own source) can turn it off.
     /// </summary>
     internal static bool StageEveryTick
     {
@@ -815,22 +753,19 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// <summary>Test-only: <see cref="StageEveryTick"/> for every campaign in the process (verification runs).</summary>
     internal static bool StageEveryTickEverywhere { get; set; }
 
-    /// <summary>Test-only: staged ticks on this thread, which shows that a test actually staged.</summary>
-    [ThreadStatic] internal static long StagedTicksOnThisThread;
-
     /// <summary>
-    /// Test-only: compare a new shadow's snapshot with the original's (<see cref="VerifyNewShadow"/>) and a staged tick's at
-    /// every stage point. The test assemblies enable it for every test; it never changes a result.
+    /// Test-only: compare a new shadow's snapshot with the original's (<see cref="VerifyNewShadow"/>). The test assemblies
+    /// enable it for every test; it never changes a result.
     /// </summary>
-    internal static bool VerifyStagedSnapshots { get; set; }
+    internal static bool CompareNewShadows { get; set; }
 
     /// <summary>
-    /// Set when a command threw (a staged recheck that disagreed after the tick's higher levels ran, an adoption that failed
-    /// half way, any other defect); every later command and the save refuse.
+    /// Set when a command threw (a recheck of a tick run without a shadow that refused after its longer levels ran, an adoption
+    /// that failed half way, any other defect); every later command and the save refuse.
     /// </summary>
     private string? _faulted;
 
-    /// <summary>A copy for staged preflights: the save-neutral state, this random source and transient state.</summary>
+    /// <summary>A copy for a promoted tick: the save-neutral state, this random source and transient state.</summary>
     internal CampaignState CreateShadow(bool withoutBattle = false)
     {
         var previous = TestCapabilities.Value;

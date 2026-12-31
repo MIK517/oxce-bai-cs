@@ -9,15 +9,13 @@ public interface ICampaignTimeEffects
     bool Apply(CampaignTime current, CampaignTimeTrigger trigger);
 
     /// <summary>
-    /// Stage points of the next tick (ADR 0035), read after its preflight passes: bit <c>1 &lt;&lt; level</c> means
-    /// the rest of the tick after that trigger level is preflighted again on the state the level leaves.
+    /// Stage points of the next tick (ADR 0035), read after its preflight passes when it is not promoted: bit
+    /// <c>1 &lt;&lt; level</c> means the rest of the tick after that trigger level is preflighted again on the state the level
+    /// leaves. In the game only a promoted tick has any; the test level "none" (ADR 0058) runs them here.
     /// </summary>
     int StagePoints(CampaignTime nextTime, CampaignTimeTrigger highestTrigger) => 0;
 
-    /// <summary>Checks every later stage on a shadow copy without changing this state; null when all pass.</summary>
-    string? PreflightStages(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, int stagePoints) => null;
-
-    /// <summary>Preflights the rest of the current tick on real state after a stage point; it must pass.</summary>
+    /// <summary>Preflights the rest of the current tick after a stage point; it must pass, as nothing can be put back.</summary>
     void Restage(CampaignTime current, CampaignTimeTrigger remainingHighestTrigger) { }
 
     /// <summary>
@@ -66,10 +64,6 @@ public static class CampaignTimeDispatcher
             var next = current.Advance(out var highest);
             blocked = effects.Preflight(next, highest);
             if (blocked is not null) break;
-            // A stage point after the five-second level would have nothing left to check. A stage recheck that finds an
-            // exhausted forecast budget leaves a mark, and the tick is promoted (ADR 0048, part 1).
-            var stages = effects.HasPromotion ? 0 : effects.StagePoints(next, highest) & ((2 << (int)highest) - 2);
-            if (stages != 0 && (blocked = effects.PreflightStages(next, highest, stages)) is not null) break;
             if (effects.HasPromotion)
             {
                 if ((blocked = effects.Promote(next, highest, out var promotedPause)) is not null) break;
@@ -80,6 +74,8 @@ public static class CampaignTimeDispatcher
                 continue;
             }
             current = next;
+            // A stage point after the five-second level would have nothing left to check.
+            var stages = effects.StagePoints(next, highest) & ((2 << (int)highest) - 2);
             // A popup pause is observed by the outer loop, never between handlers.
             for (var trigger = (int)highest; trigger >= 0; trigger--)
             {

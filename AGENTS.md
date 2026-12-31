@@ -143,13 +143,14 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
   `ForEachCorpusFile` (names the failing file).
 - Order file-system enumerations (`StringComparer.Ordinal`) before selecting
   entries.
-- Verify with `python tools/verify-local.py` from the repository root: the build, `dotnet format`, the code map,
-  the refusal inventory and every test suite in Release (the compatibility tests with the server GC); `--routine` leaves out the slow classes
-  below, `--quick` runs the checks only, `--staging` stages every tick on a shadow copy (`OXCE_VERIFY_STAGING=1`,
-  ADR 0035), `--fail-on-skip` fails on a skipped test (proves the private corpus was present). Each run writes a
-  summary to `artifacts/verify/`. A plain `dotnet test` runs everything in Debug, over an hour; for a routine run by
-  hand use `dotnet test --filter-not-trait "Category=PrivateCorpus" --filter-not-trait "Category=BattleOracle"`.
-  Run times are in `docs/testing-strategy.md`, "Running the suites".
+- Verify with `python tools/verify-local.py` from the repository root: the build, `dotnet format`, the code map, the
+  refusal inventory and every test suite in Release (the compatibility tests with the server GC); `--routine` leaves
+  out the slow classes below, `--quick` runs the checks only, `--staging` promotes the ten-minute and five-second
+  ticks too, as every longer one is (`OXCE_VERIFY_STAGING=1`, ADR 0058; on the private saves a part of the five-second
+  ones), `--fail-on-skip` fails on a skipped test (proves the private corpus was present). Each run writes a summary
+  to `artifacts/verify/`. A plain `dotnet test` runs everything in Debug, over an hour; for a routine run by hand use
+  `dotnet test --filter-not-trait "Category=PrivateCorpus" --filter-not-trait "Category=BattleOracle"`. Run times are
+  in `docs/testing-strategy.md`, "Running the suites".
 - Private corpus classes (`Private*`, `Phase3ContentCorpusTests`, `ModLoadingFixtureTests`) need `fixtures/private/`
   and `data/` and carry `[Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]`; a new class that needs the
   private corpus carries it too. `OXCE_WRITE_DEPLOYMENT_SAVES=1` rewrites the deployment saves

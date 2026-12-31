@@ -12,11 +12,11 @@ namespace Oxce.CompatibilityTests;
 /// The 2026-12-13 audit's measurements (step 3), on every staged campaign save at the one-day speed, a headless player
 /// answering every window:
 /// <list type="bullet">
-/// <item>ST2: three game days, each timed with its allocation, ticks, promoted ticks (ADR 0035, "Promotion") and staged ticks.</item>
+/// <item>ST2: three game days, each timed with its allocation, ticks and promoted ticks (ADR 0035, "Promotion").</item>
 /// <item>ADR 0058: the same three days with no tick on a shadow (<see cref="CampaignState.NeverPromoted"/>, the control), as the
 /// game plays them (from the half hour), and with every tick promoted from ten minutes (a number for the maintainer's decision
 /// only). The levels take turns, in two unmeasured rounds for the JIT and then in measured ones, and the round with the
-/// median time is kept; each ends in the control's state. A profiled day more tells what a promoted tick's steps cost.</item>
+/// median time is kept; each ends in the control's state with the control's events. A profiled day more tells what a promoted tick's steps cost.</item>
 /// <item>ST1 as a regression check (ADR 0048, part 1): one day played again with every forecast work budget divided by 2, 5,
 /// 10, 20 and so on up to 10,000 (<see cref="ForecastLimits.WorkBoundDivisor"/>) until a tick preflight meets a budget, which
 /// only a ten-minute or five-second tick can (ADR 0058), so a save need not. Each divided day must stop where the undivided day
@@ -39,7 +39,7 @@ public sealed class PrivateStrategicOneDayTests
     private static readonly long[] Divisors = [2, 5, 10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000];
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    private sealed record Day(double Milliseconds, long AllocatedBytes, int Ticks, long PromotedTicks, long StagedTicks);
+    private sealed record Day(double Milliseconds, long AllocatedBytes, int Ticks, long PromotedTicks);
 
     /// <param name="PromotedTickMicroseconds">The profiled day's time per promoted tick, by the step's name.</param>
     private sealed record Level(string From, List<Day> Days, double SteadyDayMilliseconds, double SteadyDayAllocatedMegabytes,
@@ -50,8 +50,8 @@ public sealed class PrivateStrategicOneDayTests
     {
         var installation = TestFixtures.RequirePrivateInstallation();
         Assert.SkipUnless(Directory.Exists(TestFixtures.RepositoryPath("fixtures", "private", "saves")), "Private saves are not staged.");
-        // Staging every tick, or comparing new shadows, would time the verification's own copies, not the game's.
-        CampaignState.StageEveryTick = false;
+        // The staged mode's level, or comparing new shadows, would time the verification's own copies, not the game's.
+        CampaignState.PromotedFrom = CampaignState.PromotionLevel;
         CampaignState.ComparedShadows = 0;
         var cacheDirectory = Directory.CreateTempSubdirectory("oxce-private-one-day-cache-");
         List<object> measurements = [];
@@ -81,6 +81,7 @@ public sealed class PrivateStrategicOneDayTests
                     var levels = Enumerable.Range(0, Levels.Length).Select(static _ => new List<List<Day>>()).ToArray();
                     string? stop = null;
                     CampaignSnapshot? control = null;
+                    string[]? controlEvents = null;
                     for (var round = -WarmupRounds; round < MeasuredRounds; round++)
                         for (var index = 0; index < Levels.Length; index++)
                         {
@@ -88,10 +89,13 @@ public sealed class PrivateStrategicOneDayTests
                             try
                             {
                                 var campaign = Load();
-                                var (days, reason) = PlayDays(campaign);
-                                if (control is null) (stop, control) = (reason, campaign.Capture());
+                                List<ICampaignEvent> raised = [];
+                                var (days, reason) = PlayDays(campaign, raised);
+                                var events = StrategicWorldTestSupport.Described(raised).ToArray();
+                                if (control is null) (stop, control, controlEvents) = (reason, campaign.Capture(), events);
                                 Assert.True(reason == stop, $"{label} promoted from {Name(Levels[index])} stopped at '{reason}', not '{stop}'.");
-                                Assert.Equivalent(control, campaign.Capture(), strict: true);
+                                Assert.Equal(controlEvents, events);
+                                StrategicWorldTestSupport.AssertSameState(control, campaign.Capture());
                                 if (Levels[index] == CampaignState.NeverPromoted) Assert.All(days, static day => Assert.Equal(0, day.PromotedTicks));
                                 else if (stop is null) Assert.All(days, day => Assert.True(day.PromotedTicks >= (Levels[index] == CampaignTimeTrigger.TenMinutes ? 144 : 48)));
                                 if (round >= 0) levels[index].Add(days);
@@ -116,7 +120,7 @@ public sealed class PrivateStrategicOneDayTests
                             var divided = Load();
                             var (_, reason) = PlayDay(divided);
                             Assert.True(reason == undivided, $"{label} with the budgets divided by {divisor} stopped at '{reason}', not '{undivided}'.");
-                            Assert.Equivalent(undividedState, divided.Capture(), strict: true);
+                            StrategicWorldTestSupport.AssertSameState(undividedState, divided.Capture());
                         }
                         finally { ForecastLimits.WorkBoundDivisor = 0; }
                         marks = ForecastLimits.BudgetMarks - marks;
@@ -149,13 +153,13 @@ public sealed class PrivateStrategicOneDayTests
         }
     }
 
-    private static (List<Day> Days, string? Stop) PlayDays(CampaignState campaign)
+    private static (List<Day> Days, string? Stop) PlayDays(CampaignState campaign, List<ICampaignEvent> events)
     {
         List<Day> days = [];
         string? stop = null;
         for (var day = 0; day < Days && stop is null; day++)
         {
-            var (measured, reason) = PlayDay(campaign);
+            var (measured, reason) = PlayDay(campaign, events);
             days.Add(measured);
             stop = reason;
         }
@@ -188,10 +192,9 @@ public sealed class PrivateStrategicOneDayTests
     }
 
     /// <summary>One game day at the one-day speed, answering windows; the reason it stopped early, or null.</summary>
-    private static (Day Day, string? Stop) PlayDay(CampaignState campaign)
+    private static (Day Day, string? Stop) PlayDay(CampaignState campaign, List<ICampaignEvent>? events = null)
     {
         var promoted = CampaignState.PromotedTicks;
-        var staged = CampaignState.StagedTicksOnThisThread;
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var ticks = 0;
@@ -199,6 +202,7 @@ public sealed class PrivateStrategicOneDayTests
         for (var step = 0; ticks < TicksPerDay && step < 10_000; step++)
         {
             var result = campaign.Execute(new AdvanceCampaignTime(TicksPerDay - ticks) { SelectedSpeed = CampaignTimeSpeed.OneDay });
+            events?.AddRange(result.Events);
             ticks += result.Events.OfType<CampaignTimeAdvanced>().SingleOrDefault()?.Summary.TickCount ?? 0;
             if (campaign.Ending != 0)
             {
@@ -214,6 +218,6 @@ public sealed class PrivateStrategicOneDayTests
         }
         watch.Stop();
         return (new Day(Math.Round(watch.Elapsed.TotalMilliseconds, 1), GC.GetAllocatedBytesForCurrentThread() - allocated, ticks,
-            CampaignState.PromotedTicks - promoted, CampaignState.StagedTicksOnThisThread - staged), stop);
+            CampaignState.PromotedTicks - promoted), stop);
     }
 }

@@ -26,12 +26,12 @@ public sealed class CampaignCapabilityRegistryTests
     }
 
     [Fact]
-    public void StagePointsNeedALaterLevelAndTransientCopiesMustMatchByName()
+    public void StagePointsNeedAPromotedLevelAndTransientCopiesMustMatchByName()
     {
-        // ADR 0035: a stage point at five seconds would have nothing left to check.
+        // ADR 0058: a tick below the half hour may run on the campaign itself, which nothing could put back after a recheck.
         var registry = new CampaignCapabilityRegistry();
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            registry.StagePoint(CampaignTimeTrigger.FiveSeconds, "nothing left", static (_, _) => true));
+        foreach (var level in new[] { CampaignTimeTrigger.FiveSeconds, CampaignTimeTrigger.TenMinutes })
+            Assert.Throws<ArgumentOutOfRangeException>(() => registry.StagePoint(level, "no shadow", static (_, _) => true));
         registry.StagePoint(CampaignTimeTrigger.OneDay, "day", static (_, highest) => highest == CampaignTimeTrigger.OneMonth);
         registry.StagePoint(CampaignTimeTrigger.ThirtyMinutes, "half hour", static (_, _) => true);
         var original = new List<int> { 3 };

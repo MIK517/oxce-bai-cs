@@ -7,13 +7,13 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 
 namespace Oxce.CompatibilityTests;
 
-/// <summary>
-/// The forecast budgets that a ten-minute tick can still meet (ADR 0058, "Budgets belong to the short check alone"), whose
-/// other cases are half-hour ticks, which meet none since Phase 8 branch 6 S2 (audit S2-M5). Most are of a mission that an
-/// alien base's hunting starts and whose first wave is born at once (GeoscapeState::baseHunting, AlienMission::think).
-/// </summary>
 public sealed partial class StrategicWorldAlienBaseGenerationTests
 {
+    /// <summary>
+    /// The forecast budgets that a ten-minute tick can still meet (ADR 0058, "Budgets belong to the short check alone"), whose
+    /// other cases are half-hour ticks, which meet none since Phase 8 branch 6 S2 (audit S2-M5). Most are of a mission that an
+    /// alien base's hunting starts and whose first wave is born at once (GeoscapeState::baseHunting, AlienMission::think).
+    /// </summary>
     [Theory]
     [InlineData(ForecastLimits.AlienMissionLandSelectionWork, 64)]
     [InlineData(ForecastLimits.AlienMissionSpawnGeometryWork, 64)]
@@ -26,6 +26,8 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [InlineData(ForecastLimits.CraftTargetRemovalWork, 1 << 20)]
     public void ATenMinuteTickPastABudgetIsPromotedAndPlaysLikeADirectOne(string budget, long divisor)
     {
+        // The staged mode promotes the tick by its level, which then meets no budget.
+        CampaignState.StageEveryTick = false;
         var content = ShortTickContent(budget);
         var initial = ShortTickSnapshot(content, budget);
         CampaignState Restore() => CampaignState.Restore(initial, content, new SplitMix64RandomSource(initial.RandomState));
@@ -42,7 +44,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
         finally { ForecastLimits.WorkBoundDivisor = 0; }
 
         var after = campaign.Capture();
-        Assert.Equivalent(control.Capture(), after, strict: true);
+        AssertSameState(control.Capture(), after);
         // What the budget is about happened in this tick.
         var (missions, ufos, bases) = (after.World.Missions.Count, after.World.Ufos.Count, after.World.AlienBases.Count);
         Assert.Equal(budget switch

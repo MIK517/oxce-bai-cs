@@ -115,7 +115,7 @@ public sealed class StrategicWorldCompositionTests
         var snapshot = CreateSnapshot(content, "Guarded month composition") with
         { Time = new CampaignTime(1, 31, 1, 1999, 23, 59, 55), RandomState = 17 };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        // Branch 6 S3: the month tick runs, staged on a shadow copy, and its report then holds the clock.
+        // Branch 6 S3: the month tick runs, on a shadow copy that the campaign adopts, and its report then holds the clock.
         var result = campaign.Execute(new AdvanceCampaignTime(2));
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.Single(result.Events.OfType<MonthlyReportReady>());
@@ -159,7 +159,21 @@ public sealed class StrategicWorldCompositionTests
         var snapshot = CreateSnapshot(content, "Initial entry preflight") with
         { MonthsPassed = -1, RandomState = 17, DaysPassed = accountingFailure ? int.MaxValue : 0 };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
-        Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new EnterCampaignWorld()).Events));
+        var reason = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new EnterCampaignWorld()).Events)).Reason;
+        if (accountingFailure) Assert.Equal("A number computed in the start of the first month exceeds the supported range.", reason);
+        Assert.Equivalent(snapshot, campaign.Capture(), strict: true);
+    }
+
+    [Fact]
+    public void AnOverflowOfTheMonthsAccountsRefusesTheSchedulingCommandWithASentenceOfThePort()
+    {
+        var content = StrategicReadinessTestContent.Load(
+            ["strategic-world.rul", "strategic-world-composition.rul"], extraRules: "events: [{name: E, timer: 60}]");
+        // After the first month 400 is added to the score.
+        var snapshot = CreateSnapshot(content, "Scheduling overflow") with { MonthsPassed = 2, RandomState = 17, ResearchScores = [int.MaxValue] };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
+        Assert.Equal("A number computed in the month's scheduling exceeds the supported range.",
+            Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleWorldScripts()).Events)).Reason);
         Assert.Equivalent(snapshot, campaign.Capture(), strict: true);
     }
 

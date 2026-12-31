@@ -63,7 +63,7 @@ public sealed class PrivateStrategicPromotionTests
                         adoptMilliseconds.Add(watch.Elapsed.TotalMilliseconds);
                     }
                     // An unchanged shadow adopts to the same state.
-                    Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+                    StrategicWorldTestSupport.AssertSameState(control.Capture(), campaign.Capture());
 
                     // One hour played on a shadow and adopted is the hour played directly.
                     var time = campaign.Time;
@@ -73,7 +73,7 @@ public sealed class PrivateStrategicPromotionTests
                     var controlResult = control.Execute(hour);
                     campaign.AdoptFrom(shadow);
                     Assert.Equal(controlResult.Events.Count, shadowResult.Events.Count);
-                    Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+                    StrategicWorldTestSupport.AssertSameState(control.Capture(), campaign.Capture());
                     Assert.NotEqual(time, campaign.Time);
                     Assert.Equal(control.Random.State, campaign.Random.State);
 

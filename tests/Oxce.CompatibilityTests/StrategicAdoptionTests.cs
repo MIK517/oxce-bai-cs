@@ -39,10 +39,13 @@ public sealed class StrategicAdoptionTests
             Assert.True(Text(part.GetValue(before)) != Text(part.GetValue(expected)), $"{part.Name} is the same on both sides.");
         foreach (var part in Parts<WorldSnapshot>().Where(static part => part.Name != nameof(WorldSnapshot.IsEmpty)))
             Assert.True(Text(part.GetValue(before.World)) != Text(part.GetValue(expected.World)), $"World.{part.Name} is the same on both sides.");
+        // The order of a list is state, which a list of one entry cannot show.
+        foreach (var part in Parts<WorldSnapshot>().Where(part => part.GetValue(expected.World) is IList))
+            Assert.True(((IList)part.GetValue(expected.World)!).Count > 1, $"World.{part.Name} has no order.");
 
         campaign.AdoptFrom(shadow);
 
-        Assert.Equivalent(expected, campaign.Capture(), strict: true);
+        AssertSameState(expected, campaign.Capture());
         Assert.Null(campaign.QueryFault());
     }
 
@@ -164,14 +167,16 @@ public sealed class StrategicAdoptionTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(40));
         var control = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(40));
         var hour = new AdvanceCampaignTime(720);
+        // The last lines count what the game's level promotes, once the switch is back.
+        CampaignState.StageEveryTick = false;
         var before = CampaignState.PromotedTicks;
         var direct = Direct(() => control.Execute(hour).Events);
 
         var events = PromotedFrom(level, () => campaign.Execute(hour).Events);
 
         Assert.Equal(before + expected, CampaignState.PromotedTicks);
-        Assert.Equivalent(direct, events, strict: true);
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        Assert.Equal(Described(direct), Described(events));
+        AssertSameState(control.Capture(), campaign.Capture());
         Assert.Equal(control.Random.State, campaign.Random.State);
         // The switch belongs to the flow that set it: afterwards the game's level holds, the half hour.
         before = CampaignState.PromotedTicks;
@@ -189,8 +194,8 @@ public sealed class StrategicAdoptionTests
         Assert.Equal(expected, requested);
         Assert.Equal(expected.Confirmation, Assert.Single(campaign.GetQuery<ICampaignLandingQuery>()!.QueryLandingConfirmations()).Confirmation);
         var answer = new AnswerLanding(requested.Confirmation, LandingAnswer.Patrol);
-        Assert.Equivalent(control.Execute(answer).Events, campaign.Execute(answer).Events, strict: true);
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        Assert.Equal(Described(control.Execute(answer).Events), Described(campaign.Execute(answer).Events));
+        AssertSameState(control.Capture(), campaign.Capture());
         // The numbering goes on from the shadow's.
         Assert.Equal(expected.Confirmation + 1, Field<int>(World(campaign), "_nextLanding"));
     }
@@ -268,7 +273,8 @@ public sealed class StrategicAdoptionTests
             Countries = [.. plain.Countries.Select(static country => country with { NewPact = true, ActivityAlien = [21, 22] })],
             Regions = [.. plain.Regions.Select(static region => region with { ActivityXcom = [23, 24] })],
             Bases = [owner with { Name = "Beta", Scientists = owner.Scientists + 1, RetaliationTarget = true }],
-            DeadSoldiers = [new DeadSoldierSnapshot(owner.Soldiers[0] with { Id = 900 }, new CampaignTime(1, 2, 1, 1999, 1, 0, 0))],
+            DeadSoldiers = [new DeadSoldierSnapshot(owner.Soldiers[0] with { Id = 900 }, new CampaignTime(1, 2, 1, 1999, 1, 0, 0)),
+                new DeadSoldierSnapshot(owner.Soldiers[0] with { Id = 899 }, new CampaignTime(1, 2, 1, 1999, 1, 0, 0))],
             CompletedResearch = ["FUEL_RESEARCH"],
             ResearchDiary = [new ResearchDiaryEntrySnapshot("FUEL_RESEARCH", 1999, 1, 2, 0, "") { PreservationKey = "research-diary:new:3" }],
             ResearchDiarySequence = 3,
@@ -285,14 +291,18 @@ public sealed class StrategicAdoptionTests
             MissionStatistics = [new MissionStatisticSnapshot(0, "STR_CRASH_SITE_", "REGION", "", "MISSION", "UFO_SCOUT", true, 10, 5, false, 6)],
             World = new WorldSnapshot
             {
-                Missions = [new AlienMissionSnapshot(4, "MISSION_SCOUT", "REGION", "RACE_A", 1, 0, 1500, 1, -1)],
+                Missions = [new AlienMissionSnapshot(4, "MISSION_SCOUT", "REGION", "RACE_A", 1, 0, 1500, 1, -1),
+                    new AlienMissionSnapshot(3, "MISSION_SCOUT", "REGION", "RACE_A", 1, 0, 1530, 1, -1)],
                 Ufos = [new UfoSnapshot(9, "UFO_SCOUT", 4, "TRAJ_PATROL", 0, 0.4, 0.2, UfoStatus.Flying, WorldAltitudes.High)
-                    { Id = 3, Speed = 1000, Destination = WorldTargetReference.ForWaypoint(0, new(1.0, 0.6)) }],
-                Waypoints = [new WaypointSnapshot(2, 0.3, 0.1)],
-                MissionSites = [new MissionSiteSnapshot(5, "MISSION_SITE", "SITE_DEPLOY", "RACE_A", 0.5, 0.1, 3600)],
-                AlienBases = [new AlienBaseSnapshot(6, "ALIEN_BASE_DEPLOY", "RACE_A", 0.6, 0.1)],
+                    { Id = 3, Speed = 1000, Destination = WorldTargetReference.ForWaypoint(0, new(1.0, 0.6)) },
+                    new UfoSnapshot(8, "UFO_SCOUT", 3, "TRAJ_PATROL", 0, 0.5, 0.2, UfoStatus.Flying, WorldAltitudes.High)
+                    { Id = 2, Speed = 1000, Destination = WorldTargetReference.ForWaypoint(0, new(1.0, 0.6)) }],
+                Waypoints = [new WaypointSnapshot(2, 0.3, 0.1), new WaypointSnapshot(1, 0.4, 0.1)],
+                MissionSites = [new MissionSiteSnapshot(5, "MISSION_SITE", "SITE_DEPLOY", "RACE_A", 0.5, 0.1, 3600),
+                    new MissionSiteSnapshot(4, "MISSION_SITE", "SITE_DEPLOY", "RACE_A", 0.7, 0.1, 7200)],
+                AlienBases = [new AlienBaseSnapshot(6, "ALIEN_BASE_DEPLOY", "RACE_A", 0.6, 0.1), new AlienBaseSnapshot(5, "ALIEN_BASE_DEPLOY", "RACE_A", 0.8, 0.1)],
                 AlienBaseBirthSequence = 7,
-                Events = [new GeoscapeEventSnapshot("EVENT_DESPAWN", 60)],
+                Events = [new GeoscapeEventSnapshot("EVENT_DESPAWN", 60), new GeoscapeEventSnapshot("EVENT_DESPAWN", 30)],
                 GeneratedEvents = new Dictionary<string, int> { ["EVENT_DESPAWN"] = 2 },
                 Strategy = new AlienStrategySnapshot
                 {

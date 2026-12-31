@@ -172,18 +172,18 @@ internal static class StrategicWorldTestSupport
     /// <summary>Runs <paramref name="action"/> with ticks promoted from <paramref name="level"/> (ADR 0058, "The test switch and the staged mode").</summary>
     public static T PromotedFrom<T>(CampaignTimeTrigger level, Func<T> action)
     {
-        var previous = CampaignState.PromotedFrom;
+        var previous = CampaignState.PromotedFromInThisFlow.Value;
         CampaignState.PromotedFrom = level;
         try { return action(); }
-        finally { CampaignState.PromotedFrom = previous; }
+        finally { CampaignState.PromotedFromInThisFlow.Value = previous; }
     }
 
     /// <summary>Runs <paramref name="action"/> with no tick on a shadow: the control of the copy (ADR 0058, the level "none").</summary>
     public static T Direct<T>(Func<T> action)
     {
-        var (promoted, staged) = (CampaignState.PromotedTicks, CampaignState.StagedTicksOnThisThread);
+        var promoted = CampaignState.PromotedTicks;
         var result = PromotedFrom(CampaignState.NeverPromoted, action);
-        Assert.Equal((promoted, staged), (CampaignState.PromotedTicks, CampaignState.StagedTicksOnThisThread));
+        Assert.Equal(promoted, CampaignState.PromotedTicks);
         return result;
     }
 
@@ -193,6 +193,20 @@ internal static class StrategicWorldTestSupport
         action();
         return true;
     });
+
+    /// <summary>
+    /// Two runs ended in the same state: equal member by member, and with every list in the same order, which the reference
+    /// thinks, moves and draws in and which xUnit's equivalence ignores. Only the order of a dictionary's keys is free.
+    /// </summary>
+    public static void AssertSameState(CampaignSnapshot expected, CampaignSnapshot actual)
+    {
+        Assert.Equivalent(expected, actual, strict: true);
+        StagingVerification.AssertSame(expected, actual, "the run it is compared with");
+    }
+
+    /// <summary>The events by type and content, to compare two runs in order (xUnit's equivalence ignores the order of a list).</summary>
+    public static IEnumerable<string> Described(IEnumerable<ICampaignEvent> events) =>
+        events.Select(static e => e.GetType().Name + System.Text.Json.JsonSerializer.Serialize(e, e.GetType()));
 
     /// <summary>Advances <paramref name="ticks"/> ticks, resuming after pausing notifications.</summary>
     public static void AdvanceUnblocked(CampaignState campaign, int ticks)
@@ -230,7 +244,7 @@ internal static class StrategicWorldTestSupport
             Direct(() => plain.Execute(new AdvanceCampaignTime(1)));
             forced.Execute(new AdvanceCampaignTime(1));
             Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
-            Assert.Equivalent(plain.Capture(), forced.Capture(), strict: true);
+            AssertSameState(plain.Capture(), forced.Capture());
         }
     }
 
@@ -331,7 +345,7 @@ internal static class StrategicWorldTestSupport
         var promoted = CampaignState.PromotedTicks;
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         before.Time.Advance(out var level);
-        if (level >= CampaignState.PromotionLevel) Assert.Equal(marks, ForecastLimits.BudgetMarks);
+        if (level >= CampaignState.PromotedFrom) Assert.Equal(marks, ForecastLimits.BudgetMarks);
         else Assert.Equal((marks + 1, reason), (ForecastLimits.BudgetMarks, ForecastLimits.LastBudgetMark));
         var ticks = Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount;
         if (shadowRefusal is null)
@@ -342,7 +356,7 @@ internal static class StrategicWorldTestSupport
             if (campaign.Random is not SplitMix64RandomSource) return;
             var direct = CampaignState.Restore(before, campaign.Content, new SplitMix64RandomSource(1));
             Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(Direct(() => direct.Execute(new AdvanceCampaignTime(1))).Events[0]).Summary.TickCount);
-            Assert.Equivalent(direct.Capture(), campaign.Capture(), strict: true);
+            AssertSameState(direct.Capture(), campaign.Capture());
             return;
         }
         Assert.Equal((0, promoted), (ticks, CampaignState.PromotedTicks));
@@ -377,11 +391,11 @@ internal static class StrategicWorldTestSupport
         control.Execute(new AdvanceCampaignTime(1));
         // (A scripted sale marks the tick whether or not a hunter is there: its control is promoted too.)
         before.Time.Advance(out var level);
-        Assert.Equal(controlAlsoMarked || level >= CampaignState.PromotionLevel ? plain + 1 : plain, CampaignState.PromotedTicks);
+        Assert.Equal(controlAlsoMarked || level >= CampaignState.PromotedFrom ? plain + 1 : plain, CampaignState.PromotedTicks);
         var expected = control.Capture();
         var adopted = campaign.Capture();
-        Assert.Equivalent(Direct(() => direct.Execute(new AdvanceCampaignTime(1)).Events), result.Events, strict: true);
-        Assert.Equivalent(direct.Capture(), adopted, strict: true);
+        Assert.Equal(Described(Direct(() => direct.Execute(new AdvanceCampaignTime(1)).Events)), Described(result.Events));
+        AssertSameState(direct.Capture(), adopted);
         Assert.Equivalent(expected.Funds, adopted.Funds, strict: true);
         Assert.Equivalent(expected.Incomes, adopted.Incomes, strict: true);
         Assert.Equivalent(expected.Expenditures, adopted.Expenditures, strict: true);
@@ -450,7 +464,7 @@ internal static class StrategicWorldTestSupport
                     == WorldTargetKind.AlienBase);
             var control = CampaignState.Restore(snapshot, controls[deleted], new SplitMix64RandomSource(seed));
             AdvanceUnblocked(control, 1);
-            Assert.Equivalent(control.Capture(), after, strict: true);
+            AssertSameState(control.Capture(), after);
             Assert.Equivalent(after, CampaignState.Restore(after, uncertain, new SplitMix64RandomSource(seed)).Capture(), strict: true);
         }
         Assert.Equal(2, outcomes.Count);
@@ -473,7 +487,7 @@ internal static class StrategicWorldTestSupport
         for (var pass = 0; pass < times; pass++)
         {
             campaign = Reload(content, campaign, seed, name);
-            Assert.Equivalent(expected, campaign.Capture(), strict: true);
+            AssertSameState(expected, campaign.Capture());
         }
         return campaign;
     }
@@ -486,7 +500,7 @@ internal static class StrategicWorldTestSupport
     {
         AdvanceUnblocked(campaign, ticks);
         AdvanceUnblocked(control, ticks);
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(control.Capture(), campaign.Capture());
     }
 
     /// <summary>Checks one ordinary count-two birth, including its possible first airborne arrival.</summary>

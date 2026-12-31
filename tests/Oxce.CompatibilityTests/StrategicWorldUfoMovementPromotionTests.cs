@@ -125,7 +125,7 @@ public sealed class StrategicWorldUfoMovementPromotionTests
         AdvanceUnblocked(promoted, 1);
         Assert.Equal(ticks + 1, CampaignState.PromotedTicks);
         AdvanceUnblocked(control, 1);
-        Assert.Equivalent(control.Capture(), promoted.Capture(), strict: true);
+        AssertSameState(control.Capture(), promoted.Capture());
         var reloaded = Reload(promoted.Content, promoted, seed, name);
         AssertContinuesLike(control, reloaded, 1);
     }

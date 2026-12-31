@@ -389,7 +389,7 @@ internal sealed partial class CampaignWorld
             var spawnsUfo = CanRunOrdinaryUfoWave(mission, rule);
             var spawnsSite = IsDirectSiteWave(mission, rule);
             // Reached on a promoted shadow when the tick created the mission after the forecast ran (S17a): the same
-            // decided refusal the forecast gives a wave it can see, so a staged and an unstaged shadow agree (ADR 0045).
+            // decided refusal the forecast gives a wave it can see (ADR 0045).
             if (!spawnsUfo && !spawnsSite && !CanAdvanceNoObjectWave(mission, rule))
                 throw new UnsupportedTickException(OrdinaryWaveRefusal(mission, rule, WaveSpawnReason));
             var wave = rule.Waves[mission.NextWave];

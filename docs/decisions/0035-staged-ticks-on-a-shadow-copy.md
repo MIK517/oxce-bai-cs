@@ -2,8 +2,9 @@
 
 Status: accepted for Phase 6 branch 6 (2026-10-17). Since Phase 8 branch 6 S2 every half-hour and longer
 tick is promoted ([ADR 0058](0058-longer-ticks-on-a-shadow.md)), so in the game no tick is staged on a shadow that is thrown
-away: the stage points below are rechecked on the promoted tick's own shadow, with the short check after the half hour. A
-discarded shadow is left only to the staged mode's ten-minute ticks. S3 and S11 of that branch rewrite this text.
+away: the stage points below are rechecked on the promoted tick's own shadow, with the short check after the half hour. S3 took the
+discarded shadow out of the code: "Shadow copy", "Random state" and "Real tick" below describe what Phase 6 and 7 had. S11 of that
+branch rewrites the stage points and "Forecasts kept".
 
 ## Problem
 
@@ -63,13 +64,14 @@ preflights, used as designed, on the state that stage really starts from.
   partial undo of real state and any other rewinding of the random source stay forbidden.
 - **Completeness of the copy.** Anything a handler or preflight reads must be in the snapshot or in
   the declared transient capture. A capability that adds state outside both must add it to the
-  transient capture. A test-only mode (`CampaignState.StageEveryTick`; `OXCE_VERIFY_STAGING=1` turns it
-  on for a whole test run) stages every tick above five seconds after its highest level. The test
-  assemblies always compare each shadow's snapshot with the original's when the shadow is created and at
-  every stage point (`CampaignState.VerifyStagedSnapshots`), so a staged tick in any test checks that the
-  shadow started from and reached the real state; dedicated tests compare staged and direct runs,
-  events and final snapshots included. Tests that measure the cost of unstaged ticks or record every
-  random draw turn the mode off for themselves. The transient state each capability copies is listed in
+  transient capture. The staged mode, for tests alone (`CampaignState.StageEveryTick`; `OXCE_VERIFY_STAGING=1` turns it
+  on for a whole test run), promotes ten-minute and five-second ticks too: every one on the fixtures, a part of the
+  five-second ones on the private saves ([ADR 0058](0058-longer-ticks-on-a-shadow.md#the-test-switch-and-the-staged-mode)). The test
+  assemblies compare a new shadow's snapshot with the original's (`CampaignState.CompareNewShadows`): the first two of
+  each campaign, in the staged mode all. Both are compared as they are, lists in their order and with no load in between, so a
+  part that `Restore` drops shows, as long as the snapshot has it; state in neither the snapshot nor a transient copy does not. That a shadow ends where the campaign would is checked against runs that make
+  none (the level "none"), events and final snapshots included. Tests that measure the cost of ticks, ask what a short tick does on the
+  campaign itself or record every random draw turn the mode off for themselves. The transient state each capability copies is listed in
   the [branch 6 status](../strategic-campaign-cycle-status.md#s2--staged-ticks-2026-10-17).
 
 ## Consequences
@@ -131,8 +133,8 @@ named restrictions that a forecast cannot prove.
   ran (the `AdoptionGate` that did so had no user since S15e and is gone). The base-defense window,
   which parks its UFO with no destination and is not saved, is handed over with the live UFO record (`MoveTo` moves
   the record and copies the window with `CopyWindowsTo`; the shadow's validation lets that one UFO have no destination, and one that is crashed or destroyed, since a shot down UFO loses
-  its own, `DogfightState.cpp:1171`, which no save shows). A mark found after a stage point of a tick that
-  had none is a refusal, as before.
+  its own, `DogfightState.cpp:1171`, which no save shows). A mark found after a stage point leaves the tick
+  promoted: only a tick on a shadow has stage points.
   Adoption gives the campaign its own copy of each base.
   The test-only counter `CampaignState.PromotedTicks` (an `AsyncLocal`, so per test flow and no process-wide state) counts the
   adopted ticks for `AssertTimePromoted`; the simulation increments it and reads nothing from it.

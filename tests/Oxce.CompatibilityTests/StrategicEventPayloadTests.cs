@@ -451,12 +451,12 @@ public sealed class StrategicEventPayloadTests
         var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
 
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
-        Assert.Equivalent(expected, events, strict: true);
+        Assert.Equal(Described(expected), Described(events));
         Assert.NotNull(campaign.GetQuery<ICampaignMonthlyReportQuery>()!.QueryMonthlyReport());
         Assert.Single(campaign.GetQuery<ICampaignEventWindowQuery>()!.QueryEventWindows());
         foreach (var answer in new ICampaignCommand[] { new AdvanceCampaignTime(1), new AcknowledgeMonthlyReport(), new AdvanceCampaignTime(1), new AcknowledgeCampaignEvent(), new AdvanceCampaignTime(1) })
-            Assert.Equivalent(control.Execute(answer).Events, campaign.Execute(answer).Events, strict: true);
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+            Assert.Equal(Described(control.Execute(answer).Events), Described(campaign.Execute(answer).Events));
+        AssertSameState(control.Capture(), campaign.Capture());
     }
 
     [Fact]

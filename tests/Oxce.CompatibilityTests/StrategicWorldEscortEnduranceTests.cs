@@ -204,6 +204,8 @@ public sealed class StrategicWorldEscortEnduranceTests
     [Fact]
     public void PopulatedEscortTicksRecordColdAndWarmAllocationCosts()
     {
+        // Measures the game's short ticks, which run on the campaign itself, also in the staged mode (ADR 0058).
+        CampaignState.StageEveryTick = false;
         TestFixtures.LoadVerifiedManifest("strategic-world");
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-hunting.rul"]);
         List<object> measurements = [];

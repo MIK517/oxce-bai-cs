@@ -45,7 +45,7 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     [Fact]
     public void DuplicateTargetBaseRegionsReserveOneBirthWithoutChangingNativeChoice()
     {
-        // Records every random draw, also in a staging verification run (ADR 0035).
+        // Records every random draw of a tick that is checked and run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-generation");
         var content = GeneratedVariantContent("{0: {RACE_A: 1}}", targetOdds: 100);

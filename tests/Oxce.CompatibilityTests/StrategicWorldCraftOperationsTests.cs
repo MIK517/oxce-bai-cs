@@ -510,6 +510,8 @@ public sealed class StrategicWorldCraftOperationsTests
     [Fact]
     public void FlightAllocationPerAdditionalCraftIsBounded()
     {
+        // Measures the game's short ticks, which run on the campaign itself, also in the staged mode (ADR 0058).
+        CampaignState.StageEveryTick = false;
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var four = FlightAllocations(4);
         var sixteen = FlightAllocations(16);
@@ -609,6 +611,8 @@ public sealed class StrategicWorldCraftOperationsTests
     [Fact]
     public void PatrollingCraftDoNotAllocatePerTick()
     {
+        // Measures the game's short ticks, which run on the campaign itself, also in the staged mode (ADR 0058).
+        CampaignState.StageEveryTick = false;
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var two = PatrolAllocations(2);
         var thirtyTwo = PatrolAllocations(32);

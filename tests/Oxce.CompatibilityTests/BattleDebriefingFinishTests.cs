@@ -574,6 +574,17 @@ public sealed class BattleDebriefingFinishTests
         Assert.Equivalent(before, arena.Campaign.Capture(), strict: true);
     }
 
+    [Fact]
+    public void AnEventWhosePayloadOverflowsRefusesTheDebriefingWithASentenceOfThePortBeforeAnyChange()
+    {
+        var arena = Open(BountyItem, OutcomeDeployment, "OUTCOME", more: Replaced(OutcomeRules, "{name: E_WIN, timer: 60}", "{name: E_WIN, timer: 60, points: 1}"),
+            adjust: static snapshot => snapshot with { ResearchScores = [int.MaxValue] });
+        var before = arena.Campaign.Capture();
+        Assert.Equal("The event E_WIN that the mission may spawn cannot be run: A number computed in the event's payload exceeds the supported range.",
+            BattleDebriefing.Refusal(arena.Campaign, arena.Battle)!.Text);
+        Assert.Equivalent(before, arena.Campaign.Capture(), strict: true);
+    }
+
     // ---- a defended base ----
 
     private const string BaseCraftScores = "\ncrafts:\n  - type: SHIP\n    score: 50\n  - type: SHIELD_CRAFT\n    score: 50\n";

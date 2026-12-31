@@ -14,7 +14,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     [Fact]
     public void HuntingTimersAndSafeChoicesMatchExtractedReference()
     {
-        // Records every random draw, also in a staging verification run (ADR 0035).
+        // Records every random draw of a tick that is checked and run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-alien-base-hunt-timer");
         var content = Load();
@@ -193,7 +193,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     [Fact]
     public void DelayedHuntingCreationMatchesReferenceAndPersists()
     {
-        // Records every random draw, also in a staging verification run (ADR 0035).
+        // Records every random draw of a tick that is checked and run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-alien-base-hunt-generation");
         var content = Load();
@@ -252,7 +252,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     [Fact]
     public void ImmediateNoObjectHuntingPreservesOneThinkAndDefersCleanupUntilHalfHour()
     {
-        // Records every random draw, also in a staging verification run (ADR 0035).
+        // Records every random draw of a tick that is checked and run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
         var content = Load();
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-alien-base-hunt-generation");

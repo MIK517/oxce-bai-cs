@@ -214,7 +214,7 @@ public sealed class CampaignFoundationTests
     [InlineData(true, 8_388_608)]
     public void PopulatedReadinessAdvanceHasABoundedPerDayAllocationBudget(bool promoted, long bytesPerDay)
     {
-        // Measures unstaged ticks, also in a staging verification run (ADR 0035), without the tests' comparison of a new shadow.
+        // Measures the game's ticks, also in the staged mode (ADR 0058), without the tests' comparison of a new shadow.
         CampaignState.StageEveryTick = false;
         CampaignState.ComparedShadows = 0;
         if (!promoted) CampaignState.PromotedFrom = CampaignState.NeverPromoted;

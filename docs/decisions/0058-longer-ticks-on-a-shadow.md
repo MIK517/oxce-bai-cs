@@ -178,6 +178,10 @@ promoted tick skips, so the comparison moves into the promotion in S2, the slice
 longer tick then has a shadow, an ordinary run compares the first shadows of each campaign only (two, S2), or the suite would
 become slow; the staged mode compares every one.
 
+*S3:* on the private saves the staged mode promotes every ten-minute tick and each 97th five-second one, 177 a day. The mode is a
+default of the two switches (the level, the shadows compared), so a test that sets one itself keeps it. The shadow that was
+thrown away after its rechecks went with the mode's old meaning, and a stage point needs a level from which every tick is promoted.
+
 ### A newborn UFO is what the reference makes of it
 
 The three cases that ADR 0045 (S15f) left are played by the ordinary spawn, with no path of their own.

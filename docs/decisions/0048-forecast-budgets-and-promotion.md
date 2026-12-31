@@ -50,6 +50,7 @@ and runs on a shadow, whose execution needs no forecast.
   mark this would keep the cliff where budgets were exhausted before (a month tick's later levels, audit ST1). A stage
   recheck runs before any real change, so a budget mark found there promotes the whole tick instead: the stage shadow
   is dropped and the tick runs from its start on a promoted shadow. Other marks found at a stage point stay refusals.
+  (Until Phase 8 branch 6: only a tick that is already on a shadow has stage points since, [ADR 0058](0058-longer-ticks-on-a-shadow.md).)
 - **Regression check.** `PrivateStrategicOneDayTests`' headroom measure becomes a check: with the bound divided past a
   save's peak the day now completes by promotion in the undivided day's state, and the headroom per save (the largest
   divisor at which no preflight meets a budget, with the bound on the campaign budget's peak charge it gives) is

@@ -111,13 +111,6 @@ internal static class ForecastLimits
     /// <summary>Test-only: tick preflights in the current async flow that stopped at an exhausted budget.</summary>
     internal static long BudgetMarks => BudgetMarksOnThisFlow.Value;
 
-    private static readonly AsyncLocal<long> StageBudgetMarksOnThisFlow = new();
-
-    /// <summary>Test-only: of <see cref="BudgetMarks"/>, those a stage recheck found and that promoted their whole tick.</summary>
-    internal static long StageBudgetMarks => StageBudgetMarksOnThisFlow.Value;
-
-    internal static void CountStageBudgetMark() => StageBudgetMarksOnThisFlow.Value++;
-
     /// <summary>Test-only: the budget the last of <see cref="BudgetMarks"/> stopped at.</summary>
     internal static string? LastBudgetMark => LastBudgetMarkOnThisFlow.Value;
 

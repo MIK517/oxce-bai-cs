@@ -166,7 +166,7 @@ internal sealed partial class CampaignWorld
             }
             if (transition.Remove)
             {
-                // An earlier site's despawn payload may have used capacity reserved for this grant (staged: ADR 0035).
+                // An earlier site's despawn payload may have used capacity reserved for this grant (ADR 0035).
                 try { campaign.MissionResearch.Grant(deployment.UnlockedResearchOnDespawnId, site.DeploymentId); }
                 catch (InvalidOperationException error) { throw new InvalidDataException(error.Message, error); }
                 counterChanges.Clear();
@@ -264,7 +264,7 @@ internal sealed partial class CampaignWorld
         // No ordered forecast of the grant (the research forecast was left to a shadow run): the payload runs there (S16d).
         if (researchAfterGrant is null && campaign.BaseStates.Count != 0 && rules.Research.TryGet(deployment.UnlockedResearchOnDespawnId, out _))
             MarkSiteResearch();
-        // The despawn event's payload runs inside the half-hour level, staged (ADR 0035); only its weights are checked here.
+        // The despawn event's payload runs inside the half-hour level, on a promoted tick's shadow (ADR 0058); only its weights are checked here.
         _ = WorldAlienMissionGeneration.Total(deployment.DespawnEvents);
         return null;
     }

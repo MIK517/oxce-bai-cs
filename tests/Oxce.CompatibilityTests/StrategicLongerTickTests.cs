@@ -14,6 +14,9 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class StrategicLongerTickTests
 {
+    // The staged mode promotes the ten-minute ticks too, which here show what is not promoted by its level.
+    public StrategicLongerTickTests() => CampaignState.StageEveryTick = false;
+
     private const string Counter = "longer-tick-test";
     private static readonly CampaignTime MonthEnd = new(1, 31, 1, 1999, 23, 59, 55);
     private static readonly CampaignTime HalfHourEnd = new(5, 1, 1, 1999, 1, 29, 55);
@@ -74,8 +77,6 @@ public sealed class StrategicLongerTickTests
     [MemberData(nameof(Shapes))]
     public void ALongerTickRunsItsLevelsOnAShadowWithTheShortCheckOnceAfterTheHalfHour(string tick, string[] steps)
     {
-        // The staged mode stages the ten-minute tick too, which is not what this shows.
-        CampaignState.StageEveryTick = false;
         List<string> trace = [], directTrace = [];
         var campaign = Build(Time(tick), trace);
         var control = Build(Time(tick), directTrace);
@@ -88,15 +89,14 @@ public sealed class StrategicLongerTickTests
         Assert.Equal(promoted + (tick == "ten minutes" ? 0 : 1), CampaignState.PromotedTicks);
         // Without a shadow the same steps run on the campaign itself, with the same outcome.
         Assert.Equal(steps.Select(static step => step.Replace("shadow", "campaign", StringComparison.Ordinal)), directTrace);
-        Assert.Equivalent(direct, events, strict: true);
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        Assert.Equal(Described(direct), Described(events));
+        AssertSameState(control.Capture(), campaign.Capture());
         Assert.Equal(control.Random.State, campaign.Random.State);
     }
 
     [Fact]
     public void AnEventsPayloadIsFollowedByTheShortCheckOnlyOnce()
     {
-        CampaignState.StageEveryTick = false;
         List<string> trace = [];
         var campaign = Build(HalfHourEnd, trace, static (_, _, registry) =>
             registry.StagePoint(CampaignTimeTrigger.ThirtyMinutes, "test payload", static (_, _) => true));
@@ -327,7 +327,7 @@ public sealed class StrategicLongerTickTests
         var promoted = CampaignState.PromotedTicks;
         Advance(campaign);
         Assert.Equal(promoted + 121, CampaignState.PromotedTicks);
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(control.Capture(), campaign.Capture());
 
         // Every tick pauses, as the test handlers notify.
         static void Advance(CampaignState campaign)
@@ -361,9 +361,9 @@ public sealed class StrategicLongerTickTests
     public void TheFirstShadowsOfACampaignAreComparedWithItAndEveryOneInTheStagedMode(bool staged, int expected)
     {
         CampaignState.StageEveryTick = staged;
-        Assert.Equal(2, CampaignState.ComparedShadows);
+        Assert.Equal(staged ? int.MaxValue : 2, CampaignState.ComparedShadows);
         var campaign = Build(HalfHourEnd);
-        // From half hour to half hour, without the ten-minute ticks that the staged mode copies too.
+        // From half hour to half hour, without the short ticks that the staged mode copies too.
         for (var tick = 0; tick < 5; tick++)
         {
             var before = CampaignState.ShadowComparisons;

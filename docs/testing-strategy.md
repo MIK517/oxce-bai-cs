@@ -141,6 +141,8 @@ run's summary in `artifacts/verify/`. Recorded times (Release with the server GC
 |---|---|---|
 | Full verify (`verify-local.py`; the driver's `verify.py` before it) | 21–37 min | [Phase 7 status](phase-7-status.md#validation-at-the-closure), the branch 8 records |
 | Without the slow private battle classes and the oracle (`--routine` keeps fewer) | about 7 min | branch 8 S19k |
+| The fixtures' compatibility tests in the staged mode (part of `--staging`) | 27 min | [branch 6 S3](strategic-promotion-status.md#s3--the-staged-mode-and-the-days-against-direct-runs-2026-12-31) |
+| The private strategic classes in the staged mode (part of `--staging`) | 20 min; 2 min without it | branch 6 S3 |
 | The 279 oracle rows (`Category=BattleOracle`) | 13 min; 1 h 30 min in Debug | [Phase 7 status](phase-7-status.md#costs) |
 | One deployment's oracle rows (`OXCE_ORACLE`) | about 3 min in Debug | branch 8 S19k |
 | A private acceptance class (one or a few battles) | 9–25 min | [performance baselines](performance-baselines.md#the-private-acceptance-battles-one-class-each-2026-12-07) |

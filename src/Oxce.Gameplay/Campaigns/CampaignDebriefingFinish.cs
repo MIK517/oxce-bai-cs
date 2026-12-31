@@ -96,7 +96,7 @@ public sealed partial class CampaignState
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                return error.Message;
+                return InputRefusal(error, "the event's payload");
             }
         });
     }

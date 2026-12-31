@@ -156,7 +156,7 @@ public sealed class StrategicWorldEnduranceTests
     [InlineData(true)]
     public void PopulatedTicksScaleAndRecordSimulationAndPersistenceCosts(bool detectionQueries)
     {
-        // Measures unstaged ticks, also in a staging verification run (ADR 0035), without the tests' comparison of a new shadow.
+        // Measures the game's ticks, also in the staged mode (ADR 0058), without the tests' comparison of a new shadow.
         CampaignState.StageEveryTick = false;
         CampaignState.ComparedShadows = 0;
         if (detectionQueries) VerifyQueryEvidence();

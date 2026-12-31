@@ -24,7 +24,7 @@ CLASSES = [
      r'not preflighted|changed after|shadow|more than one|could not compile|disagreed|lost ufos|not reserved|did not stop|'
      r'differs from|failed after|lost its preflighted|was not|^random source returned|registered twice|ordering must be explicit|'
      r'runs? once|has not run|does not end|do not come to rest|did not produce|exact concrete type|published through interfaces|'
-     r'interface registration|needs a later level|opened twice|has no refusal of its own|^the action (has no actor|is not a shot)|'
+     r'interface registration|needs a level from which|opened twice|has no refusal of its own|^the action (has no actor|is not a shot)|'
      r'^a (melee|psi) attack|names no weapon|reported as not placed|is not in the content|from a session event callback'),
     ('bound', 'Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded; forecast work budgets are marks)',
      r'work limit|exceed|supported range|exhaust|outside the supported|reaches the reference|out of range|outside its range|'

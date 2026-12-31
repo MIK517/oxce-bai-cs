@@ -197,14 +197,15 @@ internal sealed class CampaignCapabilityRegistry
 
     /// <summary>
     /// A stage point (ADR 0035): when <paramref name="applies"/> holds for the next tick, the rest of that tick after
-    /// <paramref name="level"/> is preflighted on a shadow copy that has run the handlers down to that level.
+    /// <paramref name="level"/> is preflighted again on the shadow that has run the handlers down to that level. Only a tick
+    /// that is promoted by its level always has a shadow (ADR 0058), so a shorter level can have none.
     /// </summary>
     public void StagePoint(CampaignTimeTrigger level, string name, Func<CampaignTime, CampaignTimeTrigger, bool> applies)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(applies);
-        if (level is <= CampaignTimeTrigger.FiveSeconds or > CampaignTimeTrigger.OneMonth)
-            throw new ArgumentOutOfRangeException(nameof(level), "A stage point needs a later level to check.");
+        if (level is < CampaignState.PromotionLevel or > CampaignTimeTrigger.OneMonth)
+            throw new ArgumentOutOfRangeException(nameof(level), "A stage point needs a level from which every tick is promoted.");
         _stagePoints.Add(new(level, name, applies));
     }
 

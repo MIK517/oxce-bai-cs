@@ -60,8 +60,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A shadow campaign must have the same {what} registrations." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs` (+1)
 - "A shadow copy lost UFOs." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A soldier template with tags needs the script tag catalog." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs`
-- "A stage point needs a later level to check." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
-- "A staged tick's campaign differs from {what} near: {Excerpt(actualJson, start)} (expected {Excerpt(expected, start)})." — `Oxce.Gameplay/Campaigns/StagingVerification.cs`
+- "A stage point needs a level from which every tick is promoted." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "A tick with a battle cannot be adopted." — `Oxce.Gameplay/Battles/CampaignBattles.cs`
 - "A trial copy needs the battle's runtime." — `Oxce.Gameplay/Battles/CampaignBattles.cs`
 - "A {what} has an unsupported kind." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
@@ -142,6 +141,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The battle has no rules to see by." — `Oxce.Gameplay/Battles/BattleSight.cs`
 - "The battle has no rules." — `Oxce.Gameplay/Battles/BattleField.cs` (+2)
 - "The battle's rules are not the campaign's." — `Oxce.Gameplay/Battles/BattleRuntime.cs`
+- "The campaign differs from {what} near: {Excerpt(actualJson, start)} (expected {Excerpt(expectedJson, start)})." — `Oxce.Gameplay/Campaigns/StagingVerification.cs`
 - "The capability '{capability}' keeps state but does not register its adoption." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "The clock cannot be pumped from a session event callback." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "The command was refused with '{refusal.Code}' after it had changed the battle." — `Oxce.Gameplay/Battles/BattleRuntime.cs`

@@ -368,8 +368,8 @@ public sealed class StrategicWorldUfoTransitTests
         Assert.False(stopped.Detected);
         Assert.Equal(-1, stopped.Shield);
         Assert.Equal(1, Assert.Single(afterArrival.World.Missions).LiveUfos);
-        Assert.Equal(craftBefore, Assert.Single(afterArrival.Bases[0].Crafts,
-            craft => craft.RuleId == "SHIP").Logistics);
+        Assert.Equivalent(craftBefore, Assert.Single(afterArrival.Bases[0].Crafts,
+            craft => craft.RuleId == "SHIP").Logistics, strict: true);
         Assert.Single(afterArrival.World.Waypoints);
 
         var reloaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(afterArrival),
@@ -566,6 +566,8 @@ public sealed class StrategicWorldUfoTransitTests
     [Fact]
     public void InvalidRegionalWaypointIsRejectedBeforeTimeOrRandomStateChanges()
     {
+        // On the campaign itself invalid data is a defect; a tick on a shadow, as in the staged mode, is refused.
+        CampaignState.StageEveryTick = false;
         var content = StrategicReadinessTestContent.Load("strategic-world-invalid-area.rul");
         var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0),
             ufoRuleId: "UFO_SCOUT", speed: 2200, missionRuleId: "MISSION_INVALID_AREA",

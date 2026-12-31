@@ -183,7 +183,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         }
         catch (InvalidOperationException error)
         {
-            // The event history is full or a timer is out of range: refuse the month (staged ticks report it).
+            // The event history is full or a timer is out of range: refuse the month (the promoted tick reports it).
             throw new InvalidDataException(error.Message, error);
         }
         // The report names the month that just ended.
@@ -316,7 +316,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
     /// <summary>
     /// Country::newMonth's <c>newMonthCountry</c> call: the global event scripts around the country's own script. The
     /// country, the game and the rules are read-only to it. A script the port cannot run fails the month, which a
-    /// staged tick reports as a refusal before anything changes.
+    /// promoted tick reports as a refusal before anything changes.
     /// </summary>
     private CountryMonthOutputs RunNewMonthCountry(MonthlyCountry country, int xcomTotal, int alienTotal, CountryMonthOutputs current)
     {
@@ -361,7 +361,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
             return new(_countryScriptOutputs[0].Scalar, _countryScriptOutputs[1].Scalar, _countryScriptOutputs[2].Scalar != 0,
                 _countryScriptOutputs[3].Scalar != 0);
         }
-        // A call the reference crashes on: the staged tick reports it as a refusal of the month.
+        // A call the reference crashes on: the promoted tick reports it as a refusal of the month.
         catch (UnsupportedTickException error) { throw new InvalidDataException(error.Reason, error); }
         finally
         {

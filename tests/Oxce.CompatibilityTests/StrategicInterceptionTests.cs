@@ -499,7 +499,7 @@ public sealed class StrategicInterceptionTests
             Assert.Equal(expected.Events.Select(static e => e.ToString()), actual.Events.Select(static e => e.ToString()));
         }
         finally { CampaignState.StageEveryTick = previous; }
-        Assert.Equivalent(direct.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(direct.Capture(), campaign.Capture());
         Assert.Equivalent(directWorld.QueryInterceptions(), world.QueryInterceptions(), strict: true);
     }
 
@@ -583,7 +583,7 @@ public sealed class StrategicInterceptionTests
             Assert.Equal(expected.Events.Select(static e => e.ToString()), actual.Events.Select(static e => e.ToString()));
             if (tick == TicksBeforeTheHalfHour) Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         }
-        Assert.Equivalent(plain.Capture(), marked.Capture(), strict: true);
+        AssertSameState(plain.Capture(), marked.Capture());
         Assert.Equivalent(plainWorld.QueryInterceptions(), markedWorld.QueryInterceptions(), strict: true);
         // The adopted windows step against the campaign's own world.
         Assert.Empty(marked.Execute(new RestoreInterception(Single(markedWorld).Number)).Events);
@@ -591,7 +591,7 @@ public sealed class StrategicInterceptionTests
         marked.Execute(new AdvanceInterceptions());
         plain.Execute(new AdvanceInterceptions());
         Assert.Equivalent(plainWorld.QueryInterceptions(), markedWorld.QueryInterceptions(), strict: true);
-        Assert.Equivalent(plain.Capture(), marked.Capture(), strict: true);
+        AssertSameState(plain.Capture(), marked.Capture());
     }
 
     [Fact]
@@ -605,6 +605,8 @@ public sealed class StrategicInterceptionTests
         FightToTheEnd(plain, plainWorld, Start(plain, plainWorld));
         var crashed = Assert.Single(marked.Capture().World.Ufos);
         Assert.Equal((UfoStatus.Crashed, (WorldTargetReference?)null), (crashed.Status, crashed.Destination));
+        // The two promoted ticks counted below are the half hours, by the game's level.
+        CampaignState.StageEveryTick = false;
         var promoted = CampaignState.PromotedTicks;
 
         AdvanceUnblocked(marked, 720);
@@ -612,7 +614,27 @@ public sealed class StrategicInterceptionTests
 
         Assert.Equal(promoted + 2, CampaignState.PromotedTicks);
         Assert.Equal(crashed.SecondsRemaining - 3600, Assert.Single(marked.Capture().World.Ufos).SecondsRemaining);
-        Assert.Equivalent(plain.Capture(), marked.Capture(), strict: true);
+        AssertSameState(plain.Capture(), marked.Capture());
+    }
+
+    [Fact]
+    public void ANewShadowIsComparedWithTheCampaignAsItIsAndNotAsALoadWouldMakeIt()
+    {
+        // What a load changes is lost on both sides if both are loaded first. A shot down UFO without a destination gets one from a
+        // load, so a copy that only restores the snapshot, without the live state that a save drops, must be found different.
+        var (content, campaign, world) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0);
+        FightToTheEnd(campaign, world, Start(campaign, world));
+        var snapshot = campaign.Capture();
+        Assert.Null(Assert.Single(snapshot.World.Ufos).Destination);
+        CampaignState.ComparedShadows = int.MaxValue;
+        var compared = CampaignState.ShadowComparisons;
+
+        campaign.VerifyNewShadow(campaign.CreateShadow());
+        var restored = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState));
+        var error = Assert.Throws<InvalidOperationException>(() => campaign.VerifyNewShadow(restored));
+
+        Assert.StartsWith("The campaign differs from a new shadow copy", error.Message, StringComparison.Ordinal);
+        Assert.Equal(compared + 2, CampaignState.ShadowComparisons);
     }
 
     [Fact]

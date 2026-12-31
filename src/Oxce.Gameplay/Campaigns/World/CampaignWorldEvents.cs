@@ -24,8 +24,8 @@ internal sealed partial class CampaignWorld : ICampaignEventScheduling
         registry.Timed(CampaignTimeTrigger.ThirtyMinutes, CampaignTimeOrder.ThirtyMinutesWorldEvents,
             "strategic event countdowns", AdvanceEvents);
         // ADR 0035: an event payload (popped, or the despawn event of a site, even one born this tick) changes much of
-        // what the rest of the tick reads, so a half-hour tick where one can run executes its level on a shadow first
-        // and the rest is preflighted again there; a payload never runs on real state unstaged. Sites are born only by
+        // what the rest of the tick reads, so a half-hour tick where one can run has a stage point after that level: the
+        // rest is preflighted again there, on the shadow that runs the whole tick and is adopted (ADR 0058). Sites are born only by
         // the waves of due missions, of missions generated earlier in the tick (the preflight's generated waves), or by
         // the month's scripts.
         registry.StagePoint(CampaignTimeTrigger.ThirtyMinutes, "event payloads", (_, highest) =>

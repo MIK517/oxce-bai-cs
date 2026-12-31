@@ -11,7 +11,7 @@ public sealed class StrategicWorldTimeProfileTests
     [Fact]
     public void AProfileTimesEveryPhaseWithoutChangingTheCampaign()
     {
-        // Counts the calls of unstaged ticks, also in a staging verification run (ADR 0035). Twenty minutes: no tick is promoted.
+        // Counts the calls of ticks that run on the campaign itself, also in the staged mode (ADR 0058). Twenty minutes: no tick is promoted.
         CampaignState.StageEveryTick = false;
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = (CreateSnapshot(content, "Profile") with { Time = new CampaignTime(1, 1, 1, 1999, 1, 0, 0) }).WithCraft("SHIP", craft => craft with
@@ -30,7 +30,7 @@ public sealed class StrategicWorldTimeProfileTests
             AdvanceUnblocked(campaign, 240);
         }
 
-        Assert.Equivalent(plain.Capture(), profiled.Capture(), strict: true);
+        AssertSameState(plain.Capture(), profiled.Capture());
         Assert.Same(profile, profiled.TimeProfile);
         Assert.Null(plain.TimeProfile);
         var calls = profile.Entries.ToDictionary(static entry => entry.Name, static entry => entry.Calls);
@@ -47,6 +47,7 @@ public sealed class StrategicWorldTimeProfileTests
     [Fact]
     public void APromotedTicksCopyHandlersAndAdoptionAreTimedWithItsChecksAndHandlersUnderTheirOwnNames()
     {
+        // The calls counted below are those of the hour's two half hours, by the game's level.
         CampaignState.StageEveryTick = false;
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0)).Capture();
@@ -57,7 +58,7 @@ public sealed class StrategicWorldTimeProfileTests
         AdvanceUnblocked(campaign, 720);
         Direct(() => AdvanceUnblocked(control, 720));
 
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(control.Capture(), campaign.Capture());
         var calls = profile.Entries.ToDictionary(static entry => entry.Name, static entry => entry.Calls);
         foreach (var step in new[] { "shadow copy", "shadow preflight", "handlers", "validation", "adoption" })
             Assert.Equal(2, calls[CampaignTimeProfile.PromotionPrefix + step]);

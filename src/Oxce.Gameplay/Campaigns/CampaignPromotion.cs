@@ -38,7 +38,9 @@ public sealed partial class CampaignState
         ? $"A number computed in {place} exceeds the supported range." : error.Message;
 
     private static readonly AsyncLocal<long> PromotedTicksInThisFlow = new();
-    private static readonly AsyncLocal<CampaignTimeTrigger?> PromotedFromInThisFlow = new();
+
+    /// <summary>Test-only: what <see cref="PromotedFrom"/> was set to in the current async flow; null leaves it to the mode.</summary>
+    internal static readonly AsyncLocal<CampaignTimeTrigger?> PromotedFromInThisFlow = new();
 
     /// <summary>
     /// The level from which every tick runs on a shadow that the campaign adopts, marked or not (ADR 0058, "The level is the
@@ -59,20 +61,30 @@ public sealed partial class CampaignState
     /// </summary>
     internal static CampaignTimeTrigger PromotedFrom
     {
-        get => PromotedFromInThisFlow.Value ?? PromotionLevel;
+        get => PromotedFromInThisFlow.Value ?? (StageEveryTick ? CampaignTimeTrigger.FiveSeconds : PromotionLevel);
         set => PromotedFromInThisFlow.Value = value;
     }
+
+    /// <summary>
+    /// Test-only: promoted from <see cref="CampaignTimeTrigger.FiveSeconds"/>, one in how many ticks that reach no longer level is.
+    /// Every one in the fixtures' tests; on a real mod (<see cref="World.CampaignWorld.ProductionWorkBounds"/>), whose days cost too
+    /// much so, 177 a day, spread over the ten minutes as the prime number divides neither them nor the day.
+    /// </summary>
+    internal static int FiveSecondShare => World.CampaignWorld.ProductionWorkBounds ? 97 : 1;
+
+    private static bool InFiveSecondShare(CampaignTime time, int share) =>
+        share == 1 || (time.Hour * 3600 + time.Minute * 60 + time.Second) / 5 % share == 0;
 
     /// <summary>Test-only: promoted ticks adopted in the current async flow.</summary>
     internal static long PromotedTicks => PromotedTicksInThisFlow.Value;
 
     /// <summary>
-    /// Test-only: how many of a campaign's shadows <see cref="VerifyNewShadow"/> compares when not every tick is staged. A test
-    /// that measures promoted ticks sets it to 0 for its async flow.
+    /// Test-only: how many of a campaign's shadows <see cref="VerifyNewShadow"/> compares, all in the staged mode. A test that
+    /// measures promoted ticks sets it to 0 for its async flow.
     /// </summary>
     internal static int ComparedShadows
     {
-        get => ComparedShadowsInThisFlow.Value ?? 2;
+        get => ComparedShadowsInThisFlow.Value ?? (StageEveryTick ? int.MaxValue : 2);
         set => ComparedShadowsInThisFlow.Value = value;
     }
 
@@ -86,15 +98,15 @@ public sealed partial class CampaignState
     private int _comparedShadows;
 
     /// <summary>
-    /// Verification only (<see cref="VerifyStagedSnapshots"/>): a new shadow holds what its original holds. Every longer tick
+    /// Verification only (<see cref="CompareNewShadows"/>): a new shadow holds what its original holds. Every longer tick
     /// makes a shadow, so an ordinary run compares the first ones of each campaign and the staged mode compares all.
     /// </summary>
-    private void VerifyNewShadow(CampaignState shadow)
+    internal void VerifyNewShadow(CampaignState shadow)
     {
-        if (!VerifyStagedSnapshots || (!StageEveryTick && _comparedShadows >= ComparedShadows)) return;
+        if (!CompareNewShadows || _comparedShadows >= ComparedShadows) return;
         _comparedShadows++;
         ShadowComparisonsInThisFlow.Value++;
-        StagingVerification.AssertSame(StagingVerification.Canonical(Capture(), ScriptTags), shadow.Capture(), ScriptTags, "a new shadow copy");
+        StagingVerification.AssertSame(Capture(), shadow.Capture(), "a new shadow copy");
     }
 
     /// <summary>

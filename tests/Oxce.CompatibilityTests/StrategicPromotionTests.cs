@@ -19,6 +19,9 @@ namespace Oxce.CompatibilityTests;
 /// </summary>
 public sealed class StrategicPromotionTests
 {
+    // The staged mode promotes the short ticks without a mark, which is what these compare with.
+    public StrategicPromotionTests() => CampaignState.StageEveryTick = false;
+
     private const CampaignTimeTrigger Level = CampaignTimeTrigger.TenMinutes;
     private const string Mark = "Test restriction: the handler is not proven.";
     private const string Unsupported = "Test unsupported case in the handler.";
@@ -54,6 +57,9 @@ public sealed class StrategicPromotionTests
 
     private static CampaignSnapshot ShortTickSnapshot(RuntimeContent content) =>
         CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 1, 9, 55) };
+
+    private static CampaignSnapshot HalfHourSnapshot(RuntimeContent content) =>
+        CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 1, 29, 55) };
 
     /// <summary>The same handler in every variant; the control runs it unmarked, directly on the real campaign.</summary>
     private static CampaignState Build(RuntimeContent content, CampaignSnapshot snapshot, Variant variant, int[]? restores = null,
@@ -121,13 +127,12 @@ public sealed class StrategicPromotionTests
 
         Assert.Equal(before + 1, CampaignState.PromotedTicks);
         Assert.Equal(2, promoted.PeekNextId(Counter));
-        Assert.Equivalent(expected.Events, result.Events, strict: true);
+        Assert.Equal(Described(expected.Events), Described(result.Events));
         Assert.Contains(result.Events, static e => e is CampaignActionBlocked { Reason: "Test notification of the handler." });
-        Assert.Equivalent(control.Capture(), promoted.Capture(), strict: true);
+        AssertSameState(control.Capture(), promoted.Capture());
         Assert.Equal(control.Random.State, promoted.Random.State);
         // The campaign and the shadow each restore once; the adoption moves the shadow's state and restores nothing (ADR 0058).
-        // A staging verification run also stages the control's tick on a shadow, which restores once more.
-        Assert.Equal((2, CampaignState.StageEveryTick ? 2 : 1), (restores[0], controlRestores[0]));
+        Assert.Equal((2, 1), (restores[0], controlRestores[0]));
     }
 
     [Fact]
@@ -192,8 +197,8 @@ public sealed class StrategicPromotionTests
         AdvanceUnblocked(control, 40);
         AdvanceUnblocked(promoted, 40);
 
-        Assert.Equivalent(control.Capture(), reloaded.Capture(), strict: true);
-        Assert.Equivalent(control.Capture(), promoted.Capture(), strict: true);
+        AssertSameState(control.Capture(), reloaded.Capture());
+        AssertSameState(control.Capture(), promoted.Capture());
     }
 
     [Fact]
@@ -244,7 +249,7 @@ public sealed class StrategicPromotionTests
     public void ARecheckAfterAStagePointThatFailsOnTheShadowRefusesTheTickInsteadOfFaultingTheCampaign()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = Build(content, ShortTickSnapshot(content), Variant.MarkedLateRefusal);
+        var campaign = Build(content, HalfHourSnapshot(content), Variant.MarkedLateRefusal, level: CampaignTimeTrigger.ThirtyMinutes);
         var before = campaign.Capture();
 
         var result = campaign.Execute(new AdvanceCampaignTime(3));
@@ -409,20 +414,21 @@ public sealed class StrategicPromotionTests
     }
 
     [Fact]
-    public void AMarkFoundAtAStagePointOfAnUnmarkedTickRefusesItBeforeTheRealTickRuns()
+    public void AMarkFoundAtAStagePointOfALongerTickLeavesItPromoted()
     {
+        // The tick is on a shadow already, so a case that only an execution can judge is played there (ADR 0058).
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = Build(content, ShortTickSnapshot(content), Variant.UnmarkedLateMark);
-        var before = campaign.Capture();
+        var campaign = Build(content, HalfHourSnapshot(content), Variant.UnmarkedLateMark, level: CampaignTimeTrigger.ThirtyMinutes);
+        var control = Build(content, HalfHourSnapshot(content), Variant.Control, level: CampaignTimeTrigger.ThirtyMinutes);
         var promoted = CampaignState.PromotedTicks;
 
-        var result = campaign.Execute(new AdvanceCampaignTime(3));
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
 
-        Assert.Equal(LateMark, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        Assert.Equal(before.RandomState, campaign.Random.State);
-        Assert.Equal(1, campaign.PeekNextId(Counter));
-        Assert.Equal(promoted, CampaignState.PromotedTicks);
+        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
+        Assert.Equivalent(Direct(() => control.Execute(new AdvanceCampaignTime(1)).Events), events, strict: true);
+        Assert.Equal(2, campaign.PeekNextId(Counter));
+        AssertSameState(control.Capture(), campaign.Capture());
+        Assert.Equal(control.Random.State, campaign.Random.State);
     }
 
     [Fact]
@@ -448,7 +454,7 @@ public sealed class StrategicPromotionTests
         Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
         Assert.Single(result.Events.OfType<InterceptionStarted>());
         Assert.Equal(expected.Events.Select(static e => e.GetType()), result.Events.Select(static e => e.GetType()));
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(control.Capture(), campaign.Capture());
         var window = Assert.Single(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions());
         Assert.Equivalent(Assert.Single(control.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions()), window, strict: true);
         // The adopted window plays like the control's: its steps change the campaign, which only a rebound window does.
@@ -467,7 +473,7 @@ public sealed class StrategicPromotionTests
         }
         Assert.True(ended);
         Assert.Empty(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions());
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(control.Capture(), campaign.Capture());
         Assert.Equal(control.Random.State, campaign.Random.State);
     }
 

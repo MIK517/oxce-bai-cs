@@ -101,6 +101,8 @@ public sealed class StrategicBaseAttackTests
     [Fact]
     public void APromotedTickThatOpensTheDefenseWindowAdoptsItWithTheParkedUfo()
     {
+        // The staged mode would promote the control too.
+        CampaignState.StageEveryTick = false;
         // The window is not saved and parks its UFO without a destination, which a snapshot captures as an anonymous waypoint;
         // the campaign that adopts the shadow takes the live record back and the window with it (S15e).
         var (content, original, baseId) = Create(defended: true);
@@ -128,7 +130,7 @@ public sealed class StrategicBaseAttackTests
         var answered = campaign.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events;
         var expectedAnswer = control.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events;
         Assert.Equal(expectedAnswer.Select(static e => e.GetType()), answered.Select(static e => e.GetType()));
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(control.Capture(), campaign.Capture());
         Assert.Equal(control.Random.State, campaign.Random.State);
     }
 
@@ -148,7 +150,7 @@ public sealed class StrategicBaseAttackTests
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         Assert.Single(events.OfType<DeploymentRequested>());
         Assert.Equal(expected.Select(static e => e.ToString()), events.Select(static e => e.ToString()));
-        Assert.Equivalent(control.Capture(), campaign.Capture(), strict: true);
+        AssertSameState(control.Capture(), campaign.Capture());
     }
 
     [Theory]

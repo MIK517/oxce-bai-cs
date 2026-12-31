@@ -125,7 +125,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
     /// <summary>
     /// GeoscapeEventState::eventLogic, which its constructor runs inside the tick, and the window it then shows. A name
     /// the reference looks up with an error, a payload the port cannot bound, or a full history fails the tick, which a
-    /// staged tick reports as a refusal before anything changes (ADR 0036).
+    /// promoted tick reports as a refusal before anything changes (ADR 0036).
     /// </summary>
     internal void RunEventPayload(string ruleId, TimeEffects effects)
     {

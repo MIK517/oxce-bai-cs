@@ -15,7 +15,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S0 planning | Done (2026-12-31): the slices, ADR 0058, this record |
 | S1 the measurement, the profile, a cheaper copy | Done (2026-12-31): the goal is met by the first measure |
 | S2 every half-hour and longer tick promoted | Done (2026-12-31) |
-| S3 the staged mode, the days against direct runs | Planned |
+| S3 the staged mode, the days against direct runs | Done (2026-12-31) |
 | S4 the forecasts of mission sites | Planned |
 | S5 the forecasts of hunting, crafts and fuel | Planned |
 | S6 the forecasts of saved missions' waves and of alien bases by day | Planned |
@@ -78,7 +78,7 @@ reaches too.
 |---|---|---|---|
 | S4 | 750 | `CampaignWorldSiteResearch` (490), `CampaignWorldSites` (150), `MissionResearchForecast` (90) | `CampaignWorldSiteSpawning` (220), `CampaignWorldUfoSites` (100), `CampaignWorldUfoSiteFollowers` |
 | S5 | 250 | `CampaignWorldHuntingInputs` (170), `CampaignWorldHuntingCrafts` (60) | the rest of `CampaignWorldHuntingCrafts` (150), `CampaignWorldHunting` (125), `CampaignWorldFlightFuel` (100), `CampaignWorldPursuit`, `CampaignWorldCraftLosses`, `CampaignWorldBaseDetection` |
-| S6 | 500 | `CampaignWorldAlienBaseCleanup` (210), `CampaignWorldAlienBaseGeneration` (90), `CampaignWorldMissionInterruption` (65) | `CampaignWorldMissions` (590), `CampaignWorldObjectiveBases` (260), `CampaignWorldAlienBaseHunting` (180), the newborn hunters, leaders and escorts (475), `CampaignWorldGeneratedWaves` (115), `CampaignWorldInfiltration` (110) |
+| S6 | 500 | `CampaignWorldAlienBaseCleanup` (210), `CampaignWorldAlienBaseGeneration` (90), `CampaignWorldMissionInterruption` (65) | `CampaignWorldMissions` (590), `CampaignWorldObjectiveBases` (260), `CampaignWorldAlienBaseHunting` (180), the newborn hunters, leaders and escorts (475, of which the 163 of `CampaignWorldNewLeaderFlight` and `CampaignWorldConditionalLeaderFlight` go after all: S2, "What the tests of budgets say now"), `CampaignWorldGeneratedWaves` (115), `CampaignWorldInfiltration` (110) |
 | S7 | 350 | `CampaignWorldDetection`, `CampaignWorldEvents` (70), `CampaignWorldDetectionScripts` | about 150 of `CampaignWorldDetection`, `CampaignWorldUfos` (230) |
 | S8 | 350, not in the scan | `CampaignWorldAlienBaseMonthly`, `CampaignWorldArcScripts`, `CampaignWorldEventScripts`, `CampaignWorldScheduling`, the month's parts of `CampaignWorldMissionScripts` | nothing for the short check; for the debriefing's events `MissionScriptReason` (350) and `CampaignWorldSiteScripts` (65), for them and the interception command `CampaignWorldOperationBaseCreation` (110) |
 | S9 | 1,150 | `CampaignProductionStockForecast` (390), `CampaignProductionForecast`, the preflight parts of `CampaignProductionCraftPreflight` (150; `ProducedCraftLogistics` is execution's and stays), `CampaignProductionSoldierPreflight` (100) | identity scans of `CampaignWorldProductionCounters` |
@@ -128,10 +128,10 @@ Those of an invalid result of the random source stay defects.
 - `inBattlescape` and `retaliationTarget` of the starting base are read by the save's loader and named by a warning in
   the rules (`RuntimeRuleLinker`, `DeferStartingBaseKey`) (S14).
 - `WorldUfoShields` refuses a negative capacity, and gives a new ship its capacity without `setShield`'s clamp (S12).
-- A negative maximum speed is refused by the short check in `CampaignWorldHunting`, `CampaignWorldUfos`
-  (`TryUfoLiftSpeed`, which execution uses too), `CampaignWorldMissions` (`NewEscortSpawnReason`),
-  `CampaignWorldNewbornHunting` (twice), `CampaignWorldNewLeaderFlight`, `CampaignWorldNewLeaderPursuit` and
-  `CampaignWorldConditionalLeaderFlight` (from the half hour on only, S6); the last also refuses a negative speed (S12).
+- A negative maximum speed is refused by the short check in `CampaignWorldHunting`, `CampaignWorldUfos` (`TryUfoLiftSpeed`,
+  which execution uses too), `CampaignWorldMissions` (`NewEscortSpawnReason`), `CampaignWorldNewbornHunting` (twice) and
+  `CampaignWorldNewLeaderPursuit`, and from the half hour on only, so gone with S6, in `CampaignWorldNewLeaderFlight` and
+  `CampaignWorldConditionalLeaderFlight`; the last also refuses a negative speed (S12).
 - `ValidatePosition` in `CampaignWorld` refuses a save whose UFO is off the globe, which the reference writes (S12).
 - The payload of a debriefing's event runs on the real campaign, and its ad hoc scripts ask `MissionScriptReason` (S8).
 
@@ -220,15 +220,19 @@ stores, and so do the tests of the adoption, events, interceptions, budgets, sta
 alone. `AssertBudgetMarked` therefore asks for the mark only below the half hour; above, that none is counted and that the tick
 ends as a direct one does. `StrategicForecastBudgetTests` and `StrategicPromotionTests` moved their marks to ten-minute ticks.
 
-Seventeen budgets were then met by no test's tick. The ten that a short tick can still meet have a ten-minute case each, with a
-divided budget, beside the same tick with the whole one: nine in `StrategicWorldShortTickBudgetTests` (land selection, spawn
-geometry, activity, escort selection, base objectives, infiltration, direct sites and retargeting with generated missions, by a mission that a
-base's hunting starts; and craft removal, by a destroyed craft), and `UfoWaypointLandSelectionWork` in
-`StrategicWorldConditionalLeaderLandSelectionTests`, by a UFO's ordinary arrival. The other seven are charged from the half hour on
-only and go with their forecasts: `MissionSiteDespawnChecksWork` (S4), `BaseObjectivePatrolDiscoveryWork` (S6),
-`CraftProductionWork`, `SoldierProductionWork` and `ArrivalItemReuseWork` (S9), `ResearchDiaryForecastsWork` and
-`ResearchScoreForecastsWork` (S10). `ForecastNewLeaderFlight`, the one caller of `CampaignWorldConditionalLeaderFlight`, returns below the half hour,
-so that file does not stay for the short check as S0's table has it (S6).
+Seventeen budgets were then met by no test's tick. The ten that a short tick can still meet have a ten-minute case each.
+Nine have a divided budget, beside the same tick with the whole one, in
+`ATenMinuteTickPastABudgetIsPromotedAndPlaysLikeADirectOne` (of the class `StrategicWorldAlienBaseGenerationTests`, in the
+file `StrategicWorldShortTickBudgetTests.cs`: land selection, spawn geometry, activity, escort selection, base objectives,
+infiltration, direct sites and retargeting with generated missions, by a mission that a base's hunting starts; and craft
+removal, by a destroyed craft). The tenth, `UfoWaypointLandSelectionWork`, is met whole by a UFO's ordinary arrival over
+5,000 polygons, in `StrategicWorldConditionalLeaderLandSelectionTests`, with no tick within it beside. The other seven are
+charged from the half hour on only and go with their forecasts: `MissionSiteDespawnChecksWork` (S4),
+`BaseObjectivePatrolDiscoveryWork` (S6), `CraftProductionWork`, `SoldierProductionWork` and `ArrivalItemReuseWork` (S9),
+`ResearchDiaryForecastsWork` and `ResearchScoreForecastsWork` (S10). `ForecastNewLeaderFlight`, the one caller of
+`CampaignWorldConditionalLeaderFlight`, returns below the half hour, and the only other method of its file serves these two,
+so neither `CampaignWorldNewLeaderFlight` nor `CampaignWorldConditionalLeaderFlight` stays for the short check as S0's table
+has it (S6).
 
 **One tick earlier.** What the longer levels leave and the next tick's preflight would refuse is now refused by the short
 check, in the same tick. One test showed it: a docked craft whose saved position is outside the globe's range, which the half
@@ -244,6 +248,47 @@ of the mission sites their own.
 36 ms and 7.9 to 13.0 MB for a steady day, at most 20 ms more than with no copy at all. Six of the eleven saves no longer meet
 a budget, even with every one divided by 10,000, so `PrivateStrategicOneDayTests` records the headroom only of a save that does;
 that a marked ten-minute tick is counted and promoted is held by `StrategicForecastBudgetTests` and `StrategicPromotionTests`.
+
+## S3 — The staged mode, and the days against direct runs (2026-12-31)
+
+**The mode.** `OXCE_VERIFY_STAGING=1` (`CampaignState.StageEveryTick`) now sets two defaults: ticks are promoted from five
+seconds on (`PromotedFrom`), and every new shadow is compared with its campaign (`ComparedShadows`). A level that a test
+sets goes before it. On the fixtures every tick is promoted. On a real mod (`CampaignWorld.ProductionWorkBounds`, which
+every class of the private saves that plays time sets) every ten-minute tick is, and of the shorter ones each 97th of the
+day, 177 a day (`FiveSecondShare`): a prime number, so that they fall at every place between two ten-minute ticks.
+
+**What went.** The discarded shadow: `PreflightStages` in the dispatcher and in `TimeEffects`, `StagedTicksOnThisThread`,
+`_stagedSnapshots`, `_budgetAtStage` and `ForecastLimits.StageBudgetMarks`. No tick of the game had one since S2. A stage point
+below the half hour is refused at registration now, since nothing could put the campaign back after a recheck there; only tests
+had one. Three cases that only a discarded shadow could have went with it: a refusal at a ten-minute stage point, a budget found
+there and an unproven mark found there. A mark that a longer tick's recheck finds leaves the tick promoted, which was so and has a
+test now; the refusal at a recheck is tested at the half hour.
+
+**Tests of the short tick itself.** A tick promoted by its level meets no budget, counts no mark and refuses what a direct
+tick has as a defect, so `StrategicForecastBudgetTests`, `StrategicPromotionTests` and `StrategicLongerTickTests` turn the
+mode off for the class, others for the test; `AssertBudgetMarked` and `AssertTimePromoted` ask `PromotedFrom` where they
+asked the constant. The mode's first run over the suite failed 33 tests, all of this kind: marks and budgets, numbers of
+promoted ticks, bounds on a short tick's allocation, a defect that a shadow makes a refusal, and one comparison of a craft's
+collections by reference. None was a difference of state.
+
+**The private saves against the level "none"**, events in their order (`StrategicWorldTestSupport.Described`) and final
+states: the three days of `PrivateStrategicOneDayTests` at each level, and in `PrivateStrategicWorldTests` both long
+horizons (to the first stop, and 40 days with every window answered) and the three months with a reload at each report,
+where the control is reloaded from the same save. The states are compared with every list in its order, which xUnit's
+equivalence ignores (`StrategicWorldTestSupport.AssertSameState`). Every save agrees in ordinary runs, and those of
+`PrivateStrategicWorldTests` in the staged mode too. `PrivateStrategicOneDayTests` sets its own levels and compares no new
+shadow, as it measures, so the mode changes nothing there: its shortest promoted ticks are of ten minutes in either.
+
+**The comparison of a new shadow** takes both snapshots as they are. It restored and captured both first, by which whatever a
+load loses was lost on both sides. The repairs that this was to hide do not occur: the shadow gets the live UFOs and
+craft destinations with the transient state (`CampaignWorld.CopyTransientTo`).
+
+**The time**, Release: the fixtures' compatibility tests take 27 minutes in the staged mode, the private strategic classes
+20 (2 without it).
+
+**Outside ticks**, from the review of S2's fixes: an event of the debriefing whose payload overflows is refused with the
+port's sentence ("... computed in the event's payload ..."), and the sentences of the entry into the world and of the
+scheduling command have tests.
 
 ## Left to build on
 
@@ -262,28 +307,30 @@ From this branch:
 - **S1:** `CampaignState.PromotedFrom` (the switch; tests use `StrategicWorldTestSupport.PromotedFrom` and `Direct`); `CampaignCapabilityRegistry.Adopt`
   and `Install`; `CampaignTimeProfile.PromotionPrefix` with the five steps of a promoted tick; `StrategicAdoptionTests`,
   whose lists of fields a new field joins (a live one is also given a value there); the levels of `PrivateStrategicOneDayTests`.
-- **S2:** `StrategicWorldTestSupport.Direct` (the control) and `AssertTimeRefused`; `StrategicLongerTickTests` (the shape of a promoted tick);
-  `CampaignPreflightOrder.LastOfTheClock`; `CampaignState.ComparedShadows` (0 where a test measures promoted ticks);
-  `StrategicWorldShortTickBudgetTests` (the budgets of the short check, a case for each); `SupportedRangeException` for an overflow that names its number.
-  Left open: the sentence of the mission sites' weights (S4); a craft whose saved position is off the globe's range, refused in the
-  tick that launches it (S12).
+- **S2:** `StrategicWorldTestSupport.Direct` (the control) and `AssertTimeRefused`; `StrategicLongerTickTests` (the shape of
+  a promoted tick); `CampaignPreflightOrder.LastOfTheClock`; `CampaignState.ComparedShadows` (0 where a test measures
+  promoted ticks); the file `StrategicWorldShortTickBudgetTests.cs` (the budgets of the short check, a case for each);
+  `SupportedRangeException` for an overflow that names its number. Left open: the sentence of the mission sites' weights
+  (S4); a craft whose saved position is off the globe's range, refused in the tick that launches it (S12).
+- **S3:** the staged mode over the whole suite, `python tools/verify-local.py --staging`; a test of what a short tick does on the
+  campaign itself sets `CampaignState.StageEveryTick` to false. `StrategicWorldTestSupport.Described` compares events in order, `AssertSameState` states with their lists in order;
+  `PrivateStrategicWorldTests.AssertLikeADirectRun` runs the control of a private save.
 
 ## Next
 
-**S3: the staged mode, and the days against direct runs** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S3; ADR
-0058, "The test switch and the staged mode").
+**S4: mission sites without longer ticks' forecasts** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S4; ADR 0058, "A
+forecast is deleted with a reason for each of its sentences" and "The debriefing keeps its proof of a research grant").
 
-- `OXCE_VERIFY_STAGING=1` gets its new meaning: ten-minute and five-second ticks are promoted too (`PromotedFrom` five
-  seconds), every one in the fixtures' tests and a part of them on the private saves. Today it stages ten-minute ticks on
-  a shadow that is thrown away (`TimeEffects.StagePoints` with `StageEveryTick`, `PreflightStages`) and rechecks a longer
-  tick after its highest level, and has every new shadow compared.
-- What only that use keeps then: `StagedTicksOnThisThread`, `_stagedSnapshots`, `_budgetAtStage`,
-  `ForecastLimits.StageBudgetMarks` and `StrategicStagedTickTests`. The rechecks on the promoted shadow (`Restage`) stay
-  until S11. Tests that set `StageEveryTick` to false, because they count or measure, need the same against the new meaning.
-- The private saves' days are compared with the level "none", final snapshots and events included.
-  `PrivateStrategicOneDayTests` compares three days' final snapshots with it already, not the events; the longer horizons are
-  in `PrivateStrategicWorldTests`.
-- ADR 0035's staged mode, `AGENTS.md` on `--staging`, the help of `tools/verify-local.py` and the comment of
-  `GameplayVerification` are brought up to date.
+- Goes: `CampaignWorldSiteResearch`, the half-hour parts of `CampaignWorldSites`, `CampaignWorldSiteSpawning` and `CampaignWorldUfoSites`,
+  the parts of `MissionResearchForecast` that only a tick gave it, and `ForecastLimits.RunUnbudgeted`. S0's table has the sizes and what
+  stays for the short check (the UFO that becomes a site, a hunting mission's direct site).
+- The record says for each deleted sentence which of the four reasons of ADR 0058 holds: played, refused by execution, a guard
+  made a refusal, or moved.
+- The proof of a grant gets a literal bound of 1,000,000,000 steps, for all that add to its count
+  (`ICampaignMissionResearchInterruption.ValidationReason` too). A grant with between 1,000,000 and that is still taken by
+  the debriefing.
+- The guard of `CampaignMissionResearch.Grant` becomes an `UnsupportedTickException`.
+- Weights past the range in a mission site's texture or despawn events get a sentence of their own (S2, "A sentence of another subject").
+- The budget `MissionSiteDespawnChecksWork` goes with its forecast.
 
-Uses "S1", "S2", "The shadow and its tests" and "The days on real saves" above. Open decisions: none.
+Uses "S0", "S2", "S3" and "The shadow and its tests" above. Open decisions: none.
