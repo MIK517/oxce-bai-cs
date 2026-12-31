@@ -112,6 +112,80 @@ public sealed class AudioServiceNamedMusicTests : IDisposable
         Assert.Equal((AudioCueOutcome.Muted, "", 0), (Assert.Single(mute.Cues).Outcome, mute.CurrentTrack, mute.Tracks.Count));
     }
 
+    /// <summary>A name that was still being opened when the player chose a damaged track has never been played, so it may be asked for again.</summary>
+    [Fact]
+    public void ADamagedChoiceInPlaceOfANameThatIsStillOpenedDoesNotSilenceThatName()
+    {
+        _game.Write("SOUND/gmbad.ogg", "no sound"u8.ToArray());
+        Give("gmgeo1", "gminter");
+        _audio.PlayMusic("GMGEO");
+        // The second choice takes the place of the first one, and so of the name too.
+        _audio.PlayTrack("GMBAD");
+        _audio.PlayTrack("GMBAD");
+        Settle();
+        Assert.Equal([AudioCueOutcome.Dropped, AudioCueOutcome.Dropped, AudioCueOutcome.NotDecodable], _audio.Cues.Select(static cue => cue.Outcome));
+        Assert.False(_audio.IsMusicPlaying);
+        Play("GMGEO");
+        Assert.Equal((AudioCueOutcome.Played, "GMGEO1", true), (_audio.Cues[^1].Outcome, _audio.CurrentTrack, _audio.IsMusicPlaying));
+
+        // But one that was played and stopped stays silent, as without the choice.
+        _audio.PlayMusic("GMINTER");
+        Settle();
+        _audio.StopMusic();
+        _audio.PlayTrack("GMBAD");
+        Settle();
+        Play("GMINTER");
+        Assert.Equal((AudioCueOutcome.NotDecodable, false), (_audio.Cues[^1].Outcome, _audio.IsMusicPlaying));
+    }
+
+    /// <summary>The name before is over once a choice opens in place of a name that is still being opened, so a later damaged name goes back to that one.</summary>
+    [Fact]
+    public void AChoiceThatOpensInPlaceOfANameThatIsStillOpenedLeavesThatNameAsTheLastOne()
+    {
+        _game.Write("SOUND/gmbad.ogg", "no sound"u8.ToArray());
+        Give("gmgeo1", "gminter", "gmstory");
+        Play("GMINTER");
+        _audio.PlayMusic("GMGEO");
+        _audio.PlayTrack("GMSTORY");
+        Settle();
+        Play("GMBAD");
+        Assert.Equal((AudioCueOutcome.NotDecodable, "GMSTORY", 4), (_audio.Cues[^1].Outcome, _audio.CurrentTrack, _audio.Cues.Count));
+        // Asking for the last name does not end the choice, asking for the one before it does.
+        Play("GMGEO");
+        Assert.Equal(("GMSTORY", 4), (_audio.CurrentTrack, _audio.Cues.Count));
+        Play("GMINTER");
+        Assert.Equal((AudioCueOutcome.Played, "GMINTER"), (_audio.Cues[^1].Outcome, _audio.CurrentTrack));
+
+        // A caller's own track that is not there takes no name's place.
+        _audio.PlayMusic("GMGEO");
+        _audio.PlayMusic("INTRO", static () => null);
+        Settle();
+        Assert.Equal((AudioCueOutcome.Missing, "GMINTER"), (_audio.Cues[^1].Outcome, _audio.CurrentTrack));
+        Play("GMGEO");
+        Assert.Equal((AudioCueOutcome.Played, "GMGEO1"), (_audio.Cues[^1].Outcome, _audio.CurrentTrack));
+    }
+
+    /// <summary>A lack of memory in a track's first piece does not mark its file as damaged, as anything else does.</summary>
+    [Fact]
+    public void ALackOfMemoryInTheFirstPieceLeavesTheTrackThere()
+    {
+        _game.Write("SOUND/gmgeo1.wav", SoundFileCodecTests.Wave(1, 2, 3));
+        var library = MusicLibraryTests.Library(_game);
+        var starved = new MadeAudioSource([1]) { FailAt = 0, FailWith = new InsufficientMemoryException() };
+        Assert.Throws<InsufficientMemoryException>(() => Begin(starved));
+        Assert.Equal((1, "GMGEO1"), (starved.Closed, Assert.Single(library.Tracks)));
+        Assert.Empty(_game.Diagnostics.Snapshot());
+        Assert.Null(Begin(new MadeAudioSource([1]) { FailAt = 0 }));
+        Assert.Empty(library.Tracks);
+        Assert.Equal(ModDiagnosticCodes.UndecodableMusic, Assert.Single(_game.Diagnostics.Snapshot()).Code);
+
+        object? Begin(MadeAudioSource made) => library.Open("GMGEO1", source =>
+        {
+            source.Dispose();
+            return AudioService.Prepare(made, loop: false, "GMGEO1");
+        });
+    }
+
     [Fact]
     public void ANameWithoutATrackChangesNothingAndIsToldOnce()
     {

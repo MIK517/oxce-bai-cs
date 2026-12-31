@@ -312,6 +312,11 @@ public sealed class Mp3SourceTests
             Assert.Contains("tag", Assert.Throws<InvalidDataException>(() => new Mp3Source(() => Open(Join(TagHeader(Mp3Source.MaximumTagBytes - 9), tone, tone), seeks, []))).Message);
         }
 
+        // Four of these may follow each other, and not a byte more.
+        Mp3Source Tagged(int count, params byte[][] more) => new(() => new JoinedStream([tone, tone, .. Enumerable.Repeat(largest, count), .. more, tone, .. Enumerable.Repeat(largest, count), tone]));
+        using (var source = Tagged(4)) Assert.Equal(4 * ToneSamples, All(source, 5_000).Length);
+        using (var source = Tagged(4, Tag(0))) Assert.Contains("bytes of tags", Assert.Throws<InvalidDataException>(() => All(source, 5_000)).Message);
+
         var three = Join(tone, tone, tone);
         Assert.Equal(3 * ToneSamples, SoundFileCodec.Decode(three, 3 * ToneSamples).FrameCount);
         Assert.Contains("longer", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode(three, 3 * ToneSamples - 1)).Message);

@@ -10,6 +10,7 @@ on:
       - "global.json"
       - "src/Oxce.App/**"
       - "src/Oxce.Engine/**"
+      - "src/Oxce.Formats/Audio/**"
       - "src/Oxce.Platform.Sdl/**"
       - "src/Oxce.Rendering/**"
       - "tools/build-sdl3-unix.sh"

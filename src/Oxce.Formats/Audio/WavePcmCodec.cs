@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using Oxce.Formats.Binary;
 
 namespace Oxce.Formats.Audio;
@@ -36,103 +37,20 @@ public static class WavePcmCodec
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentOutOfRangeException.ThrowIfNegative(maxSampleFrames);
-        var data = input.ReadMemory(input.Remaining).Span;
-        if (data.Length < 12
-            || !data[..4].SequenceEqual("RIFF"u8)
-            || !data.Slice(8, 4).SequenceEqual("WAVE"u8))
-        {
-            throw new InvalidDataException("Input does not have a RIFF/WAVE header.");
-        }
-
-        var riffSize = BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
-        if (riffSize < 4 || riffSize > int.MaxValue || 8L + riffSize > data.Length)
-        {
-            throw new InvalidDataException("RIFF/WAVE data is truncated or outside supported bounds.");
-        }
-
-        // Several supported mod WAV files under-report the RIFF size while their chunk
-        // boundaries remain valid. SDL accepts those files, so physical input bounds
-        // are authoritative after rejecting declarations that extend past the input.
-        var riffEnd = data.Length;
-        WaveFormat? format = null;
-        ReadOnlySpan<byte> sampleBytes = default;
-        var position = 12;
-        while (position < riffEnd)
-        {
-            if (riffEnd - position < 8)
-            {
-                throw new InvalidDataException("RIFF/WAVE chunk header is truncated.");
-            }
-
-            var chunkId = data.Slice(position, 4);
-            var chunkSizeValue = BinaryPrimitives.ReadUInt32LittleEndian(data[(position + 4)..]);
-            if (chunkSizeValue > int.MaxValue)
-            {
-                throw new InvalidDataException("RIFF/WAVE chunk size is outside supported bounds.");
-            }
-
-            var chunkSize = (int)chunkSizeValue;
-            var chunkStart = checked(position + 8);
-            var chunkEnd = checked(chunkStart + chunkSize);
-            if (chunkEnd > riffEnd)
-            {
-                throw new InvalidDataException("RIFF/WAVE chunk data is truncated.");
-            }
-
-            var chunk = data.Slice(chunkStart, chunkSize);
-            if (chunkId.SequenceEqual("fmt "u8) && format is null)
-            {
-                format = ReadFormat(chunk);
-            }
-            else if (chunkId.SequenceEqual("data"u8) && sampleBytes.IsEmpty)
-            {
-                sampleBytes = chunk;
-            }
-
-            if (format is not null && !sampleBytes.IsEmpty)
-            {
-                break;
-            }
-
-            position = checked(chunkEnd + (chunkSize & 1));
-            if (position > riffEnd)
-            {
-                throw new InvalidDataException("RIFF/WAVE chunk padding is truncated.");
-            }
-        }
-
-        if (format is null || sampleBytes.IsEmpty)
-        {
-            throw new InvalidDataException("RIFF/WAVE input requires fmt and non-empty data chunks.");
-        }
-
-        var frameCount = CountFrames(format, sampleBytes.Length);
-        if (frameCount > maxSampleFrames)
-        {
-            throw new InvalidDataException(
-                $"RIFF/WAVE data contains {frameCount} sample frames, exceeding the {maxSampleFrames}-frame limit.");
-        }
-
+        var data = input.ReadMemory(input.Remaining);
+        using var file = MemoryMarshal.TryGetArray(data, out var array)
+            ? new MemoryStream(array.Array!, array.Offset, array.Count, writable: false)
+            : new MemoryStream(data.ToArray(), writable: false);
+        var (format, start, bytes) = WavePcmSource.ReadHeader(file);
+        var frameCount = CountFrames(format, bytes);
+        SoundFileCodec.CheckLength(frameCount, format.Channels, maxSampleFrames);
         var samples = new short[checked((int)frameCount * format.Channels)];
-        DecodeBlocks(format, sampleBytes, samples);
+        DecodeBlocks(format, data.Span.Slice((int)start, (int)bytes), samples);
         return new PcmAudioData(samples, format.SampleRate, format.Channels);
     }
 
-    /// <summary>The sample frames of a data chunk, which has to hold whole blocks.</summary>
-    internal static long CountFrames(WaveFormat format, long dataBytes)
-    {
-        if (dataBytes % format.BlockAlignment != 0)
-        {
-            throw new InvalidDataException(format.Encoding switch
-            {
-                MicrosoftAdpcmEncoding => "Microsoft ADPCM WAV data ends with a partial block.",
-                ImaAdpcmEncoding => "IMA ADPCM WAV data ends with a partial block.",
-                _ => "RIFF/WAVE data does not contain a whole number of sample frames.",
-            });
-        }
-
-        return dataBytes / format.BlockAlignment * format.SamplesPerBlock;
-    }
+    /// <summary>The sample frames of whole blocks.</summary>
+    internal static long CountFrames(WaveFormat format, long dataBytes) => dataBytes / format.BlockAlignment * format.SamplesPerBlock;
 
     /// <summary>Decodes whole blocks, each on its own; a block of plain PCM is one sample frame.</summary>
     internal static void DecodeBlocks(WaveFormat format, ReadOnlySpan<byte> data, Span<short> output)
@@ -178,7 +96,7 @@ public static class WavePcmCodec
 
         return encoding switch
         {
-            PcmEncoding => ReadPcmFormat(channels, sampleRateValue, blockAlignment, bitsPerSample),
+            PcmEncoding => ReadPcmFormat(channels, sampleRateValue, bitsPerSample),
             MicrosoftAdpcmEncoding => ReadMicrosoftAdpcmFormat(
                 data,
                 channels,
@@ -195,10 +113,10 @@ public static class WavePcmCodec
         };
     }
 
+    // The block alignment that the file tells is not looked at, as in SDL.
     private static WaveFormat ReadPcmFormat(
         ushort channels,
         uint sampleRateValue,
-        ushort blockAlignment,
         ushort bitsPerSample)
     {
         if (bitsPerSample is not 8 and not 16)
@@ -206,18 +124,12 @@ public static class WavePcmCodec
             throw new InvalidDataException("Only 8-bit and 16-bit integer PCM WAV samples are supported.");
         }
 
-        var expectedAlignment = checked(channels * (bitsPerSample / 8));
-        if (blockAlignment != expectedAlignment)
-        {
-            throw new InvalidDataException("RIFF/WAVE block alignment does not match its PCM format.");
-        }
-
         return new WaveFormat(
             PcmEncoding,
             channels,
             checked((int)sampleRateValue),
             bitsPerSample,
-            blockAlignment,
+            channels * (bitsPerSample / 8),
             1,
             []);
     }

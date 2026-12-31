@@ -220,6 +220,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The articles' return to `GMGEO` (`ArticleState.cpp:235-264`) | 10 |
 | The sound of videos and the music of slideshows through branch 5's service (`VideoState`, `SlideshowState.cpp:74`); the fades of the channels and of the music at a video's end (`VideoState.cpp:486-506`, AdLib's `func_fade`), which the service gets then; the quick battle's start, whose `GMGEO1` (`GeoscapeState.cpp:733`) S6 of branch 5 has with a new campaign's | 11 |
 | The video page's filters and shaders applied (`OptionsVideoState`, stored from branch 2) | 12 |
+| The licence texts go with everything that is published (`LICENSE.txt`, `LICENSE-LGPL-2.1.txt`, `NOTICE.md`), as NLayer, MeltySynth and the AdLib sources of branch 5 ask; no project, script or workflow copies them yet | 12 |
 | `CampaignUiAssets`, the legacy screens' font and one-line strings, removed with the last of them (after branches 3, 7, 8 and 9) | 9 |
 | `ScreenApp`: a late resize event handled after leaving fullscreen might overwrite the saved windowed size (read from the code, not reproduced): test it, and fix it if real | 2 (real, fixed in S3) |
 | `LayerScreenClient` halves the motion's `DeltaX` and `DeltaY`, which `InterfaceAction` documents as window pixels (nothing reads them yet): settle the unit | 3 (the class went with S9; S10 settles the unit) |

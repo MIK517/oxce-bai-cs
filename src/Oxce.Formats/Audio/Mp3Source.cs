@@ -12,6 +12,9 @@ public sealed class Mp3Source : PcmAudioSource
     /// <summary>The largest tag, such as one with a picture.</summary>
     public const int MaximumTagBytes = 16 * 1024 * 1024;
 
+    /// <summary>The tags that may lie in a row without a frame, in an archive's small entry too, which could otherwise be gigabytes of them.</summary>
+    public const int MaximumTagsBytes = 4 * MaximumTagBytes;
+
     /// <summary>What may lie in a row without a frame of the track: other bytes, and frames of another rate or number of channels. It holds behind the last tag of a file too.</summary>
     public const int MaximumJunkBytes = 64 * 1024;
 
@@ -164,9 +167,11 @@ public sealed class Mp3Source : PcmAudioSource
     /// <returns>False at the end of the file and at a last frame that is cut.</returns>
     private bool FindFrame(Mp3FrameHeader? like, out Mp3FrameHeader header)
     {
+        var tags = 0L;
         for (var junk = 0; ; _windowStart++)
         {
-            while (SkipTag()) { }
+            while (SkipTag() is > 0 and var bytes)
+                if ((tags += bytes) > MaximumTagsBytes) throw new InvalidDataException($"The file has more than {MaximumTagsBytes} bytes of tags without an MPEG audio frame.");
             header = default;
             if (!Fill(Mp3FrameHeader.Size)) return false;
             if (Mp3FrameHeader.TryRead(_window.AsSpan(_windowStart, _windowEnd - _windowStart), out header) && (like is not { } format || header.IsLike(format)))
@@ -219,17 +224,19 @@ public sealed class Mp3Source : PcmAudioSource
         return bytes <= MaximumTagBytes ? bytes : throw new InvalidDataException($"The file has a tag of more than {MaximumTagBytes} bytes.");
     }
 
-    private bool SkipTag()
+    /// <summary>Goes over the tag that begins here, and tells how many bytes it says to have; 0 for none.</summary>
+    private int SkipTag()
     {
-        var bytes = TagLength();
-        if (bytes == 0) return false;
+        var length = TagLength();
+        var bytes = length;
+        if (bytes == 0) return 0;
         var held = Math.Min(bytes, _windowEnd - _windowStart);
         _windowStart += held;
         bytes -= held;
         if (_file.CanSeek)
         {
             _file.Position += bytes;
-            return true;
+            return length;
         }
         while (bytes > 0)
         {
@@ -238,7 +245,7 @@ public sealed class Mp3Source : PcmAudioSource
             if (read == 0) break;
             bytes -= read;
         }
-        return true;
+        return length;
     }
 
     /// <summary>Whether that many bytes are in the window, read now if they are not.</summary>

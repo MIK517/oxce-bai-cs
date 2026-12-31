@@ -116,11 +116,11 @@ public sealed class RuntimePresentationContent
     public RuntimeSoundSets LoadSoundSets(UserOptions options, IDiagnosticSink? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return RuntimeSoundSets.Load(_files, _resources, _soundDefinitions.Rules, (RuntimeSoundFormat)options.GetInt("preferredSound"), _disableUnderwaterSounds,
+        return RuntimeSoundSets.Load(_files, _resources, _soundDefinitions.Rules, (RuntimeSoundFormat)options.GetInt("preferredSound"),
             diagnostics ?? NullDiagnosticSink.Instance);
     }
 
-    /// <summary><see cref="RuntimeSoundSets.BattleSet"/>, which a game without sounds logs its cues by too.</summary>
+    /// <summary>Mod::getSoundByDepth: the set of a battle's sounds, which a game without sounds logs its cues by too.</summary>
     /// <param name="depth">The battle's depth, 0 on the surface.</param>
     public string BattleSoundSet(int depth) => RuntimeSoundSets.BattleSet(depth, _disableUnderwaterSounds);
 

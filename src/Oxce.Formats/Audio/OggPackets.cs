@@ -23,6 +23,9 @@ internal sealed class OggPackets(Stream file)
     /// <summary>What a damaged file may cost: the bytes whose checksum was wrong, less <see cref="DamagePaidByPage"/> times those of the undamaged pages between them. Otherwise bytes that look like the starts of large pages would be summed up some thousand times.</summary>
     public const int MaximumDamagedBytes = 1024 * 1024;
 
+    /// <summary>The undamaged pages that may follow each other without a packet of the stream. In an archive a small entry could otherwise be gigabytes of them.</summary>
+    public const int MaximumIdleBytes = 64 * 1024 * 1024;
+
     private const int DamagePaidByPage = 16;
     private const long MaximumPosition = 1L << 60;
     private const int HeaderBytes = 27;
@@ -34,6 +37,7 @@ internal sealed class OggPackets(Stream file)
     private int _windowStart;
     private int _windowEnd;
     private long _damaged;
+    private long _idle;
 
     // The page that is being read. It stays in the window until the next one is looked for.
     private int _pageLength;
@@ -99,6 +103,7 @@ internal sealed class OggPackets(Stream file)
                 if (!ends) break;
                 var packet = new OggPacket(_packet, _packetLength, _granule, !HasPacketEnd(), (_flags & PageFlags.Last) != 0);
                 (_packet, _packetLength) = ([], 0);
+                _idle = 0;
                 return packet;
             }
             _isPageOpen = false;
@@ -180,6 +185,8 @@ internal sealed class OggPackets(Stream file)
             return false;
         }
         _damaged = Math.Max(0, _damaged - (long)DamagePaidByPage * length);
+        _idle += length;
+        if (_idle > MaximumIdleBytes) throw new InvalidDataException($"The OGG file has more than {MaximumIdleBytes} bytes of pages without a packet of its sound.");
         _pageLength = length;
         _flags = (PageFlags)page[5];
         // Bounded, so that whoever counts with it has room.

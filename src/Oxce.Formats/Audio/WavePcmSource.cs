@@ -34,7 +34,6 @@ public sealed class WavePcmSource : PcmAudioSource
         try
         {
             (_format, _dataStart, _dataBytes) = ReadHeader(_file);
-            _ = WavePcmCodec.CountFrames(_format, _dataBytes);
         }
         catch
         {
@@ -98,17 +97,16 @@ public sealed class WavePcmSource : PcmAudioSource
         return true;
     }
 
-    /// <summary>The chunks as <see cref="WavePcmCodec.Decode"/> takes them: the first format and the first data that is not empty.</summary>
-    private static (WavePcmCodec.WaveFormat Format, long DataStart, long DataBytes) ReadHeader(Stream file)
+    /// <summary>
+    /// The one reader of the chunks, for sounds and for tracks: the first format and the first data that is not empty, of which the whole blocks count. The file's own size in its first chunk is not looked at, as writers get it wrong and SDL does not either.
+    /// </summary>
+    internal static (WavePcmCodec.WaveFormat Format, long DataStart, long DataBytes) ReadHeader(Stream file)
     {
         // Of a stream that cannot seek the length is not known for certain.
         long? length = file.CanSeek ? file.Length : null;
         Span<byte> header = stackalloc byte[12];
         Fill(file, header);
         if (!header[..4].SequenceEqual("RIFF"u8) || !header[8..].SequenceEqual("WAVE"u8)) throw new InvalidDataException("Input does not have a RIFF/WAVE header.");
-        // A size that is too small is known from mods, see the codec.
-        var riffSize = BinaryPrimitives.ReadUInt32LittleEndian(header[4..]);
-        if (riffSize is < 4 or > int.MaxValue || 8L + riffSize > length) throw new InvalidDataException("RIFF/WAVE data is truncated or outside supported bounds.");
 
         WavePcmCodec.WaveFormat? format = null;
         var position = 12L;
@@ -126,7 +124,8 @@ public sealed class WavePcmSource : PcmAudioSource
             {
                 // Data before its format would have to be sought back to, which an archive's entry cannot do. No writer puts it there.
                 if (format is null) throw new InvalidDataException("RIFF/WAVE data lies before its format.");
-                return (format, position, size);
+                var whole = size - size % format.BlockAlignment;
+                return whole != 0 ? (format, position, whole) : throw new InvalidDataException("RIFF/WAVE data has no whole sample frame or block.");
             }
             if (chunk[..4].SequenceEqual("fmt "u8) && format is null)
             {

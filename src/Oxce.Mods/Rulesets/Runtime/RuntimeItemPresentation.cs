@@ -149,11 +149,12 @@ public sealed record RuntimeItemPresentation
     /// <exception cref="InvalidDataException">No such mod is loaded, or the index is below -1 or past the mod's size.</exception>
     internal static int GeoSound(RuleIndexReference reference, ResolvedResourceCatalog resources)
     {
-        var index = Offset(reference, 1, resources.SharedSoundCounts.GetValueOrDefault("GEO.CAT"), 1, resources);
+        // An unknown mod is an error whatever the index is.
+        _ = resources.IndexOffset(reference);
         if (reference.Index < -1) throw new InvalidDataException($"The sound index {reference.Index} has an incorrect value in the set 'GEO.CAT'.");
         // An index equal to the size passes, as it does in the reference.
         var limit = resources.IndexLimit(reference);
-        return reference.Index <= limit ? index : throw new InvalidDataException($"The sound index {reference.Index} exceeds the mod's size limit {limit} in the set 'GEO.CAT'.");
+        return reference.Index <= limit ? Offset(reference, 1, resources.SharedSoundCounts.GetValueOrDefault("GEO.CAT"), 1, resources) : throw new InvalidDataException($"The sound index {reference.Index} exceeds the mod's size limit {limit} in the set 'GEO.CAT'.");
     }
 
     /// <summary>The same for a rule's list of sounds.</summary>
@@ -173,7 +174,8 @@ public sealed record RuntimeItemPresentation
         // An unknown mod is an error whatever the index is.
         var offset = resources.IndexOffset(reference);
         if (reference.Index < 0) return reference.Index;
-        var index = checked(reference.Index * multiplier);
-        return index >= shared ? checked(index + offset / reduction) : index;
+        var index = (long)reference.Index * multiplier;
+        if (index >= shared) index += offset / reduction;
+        return index <= int.MaxValue ? (int)index : throw new InvalidDataException($"The sprite or sound index {reference.Index} is too large.");
     }
 }

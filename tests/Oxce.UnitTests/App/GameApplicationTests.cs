@@ -1585,13 +1585,16 @@ public sealed class GameApplicationTests : IDisposable
 
     /// <summary>MIDI music plays with the font of the player's folder that the option names, and without one it is told once and is nothing that an unattended run would miss.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void MidiMusicPlaysWithTheSoundFontOfTheUsersFolder(bool there)
+    [InlineData(true, "gmstory.mid")]
+    [InlineData(false, "gmstory.mid")]
+    // It is MIDI by its first bytes.
+    [InlineData(true, "gmstory.ogg")]
+    [InlineData(false, "gmstory.ogg")]
+    public void MidiMusicPlaysWithTheSoundFontOfTheUsersFolder(bool there, string file)
     {
         InstallStory();
         File.Delete(Path.Combine(Data, "standard", "xcom1", "SOUND", "gmstory.wav"));
-        WriteTrack("gmstory.mid", MidiTestFile.Make([0, 0x90, 69, 127, .. MidiTestFile.End(100)]));
+        WriteTrack(file, MidiTestFile.Make([0, 0x90, 69, 127, .. MidiTestFile.End(100)]));
         var game = Open("-portSoundFont", "made.sf2");
         var folder = Directory.CreateDirectory(Path.Combine(User, SoundFontFile.FolderName)).FullName;
         if (there) File.WriteAllBytes(Path.Combine(folder, "made.sf2"), new SoundFontTestFile().ToArray());
@@ -1606,6 +1609,23 @@ public sealed class GameApplicationTests : IDisposable
         Assert.False(CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
         game.Audio.StopMusic();
         Assert.Equal(there, CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
+    }
+
+    /// <summary>A damaged file under MIDI's name is missed by an unattended run also without instruments, as is one that is gone.</summary>
+    [Fact]
+    public void ADamagedTrackUnderMidisNameIsMissedWithoutInstruments()
+    {
+        InstallStory();
+        File.Delete(Path.Combine(Data, "standard", "xcom1", "SOUND", "gmstory.wav"));
+        WriteTrack("gmstory.mid", "no sound"u8.ToArray());
+        var game = Open("-portSoundFont", "made.sf2");
+        RunToMenu();
+        _soundLoads.Run();
+        Cycle();
+        Assert.True(CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
+        // The tracks are listed by the names that the load has found.
+        File.Delete(Path.Combine(Data, "standard", "xcom1", "SOUND", "gmstory.mid"));
+        Assert.True(CampaignComposition.LacksMusic(game.Audio, game.Content!.Content.Presentation, game.App.Options, "GMSTORY"));
     }
 
     /// <summary>Without the option it is the system's instruments that MIDI music plays with.</summary>

@@ -118,6 +118,28 @@ public sealed class MusicLibraryTests
         Assert.Equal(3, game.Diagnostics.Snapshot().Count);
     }
 
+    /// <summary>A decoder of others may throw anything. The file is told once and never tried again, and the next one plays.</summary>
+    [Fact]
+    public void AFileWhoseDecoderFailsInAnyWayIsPassedOverForGood()
+    {
+        using var game = new SoundLibraryTests.Game(OneTrack);
+        foreach (var name in new[] { "flac", "wav" }) game.Write($"SOUND/gmgeo1.{name}", SoundFileCodecTests.Wave(1, 2, 3));
+        var library = Library(game);
+        var begun = 0;
+        for (var round = 0; round < 2; round++)
+        {
+            using var source = library.Open("GMGEO1", source =>
+            {
+                if (begun++ != 0) return source;
+                source.Dispose();
+                throw new ArgumentException("not foreseen");
+            });
+            Assert.NotNull(source);
+        }
+        Assert.Equal(3, begun);
+        Assert.Contains("gmgeo1.flac') cannot be played: not foreseen", Assert.Single(game.Diagnostics.Snapshot()).Message);
+    }
+
     private const string AdlibTracks = """
         musics:
           - type: GMFIRST
@@ -233,6 +255,37 @@ public sealed class MusicLibraryTests
         Assert.Null(library.Open("GMGEO3", static source => source));
         Assert.Equal(["GMGEO1", "GMGEO2"], library.Tracks);
         Assert.Equal(["Music track GMGEO2 ('sound/gm.cat#1') cannot be played", "Music track GMGEO3 ('sound/gmgeo3.mid') cannot be played"], game.Diagnostics.Snapshot().Select(static item => item.Message.Split(": ")[0]));
+    }
+
+    /// <summary><c>Mix_LoadMUS_RW</c> goes by a file's first bytes: MIDI plays under any name, and what is no MIDI does under that of one, also without instruments.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFileIsMidiByItsContentAndNotByItsName(bool hasFont)
+    {
+        using var game = new SoundLibraryTests.Game("musics:\n  - type: GMGEO1\n    name: battle.mid\n  - type: GMGEO2\n  - type: GMGEO3\n");
+        var midi = MidiTestFile.Make([0, 0x90, 69, 127, .. MidiTestFile.End(20)]);
+        game.Write("SOUND/battle.mid", midi);
+        game.Write("SOUND/gmgeo2.ogg", midi);
+        game.Write("SOUND/gmgeo3.mid", SoundFileCodecTests.Wave(1, 2, 3));
+        if (hasFont) game.Write("font.sf2", new SoundFontTestFile().ToArray());
+        var library = Library(game, new SoundFontFile([game.PathOf("font.sf2")], game.Diagnostics));
+        foreach (var track in new[] { "GMGEO1", "GMGEO2" })
+        {
+            using var source = library.Open(track, static source => source);
+            Assert.Equal(hasFont ? typeof(MidiSource) : null, source?.GetType());
+        }
+        using (var source = library.Open("GMGEO3", static source => source)) Assert.IsType<WavePcmSource>(source);
+        Assert.Equal(hasFont ? ["GMGEO1", "GMGEO2", "GMGEO3"] : ["GMGEO3"], library.Tracks);
+        if (hasFont)
+        {
+            Assert.Empty(game.Diagnostics.Snapshot());
+            return;
+        }
+        // The missing instruments are told, and not once more for each name.
+        library.ReportMissing("GMGEO", 1);
+        library.ReportMissing("GMGEO", 2);
+        Assert.Equal(ModDiagnosticCodes.MissingSoundFont, Assert.Single(game.Diagnostics.Snapshot()).Code);
     }
 
     /// <summary>One diagnostic, which names the option, whatever number of tracks asks for the font.</summary>

@@ -308,7 +308,7 @@ writes it to `options.cfg`, as in the reference, whose start saves them (`refres
 - *The volumes.* `ScreenApp.Volumes` has those in force and `VolumesChanged` tells them when it is set, then at each change: at a slider's
   step (from the draft), at OK and at Cancel. The audio branch's S2 set it, with the two sample sounds at a slider's release.
 - *The formats in use* are what the reference shows before any music or sound set is loaded, `Adlib` and `?`; the sounds' is
-  the loaded one since branch 5's S2, and the music's follows in its S6. `IGameApplication.Mute` opens `OptionsNoAudioState`.
+  the loaded one since branch 5's S2, and the music's since its S6 (`AudioService.MusicFormat`). `IGameApplication.Mute` opens `OptionsNoAudioState`.
 - *The folders* come from `IGameApplication.GetFolders`: text to show, which the page only gives back to `OpenFolder`. The game data's
   folder is the one that holds `GEODATA/BACKPALS.DAT`, the engine's the one that holds `openxcom.png`, as in the reference; where a file
   is missing, the line is empty in place of `<error1>` and `<error2>`. The config folder is the user folder (ADR 0046).

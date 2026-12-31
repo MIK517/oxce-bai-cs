@@ -210,6 +210,19 @@ public sealed class VorbisSourceTests
         Assert.Contains("damaged pages of more than", Refusal(Join([.. Plain.Take(8), .. Enumerable.Repeat(head, 40), new byte[70_000], .. Plain.Skip(8)])));
     }
 
+    /// <summary>An archive's entry of some MiB could be gigabytes of them, which one read would sum up.</summary>
+    [Fact]
+    public void PagesWithoutAPacketOfTheSoundHaveALimit()
+    {
+        var other = Page(0, 0, 0, [new byte[255 * 255 - 1]], stream: 5);
+        var fit = OggPackets.MaximumIdleBytes / other.Length;
+        VorbisSource Made(int first, int second, int behind = 0) => new(() => new JoinedStream([.. Plain.Take(8), .. Enumerable.Repeat(other, first), Plain[8], .. Enumerable.Repeat(other, second), .. Plain.Skip(9), .. Enumerable.Repeat(other, behind)]));
+        // Each packet of the sound begins the count anew.
+        using (var source = Made(fit, 100)) Assert.Equal(PlainSamples, All(source, 1_000));
+        using (var source = Made(fit + 1, 0)) Assert.Contains("without a packet", Assert.Throws<InvalidDataException>(() => All(source, 10_000)).Message);
+        using (var source = Made(0, 0, fit + 1)) Assert.Contains("without a packet", Assert.Throws<InvalidDataException>(() => All(source, 10_000)).Message);
+    }
+
     [Fact]
     public void WhatIsDecodedWithoutSoundHasALimit()
     {

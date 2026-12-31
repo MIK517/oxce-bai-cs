@@ -17,7 +17,7 @@ internal static class DlsSoundFont
     /// <summary>The largest sum of the samples: those of a file of the largest size with 8 bits.</summary>
     public const int MaximumSampleBytes = 2 * MaximumFileBytes;
 
-    /// <summary>A loop that is shorter is written several times over, as the synthesizer runs out of a loop that is shorter than one of its steps. This one lasts for a sample of 22,050 Hz played nine octaves higher.</summary>
+    /// <summary>A loop that is shorter is written several times over, as the synthesizer runs out of a loop that is shorter than one of its steps. This one lasts for a sample of 22,050 Hz played nine octaves higher, which no key reaches but a large bend can.</summary>
     public const int MinimumLoopFrames = 256;
 
     /// <summary>The loudness for which times count that depend on it in DLS, since a sound font has no such times without modulators.</summary>

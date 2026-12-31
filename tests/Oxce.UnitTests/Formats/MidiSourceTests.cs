@@ -163,6 +163,30 @@ public sealed class MidiSourceTests
         }
     }
 
+    /// <summary>Files for GS and XG choose parameters that the synthesizer does not know. Their values are not those of the range of the bend, which was chosen before.</summary>
+    [Fact]
+    public void AParameterThatIsNotRegisteredLeavesTheRangeOfTheBend()
+    {
+        byte[] chosen = [0, 0xB0, 101, 0, 0, 0xB0, 100, 0], two = [0, 0xB0, 6, 2], wide = [0, 0xB0, 6, 12, 0, 0xB0, 38, 50];
+        byte[] note = [0, 0xE0, 0, 96, 0, 0x90, 69, 127];
+        var expected = Play([.. chosen, .. two, .. note]);
+        Assert.NotEqual(expected, Play([.. chosen, .. two, .. wide, .. note]));
+        foreach (var controller in new byte[] { 98, 99 })
+        {
+            byte[] other = [0, 0xB0, controller, 1];
+            Assert.Equal(expected, Play([.. chosen, .. two, .. other, .. wide, .. note]));
+            // A registered one that is chosen again has its values again, and another channel has nothing to do with it.
+            Assert.Equal(expected, Play([.. chosen, .. wide, .. other, .. chosen, .. two, 0, 0xB0, 38, 0, .. note]));
+            Assert.Equal(expected, Play([.. chosen, 0, 0xB1, controller, 1, .. two, .. note]));
+        }
+
+        static short[] Play(byte[] messages)
+        {
+            using var source = Open(MidiTestFile.Make([.. messages, .. MidiTestFile.End(20)]));
+            return All(source);
+        }
+    }
+
     [Fact]
     public void MoreMessagesThanATimeCanHoldEndTheTrack()
     {

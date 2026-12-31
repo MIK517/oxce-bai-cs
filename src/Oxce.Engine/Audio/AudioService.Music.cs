@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Oxce.Core.Diagnostics;
 using Oxce.Formats.Audio;
 using Oxce.Mods.Rulesets.Runtime;
@@ -19,8 +20,6 @@ public sealed partial class AudioService
     // Mod::_playingMusic, the last name asked for that has a track, and the one before it that was opened.
     private string _playingMusic = "";
     private string _openedMusic = "";
-    private bool _openingPaused;
-    private bool _trackPaused;
     // The thread that decodes asks for it too.
     private volatile bool _musicAlwaysLoops;
     private (string Name, StreamedAudio Audio, IAudioPlayback Playback, RuntimeMusicFormat? Format)? _track;
@@ -120,8 +119,9 @@ public sealed partial class AudioService
 
     private void Open(LoggedCue cue, Func<OpenedTrack?> open)
     {
+        cue.ReplacesNamed = !cue.Named && _opening is { Named: true } or { ReplacesNamed: true };
         DropOpening(AudioCueOutcome.Dropped);
-        (_opening, _openingPaused) = (cue, false);
+        _opening = cue;
         _openings.Add((cue, Task.Factory.StartNew(open, CancellationToken.None, TaskCreationOptions.DenyChildAttach, _scheduler)));
     }
 
@@ -134,25 +134,13 @@ public sealed partial class AudioService
         EndTrack();
     }
 
-    /// <summary><c>Music::pause</c>, which the reference never calls: the track stands still, and so does one that is being opened. One that is asked for later is not paused.</summary>
-    public void PauseMusic() => HoldMusic(true);
-
-    /// <summary><c>Music::resume</c>.</summary>
-    public void ResumeMusic() => HoldMusic(false);
-
-    private void HoldMusic(bool paused)
-    {
-        (_openingPaused, _trackPaused) = (paused, paused);
-        HoldTrack();
-    }
-
     // Mix_VolumeMusic, in the mixer's whole steps.
     private int MusicSteps => _background ? 0 : AudioVolumeCurve.ToLegacyMixerVolume(_musicVolume);
 
     // AdlibMusic::player returns at once while the mixer's volume is 0, though it takes the option's own for its samples.
     private void HoldTrack()
     {
-        if (_track is { } track) track.Playback.SetPaused(_trackPaused || track.Audio.HasOwnVolume && MusicSteps == 0);
+        if (_track is { Audio.HasOwnVolume: true } track) track.Playback.SetPaused(MusicSteps == 0);
     }
 
     private void SetMusicGain(bool ownVolume) =>
@@ -161,7 +149,7 @@ public sealed partial class AudioService
     private static void DecodeOnItsOwnThread(StreamedAudio audio) => new Thread(audio.Run) { IsBackground = true, Name = "Music decoder" }.Start();
 
     // With its first piece, so that it starts at once and a file that is damaged there counts as one that does not open.
-    private static OpenedTrack Prepare(PcmAudioSource source, bool loop, string track)
+    internal static OpenedTrack Prepare(PcmAudioSource source, bool loop, string track)
     {
         StreamedAudio audio;
         try
@@ -176,6 +164,8 @@ public sealed partial class AudioService
         audio.Fill();
         if (audio.Failure is not { } error) return new OpenedTrack(audio, track, FormatOf(source));
         audio.Stop();
+        // A lack of memory is no damage: the library would never try the file again.
+        if (error is OutOfMemoryException) ExceptionDispatchInfo.Throw(error);
         throw new InvalidDataException(error.Message, error);
     }
 
@@ -207,10 +197,11 @@ public sealed partial class AudioService
                 _opening = null;
                 cue.Outcome = Begin(cue, load);
                 if (cue is { Chosen: true, Track: { } chosen }) CurrentTrack = chosen;
-                if (!cue.Named) continue;
-                // One that has no track after all was never asked for.
-                if (cue.Outcome == AudioCueOutcome.NotDecodable) _playingMusic = _openedMusic;
-                else (_openedMusic, CurrentTrack) = (cue.Set, cue.Track!);
+                // A name that has no track after all was never asked for, nor was one that made room for a track which cannot be opened.
+                if (cue.Outcome is AudioCueOutcome.NotDecodable or AudioCueOutcome.Missing && (cue.Named || cue.ReplacesNamed)) _playingMusic = _openedMusic;
+                else if (cue.Named) (_openedMusic, CurrentTrack) = (cue.Set, cue.Track!);
+                // The name before is over with its music, though the one after it was never heard.
+                else if (cue.ReplacesNamed) _openedMusic = _playingMusic;
             }
             else
             {
@@ -232,12 +223,13 @@ public sealed partial class AudioService
         if (load.Result is not { } opened) return cue.Named || cue.Chosen ? AudioCueOutcome.NotDecodable : AudioCueOutcome.Missing;
         var audio = opened.Audio;
         if (cue.Named || cue.Chosen) cue.Track = opened.Track;
+        // Also for one without samples: what it takes the place of is over (Music::play).
+        EndTrack();
         if (audio is { Ended: true, DecodedFrames: 0 })
         {
             Close(audio);
             return AudioCueOutcome.Silent;
         }
-        EndTrack();
         SetMusicGain(audio.HasOwnVolume);
         var playback = Output.PlayStream(audio, AudioBus.Music);
         if (!playback.Started)
@@ -246,8 +238,7 @@ public sealed partial class AudioService
             return AudioCueOutcome.Dropped;
         }
         _track = (opened.Track.Length == 0 ? cue.Set : opened.Track, audio, playback, opened.Format);
-        _trackPaused = _openingPaused;
-        if (_trackPaused || audio.HasOwnVolume) HoldTrack();
+        HoldTrack();
         _decode(audio);
         return AudioCueOutcome.Played;
     }
@@ -302,5 +293,5 @@ public sealed partial class AudioService
     /// <param name="Audio">The track with its first piece.</param>
     /// <param name="Track">The track of the content; empty for one that the caller opened.</param>
     /// <param name="Format">What the file is; null for a source that is none.</param>
-    private sealed record OpenedTrack(StreamedAudio Audio, string Track, RuntimeMusicFormat? Format);
+    internal sealed record OpenedTrack(StreamedAudio Audio, string Track, RuntimeMusicFormat? Format);
 }

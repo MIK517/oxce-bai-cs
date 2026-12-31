@@ -284,6 +284,20 @@ public sealed class FlacSourceTests
     }
 
     [Fact]
+    public void AllTagsBeforeTheFramesCountTogether()
+    {
+        // Ten bytes before each tag, and four before the 34 of the information.
+        var large = Tag(Mp3Source.MaximumTagBytes);
+        var rest = FlacSource.MaximumHeaderBytes - 3 * large.Length - 10 - 38;
+        FlacSource Made(int last) => new(() => new JoinedStream([large, large, large, Tag(last), Mono.Head(), .. Frames]));
+        using (var source = Made(rest)) Assert.Equal(Plain, All(source, 1_000));
+        Assert.Contains("bytes before its first frame", Assert.Throws<InvalidDataException>(() => Made(rest + 1)).Message);
+        Assert.Contains("tags of more than", Assert.Throws<InvalidDataException>(() => Made(rest + 39)).Message);
+        // The first look at a file that begins with tags stops there too.
+        Assert.Contains("tags of more than", Assert.Throws<InvalidDataException>(() => SoundFileCodec.OpenStream(() => new JoinedStream(Enumerable.Repeat(large, 100)))).Message);
+    }
+
+    [Fact]
     public void AFileWithoutItsInformationIsRefused()
     {
         static string Refusal(params byte[][] parts) => Assert.Throws<InvalidDataException>(() => new FlacSource(() => new MemoryStream(Join([.. parts, .. Frames])))).Message;

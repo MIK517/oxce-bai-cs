@@ -31,6 +31,9 @@ public sealed class MidiSource : PcmAudioSource
     private readonly DlsChannels? _dls;
     private readonly float[] _left = new float[BlockFrames];
     private readonly float[] _right = new float[BlockFrames];
+
+    // The channels that chose a parameter of GS or XG (NRPN) after their last registered one. MeltySynth does not know these and would take their values for the registered one, such as the range of the bend.
+    private int _withOtherParameter;
     private int _inBlock = BlockFrames;
     private int _next;
     private int _credit = MaximumMessages;
@@ -109,6 +112,13 @@ public sealed class MidiSource : PcmAudioSource
 
     private void Send(int channel, int command, int data1, int data2)
     {
+        if (command == 0xB0)
+        {
+            var bit = 1 << channel;
+            if (data1 is 98 or 99) _withOtherParameter |= bit;
+            else if (data1 is 100 or 101) _withOtherParameter &= ~bit;
+            else if (data1 is 6 or 38 && (_withOtherParameter & bit) != 0) return;
+        }
         if (_dls is null) _synthesizer.ProcessMidiMessage(channel, command, data1, data2);
         else _dls.Send(channel, command, data1, data2);
     }

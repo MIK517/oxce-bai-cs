@@ -176,6 +176,17 @@ public sealed class AdlibPlayerTests
         return (left, right);
     }
 
+    /// <summary>The first instrument repeats the track and the second one ends it in the same step: the instruments are gone through once more, so the note that was let go sounds again and stays.</summary>
+    [Fact]
+    public void ATrackThatRepeatsAndEndsInOneStepBeginsItsNotesOnceMore()
+    {
+        var player = new AdlibPlayer(AdlibTestTrack.Make([0, 0xB0, 7, 0x7F, 0, 0x90, 0x3C, 0x7F, 5, 0x80, 0x3C, 0, 0, 0xC0, 0x7E, 1], [5, 0xFF]), 1);
+        var (left, right) = (new OplChip(), new OplChip());
+        player.Start(left, right);
+        for (var tick = 0; tick < 30; tick++) player.Tick(left, right);
+        Assert.Equal((true, true, true), (player.IsOver, left.Channels[0].IsKeyOn, right.Channels[0].IsKeyOn));
+    }
+
     [Fact]
     public void ATrackWhoseListsAreCutOrTooLongIsNotOpened()
     {

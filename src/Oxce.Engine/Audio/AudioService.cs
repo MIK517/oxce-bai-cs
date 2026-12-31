@@ -419,6 +419,8 @@ public sealed partial class AudioService : IDisposable
         public bool Named { get; init; }
         // Whether it is a track of the content that the player chose.
         public bool Chosen { get; init; }
+        // Whether it took the place of a name that was still being opened, so that this name has not been played.
+        public bool ReplacesNamed { get; set; }
         public string? Track { get; set; }
 
         public AudioCue ToCue() => new(kind, set, index, bus, angle, Outcome, Track);

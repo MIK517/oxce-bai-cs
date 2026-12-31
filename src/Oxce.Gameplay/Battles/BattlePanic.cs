@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Contracts;
 
 namespace Oxce.Gameplay.Battles;
@@ -85,11 +86,11 @@ internal sealed partial class BattleState
 
     /// <summary>
     /// <c>BattleUnit::getName</c> for a message: the string key of a unit that is no soldier (its type, or its race when the type has no <c>STR_</c>; the type again when it has no
-    /// race, where the reference's name is empty), or the soldier's name from the campaign.
+    /// race, where the reference's name is empty), or the soldier's name with its stat string from the campaign.
     /// </summary>
     private (string Type, string Name) NameOf(BattleUnit unit)
     {
-        if (unit.SoldierId is { } soldier) return ("", CampaignLink?.DescribeSoldier(soldier)?.Name ?? "");
+        if (unit.SoldierId is { } id) return ("", CampaignLink?.SoldierOf(id) is { } soldier ? SoldierNames.WithStats(soldier, RequiredRules, StatStringPsi()) : "");
         return (unit.UnitType.Contains("STR_", StringComparison.Ordinal) || unit.UnitRule is not { Race.Length: > 0 } rule ? unit.UnitType : rule.Race, "");
     }
 

@@ -25,6 +25,8 @@ public static class SoundFileCodec
     }
 
     /// <summary>The samples of a whole file.</summary>
+    /// <param name="data">The file.</param>
+    /// <param name="maxSampleFrames">The longest sound of one or two channels. One of more has only as many samples as one of two.</param>
     /// <exception cref="InvalidDataException">The file is damaged, too long or of no known format.</exception>
     public static PcmAudioData Decode(ReadOnlyMemory<byte> data, int maxSampleFrames = WavePcmCodec.DefaultMaximumSampleFrames) => Identify(data.Span) switch
     {
@@ -57,6 +59,13 @@ public static class SoundFileCodec
         };
     }
 
+    /// <summary>The limit of a sound that is held in memory. The samples of all channels count, since some KiB can tell of hundreds of MiB.</summary>
+    internal static void CheckLength(long frames, int channels, int maxSampleFrames)
+    {
+        if (frames > maxSampleFrames || frames * channels > 2L * maxSampleFrames)
+            throw new InvalidDataException($"The sound is longer than the limit of {maxSampleFrames} sample frames, or of twice as many samples in all channels.");
+    }
+
     private static PcmAudioSource OpenWhole(ReadOnlyMemory<byte> data)
     {
         var file = data.ToArray();
@@ -75,7 +84,7 @@ public static class SoundFileCodec
             {
                 read = source.Read(samples.GetSpan(piece)[..piece]);
                 samples.Advance(read);
-                if (samples.WrittenCount / source.Channels > maxSampleFrames) throw new InvalidDataException($"The sound is longer than the limit of {maxSampleFrames} sample frames.");
+                CheckLength(samples.WrittenCount / source.Channels, source.Channels, maxSampleFrames);
             }
             while (read == piece);
             if (samples.WrittenCount == 0) throw new InvalidDataException("The sound has no samples.");

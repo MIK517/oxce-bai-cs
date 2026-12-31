@@ -25,6 +25,9 @@ internal sealed class MadeAudioSource(short[] samples, int sampleRate = 8_000, i
     /// <summary>The sample before which the source throws; -1 for none.</summary>
     public int FailAt { get; init; } = -1;
 
+    /// <summary>What it throws there; null for damaged data.</summary>
+    public Exception? FailWith { get; init; }
+
     /// <summary>Whether it is whole again after it has thrown once.</summary>
     public bool FailOnce { get; init; }
 
@@ -62,7 +65,7 @@ internal sealed class MadeAudioSource(short[] samples, int sampleRate = 8_000, i
         if (FailAt >= 0 && _position + count > FailAt && !(FailOnce && _failed))
         {
             _failed = true;
-            throw new InvalidDataException("damaged");
+            throw FailWith ?? new InvalidDataException("damaged");
         }
         samples.AsSpan(_position, count).CopyTo(destination);
         _position += count;

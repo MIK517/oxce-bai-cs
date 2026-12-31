@@ -143,7 +143,7 @@ internal static class CampaignComposition
         ArgumentNullException.ThrowIfNull(presentation);
         var tracks = presentation.LoadMusicTracks(options);
         return tracks.Names.Any(track => track.Contains(name, StringComparison.Ordinal) &&
-            tracks.SourcesOf(track).Any(source => source.Format is not (RuntimeMusicFormat.GeneralMidi or RuntimeMusicFormat.Midi) || audio.SoundFont?.Load() is not null)) &&
+            tracks.SourcesOf(track).Any(source => !MusicLibrary.NeedsInstruments(source) || audio.SoundFont?.Load() is not null)) &&
             !(audio.IsMusicPlaying && audio.CurrentTrack.Contains(name, StringComparison.Ordinal));
     }
 

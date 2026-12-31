@@ -1,6 +1,6 @@
 # ADR 0057: Game audio played: the service, its sources, the lookup and who chooses a sound
 
-Status: accepted for Phase 8 (branch 5 planning slice, 2026-12-28). To be implemented by Phase 8 branch 5 ([Phase 8
+Status: accepted for Phase 8 (branch 5 planning slice, 2026-12-28). Implemented by Phase 8 branch 5 ([Phase 8
 plan](../phase-8-plan.md#branch-5--game-audio)), which records what it changes. Builds on [ADR
 0006](0006-sdl3-audio-and-owned-mixer.md), [ADR 0007](0007-music-decoding-and-synthesis.md), [ADR
 0037](0037-host-authoritative-session.md), [ADR 0049](0049-presentation-layer.md), [ADR 0050](0050-battle-presentation.md)
@@ -82,7 +82,7 @@ unless `musicAlwaysLoop` is on (`Mod::playMusic`). That holds for `playMusic` on
 that was playing before does not replace the choice. AdLib ignores that count (`AdlibMusic::play(int)`): a track repeats where its own data says so (the
 loop opcode), those three get no special treatment, and one that reaches its end stays silent, or with `musicAlwaysLoop` starts again.
 
-**AdLib is synthesised at a fixed rate**, 44,100 Hz with the reference's tick of 629 frames, and resampled by the mixer like every other source. `audioBitDepth` 8 turns it off, as in the
+**AdLib is synthesised at a fixed rate**, 44,100 Hz whatever `audioSampleRate` says ("As built in S9"), with the reference's tick of 629 frames, and resampled by the mixer like every other source. `audioBitDepth` 8 turns it off, as in the
 reference. The port of `fmopl` is a derived work of LGPL 2.1+ code and that of `adlplayer` of GPL 3 code: both keep their notices, and `NOTICE.md` names them; `LICENSE-LGPL-2.1.txt` is the text of the first licence. The chip's
 state belongs to a source, not to the process, so two sources can exist at once.
 
@@ -134,6 +134,9 @@ leaves the service on `NullAudioOutput`, and `OptionsNoAudioState` stands in for
 - A device counts as lost when its callback fails. SDL itself moves the stream when the system's default device changes.
 - `audioChunkSize` is a wish that the system may not follow, and the raised value (512 frames for each 11,025 Hz) is not written back into the options, as the reference does. A sample rate that the port does not support leaves the game mute.
 - The output has always 16 bits. `audioBitDepth` 8 only turns AdLib off.
+- **A file is heard at its own speed**, whatever its rate is. The reference converts by SDL 1.2, which only halves or doubles a rate and leaves the rest as it is (`SDL_BuildAudioCVT`), so that a file whose rate is not the device's times a power of two is heard at another speed and pitch. At the default `audioSampleRate` of 22,050 one of 48,000 Hz plays there at 0.92 of its speed,
+  one and a half semitones lower, one of 36,000 at 0.61, of 32,000 at 0.69 and of 16,000 at 1.38. With another `audioSampleRate` it is another speed, so this is a fault of the library and no choice of the game. By reading SDL's code; no run of it was compared. It concerns these files, whether a rule names them or not:
+  363 of Rosigma (351 of about 48,000 Hz, 7 of 32,000, 3 of 36,000, 2 of 16,000), 38 of 40k (34 of about 48,000, 4 of 32,000) and 4 of the Final Mod Packs. Files of 11,025, 22,050 and 44,100 Hz, all of the original games and most of the mods', are alike in both. The maintainer has been asked whether it is to stay so (2026-12-31).
 - The window's regained focus always ends the silence of `backgroundMute`. In the reference a game whose option is turned off in the background stays silent.
 - `StereoSound` counts from the next sound, not only after a restart.
 - A second loop of the ambience, or a second response, finds the channel in use also while the first one's sound is still being loaded.
@@ -142,11 +145,23 @@ leaves the service on `NullAudioOutput`, and `OptionsNoAudioState` stands in for
 **As built in S3.** How a track is streamed, where this record left it open:
 
 - Each track has a thread of its own that decodes 2 s ahead and closes the file; one that never got its thread is closed by whoever drops it. The device's callback shares two counters with it and no lock. It does not wake the thread, which looks for room every quarter of a second.
-- A track is opened on another thread, with its first piece decoded. The one that plays goes on until then, where the reference changes them at once, and stays if the new one cannot be opened. Of several tracks asked for meanwhile only the last is played; the others are logged as dropped. A pause meanwhile holds the new track too.
+- A track is opened on another thread, with its first piece decoded. The one that plays goes on until then, where the reference changes them at once, and stays if the new one cannot be opened. Of several tracks asked for meanwhile only the last is played; the others are logged as dropped.
 - A track shorter than a piece (4,096 frames) is kept in memory and read once: an archive's entry is opened again at each repeat, which for a track of a few frames would be thousands of times a second. A longer one is opened again at most once in a piece.
-- Damage further on in a file ends the track there: the pieces before it are heard, and one diagnostic tells of it, when the end is reached or the track is stopped before. What was decoded together with the damage is lost: up to the 16 KiB that a WAV file is read in, and of the piece what came before them, which is about 1.7 s of mono ADPCM at 22,050 Hz. A track whose first piece cannot be decoded counts as one that cannot be opened. In an archive a cut file shows only when the cut is reached, since the length of an entry is not relied on.
+- Damage further on in a file ends the track there: the pieces before it are heard, and one diagnostic tells of it, when the end is reached or the track is stopped before. What was decoded together with the damage is lost: up to the 16 KiB that a WAV file is read in, and of the piece what came before them, which is about 1.7 s of mono ADPCM at 22,050 Hz. A track whose first piece cannot be decoded, or whose samples are told to go on past the end of a file, counts as one that cannot be opened. In an archive a cut file shows only when the cut is reached, since the length of an entry is not relied on.
 - Where the decoder is late, the track waits for it and loses nothing. Such buffers are counted from the first frame heard on.
-- A WAV track may have any encoding that a WAV sound may, ADPCM too. One whose samples lie before their format is refused as a track, though not as a sound: an archive's entry could not go back to them.
+- One reader has the header of a WAV sound and of a WAV track, from a folder and from an archive (`WavePcmSource.ReadHeader`, S16). As in the reference, it does not look at what writers get wrong and nobody needs: the size of the whole file in its first chunk, also where that is 0 or too large, and the block alignment of plain samples. A part of a frame or of a block at the end of the samples is cut, and what lies behind the samples is not looked at.
+  Samples that lie before their format are refused, as SDL refuses them in a sound: an archive's entry could not go back to them.
+- A track without samples is silence, and ends the one that plays, as `Music::play` does.
+
+What differs from the reference in a WAV file:
+
+- **An ADPCM file as a track** plays here. There only plain samples of 8 or 16 bits do, so that its lookup goes on to AdLib or MIDI, and another file is heard.
+- **A track that is cut** plays there to its last byte, and is repeated from an archive but silent from then on from a folder. Here one in a folder cannot be opened, so that the lookup goes on, and one in an archive ends at the cut with a diagnostic.
+- **An AIFF file as a track** plays there, and is of no known format here, as are AIFF and VOC files as sounds.
+- **Another chunk before the format** than `fact` and `LIST`, such as `JUNK` or `bext`, makes the reference refuse the file, as a sound and as a track. Here it is passed over.
+- **A chunk of odd length** ends with a pad byte, as the format wants, and the port skips it. The reference never does: it misreads a file that has the byte, which plays here, and plays one without it, which is refused here. No file of the corpus is read differently for it.
+
+No rule of the corpus has a WAV file as its track.
 
 **The packages reviewed in S4** (2026-12-28), each as nuget.org serves it, by its metadata and its decompiled code, before anything of it ran:
 
@@ -181,7 +196,7 @@ What differs from the reference:
 
 - **Frames of another rate, version, layer or number of channels than the first** are played there, and passed over here, since a source has one rate and one number of channels for the mixer (`PcmAudioSource`). They count as what is no frame of the track, so more than 64 KiB of them in a row end it with a diagnostic.
   Up to 64 KiB, about 4 s at 128,000 bits a second, are left out without one.
-- **The limits.** The track ends with a diagnostic, or the sound is refused, after 64 frames in a row that cannot be decoded, where the reference stays silent for as long as they last, and after 64 KiB without a frame, where mpg123 already gives up after about 1 KiB. A tag may have 16 MiB.
+- **The limits.** The track ends with a diagnostic, or the sound is refused, after 64 frames in a row that cannot be decoded, where the reference stays silent for as long as they last, and after 64 KiB without a frame, where mpg123 already gives up after about 1 KiB. A tag may have 16 MiB, and the tags in a row without a frame 64 MiB, since a small entry of an archive could otherwise unpack to gigabytes of them.
   The 64 KiB hold behind a tag that ends a file too: with more of other bytes there a track ends with a diagnostic after all of its sound, and a sound is refused. A file may be hostile, and silence without an end tells nobody of it.
 - **The "free" bit rate**, whose frames do not tell their length, is played there behind a tag, and refused here by name: the length would have to be guessed from the next frame, and no file of the corpus has it.
 - **Behind bytes that are no frame or tag, and behind a damaged frame,** the first samples differ: mpg123 may mute a frame or keep the end of the one before, while the port plays the frame, after damage with a decoder that begins anew. The time is the same.
@@ -200,6 +215,7 @@ The reference leaves it to SDL_mixer and libvorbisfile. Its own `libvorbisfile-3
 What differs from the reference:
 
 - **A stream of another rate or number of channels** behind the first is played there. Here it ends the track with a diagnostic, and a sound is refused, since a source has one rate and one number of channels.
+- **More than two channels** are heard as the mean of them all, from the middle. The reference's SDL takes the first two of 6 channels, the means of pairs of 4 or 8, and plays 3 or 5 as if they were stereo. No file of the corpus has more than two.
 - **What the first page leaves out** goes from the start of the sound, as the specification has it. The reference takes it from the last block of that page, so that a few samples are missing further on, and no more than that block.
 - **Two streams with the same number** behind each other, and a stream of something else or without sound behind the sound: the port plays all sound. The reference plays the second part wrongly, or cannot open the file.
 - **The end of a sound:** the reference makes a sound as long as its last page tells. So does the port if that page is marked as the last one and the sound is not shorter; what the reference has beyond the samples is whatever lay in its memory.
@@ -209,10 +225,11 @@ What differs from the reference:
 - **A codebook whose lengths leave codes over or need more than there are** refuses the file. The reference opens it with an error for the first piece.
 - **A loudness of exactly 32 bits in floor 0** is played as one of 31 bits is. In the reference it overflows: one with the highest bit set is silent, any other is infinitely loud. No encoder writes one.
 - **An empty packet** takes no time here; the reference loses a block at it.
-- **The limits:** 96 KiB in a row without an undamaged page, 16 MiB for a packet, 1,048,576 entries and 4,194,304 numbers in all codebooks together (an encoder's have some ten thousand entries), 8 channels, 384,000 Hz.
+- **The limits:** 96 KiB in a row without an undamaged page, 64 MiB of undamaged pages in a row without a packet of the sound, 16 MiB for a packet, 1,048,576 entries and 4,194,304 numbers in all codebooks together (an encoder's have some ten thousand entries), 8 channels, 384,000 Hz.
   So that no small file holds its thread for long, what gives no sound is limited too, by the work and not by the clock, each with a named refusal:
   262,144 lines of the spectrum decoded without a sample, which is 64 of the largest blocks (each stream counts as one more, and a packet without a block as a line), and 1 MiB of pages with a wrong checksum.
   These and the numbers of the codebooks are counted over all streams of a file. What is heard pays for them: a sample frame for 2 lines, an entry and 4 numbers, and an undamaged page for 16 times its size of damaged ones. So a file is not refused for its length, nor for the number of its streams if each is heard for about a quarter of a second or more. The reference has none of these limits.
+  What is heard has no other limit than the length of a sound, which is held in memory: 16,777,216 frames of one or two channels, and as many samples as those of two, 33,554,432, in all channels together (`SoundFileCodec`, for every format). A made file with floor 0 of the highest order takes about 5 s for as much, on a worker's thread.
   They begin anew when a track is repeated, so that one that was played once is played again. Each list of a header is refused where the packet ends, and nothing is allocated for more than the packet holds or these limits allow.
 
 **As built in S5.** How a FLAC file is read (`FlacSource`): by a decoder of the port's own, written from RFC 9639, with all that the format has: 1 to 8 channels of 4 to 32 bits, all kinds of subframes and residuals, the three ways to store a difference of two channels.
@@ -234,7 +251,7 @@ What differs from the reference:
 - **A frame of 65,536 samples**, which the format forbids, is played there and left out here. **A number of seven bytes** in the header of a frame that counts frames and not samples makes the reference give the frame up; the port does not look at the number. No encoder writes either.
 - **The end by the length** is found there by the numbers of the frames, and here by counting the samples that were given. They differ only for a file that was cut out of a longer one without new numbers, which the reference ends too early, and behind frames that are missing.
 - **A frame of another rate or number of channels** ends the track with a diagnostic, or the sound is refused, since a source has one of each. One of other bits is played with its own.
-- **The limits:** 384,000 Hz; 64 MiB before the first frame and 16 MiB for an ID3 tag; 16 MiB in a row without an undamaged frame, which also holds for the length of a frame; and 4,194,304 samples of all channels, eight of the largest frames, decoded in frames that are then given up. The samples that are heard pay for as many of these, and they begin anew when a track is repeated.
+- **The limits:** 384,000 Hz; 64 MiB before the first frame, ID3 tags included, and 16 MiB for one such tag; 16 MiB in a row without an undamaged frame, which also holds for the length of a frame; and 4,194,304 samples of all channels, eight of the largest frames, decoded in frames that are then given up. The samples that are heard pay for as many of these, and they begin anew when a track is repeated.
   The reference has none of these limits.
 
 **As built in S6.** How a track is found and asked for: `RuntimeMusicTracks` notes at the load which files each track of the `musics` rules has, `MusicLibrary` draws a track and opens its first file that can be opened, and `AudioService.PlayMusic(name, number)` is `Mod::playMusic`.
@@ -268,7 +285,7 @@ What differs from the reference:
 - **At the battle's end** the volume outside a battle holds at once. The looped sound is stopped then, as there; a random one of a terrain without a loop is heard to its end, as there, but at that volume.
 - **While a battle's end is still shown** (its last steps, the aliens' crash window), the music and the ambience are those that the host told when the screens were made, as it may have no battle any more.
 
-**As built in S8.** The chip's state: `OplTables`, `OplOperator` and `OplChip` in `Oxce.Formats.Audio` are `fmopl.cpp` as the reference compiles it, for its one clock (3,579,545 Hz) and 44,100 Hz. All of its state after random writes, resets, timers and envelope steps is the reference's, and so is each table.
+**As built in S8.** The chip's state: `OplTables`, `OplOperator` and `OplChip` in `Oxce.Formats.Audio` are `fmopl.cpp` as the reference compiles it, for its one clock (3,579,545 Hz) and 44,100 Hz. All of its state after random writes, resets, timers and envelope steps is the reference's at that rate, and so is each table.
 
 - **There are 12 channels**, as in the reference's version of `fmopl`. The registers of the last three are the ones that a real chip leaves free.
 - **The register 0x08 does nothing.** The reference compiles it only with the parts of the Y8950, so that the chip's composite mode and its other split of the keyboard are never on there. Neither is ported.
@@ -277,8 +294,10 @@ What differs from the reference:
 - **A rhythm instrument** whose key is down when the rhythm ends, or at a reset, is not released, as there.
 - **Write takes bytes.** The reference's takes integers. Its player gives more than a byte only for the key of a note that is bent below 0, of which the chip takes the low bits alone, so it makes no difference.
 
-**As built in S9.** The chip's output is `OplChip.Step`, and `OplSource` is `AdlibMusic::player` with two chips and a tick of the player before each 629 frames. Every sample of two chips that take turns is the reference's, also with the rhythm, before the volume and the limit.
+**As built in S9.** The chip's output is `OplChip.Step`, and `OplSource` is `AdlibMusic::player` with two chips and a tick of the player before each 629 frames. At 44,100 Hz every sample of two chips that take turns is the reference's, also with the rhythm, before the volume and the limit.
 
+- **The rate** is 44,100 Hz always. The reference makes its chips for `audioSampleRate`, by default 22,050, so what is said of equal samples holds for a game with 44,100 there. With the default the feedback of a voice, which bends a wave by its last two samples, reaches over half the time here, so its timbre is another one, and every voice of the original UFO has a feedback.
+  A tick there is 314 of its frames, 70.22 in a second against 70.11 here, so that the music is 0.16% slower here, and the fastest attack takes 0.09 ms there and 0.045 ms here. For a rate that its list does not have, such as 96,000, the reference's callback never comes back. The port's rate is nearer to the real chip's 49,716 Hz. How the two sound beside each other was not compared.
 - **Where the volume goes.** The reference multiplies the sum of all channels with the volume and limits it to 16 bits only then. The port decodes ahead, so the mixer applies the volume, to be heard at once. The original tracks reach 1.9 times the loudest sample (`GMTACTIC`, by the reference's own
   player at each track's `normalization`), so a limit before the volume would cut what the reference plays whole at a lower volume. The source therefore gives a quarter of its samples (`PcmAudioSource.Scale` is 4), and the mixer multiplies by it with the volume and limits the track after that. The two bits that
   are lost make a difference of 4 of 32,768 at most. Only a sum beyond four times the loudest sample is cut before the volume.
@@ -340,6 +359,8 @@ or another font that does without them. The other weak points are the origin of 
 - **The font** (`SoundFontFile`) is read when the first MIDI track asks for it, on the thread that opens the track. Without one there is a single diagnostic, `OXCE-MOD-0047`, with the path and the option's name, and a name whose tracks have only MIDI is not told as missing again.
 - **Shipping:** what S11 built to put a font beside the program is removed, as the port ships none.
 - **What it sounds like is the port's own:** the reference leaves MIDI to SDL_mixer, which gives it to the system's synthesizer or to Timidity. No test compares the two.
+- **A file is MIDI by its first bytes,** whatever its name is, as SDL_mixer has it, and another format plays under the name of a MIDI file (S16). Without instruments each MIDI file is passed over, and the one diagnostic of the font tells it.
+- **The parameters of GS and XG** (controllers 98 and 99) are not known to the synthesizer, and their values are left out until a registered parameter is chosen again (S16). It would otherwise take them for the range of the bend.
 - **A message** is heard at the next of the blocks of 64 frames, at most 1.5 ms late.
 - **The end** is the last tick of the longest track. A track that is repeated lets its notes go there; they fade into the new beginning, whose channels are as at the start. One that plays once is cut there.
 - **Refused files:** format 2 (tracks that are songs of their own), a tempo of 0, a time unit of 0, a message without a status, more than 4 MiB, and a file that is cut. The lookup goes on behind them. More than 4,096 messages at once, or 44,100 in a second over a longer time, end the track with a diagnostic, as each costs time.
@@ -362,7 +383,7 @@ or another font that does without them. The other weak points are the origin of 
 - **"The system has instruments"** (`HasSystemInstruments`, the audio page) says that a file is there, not that it can be read, as the page does not wait for it. With one that cannot be read the page still says "System", no MIDI is played, and only the log tells why.
 - **The articulation** becomes generators, a region's in place of its instrument's as a whole. The values are the ones with which MeltySynth sounds as the file asks, not those that the standard of SF2 would want: it takes 40% of an attenuation, falls by 80 dB in the time that DLS gives for 96, and shortens the second envelope's attack by the velocity.
   A time that depends on the velocity is taken for the velocity 100, as a sound font has no such times without modulators.
-- **A loop of less than 256 frames** is written several times over, so that no note is too high for it (compare the end of "As built in S11"). The original file has many such loops.
+- **A loop of less than 256 frames** is written several times over, so that no key is too high for it (compare the end of "As built in S11"). A bend can still be, with a range or a tuning far beyond the usual: the limit is 108 semitones above the key of a sample of 22,050 Hz. The original file has many such loops.
 - **Banks:** MeltySynth knows the coarse number only. Of two instruments that the fine one alone tells apart, the lower is taken.
 - **A DLS file of the player's own** can be named by its path too, but the list shows only `.sf2` files.
 
@@ -388,7 +409,7 @@ or another font that does without them. The other weak points are the origin of 
 - **`startDogfightSound`** is chosen by the client from its own numbers. The reference draws it from the game's stream, which takes a number of it also where there is only one such sound (40k), so a game with any goes on with other numbers here. It is played at the first step of a window, also of a minimized one, as there.
 - **A base defense's rounds** are resolved in one command, which tells each facility's turn (`BaseDefenseFired`). The client plays them in the time that `BaseDefenseState` takes: a step each 250 ms, 416 ms from a shot to its hit, and three explosions for a UFO that is destroyed.
   The code asks for 333 ms between shot and hit, but `Timer::think` moves the start of the next interval by the new one too, so that it takes 2 x 333 - 250. A facility without ammunition takes its time without a sound.
-- **The windows do not wait for that.** What follows the firing is on the screen at once, and the sounds go on beside it until they are over, a battle's screens open or another campaign is loaded. The pause menu and the other screens over the geoscape hold them, as it does not tick under these, and they go on after it. In the reference the window shows the rounds one by one and only then has its OK. That comes with the window itself (branch 7), and with it these times. Until then the sounds may play behind windows that are already open: accepted by the maintainer on 2026-12-30.
+- **The windows do not wait for that.** What follows the firing is on the screen at once, and the sounds go on beside it until they are over, a battle's screens open or another campaign is loaded. The pause menu and the screens that are opened over the geoscape hold them, as it does not tick under these, and they go on after it. A base's screens and the geoscape's own windows do not hold them. In the reference the window shows the rounds one by one and only then has its OK. That comes with the window itself (branch 7), and with it these times. Until then the sounds may play behind windows that are already open: accepted by the maintainer on 2026-12-30.
 - **A rule's sound that the set does not have** is told when it is first played, not at the load as by `RuleBaseFacility::afterLoad`. An unknown mod, an index below -1 and one past the mod's size stop the load, as there; for `startDogfightSound` only an unknown mod does, as for all sounds with the offsets of `BATTLE.CAT` ([ADR 0039](0039-battle-save-intentional-differences.md)).
 - A facility without `fireSound` or `hitSound` has the first sound of the set, not none, as there. A UFO's `hitSound` is played by nothing in the reference's fights, nor here; the window of a base that it destroyed has it (S14).
 - Only the client whose command fired a base's defenses hears them, as only it is shown their outcome.
@@ -400,12 +421,12 @@ or another font that does without them. The other weak points are the origin of 
 - **With several clients** a take-off is heard only by the one that sent the craft, as it comes with the result of that command, like the defenses of a base. The sounds of the alerts and of a hunt that begins come with the host's notices, once to each client.
 - **`huntAlertSound`** is played at once, not by its window. With `oxceGeoSuppressRedundantHKAlert`, the default, a craft that already pursues the UFO gets no window but the sound, and time goes on. So `UfoHuntHeard` is an event over which the clock does not pause.
 - **A UFO that was found without an alert** (`noAlert`) has no number. The reference numbers it when it is clicked, and that window has the `alertSound`. The port does not number it on a click, so this window is silent. The same click gives a landed UFO that has no landing number yet one (`STR_LANDING_SITE`), which the port does not do either. Both change the campaign, so the click has to become an act of the host. For branch 7, with the window itself (the plan's hand-off table).
-- **`SelectMusicTrackState`** lists the tracks that the lookup has a source for. A chosen track of a file or of MIDI loops, whatever its name; one of AdLib starts again only by its own data or with `musicAlwaysLoop` ("How often a track plays"). The choice leaves the name that was asked for last, so that the globe's or the battle's own music does not end it until another name is asked for. A track that turns out to be damaged leaves the music that plays, with the lookup's diagnostic.
+- **`SelectMusicTrackState`** lists the tracks that the lookup has a source for. A chosen track of a file or of MIDI loops, whatever its name; one of AdLib starts again only by its own data or with `musicAlwaysLoop` ("How often a track plays"). The choice leaves the name that was asked for last, so that the globe's or the battle's own music does not end it until another name is asked for. A track that turns out to be damaged leaves the music that plays, with the lookup's diagnostic. If a name was still being opened when it was chosen, that name counts as never asked for, so that it plays when it is asked for again.
   On the geoscape only the key opens it as yet; the button is in the extended links (branch 7).
 
 **As built in S15.** The device measures its own callback (`AudioCallbackCost`): the time of the last 1,024 calls, the slowest one, and the bytes that the calls have allocated. The first call is left out, in which the runtime compiles the code and looks SDL's function up, for which that allocates 32 bytes once.
 A collection of the garbage may count what is left of a thread's allocation buffer as allocated, so one call with bytes is no fault and a second one is. The unattended runs print the numbers with the tracks they have asked for, in their order.
-`--sdl-audio-smoke` plays on every voice of the mixer and a streamed track, by the way that the game takes, and fails when one of them does not play or the callback allocates. How long the callback took does not fail it, as that is the machine's too.
+`--sdl-audio-smoke` plays on every voice of the mixer and a streamed track, by the way that the game takes, and fails when one of them does not play or the callback allocates. How long the callback took does not fail it, as that is the machine's too. It plays for a second, and waits up to 30 s longer for the device's first call, which a busy machine can delay; without one it fails.
 
 ## Consequences
 

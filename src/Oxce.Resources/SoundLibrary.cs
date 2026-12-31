@@ -38,7 +38,7 @@ public sealed record SoundLibraryOptions
     /// <summary>What the cache of decoded samples may hold.</summary>
     public long MaximumBytes { get; init; } = DefaultMaximumBytes;
 
-    /// <summary>The longest sound; a longer one is not decoded.</summary>
+    /// <summary>The longest sound (<see cref="SoundFileCodec.Decode"/>); a longer one is not decoded.</summary>
     public int MaximumSampleFrames { get; init; } = WavePcmCodec.DefaultMaximumSampleFrames;
 
     /// <summary>The largest sound file.</summary>
@@ -82,9 +82,6 @@ public sealed class SoundLibrary
         }
     }
 
-    /// <summary>Mod::getSoundByDepth: a sound of the battle, on land or under water.</summary>
-    public SoundLookup LoadByDepth(int depth, int index) => Load(_sets.BattleSet(depth), index);
-
     /// <summary>A sound that needs no reading: one whose samples are in the cache, or that has none. A frame loop asks here first and has the rest loaded elsewhere.</summary>
     public bool TryGetLoaded(string set, int index, out SoundLookup sound)
     {
@@ -123,7 +120,8 @@ public sealed class SoundLibrary
         {
             audio = Decode(source);
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or OverflowException)
+        // Whatever a decoder throws of a file, it is not tried again.
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
             return Without(SoundStatus.NotDecodable, ModDiagnosticCodes.UndecodableSound, $"Sound {index} in {set} ('{source.File.CanonicalPath}') cannot be played: {error.Message}");
         }

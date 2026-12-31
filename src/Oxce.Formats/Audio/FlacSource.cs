@@ -6,7 +6,7 @@ namespace Oxce.Formats.Audio;
 /// </summary>
 public sealed class FlacSource : PcmAudioSource
 {
-    /// <summary>What may lie before the first frame: pictures and other notes.</summary>
+    /// <summary>What may lie before the first frame: ID3 tags, pictures and other notes, all together.</summary>
     public const int MaximumHeaderBytes = 64 * 1024 * 1024;
 
     /// <summary>
@@ -93,11 +93,10 @@ public sealed class FlacSource : PcmAudioSource
     private static (FlacBits Bits, FlacFormat Format) Begin(Stream file)
     {
         var bits = new FlacBits(file);
-        SkipTag(bits);
+        var passed = SkipTag(bits);
         if (!bits.Peek(4).StartsWith("fLaC"u8)) throw new InvalidDataException("The file is no FLAC file.");
         bits.Advance(4);
         FlacFormat? format = null;
-        var passed = 0L;
         for (var isLast = false; !isLast;)
         {
             var kind = bits.Read(8);
@@ -117,16 +116,21 @@ public sealed class FlacSource : PcmAudioSource
         return (bits, format ?? throw new InvalidDataException("The FLAC file has no information of its stream."));
     }
 
-    private static void SkipTag(FlacBits bits)
+    /// <summary>Goes over all tags that lie here, and tells how many bytes they had.</summary>
+    private static long SkipTag(FlacBits bits)
     {
         const int tagBytes = 10;
+        var passed = 0L;
         while (bits.Peek(tagBytes) is var tag && tag.Length >= tagBytes && tag.StartsWith("ID3"u8))
         {
             // Seven bits in each byte.
             var length = (tag[6] & 0x7F) << 21 | (tag[7] & 0x7F) << 14 | (tag[8] & 0x7F) << 7 | tag[9] & 0x7F;
             if (length > Mp3Source.MaximumTagBytes) throw new InvalidDataException($"The file has a tag of more than {Mp3Source.MaximumTagBytes} bytes.");
+            passed += tagBytes + length;
+            if (passed > MaximumHeaderBytes) throw new InvalidDataException($"The file has tags of more than {MaximumHeaderBytes} bytes before its first frame.");
             bits.Skip(tagBytes + length);
         }
+        return passed;
     }
 
     private bool DecodeNext()

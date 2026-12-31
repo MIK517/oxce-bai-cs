@@ -33,6 +33,25 @@ public sealed class SoundFileCodecTests
         Assert.Contains("no known", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode(default)).Message);
     }
 
+    /// <summary>A sound of many channels has no more samples than one of two, since a small file can tell of a great many.</summary>
+    [Theory]
+    [InlineData(1, 192, 192)]
+    [InlineData(2, 192, 192)]
+    [InlineData(3, 192, 288)]
+    [InlineData(8, 192, 768)]
+    public void TheSamplesOfAllChannelsCountForTheLongestSound(int channels, int frames, int limit)
+    {
+        var made = new FlacTestFile { Channels = channels, Total = frames };
+        byte[] flac = [.. made.Head(), .. made.Frame(made.Samples(frames, 1), [.. Enumerable.Repeat(new FlacTestFile.Subframe(1), channels)])];
+        var wave = Wave(new short[frames * channels]);
+        wave[22] = (byte)channels;
+        foreach (var file in new[] { flac, wave })
+        {
+            Assert.Equal((frames, channels), (SoundFileCodec.Decode(file, limit).FrameCount, channels));
+            Assert.Contains("longer", Assert.Throws<InvalidDataException>(() => SoundFileCodec.Decode(file, limit - 1)).Message);
+        }
+    }
+
     /// <summary>A mono WAV file of 16-bit samples at 22,050 Hz.</summary>
     internal static byte[] Wave(params short[] samples)
     {

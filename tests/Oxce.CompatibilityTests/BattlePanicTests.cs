@@ -81,6 +81,14 @@ public sealed class BattlePanicTests
         }
     }
 
+    /// <summary>Soldier::getName(true), as in the panel.</summary>
+    [Fact]
+    public void ASoldierIsNamedWithItsStatString()
+    {
+        var arena = Duel(global: "statStrings:\n  - {string: k, throwing: [0, ~]}\n");
+        Assert.Equal("Alex Example/k", Assert.Single(Panic(arena, arena.Soldier, BattleUnitStatus.Panicking, 99).OfType<UnitPanicked>()).Name);
+    }
+
     [Fact]
     public void AUnitWhoseTypeHasNoStrIsNamedByItsRace()
     {

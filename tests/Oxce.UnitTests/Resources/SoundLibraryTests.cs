@@ -143,6 +143,19 @@ public sealed class SoundLibraryTests
         Assert.Equal((DiagnosticSeverity.Error, "Rule 'GEO.CAT' in section 'soundDefs' declares missing resource 'NONE.CAT'."), (missing.Severity, missing.Message));
     }
 
+    /// <summary>Only the <c>resourceConfig</c> file's are read there (<c>Mod::loadResourceConfigFile</c>), so what others name need not be there.</summary>
+    [Fact]
+    public void SoundDefinitionsOfOtherFilesAreIgnoredAlsoWithoutTheirFile()
+    {
+        using var game = new Game("soundDefs: [{type: GEO.CAT, file: NONE.CAT, soundRanges: [[0, 1]]}]", "soundDefs: [{type: OWN.CAT, file: NONE.CAT, sounds: [1]}]");
+        game.Write("SOUND/SAMPLE.CAT", Cat(Raw(1)));
+        game.Write("SOUND/SAMPLE2.CAT", Cat(Raw(3)));
+        var library = game.Library();
+        Assert.Equal([0], library.Sets.IndexesOf("GEO.CAT"));
+        Assert.DoesNotContain(game.Build().Diagnostics, static item => item.Code == ModDiagnosticCodes.MissingDeclaredResource);
+        Assert.Empty(game.Diagnostics.Snapshot());
+    }
+
     // The build itself counts every rule, before a sound is asked for.
     [Theory]
     [InlineData("GEO.CAT")]
@@ -229,8 +242,9 @@ public sealed class SoundLibraryTests
         game.Write("b.wav", SoundFileCodecTests.Wave(60), addOn: true);
         var library = game.Library();
 
-        Assert.Equal(("BATTLE.CAT", set, set), (library.Sets.BattleSet(0), library.Sets.BattleSet(1), library.Sets.BattleSet(3)));
-        Assert.Equal((Ufo(3), underwater), (First(library.LoadByDepth(0, 0)), First(library.LoadByDepth(2, 0))));
+        var content = game.Build().Content.Presentation;
+        Assert.Equal(("BATTLE.CAT", set, set), (content.BattleSoundSet(0), content.BattleSoundSet(1), content.BattleSoundSet(3)));
+        Assert.Equal((Ufo(3), underwater), (First(library.Load(content.BattleSoundSet(0), 0)), First(library.Load(content.BattleSoundSet(2), 0))));
     }
 
     [Fact]
@@ -257,6 +271,18 @@ public sealed class SoundLibraryTests
         Assert.Contains("'song.wav'", told[0].Message);
         Assert.Contains("FLAC file ends", told[0].Message);
         Assert.Equal("Sound 5 in GEO.CAT not found", told[2].Message);
+    }
+
+    /// <summary>A failure that no decoder should have, here of the reader's own arguments, makes the sound silent for good like a damaged file.</summary>
+    [Fact]
+    public void ASoundThatFailsInAnyOtherWayIsToldOnceToo()
+    {
+        using var game = new Game("extraSounds: [{type: NEW.CAT, files: {0: a.wav}}]");
+        game.Write("a.wav", SoundFileCodecTests.Wave(1));
+        var library = game.Library(options: new SoundLibraryOptions { MaximumFileBytes = -1 });
+        var before = game.Diagnostics.Snapshot().Count;
+        for (var turn = 0; turn < 2; turn++) Assert.Equal(SoundStatus.NotDecodable, library.Load("NEW.CAT", 0).Status);
+        Assert.Equal(ModDiagnosticCodes.UndecodableSound, Assert.Single(game.Diagnostics.Snapshot().Skip(before)).Code);
     }
 
     [Fact]

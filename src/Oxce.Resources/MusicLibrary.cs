@@ -23,6 +23,7 @@ public sealed class MusicLibrary
 
     private readonly RuntimeMusicTracks _tracks;
     private readonly IDiagnosticSink _diagnostics;
+    // What cannot be played, and whether that is only for want of instruments.
     private readonly ConcurrentDictionary<string, bool> _failed = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _missing = new(StringComparer.Ordinal);
 
@@ -58,8 +59,7 @@ public sealed class MusicLibrary
     /// <summary>Tells once of a name that no track has. One whose tracks have only MIDI is nothing new when the sound font was told as missing.</summary>
     public void ReportMissing(string name, int number)
     {
-        if (SoundFont is not null && _tracks.Names.Any(track => (number == 0 ? track.Contains(name, StringComparison.Ordinal) : track == name + Number(number)) && _tracks.SourcesOf(track).All(IsMidi)) &&
-            SoundFont.Load() is null) return;
+        if (SoundFont is not null && _tracks.Names.Any(track => (number == 0 ? track.Contains(name, StringComparison.Ordinal) : track == name + Number(number)) && _tracks.SourcesOf(track).All(source => _failed.GetValueOrDefault(PlaceOf(source))))) return;
         var track = number == 0 ? name : name + Number(number);
         if (_missing.TryAdd(track, true))
             _diagnostics.Report(new DiagnosticEvent(ModDiagnosticCodes.MissingMusic, DiagnosticSeverity.Warning, $"Music {track} has no file that can be played"));
@@ -76,36 +76,59 @@ public sealed class MusicLibrary
         {
             var place = PlaceOf(source);
             if (_failed.ContainsKey(place)) continue;
-            // The font has told of itself, once for all tracks.
-            if (IsMidi(source) && SoundFont?.Load() is null)
-            {
-                _failed.TryAdd(place, true);
-                continue;
-            }
             try
             {
+                var isMidi = IsMidi(source);
+                var font = isMidi ? SoundFont?.Load() : null;
+                // The font has told of itself, once for all tracks.
+                if (isMidi && font is null)
+                {
+                    _failed.TryAdd(place, true);
+                    continue;
+                }
                 return begin(source.Format switch
                 {
                     RuntimeMusicFormat.Adlib => OplSource.Open(ReadEntry(source), source.Normalization, startsAgain),
-                    RuntimeMusicFormat.GeneralMidi => MidiSource.Open(GmCatMusicCodec.DecodeEntry(ReadEntry(source).Span), SoundFont!.Load()!),
-                    RuntimeMusicFormat.Midi => OpenMidi(source.File, SoundFont!.Load()!),
-                    _ => SoundFileCodec.OpenStream(source.File.OpenRead),
+                    RuntimeMusicFormat.GeneralMidi => MidiSource.Open(GmCatMusicCodec.DecodeEntry(ReadEntry(source).Span), font!),
+                    _ => isMidi ? OpenMidi(source.File, font!) : SoundFileCodec.OpenStream(source.File.OpenRead),
                 });
             }
-            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or OverflowException)
+            // Whatever a decoder throws of a file: the next one is tried, and this one never again.
+            catch (Exception error) when (error is not OutOfMemoryException)
             {
-                if (_failed.TryAdd(place, true))
+                if (_failed.TryAdd(place, false))
                     _diagnostics.Report(new DiagnosticEvent(ModDiagnosticCodes.UndecodableMusic, DiagnosticSeverity.Warning, $"Music track {track} ('{place}') cannot be played: {error.Message}"));
             }
         }
         return null;
     }
 
+    /// <summary>Whether a file is passed over for want of instruments and not for damage: it is MIDI by what it holds. One that cannot be read is not.</summary>
+    public static bool NeedsInstruments(RuntimeMusicSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        try
+        {
+            return IsMidi(source);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            return false;
+        }
+    }
+
     private bool IsThere(string track) => _tracks.SourcesOf(track).Any(source => !_failed.ContainsKey(PlaceOf(source)));
 
     private static string PlaceOf(RuntimeMusicSource source) => source.CatEntry is { } entry ? $"{source.File.CanonicalPath}#{Number(entry)}" : source.File.CanonicalPath;
 
-    private static bool IsMidi(RuntimeMusicSource source) => source.Format is RuntimeMusicFormat.GeneralMidi or RuntimeMusicFormat.Midi;
+    /// <summary>An entry of <c>GM.CAT</c>, or a file that is MIDI by its first bytes, whatever its name is (<c>Mix_LoadMUS_RW</c>).</summary>
+    private static bool IsMidi(RuntimeMusicSource source)
+    {
+        if (source.CatEntry is not null) return source.Format == RuntimeMusicFormat.GeneralMidi;
+        Span<byte> mark = stackalloc byte[4];
+        using var file = source.File.OpenRead();
+        return file.ReadAtLeast(mark, mark.Length, throwOnEndOfStream: false) == mark.Length && mark.SequenceEqual("MThd"u8);
+    }
 
     private static MidiSource OpenMidi(VirtualFileEntry file, SoundFontBank font)
     {

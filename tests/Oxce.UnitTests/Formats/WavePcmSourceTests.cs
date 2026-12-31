@@ -80,8 +80,6 @@ public sealed class WavePcmSourceTests
     {
         { "no RIFF", 0, 'X' },
         { "no WAVE", 8, 'X' },
-        { "a RIFF size below its own", 4, 3 },
-        { "a RIFF size past every bound", 7, 0xFF },
         { "a chunk past every bound", 19, 0xFF },
         { "samples past every bound", 43, 0xFF },
         { "no channel", 22, 0 },
@@ -90,8 +88,7 @@ public sealed class WavePcmSourceTests
         { "a rate past the limit", 26, 0xFF },
         { "24 bits", 34, 24 },
         { "an unknown encoding", 20, 3 },
-        { "a block that is no frame", 32, 5 },
-        { "half a frame", 40, 6 },
+        { "half a frame", 40, 3 },
         { "no samples", 40, 0 },
     };
 
@@ -100,7 +97,7 @@ public sealed class WavePcmSourceTests
     public void ADamagedHeaderIsRefusedAsTheWholeFileIs(string damage, int offset, int value)
     {
         var file = File(Pcm, 2, 16, 2);
-        if (damage is "no rate" or "no samples" or "a RIFF size below its own") file.AsSpan(offset, 4).Clear();
+        if (damage is "no rate" or "no samples") file.AsSpan(offset, 4).Clear();
         file[offset] = (byte)value;
         Assert.Throws<InvalidDataException>(() => WavePcmCodec.Decode(new BinaryDataReader(file)));
         foreach (var seeks in new[] { true, false })
@@ -111,21 +108,67 @@ public sealed class WavePcmSourceTests
         }
     }
 
+    /// <summary>What writers get wrong and SDL and SDL_mixer do not look at, in a sound and in a track, from a folder and from an archive.</summary>
     [Theory]
-    // The RIFF size, then the samples' own size behind a RIFF size that is too small.
-    [InlineData(4, 45)]
-    [InlineData(40, 12)]
-    public void ASizePastTheFileIsRefusedWhereItsLengthIsKnown(int offset, int size)
+    // The file's own size: too small, none, too large, the whole length of the file, and past every bound.
+    [InlineData(4, 3, 4)]
+    [InlineData(4, 0, 4)]
+    [InlineData(4, 45, 4)]
+    [InlineData(4, 52, 4)]
+    [InlineData(4, -1, 4)]
+    // The samples' size with a part of a frame, which is cut.
+    [InlineData(40, 7, 3)]
+    [InlineData(40, 2, 1)]
+    // The block alignment, with the bits per sample behind it.
+    [InlineData(32, 16 << 16 | 5, 4)]
+    [InlineData(32, 16 << 16, 4)]
+    public void AWrongSizeThatNobodyNeedsIsPassedOver(int offset, int value, int frames)
     {
         var file = File(Pcm, 1, 16, 4);
-        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), 4);
-        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(offset), size);
+        var samples = WavePcmCodec.Decode(new BinaryDataReader(file)).Samples.ToArray();
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(offset), value);
+        Assert.Equal(samples[..frames], WavePcmCodec.Decode(new BinaryDataReader(file)).Samples.ToArray());
+        foreach (var seeks in new[] { true, false })
+        {
+            using var source = new WavePcmSource(() => Open(file, seeks, []));
+            Assert.Equal(samples[..frames], All(source, 10));
+            source.Rewind();
+            Assert.Equal(samples[..frames], All(source, 10));
+        }
+    }
+
+    [Theory]
+    [InlineData(Microsoft)]
+    [InlineData(Ima)]
+    public void APartOfAnAdpcmBlockAtTheEndIsCut(int encoding)
+    {
+        var whole = File((ushort)encoding, 2, 4, 3);
+        var data = whole.AsSpan().IndexOf("data"u8) + 4;
+        var size = BinaryPrimitives.ReadInt32LittleEndian(whole.AsSpan(data));
+        var two = WavePcmCodec.Decode(new BinaryDataReader(File((ushort)encoding, 2, 4, 3))).Samples.ToArray()[..(2 * 2 * (encoding == Ima ? 17 : 18))];
+        BinaryPrimitives.WriteInt32LittleEndian(whole.AsSpan(data), size - 1);
+        Assert.Equal(two, WavePcmCodec.Decode(new BinaryDataReader(whole)).Samples.ToArray());
+        foreach (var seeks in new[] { true, false })
+        {
+            using var source = new WavePcmSource(() => Open(whole, seeks, []));
+            Assert.Equal(two, All(source, 7 * 2));
+        }
+        // Less than one block is nothing to play.
+        BinaryPrimitives.WriteInt32LittleEndian(whole.AsSpan(data), size / 3 - 1);
+        Assert.Contains("no whole", Assert.Throws<InvalidDataException>(() => WavePcmCodec.Decode(new BinaryDataReader(whole))).Message);
+        Assert.Contains("no whole", Assert.Throws<InvalidDataException>(() => new WavePcmSource(() => Open(whole, false, []))).Message);
+    }
+
+    [Fact]
+    public void SamplesPastTheFileAreRefusedWhereItsLengthIsKnown()
+    {
+        var file = File(Pcm, 1, 16, 4);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(40), 12);
         Assert.Throws<InvalidDataException>(() => WavePcmCodec.Decode(new BinaryDataReader(file)));
         Assert.Throws<InvalidDataException>(() => new WavePcmSource(() => Open(file, true, [])));
         // An archive's entry is read as far as it goes.
         using var entry = new WavePcmSource(() => Open(file, false, []));
-        if (offset == 4) Assert.Equal(4, All(entry, 10).Length);
-        else Assert.Throws<InvalidDataException>(() => All(entry, 10));
+        Assert.Throws<InvalidDataException>(() => All(entry, 10));
     }
 
     [Theory]
@@ -150,6 +193,8 @@ public sealed class WavePcmSourceTests
         var plain = File(Pcm, 1, 16, 3);
         byte[] file = [.. plain[..12], .. plain[36..], .. plain[12..36]];
         Assert.Contains("before its format", Assert.Throws<InvalidDataException>(() => new WavePcmSource(() => new MemoryStream(file))).Message);
+        // So are a sound's, as SDL wants the format first.
+        Assert.Contains("before its format", Assert.Throws<InvalidDataException>(() => WavePcmCodec.Decode(new BinaryDataReader(file))).Message);
     }
 
     [Fact]

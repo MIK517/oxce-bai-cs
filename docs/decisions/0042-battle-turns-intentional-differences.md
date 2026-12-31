@@ -158,8 +158,8 @@ pushes `NextTurnState`, so what a side's turn end did after the side change (the
 the reinforcements and the panics after it. A human-played neutral slot (a port-only case, ADR 0037) gets the neutral side's screen only when the battle is complete, as the reference's
 neutral side does; no extra notice exists for it. The autosave a run asks for is requested by the client that ended the turn when the run starts, before its screens, where the reference
 saves when X-COM's screen closes; the saved state is the same because the rules ran the whole run, so only the order against the screens differs. The panic infobox is the replay's line
-(`handlePanickingUnit`: the gendered string with the unit's name, the camera on the unit) without the sounds; the event names a soldier by its campaign name, without the stat
-string `Soldier::getName(true)` adds (the port computes none yet), and any other unit by its localized type or race, as `getName` does (but by its type when that has no `STR_` and the rule has no race, where the reference's name is empty). The hidden movement background is the
+(`handlePanickingUnit`: the gendered string with the unit's name, the camera on the unit) with the sound that the event carries; the event names a soldier by its campaign name with its
+stat string, as `Soldier::getName(true)` does, and any other unit by its localized type or race, as `getName` does (but by its type when that has no `STR_` and the rule has no race, where the reference's name is empty). The hidden movement background is the
 client's own draw (Phase 8 branch 1 S16d; the reference's is `RNG::seedless` and not saved either), so two clients of one battle may show different ones. The tooltips of
 `NextTurnState`, the touch buttons' toggle around the turn and the interface rules' palette colour of the turn limit warning are Phase 8's (the themed screens). The wave's briefing is the event's (`ReinforcementsArrived.Briefing`), which the "tell me
 more" button opens; S16d retired `battle.reinforcement-briefing-unsupported`. The notices of `UnitDieBState` and `convertInfected` (a fatal wound, unconscious, and killed under

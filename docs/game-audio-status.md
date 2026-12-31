@@ -29,7 +29,7 @@ Phase 8 branch 5 (`claude/game-audio`), from `main` after PR #103 (`e6553767`). 
 | S13 the geoscape's fights heard | Done (2026-12-30) |
 | S14 the geoscape's windows heard, `SelectMusicTrackState` | Done (2026-12-30) |
 | S15 acceptance, the unattended part | Done (2026-12-30); [a person's part](#for-a-person-on-a-real-device) is the maintainer's |
-| S16 branch audit | Next |
+| S16 branch audit | Done (2026-12-31); [what is left](#next) is a person's |
 
 ## S0 — Planning (2026-12-28)
 
@@ -110,16 +110,16 @@ Reference: `Mod::loadVanillaResources` (`Mod.cpp:5620-5715`, `:5774-5792`), `get
 
 - **The sets** (`RuntimeSoundSets`, by `RuntimePresentationContent.LoadSoundSets(options)`): each sound's source by set and index, without decoding. `preferredSound` first, then the Windows files, then the DOS ones, for each of the
   two sets on its own; the last one found is `Format`. With `soundDefs` the indices run on, an entry that the file lacks included. The mods' `extraSounds` go over them, from the resolver's descriptors.
-- **The samples** (`SoundLibrary`, in `Oxce.Resources`): `Load` and `LoadByDepth` answer `Ready`, `Silent` (an entry too short to be a sound, as the reference has it), `Missing` or `NotDecodable`; the last two are one diagnostic for
+- **The samples** (`SoundLibrary`, in `Oxce.Resources`): `Load` answers `Ready`, `Silent` (an entry too short to be a sound, as the reference has it), `Missing` or `NotDecodable`; the last two are one diagnostic for
   each sound (`OXCE-MOD-0043`, `-0044`). The decoder is chosen by the content (`SoundFileCodec`). `ByteBoundedCache` is `ResourceRuntime`'s cache taken out, now used by both.
-- **The rules:** `RuntimePresentationContent.InterfaceSounds` (button, popups, the six of the dogfight) and `RuntimeInterface.Sound` are in their mod's range, -1 for none; `disableUnderwaterSounds` decides `BattleSet`. An index
+- **The rules:** `RuntimePresentationContent.InterfaceSounds` (button, popups, the six of the dogfight) and `RuntimeInterface.Sound` are in their mod's range, -1 for none; `disableUnderwaterSounds` decides `BattleSoundSet`. An index
   that names a mod not loaded, is below -1 or is past the mod's size refuses the content, as `Mod::loadOffsetNode` does; the battle's sounds go without the last two checks
   ([ADR 0039](decisions/0039-battle-save-intentional-differences.md), "The sound index's mod size limit"). Only the value that is left after all rules is checked, where the reference checks each as it reads it: a wrong one that a later rule replaces stops
   the reference's load and not the port's. The compiled cache is at `CompilerRevision` 90.
 - **A set without sounds:** one diagnostic when neither of its files is there or the one found has no sounds; a `soundDefs` rule without `file`, or whose file
   lies in the mod's root and not in `SOUND`, is one too and shares no sounds. One whose file lies in neither refuses the content in both input modes (`OXCE-MOD-0023`, a declared resource that is missing), where the reference logs it and goes on. A `soundDefs` rule of more than
   65,536 sounds, the limit of a CAT file here, stops the load; the reference has no limit.
-- **Left out:** AIFF and VOC files, which SDL_mixer can read too, are "of no known sound format". The corpus has none.
+- **Left out:** AIFF and VOC files, which SDL_mixer can read too, are "of no known sound format", an AIFF track too (S3). The corpus has none.
 - **Fixed on the way:** the shared count of a `soundDefs` set took a range that ends before it starts for a negative number, and a second rule's ranges were put before the first one's single sounds.
   The ranges came back from the compiled cache as zeros, since `System.Text.Json` writes a tuple without its values: they are records now, and a test refuses tuples in the types that the cache writes.
 - **The shared counts do not follow `preferredSound`:** they are part of the compiled content and always come from the Windows file if it is there. In the reference they come from the file that is loaded. The two editions have equally many
@@ -166,7 +166,7 @@ Reference: `Music::play`, `stop`, `pause`, `resume`, `isPlaying` (`Music.cpp`), 
   a file that cannot seek (an archive's entry) is opened again at each loop, and a cut in it shows only when it is reached.
 - **The buffer** (`StreamedAudio`): one thread for each track ("Music decoder") decodes ahead and closes the source (one that is stopped before its thread began is closed by whoever stops it), the mixer reads; they share two counters and no lock. The callback signals nothing, so the thread looks for room every eighth of the buffer. A track is repeated without a gap, also one of a few frames, which is kept in memory when it is shorter than a piece.
 - **The voice:** `IAudioOutput.PlayStream`, with a clip's rate conversion; `IAudioPlayback.SetPaused`. Where the decoder is late there is silence, the track stays where it is, and each such buffer of the device is counted once (`AudioService.EmptyMusicBuffers`).
-- **The service** (`AudioService.Music.cs`): `PlayMusic(name, open, loop)`, `StopMusic`, `PauseMusic`, `ResumeMusic`, `IsMusicPlaying`; the cues `Track` and `LoopedTrack`. The track is opened beside the loop with its first piece decoded; until then the old one plays on, and it stays if the new one cannot be opened
+- **The service** (`AudioService.Music.cs`): `PlayMusic(name, open, loop)`, `StopMusic`, `IsMusicPlaying`; the cues `Track` and `LoopedTrack`. The track is opened beside the loop with its first piece decoded; until then the old one plays on, and it stays if the new one cannot be opened
   (`OXCE-UI-0005`). Only the last track asked for counts. `StopSounds` leaves the music, `StartState` stops it, and a restart, a lost device and the end of the service close it.
 - **Limits:** 384,000 Hz, 8 channels, 16 MiB before the samples, 65,553 bytes of a format; a track without samples ends also when it is endless.
 - **S2's review:** a load whose cue was stopped just as it was ready leaves the service at the next update (F1), and the half of an assertion that could not fail is gone (G1).
@@ -189,7 +189,7 @@ Reference: `Mod::loadMusic` and `ExtraSounds::loadSound` leave the formats to SD
 
 - **The reviews** are in [ADR 0057](decisions/0057-game-audio-playback.md), "The packages reviewed in S4". NVorbis 0.10.5 is **not added**: a cut codebook in a header holds its thread for ever, and the header's sizes are allocated unchecked. OGG has an owned decoder instead (S4b). NLayer 3.1.1 is added for its decoder of frames alone; `ProjectDependencyTests` holds the port to the reviewed types.
 - **MP3** (`Mp3Source`, `Mp3FrameHeader`, in `Oxce.Formats.Audio`): the frames, the tags (ID3v2, ID3v1, APE, Lyrics3) and the encoder's notes are read by the port, in a window of 16 KiB; layers I and II come with it. `SoundFileCodec.OpenStream` has it for tracks, `Decode` for whole sounds through `ReadAll`, which bounds the frames of any source.
-- **Limits:** 16 MiB for a tag, 64 KiB without a frame of the track, be it other bytes or frames of another rate or number of channels, 64 frames in a row that cannot be decoded, each silent for its time; the rate and the channels are bounded by the format itself. What a damaged file does is in ADR 0057, "As built in S4".
+- **Limits:** 16 MiB for a tag, 64 MiB for tags in a row (S16), 64 KiB without a frame of the track, be it other bytes or frames of another rate or number of channels, 64 frames in a row that cannot be decoded, each silent for its time; the rate and the channels are bounded by the format itself. What a damaged file does is in ADR 0057, "As built in S4".
 - **`SoundFileCodec.Identify`** now also knows MPEG version 2.5, which one file of the corpus has.
 - **S3's review:** its finding F1 is closed: ADR 0057 tells rightly what is lost with a damage and when a track counts as one that cannot be opened.
 - **The corpus** (`EveryMp3FileOfTheModsDecodesWholeAndInPieces`): all 22 files, 1,785,024 sample frames, as many as their headers tell when they are counted without the port; `BRIEFGENERIC` of 40k is the only one that a rule names. None has an encoder's notes, so the part of the loop without a gap is tested by made files only.
@@ -201,7 +201,7 @@ Reference: `Mod::loadMusic` and `ExtraSounds::loadSound` leave the formats to SD
 Reference: `Mod::loadMusic` and `ExtraSounds::loadSound` leave the format to SDL_mixer and libvorbisfile. The decoder is written from the Vorbis I specification and RFC 3533 and complete, floor 0 included; no package. What it does and where it differs: ADR 0057, "As built in S4b".
 
 - **The parts** (in `Oxce.Formats.Audio`): `OggPackets` (the pages with their checksums, the packets of one Vorbis stream after the other), `VorbisCodebook` with `VorbisBits`, `VorbisFloor`, `VorbisSetup` (the headers, the mappings, the residues), `VorbisDecoder` with `VorbisTransform` (the inverse MDCT), and `VorbisSource`, the only public one. `SoundFileCodec` has it for tracks and for sounds.
-- **Limits:** 96 KiB in a row without an undamaged page, 16 MiB for a packet, 1,048,576 entries and 4,194,304 numbers in all codebooks together; 262,144 lines decoded without a sample, a line for each packet without a block among them, and 1 MiB of damaged pages.
+- **Limits:** 96 KiB in a row without an undamaged page, 64 MiB of pages without a packet of the sound (S16), 16 MiB for a packet, 1,048,576 entries and 4,194,304 numbers in all codebooks together; 262,144 lines decoded without a sample, a line for each packet without a block among them, and 1 MiB of damaged pages.
   The last three hold over all streams of a file, are paid for by the sound (by undamaged pages) and begin anew at `Rewind` (ADR 0057). With them the worst made file, floor 0 of order 255 in 8 channels whose blocks are all cut away, holds its thread for 0.3 s; without them 155 KiB took 22 s. Everything that a header names is checked when it is read. In a packet with sound the reader tells its end, which ends every loop.
 - **Held against the reference:** its own `libvorbisfile-3.dll` decoded the 1,947 files of the corpus (917,693,771 sample frames) and 1,120 made ones in a script, those with heights beyond floor 1's range among them, which the first comparison had left out. The lengths are equal, and so are the samples of the corpus but for 1 step of rounding, except in one track whose first page cuts the start; of the made ones 959 are equal so, and each other difference is rounding or overflow far beyond the range (ADR 0057).
   `VorbisSourceTests.Setups` keeps numbers of that library for twelve made files, and more tests its sums.
@@ -277,7 +277,7 @@ Reference: `OPL_CALC_CH`, `OPL_CALC_RH` and `YM3812UpdateOne` (`fmopl.cpp`), `Ad
 - **The parts:** `OplChip.Step` (the sum of all channels for one sample), `OplChannel.Step` and `StepBassDrum`, `OplOperator.Output`; `OplSource` with `IOplPlayer`; `PcmAudioSource.Scale` and `HasOwnVolume`, which `StreamedAudio`, the mixer and `AudioService.HoldTrack` and `SetMusicGain` follow.
 - **Held against the reference:** the probe and the manifest `opl-state` have the output too: 1,000 groups of random writes for each of four seeds to two chips that take turns, with the rhythm and the same draws for its noise, 3.6 million samples and the state after each group. And six loud notes at the option's 96 through the source and the mixer, where the reference cuts some and leaves others whole.
 - **How loud the original tracks are:** the reference's own player, run over the 22 tracks of `ADLIB.CAT` for four minutes or to their end, reaches 1.85 times the loudest sample; eight tracks go beyond 1, for 0.65% of their samples at most.
-- **The licence:** `LICENSE-LGPL-2.1.txt` beside `LICENSE.txt`, unchanged from a local copy, and named in `NOTICE.md`. Nothing that is built or published carries the licence files along yet; there is no release.
+- **The licence:** `LICENSE-LGPL-2.1.txt` beside `LICENSE.txt`, unchanged from a local copy, and named in `NOTICE.md`. Nothing that is built or published carries the licence files along yet; there is no release, and it is a row of the plan's hand-off table for branch 12.
 - **Tests:** 48 deliberate faults were made one by one in the output, the source, the mixer and the service. 45 failed at once, and one more, a file's track that is held at the volume 0, fails since a test for it was added. Two make no difference: the snare and the tom at the very last level, whose output is 0 anyway.
 - **The audit** (3 Medium, 2 Low): all closed. ADR 0057 names the silent chips of a new track, and a test holds them (A1); a test of the limit of the source's own samples (A2); where S10 writes down that AdLib was not heard (A3); the largest difference is 4 (A4); the chip's summary (A5).
 
@@ -377,7 +377,8 @@ No reference but the acceptance in the [plan](phase-8-plan.md#branch-5--game-aud
   TFTD's MIDI plays with a made font there. The names were compared with the reference's code by reading; no run of the reference was recorded.
 - **The rules** (`EverySoundAndMusicOfTheRulesIsThere`): a walk over the compiled content finds every property for a sound or a music by its name, so that a new one is looked up too, and one with a kind of value that the walk does not know fails the test. UFO, TFTD and 40k have all their sounds. Rosigma names 25 numbers without `mod: 40k` that it does not have itself: they are listed in the test, and silent there too.
   All music has a track but TFTD's `GMDEFEND`, for which it has no file. That each sound and track can be decoded is held by the tests beside it (`PrivateSoundSetCorpusTests`).
-- **The unattended runs** in Release, on the dummy device: `--campaign-sdl-smoke` with UFO, TFTD and Rosigma, and `--sdl-menu-smoke` from the main menu into a new campaign, a battle save, its turn, the debriefing and the globe with all three. No empty buffer, no missing sound; UFO by AdLib, TFTD by `gm.dls`, Rosigma from its files.
+- **The unattended runs** in Release, on the dummy device: `--campaign-sdl-smoke` with UFO, TFTD and Rosigma, and `--sdl-menu-smoke` from the main menu into a new campaign, a battle save, its turn, the debriefing and the globe with all three.
+  So the plan's way from the main menu through a fight to the debriefing is held in two halves and by no single run, and nobody reads the cues of the menu with the real games: its tests have made files. The maintainer's list below begins at the menu for all three. No empty buffer, no missing sound; UFO by AdLib, TFTD by `gm.dls`, Rosigma from its files.
 - **The package:** `tools/run-sdl-smoke.ps1 -Audio -DummyAudio` publishes in Release and passes with 15 of 15 voices and the track.
 - **The callback** allocates nothing and stays far within its target once its code is compiled. In the first second of a process, with every voice in use, it misses the target at times (19 to 30% of a buffer against 25%), but no buffer was late: [performance baselines](performance-baselines.md#the-audio-callback-and-midi-phase-8-branch-5-s15-2026-12-30), with MIDI by both sets of instruments.
 - **The hand-off table:** no client code refuses what branch 5 owns; the refusal inventory has nothing of sound or music, the screen inventory has the audio pages and `SelectMusicTrackState` as ported.
@@ -407,9 +408,11 @@ The maintainer's part of the acceptance. `artifacts/play-test` starts each game 
 | Heard, fine (2026-12-29) | A battle of UFO and of Rosigma, Rosigma's music | Steps, shots, hits, doors, deaths, from their side of the screen; Rosigma's tracks |
 | Heard, "mostly fine; very alike" (2026-12-29) | A TFTD battle with GeneralUser GS as "Instruments for MIDI music" | TFTD's music, not each track heard; the ambience was too loud, see the slider |
 | [ ] | UFO from the menu on, with the music volume at its maximum too | AdLib's music on the menu, the globe, in a battle and at the debriefing |
-| [ ] | TFTD without a chosen font, on the globe and in a battle | Its music with Windows' own instruments; no burst of noise on high notes, no track that ends early, no instrument that is plainly wrong |
+| [ ] | TFTD without a chosen font, from the menu on, on the globe and in a battle | Its music with Windows' own instruments; no burst of noise on high notes, no track that ends early, no instrument that is plainly wrong |
 | [ ] | The same for the tracks not heard yet with GeneralUser GS, and UFO with `preferredMusic: 7` in `options.cfg`, with both sets of instruments; the End key lists the tracks | The same |
 | [ ] | TFTD's battle, the slider for the ambience on the audio page | Bubbles and waves softer at once while it moves, and silent at 0 |
+| [ ] | Rosigma from the menu on | The menu's music and presses, then the globe's |
+| [ ] | Rosigma's sounds of 48,000 Hz, if you know them from OXCE | They are a little higher and faster than there (0.92 of the speed there): is that right? See [Next](#next) |
 | [ ] | Rosigma: select a soldier, start a walk, click a weapon; then Ctrl and X | An answer now and then, one at a time; none after Ctrl and X |
 | [ ] | A soldier of Rosigma who panics or goes berserk | The unit's sound with the message |
 | [ ] | An interception, better one with an escort or two crafts | The shots, hits and the crash in time with the window; `GMINTER` while it lasts |
@@ -418,6 +421,17 @@ The maintainer's part of the acceptance. `artifacts/play-test` starts each game 
 | [ ] | On the globe, press End and choose a track; then a fight or a battle | It repeats; it stays until music of another name is asked for |
 | [ ] | Pull the headphones out or turn the device off while the game plays | The sound goes on with another device, or the game goes on without it |
 | [ ] | macOS and Linux, once there is a build | The device opens; TFTD's music by the system's instruments, or by a font that the distribution has installed |
+
+## S16 — The branch's audit (2026-12-31)
+
+The whole branch, S1 to S15, was read in eight ranges against the reference, the plan's acceptance and its own documents: 2 High, 5 Medium and 20 Low, all closed. Each change of behaviour has a test, which was seen to fail with the change undone. What differs from the reference is in ADR 0057, under the slice that it belongs to.
+
+- **High.** A WAV file whose sizes do not fit exactly was refused where the reference plays it: sounds and tracks have one reader now, which passes over a wrong size of the whole file and cuts a part of a frame (R2-1). A file was MIDI by its name: it is by its first bytes, so that a MIDI file with another name plays and one without instruments is no damaged file (R6-1).
+- **Medium.** The values of GS and XG parameters changed the range of the bend (R6-2). In the documents: the speed of files whose rate SDL 1.2 cannot convert (R1-2, a question to the maintainer, see [Next](#next)), how WAV tracks differ (R2-2), AdLib's fixed rate against `audioSampleRate` (R5-1), and four that told the state before the branch (R8-1).
+- **Low, in the code.** `soundDefs` outside the `resourceConfig` file no longer ask for their files (R1-1). A track without samples ends the one before it (R2-3). The samples of all channels count for the longest sound, and pages, tags and other bytes without sound have limits together, not only one by one, also for MP3, which the audit did not name (R2-4, R3-1, R3-2).
+  The messages of a panic, of a soldier who falls and of one under alien control have the soldier's stat string (R4-1). A damaged track that the player chooses while a name is being opened does not silence that name (R7-1), and one that opens then ends the name before it. An index near the largest number is refused and does not end the load with an overflow (R7-2). Whatever a decoder throws, but for a lack of memory, makes the file one that cannot be played, once (R8-6). A pause that nobody asked for and a second way to the battle's set are gone (R8-4).
+- **Low, in the tests, the documents and the build.** AdLib's track that repeats and ends in one step has a test (R5-2); more than two channels (R3-3); the note that a bend can still take too high (R6-3); which screens hold a base defense's sounds (R7-3); `selectBaseSound` since S14 (R7-4); the licence texts as branch 12's (R8-2); the engine's use of the audio sources in `architecture.md`, which `AGENTS.md` allows (R8-3); the native validation runs when the decoders change (R8-5); the acceptance in two halves (R8-7).
+  The test of what the callback costs could fail on a busy machine (R7-5): S15 has a clock of the test's own there since it was amended.
 
 ## Left to build on
 
@@ -429,7 +443,7 @@ From earlier branches, by the name of the entry in their own "Left to build on":
 
 From this branch:
 
-- **S1:** `SoundLibrary` (`Load`, `LoadByDepth`, `TryGetLoaded`; any thread), `RuntimeSoundSets.Format` for the audio page, `RuntimePresentationContent.InterfaceSounds` and `RuntimeInterface.Sound`; `RuntimeItemPresentation.GeoSound(reference, resources)`
+- **S1:** `SoundLibrary` (`Load`, `TryGetLoaded`; any thread), `RuntimePresentationContent.BattleSoundSet(depth)` for the battle's set, `RuntimeSoundSets.Format` for the audio page, `RuntimePresentationContent.InterfaceSounds` and `RuntimeInterface.Sound`; `RuntimeItemPresentation.GeoSound(reference, resources)`
   resolves a rule's sound of `GEO.CAT` with the reference's limits, but `selectBaseSound` and `startDogfightSound` take the offsets of `BATTLE.CAT` (`PresentationLinkContext.BattleSounds`).
   Fixtures: `SoundLibraryTests` (made CATs), `SoundFileCodecTests.Wave`.
 - **S2:** `Context.Audio` (`AudioService`; null without `ScreenApp.UseAudio`): `Play(set, index, angle, wanted)` for an effect, `wanted: IsOnStack` for a state's; `PlayResponse`,
@@ -452,11 +466,12 @@ From this branch:
   Tests: `GeoscapeWindowSoundTests.Geoscape` for the cue log of the geoscape's windows; `GameApplicationTests.TheKeyOfTheMusicLetsThePlayerChooseATrackOfTheCampaignsGlobe` for the track window in the application.
 - **S15:** a new rule with a sound needs nothing in `EverySoundAndMusicOfTheRulesIsThere` if "Sound" is in its name and its rule's set is the right one of `NamedSounds.OfTheGeoscape`. `PrivateCampaignHeardTests` plays a campaign over the mixer: a later branch that changes what is heard from the globe to the debriefing changes the names there, with the reference's place. `InstallationContentLoader` reads strictly by default;
   a test that draws or plays a mod's files takes `InputValidationMode.Compatibility`, as the game does (`WithFamily(mode:)`).
+- **S16:** a new format's source is chosen by the first bytes in `SoundFileCodec`, and every loop over what gives no sound needs a limit of its sum, as an archive's entry may unpack to gigabytes. A sound's length is checked by `SoundFileCodec.CheckLength`. Tests: `JoinedStream` for such an entry without its memory.
 
 ## Next
 
-**S16, the branch's audit** ([scope](phase-8-plan.md#branch-5--game-audio)): every slice from S1 to S15 and the branch as a whole, and the reviews of its fixes.
+Nothing is left to build in this branch. What is left is the maintainer's:
 
-- **By the plan's acceptance,** sentence by sentence, against S15's section. A person's part of it is [the maintainer's](#for-a-person-on-a-real-device); what they find is fixed before the branch ends, or named.
-- **To look at above all:** S13 to S15, the newest; exceptions that a value at its limit can throw in `AudioService.Update` or a volume's setter, as S15 found one that ended the game; the threads of `AudioService`, `StreamedAudio` and the device's callback at a restart, a load and the end; what a host's event tells of units and UFOs (ADRs 0042 and 0057).
-- **Then:** this record's stale entries, ADR 0057 against the code, the rows of the plan's hand-off table for branches 7, 8, 9 and 11, and the sum of the branch for the pull request.
+- **Listening on a real device:** the open lines of [the list](#for-a-person-on-a-real-device). What they find is fixed before the branch is merged, or named here.
+- **An open question:** is a file to keep its true speed where SDL 1.2 cannot convert its rate? The reference plays Rosigma's and 40k's files of 48,000 Hz about one and a half semitones lower and 8% slower at the default `audioSampleRate`; the port plays them as they were made ([ADR 0057](decisions/0057-game-audio-playback.md), "As built in S2").
+  It stays so unless the maintainer wants the reference's speed, which is a change of a few lines in the mixer.

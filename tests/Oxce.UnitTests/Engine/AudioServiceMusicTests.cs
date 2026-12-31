@@ -63,21 +63,36 @@ public sealed class AudioServiceMusicTests : IDisposable
     [Fact]
     public void ATrackThatCannotBeOpenedLeavesTheOneThatPlays()
     {
-        var (playing, damaged, wrong, empty) = (Source(), new MadeAudioSource([1], 8_000) { FailAt = 0 }, new MadeAudioSource([1], 0), new MadeAudioSource([]));
+        var (playing, damaged, wrong) = (Source(), new MadeAudioSource([1], 8_000) { FailAt = 0 }, new MadeAudioSource([1], 0));
         _audio.PlayMusic("GMGEO", () => playing);
         Settle();
-        foreach (var open in new Func<PcmAudioSource?>[] { () => null, () => throw new FileNotFoundException("no file"), () => damaged, () => wrong, () => empty })
+        foreach (var open in new Func<PcmAudioSource?>[] { () => null, () => throw new FileNotFoundException("no file"), () => damaged, () => wrong })
         {
             _audio.PlayMusic("GMTACTIC", open);
             Settle();
         }
-        Assert.Equal([AudioCueOutcome.Played, AudioCueOutcome.Missing, AudioCueOutcome.NotDecodable, AudioCueOutcome.NotDecodable, AudioCueOutcome.NotDecodable, AudioCueOutcome.Silent], Outcomes());
-        Assert.Equal((1, 1, 1, 0), (damaged.Closed, wrong.Closed, empty.Closed, playing.Closed));
+        Assert.Equal([AudioCueOutcome.Played, AudioCueOutcome.Missing, AudioCueOutcome.NotDecodable, AudioCueOutcome.NotDecodable, AudioCueOutcome.NotDecodable], Outcomes());
+        Assert.Equal((1, 1, 0), (damaged.Closed, wrong.Closed, playing.Closed));
         Assert.Empty(Assert.Single(Device.Streams).Done);
         var told = _diagnostics.Snapshot();
         Assert.All(told, static item => Assert.Equal(AudioService.TrackFailedCode, item.Code));
         Assert.Equal(["Music track GMTACTIC cannot be played: no file", "Music track GMTACTIC cannot be played: damaged"], told.Take(2).Select(static item => item.Message));
         Assert.Equal(3, told.Count);
+    }
+
+    /// <summary><c>Music::play</c> stops what plays before it looks at the new track.</summary>
+    [Fact]
+    public void ATrackWithoutSamplesIsSilenceInPlaceOfTheOneThatPlays()
+    {
+        var (playing, empty) = (Source(), new MadeAudioSource([]));
+        _audio.PlayMusic("GMGEO", () => playing);
+        Settle();
+        _audio.PlayMusic("GMTACTIC", () => empty);
+        Settle();
+        Assert.Equal([AudioCueOutcome.Played, AudioCueOutcome.Silent], Outcomes());
+        Assert.Equal((1, 1, false), (playing.Closed, empty.Closed, _audio.IsMusicPlaying));
+        Assert.Equal(["halted"], Assert.Single(Device.Streams).Done);
+        Assert.Empty(_diagnostics.Snapshot());
     }
 
     [Fact]
@@ -146,35 +161,6 @@ public sealed class AudioServiceMusicTests : IDisposable
         }
         Assert.Equal((1, decoder), (source.Closed, source.ClosedBy));
         Assert.NotEqual(Environment.CurrentManagedThreadId, decoder);
-    }
-
-    [Fact]
-    public void ATrackIsPausedAndResumed()
-    {
-        _audio.PauseMusic();
-        _audio.PlayMusic("GMGEO", Source);
-        Settle();
-        _audio.PauseMusic();
-        _audio.ResumeMusic();
-        Assert.Equal(["paused", "resumed"], Assert.Single(Device.Streams).Done);
-        Assert.True(_audio.IsMusicPlaying);
-    }
-
-    [Fact]
-    public void ATrackThatIsBeingOpenedIsPausedAndResumedTooButNotTheNextOne()
-    {
-        _audio.PlayMusic("GMGEO", Source);
-        _audio.PauseMusic();
-        Settle();
-        Assert.Equal(["paused"], Device.Streams[0].Done);
-        _audio.PlayMusic("GMINTER", Source);
-        Settle();
-        Assert.Empty(Device.Streams[1].Done);
-        _audio.PlayMusic("GMTACTIC", Source);
-        _audio.PauseMusic();
-        _audio.ResumeMusic();
-        Settle();
-        Assert.Empty(Device.Streams[2].Done);
     }
 
     [Fact]
@@ -309,8 +295,6 @@ public sealed class AudioServiceMusicTests : IDisposable
         _audio.SetVolumes(128, 0, 128);
         _audio.SetBackground(true);
         Assert.Empty(Device.Streams[1].Done);
-        _audio.ResumeMusic();
-        Assert.Equal(["resumed"], Device.Streams[1].Done);
     }
 
     /// <summary><c>AdlibMusic::player</c>: the volume of 4 is no whole step of the mixer yet, and that of 5 is one.</summary>
@@ -326,17 +310,8 @@ public sealed class AudioServiceMusicTests : IDisposable
         Assert.Equal(("resumed", AudioVolumeCurve.ToGain(5)), (done[^1], Device.Gains[AudioBus.Music]));
         _audio.SetBackground(true);
         Assert.Equal(("paused", 0.0), (done[^1], Device.Gains[AudioBus.Music]));
-        // Neither the volume nor a pause lets it go on for the other.
-        _audio.ResumeMusic();
-        Assert.Equal("paused", done[^1]);
-        _audio.PauseMusic();
         _audio.SetBackground(false);
-        Assert.Equal("paused", done[^1]);
-        _audio.ResumeMusic();
         Assert.Equal("resumed", done[^1]);
-
-        // The next track does not take the pause over.
-        _audio.PauseMusic();
         _audio.PlayMusic("GMINTER", () => Own());
         Settle();
         Assert.Equal("resumed", Device.Streams[1].Done[^1]);

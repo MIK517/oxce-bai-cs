@@ -18,7 +18,7 @@
 namespace Oxce.Formats.Audio;
 
 /// <summary>
-/// The tables of <see cref="OplChip"/>, for the one clock and the one sample rate that the game uses (<c>OPLOpenTable</c>, <c>OPL_initalize</c>). They never change, so all chips share them.
+/// The tables of <see cref="OplChip"/>, for the one clock of the game and the one rate that the port synthesises at, where the reference takes <c>audioSampleRate</c> (<c>OPLOpenTable</c>, <c>OPL_initalize</c>). They never change, so all chips share them.
 /// </summary>
 internal static class OplTables
 {

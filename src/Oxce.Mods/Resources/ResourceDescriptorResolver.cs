@@ -201,7 +201,8 @@ public static class ResourceDescriptorResolver
             }
         }
 
-        foreach (var rule in content.Presentation.SoundDefinitions.Rules)
+        // Those of other files are ignored, as in the reference.
+        foreach (var rule in content.Presentation.ResourceConfigSoundDefinitions.Rules)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (rule.Value.File.Length != 0)

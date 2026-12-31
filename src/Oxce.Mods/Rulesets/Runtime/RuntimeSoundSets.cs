@@ -39,12 +39,10 @@ public sealed class RuntimeSoundSets
     private static readonly string[] GameSets = ["GEO.CAT", LandSet, UnderwaterSet, "SAMPLE3.CAT", "INTRO.CAT"];
 
     private readonly FrozenDictionary<string, FrozenDictionary<int, RuntimeSoundSource>> _sets;
-    private readonly bool _disableUnderwaterSounds;
 
-    private RuntimeSoundSets(Dictionary<string, Dictionary<int, RuntimeSoundSource>> sets, RuntimeSoundFormat format, bool disableUnderwaterSounds, InputValidationMode validationMode)
+    private RuntimeSoundSets(Dictionary<string, Dictionary<int, RuntimeSoundSource>> sets, RuntimeSoundFormat format, InputValidationMode validationMode)
     {
         _sets = sets.ToFrozenDictionary(static set => set.Key, static set => set.Value.ToFrozenDictionary(), StringComparer.Ordinal);
-        _disableUnderwaterSounds = disableUnderwaterSounds;
         Format = format;
         ValidationMode = validationMode;
     }
@@ -65,17 +63,14 @@ public sealed class RuntimeSoundSets
     public RuntimeSoundSource? Find(string set, int index) => _sets.TryGetValue(set, out var sounds) && sounds.TryGetValue(index, out var sound) ? sound : null;
 
     /// <summary>Mod::getSoundByDepth: the set of a battle's sounds, which is another one under water unless the rules have <c>disableUnderwaterSounds</c>.</summary>
-    /// <param name="depth">The battle's depth, 0 on the surface.</param>
-    public string BattleSet(int depth) => BattleSet(depth, _disableUnderwaterSounds);
-
     internal static string BattleSet(int depth, bool disableUnderwaterSounds) => depth == 0 || disableUnderwaterSounds ? LandSet : UnderwaterSet;
 
     internal static RuntimeSoundSets Load(VirtualFileCatalog? files, ResolvedResourceCatalog? resources, IReadOnlyList<TypedRule<SoundDefinitionRule>> definitions,
-        RuntimeSoundFormat preferred, bool disableUnderwaterSounds, IDiagnosticSink diagnostics)
+        RuntimeSoundFormat preferred, IDiagnosticSink diagnostics)
     {
         var sets = GameSets.ToDictionary(static set => set, static _ => new Dictionary<int, RuntimeSoundSource>(), StringComparer.Ordinal);
         var format = RuntimeSoundFormat.Automatic;
-        if (files is null) return new RuntimeSoundSets(sets, format, disableUnderwaterSounds, InputValidationMode.Strict);
+        if (files is null) return new RuntimeSoundSets(sets, format, InputValidationMode.Strict);
 
         if (definitions.Count == 0)
         {
@@ -122,7 +117,7 @@ public sealed class RuntimeSoundSets
                 sounds[index] = new RuntimeSoundSource(files.GetRequired(sound.CanonicalPath), null, default);
             }
         }
-        return new RuntimeSoundSets(sets, format, disableUnderwaterSounds, files.ValidationMode);
+        return new RuntimeSoundSets(sets, format, files.ValidationMode);
 
         // SoundSet::loadCat: every entry of the file, a silent one too.
         void AddCat(string set, string path)

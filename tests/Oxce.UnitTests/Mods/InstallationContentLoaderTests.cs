@@ -382,7 +382,7 @@ public sealed class InstallationContentLoaderTests
             Assert.Equal([1005, 3, 1006, 3, 1007, 1, 1009, -1, 10, 1011], Values(presentation.InterfaceSounds));
             Assert.Equal((3, 1004, 4, 0, -1), (Interface("SHARED"), Interface("OWN"), Interface("OTHER"), Interface("FIRST"), Interface("NONE")));
             int Interface(string id) => presentation.GetInterface(id).Sound;
-            Assert.Equal("BATTLE.CAT", presentation.LoadSoundSets(UserOptions.Defaults).BattleSet(1));
+            Assert.Equal("BATTLE.CAT", presentation.BattleSoundSet(1));
         }
 
         // The mod's size itself is still taken.
@@ -403,6 +403,8 @@ public sealed class InstallationContentLoaderTests
             ("items: [{type: LAUNCHER}]\ncraftWeapons: [{type: BAD, launcher: LAUNCHER, sound: 1001}]", "limit 1000"), ("ufos: [{type: BAD, fireSound: -2}]", "-2"),
             ("ufos: [{type: BAD, hitSound: 1001}]", "limit 1000"), ("ufos: [{type: BAD, alertSound: -2}]", "-2"), ("ufos: [{type: BAD, huntAlertSound: {index: 1, mod: nobody}}]", "nobody"),
             ("facilities: [{type: BAD, mapName: MAP, hitSound: {index: 1, mod: nobody}}]", "nobody"),
+            // The largest number has no room for the mod's offset. The size is looked at first where there is one.
+            ("ufos: [{type: BAD, fireSound: 2147483647}]", "limit 1000"), ("constants: [{ufoHit: 2147483647}]", "limit 1000"), ("selectBaseSound: 2147483647", "too large"),
         })
         {
             var before = File.ReadAllText(rules);
@@ -414,6 +416,10 @@ public sealed class InstallationContentLoaderTests
             Assert.Contains(refused.Diagnostics, item => item.Code == code && item.Message.Contains(reason, StringComparison.Ordinal));
             File.WriteAllText(rules, before);
         }
+        // An item's sounds and sprites have no limit but this one, which is a failure of the load and not of the game.
+        File.WriteAllText(rules, "items: [{type: BAD, fireSound: 2147483647}]\n");
+        var failed = InstallationContentLoader.Load(installation.Request(addOnId: "runtime-addon"), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains("2147483647 is too large", failed.Failure!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

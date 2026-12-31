@@ -258,8 +258,8 @@ sounds (a shorter sequence leaves the rest; an unset sound is `null`, the refere
 `PresentationSpecialRules.Constants`. ST5's rest, branch 14's by the plan's hand-off table, is every other
 screen-facing global key of `Mod::loadFile` and `loadConstants`, none read yet: the Ufopaedia's `hidePediaInfoButton`,
 `extraNerdyPediaInfoType` and `pediaReplaceCraftFuelWithRangeType`; the displays' `displayCustomCategories`,
-`enableNewResearchSorting`, `showUfoPreviewInBaseDefense` and `flagByKills`; the geoscape's `selectBaseSound` and
-`startDogfightSound` (read since Phase 8 branch 5 S13); the constants' dogfight sounds `ufoFire`, `ufoHit`, `ufoCrash`, `ufoExplode`, `interceptorHit` and
+`enableNewResearchSorting`, `showUfoPreviewInBaseDefense` and `flagByKills`; the geoscape's `selectBaseSound` (read since Phase 8 branch 5
+S14) and `startDogfightSound` (since its S13); the constants' dogfight sounds `ufoFire`, `ufoHit`, `ufoCrash`, `ufoExplode`, `interceptorHit` and
 `interceptorExplode`; and the battle's sounds, the inventory settings and `hiddenMovementBackgrounds`.
 
 **Fonts.** `RuntimeFonts.Load` reads `Language/<fontName>`'s `fonts` list as `Font::load` does (the font's width,
