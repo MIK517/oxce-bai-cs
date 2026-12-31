@@ -189,11 +189,14 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         return (vehicles, taken);
     }
 
+    /// <summary>Whether this tick's check of the ending finds the campaign lost, as no base is left.</summary>
+    private bool LosesLastBase => campaign.Ending == 0 && campaign.BaseStates.Count == 0 && campaign.MonthsPassed >= 0;
+
     // GeoscapeState::time5Seconds: game over when no base is left (D5: the reference rule).
     private void CheckCampaignEnding(CampaignState.TimeEffects effects)
     {
         // Game over when no base is left; then this tick's ending, if any, is reported once (time5Seconds).
-        if (campaign.Ending == 0 && campaign.BaseStates.Count == 0 && campaign.MonthsPassed >= 0) campaign.EndInTick(2);
+        if (LosesLastBase) campaign.EndInTick(2);
         campaign.ReportTickEnding(effects);
     }
 
@@ -418,8 +421,6 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
     {
         var rules = campaign.Content.RuntimeRules;
         StopHuntingBaseCrafts(owner);
-        _interceptions.RemoveAll(dogfight => dogfight.Craft.Key is InterceptionCraftKey key && key.BaseId == owner.Id);
-        _pendingInterceptions.RemoveAll(dogfight => dogfight.Craft.Key is InterceptionCraftKey key && key.BaseId == owner.Id);
         campaign.RemoveBase(owner);
         foreach (var craft in owner.Crafts)
             ((ICampaignCraftRemoval)this).Removed(rules.Crafts.GetExternalId(craft.Rule), craft.Id, null);

@@ -433,6 +433,8 @@ public sealed partial class CampaignState
                 if (row.Kind == CampaignTransferKind.Craft)
                     origin.Soldiers.RemoveAll(s => s.Personal is { } p && p.CraftType == row.RuleId && p.CraftId == row.EntityId);
                 RemoveStock(origin, row, selection.Quantity);
+                if (row.Kind == CampaignTransferKind.Craft)
+                    _handlers.Operation<World.ICampaignCraftRemoval>().CloseInterceptionsOfRemovedCrafts();
             }
             if (quote.Operation == LogisticsOperation.Purchase && MonthlyLimit(row) > 0)
                 _monthlyPurchaseLog[row.RuleId] = checked(_monthlyPurchaseLog.GetValueOrDefault(row.RuleId) + selection.Quantity);

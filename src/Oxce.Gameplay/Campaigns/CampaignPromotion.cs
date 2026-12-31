@@ -95,6 +95,42 @@ public sealed partial class CampaignState
 
     private static readonly AsyncLocal<long> ShadowComparisonsInThisFlow = new();
 
+    /// <summary>
+    /// Test-only: what the test of the events says of the five-second ticks that the campaign preflights, beside what the
+    /// preflight says (ADR 0058, "The test switch and the staged mode"). It never changes a result.
+    /// </summary>
+    internal sealed class FiveSecondEventRecord
+    {
+        /// <summary>The ticks by the event that is due in them, those without one included.</summary>
+        internal Dictionary<World.FiveSecondEvent, int> Ticks { get; } = [];
+        /// <summary>The refusals and the marks, budgets excepted, of ticks in which the test finds no event.</summary>
+        internal SortedSet<string> Missed { get; } = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>Test-only: where the current async flow records them; null records nothing. It is read once per advance command.</summary>
+    internal static FiveSecondEventRecord? FiveSecondEvents
+    {
+        get => FiveSecondEventsInThisFlow.Value;
+        set => FiveSecondEventsInThisFlow.Value = value;
+    }
+
+    private static readonly AsyncLocal<FiveSecondEventRecord?> FiveSecondEventsInThisFlow = new();
+
+    /// <summary>Test-only: the first event due in the next tick, were it a five-second one.</summary>
+    internal World.FiveSecondEvent DueFiveSecondEvent(CampaignTimeSpeed speed) => _handlers.Operation<World.IFiveSecondEvents>().DueEvent(speed);
+
+    private void RecordFiveSecondEvent(FiveSecondEventRecord record, CampaignTime next, CampaignTimeSpeed speed, string? refusal, List<string>? marks)
+    {
+        // The test is asked only once nothing holds the clock.
+        if (_handlers.ClockPreflight(next, CampaignTimeTrigger.FiveSeconds, speed, profile: null) is not null) return;
+        var due = DueFiveSecondEvent(speed);
+        record.Ticks[due] = record.Ticks.GetValueOrDefault(due) + 1;
+        if (due != World.FiveSecondEvent.None) return;
+        if (refusal is not null) record.Missed.Add(refusal);
+        foreach (var mark in marks ?? [])
+            if (!ForecastLimits.IsBudgetMark(mark)) record.Missed.Add(mark);
+    }
+
     private int _comparedShadows;
 
     /// <summary>

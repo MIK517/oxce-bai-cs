@@ -409,7 +409,8 @@ public static class CraftLogistics
             weapons[i] = weapon with { Rearming = true };
             allFull = false;
         }
-        var fuelMaximum = EffectiveFuelMaximum(rule, weapons, rules);
+        // Craft::checkup only compares the capacity, so one past 32 bits needs no refusal here; burning and refuelling have one.
+        var fuelMaximum = RawEffectiveStats(rule, weapons, rules).Fuel;
         return state with
         {
             Longitude = longitude,

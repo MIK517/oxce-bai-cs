@@ -43,7 +43,7 @@ internal sealed partial class CampaignWorld
         foreach (var saved in _ufos)
         {
             var ufo = UfoAfterTimedTransitions(saved, highest);
-            if (ufo.Status != UfoStatus.Flying || !ufo.HunterKiller && !ufo.Hunting && !ufo.Escorting) continue;
+            if (!Retargets(ufo)) continue;
             if (_pass.HuntingCraftForecast is null && (due && ufo.HunterKiller || highest >= CampaignTimeTrigger.OneHour && ufo.Hunting))
             {
                 if (ForecastHuntingCrafts(highest, ref work) is { } craftReason)
@@ -182,13 +182,15 @@ internal sealed partial class CampaignWorld
         }
     }
 
+    private static bool Retargets(UfoSnapshot ufo) => ufo.Status == UfoStatus.Flying && (ufo.HunterKiller || ufo.Hunting || ufo.Escorting);
+
     private void RetargetUfosCore(CampaignState.TimeEffects effects, bool due)
     {
         long work = 0;
         for (var index = 0; index < _ufos.Count; index++)
         {
             var ufo = _ufos[index];
-            if (ufo.Status != UfoStatus.Flying || !ufo.HunterKiller && !ufo.Hunting && !ufo.Escorting) continue;
+            if (!Retargets(ufo)) continue;
             if (ProjectHunting(ufo, CampaignTimeTrigger.FiveSeconds, due, forecastFuel: false,
                     ref work, out var projected, out var alert) is { } reason)
                 throw new UnsupportedTickException(reason);

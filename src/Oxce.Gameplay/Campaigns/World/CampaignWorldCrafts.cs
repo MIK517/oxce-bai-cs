@@ -468,14 +468,12 @@ internal sealed partial class CampaignWorld
         var from = new WorldPosition(state.Longitude, state.Latitude);
         if (!takingOff)
         {
-            var speedRadian = WorldGeometry.RadianSpeed(state.Speed);
-            var vector = WorldGeometry.SpeedVector(from, to, speedRadian);
-            var moved = WorldGeometry.Move(from, to, speedRadian, vector);
+            var moved = StepCraft(from, to, state.Speed, takeoff: 0, out var vector);
             state = state with
             {
                 Longitude = moved.Longitude,
                 Latitude = moved.Latitude,
-                SpeedRadian = speedRadian,
+                SpeedRadian = WorldGeometry.RadianSpeed(state.Speed),
                 SpeedLongitude = vector.Longitude,
                 SpeedLatitude = vector.Latitude,
             };
@@ -488,6 +486,16 @@ internal sealed partial class CampaignWorld
         }
         arrival = destination;
         return state;
+    }
+
+    /// <summary>A craft's place after its step to <paramref name="to"/>; one that still takes off stays where it is.</summary>
+    private static WorldPosition StepCraft(WorldPosition from, WorldPosition to, int speed, int takeoff, out (double Longitude, double Latitude) vector)
+    {
+        vector = default;
+        if (takeoff > 0) return from;
+        var speedRadian = WorldGeometry.RadianSpeed(speed);
+        vector = WorldGeometry.SpeedVector(from, to, speedRadian);
+        return WorldGeometry.Move(from, to, speedRadian, vector);
     }
 
     private void StopHuntingReturnedCrafts()

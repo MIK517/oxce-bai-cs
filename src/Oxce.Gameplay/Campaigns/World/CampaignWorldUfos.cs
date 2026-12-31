@@ -16,11 +16,10 @@ internal sealed partial class CampaignWorld
     /// Ufo::getCraftStats().shieldCapacity, including the mission race bonus. Evaluated on
     /// demand so UFOs created or re-raced by later handlers can never be missed.
     /// </summary>
-    private bool ValidUfoShields(UfoSnapshot ufo, AlienMissionSnapshot mission)
+    private bool ValidUfoShields(UfoSnapshot ufo)
     {
-        var rules = campaign.Content.RuntimeRules.Ufos;
-        var rule = rules.GetRequiredValue(ufo.RuleId);
-        var bonus = rule.RaceBonus(mission.Race);
+        var rule = campaign.Content.RuntimeRules.Ufos.GetRequiredValue(ufo.RuleId);
+        var bonus = UfoRaceBonus(rule, ufo);
         var capacity = (long)rule.Stats.ShieldCapacity + bonus.ShieldCapacity;
         var recharge = (long)rule.Stats.ShieldRechargeInGeoscape + bonus.ShieldRechargeInGeoscape;
         return capacity is >= 0 and <= int.MaxValue && recharge is >= int.MinValue and <= int.MaxValue &&
@@ -156,7 +155,7 @@ internal sealed partial class CampaignWorld
                 MarkUfoMovement(UfoMissionLinkReason);
                 continue;
             }
-            if (FindMission(ufo.MissionId) is { } shieldMission && !ValidUfoShields(ufo, shieldMission))
+            if (!ValidUfoShields(ufo))
                 return ForecastLimits.UfoShieldArithmeticRange;
             if (ufo.Speed < 0)
                 return "UFO speed is invalid.";

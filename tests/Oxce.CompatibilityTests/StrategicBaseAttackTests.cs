@@ -361,6 +361,48 @@ public sealed class StrategicBaseAttackTests
     }
 
     [Fact]
+    public void AMissileThatDestroysTheBaseOfACraftUnderAttackInTheSameTickLeavesNoWindow()
+    {
+        // The hunter comes first in the pass of the UFOs, so its window waits to open when the craft goes with its base. The
+        // reference keeps a dangling pointer to the craft there.
+        var (content, created, baseId) = Create(defended: false, ufoRules: Missiles(-1));
+        var snapshot = created.Capture();
+        var missile = snapshot.World.Ufos[0];
+        snapshot = (snapshot with
+        {
+            World = snapshot.World with
+            {
+                Missions = [snapshot.World.Missions[0], new AlienMissionSnapshot(5, "MISSION_SCOUT", "REGION", "RACE_A", 1, 0, 1500, 1, -1)],
+                Ufos = [missile with
+                {
+                    UniqueId = 10,
+                    Id = 4,
+                    RuleId = "UFO_SCOUT",
+                    MissionId = 5,
+                    TrajectoryId = "TRAJ_PATROL",
+                    Longitude = 0.8,
+                    Latitude = 0.3,
+                    Hunting = true,
+                    OriginalWaypoint = new(1.0, 0.6),
+                    Destination = new(WorldTargetKind.Craft, "SHIP", 1, 0.8, 0.3),
+                }, missile],
+            },
+        }).WithCraft("SHIP", static craft => craft with
+        {
+            Logistics = craft.Logistics! with { Status = "STR_OUT", Fuel = 100, Speed = 0, Longitude = 0.8, Latitude = 0.3, Destination = null },
+        });
+        CampaignState Restored(CampaignSnapshot state) => CampaignState.Restore(state, content, new SplitMix64RandomSource(11));
+        // Without the missile the hunter's window opens in this tick.
+        AssertInterceptionStarts(Restored(snapshot with { World = snapshot.World with { Ufos = [snapshot.World.Ufos[0]] } }), ufoAttacking: true);
+
+        var campaign = Restored(snapshot);
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Equal(baseId, Assert.Single(events.OfType<BaseDestroyed>()).BaseId);
+        Assert.Empty(events.OfType<InterceptionStarted>());
+        Assert.Empty(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions());
+    }
+
+    [Fact]
     public void MissilesDestroyTheHitFacilityAndTheCraftItsHangarHolds()
     {
         // Base::damageFacilities: the only facility (a two-craft store without craft slots, where the base view

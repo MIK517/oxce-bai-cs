@@ -40,19 +40,11 @@ internal sealed partial class CampaignWorld
     /// <summary>
     /// Copies the open and pending interceptions to <paramref name="target"/>, a promoted tick's shadow or the campaign that adopts
     /// it (ADR 0035, "Promotion"; branch audit X-H2): each window with its craft, one copy of each UFO (up to four windows share
-    /// one), the windows a window's step view reads, and the views bound to the target. A tick on one side then changes nothing
+    /// one), and a step view of the target, which reads the target's own windows. A tick on one side then changes nothing
     /// of the other's, so a tick with a mark is promoted while an interception is open or pending, as the reference runs it.
     /// </summary>
     private void CopyInterceptionsTo(CampaignWorld target)
     {
-        var all = new List<Dogfight>();
-        var seen = new HashSet<Dogfight>(ReferenceEqualityComparer.Instance);
-        foreach (var dogfight in OpenAndPendingInterceptions)
-            if (seen.Add(dogfight)) all.Add(dogfight);
-        for (var index = 0; index < all.Count; index++)
-            if (all[index].World is InterceptionWorld bound)
-                foreach (var window in bound.Windows)
-                    if (seen.Add(window)) all.Add(window);
         var ufos = new Dictionary<object, DogfightUfo>();
         DogfightUfo UfoCopy(DogfightUfo ufo)
         {
@@ -60,15 +52,9 @@ internal sealed partial class CampaignWorld
             return copy;
         }
         var copies = new Dictionary<Dogfight, Dogfight>(ReferenceEqualityComparer.Instance);
-        foreach (var dogfight in all) copies.Add(dogfight, dogfight.Clone(dogfight.World, dogfight.Craft.Clone(), UfoCopy(dogfight.Ufo)));
-        var views = new Dictionary<InterceptionWorld, InterceptionWorld>(ReferenceEqualityComparer.Instance);
-        foreach (var dogfight in all)
-            if (dogfight.World is InterceptionWorld bound)
-            {
-                if (!views.TryGetValue(bound, out var view))
-                    views.Add(bound, view = bound.CopyTo(target, [.. bound.Windows.Select(window => copies[window])]));
-                copies[dogfight].Rebind(view);
-            }
+        var view = new InterceptionWorld(target, forecast: false);
+        foreach (var dogfight in OpenAndPendingInterceptions)
+            copies.Add(dogfight, dogfight.Clone(view, dogfight.Craft.Clone(), UfoCopy(dogfight.Ufo)));
         target._interceptions.Clear();
         target._interceptions.AddRange(_interceptions.Select(dogfight => copies[dogfight]));
         target._pendingInterceptions.Clear();
@@ -91,18 +77,39 @@ internal sealed partial class CampaignWorld
     private bool TryHunterKillerAttack(int ufoIndex)
     {
         var ufo = _ufos[ufoIndex];
-        if (!ufo.Hunting || ufo.Destination is not { Kind: WorldTargetKind.Craft } target) return false;
-        if (CraftKeyFor(target) is not { } key || !TryFindCraft(key.BaseId, key.TypeId, key.Id, out var owner, out var craftIndex) ||
-            owner.Crafts[craftIndex].Logistics is not { } state ||
-            CraftLogistics.IsDestroyed(state, campaign.Content.RuntimeRules.Crafts[owner.Crafts[craftIndex].Rule].Value, campaign.Content.RuntimeRules))
-            return false;
+        if (!TryFindAttackedCraft(ufo, out var owner, out var craftIndex)) return false;
         // Not more than one hunter-killer interception at a time: this one waits.
-        if (OpenAndPendingInterceptions.Any(static d => d.UfoIsAttacking)) return true;
+        if (HunterAttackIsOpen) return true;
         ClearInterceptionsForHunterKiller();
         _pendingInterceptions.Add(NewInterception(owner, craftIndex, ufoIndex, ufoIsAttacking: true));
         JoinEscorts(owner, craftIndex, ufoIndex);
         _ufoIsAttackingThisTick = true;
         return true;
+    }
+
+    private bool HunterAttackIsOpen => OpenAndPendingInterceptions.Any(static d => d.UfoIsAttacking);
+
+    /// <summary>The craft that a hunting UFO attacks once it is there, unless it is destroyed.</summary>
+    private bool TryFindAttackedCraft(UfoSnapshot ufo, out CampaignState.BaseState owner, out int craftIndex)
+    {
+        owner = null!;
+        craftIndex = -1;
+        return ufo is { Hunting: true, Destination: { Kind: WorldTargetKind.Craft } target } && CraftKeyFor(target) is { } key &&
+            TryFindCraft(key.BaseId, key.TypeId, key.Id, out owner, out craftIndex) &&
+            !CraftLogistics.IsDestroyed(owner.Crafts[craftIndex].Logistics,
+                campaign.Content.RuntimeRules.Crafts[owner.Crafts[craftIndex].Rule].Value, campaign.Content.RuntimeRules);
+    }
+
+    /// <summary>Whether a craft that reached the flying UFO starts to fight it.</summary>
+    private bool OpensInterception(CampaignState.BaseState owner, CampaignState.CraftState craft, UfoSnapshot ufo)
+    {
+        var rules = campaign.Content.RuntimeRules;
+        // Not more than four interceptions at a time, but hunter-killers are always allowed.
+        if (!ufo.HunterKiller && OpenAndPendingInterceptions.Count() >= 4) return false;
+        if (CraftInDogfight(owner.Id, rules.Crafts.GetExternalId(craft.Rule), craft.Id)) return false;
+        if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value, craft.Logistics.Weapons, rules, out var speed) ||
+            ufo.Speed > speed) return false;
+        return !ufo.HunterKiller || !HunterAttackIsOpen;
     }
 
     /// <summary>The craft pass: a craft reached a flying UFO.</summary>
@@ -112,14 +119,9 @@ internal sealed partial class CampaignWorld
         var craft = owner.Crafts[craftIndex];
         var rules = campaign.Content.RuntimeRules;
         var rule = rules.Crafts[craft.Rule].Value;
-        var type = rules.Crafts.GetExternalId(craft.Rule);
-        // Not more than four interceptions at a time, but hunter-killers are always allowed.
-        if (!ufo.HunterKiller && OpenAndPendingInterceptions.Count() >= 4) return;
-        if (CraftInDogfight(owner.Id, type, craft.Id)) return;
-        if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, craft.Logistics.Weapons, rules, out var speed) || ufo.Speed > speed) return;
+        if (!OpensInterception(owner, craft, ufo)) return;
         if (ufo.HunterKiller)
         {
-            if (OpenAndPendingInterceptions.Any(static d => d.UfoIsAttacking)) return;
             ClearInterceptionsForHunterKiller();
             _ufoIsAttackingThisTick = true;
         }
@@ -147,14 +149,15 @@ internal sealed partial class CampaignWorld
     }
 
     // A hunter-killer interrupts every other interception to prevent a dead-lock: their crafts leave the
-    // fight without the windows' own end handling.
+    // fight without the windows' own end handling. The reference changes only the crafts' order, and the windows'
+    // copies of craft and UFO are as old as the last command, so nothing else of them is written back.
     private void ClearInterceptionsForHunterKiller()
     {
         foreach (var dogfight in OpenAndPendingInterceptions.ToArray())
         {
-            dogfight.Craft.InDogfight = false;
-            dogfight.Craft.InterceptionOrder = 0;
-            WriteBack(dogfight);
+            var key = (InterceptionCraftKey)dogfight.Craft.Key;
+            if (TryFindCraft(key.BaseId, key.TypeId, key.Id, out var owner, out var index))
+                owner.Crafts[index] = owner.Crafts[index] with { Logistics = owner.Crafts[index].Logistics with { InterceptionOrder = 0 } };
         }
         _interceptions.Clear();
         _pendingInterceptions.Clear();
@@ -192,7 +195,7 @@ internal sealed partial class CampaignWorld
 
     private Dogfight NewInterception(CampaignState.BaseState owner, int craftIndex, int ufoIndex, bool ufoIsAttacking)
     {
-        var world = new InterceptionWorld(this, forecast: false, [.. OpenAndPendingInterceptions]);
+        var world = new InterceptionWorld(this, forecast: false);
         // The window's slot is 0 until it opens, as in the reference constructor.
         var dogfight = new Dogfight(world, InterceptionCraft(owner, craftIndex), InterceptionUfo(_ufos[ufoIndex]), ufoIsAttacking, 0);
         WriteBack(dogfight);

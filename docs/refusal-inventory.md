@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 138, bound 194, action 203, mark 78, input 497; 1131 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 139, bound 194, action 203, mark 78, input 497; 1132 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -52,6 +52,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A melee attack on a unit has an attacker." — `Oxce.Gameplay/Battles/BattleMelee.cs`
 - "A missile's path has a target: use PlanMissile." — `Oxce.Gameplay/Battles/BattlePathfinding.cs`
 - "A missile's step has a target." — `Oxce.Gameplay/Battles/BattlePathfinding.cs`
+- "A move does not end at a point of the globe." — `Oxce.Gameplay/Campaigns/World/WorldGeometry.cs`
 - "A panicking unit was not handled." — `Oxce.Gameplay/Battles/BattlePanic.cs`
 - "A production summary was opened twice for one project." — `Oxce.Gameplay/Campaigns/CampaignRandomProductionSales.cs`
 - "A promoted tick's state could not be adopted." — `Oxce.Gameplay/Campaigns/CampaignPromotion.cs`

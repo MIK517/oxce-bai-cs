@@ -620,6 +620,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         private readonly CampaignTimeTrigger _promotedFrom = PromotedFrom;
         private readonly int _fiveSecondShare = FiveSecondShare;
         private bool _promotedByLevel;
+        private readonly FiveSecondEventRecord? _eventRecord = FiveSecondEvents;
 
         /// <summary>The test level <see cref="NeverPromoted"/>: the steps of a promoted tick on the campaign itself.</summary>
         internal bool Direct => _promotedFrom == NeverPromoted;
@@ -632,6 +633,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             // ADR 0058, "The shape of a promoted tick": the campaign checks only what holds the clock, the shadow all.
             if (_promotedByLevel) return campaign._handlers.ClockPreflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile);
             var reason = campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile, ref Marks);
+            if (_eventRecord is not null && !_promoting && highestTrigger == CampaignTimeTrigger.FiveSeconds)
+                campaign.RecordFiveSecondEvent(_eventRecord, nextTime, SelectedSpeed, reason, Marks);
             // Directly run, a mark is ignored, but a budget past its lifted ceiling left the pass incomplete.
             return reason ?? (Direct ? BudgetMark : null);
         }

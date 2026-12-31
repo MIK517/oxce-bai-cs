@@ -87,6 +87,12 @@ again for each tick, so it does not matter what a command did in between.
 - Every later clause reads the UFO **as `ProjectHunting` leaves it**, not as it was saved. A hunter may turn back to its
   waypoint in the tick in which it moves, and a new escort takes another speed without an alert, by which "faster than
   the craft" changes.
+- Every clause for a craft reads its destination **as `RepairCraftPursuit` leaves it**, by the same function
+  (`LosesPursuit`): a craft whose target is gone turns back to its base before it moves, and one that has just taken off
+  comes home in that same tick, without a step.
+- `ProjectHunting` keeps what it reads of the crafts for the rest of its pass, which only `RetargetUfos` clears. The test
+  clears it as well: on a promoted tick no handler of the campaign would, and the crafts from before the adoption would
+  stay alive.
 - A craft that takes off does not move (`CraftThink`), so its step is 0 there. With the step of its speed an interception
   would be seen, and promoted, for up to 60 ticks before it opens.
 - No budget: S5 takes the comparisons out of `ProjectHunting` for execution's calls, which are the test's. Otherwise both
@@ -121,15 +127,17 @@ ticks a day. S5 measures it.
 
 **When it is narrowed:** S5 counts the promoted five-second ticks on the private saves and measures the day with them
 against the goal above. They have no bound of their own. By what one costs, the allocation binds first: there is room for
-about 55 of them a day on Rosigma and 130 on UFO and TFTD. If the day misses the goal, the test is narrowed to arrivals
+about 55 of them a day on Rosigma and 130 on UFO and TFTD; S4, which built the test, counted 0 to 6 on the average of
+three days, and up to 17 on a first one. If the day misses the goal, the test is narrowed to arrivals
 that make a site, a base or an assault, and to broken states; the ordinary waypoints and lifts then run directly, and S5
 says for each value that they read which check proves it.
 
 ### Why a direct five-second tick needs no proof
 
 An exception on the campaign itself stops it for good, so nothing that can refuse or fail may be left in a direct tick.
-**Today's code does not meet this.** A five-second tick can stop the campaign in three places that no check refuses, found
-by reading (S3b and its audit). S4 mends them at their source, before the level changes, so that none needs a clause:
+**The code did not meet this before S4.** A five-second tick could stop the campaign in three places that no check refused,
+found by reading (S3b and its audit). S4 mended them at their source, before the level changes, so that none needs a
+clause; the text says how it was:
 
 - *A craft that comes home* sums up its fuel capacity with a check (`CraftLogistics.Arrive`), and a rule with its weapons'
   bonuses past 32 bits stops the campaign. Only its ten-minute check would have refused it. The capacity is only compared
@@ -139,12 +147,13 @@ by reading (S3b and its audit). S4 mends them at their source, before the level 
   query of the windows and each command on one. No sale, transfer from the hangar or production that uses up a craft closes
   its window. The reference ends the fight of a craft that no longer heads for the UFO in the window's next step
   (`DogfightState::update`), and a craft that is sold or used up leaves it a dangling pointer. The port closes the window
-  with the removal, whatever removes the craft.
+  with the removal, whatever removes the craft; the award of the pilots reads the windows that are open then, so none of
+  them is met there either.
 - *A step or an arrival past `WorldPosition.CoordinateLimit`:* near a pole ("The length of a step", below), or at a docked
   craft whose saved position has a number that large. Moving folds any finite number, in both cases.
 
 A fourth defect throws nothing, but would break the argument: a hunter's attack puts other UFOs back to what their windows
-last saw (`ClearInterceptionsForHunterKiller`), and one put back could lift or arrive later in the same pass. S4 mends it too.
+last saw (`ClearInterceptionsForHunterKiller`), and one put back could lift or arrive later in the same pass. S4 mended it too.
 
 **With S4 done**, and as long as the test sees the state that the handlers see, with nothing between them, a direct tick
 cannot fail. By handler, from `GeoscapeState::time5Seconds` and the port's code; S5 checks it again and has a test for

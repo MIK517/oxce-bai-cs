@@ -22,6 +22,9 @@ namespace Oxce.CompatibilityTests;
 /// only a ten-minute or five-second tick can (ADR 0058), so a save need not. Each divided day must stop where the undivided day
 /// stops: a tick past a budget is promoted, never refused. The largest divisor at which no preflight met a budget is the
 /// save's headroom, recorded where one was met; the campaign budget's peak charge is at most the budget divided by it.</item>
+/// <item>ADR 0058, the test of a five-second tick's events: the three days once more, unmeasured, and one at the shortest speed, at
+/// which hunters look for targets in every tick. Each five-second tick is asked beside today's preflight, which may not refuse or mark
+/// one that the test calls direct, budgets excepted; the ticks that it would promote are counted by their event.</item>
 /// </list>
 /// The measurements go to artifacts/private-one-day-measurements.json; nothing is asserted about their size.
 /// </summary>
@@ -103,6 +106,8 @@ public sealed class PrivateStrategicOneDayTests
                             finally { CampaignState.PromotedFrom = CampaignState.PromotionLevel; }
                         }
 
+                    var fiveSecondEvents = CountedEvents(label, Load, control!, stop);
+
                     // The same first day with the budgets divided: it stops where the undivided day stops, by promotion past
                     // a budget, in the same state (audit S1-L4); the largest divisor at which no preflight met a budget is the
                     // headroom.
@@ -135,6 +140,7 @@ public sealed class PrivateStrategicOneDayTests
                         Save = name,
                         Stop = stop,
                         Levels = Levels.Select((from, index) => Measured(from, levels[index], ProfiledSteps(Load(), from))).ToList(),
+                        FiveSecondEventsPerDay = fiveSecondEvents,
                         // Null where no short tick met a budget: no forecast that charges one ran.
                         ForecastHeadroomAtLeast = budgetMarksPastPeak > 0 ? headroom : (long?)null,
                         PeakCampaignBudgetChargeAtMost = budgetMarksPastPeak > 0 ? 1_000_000 / headroom : (long?)null,
@@ -151,6 +157,38 @@ public sealed class PrivateStrategicOneDayTests
             Directory.CreateDirectory(Path.GetDirectoryName(record)!);
             File.WriteAllText(record, JsonSerializer.Serialize(measurements, Indented));
         }
+    }
+
+    /// <summary>The five-second ticks a day that the test of the events would promote, by the event, at the longest and the shortest speed.</summary>
+    private static Dictionary<string, Dictionary<string, double>> CountedEvents(string label, Func<CampaignState> load, CampaignSnapshot control, string? stop)
+    {
+        Dictionary<string, Dictionary<string, double>> counted = [];
+        foreach (var speed in new[] { CampaignTimeSpeed.OneDay, CampaignTimeSpeed.FiveSeconds })
+        {
+            var record = new CampaignState.FiveSecondEventRecord();
+            CampaignState.FiveSecondEvents = record;
+            try
+            {
+                var campaign = load();
+                double days;
+                if (speed == CampaignTimeSpeed.OneDay)
+                {
+                    var (played, reason) = PlayDays(campaign, []);
+                    Assert.Equal(stop, reason);
+                    StrategicWorldTestSupport.AssertSameState(control, campaign.Capture());
+                    days = played.Sum(static day => (double)day.Ticks) / TicksPerDay;
+                }
+                else days = (double)PlayDay(campaign, speed: speed).Day.Ticks / TicksPerDay;
+                Assert.True(record.Missed.Count == 0, $"{label}: the test of the events calls ticks direct for which today's preflight says {string.Join(" | ", record.Missed)}");
+                // Every five-second tick is asked, but for those that a window or a choice holds.
+                Assert.InRange(record.Ticks.Values.Sum(), 1, (int)Math.Ceiling(days * TicksPerDay) + 100);
+                var due = record.Ticks.Where(static pair => pair.Key != Oxce.Gameplay.Campaigns.World.FiveSecondEvent.None).ToArray();
+                counted[speed.ToString()] = due.OrderBy(static pair => pair.Key).ToDictionary(static pair => pair.Key.ToString(), pair => Math.Round(pair.Value / days, 1));
+                counted[speed.ToString()]["All"] = Math.Round(due.Sum(static pair => pair.Value) / days, 1);
+            }
+            finally { CampaignState.FiveSecondEvents = null; }
+        }
+        return counted;
     }
 
     private static (List<Day> Days, string? Stop) PlayDays(CampaignState campaign, List<ICampaignEvent> events)
@@ -191,8 +229,9 @@ public sealed class PrivateStrategicOneDayTests
                 static entry => Math.Round(entry.Elapsed.TotalMicroseconds / entry.Calls, 1));
     }
 
-    /// <summary>One game day at the one-day speed, answering windows; the reason it stopped early, or null.</summary>
-    private static (Day Day, string? Stop) PlayDay(CampaignState campaign, List<ICampaignEvent>? events = null)
+    /// <summary>One game day, at the one-day speed unless another is given, answering windows; the reason it stopped early, or null.</summary>
+    private static (Day Day, string? Stop) PlayDay(CampaignState campaign, List<ICampaignEvent>? events = null,
+        CampaignTimeSpeed speed = CampaignTimeSpeed.OneDay)
     {
         var promoted = CampaignState.PromotedTicks;
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -201,7 +240,7 @@ public sealed class PrivateStrategicOneDayTests
         string? stop = null;
         for (var step = 0; ticks < TicksPerDay && step < 10_000; step++)
         {
-            var result = campaign.Execute(new AdvanceCampaignTime(TicksPerDay - ticks) { SelectedSpeed = CampaignTimeSpeed.OneDay });
+            var result = campaign.Execute(new AdvanceCampaignTime(TicksPerDay - ticks) { SelectedSpeed = speed });
             events?.AddRange(result.Events);
             ticks += result.Events.OfType<CampaignTimeAdvanced>().SingleOrDefault()?.Summary.TickCount ?? 0;
             if (campaign.Ending != 0)

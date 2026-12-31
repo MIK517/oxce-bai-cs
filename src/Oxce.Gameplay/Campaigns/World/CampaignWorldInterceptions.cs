@@ -111,6 +111,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
     {
         registry.Query<ICampaignInterceptionQuery>(this);
         registry.Operation<ICampaignCraftRebase>(this);
+        registry.Operation<IFiveSecondEvents>(this);
         // GeoscapeState::think runs the clock only while every window is minimized.
         registry.Preflight(CampaignPreflightOrder.Interceptions, "interceptions",
             (_, _) => _interceptions.Any(static d => !d.Minimized) ? WorldCommandReasons.InterceptionsOpen : null);
@@ -159,7 +160,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         var ufoIndex = UfoIndex(ufoUniqueId);
         if (ufoIndex < 0) throw new ArgumentOutOfRangeException(nameof(ufoUniqueId));
         var number = FirstFreeInterceptionSlot();
-        var world = new InterceptionWorld(this, forecast: false, _interceptions);
+        var world = new InterceptionWorld(this, forecast: false);
         var ufo = InterceptionUfo(_ufos[ufoIndex]);
         var craft = InterceptionCraft(owner, craftIndex);
         var dogfight = new Dogfight(world, craft, ufo, ufoIsAttacking, number);
@@ -214,27 +215,29 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         if (forecast.Reason is { } reason) return Blocked(reason);
 
         var events = new List<ICampaignEvent>();
+        var stepped = _interceptions.ToArray();
         var ended = Step(_interceptions);
         // The windows' own order; the forecast's copies kept theirs to themselves.
-        foreach (var dogfight in _interceptions) events.AddRange(dogfight.TakeActions());
-        foreach (var dogfight in _interceptions) WriteBack(dogfight);
+        foreach (var dogfight in stepped) events.AddRange(dogfight.TakeActions());
+        foreach (var dogfight in stepped) WriteBack(dogfight);
         foreach (var dogfight in ended)
         {
             var key = (InterceptionCraftKey)dogfight.Craft.Key;
             events.Add(new InterceptionEnded(dogfight.InterceptionNumber, key.BaseId, key.TypeId, key.Id, (int)dogfight.Ufo.Key));
             WriteBack(dogfight);
-            _interceptions.Remove(dogfight);
         }
         return new CampaignCommandResult(events);
     }
 
-    // GeoscapeState::handleDogfights over the given windows; returns the windows that ended.
+    // GeoscapeState::handleDogfights over the given windows; returns the windows that ended. Each leaves the list at once, so one
+    // after it that shoots their UFO down in the same step does not award its pilots.
     private List<Dogfight> Step(List<Dogfight> windows)
     {
         foreach (var dogfight in windows) dogfight.Ufo.InterceptionProcessed = false;
         var ended = new List<Dogfight>();
-        foreach (var dogfight in windows)
+        for (var index = 0; index < windows.Count;)
         {
+            var dogfight = windows[index];
             if (dogfight.Minimized)
             {
                 if (dogfight.WaitForPoly && InsideLand(dogfight.Ufo))
@@ -249,7 +252,13 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
                 }
             }
             dogfight.Think();
-            if (dogfight.Ended) ended.Add(dogfight);
+            if (!dogfight.Ended)
+            {
+                index++;
+                continue;
+            }
+            ended.Add(dogfight);
+            windows.RemoveAt(index);
         }
         return ended;
     }

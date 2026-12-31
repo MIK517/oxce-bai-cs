@@ -68,6 +68,7 @@ public sealed class StrategicAdoptionTests
         "CampaignWorld._detectionShieldCapacity", "CampaignWorld._detectionDamageMaximum", "CampaignWorld._detectionScripts", "CampaignWorld._detectionDefaults",
         "CampaignWorld._detectionFrame", "CampaignWorld._detectionInputs", "CampaignWorld._detectionOutputs", "CampaignWorld._anyDetectionScript",
         "CampaignWorld._detectionUfoStats", "CampaignWorld._detectionUfoBonus", "CampaignWorld._huntingCandidates", "CampaignWorld._huntingFacts",
+        "CampaignWorld._eventUfos", "CampaignWorld._eventUfoPositions",
         "CampaignWorld._ufoIsAttackingThisTick", "CampaignWorld._finalResearch", "CampaignWorld._globeLandQueryWork",
         "CampaignWorld._pass", "CampaignWorld._ufoArrivalEndedTick",
     ];
@@ -111,7 +112,9 @@ public sealed class StrategicAdoptionTests
         var (_, campaign, _) = StrategicInterceptionTests.Create();
         var (_, shadow, shadowWorld) = StrategicInterceptionTests.Create();
         StrategicInterceptionTests.Start(shadow, shadowWorld);
+        // A window waits or is open, never both.
         var window = Assert.Single(shadowWorld.Interceptions);
+        var waiting = window.Clone(null!, window.Craft.Clone(), window.Ufo);
         var decisions = Field<IList>(shadow, "_containmentDecisions");
         decisions.Add(Activator.CreateInstance(decisions.GetType().GetGenericArguments()[0], 3, 0, 1));
         Set(shadow, "_nextContainmentDecision", 4);
@@ -122,8 +125,8 @@ public sealed class StrategicAdoptionTests
         Field<Dictionary<(int BaseId, string RuleId, int Project, string ItemId), long>>(shadow, "_randomSaleRights").Add((1, "FUEL_PRODUCTION", 0, "FUEL"), 2);
         Set(shadowWorld, "_baseDefense", (BaseId: 1, UfoUniqueId: 9, InstaHyper: true));
         Field<HashSet<int>>(shadowWorld, "_ignoredUfoContacts").Add(9);
-        Field<List<Dogfight>>(shadowWorld, "_pendingInterceptions").Add(window);
-        Field<Dictionary<Dogfight, string>>(shadowWorld, "_pendingInterceptionErrors").Add(window, "STR_UNABLE_TO_ENGAGE_DEPTH");
+        Field<List<Dogfight>>(shadowWorld, "_pendingInterceptions").Add(waiting);
+        Field<Dictionary<Dogfight, string>>(shadowWorld, "_pendingInterceptionErrors").Add(waiting, "STR_UNABLE_TO_ENGAGE_DEPTH");
         Field<List<CampaignLandingConfirmation>>(shadowWorld, "_landings").Add(
             new(5, 1, "SHIP", 1, new WorldTargetReference(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 3, 0.4, 0.2), 1, 2, 3));
         Set(shadowWorld, "_nextLanding", 6);

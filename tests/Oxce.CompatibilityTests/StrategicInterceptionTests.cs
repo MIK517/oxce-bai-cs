@@ -173,7 +173,7 @@ public sealed class StrategicInterceptionTests
     }
 
     // Steps the window in aggressive mode until it ends.
-    private static void FightToTheEnd(CampaignState campaign, CampaignWorld world, int number)
+    internal static void FightToTheEnd(CampaignState campaign, CampaignWorld world, int number)
     {
         campaign.Execute(new SetInterceptionMode(number, InterceptionMode.Aggressive));
         for (var step = 0; step < 5000; step++)

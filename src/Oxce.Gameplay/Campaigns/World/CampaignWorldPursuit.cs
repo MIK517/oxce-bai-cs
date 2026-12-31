@@ -162,18 +162,26 @@ internal sealed partial class CampaignWorld
         state.Destination is { Kind: WorldTargetKind.Craft } escort && escort.Id == craft.Id &&
         escort.TypeId == campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule) ? WorldCommandReasons.TargetSelf : null;
 
+    /// <summary>
+    /// Whether a craft has to give its destination up: it is gone, or is a UFO out of sight. It then returns to its base or
+    /// patrols where it is (<see cref="RepairCraftPursuit"/>).
+    /// </summary>
+    private bool LosesPursuit(WorldTargetReference target, out UfoSnapshot? ufo, out WorldPosition position, out bool exists, out bool returnHome)
+    {
+        exists = TryGetCraftDestinationPosition(target, out position);
+        ufo = target.Kind == WorldTargetKind.Ufo ? TargetUfo(target) : null;
+        returnHome = ufo?.Status is UfoStatus.Destroyed or UfoStatus.IgnoreMe ||
+            ufo is { Detected: false, Status: UfoStatus.Landed, TrajectoryId: RuntimeUfoTrajectoryRule.RetaliationAssaultRun } ||
+            !exists && target.Kind != WorldTargetKind.Waypoint;
+        return !exists || target.Kind == WorldTargetKind.Ufo &&
+            (ufo is null || !ufo.Detected || ufo.Status is UfoStatus.Destroyed or UfoStatus.IgnoreMe);
+    }
+
     private CraftLogisticsState RepairCraftPursuit(CampaignState.BaseState owner, CampaignState.CraftState craft,
         CraftLogisticsState state, CampaignState.TimeEffects effects)
     {
-        if (state.Destination is not { } target) return state;
-        var exists = TryGetCraftDestinationPosition(target, out var targetPosition);
-        var ufo = target.Kind == WorldTargetKind.Ufo ? TargetUfo(target) : null;
-        var lost = !exists || target.Kind == WorldTargetKind.Ufo &&
-            (ufo is null || !ufo.Detected || ufo.Status is UfoStatus.Destroyed or UfoStatus.IgnoreMe);
-        if (!lost) return state;
-        var returnHome = ufo?.Status is UfoStatus.Destroyed or UfoStatus.IgnoreMe ||
-            ufo is { Detected: false, Status: UfoStatus.Landed, TrajectoryId: RuntimeUfoTrajectoryRule.RetaliationAssaultRun } ||
-            !exists && target.Kind != WorldTargetKind.Waypoint;
+        if (state.Destination is not { } target ||
+            !LosesPursuit(target, out var ufo, out var targetPosition, out var exists, out var returnHome)) return state;
         CraftLogistics.TryEffectiveSpeedMaximum(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
             state.Weapons, campaign.Content.RuntimeRules, out var maximum);
         var offersLastPosition = ufo is { Detected: false } && !(ufo.TrajectoryId == RuntimeUfoTrajectoryRule.RetaliationAssaultRun &&

@@ -67,6 +67,7 @@ public sealed partial class CampaignState
         origin.Items.Clear();
         foreach (var pair in planned.Items) origin.Items.Add(pair.Key, pair.Value);
         origin.Crafts.Clear(); origin.Crafts.AddRange(planned.Crafts);
+        _handlers.Operation<World.ICampaignCraftRemoval>().CloseInterceptionsOfRemovedCrafts();
         origin.Soldiers.Clear(); origin.Soldiers.AddRange(planned.Soldiers);
         origin.Transfers.Clear(); origin.Transfers.AddRange(planned.Transfers);
         origin.Scientists = planned.Scientists; origin.Engineers = planned.Engineers;

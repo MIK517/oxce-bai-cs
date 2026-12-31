@@ -93,9 +93,6 @@ internal sealed partial class CampaignWorld
             _ufos[ufoIndex] = WorldHunting.RestoreAndAim(ufo);
         }
         owner.Crafts.RemoveAt(index);
-        // Its window has ended by now; never keep one that points at a removed craft.
-        _interceptions.RemoveAll(dogfight => dogfight.Craft.Key is InterceptionCraftKey key &&
-            key.BaseId == owner.Id && key.TypeId == type && key.Id == craft.Id);
         ((ICampaignCraftRemoval)this).Removed(type, craft.Id, null);
         _craftLostDogfight++;
     }

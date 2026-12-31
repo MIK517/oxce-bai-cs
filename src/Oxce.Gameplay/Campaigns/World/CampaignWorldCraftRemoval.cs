@@ -1,3 +1,4 @@
+using Oxce.Gameplay.Campaigns.World.Interception;
 using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
@@ -6,6 +7,11 @@ internal interface ICampaignCraftRemoval
 {
     string? PlanReason(IReadOnlyList<(string TypeId, int Id)> targets);
     void Removed(string typeId, int id, CampaignState.TimeEffects? effects);
+    /// <summary>
+    /// Closes the windows whose craft is no longer at its base. <see cref="Removed"/> does so itself; a sale and a transfer from
+    /// the hangar, which report no removal, ask for it once the craft is gone.
+    /// </summary>
+    void CloseInterceptionsOfRemovedCrafts();
     string? ForecastFollowers(IReadOnlyDictionary<int, List<CampaignState.CraftState>> crafts,
         string typeId, int id, ref long work);
 }
@@ -62,8 +68,23 @@ internal sealed partial class CampaignWorld : ICampaignCraftRemoval
         return null;
     }
 
+    // The reference ends such a fight in its next step, as the craft no longer heads for the UFO (DogfightState::update), or keeps a
+    // dangling pointer to a craft that was sold or used up. A window left here would find no craft (ADR 0058).
+    void ICampaignCraftRemoval.CloseInterceptionsOfRemovedCrafts()
+    {
+        if (_interceptions.Count == 0 && _pendingInterceptions.Count == 0) return;
+        _interceptions.RemoveAll(CraftIsGone);
+        // A hunter attacked the craft in this tick, and later in the same pass of the UFOs a missile destroyed the craft's base. Such
+        // a window has no waiting message yet: only the pass of the crafts adds these, and there a craft is lost before its window opens.
+        _pendingInterceptions.RemoveAll(CraftIsGone);
+
+        bool CraftIsGone(Dogfight dogfight) => dogfight.Craft.Key is InterceptionCraftKey key &&
+            !TryFindCraft(key.BaseId, key.TypeId, key.Id, out _, out _);
+    }
+
     void ICampaignCraftRemoval.Removed(string typeId, int id, CampaignState.TimeEffects? effects)
     {
+        ((ICampaignCraftRemoval)this).CloseInterceptionsOfRemovedCrafts();
         foreach (var owner in campaign.BaseStates)
             for (var index = 0; index < owner.Crafts.Count; index++)
             {

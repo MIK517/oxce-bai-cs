@@ -20,7 +20,7 @@ internal sealed partial class CampaignWorld
     /// would see and draw the same random values, and records the first outcome the port cannot apply;
     /// the live step only runs after a forecast that found none.
     /// </summary>
-    private sealed class InterceptionWorld(CampaignWorld world, bool forecast, IReadOnlyList<Dogfight> windows) : IDogfightWorld
+    private sealed class InterceptionWorld(CampaignWorld world, bool forecast, IReadOnlyList<Dogfight>? forecastWindows = null) : IDogfightWorld
     {
         private readonly Dictionary<InterceptionCraftKey, CraftLogisticsState> _crafts = [];
         private readonly Dictionary<int, UfoSnapshot> _ufos = [];
@@ -31,18 +31,6 @@ internal sealed partial class CampaignWorld
         private readonly Dictionary<(bool Country, int Index), int> _activity = [];
 
         public string? Reason { get; private set; }
-
-        internal CampaignWorld Owner => world;
-
-        /// <summary>The windows the step's experience award reads (a window's own view holds those open when it was made).</summary>
-        internal IReadOnlyList<Dogfight> Windows => windows;
-
-        /// <summary>
-        /// The same step view over another world (S15e, branch audit X-H2): the open windows are that world's own list, or else
-        /// <paramref name="copiedWindows"/>, the copies of this view's windows.
-        /// </summary>
-        internal InterceptionWorld CopyTo(CampaignWorld target, IReadOnlyList<Dogfight> copiedWindows) =>
-            new(target, forecast, ReferenceEquals(windows, world._interceptions) ? target._interceptions : copiedWindows);
 
         public IRandomSource Random => world.Campaign.Random;
         public CampaignInterceptionSettings Settings => Rules.Campaign.Interception;
@@ -137,8 +125,9 @@ internal sealed partial class CampaignWorld
 
         public void DogfightExperience()
         {
-            // GeoscapeState::handleDogfightExperience: every window whose UFO is down awards once.
-            foreach (var window in windows)
+            // GeoscapeState::handleDogfightExperience: every window that is open or about to open now and whose UFO is down awards
+            // once. A forecast reads its copies, which are all, as no window waits to open between two ticks.
+            foreach (var window in forecastWindows ?? world.OpenAndPendingInterceptions)
             {
                 if (!window.FiredAtLeastOnce || window.ExperienceAwarded || !(window.Ufo.IsCrashed || window.Ufo.IsDestroyed)) continue;
                 AwardExperience(window);
