@@ -4,6 +4,9 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
+    private const string OperationBaseAmbiguousReason = "Mission operation base identity is ambiguous.";
+    private const string OperationBaseDeploymentReason = "Mission operation references an unavailable alien base deployment.";
+
     private string? MissionOperationReason(RuntimeAlienMissionRule rule, string selectedRegion)
     {
         if (rule.OperationType is RuntimeMissionOperationType.Space or RuntimeMissionOperationType.RegionNewBase) return null;
@@ -15,7 +18,7 @@ internal sealed partial class CampaignWorld
                 duplicates.Add((MarkerName(candidate.DeploymentId), candidate.Id));
         foreach (var candidate in candidates)
             if (duplicates.Contains((MarkerName(candidate.DeploymentId), candidate.Id)))
-                return "Mission operation base identity is ambiguous.";
+                return OperationBaseAmbiguousReason;
         return null;
     }
 
@@ -34,11 +37,13 @@ internal sealed partial class CampaignWorld
         if (rule.OperationType == RuntimeMissionOperationType.Space || mission.AlienBase is not null) return mission;
         var (selected, spawn) = PlanMissionOperation(mission, rule);
         if (selected is not null)
-            return mission with
-            {
-                AlienBase = new(WorldTargetKind.AlienBase, MarkerName(selected.DeploymentId), selected.Id,
-                selected.Longitude, selected.Latitude)
-            };
+        {
+            // The mission names its base by marker and id, of which AlienMission::load takes the first match (ADR 0045).
+            var marker = MarkerName(selected.DeploymentId);
+            if (!ReferenceEquals(_alienBases.Find(other => other.Id == selected.Id && MarkerName(other.DeploymentId) == marker), selected))
+                throw new UnsupportedTickException(OperationBaseAmbiguousReason);
+            return mission with { AlienBase = new(WorldTargetKind.AlienBase, marker, selected.Id, selected.Longitude, selected.Latitude) };
+        }
         if (spawn is not { } point) return mission with { Interrupted = true };
         var deployment = campaign.Content.RuntimeRules.AlienDeployments[rule.OperationBaseType!.Value].Value;
         var alienBase = SpawnMissionAlienBase(mission, rule, rule.OperationBaseType!.Value, point);
@@ -68,7 +73,9 @@ internal sealed partial class CampaignWorld
         if (candidates.Length != 0) return (candidates[campaign.Random.NextInclusive(0, candidates.Length - 1)], null);
         if (rule.OperationType is RuntimeMissionOperationType.RegionExistingBase or RuntimeMissionOperationType.EarthExistingBase)
             return (null, null);
-        var deployment = rules.AlienDeployments[rule.OperationBaseType!.Value].Value;
+        // Mod::getDeployment throws for one that no rule defines.
+        if (rule.OperationBaseType is not { } type) throw new UnsupportedTickException(OperationBaseDeploymentReason);
+        var deployment = rules.AlienDeployments[type].Value;
         return (null, WorldOperationBaseSpawn.Select(region, rules.Campaign.Globe, rule.OperationSpawnZone,
             deployment.FakeUnderwaterSpawnChance, rules.Campaign.AllowAlienBasesOnWrongTextures, campaign.Random));
     }

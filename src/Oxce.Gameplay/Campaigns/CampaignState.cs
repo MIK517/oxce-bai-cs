@@ -647,59 +647,39 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         // advanced) and its notifications; otherwise the tick is refused with the reason and the real campaign is untouched.
         public string? Promote(CampaignTime nextTime, CampaignTimeTrigger highestTrigger, out bool paused)
         {
+            TimeEffects? effects = null;
+            var shadowPaused = false;
             paused = false;
-            var randomState = campaign._random.State;
-            var budgeted = !ForecastLimits.Unbudgeted;
-            var (refusable, adopted) = (false, false);
-            try
+            var refused = campaign.RunOnShadow(shadow =>
             {
                 var steps = new CampaignTimeProfile.Steps(campaign._timeProfile);
-                var shadow = campaign.CreateShadow();
-                steps.Mark(CampaignTimeProfile.PromotionPrefix + "shadow copy");
-                campaign.VerifyNewShadow(shadow);
-                steps.Skip();
-                shadow._timeProfile = campaign._timeProfile;
-                var effects = new TimeEffects(shadow, SelectedSpeed) { _promoting = true };
-                // ADR 0048, part 1: the shadow's forecasts run without their work budgets, so the pass its execution reads is
-                // complete.
-                ForecastLimits.Unbudgeted = true;
-                refusable = true;
-                // The tick's first whole preflight, so a refusal is the tick's, as is a forecast past even its lifted ceiling
-                // (ForecastLimits.UnbudgetedCeiling): nothing real has changed (audit S1-H1).
+                effects = new TimeEffects(shadow, SelectedSpeed) { _promoting = true };
+                // The tick's first whole preflight, so a refusal is the tick's.
                 if (effects.Preflight(nextTime, highestTrigger) is { } refusal) return refusal;
                 steps.Mark(CampaignTimeProfile.PromotionPrefix + "shadow preflight");
                 var stages = effects.StagePoints(nextTime, highestTrigger) & ((2 << (int)highestTrigger) - 2);
-                var shadowPaused = false;
                 for (var trigger = (int)highestTrigger; trigger >= 0; trigger--)
                 {
                     shadowPaused |= effects.Apply(nextTime, (CampaignTimeTrigger)trigger);
                     if ((stages & (1 << trigger)) != 0) effects.Restage(nextTime, (CampaignTimeTrigger)(trigger - 1));
                 }
                 steps.Mark(CampaignTimeProfile.PromotionPrefix + "handlers");
-                // A shadow that cannot stand as a campaign refuses the tick before anything real changes.
-                shadow.ValidateState();
-                shadow._handlers.Validate();
-                steps.Mark(CampaignTimeProfile.PromotionPrefix + "validation");
-                refusable = false;
-                campaign.AdoptFrom(shadow);
-                steps.Mark(CampaignTimeProfile.PromotionPrefix + "adoption");
-                adopted = true;
-                if (effects.Events is { } notifications)
-                    foreach (var notification in notifications) Notify(notification);
-                AutoPatrolCandidates.AddRange(effects.AutoPatrolCandidates);
-                paused = shadowPaused;
-                PromotedTicksInThisFlow.Value++;
                 return null;
-            }
-            // From the shadow's first preflight to the validators these refuse the tick, as nothing real has changed. Before and
-            // after they are defects: a copy that cannot be made of what the campaign holds, and an adoption that stops half way.
-            catch (Exception error) when (refusable && TickRefusal(error, highestTrigger) is not null) { return TickRefusal(error, highestTrigger); }
-            finally
-            {
-                if (budgeted) ForecastLimits.Unbudgeted = false;
-                if (!adopted) campaign._random.Restore(randomState);
-            }
+            }, error => TickRefusal(error, highestTrigger));
+            if (refused is not null) return refused;
+            if (effects!.Events is { } notifications)
+                foreach (var notification in notifications) Notify(notification);
+            AutoPatrolCandidates.AddRange(effects.AutoPatrolCandidates);
+            paused = shadowPaused;
+            PromotedTicksInThisFlow.Value++;
+            return null;
         }
+
+        /// <summary>
+        /// True in the trial of a debriefing's event (<see cref="InstantEventReason"/>): its payload proves the ad hoc mission scripts
+        /// for every draw before it runs them, as the real run may draw others (ADR 0058).
+        /// </summary>
+        internal bool ProvesAdhocMissions { get; init; }
 
         public bool Apply(CampaignTime current, CampaignTimeTrigger trigger)
         {
@@ -755,7 +735,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// </summary>
     private string? _faulted;
 
-    /// <summary>A copy for a promoted tick: the save-neutral state, this random source and transient state.</summary>
+    /// <summary>A copy for a promoted tick, a command that runs a longer level or the trial of a debriefing's event: the save-neutral state, this random source and transient state.</summary>
     internal CampaignState CreateShadow(bool withoutBattle = false)
     {
         var previous = TestCapabilities.Value;

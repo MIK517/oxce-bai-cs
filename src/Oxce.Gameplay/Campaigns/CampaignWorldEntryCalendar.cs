@@ -7,6 +7,9 @@ internal interface ICampaignInitialWorldCalendar
     InitialWorldEntry Prepare();
     void Begin(InitialWorldEntry entry);
     void Finish(InitialWorldEntry entry);
+
+    /// <summary>Every open quote ends with the entry; asked of the campaign itself, as a shadow holds none.</summary>
+    void ExpireQuotes();
 }
 
 internal readonly record struct InitialWorldEntry(int Days, long Funds);
@@ -27,10 +30,11 @@ public sealed partial class CampaignState : ICampaignInitialWorldCalendar
 
     void ICampaignInitialWorldCalendar.Begin(InitialWorldEntry entry)
     {
-        _quotes.Clear();
         MonthsPassed = 0;
         DaysPassed = entry.Days;
     }
 
     void ICampaignInitialWorldCalendar.Finish(InitialWorldEntry entry) => _funds[^1] = entry.Funds;
+
+    void ICampaignInitialWorldCalendar.ExpireQuotes() => _quotes.Clear();
 }

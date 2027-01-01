@@ -39,7 +39,8 @@ and runs on a shadow, whose execution needs no forecast.
   (they become marks, one mark reason per family, listed as the world's marks are in `CampaignWorld.WorldMarkReasons`)
   and bounds the execution itself needs, where a loop or an identity would overflow or never end (they stay refusals,
   in the inventory's bounds class).
-- **The pass stays complete.** Execution reads the pass the preflight builds (ADR 0035; `CampaignWorldPreflightPass`).
+- **The pass stays complete.** Execution read the pass the preflight built (ADR 0035; `CampaignWorldPreflightPass`, gone since
+  Phase 8 branch 6 S10, as no handler reads one any more; the ceiling below still holds for the forecasts that are left).
   The shadow repeats the tick's preflight, and there a forecast runs with its work budget lifted to 1,000 times its
   bound (`ForecastLimits.UnbudgetedCeiling`), so the pass execution reads is complete on any save the budgets were sized
   for. The ceiling is not unbounded because not every forecast does only execution's work: some charges are products of

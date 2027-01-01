@@ -42,7 +42,14 @@ internal static class WorldMissionSiteSelection
         var index = -1;
         for (var current = 0; current < missions.Count; current++)
             if (missions[current] == firstMission) { index = current; break; }
-        if (index < 0) throw new InvalidDataException("Site script generated a mission outside its candidate list.");
+        if (index < 0)
+        {
+            // The signed listing and the unsigned generation can read different months. processCommand tries the generated mission
+            // first and reads the list only after it, from a position past its end.
+            selected = firstMission;
+            return candidates(firstMission) is { Count: > 0 } generated ? generated :
+                throw new UnsupportedTickException("Site script generated a mission outside its candidate list that has no valid area.");
+        }
         for (var attempt = 0; attempt < missions.Count; attempt++)
         {
             selected = missions[index];
@@ -67,7 +74,7 @@ internal static class WorldMissionSiteSelection
             }
             else if (first != -1) break;
         }
-        if (first == -1) throw new InvalidOperationException("Site script region lost its preflighted candidates.");
+        if (first == -1) throw new InvalidOperationException("Site script region lost its candidates.");
         return candidates[random.NextInclusive(first, last)].Area;
     }
     /// <summary>Condition the reference's region retries on the regions with eligible areas.</summary>
@@ -84,7 +91,8 @@ internal static class WorldMissionSiteSelection
         if (weights is not null)
         {
             var options = RegionWeights(candidates, weights);
-            if (options.IsEmpty) throw new InvalidOperationException("Site script has no selectable candidate region.");
+            // The reference draws until a candidate comes up, which here never does.
+            if (options.IsEmpty) throw new UnsupportedTickException("Site script has no selectable candidate region.");
             return options.Choose(random);
         }
         var valid = candidates.Select(candidate => candidate.Region).ToHashSet(StringComparer.Ordinal);

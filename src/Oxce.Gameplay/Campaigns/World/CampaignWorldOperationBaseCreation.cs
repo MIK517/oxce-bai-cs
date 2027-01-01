@@ -14,8 +14,9 @@ internal sealed partial class CampaignWorld
     private const string OperationBaseIdentityReason = "Mission operation base IDs are exhausted or collide.";
 
     /// <summary>
-    /// What a new operation base needs. With <paramref name="numbersAreDrawn"/> its number is left to the draw: an interception's
-    /// forecast makes it itself, and the month's tick runs on a shadow, where <see cref="AllocateMarkerId"/> refuses it.
+    /// What a new operation base needs, for the two callers that run on the campaign itself (ADR 0058): the scripts of a debriefing's
+    /// event and an interception. With <paramref name="numbersAreDrawn"/> its number is left to the draw, which an interception's
+    /// forecast makes itself.
     /// </summary>
     private string? ReserveOperationBaseCreation(
         IReadOnlyCollection<(RuleHandle<AlienMissionRuleFamily> Mission, string Region)> choices,
@@ -42,7 +43,7 @@ internal sealed partial class CampaignWorld
         {
             var rule = rules.AlienMissions[choice.Mission].Value;
             if (rule.OperationBaseType is not { } deploymentHandle)
-                return "Mission operation references an unavailable alien base deployment.";
+                return OperationBaseDeploymentReason;
             var deployment = rules.AlienDeployments[deploymentHandle].Value;
             if (deployment.HuntMissionMaxFrequency < 0)
                 return "Mission operation base hunting timer cannot be negative.";

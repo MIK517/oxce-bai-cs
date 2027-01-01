@@ -349,7 +349,7 @@ public sealed class StrategicPromotionTests
         // The one failure that leaves the campaign changed: its own part is taken over before the capabilities adopt theirs. An
         // ArgumentException, which Execute takes for the caller's argument and does not make a fault of itself; and those that
         // refuse a tick before the adoption, which would hide here that the campaign is half taken over (audit S2-M3).
-        const string fault = "A promoted tick's state could not be adopted.";
+        const string fault = "The state of a promoted tick or a command could not be adopted.";
         var error = (Exception)Activator.CreateInstance(type, Defect)!;
         var campaign = WithCapability((owner, registry) => registry.Adopt("test failing adoption", owner, (_, _) => throw error));
         var time = campaign.Time;

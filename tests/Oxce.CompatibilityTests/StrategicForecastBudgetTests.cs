@@ -18,7 +18,7 @@ public sealed class StrategicForecastBudgetTests
     public StrategicForecastBudgetTests() => CampaignState.StageEveryTick = false;
 
     private const string Counter = "budget-test";
-    private const string Budget = ForecastLimits.ArcScriptsWork;
+    private const string Budget = ForecastLimits.UfoRetargetingWork;
 
     public enum Variant { Control, BudgetFirst, BudgetAtStage }
 
@@ -71,12 +71,15 @@ public sealed class StrategicForecastBudgetTests
         CreateLifecycleSnapshot(content) with { Time = new CampaignTime(1, 31, 1, 1999, 23, 59, 55) };
 
     [Fact]
-    public void EveryWorkLimitSentenceIsABudgetButTheEndlessWavesAndTheGrantsProof()
+    public void EveryWorkLimitSentenceIsABudgetButTheEndlessWavesAndTheKeptProofs()
     {
-        Assert.Equal(20, ForecastLimits.BudgetMarkReasons.Count);
+        Assert.Equal(14, ForecastLimits.BudgetMarkReasons.Count);
         Assert.All(ForecastLimits.BudgetMarkReasons, static reason => Assert.Contains("work limit.", reason, StringComparison.Ordinal));
         Assert.DoesNotContain("Immediate mission waves exceed the supported work limit.", ForecastLimits.BudgetMarkReasons);
         Assert.DoesNotContain(ForecastLimits.MissionResearchDiscoveryWork, ForecastLimits.BudgetMarkReasons);
+        Assert.DoesNotContain(ForecastLimits.MissionScriptsWork, ForecastLimits.BudgetMarkReasons);
+        Assert.DoesNotContain(ForecastLimits.MissionScriptBaseTargetingWork, ForecastLimits.BudgetMarkReasons);
+        Assert.DoesNotContain(ForecastLimits.MissionOperationBaseCreationWork, ForecastLimits.BudgetMarkReasons);
         Assert.Contains(ForecastLimits.UfoRetargetingWork, ForecastLimits.BudgetMarkReasons);
     }
 

@@ -57,7 +57,7 @@ public sealed class StrategicArcScriptTests
         }
         else if (month is 3 or 5 or 6 or 7)
         {
-            Assert.Contains(month == 7 ? "score" : "MISSING_ARC",
+            Assert.Contains(month == 7 ? "A number computed in the month's scheduling" : "MISSING_ARC",
                 Assert.IsType<CampaignActionBlocked>(Assert.Single(events)).Reason);
             Assert.Equivalent(snapshot, campaign.Capture(), strict: true);
         }
@@ -111,7 +111,7 @@ public sealed class StrategicArcScriptTests
     }
 
     [Fact]
-    public void PossibleEarlierDisableDoesNotMakeSequentialGrantCertain()
+    public void ADisableThatIsNotDrawnDoesNotExposeTheMissingResearch()
     {
         var content = StrategicReadinessTestContent.Load("strategic-arc-scripts.rul");
         var snapshot = CreateSnapshot(content, "Arc uncertain disable") with
@@ -122,7 +122,11 @@ public sealed class StrategicArcScriptTests
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var result = campaign.Execute(new ScheduleMonthlyWorldArcs(0, 0));
-        Assert.Contains("MISSING_ARC", Assert.IsType<CampaignActionBlocked>(Assert.Single(result.Events)).Reason);
-        Assert.Equivalent(snapshot, campaign.Capture(), strict: true);
+        // The first script, whose grant would expose the missing research, has odds of 1 in 100.
+        Assert.Empty(result.Events);
+        var expected = new SplitMix64RandomSource(17);
+        expected.NextInclusive(0, 99);
+        expected.NextInclusive(0, 99);
+        Assert.Equivalent(snapshot with { RandomState = expected.State }, campaign.Capture(), strict: true);
     }
 }

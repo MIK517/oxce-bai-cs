@@ -4,6 +4,8 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 internal sealed partial class CampaignWorld
 {
+    private const string SiteScriptRegionReason = "Site mission script references an unavailable region.";
+    private const string SiteScriptBaseRegionReason = "Site mission script cannot locate a player base region.";
     private const string SiteScriptRegionBoundary = "Site mission script region listing and selection timelines disagree.";
 
     private (string Region, string Mission, int Area)? SelectSiteTargetMission(RuntimeMissionScriptRule script, int month)
@@ -29,14 +31,21 @@ internal sealed partial class CampaignWorld
         RuntimeMissionScriptRule script, int month, string missionId, bool targetBase)
     {
         var rules = campaign.Content.RuntimeRules;
-        var mission = rules.AlienMissions.GetRequiredValue(missionId);
+        // Mod::getAlienMission throws for a mission that no rule defines, and its first wave is read unchecked.
+        if (!rules.AlienMissions.TryGet(missionId, out var handle) || rules.AlienMissions[handle].Value is not { Waves.Count: > 0 } mission)
+            throw new UnsupportedTickException(MissionScriptBoundary);
+        // The reference reads the region of every base unchecked.
+        var baseRegions = new HashSet<string>(StringComparer.Ordinal);
+        if (targetBase)
+            foreach (var owner in campaign.BaseStates)
+                baseRegions.Add(LocateGenerationRegion(new(owner.Longitude, owner.Latitude)) ??
+                    throw new UnsupportedTickException(SiteScriptBaseRegionReason));
         var regions = new List<WorldSiteScriptRegion>();
         foreach (var regionId in SiteScriptRegionIds(script, month))
         {
-            var region = rules.Regions.GetRequiredValue(regionId);
-            if (targetBase && !campaign.BaseStates.Any(owner =>
-                    LocateGenerationRegion(new(owner.Longitude, owner.Latitude)) == regionId)) continue;
-            regions.Add(new(regionId, region.MissionZones,
+            if (targetBase && !baseRegions.Contains(regionId)) continue;
+            if (!rules.Regions.TryGet(regionId, out var region)) throw new UnsupportedTickException(SiteScriptRegionReason);
+            regions.Add(new(regionId, rules.Regions[region].Value.MissionZones,
                 _missions.Any(existing => existing.RuleId == missionId && existing.RegionId == regionId)));
         }
         var wave = mission.Waves[0];
@@ -75,7 +84,7 @@ internal sealed partial class CampaignWorld
         foreach (var regionId in regionIds.Concat(selectedRegions).Distinct(StringComparer.Ordinal))
             if (!rules.Regions.TryGet(regionId, out var regionHandle) ||
                 rules.Regions[regionHandle].Value is { MissionRegionId.Length: > 0, MissionRegion: null })
-                return "Site mission script references an unavailable region.";
+                return SiteScriptRegionReason;
         var types = WorldScriptSelection.Available(script.Missions, month).Where(choice => choice.Weight != 0).ToArray();
         if (types.Length == 0 || Choices(script.Missions, month, choice => choice.Handle is not null) is { })
             return "Site mission script has no valid mission distribution.";
@@ -95,7 +104,7 @@ internal sealed partial class CampaignWorld
             if (work > MaximumMissionScriptChecks) return MissionScriptWorkReason;
             foreach (var owner in campaign.BaseStates)
                 if (LocateGenerationRegion(new(owner.Longitude, owner.Latitude)) is null)
-                    return "Site mission script cannot locate a player base region.";
+                    return SiteScriptBaseRegionReason;
         }
         var recentCount = _strategy.MissionLocations.GetValueOrDefault(script.VariableName)?.Count ?? 0;
         foreach (var type in types)

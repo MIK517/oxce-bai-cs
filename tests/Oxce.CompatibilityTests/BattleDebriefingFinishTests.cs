@@ -324,6 +324,10 @@ public sealed class BattleDebriefingFinishTests
         "    unlockedResearch: RES_WIN\n    unlockedResearchOnFailure: RES_LOSE\n    missionBountyItem: BOUNTY\n    missionBountyItemCount: 3\n    counterSuccess: C_S\n    counterFailure: C_F\n" +
         "    counterAll: C_ALL\n    decreaseCounterSuccess: D_S\n    decreaseCounterFailure: D_F\n    decreaseCounterAll: D_ALL\n    successEvents: {E_WIN: 1}\n    failureEvents: {E_LOSE: 1}\n");
 
+    /// <summary>A battle whose won and lost outcomes each spawn an event, with <paramref name="rules"/> for their rules.</summary>
+    internal static Arena OutcomeArena(string rules, string deployments = "", Func<CampaignSnapshot, CampaignSnapshot>? adjust = null, Func<string, string>? edit = null) =>
+        Open(BountyItem, OutcomeDeployment + deployments, "OUTCOME", adjust: adjust, edit: edit, more: rules);
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

@@ -46,10 +46,7 @@ public sealed class StrategicMissionRaceFallbackTests
         var snapshot = CreateSnapshot(content, "Invalid mission races") with { MonthsPassed = month, RandomState = 17 };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
-        if (month == 13)
-            Assert.Throws<InvalidDataException>(() => campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)));
-        else
-            Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events));
+        Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 

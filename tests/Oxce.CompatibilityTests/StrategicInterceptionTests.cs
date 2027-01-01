@@ -1039,6 +1039,57 @@ public sealed class StrategicInterceptionTests
         Assert.Equal(shared ? 0 : 1, retaliations);
     }
 
+    [Fact]
+    public void ARetaliationWhoseOperationBaseHasNoDeploymentRefusesTheStep()
+    {
+        // The step's live part runs on the campaign itself, so its forecast answers with the sentence that the start would throw.
+        var (_, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: """
+
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+              - type: MISSION_RETALIATION
+                operationType: 3
+                operationBaseType: MISSING
+                operationSpawnZone: 0
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
+
+            """);
+        Assert.Equal("Mission operation references an unavailable alien base deployment.", FightUntilRefused(campaign));
+        Assert.Null(campaign.QueryFault());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ARetaliationWhoseRegionLeadsToAnUndefinedOneRefusesTheStep(int operationType)
+    {
+        // AlienMission::setRegion takes the fallback region unchecked; the reference throws where the mission reads it.
+        var (_, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: $"""
+
+            regions:
+              - type: REGION
+                missionRegion: MISSING
+            alienMissions:
+              - type: MISSION_SCOUT
+                retaliationOdds: 100
+              - type: MISSION_RETALIATION
+                operationType: {operationType}
+                operationBaseType: ALIEN_BASE_DEPLOY
+                operationSpawnZone: 0
+            difficultyBasedRetaliationDelay: [0, 0, 0, 0, 0]
+            difficultyCoefficientOverrides:
+              retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
+
+            """);
+        Assert.Equal("A retaliation region's mission region is not defined.", FightUntilRefused(campaign));
+        Assert.Null(campaign.QueryFault());
+        Assert.DoesNotContain(campaign.Capture().World.Missions, static mission => mission.RuleId == "MISSION_RETALIATION");
+    }
+
     [Theory]
     [InlineData("site", 5, null)]
     [InlineData("site", 6, "Mission operation base IDs are exhausted or collide.")]

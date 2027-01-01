@@ -12,28 +12,6 @@ namespace Oxce.CompatibilityTests;
 public sealed class StrategicWorldCompositionTests
 {
     [Fact]
-    public void DependentEventEligibilityCoversCapturedResearchAndMissionEffects()
-    {
-        using var oracle = TestFixtures.ReadVerifiedExpected("strategic-world-composition");
-        foreach (var row in TestFixtures.Rows(oracle.RootElement, "rows"))
-        {
-            if (row.GetProperty("failed").GetBoolean()) continue;
-            var month = row.GetProperty("month").GetInt32();
-            var zero = row.GetProperty("case").GetString() == "zero-odds";
-            var context = new WorldScriptContext(month, 0, 0, 1000, false,
-                new HashSet<string>(), new HashSet<string>(), new HashSet<string>(),
-                new HashSet<string>(), new HashSet<string>(), new HashSet<string>(),
-                new HashSet<string>(), new Dictionary<string, int>(), new Dictionary<string, int>());
-            var criteria = new RuntimeScriptCriteria(0, -1, 100, 0, 4,
-                int.MinValue, int.MaxValue, long.MinValue, long.MaxValue, "RUN", "", 2, -1,
-                [new(new("R3", null), true)], [], [], [], [], [], []);
-            var possible = WorldScriptEligibility.MayMatch(criteria, context,
-                new HashSet<string>(zero ? [] : ["R1", "R2", "R3"], StringComparer.Ordinal),
-                new Dictionary<string, long> { ["RUN"] = zero ? 0 : 2 }, new Dictionary<string, long>());
-            Assert.Equal(row.GetProperty("events").GetInt32() != 0, possible);
-        }
-    }
-    [Fact]
     public void ComposedSchedulingMatchesReferenceDependenciesAndPersists()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-world-composition");
@@ -86,11 +64,11 @@ public sealed class StrategicWorldCompositionTests
     }
 
     [Fact]
-    public void FinalBasePhaseIsPreflightedBeforeResearchOrEventsAndSkippedAtMonthZero()
+    public void ARefusalOfTheFinalBasePhaseTakesBackTheWholeMonthAndMonthZeroSkipsThePhase()
     {
         var content = StrategicReadinessTestContent.Load(
             ["strategic-world.rul", "strategic-world-composition.rul"], "events: [{name: E, timer: 60}]\nalienDeployments: [{type: BAD_MONTHLY, markerName: BAD_MONTHLY, alienBase: true, alienBaseUpgrades: {99: {BAD_MONTHLY: 1}}}]");
-        var snapshot = CreateSnapshot(content, "Final base phase preflight") with { MonthsPassed = 1, RandomState = 17 };
+        var snapshot = CreateSnapshot(content, "Final base phase") with { MonthsPassed = 1, RandomState = 17 };
         snapshot = snapshot with
         {
             World = snapshot.World with

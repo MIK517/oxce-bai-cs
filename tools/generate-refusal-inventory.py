@@ -22,7 +22,7 @@ CLASSES = [
      r'turn is running'),
     ('invariant', 'Internal consistency checks (a stage, provider, recomputation or registration the code itself guarantees)',
      r'has no handler|changed after|shadow|more than one|could not compile|disagreed|lost ufos|not reserved|did not stop|'
-     r'differs from|failed after|lost its preflighted|was not|^random source returned|registered twice|ordering must be explicit|'
+     r'differs from|failed after|lost its candidates|was not|^random source returned|registered twice|ordering must be explicit|'
      r'runs? once|has not run|does not end|do not come to rest|did not produce|exact concrete type|published through interfaces|'
      r'interface registration|needs a level from which|opened twice|has no refusal of its own|^the action (has no actor|is not a shot)|'
      r'^a (melee|psi) attack|names no weapon|reported as not placed|is not in the content|from a session event callback'),
@@ -176,7 +176,7 @@ OVERRIDES = {
     'Strategic script listing requires a nonempty timeline.': 'input',
     'Monthly world accounting requires a known soldier armor rule.': 'input',
     'Mission site UFO reactivation requires a dormant UFO.': 'input',
-    "A promoted tick's state could not be adopted.": 'invariant',
+    'The state of a promoted tick or a command could not be adopted.': 'invariant',
     "A tick with a battle cannot be adopted.": 'invariant',
     "The capability '{capability}' keeps state but does not register its adoption.": 'invariant',
     # Phase 7 branch 8 S14: a production rule with a negative value is content the reference reads without checking, and the
@@ -231,7 +231,8 @@ OVERRIDES = {
     "The player's flags are restored part by part.": 'invariant',
     '{command.GetType().Name} is not a known clock request.': 'invariant',
     # Words of a content family on a caller invariant: reversed accounting bounds, a tile the caller took off the map, the detection
-    # catalog's own query names, the site script's own candidate list, a base defense generated without its base.
+    # catalog's own query names, a base defense generated without its base; and the site script's candidate list: a read past its
+    # end in the reference, and the debriefing's proof, which does not look for the generated mission's own areas.
     'Accounting bounds are reversed.': 'invariant',
     'Score bounds are reversed.': 'invariant',
     'Item tile {position} is outside the map.': 'invariant',
@@ -242,8 +243,8 @@ OVERRIDES = {
     'Unknown detection UFO stat.': 'invariant',
     'Unknown detection caller input.': 'invariant',
     'Unknown detection text query.': 'invariant',
-    'Site script generated a mission outside its candidate list.': 'invariant',
-    'Site script generated mission is outside its candidate list.': 'invariant',
+    'Site script generated a mission outside its candidate list that has no valid area.': 'input',
+    'Site script generated mission is outside its candidate list.': 'bound',
     'The base defense has no base to generate the map from.': 'invariant',
     # A command naming a base or a speed no screen offers, as 'Production queue was not found.' above.
     'Base {id} does not exist.': 'action',
@@ -310,7 +311,7 @@ OVERRIDES = {
     'Fixed weapon {weapon.ItemType} loads several layout ammo items from the craft inventory tile.': 'input',
     'Living weapon unit {unit.UnitType} has a race shorter than four characters.': 'input',
     'Mission script strategy cannot refresh an empty region distribution.': 'input',
-    'Mission scripts share label {script.Label}.': 'input',
+    'Mission scripts share label {label}.': 'input',
     'Site mission script region listing and selection timelines disagree.': 'input',
     'The X-COM units have no craft inventory tile.': 'input',
     'The reference purchase path cannot divide by a zero adjusted price.': 'input',
@@ -451,6 +452,11 @@ EXECUTION_WORK_BOUNDS = {
     'Immediate mission waves exceed the supported work limit.',
     # MissionResearchForecast.MaximumWork: the literal bound of the proof of a research grant.
     'Mission research exceeds the supported discovery work limit.',
+    # CampaignWorld.MissionScriptReason: the literal bounds of the proof of a debriefing's event's ad hoc missions, the last of
+    # them also that of an interception's operation base (ADR 0058).
+    'Mission scripts exceed the supported work limit.',
+    'Mission script base targeting exceeds the supported work limit.',
+    'Mission operation base creation exceeds the supported work limit.',
 }
 
 

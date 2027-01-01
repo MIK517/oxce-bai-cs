@@ -124,7 +124,7 @@ public sealed class StrategicMissionSiteScriptTests
         Assert.Equal("REGION_SECOND", WorldMissionSiteSelection.SelectRegion(candidates, regions, null, random));
         Assert.Equal((0, 1), Assert.Single(random.Calls));
         var before = random.State;
-        Assert.Throws<InvalidOperationException>(() => WorldMissionSiteSelection.SelectRegion([], regions, weights, random));
+        Assert.Throws<UnsupportedTickException>(() => WorldMissionSiteSelection.SelectRegion([], regions, weights, random));
         Assert.Equal(before, random.State);
     }
 
@@ -386,7 +386,7 @@ public sealed class StrategicMissionSiteScriptTests
     }
 
     [Fact]
-    public void SiteLocationHistoryCapacityIsReservedBeforeRngOrMutation()
+    public void ALongSiteLocationHistoryIsNoLimitAsInTheReference()
     {
         var content = LoadSite();
         var initial = CreateSnapshot(content, "Site history limit") with { RandomState = 17 };
@@ -402,36 +402,11 @@ public sealed class StrategicMissionSiteScriptTests
             },
         };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events));
-        Assert.Equal("Site mission location history exceeds the supported limit.", blocked.Reason);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+        // AlienStrategy::addMissionLocation erases the first key where the list is longer than avoidRepeats.
+        Assert.Empty(campaign.Capture().World.Strategy.MissionLocations);
+        Assert.Single(campaign.Capture().World.Missions);
     }
-
-    [Fact]
-    public void EmptyHistoryKeysAlsoConsumeSiteHistoryCapacityBeforeMutation()
-    {
-        var content = LoadSite();
-        var initial = CreateSnapshot(content, "Site empty history key limit") with { RandomState = 17 };
-        initial = initial with
-        {
-            World = initial.World with
-            {
-                Strategy = initial.World.Strategy with
-                {
-                    MissionLocations = Enumerable.Range(0, 100_000).Select(index =>
-                        new KeyValuePair<string, IReadOnlyList<AlienStrategyState.MissionLocation>>(
-                            $"LEGACY_{index:000000}", [])).ToArray(),
-                },
-            },
-        };
-        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        var blocked = Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events));
-        Assert.Equal("Site mission location history exceeds the supported limit.", blocked.Reason);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-    }
-
 
     [Theory]
     [InlineData(false)]
@@ -565,8 +540,10 @@ public sealed class StrategicMissionSiteScriptTests
         campaign = CampaignState.Restore(scheduled, content, new SplitMix64RandomSource(scheduled.RandomState));
         AssertEventTickRuns(campaign, popped: ["EVENT_EMPTY_SITE"]);
     }
-    [Fact]
-    public void DivergentSignedRegionListingIsBlockedBeforeAnyCommandMutatesState()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADivergingSignedRegionListingIsRefusedOnlyWhereNoCandidateHasAWeight(bool listed)
     {
         var content = LoadSite("""
             regions:
@@ -579,18 +556,24 @@ public sealed class StrategicMissionSiteScriptTests
               - type: SITE_DIVERGENT_TIMELINE
                 startDelay: 30
                 missionWeights: {0: {SITE_SCRIPT_A: 1}}
-                regionWeights: {0: {REGION: 1}, 2147483648: {SITE_SECOND: 1}}
+                regionWeights: {0: {REGION: 1}, 2147483648: {SITE_SECOND: 1LISTED}}
                 raceWeights: {0: {RACE_A: 1}}
-            """);
+            """.Replace("LISTED", listed ? ", REGION: 1" : "", StringComparison.Ordinal));
         var script = content.RuntimeRules.MissionScripts.Rules.Single(entry => entry.Id == "SITE_DIVERGENT_TIMELINE").Value;
-        Assert.Equal("SITE_SECOND", Assert.Single(WorldScriptSelection.Available(script.Regions, 0)).Rule.Id);
+        Assert.Equal(listed ? 2 : 1, WorldScriptSelection.Available(script.Regions, 0).Count);
         Assert.Equal("REGION", Assert.Single(WorldScriptSelection.ForMonth(script.Regions, 0, false)).Rule.Id);
         var initial = CreateSnapshot(content, "Divergent site region timeline") with { RandomState = 17 };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
         var before = JsonSerializer.SerializeToUtf8Bytes(campaign.Capture());
+        if (listed)
+        {
+            Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+            Assert.Contains(campaign.Capture().World.Missions, static mission => mission.RegionId == "REGION");
+            return;
+        }
         var blocked = Assert.IsType<CampaignActionBlocked>(
             Assert.Single(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events));
-        Assert.Equal("Site mission script region listing and selection timelines disagree.", blocked.Reason);
+        Assert.Equal("Site script has no selectable candidate region.", blocked.Reason);
         Assert.Equal(CanonicalJson.Normalize(before), CanonicalJson.Normalize(JsonSerializer.SerializeToUtf8Bytes(campaign.Capture())));
     }
 

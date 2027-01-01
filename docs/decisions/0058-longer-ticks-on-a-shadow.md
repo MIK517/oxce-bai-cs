@@ -239,16 +239,16 @@ each craft and UFO, so it needs no bound.
 
 Execution charges no budget. Today some handlers compare with one: `ProjectHunting` without the fuel forecast and
 `CraftRemoval.PlanReason` (gone since S5, as five-second ticks and the clock's checks use them), `EvolvedRace` and the three
-schedulers with `ScriptCountBudget` (gone in S11). Those comparisons go. Where
+schedulers with `ScriptCountBudget` (gone since S11). Where
 a loop needs a bound to end, it keeps a literal one that is no budget, as `EvolvedRace` does with its 100 transitions.
 
 ### Commands that run a longer level use a shadow too
 
-`EnterCampaignWorld` starts the first month's missions, arcs and events on the real campaign, after the same forecasts
-that the month's tick asks for. It runs on a shadow that the campaign adopts, by the same helper as a promoted tick: a
-refusal blocks the command and changes nothing. The internal seams that tests use (`ScheduleMonthlyWorldArcs`,
-`-Missions`, `-Events`, `ScheduleAdhocWorldMissions` and `AdvanceMonthlyWorldAlienBases`) go the same way. Then the
-reasons of the month's scheduling have no reader left and go with S11, but for the proof of mission scripts:
+`EnterCampaignWorld` starts the first month's missions, arcs and events. Until S11 it did so on the real campaign, after the
+same forecasts that the month's tick asked for. It runs on a shadow that the campaign adopts, by the same helper as a
+promoted tick (`CampaignState.RunOnShadow`): a refusal blocks the command and changes nothing. The internal seams that tests use (`ScheduleMonthlyWorldArcs`,
+`-Missions`, `-Events`, `ScheduleAdhocWorldMissions` and `AdvanceMonthlyWorldAlienBases`) go the same way. So the
+reasons of the month's scheduling had no reader left and are gone since S11, but for the proof of mission scripts:
 
 ### The debriefing keeps its proof of an event's ad hoc missions
 

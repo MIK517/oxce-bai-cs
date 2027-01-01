@@ -150,7 +150,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         if (rule.AdhocMissionScriptTags.Count != 0)
         {
             var inputs = WorldSchedulingInputs(isNewMonth: false);
-            var scheduled = _handlers.Operation<ICampaignWorldAdhocScripts>().Schedule(ruleId, inputs.Score, inputs.Funds);
+            var scheduled = _handlers.Operation<ICampaignWorldAdhocScripts>().Schedule(ruleId, inputs.Score, inputs.Funds, effects.ProvesAdhocMissions);
             if (scheduled.Events.OfType<CampaignActionBlocked>().FirstOrDefault() is { } blocked)
                 throw new InvalidDataException(blocked.Reason);
             foreach (var notification in scheduled.Events) effects.Notify(notification);

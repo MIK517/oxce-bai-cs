@@ -2,50 +2,46 @@ using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
 
-/// <summary>Isolated monthly mission phase; the future campaign caller supplies score/funds after arcs.</summary>
+/// <summary>Isolated monthly mission phase; the caller supplies score/funds after arcs.</summary>
 internal interface ICampaignWorldMissionScripts
 {
     CampaignCommandResult Schedule(int score, long funds);
 }
 
-/// <summary>Internal fixture entry point; campaign month rollover remains guarded.</summary>
+/// <summary>Internal fixture entry point, on a shadow.</summary>
 internal sealed record ScheduleMonthlyWorldMissions(int Score, long Funds) : ICampaignCommand;
 
 internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
 {
+    /// <summary>The scripts of one event that <see cref="MissionScriptReason"/> proves.</summary>
+    private const int MaximumProvedScripts = 4096;
+
     private const string MissionScriptBoundary =
         "A mission script reaches a mission, region or race the content does not define or cannot start.";
+    private const string MissionScriptBaseRegionReason = "Mission script cannot locate a valid player base region.";
     private const string MissionSpawnTimerBound = "A mission script's first wave spawn timer exceeds the supported range of the saved timer.";
 
     private void RegisterMissionScripts(CampaignCapabilityRegistry registry)
     {
         registry.Operation<ICampaignWorldMissionScripts>(this);
         registry.Command<ScheduleMonthlyWorldMissions>(command =>
-            ((ICampaignWorldMissionScripts)this).Schedule(command.Score, command.Funds));
+            campaign.ExecuteOnShadow<ICampaignWorldMissionScripts>(MonthlySchedulingPlace, world => world.Schedule(command.Score, command.Funds)));
     }
 
     CampaignCommandResult ICampaignWorldMissionScripts.Schedule(int score, long funds)
     {
         var state = campaign.WorldScriptContext(score, funds, _strategy.MissionRuns);
         var available = campaign.Content.RuntimeRules.MissionScripts.Rules.Where(entry =>
-            WorldScriptEligibility.Matches(entry.Value.Criteria, state) &&
-            (entry.Value.MaximumRuns == -1 ||
-             entry.Value.MaximumRuns > _strategy.MissionsRun(entry.Value.VariableName))).ToArray();
-        return ScheduleMissionScriptCommands(available, state.Month);
+            WorldScriptEligibility.Matches(entry.Value.Criteria, state) && HasRunsLeft(entry)).ToArray();
+        return RunMissionScriptCommands(available, state.Month);
     }
 
-    private CampaignCommandResult ScheduleMissionScriptCommands(
-        RuntimeRule<RuntimeMissionScriptRule>[] available, int month)
-    {
-        if (available.Length > ForecastLimits.ScriptCountBudget) return Blocked(ForecastLimits.MissionScriptsWork);
-        if (MissionScriptReason(available, month) is { } reason) return Blocked(reason);
-
-        return RunMissionScriptCommands(available, month);
-    }
+    private static string SharedLabelReason(int label) => $"Mission scripts share label {label}.";
 
     private CampaignCommandResult RunMissionScriptCommands(RuntimeRule<RuntimeMissionScriptRule>[] available, int month)
     {
         // GeoscapeState gathers the available list once, then evaluates labels and odds in order.
+        var rules = campaign.Content.RuntimeRules;
         var conditions = new Dictionary<int, bool>();
         foreach (var entry in available)
         {
@@ -57,6 +53,8 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 process = !conditions.TryGetValue(Math.Abs(condition), out var prior) ||
                           (prior && condition > 0) || (!prior && condition < 0);
             }
+            // determineAlienMissions throws here, before the odds of the second script with the label.
+            if (script.Label > 0 && conditions.ContainsKey(script.Label)) throw new UnsupportedTickException(SharedLabelReason(script.Label));
             var success = false;
             if (process && Percent(script.Criteria.ExecutionOdds))
             {
@@ -88,6 +86,11 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                     region = script.Regions.Count == 0
                         ? _strategy.ChooseRandomRegion(campaign.Random, StrategyRegions())
                         : WorldScriptSelection.Generate(script.Regions, selectionMonth, campaign.Random)?.Id ?? "";
+                    // processCommand throws for a region that no rule defines, before it chooses the mission.
+                    if (region.Length != 0 && !rules.Regions.TryGet(region, out _)) throw new UnsupportedTickException(MissionScriptBoundary);
+                    // chooseRandomMission asserts that the strategy has the region.
+                    if (region.Length != 0 && script.Missions.Count == 0 && !_strategy.ValidMissionRegion(region))
+                        throw new UnsupportedTickException("Mission script strategy has no table for its selected region.");
                     mission = region.Length == 0 ? "" : script.Missions.Count == 0
                         ? _strategy.ChooseRandomMission(region, campaign.Random)
                         : WorldScriptSelection.Generate(script.Missions, selectionMonth, campaign.Random)?.Id ?? "";
@@ -97,12 +100,20 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                         continue;
                     }
                 }
-                var rule = campaign.Content.RuntimeRules.AlienMissions[
-                    campaign.Content.RuntimeRules.AlienMissions.GetRequired(mission)].Value;
+                // The reference throws for a mission or a race that no rule defines, for no race at all, and, where the mission's
+                // region is read, for a fallback region that no rule defines.
+                if (!rules.AlienMissions.TryGet(mission, out var missionHandle) || !rules.Regions.TryGet(region, out var regionHandle))
+                    throw new UnsupportedTickException(MissionScriptBoundary);
+                var rule = rules.AlienMissions[missionHandle].Value;
+                var regionRule = rules.Regions[regionHandle].Value;
+                if (regionRule.MissionRegionId.Length != 0 && regionRule.MissionRegion is null)
+                    throw new UnsupportedTickException(MissionScriptBoundary);
                 var race = script.Races.Count == 0
                     ? WorldAlienMissionGeneration.Choose(WorldAlienMissionGeneration.WeightsAt(rule.RaceWeights,
                         selectionMonth, race: true), campaign.Random)
-                    : WorldScriptSelection.Generate(script.Races, selectionMonth, campaign.Random)!.Id;
+                    : WorldScriptSelection.Generate(script.Races, selectionMonth, campaign.Random)?.Id ?? "";
+                if (!rules.AlienRaces.TryGet(race, out _)) throw new UnsupportedTickException(MissionScriptBoundary);
+                if (_missions.Count >= 100_000) throw new UnsupportedTickException(ForecastLimits.AlienMissionIdsOrPopulationLimit);
                 var delay = WorldMissionScriptSelection.Delay(script, campaign.Random);
                 // AlienMission::start reads the first wave's timer only without a delay; a mission without waves then
                 // reads past its wave list, which the port takes as a zero timer (ADR 0036).
@@ -111,8 +122,6 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                     : delay;
                 var id = AllocateMissionId();
                 _strategy.AddMissionRun(script.VariableName);
-                var regionRule = campaign.Content.RuntimeRules.Regions[
-                    campaign.Content.RuntimeRules.Regions.GetRequired(region)].Value;
                 var missionRegion = regionRule.MissionRegionId.Length == 0 ? region : regionRule.MissionRegionId;
                 _missions.Add(InitializeMissionOperation(
                     new AlienMissionSnapshot(id, mission, missionRegion, race, 0, 0, countdown, 0, area), rule));
@@ -124,16 +133,19 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
         return new CampaignCommandResult([]);
     }
 
-    private string? MissionScriptReason(
-        RuntimeRule<RuntimeMissionScriptRule>[] available, int month,
-        Dictionary<string, long>? maximumRuns = null, Dictionary<string, long>? maximumMarkers = null,
-        HashSet<MonthlyBaseBirthChoice>? prospectiveBases = null, bool numbersAreDrawn = false)
+    /// <summary>
+    /// The proof of the ad hoc scripts of a debriefing's event for every draw, which that event needs as it runs on the campaign
+    /// itself (ADR 0058, "The debriefing keeps its proof of an event's ad hoc missions"). Nothing else asks it: the month and a tick's
+    /// payload run on a shadow, where <see cref="RunMissionScriptCommands"/> refuses what it draws, and every case that it
+    /// refuses must be refused here. The bounds are literals.
+    /// </summary>
+    private string? MissionScriptReason(RuntimeRule<RuntimeMissionScriptRule>[] available, int month)
     {
+        if (available.Length > MaximumProvedScripts) return ForecastLimits.MissionScriptsWork;
         string? missionFailureReason = null;
         var labels = new HashSet<int>();
         var runs = new Dictionary<string, int>(StringComparer.Ordinal);
         var possible = 0;
-        RuntimeMissionScriptRule? activeScript = null;
         var executableCount = available.Count(entry => entry.Value.Criteria.ExecutionOdds > 0);
         long work = 0;
         var hasSiteScripts = available.Any(entry => entry.Value.SiteType);
@@ -149,11 +161,10 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
         foreach (var entry in available)
         {
             var script = entry.Value;
-            activeScript = script;
             creationChoices.Clear();
             var creditedRegions = new HashSet<string>(StringComparer.Ordinal);
             if (script.Label > 0 && !labels.Add(script.Label))
-                return $"Mission scripts share label {script.Label}.";
+                return SharedLabelReason(script.Label);
             if (script.Conditionals.Contains(int.MinValue))
                 return "Mission script condition is outside the supported range.";
             if (script.Criteria.ExecutionOdds <= 0) continue;
@@ -171,7 +182,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
             }
             if (script.StartDelay < 0 || script.RandomDelay < 0 ||
                 (long)script.StartDelay + script.RandomDelay > int.MaxValue)
-                return "Mission script delay exceeds the supported range.";
+                return WorldMissionScriptSelection.DelayRangeReason;
             if (script.SiteType)
             {
                 if (script.AvoidRepeats > 0)
@@ -201,7 +212,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 {
                     if (LocateGenerationRegion(new(owner.Longitude, owner.Latitude)) is not { } region ||
                         !ValidRegion(campaign.Content.RuntimeRules.Regions.GetRequired(region)))
-                        return "Mission script cannot locate a valid player base region.";
+                        return MissionScriptBaseRegionReason;
                     if (script.Missions.Count == 0)
                     {
                         // validMissionRegion prunes missing tables before choosing a base region.
@@ -306,7 +317,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 baseRegionScores ??= campaign.RegionStates.Select(state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
                 baseCountryScores ??= campaign.CountryStates.Select(state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
                 if (ReserveOperationBaseCreation(creationChoices, baseMarkers, baseRegionScores, baseCountryScores,
-                        ref basePopulation, ref work, numbersAreDrawn) is { } baseReason) return baseReason;
+                        ref basePopulation, ref work) is { } baseReason) return baseReason;
             }
             if (script.Races.Count != 0 && Choices(script.Races, month, choice => choice.IsResolved) is { } raceReason)
                 return raceReason;
@@ -318,26 +329,16 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                     return "Mission script run counter is exhausted.";
             }
         }
-        if (maximumRuns is not null)
-            foreach (var pair in runs)
-                maximumRuns[pair.Key] = (long)_strategy.MissionsRun(pair.Key) + pair.Value;
-        if (maximumMarkers is not null && baseMarkers is not null)
-            foreach (var pair in baseMarkers)
-                maximumMarkers[pair.Key] = (long)campaign.PeekNextId(pair.Key) + pair.Value - 1;
         // An operation base whose marker is ALIEN_MISSIONS draws its id from the missions' counter (S16b): the missions' ids
-        // and the bases' share one window, in whatever order the scripts run. It is as large as the scripts can make it, and a
-        // script that fails draws nothing, so only a command, which runs on the campaign itself, is refused for a number in it.
+        // and the bases' share one window, in whatever order the scripts run. It is as large as the scripts can make it.
         var sharedBases = baseMarkers?.GetValueOrDefault("ALIEN_MISSIONS") ?? 0;
         if (possible == 0) return null;
         var next = campaign.PeekNextId("ALIEN_MISSIONS");
         var window = (long)possible + sharedBases;
-        if ((long)_missions.Count + possible > 100_000 || !numbersAreDrawn && (next <= 0 ||
-            (long)next + window > int.MaxValue ||
+        return (long)_missions.Count + possible > 100_000 || next <= 0 || (long)next + window > int.MaxValue ||
             _missions.Any(mission => mission.Id >= next && mission.Id < (long)next + window) ||
-            sharedBases != 0 && TargetIdentityHeld("ALIEN_MISSIONS", next, (long)next + window)))
-            return ForecastLimits.AlienMissionIdsOrPopulationLimit;
-        if (maximumMarkers is not null) maximumMarkers["ALIEN_MISSIONS"] = (long)next + window - 1;
-        return null;
+            sharedBases != 0 && TargetIdentityHeld("ALIEN_MISSIONS", next, (long)next + window)
+            ? ForecastLimits.AlienMissionIdsOrPopulationLimit : null;
 
         string? StrategyMissionReason(string region, WorldWeightedOptions options, RuntimeMissionScriptRule script,
             HashSet<string> credited, bool explicitRegion)
@@ -368,19 +369,6 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
             return region.MissionRegionId.Length == 0 || region.MissionRegion is not null;
         }
 
-        IEnumerable<string> ScriptBirthRaces(RuntimeAlienMissionRule rule)
-        {
-            if (activeScript!.Races.Count == 0)
-            {
-                var weights = WorldAlienMissionGeneration.WeightsAt(rule.RaceWeights, unchecked((ulong)month), race: true);
-                work += weights.Count;
-                return weights.Where(choice => choice.Value != 0).Select(choice => choice.Key);
-            }
-            var choices = WorldScriptSelection.Available(activeScript.Races, month);
-            work += choices.Count;
-            return choices.Where(choice => choice.Weight != 0).Select(choice => choice.Rule.Id);
-        }
-
         bool ValidMission(RuleHandle<AlienMissionRuleFamily> handle, bool useMissionRace, string? regionId = null)
         {
             var rule = campaign.Content.RuntimeRules.AlienMissions[handle].Value;
@@ -408,29 +396,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                     return false;
                 }
                 if (MissionOperationReason(rule, regionId) is not null) return false;
-                if (RequiresOperationBaseCreation(rule, regionId))
-                {
-                    creationChoices.Add((handle, regionId));
-                    if (prospectiveBases is not null && rule.OperationBaseType is { } deployment)
-                    {
-                        var deploymentId = campaign.Content.RuntimeRules.AlienDeployments[deployment].Id;
-                        var races = ScriptBirthRaces(rule);
-                        if (work > MaximumMissionScriptChecks)
-                        {
-                            missionFailureReason = MissionScriptWorkReason;
-                            return false;
-                        }
-                        foreach (var race in races)
-                        {
-                            if (++work > MaximumMissionScriptChecks)
-                            {
-                                missionFailureReason = MissionScriptWorkReason;
-                                return false;
-                            }
-                            prospectiveBases.Add(new(deploymentId, race));
-                        }
-                    }
-                }
+                if (RequiresOperationBaseCreation(rule, regionId)) creationChoices.Add((handle, regionId));
             }
             if (useMissionRace)
             {

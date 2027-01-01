@@ -10,13 +10,6 @@ internal static class ForecastLimits
     /// <summary>Work one campaign forecast pass may spend (ADR 0048, part 1); on a promoted tick's shadow it is lifted.</summary>
     public static long Work => Budget(1_000_000);
 
-    /// <summary>
-    /// The eligible arc, mission or event scripts one month's scheduling forecast takes (audit S1-M1). The reference caps
-    /// none of them; the forecast's work grows with the count, so it is a budget, lifted on a promoted shadow, and the
-    /// execution seams compare with the same value.
-    /// </summary>
-    internal static long ScriptCountBudget => Budget(4096);
-
     private static readonly AsyncLocal<long> WorkBoundDivisorOnThisFlow = new();
     private static readonly AsyncLocal<bool> UnbudgetedOnThisFlow = new();
 
@@ -31,10 +24,9 @@ internal static class ForecastLimits
     }
 
     /// <summary>
-    /// True while a promoted tick runs on its shadow (ADR 0048, part 1): the shadow's execution reads the pass its forecasts
-    /// build, so each budget is lifted to <see cref="UnbudgetedCeiling"/> times its bound and the forecasts run to
-    /// completion on any save the budgets were sized for. Past that ceiling the shadow refuses the tick with the budget's
-    /// sentence. Execution bounds (literal limits on identities, populations and loops) are not budgets and still apply.
+    /// True while a promoted tick or a command runs on its shadow (ADR 0048, part 1): each budget of the forecasts that are left is
+    /// lifted to <see cref="UnbudgetedCeiling"/> times its bound, so they run to completion on any save the budgets were sized
+    /// for. Past that ceiling the shadow refuses the tick with the budget's sentence. Execution bounds (literal limits on identities, populations and loops) are not budgets and still apply.
     /// </summary>
     internal static bool Unbudgeted
     {
@@ -71,17 +63,17 @@ internal static class ForecastLimits
     /// <summary>
     /// Every reason a forecast returns when it exhausts a work budget (ADR 0048, part 1). In a tick it can only be a budget lifted
     /// on the shadow, past which the tick is refused. <c>tools/generate-refusal-inventory.py</c> reads this list into the
-    /// inventory's mark class. Two work-limit sentences are execution bounds and left out: <c>CampaignWorld.WaveWorkReason</c>, as
-    /// an endless infiltration whose waves all spawn at once never ends in the reference, and
-    /// <see cref="MissionResearchDiscoveryWork"/>, the literal bound of a grant's proof.
+    /// inventory's mark class. The other work-limit sentences are literal bounds and left out: <c>CampaignWorld.WaveWorkReason</c>, as
+    /// an endless infiltration whose waves all spawn at once never ends in the reference, and those of the kept proofs (ADR 0058),
+    /// <see cref="MissionResearchDiscoveryWork"/>, <see cref="MissionScriptsWork"/>, <see cref="MissionScriptBaseTargetingWork"/> and
+    /// <see cref="MissionOperationBaseCreationWork"/>.
     /// </summary>
     internal static readonly IReadOnlySet<string> BudgetMarkReasons = new HashSet<string>(StringComparer.Ordinal)
     {
-        ArcScriptsWork, CraftProductionIdForecastsWork, CraftProductionWork,
-        CraftTargetRemovalWork, EventScriptsWork, MissionOperationBaseCreationWork, MissionScriptsWork,
+        CraftProductionIdForecastsWork, CraftProductionWork, CraftTargetRemovalWork,
         ProductionArrivalsWork, RandomProductionHistoryWork, ResearchDiaryForecastsWork, ResearchRecoveryWork,
-        ResearchScoreForecastsWork, SoldierProductionWork, UfoRetargetingWork, AlienBaseMonthlyProcessingWork,
-        ArrivalItemReuseWork, MissionScriptBaseTargetingWork, ProductionAccountingWork,
+        ResearchScoreForecastsWork, SoldierProductionWork, UfoRetargetingWork,
+        ArrivalItemReuseWork, ProductionAccountingWork,
         ProductionStaffingWork, ResearchCustomCountersWork,
     };
 
@@ -90,7 +82,6 @@ internal static class ForecastLimits
 
     public const string AlienBaseMissionWeightsRange = "Alien base mission weights exceed the supported range.";
     public const string AlienMissionIdsOrPopulationLimit = "Alien mission IDs or population exceed the supported limit.";
-    public const string ArcScriptsWork = "Arc scripts exceed the supported work limit.";
     public const string CraftProductionIdForecastsWork = "Craft production ID forecasts exceed the supported work limit.";
     public const string CraftProductionWork = "Craft production exceeds the supported work limit.";
     public const string CraftServiceCapacityRange = "Craft service capacity exceeds the supported range.";
@@ -98,7 +89,6 @@ internal static class ForecastLimits
     public const string CraftTargetRemovalWork = "Craft target removal exceeds the supported work limit.";
     public const string CraftWeaponBonusesCapacityRange = "Craft weapon bonuses exceed the supported capacity range.";
     public const string CraftWeaponServiceValuesRange = "Craft weapon service values exceed the supported range.";
-    public const string EventScriptsWork = "Event scripts exceed the supported work limit.";
     public const string MissionOperationBaseActivityRange = "Mission operation base activity exceeds the supported range.";
     public const string MissionOperationBaseCreationWork = "Mission operation base creation exceeds the supported work limit.";
     public const string MissionResearchDiscoveryWork = "Mission research exceeds the supported discovery work limit.";
@@ -114,7 +104,6 @@ internal static class ForecastLimits
     public const string RandomProductionHistoryWork = "Random production history exceeds the supported work limit.";
     public const string RandomProductionWeightsRange = "Random production weights exceed the supported range.";
     public const string ResearchAndProductionScoresRange = "Research and production scores exceed the supported range.";
-    public const string ResearchArrivalsStockRange = "Research arrivals exceed the supported stock range.";
     public const string ResearchDiaryForecastsWork = "Research diary forecasts exceed the supported work limit.";
     public const string ResearchRecoveryWork = "Research recovery exceeds the supported work limit.";
     public const string ResearchRefundsStockRange = "Research refunds exceed the supported stock range.";
@@ -134,7 +123,6 @@ internal static class ForecastLimits
     public const string RetargetingInputsUnproven = "Production and stock forecasts of the UFO retargeting inputs are not proven.";
     public const string UfoRetargetingWork = "UFO retargeting exceeds the supported work limit.";
     public const string UfoShieldArithmeticRange = "UFO shield arithmetic exceeds the supported range.";
-    public const string AlienBaseMonthlyProcessingWork = "Alien base monthly processing exceeds the supported work limit.";
     public const string ArrivalItemReuseWork = "Arrival item reuse exceeds the supported work limit.";
     public const string MissionScriptBaseTargetingWork = "Mission script base targeting exceeds the supported work limit.";
     public const string ProductionAccountingWork = "Production accounting exceeds the supported work limit.";

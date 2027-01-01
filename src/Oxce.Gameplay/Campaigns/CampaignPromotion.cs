@@ -18,18 +18,20 @@ public sealed partial class CampaignState
     /// Why an exception refuses a tick of <paramref name="level"/> that has changed nothing real (ADR 0058, "The shape of a
     /// promoted tick"), or null when it is a defect.
     /// </summary>
-    private static string? TickRefusal(Exception error, CampaignTimeTrigger level) => error switch
+    private static string? TickRefusal(Exception error, CampaignTimeTrigger level) => ShadowRefusal(error, level switch
+    {
+        CampaignTimeTrigger.OneMonth => "the month's tick",
+        CampaignTimeTrigger.OneDay => "the day's tick",
+        CampaignTimeTrigger.OneHour => "the hour's tick",
+        CampaignTimeTrigger.ThirtyMinutes => "the half hour's tick",
+        CampaignTimeTrigger.TenMinutes => "the ten minutes' tick",
+        _ => "the five seconds' tick",
+    });
+
+    private static string? ShadowRefusal(Exception error, string place) => error switch
     {
         UnsupportedTickException unsupported => unsupported.Reason,
-        InvalidDataException or OverflowException => InputRefusal(error, level switch
-        {
-            CampaignTimeTrigger.OneMonth => "the month's tick",
-            CampaignTimeTrigger.OneDay => "the day's tick",
-            CampaignTimeTrigger.OneHour => "the hour's tick",
-            CampaignTimeTrigger.ThirtyMinutes => "the half hour's tick",
-            CampaignTimeTrigger.TenMinutes => "the ten minutes' tick",
-            _ => "the five seconds' tick",
-        }),
+        InvalidDataException or OverflowException => InputRefusal(error, place),
         _ => null,
     };
 
@@ -127,13 +129,73 @@ public sealed partial class CampaignState
     }
 
     /// <summary>
-    /// Makes this campaign's state the shadow's after a promoted tick that completed on it (ADR 0035, "Promotion").
+    /// Runs <paramref name="run"/> on a shadow that the campaign then adopts: a promoted tick, or a command that runs a longer level
+    /// (ADR 0058, "Commands that run a longer level use a shadow too"). Returns why it is refused, with the campaign untouched and
+    /// the random source put back, or null. <paramref name="refusal"/> says which exceptions refuse it.
+    /// </summary>
+    private string? RunOnShadow(Func<CampaignState, string?> run, Func<Exception, string?> refusal)
+    {
+        var randomState = _random.State;
+        var budgeted = !ForecastLimits.Unbudgeted;
+        var (refusable, adopted) = (false, false);
+        try
+        {
+            var steps = new CampaignTimeProfile.Steps(_timeProfile);
+            var shadow = CreateShadow();
+            steps.Mark(CampaignTimeProfile.PromotionPrefix + "shadow copy");
+            VerifyNewShadow(shadow);
+            shadow._timeProfile = _timeProfile;
+            // The forecasts that are left run on the shadow without their work budgets (ADR 0048, part 1).
+            ForecastLimits.Unbudgeted = true;
+            refusable = true;
+            // Nothing real has changed, so a reason refuses the whole run, a forecast past even its lifted ceiling included
+            // (ForecastLimits.UnbudgetedCeiling, audit S1-H1).
+            if (run(shadow) is { } reason) return reason;
+            steps.Skip();
+            // A shadow that cannot stand as a campaign is refused before anything real changes.
+            shadow.ValidateState();
+            shadow._handlers.Validate();
+            steps.Mark(CampaignTimeProfile.PromotionPrefix + "validation");
+            refusable = false;
+            AdoptFrom(shadow);
+            steps.Mark(CampaignTimeProfile.PromotionPrefix + "adoption");
+            adopted = true;
+            return null;
+        }
+        // From the run to the validators these refuse it, as nothing real has changed. Before and after they are defects: a copy
+        // that cannot be made of what the campaign holds, and an adoption that stops half way.
+        catch (Exception error) when (refusable && refusal(error) is not null) { return refusal(error); }
+        finally
+        {
+            if (budgeted) ForecastLimits.Unbudgeted = false;
+            if (!adopted) _random.Restore(randomState);
+        }
+    }
+
+    /// <summary>
+    /// A command that an operation of a shadow runs (<see cref="RunOnShadow"/>). A refusal of the operation, or an exception that
+    /// would refuse a tick, blocks the command; <paramref name="place"/> names an overflow of plain checked arithmetic.
+    /// </summary>
+    internal CampaignCommandResult ExecuteOnShadow<TOperation>(string place, Func<TOperation, CampaignCommandResult> command)
+        where TOperation : class
+    {
+        CampaignCommandResult? result = null;
+        var refusal = RunOnShadow(shadow =>
+        {
+            result = command(shadow._handlers.Operation<TOperation>());
+            return result.Events.OfType<CampaignActionBlocked>().FirstOrDefault()?.Reason;
+        }, error => ShadowRefusal(error, place));
+        return refusal is null ? result! : new([new CampaignActionBlocked(refusal)]);
+    }
+
+    /// <summary>
+    /// Makes this campaign's state the shadow's after a promoted tick or a command that completed on it (ADR 0035, "Promotion").
     /// The random source is shared, so its state is already the shadow's. Nothing real is undone: the real campaign
-    /// never ran the tick.
+    /// never ran it.
     /// </summary>
     internal void AdoptFrom(CampaignState shadow)
     {
-        // The promoted tick validated the shadow before calling this (the tick is refused, not faulted, if it fails). Nobody
+        // RunOnShadow validated the shadow before calling this (the tick or the command is refused, not faulted, if that fails). Nobody
         // uses the shadow afterwards, so its state is moved: no snapshot, and no repair that only a load makes.
         Time = shadow.Time;
         Ending = shadow.Ending;
@@ -164,7 +226,7 @@ public sealed partial class CampaignState
         catch
         {
             // The graph is half taken over: a defect of a capability's adoption, not a case to refuse.
-            _faulted = "A promoted tick's state could not be adopted.";
+            _faulted = "The state of a promoted tick or a command could not be adopted.";
             throw;
         }
     }

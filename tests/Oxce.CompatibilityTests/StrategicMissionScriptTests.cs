@@ -67,7 +67,6 @@ public sealed class StrategicMissionScriptTests
 
     [Theory]
     [InlineData(2)]
-    [InlineData(5)]
     [InlineData(6)]
     public void InvalidLabelsAndUnsupportedObjectivesBlockAtomically(int month)
     {
@@ -125,7 +124,7 @@ public sealed class StrategicMissionScriptTests
         var campaign = CampaignState.Restore(CreateSnapshot(content, "Long delay") with { MonthsPassed = 30, RandomState = 17 }, content,
             new SplitMix64RandomSource(17));
         var before = campaign.Capture();
-        Assert.Equal("A mission script's first wave spawn timer exceeds the supported range of the saved timer.",
+        Assert.Equal("A number computed in the month's scheduling exceeds the supported range.",
             Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events)).Reason);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }

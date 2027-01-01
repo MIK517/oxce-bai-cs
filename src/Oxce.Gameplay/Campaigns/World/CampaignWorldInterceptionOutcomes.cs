@@ -375,18 +375,26 @@ internal sealed partial class CampaignWorld
                 Fail("A retaliation mission without waves cannot start.");
                 return;
             }
-            if (rule.OperationType != RuntimeMissionOperationType.Space && world.MissionOperationReason(rule, region) is { } operationReason)
-            {
-                Fail(operationReason);
-                return;
-            }
             if (!Rules.Regions.TryGet(region, out var regionHandle))
             {
                 Fail("A retaliation region is not defined.");
                 return;
             }
+            // AlienMission::setRegion takes the fallback region unchecked, and the reference throws where the mission reads it: at
+            // its start with an operation base, at its first wave without one.
+            var regionRule = Rules.Regions[regionHandle].Value;
+            if (regionRule.MissionRegionId.Length != 0 && regionRule.MissionRegion is null)
+            {
+                Fail("A retaliation region's mission region is not defined.");
+                return;
+            }
+            if (rule.OperationType != RuntimeMissionOperationType.Space && world.MissionOperationReason(rule, region) is { } operationReason)
+            {
+                Fail(operationReason);
+                return;
+            }
             var id = NextId("ALIEN_MISSIONS");
-            var missionRegion = Rules.Regions[regionHandle].Value.MissionRegionId is { Length: > 0 } remapped ? remapped : region;
+            var missionRegion = regionRule.MissionRegionId.Length != 0 ? regionRule.MissionRegionId : region;
             var spawnTimer = rule.Waves[0].SpawnTimer;
             if (spawnTimer > int.MaxValue)
             {
@@ -422,7 +430,11 @@ internal sealed partial class CampaignWorld
         // that come down in the step (STR_CRASH_SITE, STR_LANDING_SITE) and the later missions draw from too (S16b).
         private string? OperationBaseReason(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule, string region)
         {
-            var (selected, spawn) = world.PlanMissionOperation(mission, rule, _createdBases);
+            AlienBaseSnapshot? selected;
+            WorldPosition? spawn;
+            // What the live step would refuse is the forecast's answer: a deployment or a zone that the rules do not define.
+            try { (selected, spawn) = world.PlanMissionOperation(mission, rule, _createdBases); }
+            catch (Exception error) when (error is UnsupportedTickException or InvalidDataException) { return error.Message; }
             if (selected is not null || spawn is not { } point) return null;
             _baseRegionScores ??= world.Campaign.RegionStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
             _baseCountryScores ??= world.Campaign.CountryStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();

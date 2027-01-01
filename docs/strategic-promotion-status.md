@@ -24,7 +24,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S8 the forecasts of saved missions' waves and of alien bases | Done (2026-12-31) |
 | S9 the forecasts of the UFOs' half hour, movement and events | Done (2026-12-31) |
 | S10 the forecasts of hunting, crafts and fuel | Done (2027-01-01) |
-| S11 the month and the entry into the world | Planned |
+| S11 the month and the entry into the world | Done (2027-01-01) |
 | S12 the forecasts of production, transfers and servicing | Planned |
 | S13 the forecasts of research | Planned |
 | S14 what is left made plain | Planned |
@@ -808,7 +808,7 @@ site's helpers that only the hunting forecast read (`UfoAfterTimedTransitions`, 
 | The mark "Production and stock forecasts of the UFO retargeting inputs are not proven." | Played |
 | "Craft auto-patrol coordinates are invalid." | Played: the relaunch puts the point on the globe (`WorldPosition.Fold`), as `Waypoint::setLongitude` and `setLatitude` do |
 | A craft told to escort itself, "TargetSelf" | Played: it stays where it is, as in `Craft::think` |
-| "UFO hunting or escort state requires a valid original waypoint." | Refused by execution for a UFO that hunts or escorts: `ProjectHunting`. Moved for one that only has a craft as its target: `StopHuntingReturnedCrafts`, `LoseDestroyedCraft` and `PlanReason`, same sentence, when that craft comes home, is lost or is used up; while the craft flies on, the tick plays |
+| "UFO hunting or escort state requires a valid original waypoint." | Refused by execution for a UFO that hunts or escorts: `ProjectHunting`. Moved for one that only has a craft as its target: `StopHuntingReturnedCrafts` and `LoseDestroyedCraft`, same sentence, when that craft comes home or is lost; while the craft flies on, the tick plays. `PlanReason`, for a craft that a production uses up, asks it only of a UFO that hunts or escorts, as it did before |
 | "Craft speed exceeds the supported range.", "Airborne craft fuel or takeoff state is out of range.", "Airborne craft coordinates are invalid." | Moved: `AirborneCraftReason`, same sentences, asked by `MoveCrafts` of each craft in flight and by the test of a five-second tick's events |
 | The speed of a docked craft on automatic patrol | Moved: the relaunch, same sentence. A craft that is not launched plays |
 | "Craft geoscape shield stats exceed the supported range." | A guard made a refusal: `MoveCrafts`, same sentence |
@@ -818,11 +818,12 @@ site's helpers that only the hunting forecast read (`UfoAfterTimedTransitions`, 
 | "Craft flight fuel values exceed the supported range.", "Item flight fuel refunds require a positive refuel rate." | Refused by execution: `CraftLogistics.Arrive` and the burn by checked arithmetic, the general sentence; the rate by `CraftLogistics`, same sentence |
 | "Craft flight fuel refunds exceed ...", "Craft refuelling stock exceeds ...", "Transfer arrivals exceed the supported stock range." | Refused by execution: checked sums of the stores, the general sentence, and what validates the shadow ("Incoming quantity for item ...") |
 | The service capacities, rates and weapon values, "Facility service values cannot be negative.", "Undelivered transfer arrival requires positive remaining hours.", the stocks of research | Refused by what stays: the checks of servicing, transfers, production and research, same sentences |
+| "Research arrivals exceed the supported stock range." | Played: no code asked it any more. The constant went with S11 |
 
 - **Guards made refusals:** the five "... changed after world preflight." of the crafts have the sentences of the checks.
 - **A production that uses up a craft:** in a tick `PlanReason` refuses the tick. Before, the production forecast stopped it; the answer as a
   reason, which a command gives, would have left the project without its unit and said nothing. The command still answers.
-- **Two checks have no test of their own,** as the craft pass asks the same first, with the same sentence: the speed at a waypoint's arrival and at
+- **Two checks have no test of their own,** as the craft pass also asks it, with the same sentence: the speed at a waypoint's arrival and at
   the burn of fuel, for a craft in flight.
 - **A direct five-second tick** keeps nothing unchecked: what `MoveCrafts` refuses there is named by `CraftNumbers`, by the same function; a lost
   craft, one that comes home to a UFO without a waypoint and an interception are events as before. The checks of fuel and relaunch belong to ten minutes and longer.
@@ -830,6 +831,63 @@ site's helpers that only the hunting forecast read (`UfoAfterTimedTransitions`, 
 
 Twelve changes, the checks above and the two of the review, were taken back in one batch, and a test failed for each. The tests that only met a budget
 or a mark are gone (four of hunting, one of a craft that follows itself); the daily stock forecasts keep theirs until S13.
+
+## S11 — The month and the entry into the world (2027-01-01)
+
+**Commands on a shadow.** `CampaignState.RunOnShadow` is what a promoted tick and a command share: the copy, the run, the validators, the
+adoption and the refusals. `ExecuteOnShadow` runs an operation of the shadow's for a command; the events that it gives back hold no object of a
+campaign. `EnterCampaignWorld`, `ScheduleWorldScripts`, `ScheduleMonthlyWorldArcs`, `-Missions`, `-Events`, `ScheduleAdhocWorldMissions` and
+`AdvanceMonthlyWorldAlienBases` use it. An entry that is not pending makes no shadow, as the clients ask at each opening of the geoscape. The
+open quotes are no state that an adoption carries, so the entry ends them on the campaign itself (`ExpireQuotes`), after it ran and not when it is refused.
+
+Gone: `WorldSchedulingReason`, `MonthlyWorldSchedulingReason` with the preflight "monthly world scheduling", `ArcScriptReason`, `EventScriptReason`,
+`AlienBaseMonthlyReason`, what `ICampaignArcResearch` only forecast, `WorldScriptEligibility.MayMatch`, and of `MissionScriptReason` the month's parts.
+
+**What stays.** `MissionScriptReason` with `SiteScriptReason`, for the ad hoc scripts of a debriefing's event: only the trial of
+`InstantEventReason` asks it (`TimeEffects.ProvesAdhocMissions`). `ReserveOperationBaseCreation` serves it and the interception. Their bounds are
+literals, 4,096 scripts and 100,000,000 steps (1,000,000 in the fixtures until S14), so their three sentences are bounds now and no marks.
+
+**Each deleted sentence with its reason** (ADR 0058). The sentences that the kept proof still has are named too, for the month and the commands:
+
+| Sentence | Reason |
+|---|---|
+| The work limits of arc, mission and event scripts, of "Alien base monthly processing ...", of a script's base targeting and of new operation bases | Played |
+| "Arc scripts exceed the supported reference limit.", "Arc research exceeds the supported automatic-topic limit.", "Alien bases or mission sites exceed the supported population limit." | Played |
+| "Site mission location history exceeds the supported limit." | Played in the month; the reference has no limit, and neither has a save |
+| "Site mission script region listing and selection timelines disagree." | Played where a listed region has a weight. Where none has, the reference draws without end: a guard made a refusal, "Site script has no selectable candidate region." |
+| "Arc research score exceeds the supported range.", "Mission script run counter is exhausted.", "Mission script condition is outside the supported range.", "A mission script's first wave spawn timer ...", "Mission operation base activity ...", "... birth sequence is exhausted." | Refused by execution: checked arithmetic, the general sentence; the activity by its own |
+| "Arc research diary exceeds its supported population or identity range." | A guard made a refusal: `AppendResearchDiary`, "Research diary exceeds ...". It was "Research diary capacity was not reserved before the transition." |
+| "Arc research requires a headquarters base.", "Required arc research '...' does not exist." | Moved: `ICampaignArcResearch.Grant`, same sentences |
+| "Required event '...' does not exist.", an event's timer, its count and weights past the range | Refused by execution: `WorldEventScriptSelection` and `Schedule`. An event that an earlier script of the month spawned has no weight any more, as in the reference |
+| "Mission scripts share label ...", "Mission script delay exceeds the supported range.", "Mission script cannot locate a valid player base region.", "Mission script strategy has no table for its selected region." | Moved: `RunMissionScriptCommands`, `Delay`, `SelectBaseTargetMission`, same sentences. A delay is refused for the sum that is drawn |
+| "A mission script reaches a mission, region or race ...", "Mission script strategy references an unavailable region." | Moved: `RunMissionScriptCommands`, the first sentence for both |
+| "Site mission script references an unavailable region.", "Site mission script cannot locate a player base region.", a site mission without waves | Moved: `SiteScriptCandidates`; the waves by the boundary's sentence |
+| "Alien mission IDs or population exceed the supported limit." | The population moved, same sentence; a held number refused by its draw, an exhausted counter by the general sentence |
+| "Mission operation base identity is ambiguous." | Moved: `InitializeMissionOperation`, same sentence. The first of two bases that share a marker and number plays, as in S7. The interception's forecast asks `MissionOperationReason` |
+| "Mission operation references an unavailable alien base deployment." | Moved: `PlanMissionOperation`, same sentence, which the interception's forecast calls too |
+| "Mission script strategy cannot refresh an empty region distribution." | Played in the month: the strategy gives no region and the script fails, as in a build of the reference without asserts (`AlienStrategy::chooseRandomRegion` asserts, `processCommand` returns false; ADR 0045). The debriefing's proof keeps it |
+| "Earlier mission scripts can exhaust a required strategy region table." | Refused by execution where such a table is drawn: "Mission script strategy has no table for its selected region." |
+| "Site mission script has no valid mission distribution." | An empty list fails the script, as in the reference; a mission that is not defined is refused by execution, by the boundary's sentence |
+| "Site script generated mission is outside its candidate list." | Played where the generated mission has a valid area, as `processCommand` tries it first. Where it has none the reference reads past its list: refused by execution, "Site script generated a mission outside its candidate list that has no valid area." |
+| "Cannot spawn mission site, invalid spawn zone." | Refused by execution, same sentence: `WorldMissionSiteSelection.Candidates` |
+| "Mission operation base IDs are exhausted or collide.", "... marker is another kind ...", "... hunting timer cannot be negative." | Refused by execution: `SpawnMissionAlienBase` with the sentences of an objective's base, and the draw |
+| "Alien base upgrade hunting timer cannot be negative.", "Alien base upgrades can collide with another world target's marker identity.", "Alien race evolution reaches the reference 100-transition limit." | Moved: the upgrade that is drawn, same sentences |
+| "Monthly world preflight failed after calendar advancement: ..." | Gone: what execution refuses there refuses the month's tick |
+
+- **A refusal follows the draws,** in the month as in the commands: a race, a mission, a region, a delay, an event or an upgrade that is not drawn
+  refuses nothing. So the command also plays past a number that no script draws, which S7 had left to this slice.
+- **Invalid data in a command** (a weight past the range, a base's zone that is empty) now blocks it. It threw before, and a throw stops the campaign:
+  `EnterCampaignWorld` caught it only around the forecasts.
+- **An upgrade of a base that shares its marker and number** takes what names them only if it is the first, which a load finds.
+- **The interception's forecast** answers with a reason where the plan of its operation base throws; the step itself runs on the campaign. So does the
+  debriefing's forecast of a landed UFO's loss. A retaliation whose region leads to one that no rule defines has a sentence of its own, without an
+  operation base as well: the reference would throw at the mission's first wave.
+- **An overflow in the month's accounts** is named "the month's tick", no longer "the month's scheduling", which the commands keep.
+- **The proof has a test for each of its refusals** (`StrategicEventProofTests`), by scripts that the trial of the event does not run.
+- **The proof is not wider than before:** what the debriefing itself changes can still make a script eligible that it did not see (ADR 0058).
+
+Some twenty-five of the moved checks were taken back in one batch, and a test failed for each (`StrategicMonthPromotionTests` and the classes of the
+scripts). The tests that only met a budget or a limit that plays now assert that it plays, or are gone (the monthly bases' two, one of the sites' history).
 
 ## Left to build on
 
@@ -860,7 +918,7 @@ From this branch:
   `PrivateStrategicWorldTests.AssertLikeADirectRun` runs the control of a private save.
 - **S3b:** the slices' new numbers, the tables of what goes and stays, the guards and the values to check in execution,
   above. Kept designs for S15: the 64-bit negative speed and the raw point (ADR 0058). Kept proofs, by literal bounds
-  (ADR 0058): a research grant (built in S6) and an event's ad hoc missions (S11) for the debriefing, a new operation base (S8)
+  (ADR 0058): a research grant (built in S6) and an event's ad hoc missions (built in S11) for the debriefing, a new operation base (S8)
   for the interception too; and without a bound the check before a craft is removed (`PlanReason`), for a production's start and
   a base defense.
 - **S4:** `IFiveSecondEvents.DueEvent` and `CampaignState.DueFiveSecondEvent` (asks it in a test);
@@ -882,22 +940,22 @@ From this branch:
   relaunch and its use by a production), which a check of a craft joins; `WorldPosition.Fold` at the relaunch. Kept until S12 though no tick asks
   for it: `ICampaignProductionPreflight.ForecastStocks` with `RetargetingInputsUnproven`, `UfoRetargetingWork`, `CraftTargetRemovalWork` and
   `ForecastFollowers`, and `CraftServicing.TryForecastRearmRange`; only tests read them.
+- **S11:** `CampaignState.ExecuteOnShadow` (a command that runs a longer level); `TimeEffects.ProvesAdhocMissions`;
+  `StrategicMonthPromotionTests` (what a script of the month cannot run, each in the month, the command and the entry), which a check of a
+  script joins; `StrategicEventProofTests` for the proof of a debriefing's event; `BattleDebriefingFinishTests.OutcomeArena`. A command that adopts a shadow ends by hand what an adoption leaves, as the quotes.
 
 ## Next
 
-**S11, the month and the entry into the world** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S11; ADR 0058, "Commands that run a
-longer level use a shadow too", "The debriefing keeps its proof of an event's ad hoc missions").
+**S12, the forecasts of production, transfers and servicing** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S12).
 
-- `EnterCampaignWorld` and the internal scheduling commands (`ScheduleMonthlyWorldArcs`, `-Missions`, `-Events`, `ScheduleAdhocWorldMissions`,
-  `AdvanceMonthlyWorldAlienBases`) on a shadow that is adopted, by the helper of a promoted tick: a refusal blocks the command and changes nothing.
-- What goes: `WorldSchedulingReason` with the reasons of arc, mission and event scripts, those of `CampaignWorldAlienBaseMonthly`, and execution's
-  `ScriptCountBudget` and the budget of `EvolvedRace`, which keeps its literal 100 transitions.
-- What stays, without the month's parts and with literal bounds: `MissionScriptReason` with `SiteScriptReason` for the ad hoc scripts of a
-  debriefing's event (`InstantEventReason` alone asks), and `ReserveOperationBaseCreation` for it and for the interception command.
-- "S3b" above lists the guards of the month ("Monthly world preflight failed after calendar advancement", which then must refuse, not stop the
-  campaign) and the values to check in execution. A draw's number that is held is refused at its draw; the scheduling command still refuses a held
-  number that no script draws (S7), which ends here.
-- A test with an event whose drawn choice runs and whose other choice cannot (the plan's row has the cases).
-- Regenerate the inventories; the staged mode over the classes of the month, the scheduling and the debriefing's events.
+- What goes: `CampaignProductionStockForecast`, the other `CampaignProduction*Forecast` and `*Preflight` files, `ProductionOutputEnvelope`,
+  `ProductionAccountingCapacity`, `PreflightTransfers`, `CraftServicing.TryForecastRearm*`, `CampaignWorldProductionCounters`, and what "S10" in "Left
+  to build on" kept for them: `ForecastStocks` with `RetargetingInputsUnproven`, `UfoRetargetingWork`, `CraftTargetRemovalWork`, `ForecastFollowers`.
+- What stays: `ProducedCraftLogistics` of `CampaignProductionCraftPreflight`, which is execution's; `PreflightServicing`, which
+  `CampaignReadinessQueries` asks; `PlanReason` for the start of a production.
+- Before a sentence goes: its reason from ADR 0058, and a check in execution first for a value that only the forecast looked at, with a test that
+  fails without it. "S3b" above lists the slice's guards and values. The sentence "Production arrivals exhaust ..." is still the products' own.
+- `StrategicForecastBudgetTests` and `StrategicLongerTickTests` use `UfoRetargetingWork` as their test handler's budget: give them another one while any is left.
+- Regenerate the inventories; the staged mode over the classes of production, transfers and servicing.
 
-Then S12 (production, transfers and servicing). Open decisions: none.
+Then S13 (research). Open decisions: none.

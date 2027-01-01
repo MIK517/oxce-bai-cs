@@ -150,7 +150,7 @@ public sealed class StrategicOperationBaseSpawnTests
     }
 
     [Fact]
-    public void ComposedCreationReservesSharedMarkerIdsAndCombinedScoreBeforeMutation()
+    public void ComposedCreationSharesTheMarkersIdsAndRefusesACombinedScorePastTheRange()
     {
         var content = LoadCreation(2, additional: true);
         var initial = CreateSnapshot(content, "Composed operation base creation") with { RandomState = 17 };
@@ -168,20 +168,20 @@ public sealed class StrategicOperationBaseSpawnTests
                 region with { ActivityAlien = [int.MaxValue - 13] }).ToArray()
         };
         campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertCommandBlocked(campaign, "Mission operation base activity exceeds the supported range.");
+        AssertCommandBlocked(campaign, "UFO alien activity exceeds the supported range.");
     }
 
     [Fact]
-    public void CreationIdsAndMarkerCollisionsAreCheckedBeforeRng()
+    public void AnExhaustedOrHeldBaseNumberRefusesTheCreation()
     {
         var content = LoadCreation(2);
         var initial = CreateSnapshot(content, "Operation base identity limits") with { RandomState = 17 };
         var campaign = CampaignState.Restore(initial.WithNextId("STR_ALIEN_BASE", int.MaxValue),
             content, new SplitMix64RandomSource(17));
-        AssertCommandBlocked(campaign, "Mission operation base IDs are exhausted or collide.");
+        AssertCommandBlocked(campaign, "A number computed in the month's scheduling exceeds the supported range.");
         initial = initial with { World = initial.World with { AlienBases = [new(1, "OPERATION_BASE", "RACE_A", 0.2, 0.1)] } };
         campaign = CampaignState.Restore(initial.WithNextId("STR_ALIEN_BASE", 1), content, new SplitMix64RandomSource(17));
-        AssertCommandBlocked(campaign, "Mission operation base IDs are exhausted or collide.");
+        AssertCommandBlocked(campaign, IdentityHeld("STR_ALIEN_BASE", 1));
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed class StrategicOperationBaseSpawnTests
             var initial = CreateSnapshot(content, "Invalid operation base zone") with { RandomState = 17 };
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
             var before = campaign.Capture();
-            Assert.Throws<InvalidDataException>(() => campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)));
+            Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events));
             Assert.Equivalent(before, campaign.Capture(), strict: true);
         }
         var reusable = LoadCreation(3, zone: 99);
@@ -232,12 +232,13 @@ public sealed class StrategicOperationBaseSpawnTests
     }
 
     [Fact]
-    public void CombinedLocationSearchWorkStopsTheWholeBatchBeforeRng()
+    public void ManyCreationsAreNoWorkLimitOfTheirSearches()
     {
         var content = LoadCreation(2, extraScripts: 450);
         var initial = CreateSnapshot(content, "Operation base work bound") with { RandomState = 17 };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertCommandBlocked(campaign, "Mission operation base creation exceeds the supported work limit.");
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+        Assert.Equal(451, campaign.Capture().World.AlienBases.Count);
     }
 
     [Fact]
@@ -299,13 +300,13 @@ public sealed class StrategicOperationBaseSpawnTests
     }
 
     [Fact]
-    public void ExhaustedBirthSequenceBlocksBeforeRngAndInconsistentBirthIdentityIsRejected()
+    public void AnExhaustedBirthSequenceRefusesTheCreationAndInconsistentBirthIdentityIsRejected()
     {
         var content = LoadCreation(2);
         var initial = CreateSnapshot(content, "Operation base birth capacity") with { RandomState = 17 };
         initial = initial with { World = initial.World with { AlienBaseBirthSequence = ulong.MaxValue } };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertCommandBlocked(campaign, "Mission operation base birth sequence is exhausted.");
+        AssertCommandBlocked(campaign, "A number computed in the month's scheduling exceeds the supported range.");
         initial = initial with
         {
             World = initial.World with
@@ -319,13 +320,12 @@ public sealed class StrategicOperationBaseSpawnTests
     }
 
     [Fact]
-    public void ABaseIdentityTwoBasesShareStopsTheScriptThatMayChooseItAtTheScriptBoundary()
+    public void ABaseIdentityTwoBasesShareRefusesTheScriptThatChoosesTheSecond()
     {
         // Restore forbids only a shared deployment and id; a saved mission names its base by marker and id, which two
-        // bases of one marker and id do not tell apart (ADR 0045, S16a). A script treats it as the boundary; a retaliation start
-        // reports the identity reason itself.
+        // bases of one marker and id do not tell apart (ADR 0045, S16a): a load finds the first, so only the second refuses.
         var content = LoadCreation(4, twin: true);
-        CampaignState Load(int twinId)
+        CampaignState Load(int twinId, ulong seed = 17)
         {
             var initial = CreateSnapshot(content, "Operation base ambiguous identity") with { RandomState = 17 };
             initial = initial with
@@ -340,13 +340,25 @@ public sealed class StrategicOperationBaseSpawnTests
                     ],
                 },
             };
-            return CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
+            return CampaignState.Restore(initial with { RandomState = seed }, content, new SplitMix64RandomSource(seed));
         }
         // The control: the same snapshot with a distinct id runs the script and binds a base.
         var control = Load(2);
         Assert.Empty(control.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
         Assert.NotNull(Assert.Single(control.Capture().World.Missions).AlienBase);
-        AssertCommandBlocked(Load(1), "A mission script reaches a mission, region or race the content does not define or cannot start.");
+        var refused = 0;
+        for (ulong seed = 1; seed <= 16; seed++)
+        {
+            var campaign = Load(1, seed);
+            if (campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events.Count == 0)
+                Assert.Equal(0.2, Assert.Single(campaign.Capture().World.Missions).AlienBase!.Longitude);
+            else
+            {
+                refused++;
+                AssertCommandBlocked(Load(1, seed), "Mission operation base identity is ambiguous.");
+            }
+        }
+        Assert.InRange(refused, 1, 15);
     }
 
     [Theory]
@@ -366,7 +378,7 @@ public sealed class StrategicOperationBaseSpawnTests
             initial = initial.WithNextId(marker, craft.Id);
         }
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertCommandBlocked(campaign, reason ?? "Mission operation base IDs are exhausted or collide.");
+        AssertCommandBlocked(campaign, reason ?? IdentityHeld(marker, 1));
     }
 
     [Fact]
@@ -434,9 +446,9 @@ public sealed class StrategicOperationBaseSpawnTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ABaseSharingTheMissionCounterIsCheckedAgainstTheSavedTargetsOfTheWholeWindow(bool site)
+    public void ABaseSharingTheMissionCounterIsRefusedANumberThatATargetHolds(bool site)
     {
-        // The mission takes id 1 and the base 2: a saved base or site of the marker with id 2 is in the window.
+        // The mission takes id 1 and the base 2: a saved base or site of the marker holds 2.
         var content = LoadCreation(2, marker: "ALIEN_MISSIONS");
         var initial = CreateSnapshot(content, "Operation base shared window") with { RandomState = 17 };
         initial = initial with
@@ -444,8 +456,7 @@ public sealed class StrategicOperationBaseSpawnTests
             World = site ? initial.World with { MissionSites = [new(2, "CREATE_OPERATION", "OPERATION_BASE", "RACE_A", 1, 0.5, 36000)] } :
                 initial.World with { AlienBases = [new(2, "OPERATION_BASE", "RACE_A", Degrees(8), Degrees(2))] },
         };
-        AssertCommandBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Alien mission IDs or population exceed the supported limit.");
+        AssertCommandBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), IdentityHeld("ALIEN_MISSIONS", 2));
     }
 
     [Theory]
@@ -454,10 +465,9 @@ public sealed class StrategicOperationBaseSpawnTests
     [InlineData("site", "STR_ALIEN_BASE")]
     [InlineData("base", "ALIEN_MISSIONS")]
     [InlineData("base", "STR_ALIEN_BASE")]
-    public void AMonthPlaysPastANumberThatNoScriptDrawsWhereTheCommandIsRefused(string held, string marker)
+    public void AMonthAndTheCommandPlayPastANumberThatNoScriptDraws(string held, string marker)
     {
-        // The command runs on the campaign, so every number that its scripts could draw has to be free. The month's tick runs on a
-        // shadow, where only a draw of the number refuses it: the second script's condition fails and it draws nothing.
+        // Both run on a shadow, where only a draw of the number refuses them: the second script's condition fails and it draws nothing.
         var content = LoadCreation(2, marker: marker, extraScripts: 1, unmetSecond: true);
         var initial = CreateSnapshot(content, "Operation base undrawn number") with { RandomState = 17, Time = new CampaignTime(7, 31, 1, 1999, 23, 59, 55) };
         CampaignState Load(int id) => CampaignState.Restore(initial with
@@ -467,16 +477,16 @@ public sealed class StrategicOperationBaseSpawnTests
                 initial.World with { Missions = [new(id, "CREATE_OPERATION", "OPERATION_REGION", "RACE_A", 1, 1, 900_000, 0, -1)] },
         }, content, new SplitMix64RandomSource(17));
         var (drawn, undrawn) = marker == "ALIEN_MISSIONS" ? (held == "mission" ? 1 : 2, 3) : (1, 2);
-        AssertCommandBlocked(Load(undrawn), marker == "ALIEN_MISSIONS" ? "Alien mission IDs or population exceed the supported limit." :
-            "Mission operation base IDs are exhausted or collide.");
+        var reason = held == "mission" ? "A new alien mission id 1 is already held by another mission." : IdentityHeld(marker, drawn);
+        AssertCommandBlocked(Load(drawn), reason);
+        Assert.Empty(Load(undrawn).Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
         var campaign = Load(undrawn);
         AssertTimePromoted(campaign);
         Assert.Equal(undrawn, campaign.Capture().NextIds[marker]);
-        AssertTimeRefused(Load(drawn), held == "mission" ? "A new alien mission id 1 is already held by another mission." :
-            $"A new {marker} identity {drawn} is already held by another target.");
+        AssertTimeRefused(Load(drawn), reason);
     }
 
-    private const string TargetKindReason = "Mission operation base marker is another kind of target's type name.";
+    private const string TargetKindReason = "Base objective marker is another kind of target's type name.";
 
     [Theory]
     [InlineData(false)]
@@ -496,7 +506,7 @@ public sealed class StrategicOperationBaseSpawnTests
                     owner with { Crafts = [.. owner.Crafts, craft] }, .. initial.Bases.Skip(1)],
             }, content, new SplitMix64RandomSource(17));
         }
-        AssertCommandBlocked(Load(2), "Alien mission IDs or population exceed the supported limit.");
+        AssertCommandBlocked(Load(2), IdentityHeld("ALIEN_MISSIONS", 2));
         var campaign = Load(3);
         Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
         Assert.Equal(2, Assert.Single(campaign.Capture().World.AlienBases).Id);
@@ -517,11 +527,11 @@ public sealed class StrategicOperationBaseSpawnTests
             }, .. initial.Bases.Skip(1)],
         };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertCommandBlocked(campaign, "Mission operation base IDs are exhausted or collide.");
+        AssertCommandBlocked(campaign, IdentityHeld("SHIP", 11));
     }
 
     [Fact]
-    public void RegionalBaseCandidateGeometryIsIncludedInTheWholeBatchWorkBound()
+    public void ManyRegionalBaseCandidatesAreNoWorkLimit()
     {
         var content = LoadCreation(3, regionAreaCopies: 1000);
         var initial = CreateSnapshot(content, "Regional operation candidate work").WithNextId("STR_ALIEN_BASE", 501) with
@@ -537,7 +547,7 @@ public sealed class StrategicOperationBaseSpawnTests
             },
         };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertCommandBlocked(campaign, "Mission script base targeting exceeds the supported work limit.");
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
     }
 
     [Fact]
@@ -546,7 +556,7 @@ public sealed class StrategicOperationBaseSpawnTests
         var content = LoadCreation(2, huntTimer: -1);
         var campaign = CampaignState.Restore(CreateSnapshot(content, "Invalid operation birth timer"),
             content, new SplitMix64RandomSource(17));
-        AssertCommandBlocked(campaign, "Mission operation base hunting timer cannot be negative.");
+        AssertCommandBlocked(campaign, "Base objective hunting timer cannot be negative.");
     }
 
     private static Oxce.Mods.Rulesets.Content.RuntimeContent LoadCreation(

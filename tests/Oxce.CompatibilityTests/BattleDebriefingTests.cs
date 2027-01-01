@@ -867,6 +867,14 @@ public sealed class BattleDebriefingTests
     }
 
     [Fact]
+    public void ALostLandedUfoWhoseRetaliationsRegionLeadsToAnUndefinedOneRefusesTheDebriefing()
+    {
+        // The port's own sentence where the plan of an operation base, and later the mission's first wave, would throw.
+        var arena = Landed(rules: static rules => WithRetaliation(rules) + "\nregions:\n  - type: REGION\n    missionRegion: MISSING\n");
+        Assert.Equal("A retaliation region's mission region is not defined.", RefusedBy(arena));
+    }
+
+    [Fact]
     public void ALandedUfoBeforeTheFirstMonthRecordsNoRaceAndTriggersNoRetaliation()
     {
         // A month of -1 cannot start a battle, so the campaign is restored with it afterwards (DebriefingState.cpp:1341-1358: the race and the retaliation need a month).

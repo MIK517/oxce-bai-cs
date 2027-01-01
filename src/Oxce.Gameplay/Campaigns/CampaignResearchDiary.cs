@@ -20,6 +20,7 @@ public sealed record ResearchDiaryEntrySnapshot(string RuleId, uint Year, uint M
 public sealed partial class CampaignState
 {
     public const int MaximumResearchDiaryEntries = 100_000;
+    private const string ResearchDiaryCapacityReason = "Research diary exceeds its supported population or identity range.";
     private const string NewResearchDiaryKeyPrefix = "research-diary:new:";
     private List<ResearchDiaryEntrySnapshot> _researchDiary = [];
     private ulong _researchDiarySequence;
@@ -31,7 +32,7 @@ public sealed partial class CampaignState
     private void AppendResearchDiary(string id, ResearchDiscoverySource source, string sourceName)
     {
         if (!ResearchDiaryCapacityFits(1))
-            throw new InvalidOperationException("Research diary capacity was not reserved before the transition.");
+            throw new UnsupportedTickException(ResearchDiaryCapacityReason);
         var key = NewResearchDiaryKeyPrefix + (++_researchDiarySequence).ToString(System.Globalization.CultureInfo.InvariantCulture);
         _researchDiary.Add(new(id, (uint)Time.Year, (uint)Time.Month, (uint)Time.Day, (byte)source, sourceName)
         { PreservationKey = key });
@@ -96,7 +97,7 @@ public sealed partial class CampaignState
             if (ResearchDiaryCapacityFits(additions)) return null;
         }
         return work > ForecastLimits.Work ? ForecastLimits.ResearchDiaryForecastsWork :
-            "Research diary exceeds its supported population or identity range.";
+            ResearchDiaryCapacityReason;
     }
 
     private void RestoreResearchDiary(CampaignSnapshot snapshot)

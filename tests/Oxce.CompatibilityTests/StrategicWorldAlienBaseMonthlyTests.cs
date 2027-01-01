@@ -130,9 +130,8 @@ public sealed class StrategicWorldAlienBaseMonthlyTests
     [Theory]
     [InlineData("MONTHLY_futureTimeline", "Alien base upgrade timeline has no entry for its current age.")]
     [InlineData("MONTHLY_badUpgrade", "Alien base upgrade hunting timer cannot be negative.")]
-    [InlineData("MONTHLY_badEvolutionUpgrade", "Alien race evolution reaches the reference 100-transition limit.")]
     [InlineData("MONTHLY_overflowWeights", "Alien base mission weights exceed the supported range.")]
-    public void EveryReachableOutcomeIsCheckedBeforeAnyBaseOrRandomnessChanges(string deployment, string reason)
+    public void AnOutcomeThatCannotRunRefusesTheWholePhase(string deployment, string reason)
     {
         var content = Load();
         var snapshot = Snapshot(content, "MONTHLY_upgrade");
@@ -145,7 +144,38 @@ public sealed class StrategicWorldAlienBaseMonthlyTests
     }
 
     [Fact]
-    public void PotentialMarkerCollisionStopsBeforeReferenceRewiring()
+    public void AnUpgradeWhoseEvolutionNeverEndsRefusesTheMonthOnlyWhenItIsDrawn()
+    {
+        var content = Load();
+        var snapshot = Snapshot(content, "MONTHLY_badEvolutionUpgrade", 2) with { Time = new(1, 31, 1, 1999, 23, 59, 55) };
+        AssertTimeRefusedByItsDraws(content, snapshot, "Alien race evolution reaches the reference 100-transition limit.",
+            static after => Assert.Single(after.World.AlienBases).DeploymentId == "MONTHLY_NEW");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AnUpgradeTakesTheReferencesOnlyOfTheFirstBaseOfAMarkerAndNumber(int upgraded)
+    {
+        // Two bases that share a marker and a number: a craft's destination names the first, as the load finds it (ADR 0045).
+        var content = Load();
+        var target = new WorldTargetReference(WorldTargetKind.AlienBase, "STR_ALIEN_BASE", 2, 0.2, 0.1);
+        var snapshot = Snapshot(content, "MONTHLY_noWeights").WithCraft("SHIP", craft => craft with
+        { Logistics = craft.Logistics! with { Status = "STR_OUT", Destination = target } });
+        // Restore refuses a shared deployment and number, so the other base has another deployment of the same marker.
+        AlienBaseSnapshot[] bases = [new(2, "MONTHLY_noWeights", "RACE_A", 0.2, 0.1) { StartMonth = 1, PreservationKey = "one" },
+            new(2, "MONTHLY_noWeights", "RACE_A", 0.2, 0.1) { StartMonth = 1, PreservationKey = "two" }];
+        bases[upgraded] = bases[upgraded] with { DeploymentId = "MONTHLY_upgrade" };
+        snapshot = snapshot with { World = snapshot.World with { AlienBases = bases } };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(40));
+        Assert.Empty(campaign.Execute(new AdvanceMonthlyWorldAlienBases()).Events);
+        Assert.Equal("MONTHLY_NEW", campaign.Capture().World.AlienBases[upgraded].DeploymentId);
+        Assert.Equal(upgraded == 0 ? "STR_ALIEN_BASE_NEW" : "STR_ALIEN_BASE",
+            campaign.Capture().Bases[0].Crafts.First(static craft => craft.RuleId == "SHIP").Logistics!.Destination!.TypeId);
+    }
+
+    [Fact]
+    public void AMarkerCollisionRefusesTheUpgrade()
     {
         var content = Load();
         var snapshot = Snapshot(content, "MONTHLY_upgrade");
@@ -158,7 +188,7 @@ public sealed class StrategicWorldAlienBaseMonthlyTests
     }
 
     [Fact]
-    public void PotentialSiteMarkerCollisionStopsBeforeSaveTargetsCanBeReclassified()
+    public void ASiteMarkerCollisionRefusesTheUpgrade()
     {
         var content = Load();
         var snapshot = Snapshot(content, "MONTHLY_upgrade");
@@ -238,40 +268,6 @@ public sealed class StrategicWorldAlienBaseMonthlyTests
             Reload(content, CampaignState.Restore(after, content, new SplitMix64RandomSource(40)), 40, "monthly-marker-classification.sav");
         }
         TestFixtures.AssertJsonEqual(oracle.RootElement.GetProperty("markerRows"), JsonSerializer.SerializeToUtf8Bytes(rows));
-    }
-
-    [Fact]
-    public void ExcessiveBasePopulationIsRejectedBeforeUpgradeSelection()
-    {
-        var content = Load();
-        var snapshot = Snapshot(content, "MONTHLY_noWeights");
-        snapshot = snapshot with
-        {
-            World = snapshot.World with
-            {
-                AlienBases = Enumerable.Range(1, 100_001).Select(id => new AlienBaseSnapshot(id,
-                "MONTHLY_noWeights", "RACE_A", 0.2, 0.1)).ToArray()
-            }
-        };
-        AssertBlocked(content, snapshot, "Alien bases or mission sites exceed the supported population limit.");
-    }
-
-    [Fact]
-    public void ExcessiveReferenceRepairWorkStopsBeforeAnyUpgrade()
-    {
-        var content = Load();
-        var snapshot = Snapshot(content, "MONTHLY_upgrade");
-        snapshot = snapshot with
-        {
-            World = snapshot.World with
-            {
-                AlienBases = Enumerable.Range(1, 100).Select(id => new AlienBaseSnapshot(id,
-                    "MONTHLY_upgrade", "RACE_A", 0.2, 0.1)).ToArray(),
-                Missions = Enumerable.Range(1, 10_001).Select(id => new AlienMissionSnapshot(id,
-                    "MISSION_SCOUT", "REGION", "RACE_A", 0, 0, 9000, 0, -1)).ToArray(),
-            }
-        };
-        AssertBlocked(content, snapshot, "Alien base monthly processing exceeds the supported work limit.");
     }
 
     [Fact]

@@ -139,7 +139,7 @@ public sealed class CampaignCapabilityRegistryTests
             "interception start", "destroyed UFO interception cleanup", "destroyed UFO cleanup", "interception waits"],
             table.HandlerNames(CampaignTimeTrigger.FiveSeconds));
         Assert.Equal<string>(
-            ["monthly report", "event windows", "containment decision", "interceptions", "battle", "landing confirmations", "monthly world scheduling", "craft servicing",
+            ["monthly report", "event windows", "containment decision", "interceptions", "battle", "landing confirmations", "craft servicing",
                 "research and production", "production price scripts", "transfers"],
             table.PreflightNames);
         var commandTypes = typeof(ICampaignCommand).Assembly.GetTypes()
