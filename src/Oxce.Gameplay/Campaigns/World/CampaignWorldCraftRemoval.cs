@@ -16,8 +16,6 @@ internal interface ICampaignCraftRemoval
     /// the hangar, which report no removal, ask for it once the craft is gone.
     /// </summary>
     void CloseInterceptionsOfRemovedCrafts();
-    string? ForecastFollowers(IReadOnlyDictionary<int, List<CampaignState.CraftState>> crafts,
-        string typeId, int id, ref long work);
 }
 
 internal sealed partial class CampaignWorld : ICampaignCraftRemoval
@@ -80,27 +78,6 @@ internal sealed partial class CampaignWorld : ICampaignCraftRemoval
             if (ufo.Destination is { Kind: WorldTargetKind.Craft } target && target.TypeId == typeId && target.Id == id &&
                 (ufo.Hunting || ufo.Escorting)) _ufos[index] = WorldHunting.Restore(ufo);
         }
-    }
-
-    string? ICampaignCraftRemoval.ForecastFollowers(IReadOnlyDictionary<int, List<CampaignState.CraftState>> crafts,
-        string typeId, int id, ref long work)
-    {
-        foreach (var owner in campaign.BaseStates)
-        {
-            var sources = crafts[owner.Id];
-            work += sources.Count;
-            if (work > MaximumWorldWork) return ForecastLimits.CraftTargetRemovalWork;
-            for (var index = 0; index < sources.Count; index++)
-            {
-                var craft = sources[index];
-                if (craft.Logistics is not { Destination: { Kind: WorldTargetKind.Craft } target } state ||
-                    target.TypeId != typeId || target.Id != id) continue;
-                if (!CraftLogistics.TryEffectiveSpeedMaximum(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
-                    state.Weapons, campaign.Content.RuntimeRules, out _)) return SpeedRangeReason;
-                sources[index] = craft with { Logistics = ReturnRemovedCraftFollower(owner, craft, state) };
-            }
-        }
-        return null;
     }
 
     private string? RemovedFollowerReason(CampaignState.BaseState owner, RuntimeCraftRule rule, CraftLogisticsState state)

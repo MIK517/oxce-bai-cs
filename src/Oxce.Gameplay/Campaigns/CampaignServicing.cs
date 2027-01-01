@@ -20,13 +20,15 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
     private void RegisterCraftServicing(CampaignCapabilityRegistry registry)
     {
         registry.Operation<ICampaignCraftFuelStock>(this);
-        registry.Preflight(CampaignPreflightOrder.Servicing, "craft servicing", (_, highest) =>
-            highest >= CampaignTimeTrigger.ThirtyMinutes ? PreflightServicing() : null);
         registry.Timed(CampaignTimeTrigger.OneHour, CampaignTimeOrder.HourCraftServicing, "craft servicing", ServiceCraftsHourly);
         registry.Timed(CampaignTimeTrigger.ThirtyMinutes, CampaignTimeOrder.ThirtyMinutesRefuel, "craft refuelling", RefuelCrafts);
     }
 
-    private string? PreflightServicing()
+    /// <summary>
+    /// What the readiness screen says of values that servicing cannot use, of every craft and facility as it stands. A tick checks
+    /// them only where it uses them (ADR 0058).
+    /// </summary>
+    private string? ServiceLimitation()
     {
         foreach (var owner in _bases)
         {

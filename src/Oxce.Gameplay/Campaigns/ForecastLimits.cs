@@ -36,9 +36,8 @@ internal static class ForecastLimits
 
     /// <summary>
     /// How many times its bound a budget allows while <see cref="Unbudgeted"/> (audit S1-H1, S1-M3). The ceiling keeps two
-    /// cases a refusal rather than a defect or a stall: a charge that is a product of save and rule values (a craft
-    /// population of requested units times a produced quantity reaches 2^62), and the proof-style forecasts whose work is
-    /// not execution's (the region proof scans a rectangle's boundary grid against every region area where execution locates
+    /// cases a refusal rather than a defect or a stall: a charge that is a product of save and rule values, and the
+    /// proof-style forecasts whose work is not execution's (the region proof scans a rectangle's boundary grid against every region area where execution locates
     /// one point; the research branch enumeration). The largest bound, 10^8, times this stays far
     /// below the range, so a sum of a charge and a budget cannot overflow.
     /// </summary>
@@ -70,11 +69,7 @@ internal static class ForecastLimits
     /// </summary>
     internal static readonly IReadOnlySet<string> BudgetMarkReasons = new HashSet<string>(StringComparer.Ordinal)
     {
-        CraftProductionIdForecastsWork, CraftProductionWork, CraftTargetRemovalWork,
-        ProductionArrivalsWork, RandomProductionHistoryWork, ResearchDiaryForecastsWork, ResearchRecoveryWork,
-        ResearchScoreForecastsWork, SoldierProductionWork, UfoRetargetingWork,
-        ArrivalItemReuseWork, ProductionAccountingWork,
-        ProductionStaffingWork, ResearchCustomCountersWork,
+        ResearchDiaryForecastsWork, ResearchRecoveryWork, ResearchScoreForecastsWork, ResearchCustomCountersWork,
     };
 
     /// <summary>True when <paramref name="reason"/> is an exhausted forecast budget (<see cref="BudgetMarkReasons"/>).</summary>
@@ -82,11 +77,8 @@ internal static class ForecastLimits
 
     public const string AlienBaseMissionWeightsRange = "Alien base mission weights exceed the supported range.";
     public const string AlienMissionIdsOrPopulationLimit = "Alien mission IDs or population exceed the supported limit.";
-    public const string CraftProductionIdForecastsWork = "Craft production ID forecasts exceed the supported work limit.";
-    public const string CraftProductionWork = "Craft production exceeds the supported work limit.";
     public const string CraftServiceCapacityRange = "Craft service capacity exceeds the supported range.";
     public const string CraftServiceRateRange = "Craft service rate exceeds the supported range.";
-    public const string CraftTargetRemovalWork = "Craft target removal exceeds the supported work limit.";
     public const string CraftWeaponBonusesCapacityRange = "Craft weapon bonuses exceed the supported capacity range.";
     public const string CraftWeaponServiceValuesRange = "Craft weapon service values exceed the supported range.";
     public const string MissionOperationBaseActivityRange = "Mission operation base activity exceeds the supported range.";
@@ -95,13 +87,7 @@ internal static class ForecastLimits
     public const string MissionResearchOutcomes = "Mission research exceeds the supported outcome limit.";
     public const string MissionResearchScoreRange = "Mission research score exceeds the supported range.";
     public const string MissionScriptsWork = "Mission scripts exceed the supported work limit.";
-    public const string ProducedCraftServiceValuesRange = "Produced craft service values exceed the supported range.";
     public const string ProductionAccountingRange = "Production accounting exceeds the supported range.";
-    public const string ProductionArrivalsQuantityRange = "Production arrivals exceed the supported quantity range.";
-    public const string ProductionArrivalsWork = "Production arrivals exceed the supported work limit.";
-    public const string ProductionOutputsStockRange = "Production outputs exceed the supported stock range.";
-    public const string ProductionProgressRange = "Production progress exceeds the supported range.";
-    public const string RandomProductionHistoryWork = "Random production history exceeds the supported work limit.";
     public const string RandomProductionWeightsRange = "Random production weights exceed the supported range.";
     public const string ResearchAndProductionScoresRange = "Research and production scores exceed the supported range.";
     public const string ResearchDiaryForecastsWork = "Research diary forecasts exceed the supported work limit.";
@@ -109,24 +95,14 @@ internal static class ForecastLimits
     public const string ResearchRefundsStockRange = "Research refunds exceed the supported stock range.";
     public const string ResearchScoreForecastsWork = "Research score forecasts exceed the supported work limit.";
     public const string RetaliationMissionWeightsRange = "Retaliation mission weights exceed the supported range.";
-    public const string SoldierProductionWork = "Soldier production exceeds the supported work limit.";
     public const string StrategicEventWeightsRange = "Strategic event weights exceed the supported range.";
     public const string StrategicScriptWeightsRange = "Strategic script weights exceed the supported range.";
     public const string UfoAlienActivityRange = "UFO alien activity exceeds the supported range.";
     public const string UfoEscortSpeedRange = "UFO escort speed exceeds the supported range.";
     public const string UfoHuntSpeedRange = "UFO hunt speed exceeds the supported range.";
     public const string UfoHuntingStatsRange = "UFO hunting stats exceed the supported range.";
-    /// <summary>
-    /// What the forecast of production's stocks answers where it has no bound (a random output, a stock that a later project reads, a
-    /// scripted sale's proceeds). No tick asks that forecast any more; it goes with the forecasts of production (ADR 0058).
-    /// </summary>
-    public const string RetargetingInputsUnproven = "Production and stock forecasts of the UFO retargeting inputs are not proven.";
-    public const string UfoRetargetingWork = "UFO retargeting exceeds the supported work limit.";
     public const string UfoShieldArithmeticRange = "UFO shield arithmetic exceeds the supported range.";
-    public const string ArrivalItemReuseWork = "Arrival item reuse exceeds the supported work limit.";
     public const string MissionScriptBaseTargetingWork = "Mission script base targeting exceeds the supported work limit.";
-    public const string ProductionAccountingWork = "Production accounting exceeds the supported work limit.";
-    public const string ProductionStaffingWork = "Production staffing exceeds the supported work limit.";
     public const string ResearchCustomCountersWork = "Research custom counters exceed the supported work limit.";
     public const string XcomActivityRange = "X-COM activity exceeds the supported range.";
 }

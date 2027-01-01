@@ -380,10 +380,12 @@ internal sealed partial class CampaignWorld
                 Fail("A retaliation region is not defined.");
                 return;
             }
-            // AlienMission::setRegion takes the fallback region unchecked, and the reference throws where the mission reads it: at
-            // its start with an operation base, at its first wave without one.
+            // AlienMission::setRegion takes the fallback region unchecked. The reference throws where the start reads it, for an
+            // operation base in the region or for a new one. Any other mission begins, and a load before its first wave interrupts it
+            // (AlienMission::load): here it begins as that load leaves it, as a promoted tick's copy does the same (ADR 0045).
             var regionRule = Rules.Regions[regionHandle].Value;
-            if (regionRule.MissionRegionId.Length != 0 && regionRule.MissionRegion is null)
+            var undefinedRegion = regionRule.MissionRegionId.Length != 0 && regionRule.MissionRegion is null;
+            if (undefinedRegion && OperationReadsRegion(rule))
             {
                 Fail("A retaliation region's mission region is not defined.");
                 return;
@@ -414,9 +416,19 @@ internal sealed partial class CampaignWorld
                     return;
                 }
             }
+            if (undefinedRegion) created = RestoreMission(created, Rules);
             if (forecast) _createdMissions.Add(created);
             else world._missions.Add(created);
         }
+
+        // AlienMission::start: the types for the whole Earth read the region only where they make a new base.
+        private bool OperationReadsRegion(RuntimeAlienMissionRule rule) => rule.OperationType switch
+        {
+            RuntimeMissionOperationType.Space or RuntimeMissionOperationType.EarthExistingBase => false,
+            RuntimeMissionOperationType.EarthNewBase or RuntimeMissionOperationType.EarthNewBaseIfNecessary =>
+                world._alienBases.Count + _createdBases.Count == 0,
+            _ => true,
+        };
 
         private readonly List<AlienBaseSnapshot> _createdBases = [];
         private ActivityRange[]? _baseRegionScores;

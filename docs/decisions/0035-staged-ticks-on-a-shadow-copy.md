@@ -142,10 +142,10 @@ named restrictions that a forecast cannot prove.
 - **Forecasts kept (S14).** Amended by [ADR 0048](0048-forecast-budgets-and-promotion.md) (Phase 8): an exhausted
   work budget is a mark, and branch 6 deletes the forecasts of every tick, but for the three proofs that a debriefing and an
   interception ask for and the check before a command removes a craft ([ADR 0058](0058-longer-ticks-on-a-shadow.md#no-budgets-and-no-marks)).
-  The production stock, craft and staffing forecasts stay, with their refusals for what they bound
-  exactly (ranges, identities, work), because a tick they prove is not marked and so skips the shadow copy: the plan row's
-  "deleted" meant their unproven cases. Those 17 cases return one mark (`ForecastLimits.RetargetingInputsUnproven`) and the tick
-  runs on the shadow with the crafts as they stand; an exact forecast is not rebuilt for them.
+  Until branch 6 S12 deleted them, the production stock, craft and staffing forecasts stayed, with their refusals for what they bound
+  exactly (ranges, identities, work), because a tick they proved was not marked and so skipped the shadow copy: the plan row's
+  "deleted" meant their unproven cases. Those 17 cases returned one mark (`ForecastLimits.RetargetingInputsUnproven`) and the tick
+  ran on the shadow with the crafts as they stand.
 - **Cost.** One shadow copy and one adoption per promoted tick: 0.4-2.0 ms and 0.1-0.8 ms on the staged saves (Debug build,
   [status record](../battle-scripts-corpus-status.md#s12-shadow-promotion-the-mechanism-2026-12-06)). Ordinary ticks are
   unchanged. `CampaignTimeProfile` records a promoted tick's copy, preflight on the shadow, handlers, validators and adoption;

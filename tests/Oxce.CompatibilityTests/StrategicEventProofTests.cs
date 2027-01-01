@@ -1,7 +1,9 @@
+using Oxce.Core.Random;
 using Oxce.Gameplay.Battles;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Xunit;
+using static Oxce.CompatibilityTests.BattleTestSupport;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 
 namespace Oxce.CompatibilityTests;
@@ -59,12 +61,13 @@ public sealed class StrategicEventProofTests
           - {type: PROOF_TIMER, raceWeights: {0: {RACE_A: 1}}, waves: [{ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_PATROL, timer: 4294967296}]}
           - &create {type: PROOF_CREATE, points: 13, operationType: 2, operationSpawnZone: 1, operationBaseType: PROOF_BASE, raceWeights: {0: {RACE_A: 1}}, waves: [{ufo: UFO_SCOUT, count: 1, trajectory: TRAJ_PATROL, timer: 3000}]}
           - {<<: *create, type: PROOF_NO_BASE, operationBaseType: MISSING}
+          - {<<: *create, type: PROOF_JOIN, operationType: 4}
         adhocScripts:
 
         """ + scripts;
 
     private static string Deployment(string marker = "PROOF_MARKER", int huntTimer = 90) =>
-        $"  - type: PROOF_BASE\n    alienBase: true\n    markerName: {marker}\n    huntMissionMaxFrequency: {huntTimer}\n";
+        $"  - type: PROOF_BASE\n    alienBase: true\n    markerName: {marker}\n    huntMissionMaxFrequency: {huntTimer}\n  - {{type: PROOF_TWIN, alienBase: true, markerName: {marker}}}\n";
 
     private sealed record Case(string Scripts, string Reason, Func<CampaignSnapshot, CampaignSnapshot>? Adjust = null, string Marker = "PROOF_MARKER", int HuntTimer = 90,
         bool Drawn = false);
@@ -90,6 +93,12 @@ public sealed class StrategicEventProofTests
         "runs" => new(Scripts(2, "varName: PROOF_RUNS"), "Mission script run counter is exhausted.",
             Strategy(static strategy => strategy with { MissionRuns = [new("PROOF_RUNS", int.MaxValue - 1)] })),
         "race" => new(Script(races: "0: {RACE_A: 1, MISSING: 1}"), Boundary),
+        "condition" => new(Script("conditionals: [-2147483648]"), "Mission script condition is outside the supported range.", Drawn: true),
+        "month" => new(Script(missions: "5: {MISSION_SCOUT: 1}"), "Strategic script timeline has no entry for the requested month."),
+        "missionWeights" => new(Script(missions: "0: {MISSION_SCOUT: 4294967296, MISSION_RETALIATION: 1}"), "Strategic script weights exceed the supported range."),
+        "raceWeights" => new(Script(races: "0: {RACE_A: 4294967296}"), "Strategic script weights exceed the supported range."),
+        "sharedBase" => new(Script(missions: "0: {PROOF_JOIN: 1}"), Boundary,
+            World(static world => world with { AlienBases = [new(1, "PROOF_BASE", "RACE_A", 1, 0.5), new(1, "PROOF_TWIN", "RACE_A", 1, 0.4)] })),
         "fallback" => new(Script(regions: "0: {REGION: 1, PROOF_GONE_ON: 1}"), Boundary),
         "timer" => new(Script(missions: "0: {PROOF_TIMER: 1}"), "A mission script's first wave spawn timer exceeds the supported range of the saved timer."),
 
@@ -100,6 +109,7 @@ public sealed class StrategicEventProofTests
         "strategyExhausted" => new(Scripts(2, missions: ""), "Earlier mission scripts can exhaust a required strategy region table.", Table(new KeyValuePair<string, ulong>("MISSION_SCOUT", 1))),
 
         "targetRegion" => new(Script("targetBaseOdds: 50"), "Mission script cannot locate a valid player base region.", FarBase),
+        // These 1.2 million steps and the 450 scripts of "baseWork" pass the fixtures' bound of 1,000,000, not the game's: they go with that bound (S14).
         "targetWork" => new(Scripts(100, "targetBaseOdds: 50"), Work, World(static world => world with
         { Missions = [.. world.Missions, .. Enumerable.Range(100, 12_000).Select(static id => Mission(id))] })),
 
@@ -135,6 +145,8 @@ public sealed class StrategicEventProofTests
             World(static world => world with { AlienBaseBirthSequence = ulong.MaxValue - 1 })),
         "baseHuntTimer" => new(Script(missions: Create), "Mission operation base hunting timer cannot be negative.", HuntTimer: -1),
         "baseMarker" => new(Script(missions: Create), "Mission operation base marker is another kind of target's type name.", Marker: "STR_UFO"),
+        "basePopulation" => new(Script(missions: Create), "Mission operation base population exceeds the supported limit.",
+            World(static world => world with { AlienBases = [.. Enumerable.Range(1_000, 100_000).Select(static id => new AlienBaseSnapshot(id, "PROOF_BASE", "RACE_A", 1, 0.5))] })),
         "baseActivity" => new(Scripts(2, missions: Create), "Mission operation base activity exceeds the supported range.", static snapshot => snapshot with
         { Regions = [.. snapshot.Regions.Select(static region => region.RuleId == "REGION" ? region with { ActivityAlien = [int.MaxValue - 13] } : region)] }),
         "baseWork" => new(Scripts(450, missions: Create), "Mission operation base creation exceeds the supported work limit."),
@@ -152,6 +164,11 @@ public sealed class StrategicEventProofTests
     [InlineData("delay")]
     [InlineData("runs")]
     [InlineData("race")]
+    [InlineData("condition")]
+    [InlineData("month")]
+    [InlineData("missionWeights")]
+    [InlineData("raceWeights")]
+    [InlineData("sharedBase")]
     [InlineData("fallback")]
     [InlineData("timer")]
     [InlineData("strategyRegion")]
@@ -178,18 +195,31 @@ public sealed class StrategicEventProofTests
     [InlineData("baseBirths")]
     [InlineData("baseHuntTimer")]
     [InlineData("baseMarker")]
+    [InlineData("basePopulation")]
     [InlineData("baseActivity")]
     [InlineData("baseWork")]
     public void WhatAnEventsScriptCouldDrawRefusesTheDebriefing(string kind)
     {
         var proof = Of(kind);
         var arena = BattleDebriefingFinishTests.OutcomeArena(Rules(proof.Scripts), Deployment(proof.Marker, proof.HuntTimer), snapshot => (proof.Adjust ?? (static same => same))(Counted(snapshot)),
-            kind == "windowCraft" ? static rules => BattleTestSupport.Replaced(rules, "crafts:\n", "crafts:\n  - type: ALIEN_MISSIONS\n") : null);
+            kind == "windowCraft" ? static rules => Replaced(rules, "crafts:\n", "crafts:\n  - type: ALIEN_MISSIONS\n") : null);
         var before = arena.Campaign.Capture();
         Assert.Equal($"The event E_WIN that the mission may spawn cannot be run: {proof.Reason}", BattleDebriefing.Refusal(arena.Campaign, arena.Battle)?.Text);
         Assert.Equal(before.RandomState, arena.Campaign.Capture().RandomState);
         // The same event without the proof meets nothing that it cannot run.
         if (!proof.Drawn) Assert.True(arena.Campaign.CreateShadow(withoutBattle: true).SpawnInstantEvent("E_WIN", []));
+    }
+
+    [Fact]
+    public void AStrategyWithoutAWeightedRegionRefusesTheEventThatTheMonthWouldPlay()
+    {
+        // StrategicMonthPromotionTests has the same script in the month, where it only fails.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"],
+            Replaced(Rules(Script(missions: "", regions: "")), "regions:\n", "regions:\n  - {type: REGION, regionWeight: 0}\n"), extraRulesAfterOverlays: true);
+        var snapshot = CreateSnapshot(content, "Empty strategy");
+        var campaign = CampaignState.Restore(snapshot with { World = snapshot.World with { Strategy = new() } }, content, new SplitMix64RandomSource(17));
+        Assert.Equal("Mission script strategy cannot refresh an empty region distribution.", campaign.InstantEventReason("E_WIN"));
+        Assert.True(campaign.CreateShadow().SpawnInstantEvent("E_WIN", []));
     }
 
     [Fact]

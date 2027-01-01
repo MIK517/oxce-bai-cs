@@ -62,17 +62,20 @@ public sealed partial class CampaignState
         double reduction = 0;
         var upgrading = false;
         long eligibilityFunds = _funds[^1];
-        foreach (var old in removed.Reverse())
+        if (PlanRefusal(FacilityRefundPlace, () =>
         {
-            var oldRule = FacilityRule(old);
-            eligibilityFunds = checked(_funds[^1] + (old.BuildTime > oldRule.BuildTime ? oldRule.BuildCost : oldRule.RefundValue));
-            Refund(old, stock, ref funds, ref income, ref spending);
-            if (old.BuildTime <= oldRule.BuildTime)
+            foreach (var old in removed.Reverse())
             {
-                reduction += (oldRule.BuildTime - (double)old.BuildTime) * oldRule.SizeX * oldRule.SizeY / (rule.SizeX * rule.SizeY);
-                upgrading |= old.BuildTime == 0;
+                var oldRule = FacilityRule(old);
+                eligibilityFunds = checked(_funds[^1] + (old.BuildTime > oldRule.BuildTime ? oldRule.BuildCost : oldRule.RefundValue));
+                Refund(old, stock, ref funds, ref income, ref spending);
+                if (old.BuildTime <= oldRule.BuildTime)
+                {
+                    reduction += (oldRule.BuildTime - (double)old.BuildTime) * oldRule.SizeX * oldRule.SizeY / (rule.SizeX * rule.SizeY);
+                    upgrading |= old.BuildTime == 0;
+                }
             }
-        }
+        }) is { } refundReason) return Blocked(refundReason);
         if (eligibilityFunds < rule.BuildCost) return Blocked("STR_NOT_ENOUGH_MONEY");
         if (rule.BuildTime < 0) return Blocked("Facility construction time cannot be negative.");
         foreach (var item in rule.BuildCostItems)
@@ -111,7 +114,8 @@ public sealed partial class CampaignState
         if (rule.LeavesBehindOnSell.Count == 0 && !FacilitiesConnected(remaining)) return Blocked("STR_CANNOT_DISMANTLE_FACILITY");
         var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
         long funds = _funds[^1], income = _incomes[^1], spending = _expenditures[^1];
-        Refund(target, stock, ref funds, ref income, ref spending);
+        if (PlanRefusal(FacilityRefundPlace, () => Refund(target, stock, ref funds, ref income, ref spending)) is { } refundReason)
+            return Blocked(refundReason);
         if (target.BuildTime == 0 && rule.LeavesBehindOnSell.Count > 0)
         {
             var first = _content.RuntimeRules.Facilities[rule.LeavesBehindOnSell[0]].Value;
@@ -240,6 +244,24 @@ public sealed partial class CampaignState
         }
     }
 
+    private const string FacilityRefundPlace = "the refund of a facility";
+
+    /// <summary>
+    /// Runs a part of a command that works on copies, as items that return to the stores can pass the range of a stock. Returns why it
+    /// cannot run, with nothing changed (<paramref name="place"/> names a plain overflow), or null.
+    /// </summary>
+    private static string? PlanRefusal(string place, Action plan)
+    {
+        try { plan(); return null; }
+        catch (Exception error) when (error is InvalidDataException or OverflowException) { return InputRefusal(error, place); }
+    }
+
+    private static void ReplaceStock(BaseState owner, Dictionary<RuleHandle<ItemRuleFamily>, int> stock)
+    {
+        owner.Items.Clear();
+        foreach (var pair in stock) owner.Items.Add(pair.Key, pair.Value);
+    }
+
     private void Refund(FacilityState facility, Dictionary<RuleHandle<ItemRuleFamily>, int> stock, ref long funds, ref long income, ref long spending)
     {
         var rule = FacilityRule(facility);
@@ -272,7 +294,7 @@ public sealed partial class CampaignState
             }
         _nextIds["oxcePortFacility"] = next;
         owner.Facilities.Clear(); owner.Facilities.AddRange(facilities);
-        owner.Items.Clear(); foreach (var pair in stock) owner.Items.Add(pair.Key, pair.Value);
+        ReplaceStock(owner, stock);
         _funds[^1] = funds; _incomes[^1] = income; _expenditures[^1] = spending;
     }
 

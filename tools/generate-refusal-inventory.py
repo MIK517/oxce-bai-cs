@@ -152,7 +152,6 @@ OVERRIDES = {
     'A world mission requires at least one alien race.': 'input',
     'A world mission requires at least one region.': 'input',
     'Multiple mission sites reference the same dormant UFO.': 'input',
-    'Undelivered transfer arrival requires positive remaining hours.': 'input',
     'Initial world entry requires a valid UFO mission and trajectory.': 'input',
     'UFO hunting or escort state requires a valid original waypoint.': 'input',
     'UFO base detection requires a valid mission link.': 'input',
@@ -244,7 +243,9 @@ OVERRIDES = {
     'Unknown detection caller input.': 'invariant',
     'Unknown detection text query.': 'invariant',
     'Site script generated a mission outside its candidate list that has no valid area.': 'input',
+    # The two that only the proof of a debriefing's event still refuses; the month plays them (ADR 0045).
     'Site script generated mission is outside its candidate list.': 'bound',
+    'Mission script strategy cannot refresh an empty region distribution.': 'bound',
     'The base defense has no base to generate the map from.': 'invariant',
     # A command naming a base or a speed no screen offers, as 'Production queue was not found.' above.
     'Base {id} does not exist.': 'action',
@@ -310,7 +311,6 @@ OVERRIDES = {
     'Deployment data has a negative alien rank {alienRank}.': 'input',
     'Fixed weapon {weapon.ItemType} loads several layout ammo items from the craft inventory tile.': 'input',
     'Living weapon unit {unit.UnitType} has a race shorter than four characters.': 'input',
-    'Mission script strategy cannot refresh an empty region distribution.': 'input',
     'Mission scripts share label {label}.': 'input',
     'Site mission script region listing and selection timelines disagree.': 'input',
     'The X-COM units have no craft inventory tile.': 'input',
@@ -431,10 +431,7 @@ OVERRIDES_TAIL = {
 
 # The marks (Phase 7 closure, S20): every sentence of the mark class is one of these, so a new sentence the patterns put there
 # needs a decision (a mark with a test that completes and reloads, or an override to its class).
-MARKS = {
-    'Production price scripts are not proven by a forecast.',  # S13
-    'Production and stock forecasts of the UFO retargeting inputs are not proven.',  # S14, "UFO retargeting inputs"
-}
+MARKS = set()
 
 OVERRIDES.update(OVERRIDES_TAIL)
 for _text, (_key, _record, _heading) in DECIDED.items():

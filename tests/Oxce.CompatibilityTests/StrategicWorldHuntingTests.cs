@@ -185,35 +185,6 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void SoldierNameChecksIncludeTransfersQueuedByOtherProduction()
-    {
-        var content = Load("manufacture: [{name: PENDING_STAFF, time: 1, producedItems: {SUPPLY: 0}, spawnedPersonType: STR_SCIENTIST}, {name: PENDING_SOLDIER, time: 1, producedItems: {SUPPLY: 0}, spawnedPersonType: RECRUIT}]\nfacilities: [{type: PENDING_WORKSHOP, mapName: LOGISTICS, workshops: 2500, personnel: 10000}]\n");
-        var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 1, 59, 55), World = WorldSnapshot.Empty };
-        initial = initial with
-        {
-            Bases = [initial.Bases[0] with
-        {
-            Soldiers = [], Crafts = [], Research = [], Transfers = [],
-            Facilities = [new("PENDING_WORKSHOP", 1, 1, 0, 0, false, false, false)],
-            Productions = [new("PENDING_STAFF", 1111, 0, 1111, false, false, false, new Dictionary<string, int>()), new("PENDING_SOLDIER", 1000, 0, 1000, false, false, false, new Dictionary<string, int>())]
-        }]
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Soldier production exceeds the supported work limit.");
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SoldierProductionBoundsGrowthOfPendingNameChecks(bool split)
-    {
-        var content = Load("manufacture: [{name: NAME_WORK_A, time: 1, producedItems: {SUPPLY: 0}, spawnedPersonType: RECRUIT}, {name: NAME_WORK_B, time: 1, producedItems: {SUPPLY: 0}, spawnedPersonType: RECRUIT}]\nfacilities: [{type: NAME_WORK_SHOP, mapName: LOGISTICS, workshops: 1600, personnel: 10000}]\n");
-        var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 1, 59, 55), World = WorldSnapshot.Empty };
-        ProductionSnapshot first = new("NAME_WORK_A", split ? 800 : 1600, 0, split ? 800 : 1600, false, false, false, new Dictionary<string, int>());
-        initial = initial with { Bases = [initial.Bases[0] with { Soldiers = [], Crafts = [], Transfers = [], Research = [], Facilities = [new("NAME_WORK_SHOP", 1, 1, 0, 0, false, false, false)], Productions = split ? [first, first with { RuleId = "NAME_WORK_B" }] : [first] }] };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Soldier production exceeds the supported work limit.");
-    }
-
-    [Fact]
     public void SoldierAndCraftProductionShareCounterInNativeCallerOrder()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
@@ -329,7 +300,7 @@ public sealed partial class StrategicWorldHuntingTests
             }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "soldier-limit-before.sav");
-        AssertTimeBlocked(campaign, "Soldier production exhausts the soldier identity range.");
+        AssertTimeBlocked(campaign, OutOfRange(source == "daily" ? "the day's tick" : "the hour's tick"));
     }
 
     [Theory]
@@ -343,7 +314,7 @@ public sealed partial class StrategicWorldHuntingTests
         if (!bonus) Assert.Equal(50, content.RuntimeRules.Soldiers[content.RuntimeRules.Soldiers.GetRequired("BAD_PRODUCTION_SOLDIER")].Value.MinimumStats["health"]);
         var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 1, 59, 55), World = WorldSnapshot.Empty };
         initial = initial with { Bases = [initial.Bases[0] with { Productions = [new("SOLDIER_DEFECT", 1, 0, 1, false, false, false, new Dictionary<string, int>())], Facilities = [.. initial.Bases[0].Facilities, new("SOLDIER_DEFECT_WORKSHOP", 1, 1, 0, 0, false, false, false)] }] };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), bonus ? "A possible soldier production template bonus exceeds the counter range." : "Soldier generation has inverted stat bounds.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), bonus ? OutOfRange("the hour's tick") : "Soldier generation has inverted stat bounds.");
     }
 
     [Fact]
@@ -426,7 +397,7 @@ public sealed partial class StrategicWorldHuntingTests
             }]
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Craft production exhausts the craft identity range.");
+            OutOfRange("the day's tick"));
     }
 
     [Fact]
@@ -540,29 +511,7 @@ public sealed partial class StrategicWorldHuntingTests
             }]
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Craft production exhausts the craft identity range.");
-    }
-
-    [Fact]
-    public void CraftProductionIdentityScansChargeEmptyBasesAgainstWorkLimit()
-    {
-        var craftRows = string.Join(", ", Enumerable.Range(0, 1001).Select(index => $"{{type: EMPTY_SCAN_{index}}}"));
-        var productionRows = string.Join(", ", Enumerable.Range(0, 1001).Select(index => $"{{name: EMPTY_BIRTH_{index}, category: STR_CRAFT, time: 1, producedItems: {{EMPTY_SCAN_{index}: 1}}}}"));
-        var content = Load($"crafts: [{craftRows}]\nmanufacture: [{productionRows}]\nfacilities: [{{type: EMPTY_SCAN_WORKSHOP, mapName: LOGISTICS, workshops: 1001}}]\n");
-        var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 1, 59, 55), World = WorldSnapshot.Empty };
-        var owner = initial.Bases[0] with { Crafts = [], Soldiers = [], Transfers = [], Research = [], Productions = [] };
-        initial = initial with
-        {
-            Bases = Enumerable.Range(0, 1001).Select(index => owner with
-            {
-                Id = index,
-                Facilities = index == 0 ? [.. owner.Facilities, new("EMPTY_SCAN_WORKSHOP", 1, 1, 0, 0, false, false, false)] : [],
-                Productions = index == 0 ? Enumerable.Range(0, 1001).Select(project => new ProductionSnapshot(
-                    $"EMPTY_BIRTH_{project}", 1, 0, 1, false, false, false, new Dictionary<string, int>())).ToArray() : []
-            }).ToArray()
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Craft production exceeds the supported work limit.");
+            OutOfRange("the day's tick"));
     }
 
     [Theory]
@@ -654,8 +603,7 @@ public sealed partial class StrategicWorldHuntingTests
     public void CraftProductionCapacityRefusesBeforeOrdinaryWorldMutation(string failure)
     {
         var fuel = failure == "service" ? -1 : 100;
-        var units = failure == "population" ? 100_001 : 1;
-        var content = Load($"crafts: [{{type: CAPACITY_CRAFT, fuelMax: {fuel}, refuelRate: 40}}]\nmanufacture: [{{name: CAPACITY_BIRTH, category: STR_CRAFT, time: 1, transferTimes: [0, 0, 1], producedItems: {{CAPACITY_CRAFT: 1}}}}]\nfacilities: [{{type: CAPACITY_WORKSHOP, mapName: LOGISTICS, workshops: {units}}}]\n");
+        var content = Load($"crafts: [{{type: CAPACITY_CRAFT, fuelMax: {fuel}, refuelRate: 40}}]\nmanufacture: [{{name: CAPACITY_BIRTH, category: STR_CRAFT, time: 1, transferTimes: [0, 0, 1], producedItems: {{CAPACITY_CRAFT: 1}}}}]\nfacilities: [{{type: CAPACITY_WORKSHOP, mapName: LOGISTICS, workshops: 1}}]\n");
         var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 1, 59, 55), World = WorldSnapshot.Empty };
         var existing = new CraftSnapshot("CAPACITY_CRAFT", int.MaxValue)
         { Logistics = CraftLogistics.LoadStarting(content.RuntimeRules.Crafts[content.RuntimeRules.Crafts.GetRequired("CAPACITY_CRAFT")].Value, null) };
@@ -666,19 +614,30 @@ public sealed partial class StrategicWorldHuntingTests
             Bases = [initial.Bases[0] with
             {
                 Crafts = failure == "existing" ? [existing] : [], Soldiers = [],
-                Transfers = failure == "transfer" ? [new TransferSnapshot(2, 2, CampaignTransferKind.Craft, "CAPACITY_CRAFT", 1, Craft: existing)] : [],
+                Transfers = failure == "transfer" ? [new TransferSnapshot(2, 2, CampaignTransferKind.Craft, "CAPACITY_CRAFT", 1, Craft: existing)]
+                    : failure == "population" ? [.. Enumerable.Range(1, 100_000).Select(id => new TransferSnapshot(id, 2, CampaignTransferKind.Craft, "CAPACITY_CRAFT", 1, Craft: existing with { Id = id }))] : [],
                 Facilities = [.. initial.Bases[0].Facilities, new("CAPACITY_WORKSHOP", 1, 1, 0, 0, false, false, false)],
-                Productions = [new("CAPACITY_BIRTH", units, 0, units, false, false, false, new Dictionary<string, int>())]
+                Productions = [new("CAPACITY_BIRTH", 1, 0, 1, false, false, false, new Dictionary<string, int>())]
             }]
         };
         var reason = failure switch
         {
-            "service" => "Produced craft service values exceed the supported range.",
             "population" => "Craft production exceeds the supported population limit.",
-            "arrivals" => "Production arrivals exhaust the transfer identity range.",
-            _ => "Craft production exhausts the craft identity range."
+            "arrivals" => "Transfer identity range is exhausted.",
+            _ => OutOfRange("the hour's tick")
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), reason);
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        if (failure != "service")
+        {
+            AssertTimeBlocked(campaign, reason);
+            return;
+        }
+        // The craft is made, sent and arrives: it has more fuel than its rule and is not refuelled.
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal("CAPACITY_CRAFT", Assert.Single(campaign.Capture().Bases[0].Transfers).RuleId);
+        campaign = CampaignState.Restore(campaign.Capture() with { Time = new(1, 1, 1, 1999, 2, 59, 55) }, content, new SplitMix64RandomSource(81));
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal("CAPACITY_CRAFT", Assert.Single(campaign.Capture().Bases[0].Crafts).RuleId);
     }
 
     [Theory]
@@ -1447,27 +1406,6 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void ArrivalItemReuseWorkIsBoundedWithoutUfos()
-    {
-        var content = Load();
-        var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 1, 59, 55), World = new() };
-        var template = initial.Bases[0].Crafts.Single(craft => craft.RuleId == "SHIP");
-        initial = initial with
-        {
-            Bases = [initial.Bases[0] with
-        {
-            Soldiers = [],
-            Crafts = Enumerable.Range(1, 1001).Select(id => template with
-            { Id = id, Logistics = template.Logistics! with { Status = "STR_READY", Weapons = [] } }).ToArray(),
-            Transfers = Enumerable.Range(1, 1001).Select(id =>
-                new TransferSnapshot(id, 1, CampaignTransferKind.Item, "SUPPLY", 1)).ToArray(),
-        }]
-        };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Arrival item reuse exceeds the supported work limit.");
-    }
-
-    [Fact]
     public void CombinedCraftAndItemTransfersReuseAfterAllArrivals()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
@@ -1512,7 +1450,7 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void CraftAmmunitionSharesFuelStocksWithoutForecastRandomDraws()
+    public void CraftAmmunitionSharesFuelStocks()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         foreach (var group in TestFixtures.Rows(oracle.RootElement, "ammunitionFuelRows")
@@ -1636,7 +1574,7 @@ public sealed partial class StrategicWorldHuntingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void OverdueUndeliveredTransfersAreRefusedBeforeUnsafeNativeArrival(bool hunter)
+    public void OverdueUndeliveredTransfersArriveInTheNextHour(bool hunter)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var content = Load();
@@ -1652,7 +1590,10 @@ public sealed partial class StrategicWorldHuntingTests
                 { Transfers = [new(1, row[0].GetInt32(), CampaignTransferKind.Item, "SUPPLY", 1)] }],
             };
             var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "overdue-arrival.sav");
-            AssertTimeBlocked(campaign, "Undelivered transfer arrival requires positive remaining hours.");
+            AdvanceUnblocked(campaign, 1);
+            var after = campaign.Capture().Bases[0];
+            Assert.Empty(after.Transfers);
+            Assert.Equal(initial.Bases[0].Items.GetValueOrDefault("SUPPLY") + 1, after.Items["SUPPLY"]);
         }
     }
 
@@ -2500,7 +2441,7 @@ public sealed partial class StrategicWorldHuntingTests
         };
         if (transfers) initial = initial with { NextIds = new Dictionary<string, int>(initial.NextIds) { ["oxcePortTransfer"] = int.MaxValue } };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), transfers ?
-            "Production arrivals exhaust the transfer identity range." : OutOfRange("the hour's tick"));
+            "Transfer identity range is exhausted." : OutOfRange("the hour's tick"));
     }
 
     [Fact]
@@ -2635,13 +2576,13 @@ public sealed partial class StrategicWorldHuntingTests
                     new("MIXED_FIXED_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
             }],
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Production arrivals exhaust the transfer identity range.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Transfer identity range is exhausted.");
     }
 
     [Fact]
     public void ItemArrivalsOfAnUnhuntedTickAreBoundedByTheTransferIdentityRange()
     {
-        // No hunter needs the production forecast here: the preflight itself refuses the tick whose arrivals cannot be numbered.
+        // The tick whose arrivals cannot be numbered is refused where one is queued.
         var content = Load("manufacture: [{name: ITEM_ID_A, time: 1, producedItems: {SUPPLY: 1}, transferTimes: [1]}, {name: ITEM_ID_B, time: 1, producedItems: {SUPPLY: 1}, transferTimes: [1]}]\nfacilities: [{type: ITEM_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
         var initial = CreateSnapshot(content, "Item arrival identities") with { Time = new(1, 1, 1, 1999, 1, 59, 55) };
         initial = initial with
@@ -2654,7 +2595,7 @@ public sealed partial class StrategicWorldHuntingTests
                     new("ITEM_ID_B", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
             }],
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Production arrivals exhaust the transfer identity range.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Transfer identity range is exhausted.");
         // One arrival fits the range: the tick runs.
         var fits = initial with { Bases = [initial.Bases[0] with { Productions = [initial.Bases[0].Productions[0]] }] };
         var run = CampaignState.Restore(fits, content, new SplitMix64RandomSource(81));
@@ -2697,7 +2638,7 @@ public sealed partial class StrategicWorldHuntingTests
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "ordered-id-before.sav");
         if (research)
         {
-            AssertTimeBlocked(campaign, "Production arrivals exhaust the transfer identity range.");
+            AssertTimeBlocked(campaign, "Transfer identity range is exhausted.");
             return;
         }
         Assert.Empty(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>());
@@ -3052,7 +2993,7 @@ public sealed partial class StrategicWorldHuntingTests
         }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "fallback-overflow-before.sav");
-        AssertTimeBlocked(campaign, "Production progress exceeds the supported range.");
+        AssertTimeBlocked(campaign, OutOfRange("the hour's tick"));
     }
 
     [Fact]
@@ -3362,7 +3303,7 @@ public sealed partial class StrategicWorldHuntingTests
             }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "score-limit.sav");
-        AssertTimeBlocked(campaign, "Research and production scores exceed the supported range.");
+        AssertTimeBlocked(campaign, OutOfRange("the day's tick"));
         // Enough room for the reward, its lookup, the primary and the hourly output.
         initial = initial with { ResearchScores = [sign > 0 ? int.MaxValue - 4 : int.MinValue + 4] };
         var safe = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
@@ -3433,7 +3374,7 @@ public sealed partial class StrategicWorldHuntingTests
             }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "random-limit.sav");
-        AssertTimeBlocked(campaign, "Random production history exceeds the supported range.");
+        AssertTimeBlocked(campaign, OutOfRange("the hour's tick"));
         var owner = initial.Bases[0];
         initial = initial with { Bases = [owner with { Productions = [owner.Productions[0] with { RandomProductionInfo = new Dictionary<string, int> { ["SUPPLY"] = int.MaxValue - 3 } }] }] };
         var safe = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
@@ -3504,19 +3445,21 @@ public sealed partial class StrategicWorldHuntingTests
     [InlineData(true)]
     public void PersonnelProductionTransferLimitsStopBeforeMutation(bool population)
     {
-        var content = Load("manufacture: [{name: PERSONNEL_LIMIT, time: 1, producedItems: {SUPPLY: 0}, spawnedPersonType: STR_ENGINEER}]\nfacilities: [{type: PERSONNEL_LIMIT_WORKSHOP, mapName: LOGISTICS, workshops: 100001, personnel: 200000}]\n");
+        var content = Load("manufacture: [{name: PERSONNEL_LIMIT, time: 1, producedItems: {SUPPLY: 0}, spawnedPersonType: STR_ENGINEER}]\nfacilities: [{type: PERSONNEL_LIMIT_WORKSHOP, mapName: LOGISTICS, workshops: 2, personnel: 200000}]\n");
         var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 1, 59, 55), World = new() };
         initial = initial with
         {
             NextIds = new Dictionary<string, int>(initial.NextIds) { ["oxcePortTransfer"] = population ? 1 : int.MaxValue },
             Bases = [initial.Bases[0] with
             {
-                Productions = [new("PERSONNEL_LIMIT", population ? 100001 : 1, 0, 1, true, false, false, new Dictionary<string, int>())],
+                Productions = [new("PERSONNEL_LIMIT", population ? 2 : 1, 0, 1, true, false, false, new Dictionary<string, int>())],
+                Transfers = population ? [.. Enumerable.Range(1, 49_999).Select(static id => new TransferSnapshot(id, 2, CampaignTransferKind.Item, "SUPPLY", 1))] : [],
                 Facilities = [new("PERSONNEL_LIMIT_WORKSHOP", 1, 1, 0, 0, false, false, false)]
             }]
         };
-        var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "personnel-limit.sav");
-        AssertTimeBlocked(campaign, population ? "Production personnel arrivals exceed the supported population limit." : "Production arrivals exhaust the transfer identity range.");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        campaign = Reload(content, campaign, 81, "personnel-limit.sav");
+        AssertTimeBlocked(campaign, population ? "Production personnel arrivals exceed the supported population limit." : "Transfer identity range is exhausted.");
     }
 
     [Fact]
@@ -3553,7 +3496,7 @@ public sealed partial class StrategicWorldHuntingTests
         {
             Bases = [initial.Bases[0] with
             {
-                Transfers = Enumerable.Range(1, 100000).Select(id => new TransferSnapshot(id, 2, CampaignTransferKind.Item, "SUPPLY", 1)).ToArray(),
+                Transfers = Enumerable.Range(1, 50_000).Select(id => new TransferSnapshot(id, 2, CampaignTransferKind.Item, "SUPPLY", 1)).ToArray(),
                 Facilities = [new("POPULATED_PERSONNEL_WORKSHOP", 1, 1, 0, 0, false, false, false)],
                 Productions = [new("POPULATED_PERSONNEL", 1, 0, 1, false, false, false, new Dictionary<string, int>())]
             }]
@@ -4306,7 +4249,7 @@ public sealed partial class StrategicWorldHuntingTests
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "unfinished-production-before.sav");
         if (source == "overflow")
         {
-            AssertTimeBlocked(campaign, "Production progress exceeds the supported range.");
+            AssertTimeBlocked(campaign, OutOfRange("the hour's tick"));
             return;
         }
         var result = campaign.Execute(new AdvanceCampaignTime(1));
@@ -4521,8 +4464,8 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Theory]
-    [InlineData(-1, 40, "Craft service capacity exceeds the supported range.")]
-    [InlineData(100, int.MaxValue, "Craft service rate exceeds the supported range.")]
+    [InlineData(-1, 40, "Craft maximum fuel cannot be negative.")]
+    [InlineData(100, int.MaxValue, "A number computed in the half hour's tick exceeds the supported range.")]
     public void MalformedRefuellingIsRefusedBeforeMutation(int maximum, int rate, string reason)
     {
         var content = Load(overlay: $"crafts: [{{type: INVALID_REFUEL_HUNT, speedMax: 2000, damageMax: 100, fuelMax: {maximum}, refuelRate: {rate}, autoPatrol: true}}]\n");

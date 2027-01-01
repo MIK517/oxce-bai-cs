@@ -465,6 +465,35 @@ public sealed class StrategicBaseAttackTests
         Assert.Empty(result.Events.OfType<BaseDestroyed>());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCargoOfACraftThatMissilesDestroySaturatesAFullStock(bool defended)
+    {
+        // The window can be neither saved nor left, so its answer has no refusal for a stock; a tick without it plays the same.
+        var (content, campaign, baseId) = Create(defended, ufoRules: Missiles(100));
+        var snapshot = campaign.Capture();
+        var owner = snapshot.Bases[0];
+        snapshot = snapshot with
+        {
+            Bases = [owner with
+            {
+                Crafts = [.. owner.Crafts.Select(static craft => craft with { Logistics = craft.Logistics! with { Items = new Dictionary<string, int> { ["BULKY"] = 2, ["SUPPLY"] = 3 } } })],
+                Items = new Dictionary<string, int> { ["BULKY"] = int.MaxValue - 1, ["SUPPLY"] = 1 },
+            }, .. snapshot.Bases.Skip(1)],
+        };
+        campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        if (defended) events = campaign.Execute(new ResolveBaseDefense(baseId, Fire: false)).Events;
+        Assert.Empty(events.OfType<CampaignActionBlocked>());
+        Assert.Single(events.OfType<BaseDamagedByMissiles>());
+        var after = campaign.Capture().Bases[0];
+        var lost = owner.Crafts.Count - after.Crafts.Count;
+        Assert.True(lost > 0);
+        Assert.Equal((int.MaxValue, 1 + 3 * lost), (after.Items["BULKY"], after.Items["SUPPLY"]));
+        Assert.Null(campaign.QueryFault());
+    }
+
     [Fact]
     public void MissilesCutOffFacilitiesFromTheLiftAndThoseAreLostToo()
     {

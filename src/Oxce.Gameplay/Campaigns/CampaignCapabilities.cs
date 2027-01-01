@@ -95,9 +95,7 @@ internal static class CampaignPreflightOrder
     // The checks up to here read what holds the clock as it stands: all that the campaign checks before a promoted tick
     // (ADR 0058). The rest runs on the shadow.
     public const int LastOfTheClock = Landings;
-    public const int Servicing = 400;
-    public const int ResearchProduction = 500;
-    public const int Transfers = 600;
+    public const int Research = 500;
 }
 
 internal sealed class CampaignCapabilityRegistry

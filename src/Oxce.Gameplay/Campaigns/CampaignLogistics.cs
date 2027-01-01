@@ -13,8 +13,6 @@ public sealed partial class CampaignState
         registry.Command<PrepareLogisticsQuote>(QuoteLogistics);
         registry.Command<SubmitLogisticsOrder>(SubmitLogistics);
         registry.Command<SellRandomProducedItems>(SellRandomProduced);
-        registry.Preflight(CampaignPreflightOrder.Transfers, "transfers", (_, highest) =>
-            highest >= CampaignTimeTrigger.OneHour ? PreflightTransfers() : null);
         registry.Timed(CampaignTimeTrigger.OneHour, CampaignTimeOrder.HourTransfers, "transfers", AdvanceTransfers);
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthPurchaseLimits, "purchase limits",
             _ => _monthlyPurchaseLog.Clear());
@@ -471,11 +469,32 @@ public sealed partial class CampaignState
             });
     }
 
+    /// <summary>
+    /// The counters of transfers and of craft types as <see cref="TakeNumber"/> left them, above every number that is held; another value
+    /// is not known to be, as in a loaded campaign or after a rule's counter of that name. Without them each transfer or craft of a
+    /// production would look at all others.
+    /// </summary>
+    private readonly Dictionary<string, int> _countersAboveAll = new(StringComparer.Ordinal);
+
+    private const string TransferCounter = "oxcePortTransfer";
+
+    /// <summary>The counter when it is known to be above every number that is held.</summary>
+    private bool TryNextNumber(string counter, out int next)
+    {
+        next = _nextIds.GetValueOrDefault(counter, 1);
+        if (_countersAboveAll.TryGetValue(counter, out var known) && known == next) return true;
+        _countersAboveAll.Remove(counter);
+        return false;
+    }
+
+    /// <summary>Counts past <paramref name="number"/>, the next free one of a search over all that are held.</summary>
+    private void TakeNumber(string counter, int number) => _nextIds[counter] = _countersAboveAll[counter] = checked(number + 1);
+
     private int NextTransferId()
     {
-        const string key = "oxcePortTransfer";
+        if (TryNextNumber(TransferCounter, out var counter)) return counter;
         var minimum = _bases.SelectMany(b => b.Transfers).Select(t => t.Id).DefaultIfEmpty(0).Max();
-        return Math.Max(_nextIds.GetValueOrDefault(key, 1), minimum == int.MaxValue ? int.MaxValue : minimum + 1);
+        return Math.Max(counter, minimum == int.MaxValue ? int.MaxValue : minimum + 1);
     }
 
     private void RemoveStock(BaseState origin, LogisticsRow row, int count)
@@ -564,64 +583,6 @@ public sealed partial class CampaignState
 
     private static CampaignCommandResult Blocked(string reason) => new([new CampaignActionBlocked(reason)]);
 
-    private string? PreflightTransfers()
-    {
-        long reuseWork = 0;
-        foreach (var state in _bases)
-        {
-            if (state.Transfers.Count == 0) continue;
-            long scientists = state.Scientists, engineers = state.Engineers;
-            var incoming = new Dictionary<string, long>(StringComparer.Ordinal);
-            var reusableItems = 0;
-            var incomingCrafts = 0;
-            foreach (var transfer in state.Transfers)
-            {
-                if (transfer.Delivered || transfer.Hours > 1) continue;
-                if (transfer.Hours <= 0) return "Undelivered transfer arrival requires positive remaining hours.";
-                switch (transfer.Kind)
-                {
-                    case CampaignTransferKind.Scientist: scientists += transfer.Quantity; break;
-                    case CampaignTransferKind.Engineer: engineers += transfer.Quantity; break;
-                    case CampaignTransferKind.Item:
-                        if (_content.RuntimeRules.Items.GetRequiredValue(transfer.RuleId).BattleType == RuntimeBattleItem.NoneBattleType)
-                            reusableItems++;
-                        var current = incoming.GetValueOrDefault(transfer.RuleId,
-                            state.Items.GetValueOrDefault(_content.RuntimeRules.Items.GetRequired(transfer.RuleId)));
-                        incoming[transfer.RuleId] = current + transfer.Quantity;
-                        if (incoming[transfer.RuleId] > int.MaxValue) return "Arrival exceeds the item quantity range.";
-                        break;
-                    case CampaignTransferKind.Soldier:
-                        if (transfer.Soldier?.Personal is null) return "Soldier arrival requires complete personal state.";
-                        break;
-                    case CampaignTransferKind.Craft:
-                        incomingCrafts++;
-                        break;
-                }
-            }
-            reuseWork += reusableItems * ((long)state.Crafts.Count + incomingCrafts);
-            if (reuseWork > ForecastLimits.Work) return ForecastLimits.ArrivalItemReuseWork;
-            if (scientists > int.MaxValue || engineers > int.MaxValue) return "Arrival exceeds the personnel quantity range.";
-            // Pure arithmetic preflight includes the half-hour handler after all hourly deliveries.
-            foreach (var transfer in state.Transfers)
-            {
-                if (transfer.Delivered || transfer.Hours > 1 || transfer.Craft is not { } craft) continue;
-                var rule = _content.RuntimeRules.Crafts.GetRequiredValue(craft.RuleId);
-                var arrived = CraftLogistics.Arrive(craft.Logistics, rule, _content.RuntimeRules, state.Longitude, state.Latitude);
-                if (arrived.Status != "STR_REFUELLING") continue;
-                var item = rule.RefuelItem;
-                var id = item is { } handle ? _content.RuntimeRules.Items.GetExternalId(handle) : "";
-                var quantity = item is { } fuelItem ? incoming.GetValueOrDefault(id, state.Items.GetValueOrDefault(fuelItem)) : 0;
-                var refuel = CraftLogistics.Refuel(arrived, rule, _content.RuntimeRules, checked((int)quantity));
-                if (item is not null)
-                {
-                    incoming[id] = quantity + refuel.FuelItemChange;
-                    if (incoming[id] is < 0 or > int.MaxValue) return "Arrival refuelling exceeds the item quantity range.";
-                }
-            }
-        }
-        return null;
-    }
-
     private void AdvanceTransfers(TimeEffects effects)
     {
         foreach (var state in _bases)
@@ -637,8 +598,8 @@ public sealed partial class CampaignState
                 {
                     switch (transfer.Kind)
                     {
-                        case CampaignTransferKind.Scientist: state.Scientists += transfer.Quantity; break;
-                        case CampaignTransferKind.Engineer: state.Engineers += transfer.Quantity; break;
+                        case CampaignTransferKind.Scientist: state.Scientists = checked(state.Scientists + transfer.Quantity); break;
+                        case CampaignTransferKind.Engineer: state.Engineers = checked(state.Engineers + transfer.Quantity); break;
                         case CampaignTransferKind.Soldier:
                             var soldier = transfer.Soldier!;
                             state.Soldiers.Add(new(_content.RuntimeRules.Soldiers.GetRequired(soldier.RuleId), soldier.Id)
@@ -664,7 +625,7 @@ public sealed partial class CampaignState
                             if (_content.RuntimeRules.Items[handle].Value.BattleType == RuntimeBattleItem.NoneBattleType)
                                 (reusableItems ??= []).Add(handle);
                             break;
-                        default: throw new InvalidOperationException("Arrival provider was not preflighted.");
+                        default: throw new UnsupportedTickException("An arrival's kind is not defined.");
                     }
                     (arrived ??= []).Add(transfer.Id);
                     transfer = transfer with { Delivered = true };

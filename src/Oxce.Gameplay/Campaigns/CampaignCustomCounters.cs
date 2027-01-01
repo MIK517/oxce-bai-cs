@@ -6,9 +6,8 @@ internal readonly record struct CustomCounterChange(string Name, bool Increase);
 /// <summary>Gameplay-owned custom counters stored in the save's ids mapping.</summary>
 internal interface ICampaignCustomCounters
 {
-    string? CapacityReason(IReadOnlyList<CustomCounterChange> changes, CampaignTimeTrigger highest);
+    string? CapacityReason(IReadOnlyList<CustomCounterChange> changes);
     void Apply(CustomCounterChange change);
-    (long Minimum, long Maximum) AfterDailyResearch(string name, CampaignTimeTrigger highest);
 }
 
 internal static class CustomCounterValue
@@ -22,42 +21,7 @@ public sealed partial class CampaignState : ICampaignCustomCounters
 {
     internal ICampaignCustomCounters CustomCounters => _handlers.Operation<ICampaignCustomCounters>();
 
-    (long Minimum, long Maximum) ICampaignCustomCounters.AfterDailyResearch(string name, CampaignTimeTrigger highest)
-    {
-        long minimum = _nextIds.GetValueOrDefault(name, 1);
-        var maximum = minimum;
-        if (highest < CampaignTimeTrigger.OneDay) return (minimum, maximum);
-        HashSet<string>? earlierSources = null;
-        foreach (var owner in _bases)
-        {
-            HashSet<string>? possible = null;
-            HashSet<string>? certain = null;
-            foreach (var project in owner.Research)
-            {
-                if ((long)project.Spent + project.Assigned < project.Cost) continue;
-                var source = _content.RuntimeRules.Research[project.Rule];
-                (possible ??= []).Add(source.Id);
-                if (earlierSources is null || !earlierSources.Contains(source.Id)) (certain ??= []).Add(source.Id);
-                possible.UnionWith(source.Value.GetOneFree);
-                foreach (var group in source.Value.GetOneFreeProtected) possible.UnionWith(group.Topics);
-            }
-            if (possible is null) continue;
-            foreach (var source in _content.RuntimeRules.Research.Rules)
-            {
-                if (!possible.Contains(source.Id)) continue;
-                var guaranteed = certain?.Contains(source.Id) == true;
-                foreach (var counter in source.Value.IncreaseCounters)
-                    if (counter == name) { maximum++; if (guaranteed) minimum++; }
-                foreach (var counter in source.Value.DecreaseCounters)
-                    if (counter == name) { minimum = Math.Max(1, minimum - 1); if (guaranteed) maximum = Math.Max(1, maximum - 1); }
-            }
-            (earlierSources ??= []).UnionWith(possible);
-        }
-        return (minimum, maximum);
-    }
-
-    string? ICampaignCustomCounters.CapacityReason(
-        IReadOnlyList<CustomCounterChange> changes, CampaignTimeTrigger highest)
+    string? ICampaignCustomCounters.CapacityReason(IReadOnlyList<CustomCounterChange> changes)
     {
         const string capacityReason = "Mission site custom counter exceeds the supported range.";
         if (changes.Count == 0) return null;
@@ -65,58 +29,6 @@ public sealed partial class CampaignState : ICampaignCustomCounters
         foreach (var change in changes)
             if (change.Name.Length != 0 && !projected.ContainsKey(change.Name))
                 projected.Add(change.Name, _nextIds.GetValueOrDefault(change.Name, 1));
-
-        // Daily research precedes the half-hour site loop. Each completing base applies each
-        // completed topic's side effects at most once, in catalog order. Reserve increases
-        // from every possible free topic, but credit decreases only from topics certain to
-        // finish. An earlier base can remove a later base's project with the same topic.
-        if (highest >= CampaignTimeTrigger.OneDay)
-        {
-            var possiblyRemovedByEarlierBases = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var owner in _bases)
-            {
-                HashSet<string>? possibleSideEffects = null;
-                var guaranteedSideEffects = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var project in owner.Research)
-                {
-                    if ((long)project.Spent + project.Assigned < project.Cost) continue;
-                    var research = _content.RuntimeRules.Research[project.Rule];
-                    possibleSideEffects ??= new(StringComparer.Ordinal);
-                    possibleSideEffects.Add(research.Id);
-                    if (!possiblyRemovedByEarlierBases.Contains(research.Id))
-                        guaranteedSideEffects.Add(research.Id);
-                    possibleSideEffects.UnionWith(research.Value.GetOneFree);
-                    foreach (var group in research.Value.GetOneFreeProtected)
-                        possibleSideEffects.UnionWith(group.Topics);
-                }
-                if (possibleSideEffects is null) continue;
-                foreach (var rule in _content.RuntimeRules.Research.Rules)
-                {
-                    if (!possibleSideEffects.Contains(rule.Id)) continue;
-                    foreach (var name in rule.Value.IncreaseCounters)
-                        if (projected.TryGetValue(name, out var value))
-                        {
-                            if (value >= int.MaxValue) return capacityReason;
-                            projected[name] = value + 1;
-                        }
-                    if (!guaranteedSideEffects.Contains(rule.Id)) continue;
-                    foreach (var name in rule.Value.DecreaseCounters)
-                        if (projected.TryGetValue(name, out var value))
-                            projected[name] = Math.Max(1, value - 1);
-                }
-                // ApplyResearchSideEffects can remove all projects for its source topic,
-                // including projects in bases that have not run their daily loop yet.
-                possiblyRemovedByEarlierBases.UnionWith(possibleSideEffects);
-            }
-        }
-
-        if (highest >= CampaignTimeTrigger.OneHour)
-            foreach (var name in projected.Keys.ToArray())
-            {
-                var value = projected[name];
-                projected[name] = ProductionPreflight.CraftCounter(name, highest, (value, value)).Maximum;
-            }
-        if (projected.Values.Any(static value => value > int.MaxValue)) return capacityReason;
 
         foreach (var change in changes)
         {

@@ -867,11 +867,19 @@ public sealed class BattleDebriefingTests
     }
 
     [Fact]
-    public void ALostLandedUfoWhoseRetaliationsRegionLeadsToAnUndefinedOneRefusesTheDebriefing()
+    public void ALostLandedUfoWhoseRetaliationsRegionLeadsToAnUndefinedOneRefusesTheDebriefingOnlyForAnOperationBase()
     {
-        // The port's own sentence where the plan of an operation base, and later the mission's first wave, would throw.
-        var arena = Landed(rules: static rules => WithRetaliation(rules) + "\nregions:\n  - type: REGION\n    missionRegion: MISSING\n");
-        Assert.Equal("A retaliation region's mission region is not defined.", RefusedBy(arena));
+        const string Undefined = "\nregions:\n  - type: REGION\n    missionRegion: MISSING\n";
+        // AlienMission::start throws where it makes or looks for the operation base.
+        var based = Landed(rules: static rules => rules + Replaced(Retaliation, "    retaliationOdds: 100\n",
+            "    retaliationOdds: 100\n  - type: MISSION_RETALIATION\n    operationType: 2\n    operationBaseType: ALIEN_BASE_DEPLOY\n    operationSpawnZone: 0\n") + Undefined);
+        Assert.Equal("A retaliation region's mission region is not defined.", RefusedBy(based));
+        // A mission without one begins, and the battle is over: a refusal would leave it no end. It begins as AlienMission::load leaves it.
+        var arena = Landed(rules: static rules => WithRetaliation(rules) + Undefined);
+        Assert.Null(RefusedBy(arena));
+        Debrief(arena);
+        var mission = Assert.Single(arena.Campaign.Capture().World.Missions, static mission => mission.RuleId == "MISSION_RETALIATION");
+        Assert.Equal((true, arena.Campaign.Content.RuntimeRules.Regions.Rules[0].Id), (mission.Interrupted, mission.RegionId));
     }
 
     [Fact]
@@ -1007,6 +1015,26 @@ public sealed class BattleDebriefingTests
         Assert.False(owner.InBattlescape);
         Assert.Equal((true, "STR_BASE", 0, false), (debriefing.Site.BaseDefense, debriefing.Site.Target, debriefing.Site.BaseId, debriefing.DestroyBase));
         Assert.Equal(("UFO_HUNTER", "RACE_A", "REGION"), (debriefing.Site.Ufo, debriefing.Site.AlienRace, debriefing.Mission.Region));
+    }
+
+    [Fact]
+    public void TheCargoOfACraftInADemolishedHangarSaturatesAFullStock()
+    {
+        // A finished battle has no other way on than its debriefing, whose recoveries saturate too (ADR 0044).
+        var (campaign, battle) = BattleDebriefingFinishTests.Defended(facilities: DefendedBase,
+            edit: static rules => BattleTestSupport.Replaced(rules, "  - type: XB_STORES\n", "  - type: XB_STORES\n    crafts: 1\n"),
+            adjustBase: static owner => owner with
+            {
+                Crafts = [.. owner.Crafts.Take(1).Select(static craft => craft with { Logistics = craft.Logistics! with { Items = new Dictionary<string, int> { ["BULKY"] = 2 } } })],
+                Soldiers = [.. owner.Soldiers.Select(static soldier => soldier with { Personal = soldier.Personal! with { CraftType = "", CraftId = 0 } })],
+                Items = new Dictionary<string, int>(owner.Items) { ["BULKY"] = int.MaxValue - 1 },
+            });
+        Assert.Single(Assert.Single(campaign.Capture().Bases).Crafts);
+        battle.BaseModules[2][1] = battle.BaseModules[2][1] with { Remaining = 0 };
+        Assert.Null(BattleDebriefing.Refusal(campaign, battle));
+        BattleDebriefing.PrepareToUnits(campaign, battle);
+        var owner = Assert.Single(campaign.Capture().Bases);
+        Assert.Equal((0, int.MaxValue), (owner.Crafts.Count, owner.Items["BULKY"]));
     }
 
     [Fact]

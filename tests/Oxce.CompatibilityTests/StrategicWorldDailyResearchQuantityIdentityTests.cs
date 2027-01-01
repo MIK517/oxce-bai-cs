@@ -72,7 +72,7 @@ public sealed class StrategicWorldDailyResearchQuantityIdentityTests
             Bases = [initial.Bases[0] with { Productions = [initial.Bases[0].Productions[0] with { Assigned = 2, Amount = 2 }] }],
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            person ? "Soldier production exhausts the soldier identity range." : "Craft production exhausts the craft identity range.");
+            OutOfRange("the day's tick"));
     }
 
     [Fact]

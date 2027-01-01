@@ -4,13 +4,6 @@ public sealed partial class CampaignState
 {
     private bool? _researchCountersPresent;
 
-    private bool TryForecastDailySharedCounters(ref long work, out IReadOnlyList<CustomCounterChange> counters)
-    {
-        var supported = TryForecastDailyCounterStates(ref work, out var forecast) && forecast.CounterChangesAreCommon;
-        counters = supported ? forecast.CounterChanges : [];
-        return supported;
-    }
-
     private bool TryForecastDailyCounterStates(ref long work, out DailyResearchStockForecast forecast)
     {
         var supported = ResearchPreflight.TryForecastDailyStocks(ref work, out forecast);

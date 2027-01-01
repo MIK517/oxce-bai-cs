@@ -118,13 +118,12 @@ public sealed partial class CampaignState
                 return Blocked("STR_NOT_ENOUGH_CRAFT_SPACE");
         }
         var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
-        if (previous.StoreItem != next.StoreItem)
+        if (previous.StoreItem != next.StoreItem && PlanRefusal("the change of a soldier's armor", () =>
         {
             if (previous.StoreItem is { } restore) ChangeStock(stock, restore, 1);
             if (next.StoreItem is { } consume) ChangeStock(stock, consume, -1);
-        }
-        owner.Items.Clear();
-        foreach (var pair in stock) owner.Items.Add(pair.Key, pair.Value);
+        }) is { } refusal) return Blocked(refusal);
+        ReplaceStock(owner, stock);
         owner.Soldiers[index] = owner.Soldiers[index] with { Personal = personal with { Armor = command.ArmorRuleId } };
         // Soldier::setArmor(armor, true): a larger armor invalidates the craft's custom deployment.
         if (personal.CraftType.Length != 0 && previous.Size < next.Size)
@@ -185,13 +184,13 @@ public sealed partial class CampaignState
             return Blocked("This craft weapon slot is fixed.");
         var weapons = logistics.Weapons.ToArray();
         var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
-        if (weapons[command.Slot] is { } old)
+        if (weapons[command.Slot] is { } old && PlanRefusal("the change of a craft's weapon", () =>
         {
             var oldRule = _content.RuntimeRules.CraftWeapons.GetRequiredValue(old.RuleId);
             if (oldRule.Launcher.Length != 0) ChangeStock(stock, _content.RuntimeRules.Items.GetRequired(oldRule.Launcher), 1);
             var clips = CraftLogistics.WeaponClipCount(old, _content.RuntimeRules);
             if (clips != 0 && oldRule.Clip.Length != 0) ChangeStock(stock, _content.RuntimeRules.Items.GetRequired(oldRule.Clip), clips);
-        }
+        }) is { } refusal) return Blocked(refusal);
         if (command.WeaponRuleId.Length == 0) weapons[command.Slot] = null;
         else
         {
@@ -215,7 +214,7 @@ public sealed partial class CampaignState
             _content.RuntimeRules.Armors.GetRequiredValue(s.Personal!.Armor).Size != 1);
         if (crewSpace + vehicleSpace > effective.SoldierCapacity || logistics.Vehicles.Count + largeSoldiers > effective.VehicleCapacity)
             return Blocked("Removing this weapon would exceed craft capacity.");
-        owner.Items.Clear(); foreach (var pair in stock) owner.Items.Add(pair.Key, pair.Value);
+        ReplaceStock(owner, stock);
         owner.Crafts[index] = owner.Crafts[index] with
         {
             Logistics = logistics with
@@ -297,13 +296,16 @@ public sealed partial class CampaignState
             var vehicleIndex = vehicles.FindLastIndex(v => v.RuleId == command.VehicleRuleId);
             if (vehicleIndex < 0) return Blocked("Vehicle is not loaded on this craft.");
             var vehicle = vehicles[vehicleIndex];
-            ChangeStock(stock, itemHandle, 1);
-            var ammunition = CraftLogistics.VehicleAmmunition(vehicle, _content.RuntimeRules);
-            if (ammunition.Id.Length != 0 && ammunition.Count != 0)
-                ChangeStock(stock, _content.RuntimeRules.Items.GetRequired(ammunition.Id), ammunition.Count);
+            if (PlanRefusal("the change of a craft's vehicles", () =>
+            {
+                ChangeStock(stock, itemHandle, 1);
+                var ammunition = CraftLogistics.VehicleAmmunition(vehicle, _content.RuntimeRules);
+                if (ammunition.Id.Length != 0 && ammunition.Count != 0)
+                    ChangeStock(stock, _content.RuntimeRules.Items.GetRequired(ammunition.Id), ammunition.Count);
+            }) is { } refusal) return Blocked(refusal);
             vehicles.RemoveAt(vehicleIndex);
         }
-        owner.Items.Clear(); foreach (var pair in stock) owner.Items.Add(pair.Key, pair.Value);
+        ReplaceStock(owner, stock);
         owner.Crafts[index] = owner.Crafts[index] with { Logistics = logistics with { Vehicles = vehicles.AsReadOnly() } };
         if (nextVehicleCounter is { } next) _nextIds["oxcePortVehicle"] = next;
         // CraftEquipmentState: adding a vehicle invalidates the craft's custom deployment.

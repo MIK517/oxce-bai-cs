@@ -256,10 +256,10 @@ public sealed class StrategicLongerTickTests
             {
                 if (owner.PeekNextId(Counter) == 1) return null;
                 charged.Add(highest);
-                return charge > ForecastLimits.Budget(1_000) ? ForecastLimits.UfoRetargetingWork : null;
+                return charge > ForecastLimits.Budget(1_000) ? ForecastLimits.ResearchRecoveryWork : null;
             }
         });
-        AssertTimeRefused(campaign, ForecastLimits.UfoRetargetingWork);
+        AssertTimeRefused(campaign, ForecastLimits.ResearchRecoveryWork);
         Assert.Equal([CampaignTimeTrigger.TenMinutes], charged);
         charge = 2_000;
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(campaign.Execute(new AdvanceCampaignTime(1)).Events[0]).Summary.TickCount);
@@ -288,7 +288,7 @@ public sealed class StrategicLongerTickTests
         {
             registry.Restriction(9_950, "test mark", static (_, _, _) => "Test mark.");
             registry.Timed(CampaignTimeTrigger.TenMinutes, 9_100, "test budget", _ => lifted.Add(ForecastLimits.Unbudgeted));
-            registry.Preflight(9_960, "test budget", static (_, _) => ForecastLimits.Budget(1_000) < 2_000 ? ForecastLimits.UfoRetargetingWork : null);
+            registry.Preflight(9_960, "test budget", static (_, _) => ForecastLimits.Budget(1_000) < 2_000 ? ForecastLimits.ResearchRecoveryWork : null);
         }
         var time = HalfHourEnd with { Minute = 19 };
         var (campaign, control) = (Build(time, null, Marked), Build(time, null, Marked));
@@ -314,7 +314,7 @@ public sealed class StrategicLongerTickTests
     public void WithoutAShadowARefusalAfterTheLongerLevelsStopsTheCampaign(bool budget)
     {
         // Nothing can be put back, so the control says so and takes no more commands; before the tick it is a refusal as ever.
-        var reason = budget ? ForecastLimits.UfoRetargetingWork : "Test refusal.";
+        var reason = budget ? ForecastLimits.ResearchRecoveryWork : "Test refusal.";
         var level = CampaignTimeTrigger.TenMinutes;
         var campaign = Build(HalfHourEnd, null, (_, _, registry) => registry.Preflight(9_950, "test refusal", (_, highest) => highest == level ? reason : null));
         var failure = Direct(() => Assert.Throws<InvalidOperationException>(() => campaign.Execute(new AdvanceCampaignTime(1))));

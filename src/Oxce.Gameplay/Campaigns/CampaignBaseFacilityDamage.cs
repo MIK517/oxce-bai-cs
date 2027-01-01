@@ -129,11 +129,9 @@ public sealed partial class CampaignState
                     for (var index = 0; index < owner.Soldiers.Count; index++)
                         if (owner.Soldiers[index].Personal is { } personal && personal.CraftType == type && personal.CraftId == craft.Id)
                             owner.Soldiers[index] = owner.Soldiers[index] with { Personal = personal with { CraftType = "", CraftId = 0 } };
-                    foreach (var (item, quantity) in craft.Logistics.Items)
-                    {
-                        var handle = rules.Items.GetRequired(item);
-                        owner.Items[handle] = checked(owner.Items.GetValueOrDefault(handle) + quantity);
-                    }
+                    // A total past the range saturates, as the debriefing's recoveries do (ADR 0044): neither a finished battle nor the
+                    // open window of a base's defenses, which can neither be saved nor left, has another way on.
+                    foreach (var (item, quantity) in craft.Logistics.Items) AddToStores(owner, rules.Items.GetRequired(item), quantity);
                     owner.Crafts.Remove(craft);
                     craftDestroyed(craft);
                 }

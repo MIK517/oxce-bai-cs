@@ -24,7 +24,7 @@ public sealed partial class StrategicWorldHuntingTests
         Reload(content, campaign, 81, "variant-transfer-range.sav");
         initial = initial with { NextIds = new Dictionary<string, int>(initial.NextIds) { ["oxcePortTransfer"] = int.MaxValue - 2 } };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Production arrivals exhaust the transfer identity range.");
+            "Transfer identity range is exhausted.");
     }
 
     [Fact]

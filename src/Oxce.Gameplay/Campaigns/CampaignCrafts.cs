@@ -145,13 +145,12 @@ public sealed partial class CampaignState
         }
     }
 
-    private int NextCraftId(string type) => (int)NextCraftId(type, _nextIds.GetValueOrDefault(type, 1));
-
-    private long NextCraftId(string type, long projectedCounter)
+    private int NextCraftId(string type)
     {
+        if (TryNextNumber(type, out var counter)) return counter;
         var highest = _bases.SelectMany(b => b.Crafts.Where(c => _content.RuntimeRules.Crafts.GetExternalId(c.Rule) == type).Select(c => c.Id)
             .Concat(b.Transfers.Where(t => t.Craft?.RuleId == type).Select(t => t.Craft!.Id))).DefaultIfEmpty(0).Max();
-        return Math.Max(projectedCounter, highest == int.MaxValue ? int.MaxValue : highest + 1L);
+        return Math.Max(counter, highest == int.MaxValue ? int.MaxValue : highest + 1);
     }
 
     private int AvailableHangars(BaseState state, int type) => state.Facilities.Where(f => f.BuildTime == 0)

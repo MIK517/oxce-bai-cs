@@ -8,17 +8,6 @@ namespace Oxce.UnitTests.Gameplay;
 
 public sealed class CraftServicingTests
 {
-    [Fact]
-    public void RearmRangeRejectsInvalidConsumedAmmoWithoutChangingStocks()
-    {
-        var rules = CampaignLogisticsTests.LoadFixture().RuntimeRules;
-        var state = new CraftLogisticsState(100, 0, "STR_REARMING", [new("FIXED", -1, true)], new Dictionary<string, int>(), []);
-        var stores = new Dictionary<string, int> { ["BULKY"] = 1 };
-        Assert.Throws<InvalidDataException>(() => CraftServicing.TryForecastRearmRange(state, rules, stores, out _));
-        Assert.Equal(1, stores["BULKY"]);
-        Assert.Equal(-1, state.Weapons[0]!.Ammo);
-    }
-
     [Theory]
     [InlineData(-1, 1, 1)]
     [InlineData(0, -1, 1)]
@@ -108,24 +97,6 @@ public sealed class CraftServicingTests
             campaign = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(snapshot), content, seed: 7, name: "service.sav").Campaign;
             Assert.Equivalent(snapshot, campaign.Capture(), strict: true);
         }
-    }
-
-    [Fact]
-    public void RearmingForecastSharesExecutionAndDoesNotMutateInputs()
-    {
-        var rules = CampaignLogisticsTests.LoadFixture().RuntimeRules;
-        var state = CraftLogistics.Purchase(rules.Crafts[rules.Crafts.GetRequired("SHIP")].Value, rules, 0, 0)
-            with
-        { Status = "STR_REARMING", Weapons = [new("FIXED", 0, true), null] };
-        var stores = new Dictionary<string, int> { ["BULKY"] = 2 };
-        var random = new SplitMix64RandomSource(7);
-        var before = random.State;
-        var executed = CraftServicing.Rearm(state, rules, stores, random);
-        Assert.True(CraftServicing.TryForecastRearm(state, rules, stores, out var forecast));
-        Assert.Equivalent(executed, forecast, strict: true);
-        Assert.Equal(before, random.State);
-        Assert.Equal(0, state.Weapons[0]!.Ammo);
-        Assert.Equal(2, stores["BULKY"]);
     }
 
     [Fact]
@@ -245,17 +216,16 @@ public sealed class CraftServicingTests
     }
 
     [Fact]
-    public void InvalidServiceValuesStopBeforeTickAndStockMutation()
+    public void MoreRoundsThanTheRateFitsRefuseNoHourThatAddsNone()
     {
         var content = CampaignLogisticsTests.LoadFixture();
         var snapshot = CampaignLogisticsTests.Create(content).Capture();
         var ship = CraftLogistics.Purchase(content.RuntimeRules.Crafts[content.RuntimeRules.Crafts.GetRequired("SHIP")].Value,
             content.RuntimeRules, 0, 0) with
         { Weapons = [new("FIXED", int.MaxValue, true), null], Status = "STR_REARMING" };
-        var campaign = CampaignState.Restore(snapshot with { Bases = [snapshot.Bases[0] with { Crafts = [new("SHIP", 1) { Logistics = ship }] }] },
+        var campaign = CampaignState.Restore(snapshot with { Time = new(1, 1, 1, 1999, 1, 59, 55), Bases = [snapshot.Bases[0] with { Crafts = [new("SHIP", 1) { Logistics = ship }] }] },
             content, new SplitMix64RandomSource(0));
-        var before = campaign.Capture();
-        Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>());
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        Assert.Empty(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>());
+        Assert.Equal(new CraftWeaponSnapshot("FIXED", int.MaxValue), Assert.Single(campaign.Capture().Bases[0].Crafts).Logistics!.Weapons[0]);
     }
 }

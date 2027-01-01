@@ -54,28 +54,6 @@ public sealed partial class StrategicWorldHuntingTests
         AssertTimePromoted(campaign);
     }
 
-    [Fact]
-    public void RandomFuelQuantityProjectionAddsSparseBoundsWithoutCampaignMutation()
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-hunting");
-        var content = Load(FuelQuantityRules(1));
-        var campaign = CampaignState.Restore(FuelQuantitySnapshot(content, 0), content, new SplitMix64RandomSource(81));
-        var before = campaign.Capture();
-        var crafts = campaign.BaseStates.ToDictionary(owner => owner.Id, owner => owner.Crafts.ToList());
-        var stocks = campaign.BaseStates.ToDictionary(owner => owner.Id, owner => new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items));
-        Dictionary<int, Dictionary<RuleHandle<ItemRuleFamily>, int>> uncertainty = [];
-        long work = 0;
-        Assert.Null(campaign.ProductionPreflight.ForecastStocks(crafts, stocks, uncertainty, null, false, null, CampaignTimeTrigger.OneHour, ref work));
-        var supply = content.RuntimeRules.Items.GetRequired("SUPPLY");
-        Assert.Equal(2, stocks[before.Bases[0].Id][supply]);
-        Assert.Equal(1, uncertainty[before.Bases[0].Id][supply]);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        work = 999_999;
-        Assert.Contains("work limit", campaign.ProductionPreflight.ForecastStocks(crafts, stocks, uncertainty, null, false, null, CampaignTimeTrigger.OneHour, ref work)!);
-        Assert.True(work > 1_000_000);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-    }
-
     [Theory]
     [InlineData(0, 1)]
     [InlineData(0, 2)]
@@ -151,7 +129,7 @@ public sealed partial class StrategicWorldHuntingTests
         Assert.Equal(int.MaxValue, after.NextIds["oxcePortTransfer"]);
         Assert.Equivalent(after, Reload(content, campaign, 81, "delayed-fuel-ids.sav").Capture(), strict: true);
         initial = initial with { NextIds = new Dictionary<string, int>(initial.NextIds) { ["oxcePortTransfer"] = int.MaxValue - 1 } };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Production arrivals exhaust the transfer identity range.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Transfer identity range is exhausted.");
         initial = initial with
         {
             NextIds = new Dictionary<string, int> { ["oxcePortTransfer"] = 18 },
@@ -160,23 +138,6 @@ public sealed partial class StrategicWorldHuntingTests
         // Three units of nothing leave the stock on its way as it is.
         AssertTimeRefusedByItsDraws(content, initial, "Incoming quantity for item 'SUPPLY' exceeds the supported range.",
             static after => after.Bases[0].Transfers.Where(static transfer => transfer.RuleId == "SUPPLY").Sum(static transfer => (long)transfer.Quantity) == int.MaxValue);
-    }
-
-    [Fact]
-    public void DelayedFuelQuantityProjectionLeavesCurrentStockAndUncertaintyUntouched()
-    {
-        TestFixtures.LoadVerifiedManifest("strategic-hunting");
-        var content = Load(FuelQuantityRules(0, 2));
-        var campaign = CampaignState.Restore(FuelQuantitySnapshot(content, 1), content, new SplitMix64RandomSource(81));
-        var before = campaign.Capture();
-        var crafts = campaign.BaseStates.ToDictionary(owner => owner.Id, owner => owner.Crafts.ToList());
-        var stocks = campaign.BaseStates.ToDictionary(owner => owner.Id, owner => new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items));
-        Dictionary<int, Dictionary<RuleHandle<ItemRuleFamily>, int>> uncertainty = [];
-        long work = 0;
-        Assert.Null(campaign.ProductionPreflight.ForecastStocks(crafts, stocks, uncertainty, null, false, null, CampaignTimeTrigger.OneHour, ref work));
-        Assert.Equal(1, stocks[before.Bases[0].Id][content.RuntimeRules.Items.GetRequired("SUPPLY")]);
-        Assert.Empty(uncertainty);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
     [Theory]

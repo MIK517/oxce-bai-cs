@@ -21,7 +21,7 @@ public sealed partial class StrategicWorldHuntingTests
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var native = TestFixtures.Rows(oracle.RootElement, "ammunitionFuelRows")
             .Where(row => row[0].GetInt32() == 4 && row[1].GetBoolean() && row[2].GetInt32() == 9 && row[3].GetInt32() == 2).ToArray();
-        var overlay = AmmunitionForecastRules();
+        var overlay = AmmunitionRules();
         if (source == "production") overlay += "manufacture: [{name: RANGE_REFILL, time: 1, producedItems: {RANGE_AMMO: 1}}]\n";
         overlay += "facilities: [{type: RANGE_WORKSHOP, mapName: LOGISTICS, workshops: 1}, {type: RANGE_FACILITY, mapName: LOGISTICS, ammoItem: RANGE_AMMO, ammoMax: 2, rearmRate: 1}]\n";
         var content = Load(overlay);
@@ -62,7 +62,7 @@ public sealed partial class StrategicWorldHuntingTests
     public void OrderedFuelConsumersRequireEnoughStockAtBothAmmunitionEndpoints(int stock)
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
-        var content = Load(AmmunitionForecastRules());
+        var content = Load(AmmunitionRules());
         var initial = AmmunitionRangeSnapshot(content, stock, true);
         var owner = initial.Bases[0];
         initial = initial with { Bases = [owner with { Crafts = [owner.Crafts[0], owner.Crafts[1], owner.Crafts[1] with { Id = 4 }] }] };
@@ -89,7 +89,7 @@ public sealed partial class StrategicWorldHuntingTests
     public void NonfuelAmmunitionRangesPreserveRealStocksAndSharedCraftStates(bool shared)
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
-        var content = Load(AmmunitionForecastRules());
+        var content = Load(AmmunitionRules());
         HashSet<int> quantities = [];
         for (ulong seed = 1; seed <= 20; seed++)
         {
@@ -123,7 +123,7 @@ public sealed partial class StrategicWorldHuntingTests
     [InlineData("overflow")]
     public void StochasticSharedEffectsStopBeforeTickMutation(string effect)
     {
-        var overlay = AmmunitionForecastRules();
+        var overlay = AmmunitionRules();
         if (effect is "material" or "overflow") overlay +=
             $"manufacture: [{{name: RANGE_PRODUCT, time: 1, {(effect == "material" ? "requiredItems: {RANGE_AMMO: 1}, producedItems: {SUPPLY: 1}" : "producedItems: {RANGE_AMMO: 1}")}}}]\n";
         overlay += "facilities: [{type: RANGE_WORKSHOP, mapName: LOGISTICS, workshops: 6}, {type: RANGE_FACILITY, mapName: LOGISTICS, ammoItem: RANGE_AMMO, ammoMax: 2, rearmRate: 1}]\n";
@@ -151,32 +151,7 @@ public sealed partial class StrategicWorldHuntingTests
         else AssertTimeBlocked(restored, OutOfRange("the hour's tick"));
     }
 
-    [Fact]
-    public void RearmRangesMatchBothNativeBulletSavingEndpointsWithoutChangingInputs()
-    {
-        using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
-        foreach (var settings in TestFixtures.Rows(oracle.RootElement, "ammunitionFuelRows")
-            .GroupBy(row => (Size: row[0].GetInt32(), Saving: row[1].GetBoolean())))
-        {
-            var rules = Load(AmmunitionForecastRules(settings.Key.Size, settings.Key.Saving)).RuntimeRules;
-            foreach (var outcomes in settings.GroupBy(row => (Ammo: row[2].GetInt32(), Stock: row[3].GetInt32())))
-            {
-                var state = new CraftLogisticsState(100, 0, "STR_REARMING", [new("RANGE_GUN", outcomes.Key.Ammo, true)], new Dictionary<string, int>(), []);
-                var stocks = new Dictionary<string, int> { ["RANGE_AMMO"] = outcomes.Key.Stock };
-                Assert.True(CraftServicing.TryForecastRearmRange(state, rules, stocks, out var forecast));
-                var consumption = outcomes.Select(row => outcomes.Key.Stock - row[7].GetInt32() - (row[8].GetString() == "STR_OUT" ? 1 : 0)).ToArray();
-                var row = outcomes.First();
-                var expected = JsonSerializer.SerializeToUtf8Bytes(new object[] { row[5].GetInt32(), row[6].GetBoolean(), consumption.Min(), consumption.Max() });
-                var actual = JsonSerializer.SerializeToUtf8Bytes(new object[] { forecast.State.Weapons[0]!.Ammo, forecast.State.Weapons[0]!.Rearming, forecast.MinimumUsed, forecast.MaximumUsed });
-                Assert.Equal(CanonicalJson.Normalize(expected), CanonicalJson.Normalize(actual));
-                Assert.Equal(outcomes.Key.Stock, stocks["RANGE_AMMO"]);
-                Assert.Equal(outcomes.Key.Ammo, state.Weapons[0]!.Ammo);
-                Assert.True(state.Weapons[0]!.Rearming);
-            }
-        }
-    }
-
-    private static string AmmunitionForecastRules(int clipSize = 4, bool saving = true) =>
+    private static string AmmunitionRules(int clipSize = 4, bool saving = true) =>
         $"items: [{{type: RANGE_AMMO, clipSize: {clipSize}}}]\n" +
         $"craftWeapons: [{{type: RANGE_GUN, ammoMax: 10, rearmRate: 4, bulletSaving: {saving.ToString().ToLowerInvariant()}, launcher: SUPPLY, clip: RANGE_AMMO}}]\n" +
         "crafts: [{type: RANGE_CONSUMER, speedMax: 2000, damageMax: 100, fuelMax: 100, weapons: 1}, {type: RANGE_FUEL, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, refuelItem: RANGE_AMMO, autoPatrol: true}]\n";

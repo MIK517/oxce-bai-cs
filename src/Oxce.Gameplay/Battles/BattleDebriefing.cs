@@ -352,7 +352,7 @@ internal sealed partial class BattleDebriefing
             if (research.Length != 0 && reason is null) reason = ResearchReason(campaign, research, BaseIsLost(campaign, battle, summonedRemoved));
         if (reason is null)
             foreach (var changes in new[] { SuccessCounters(deployment), FailureCounters(deployment) })
-                reason ??= campaign.CustomCounters.CapacityReason(changes, CampaignTimeTrigger.FiveSeconds);
+                reason ??= campaign.CustomCounters.CapacityReason(changes);
         // WeightedOptions::choose of the events: the total must fit the roll.
         if (reason is null && (info.SuccessEvents.Sum(static weight => (decimal)weight.Weight) > int.MaxValue || info.FailureEvents.Sum(static weight => (decimal)weight.Weight) > int.MaxValue))
             reason = "The deployment's event weights exceed the supported range.";

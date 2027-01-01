@@ -59,7 +59,7 @@ public sealed class StrategicAdoptionTests
         "CampaignState._countryScriptFrame", "CampaignState._countryScriptInputs", "CampaignState._countryScriptOutputs", "CampaignState._commendationInputs",
         "CampaignState._monthlyCountries", "CampaignState._priceFrame", "CampaignState._priceDefaults", "CampaignState._priceItemReferences",
         "CampaignState._priceInputs", "CampaignState._priceOutput", "CampaignState._priceInvocations", "CampaignState._priceSharedInvocations",
-        "CampaignState._priceTime", "CampaignState._researchCountersPresent", "CampaignState._researchEventWeightsFit", "CampaignState._productionPriceScripts",
+        "CampaignState._priceTime", "CampaignState._researchCountersPresent", "CampaignState._researchEventWeightsFit",
         "CampaignState._content", "CampaignState._random", "CampaignState._transactionGate", "CampaignState._handlers", "CampaignState.UserOptions",
         "CampaignState._timeProfile", "CampaignState._scriptTags", "CampaignState.Identity", "CampaignState.Options", "CampaignState._battleTerrainFiles",
         "CampaignState.Difficulty", "CampaignState._actor", "CampaignState._faulted", "CampaignState._comparedShadows", "CampaignWorld.campaign>P", "CampaignWorld._damagedBase",
@@ -93,7 +93,7 @@ public sealed class StrategicAdoptionTests
         "CampaignState._containmentDecisions", "CampaignState._nextContainmentDecision", "CampaignState._eventWindows", "CampaignState._eventWindowTick",
         "CampaignState._monthlyReport", "CampaignState._monthlyReportTick", "CampaignState._randomSaleRights", "CampaignWorld._baseDefense",
         "CampaignWorld._ignoredUfoContacts", "CampaignWorld._interceptions", "CampaignWorld._interceptionUfos", "CampaignWorld._pendingInterceptions",
-        "CampaignWorld._pendingInterceptionErrors", "CampaignWorld._landings", "CampaignWorld._nextLanding",
+        "CampaignWorld._pendingInterceptionErrors", "CampaignWorld._landings", "CampaignWorld._nextLanding", "CampaignState._countersAboveAll",
     ];
 
     [Fact]
@@ -130,6 +130,7 @@ public sealed class StrategicAdoptionTests
         Field<List<CampaignLandingConfirmation>>(shadowWorld, "_landings").Add(
             new(5, 1, "SHIP", 1, new WorldTargetReference(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 3, 0.4, 0.2), 1, 2, 3));
         Set(shadowWorld, "_nextLanding", 6);
+        Field<Dictionary<string, int>>(shadow, "_countersAboveAll").Add("SHIP", 8);
         var expected = LiveFields.ToDictionary(static name => name, name => Image(Live(shadow, name)));
         // Each field differs before, or its adoption would prove nothing; a new field fails here until it is given a value above.
         foreach (var (name, value) in expected) Assert.True(value != Image(Live(campaign, name)), $"{name} is the same on both sides.");

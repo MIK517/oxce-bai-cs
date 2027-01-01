@@ -25,7 +25,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S9 the forecasts of the UFOs' half hour, movement and events | Done (2026-12-31) |
 | S10 the forecasts of hunting, crafts and fuel | Done (2027-01-01) |
 | S11 the month and the entry into the world | Done (2027-01-01) |
-| S12 the forecasts of production, transfers and servicing | Planned |
+| S12 the forecasts of production, transfers and servicing | Done (2027-01-01) |
 | S13 the forecasts of research | Planned |
 | S14 what is left made plain | Planned |
 | S15 the newborn UFO of the reference | Planned |
@@ -50,7 +50,7 @@ each sentence deleted with them needs its reason (ADR 0058).
 | S1 | 950 | 50 | S9 | 1,000 | 1,500 |
 | S2 | 1,200 | 150 | S10 | 1,000 | 1,300 |
 | S3 | 750 | 250 | S11 | 850 | 600 |
-| S4 | 1,000 | 1,100 | S12 | 1,200 | – |
+| S4 | 1,000 | 1,100 | S12 | 450 | 2,000 |
 | S5 | 1,000 | 600 | S13 | 700 | – |
 | S6 | 1,000 | 800 | S14 | 950 | – |
 | S7 | 900 | 500 | S15 | 900 | 50 |
@@ -814,7 +814,7 @@ site's helpers that only the hunting forecast read (`UfoAfterTimedTransitions`, 
 | "Craft geoscape shield stats exceed the supported range." | A guard made a refusal: `MoveCrafts`, same sentence |
 | "Waypoint IDs are exhausted or collide with a saved waypoint." | A guard made a refusal: the relaunch, same sentence, for the number that it draws. The bound over every craft that may relaunch is gone |
 | "Lost craft count exceeds the supported range." and the activity of a lost craft | Refused by execution: checked additions in `LoseDestroyedCraft`, the general sentence |
-| "Transfer identity range is exhausted." for the crew of a lost craft | A guard made a refusal: `QueueTransfer`, same sentence, for a soldier who is evacuated. It was "Production arrivals exhaust ..." there, which the forecasts of production keep for a product |
+| "Transfer identity range is exhausted." for the crew of a lost craft | A guard made a refusal: `QueueTransfer`, same sentence, for a soldier who is evacuated. It was "Production arrivals exhaust ..." there, which the forecasts of production kept for a product until S12 |
 | "Craft flight fuel values exceed the supported range.", "Item flight fuel refunds require a positive refuel rate." | Refused by execution: `CraftLogistics.Arrive` and the burn by checked arithmetic, the general sentence; the rate by `CraftLogistics`, same sentence |
 | "Craft flight fuel refunds exceed ...", "Craft refuelling stock exceeds ...", "Transfer arrivals exceed the supported stock range." | Refused by execution: checked sums of the stores, the general sentence, and what validates the shadow ("Incoming quantity for item ...") |
 | The service capacities, rates and weapon values, "Facility service values cannot be negative.", "Undelivered transfer arrival requires positive remaining hours.", the stocks of research | Refused by what stays: the checks of servicing, transfers, production and research, same sentences |
@@ -880,14 +880,66 @@ literals, 4,096 scripts and 100,000,000 steps (1,000,000 in the fixtures until S
   `EnterCampaignWorld` caught it only around the forecasts.
 - **An upgrade of a base that shares its marker and number** takes what names them only if it is the first, which a load finds.
 - **The interception's forecast** answers with a reason where the plan of its operation base throws; the step itself runs on the campaign. So does the
-  debriefing's forecast of a landed UFO's loss. A retaliation whose region leads to one that no rule defines has a sentence of its own, without an
-  operation base as well: the reference would throw at the mission's first wave.
+  debriefing's forecast of a landed UFO's loss. A retaliation whose region leads to one that no rule defines has a sentence of its own where the
+  start of the mission reads the region. Any other begins interrupted, in the first region, as a load leaves it (ADR 0045), so that the battle can end.
 - **An overflow in the month's accounts** is named "the month's tick", no longer "the month's scheduling", which the commands keep.
-- **The proof has a test for each of its refusals** (`StrategicEventProofTests`), by scripts that the trial of the event does not run.
+- **The proof has a test for each of its refusals** (`StrategicEventProofTests`), by scripts that the trial of the event does not run. The review of
+  the fixes found six without one (the condition, the month of a timeline, weights, an ambiguous operation base, the bases' population, the empty
+  region distribution); they are there since S12.
 - **The proof is not wider than before:** what the debriefing itself changes can still make a script eligible that it did not see (ADR 0058).
 
 Some twenty-five of the moved checks were taken back in one batch, and a test failed for each (`StrategicMonthPromotionTests` and the classes of the
 scripts). The tests that only met a budget or a limit that plays now assert that it plays, or are gone (the monthly bases' two, one of the sites' history).
+
+## S12 — Production, transfers and servicing (2027-01-01)
+
+Gone: `CampaignProductionStockForecast` and the five other files of production's forecasts and preflights, `CampaignProductionCraftPreflight` (its
+`ProducedCraftLogistics` is beside `ProduceCraft` now), `ProductionOutputEnvelope`, `ProductionAccountingCapacity`, `PreflightTransfers`, `TryForecastRearm*`,
+`ForecastFollowers`, the counters' forecasts for production, the mark "production price scripts" and ten budgets.
+The preflight "research and production" is "research" now and asks nothing below a day (S13). The one that refused before a tick of an hour is none
+any more: what a production does in a tick refuses the tick where it does it.
+
+**What stays.** `PreflightServicing` as `ServiceLimitation`, which only `CampaignReadinessQueries` asks: it looks at every craft and facility as it
+stands, as before, so the screen can name a value that no tick uses. `ProductionRuleInvalid` for the start of a production, and `PlanReason`, run on the campaign itself and are as strict as they were.
+
+**Each deleted sentence with its reason** (ADR 0058):
+
+| Sentence | Reason |
+|---|---|
+| The work limits of production's arrivals, accounts, staffing, soldiers, crafts, craft numbers and random history, of an arrival's items, of a craft target's removal and of "UFO retargeting" | Played |
+| "Production price scripts are not proven by a forecast.", "Production and stock forecasts of the UFO retargeting inputs are not proven." | Played: marks |
+| "Undelivered transfer arrival requires positive remaining hours." | Played: `Transfer::advance` delivers it |
+| "Soldier arrival requires complete personal state." | Played: a base may hold such a soldier too |
+| "Produced craft service values exceed the supported range." | Played until servicing uses the value; then its own sentences |
+| "Production progress exceeds ...", "Research and production scores exceed ..." (an hour's), "Random production history exceeds the supported range.", "Production arrivals exceed the supported quantity range.", "Production outputs exceed the supported stock range.", "Production craft unload quantities / stocks exceed ...", "Arrival exceeds the item quantity range.", "Arrival refuelling exceeds ...", "Fallback production staffing / capacity / progress forecasts exceed ..." | Refused by execution: checked arithmetic, the general sentence, for the sum that is reached |
+| "Craft production exhausts the craft identity range.", "Soldier production exhausts the soldier identity range.", "A possible soldier production template bonus ...", "Soldier production template weights ..." | Refused by execution: the draw, the general sentence; a template only when it is drawn |
+| "Production arrivals exhaust the transfer identity range." | Refused by execution: `QueueTransfer`, "Transfer identity range is exhausted." |
+| "Production accounting exceeds the supported range." | Moved: `StartProductionUnit` in a tick, same sentence, for the cost of a unit that begins; `CompleteProductionUnit` had it for a sale |
+| "Production rule contains an unsupported negative value." | Moved for a material's quantity: `StartProductionUnit`, same sentence. A produced quantity has "Production item quantities cannot be negative." A negative cost, and a space that only a queued fallback reads, play as in the reference; a time is above zero by the content's load |
+| "Random production weights exceed the supported range." | Refused by execution: the draw had it past the range; weights of zero alone are refused there now, where the reference divides by zero |
+| "Production references an unresolved item or craft.", "Random production references an invalid item quantity or ID." (the ID), for a tick | Nothing reaches it: the content's load proves that each item and craft exists. The sentences stay for the start of a production |
+| An unknown `spawnedPersonType` | Played: nobody is made, as in `Production::step`. The start of a production still refuses it |
+| "Craft production exceeds the supported population limit.", "Soldier production ..." | Moved: `RequireProductionPopulation`, same sentences: 100,000 crafts or soldiers, which end the loop over a number of a rule or a save |
+| "Production personnel arrivals exceed the supported population limit.", "Production item arrivals ...", "Production craft arrivals ..." (the last two were made of the first by `Replace`) | Moved: `RequireProductionTransfers`, same sentences, for the unit that sends one: 50,000 transfers of all kinds, where it was 100,000. The reader refuses a save of more than a million nodes, which 100,000 transfers of items are; one with 50,000 reloads |
+| "Craft production ID forecasts exceed the supported population limit." | Played: a craft's own limit above |
+| "Production personnel exceed the supported population range.", "Production captive populations exceed the supported range." | Refused by the validation of the shadow: "Base personnel including incoming transfers ...", "Alien containment usage for prison type ..." |
+| "Arrival exceeds the personnel quantity range." | Nothing reaches it: that validation counts the arrivals with the base's own. The sums are checked |
+| "Craft service capacity / rate ...", "Craft weapon bonuses ...", "Craft weapon service values ...", "Facility service values ...", for a tick | Refused by execution where servicing uses the value: "Craft maximum fuel cannot be negative.", the bonuses' own sentence, "Invalid craft weapon maintenance values.", "Facility service values cannot be negative.", and a rate past the range by the general sentence. A negative rate plays, and so do rounds near the end of the range while no clip is there to add any |
+| "Arrival provider was not preflighted." | A guard made a refusal: "An arrival's kind is not defined." |
+
+- **A refusal follows what the tick reaches.** A project without engineers, one that stops for money or material before a value is used, and a random
+  output that is not drawn refuse nothing. A day whose research leaves room for the hour's score plays, where the forecast took the worst choice.
+- **The start of a production** asks for its materials before its accounts. Where both fail, the reason is the material's.
+- **The moved checks** were taken back in one batch, and a test failed for each (`StrategicWorldProductionCheckTests`, `StrategicWorldHuntingTests`).
+- **Commands that return items to the stores** run on the campaign itself, where a stock past its range stopped the campaign, a production's start and
+  cancel after they had changed it. Each plans the stock on a copy by `PlanRefusal` now and is blocked with "A number computed in the start of a
+  production exceeds the supported range." or its like: the start that uses up a craft, the cancel with a refund, a craft's weapon or vehicle taken
+  off, a changed armor, a facility dismantled or built over (`StrategicReturnedItemsTests`). A sale and a transformation asked already.
+- **The cargo of a craft that is lost with its hangar** saturates a full stock (`AddToStores`), as what a debriefing recovers does (ADR 0044). A
+  refusal would leave no way on: a finished battle has none, and the window of a base's defenses can be neither saved nor left. A tick in which
+  missiles hit a base without defenses plays so too, where it was refused.
+- **An hour that sends or makes many** took time by the square of their number, since each new number looked at all transfers or crafts. A counter that
+  is known to be above them is taken as it is (`TryNextNumber`, `TakeNumber`): 50,000 transfers took 26 s and take 2 s, 20,000 crafts 16 s and 0.2 s.
 
 ## Left to build on
 
@@ -937,25 +989,29 @@ From this branch:
 - **S9:** `TryUfoShields`, `HasInvalidLanding` (execution and the test of the events share both); `StrategicWorldUfoCheckTests` (what a UFO's
   half hour, movement and events check where they do it), which such a check joins.
 - **S10:** `AirborneCraftReason` (execution and the test of the events share it); `StrategicWorldCraftCheckTests` (a craft's numbers, its loss, its
-  relaunch and its use by a production), which a check of a craft joins; `WorldPosition.Fold` at the relaunch. Kept until S12 though no tick asks
-  for it: `ICampaignProductionPreflight.ForecastStocks` with `RetargetingInputsUnproven`, `UfoRetargetingWork`, `CraftTargetRemovalWork` and
-  `ForecastFollowers`, and `CraftServicing.TryForecastRearmRange`; only tests read them.
+  relaunch and its use by a production), which a check of a craft joins; `WorldPosition.Fold` at the relaunch.
 - **S11:** `CampaignState.ExecuteOnShadow` (a command that runs a longer level); `TimeEffects.ProvesAdhocMissions`;
   `StrategicMonthPromotionTests` (what a script of the month cannot run, each in the month, the command and the entry), which a check of a
   script joins; `StrategicEventProofTests` for the proof of a debriefing's event; `BattleDebriefingFinishTests.OutcomeArena`. A command that adopts a shadow ends by hand what an adoption leaves, as the quotes.
+- **S12:** `RequireProductionPopulation`, `RequireProductionTransfers`; `PlanRefusal` (a part of a command that works on copies), for any new command that returns
+  items, with a row in `StrategicReturnedItemsTests`; `TryNextNumber` and `TakeNumber` for a number drawn in a loop; `StrategicWorldProductionCheckTests` (a saved project, an arrival and a craft or facility in service with one
+  value each), which a check of them joins; `CampaignPreflightOrder.Research`, the last preflight of the campaign's own.
 
 ## Next
 
-**S12, the forecasts of production, transfers and servicing** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S12).
+**S13, the forecasts of research** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S13).
 
-- What goes: `CampaignProductionStockForecast`, the other `CampaignProduction*Forecast` and `*Preflight` files, `ProductionOutputEnvelope`,
-  `ProductionAccountingCapacity`, `PreflightTransfers`, `CraftServicing.TryForecastRearm*`, `CampaignWorldProductionCounters`, and what "S10" in "Left
-  to build on" kept for them: `ForecastStocks` with `RetargetingInputsUnproven`, `UfoRetargetingWork`, `CraftTargetRemovalWork`, `ForecastFollowers`.
-- What stays: `ProducedCraftLogistics` of `CampaignProductionCraftPreflight`, which is execution's; `PreflightServicing`, which
-  `CampaignReadinessQueries` asks; `PlanReason` for the start of a production.
-- Before a sentence goes: its reason from ADR 0058, and a check in execution first for a value that only the forecast looked at, with a test that
-  fails without it. "S3b" above lists the slice's guards and values. The sentence "Production arrivals exhaust ..." is still the products' own.
-- `StrategicForecastBudgetTests` and `StrategicLongerTickTests` use `UfoRetargetingWork` as their test handler's budget: give them another one while any is left.
-- Regenerate the inventories; the staged mode over the classes of production, transfers and servicing.
+- What goes: `CampaignResearchStockForecast`, `CampaignResearchStockAlternatives`, `CampaignResearchCounterPreflight`, `CampaignResearchScorePreflight`,
+  `ResearchScoreCapacity`, the preflight parts of `CampaignResearchDiary` and `CampaignResearchRecovery`, and `PreflightDailyResearch` with its
+  registration, `_researchEventWeightsFit` and `CampaignPreflightOrder.Research`. With them the last four budgets of `BudgetMarkReasons`.
+- What stays: `ICampaignCustomCounters.CapacityReason` for the debriefing, which has no day or hour in it any more; the proof of a research grant (S6).
+- Values to check in execution first, each with a test that fails without it: the events' weights of a topic that is completed, a project's progress,
+  the scores, the diary's capacity and the numbers of its entries, a reward's stock and transfer, a refund's stock, the counters. Many are checked
+  arithmetic already. Look at each sentence of the forecasts ("Research refunds exceed ...", "... arrivals exhaust ...") for its own.
+- Before a sentence goes: its reason from ADR 0058.
+- `StrategicForecastBudgetTests` and `StrategicLongerTickTests` use `ResearchRecoveryWork` as their test handler's budget. No budget is left after S13:
+  what these tests still prove is for a plain reason, or goes with S14. `BudgetMarkReasons` is empty then, and `tools/generate-refusal-inventory.py` reads it.
+- Regenerate the inventories; the staged mode over the classes of research and of the days.
 
-Then S13 (research). Open decisions: none.
+Then S14, which also takes the fixtures' bound of 1,000,000 steps on the kept proof of an event's scripts: the cases "targetWork" and "baseWork" of
+`StrategicEventProofTests` hang on it and need another way to the two limits. Open decisions: none.

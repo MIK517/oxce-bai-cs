@@ -4,22 +4,20 @@ namespace Oxce.Gameplay.Campaigns;
 
 public sealed partial class CampaignState
 {
-    private string? ReserveDailyResearchScores(ref ResearchScoreCapacity capacity, ref long work)
+    private string? ReserveDailyResearchScores(ref long work)
     {
-        const string rangeReason = "Research and production scores exceed the supported range.";
-        var previous = capacity;
+        var capacity = new ResearchScoreCapacity(_researchScores[^1]);
         var reason = ReserveDailyResearchScoreBounds(ref capacity, ref work);
-        if (reason != rangeReason) return reason;
-        capacity = previous;
-        return ReserveExactDailyResearchScores(ref capacity, ref work, advanceGuaranteed: false);
+        return reason == ForecastLimits.ResearchAndProductionScoresRange ? ReserveExactDailyResearchScores(ref work) : reason;
     }
 
-    private string? ReserveExactDailyResearchScores(ref ResearchScoreCapacity capacity, ref long work, bool advanceGuaranteed)
+    private string? ReserveExactDailyResearchScores(ref long work)
     {
         const string rangeReason = "Research and production scores exceed the supported range.";
         const string workReason = ForecastLimits.ResearchScoreForecastsWork;
         if (!ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var forecast))
             return work > ForecastLimits.Work ? workReason : rangeReason;
+        var capacity = new ResearchScoreCapacity(_researchScores[^1]);
         var prefix = capacity;
         if (!prefix.Reserve(forecast.MinimumScorePrefix!.Value, forecast.MaximumScorePrefix!.Value)) return rangeReason;
         var minimum = forecast.ScoreChange ?? long.MaxValue;
@@ -30,9 +28,7 @@ public sealed partial class CampaignState
             minimum = Math.Min(minimum, branch.ScoreChange!.Value);
             maximum = Math.Max(maximum, branch.ScoreChange!.Value);
         }
-        var supported = advanceGuaranteed ? capacity.AdvanceGuaranteed(forecast.MinimumScorePrefix.Value,
-            forecast.MaximumScorePrefix.Value, minimum, maximum) : capacity.Reserve(minimum, maximum);
-        return supported ? null : rangeReason;
+        return capacity.Reserve(minimum, maximum) ? null : rangeReason;
     }
 
     private string? ReserveDailyResearchScoreBounds(ref ResearchScoreCapacity capacity, ref long work)

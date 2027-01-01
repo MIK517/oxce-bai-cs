@@ -174,7 +174,7 @@ public sealed class StrategicGeneratedMissionCheckTests
         campaign.TimeProfile = profile;
         AdvanceUnblocked(campaign, 1);
         Assert.Single(campaign.Capture().World.Missions);
-        Assert.Equal(2, profile.Entries.Single(static entry => entry.Name == CampaignTimeProfile.PreflightPrefix + "craft servicing").Calls);
+        Assert.Equal(2, profile.Entries.Single(static entry => entry.Name == CampaignTimeProfile.PreflightPrefix + "research").Calls);
     }
 
     private static void AssertPlays(bool hunting, string mission, string extra = "")

@@ -105,7 +105,8 @@ success and failure events (`getEvent`) are none when the name is unknown, and t
 - **A weighted transformation whose weights total less than one draws nothing and adds nothing.** The reference's `RNG::generate(1, total)` divides by zero for a total of 0 and
   gives a deterministic value for a negative one; the port skips the item.
 - **A transformation or a count of zero or less changes nothing.** `ItemContainer::addItem` with 0 leaves an empty entry that the reference saves, and a negative quantity
-  subtracts from the entry (which may go negative); the port's stores hold no empty or negative entry. A stores total past `int` saturates where the reference wraps.
+  subtracts from the entry (which may go negative); the port's stores hold no empty or negative entry. A stores total past `int` saturates where the reference wraps,
+  that of the cargo of a craft lost with its hangar included (Phase 8 branch 6 S12).
 - **A vehicle that loads no clips is limited by the stores of vehicles only.** `reequipCraft` divides by `getVehicleClipsLoaded()`, which is the ammunition's clip size
   when either clip size is not positive (a division by zero for a size of 0 in the reference); the port skips the division. A negative size is the reference's own result: no vehicle is added.
 

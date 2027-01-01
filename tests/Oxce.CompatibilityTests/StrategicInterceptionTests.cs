@@ -1062,13 +1062,18 @@ public sealed class StrategicInterceptionTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void ARetaliationWhoseRegionLeadsToAnUndefinedOneRefusesTheStep(int operationType)
+    [InlineData(0, false, false)]
+    [InlineData(2, false, true)]
+    [InlineData(3, false, true)]
+    [InlineData(3, true, true)]
+    [InlineData(4, false, false)]
+    [InlineData(5, false, true)]
+    [InlineData(5, true, false)]
+    public void ARetaliationWhoseRegionLeadsToAnUndefinedOneRefusesTheStepWhereItsStartReadsTheRegion(int operationType, bool withBase, bool refused)
     {
-        // AlienMission::setRegion takes the fallback region unchecked; the reference throws where the mission reads it.
-        var (_, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: $"""
+        // AlienMission::setRegion takes the fallback region unchecked; AlienMission::start throws where it reads it, and a load before the
+        // mission's first wave interrupts any other.
+        var (content, campaign, _) = Create(ufoDamage: 24, longitude: Degrees(10), latitude: 0, extraRules: $"""
 
             regions:
               - type: REGION
@@ -1085,9 +1090,24 @@ public sealed class StrategicInterceptionTests
               retaliationBaseRegionOdds: [100, 100, 100, 100, 100]
 
             """);
-        Assert.Equal("A retaliation region's mission region is not defined.", FightUntilRefused(campaign));
+        var snapshot = campaign.Capture();
+        var owner = snapshot.Bases[0];
+        if (withBase) snapshot = snapshot with
+        { World = snapshot.World with { AlienBases = [new AlienBaseSnapshot(1, "ALIEN_BASE_DEPLOY", "RACE_A", owner.Longitude, owner.Latitude) { Discovered = false }] } };
+        campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(7));
+        Assert.Equal(refused ? "A retaliation region's mission region is not defined." : null, FightUntilRefused(campaign));
         Assert.Null(campaign.QueryFault());
-        Assert.DoesNotContain(campaign.Capture().World.Missions, static mission => mission.RuleId == "MISSION_RETALIATION");
+        var retaliations = campaign.Capture().World.Missions.Where(static mission => mission.RuleId == "MISSION_RETALIATION").ToArray();
+        if (refused)
+        {
+            Assert.Empty(retaliations);
+            return;
+        }
+        var retaliation = Assert.Single(retaliations);
+        Assert.Equal((true, content.RuntimeRules.Regions.Rules[0].Id, -1), (retaliation.Interrupted, retaliation.RegionId, retaliation.MissionSiteZoneArea));
+        Assert.Equal(withBase, retaliation.AlienBase is not null);
+        // A promoted tick's copy repairs a mission without its region as a load does, so the campaign goes on with this one.
+        AdvanceUnblocked(campaign, 400);
     }
 
     [Theory]

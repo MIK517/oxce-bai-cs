@@ -208,6 +208,8 @@ public sealed partial class CampaignState
         Replace(_researchScores, shadow._researchScores);
         _nextIds.Clear();
         foreach (var pair in shadow._nextIds) _nextIds.Add(pair.Key, pair.Value);
+        _countersAboveAll.Clear();
+        foreach (var pair in shadow._countersAboveAll) _countersAboveAll.Add(pair.Key, pair.Value);
         Replace(_countries, shadow._countries);
         Replace(_regions, shadow._regions);
         // Each base gets its own lists.
