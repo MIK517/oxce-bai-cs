@@ -91,7 +91,8 @@ installation. The reference's text (a DOS imitation) is ported with its terminal
   world with it before the base has a site. A longitude is brought into one turn (a whole turn on the equator becomes the last
   value below it, since 0, 0 is no site), and a latitude beyond the poles or a value that is not finite starts no campaign. A
   starting base's `globalTemplates` (since branch 4 S5 only its craft loadouts), `ufopediaRuleStatus`, `transfers`, `research`, `productions`, `inBattlescape` and
-  `retaliationTarget` are left out with a warning until the branches that own them. A
+  `retaliationTarget` are left out with a warning until the branches that own them. Since branch 6 S17 a new
+  campaign takes `inBattlescape` and `retaliationTarget`. A
   campaign that cannot be opened shows its reason over the difficulties and is logged; the reference has no such
   case.
 - *Leaving.* The geoscape's cancel key asks the application what to open (`PauseState`, with `AbandonGameState` behind it). Yes closes the

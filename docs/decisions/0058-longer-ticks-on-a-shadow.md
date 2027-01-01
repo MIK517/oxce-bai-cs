@@ -79,7 +79,7 @@ again for each tick, so it does not matter what a command did in between.
 | UFO movement (100), flying | the ship arrives (`WorldGeometry.Arrives`, as in `MoveUfos`: it is within its step and the place after the step is the target's; one with a negative speed only where it already stood there), neither hunting nor escorting; or it hunts, its craft is within the step and not destroyed (`CraftLogistics.IsDestroyed`), and no UFO has an attack window open or pending; or its shield numbers are out of range |
 | UFO movement, on the ground | it lifts in this tick (5 seconds left), or its timer is not a positive multiple of five, or it is not at ground level |
 | UFO movement, the end | a crashed ship without seconds, or a destroyed one |
-| Craft movement (200) | a craft is lost; its shield, or in flight its speed, fuel or takeoff, is out of range; it comes home, and a UFO without a valid original waypoint has it as its target; or an interception would open: its target is a flying UFO, the conditions of `ArriveAtFlyingUfo` hold, and the UFO is within the craft's step at the place where its own step puts it (for an escort by its leader's place, which has moved already if the leader comes first in the list, as in `MoveUfos`) |
+| Craft movement (200) | a craft is lost; its shield, or in flight its speed, fuel or takeoff, is out of range; it comes home, and a UFO without a valid original waypoint has it as its target; or an interception would open: its target is a flying UFO, the conditions of `ArriveAtFlyingUfo` hold, and the UFO is within the craft's step at the place where its own step puts it, which is on the globe ("Off the globe" below; for an escort by its leader's place, which has moved already if the leader comes first in the list, as in `MoveUfos`) |
 
 *In execution's order and on its state:*
 
@@ -368,8 +368,9 @@ the ship lives. That would move the monthly rating, so the port keeps what the r
   latitude, and `reachedDestination` compares the result with the ship's own number. So no interception opens, a wreck or a
   landed ship off the globe asks for no landing, and the craft stands at the same point of the sphere, burns its fuel and goes
   home when it is low. The port compares the raw point (`TryGetCraftDestinationPosition`), in the handler and in the test of the
-  events, so that such a flight promotes no tick of its own. It has an end: each step of a ship with an ordinary speed
-  brings its latitude nearer by half a turn and a waypoint puts it on the globe, where the craft arrives; otherwise the fuel ends it.
+  events, so that such a flight promotes no tick of its own, however long it lasts. Each step of a ship with an ordinary speed
+  brings its latitude nearer by half a turn and a waypoint puts it on the globe, where the craft arrives; otherwise the fuel
+  ends the flight of a craft that is out. One that only a save sends off burns none and follows for as long as the ship lives.
 - *Difference:* the port gives a craft no raw point. For a ship more than one fold away the reference's craft has numbers off
   the globe as well, until its next step or two; in the port it is at the folded point, in the region there.
 - The last position of such a ship that is lost is folded onto the globe (the reference's waypoint folds once).
@@ -399,7 +400,8 @@ checked.
 The port does the same while it links the content, so commands, queries, saves and screens see an ordinary rule.
 
 - `startFrom` and every entry of `breakDownItems` may name a shortcut whose name sorts before, as each is looked up
-  among the rules made so far. The port's loader refuses both today and is corrected.
+  among the rules made so far. An entry of `breakDownItems` may name the shortcut itself, which then stands for its numbers so far.
+  One that is empty or `STR_NULL` names nothing.
 - The copy has its source's list order, so the two are always equal in it. The reference sorts by the list order alone,
   with an unstable sort. The port keeps its rule for the whole list: equal orders go by the name.
 - *Undefined there:* time, cost and counts are added up in `int`, which can overflow. The port computes with 32-bit

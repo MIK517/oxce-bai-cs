@@ -499,23 +499,37 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
     /// What a load of a save, and no shadow, does to a craft whose target it found: <c>Craft::load</c> and <c>finishLoading</c> call
     /// <c>setDestination</c>, which gives the full speed by the rules as they are now and starts the takeoff of one that is not out.
     /// The saved takeoff and the stop of a craft in the battlescape come after that, but for a craft as the target, which is set last.
+    /// <c>Transfer::load</c> loads its craft in the same way, with the base as the only target it can find.
     /// </summary>
     public void SetLoadedDestinations()
     {
         var rules = campaign.Content.RuntimeRules;
         foreach (var owner in campaign.BaseStates)
+        {
             for (var index = 0; index < owner.Crafts.Count; index++)
             {
                 var craft = owner.Crafts[index];
-                if (craft.Logistics is not { Destination: { } destination } state) continue;
-                var last = destination.Kind == WorldTargetKind.Craft;
-                if (state.Status != "STR_OUT" && (last || state.Takeoff == 0)) state = state with { Takeoff = CraftLogisticsState.TakeoffTicks };
-                // A maximum out of range is refused where the craft flies. The next step computes the direction.
-                if ((last || !state.InBattlescape) && CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value, state.Weapons, rules, out var maximum) &&
-                    maximum != state.Speed)
-                    state = state with { Speed = maximum, SpeedRadian = WorldGeometry.RadianSpeed(maximum), SpeedLongitude = 0, SpeedLatitude = 0 };
-                if (!ReferenceEquals(state, craft.Logistics)) owner.Crafts[index] = craft with { Logistics = state };
+                if (craft.Logistics is not { Destination: { } destination } logistics) continue;
+                var state = Given(logistics, rules.Crafts[craft.Rule].Value, destination);
+                if (!ReferenceEquals(state, logistics)) owner.Crafts[index] = craft with { Logistics = state };
             }
+            for (var index = 0; index < owner.Transfers.Count; index++)
+            {
+                if (owner.Transfers[index] is not { Craft: { Logistics: { Destination: { Kind: WorldTargetKind.Base } destination } logistics } craft } transfer ||
+                    !rules.Crafts.TryGet(craft.RuleId, out var rule)) continue;
+                owner.Transfers[index] = transfer with { Craft = craft with { Logistics = Given(logistics, rules.Crafts[rule].Value, destination) } };
+            }
+        }
+
+        CraftLogisticsState Given(CraftLogisticsState state, RuntimeCraftRule rule, WorldTargetReference destination)
+        {
+            var last = destination.Kind == WorldTargetKind.Craft;
+            if (state.Status != "STR_OUT" && (last || state.Takeoff == 0)) state = state with { Takeoff = CraftLogisticsState.TakeoffTicks };
+            // A maximum out of range is refused where the craft flies. The next step computes the direction.
+            if ((last || !state.InBattlescape) && CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, rules, out var maximum) && maximum != state.Speed)
+                state = state with { Speed = maximum, SpeedRadian = WorldGeometry.RadianSpeed(maximum), SpeedLongitude = 0, SpeedLatitude = 0 };
+            return state;
+        }
     }
 
     // The place that a save records for the target of a UFO may be that of another UFO off the globe.

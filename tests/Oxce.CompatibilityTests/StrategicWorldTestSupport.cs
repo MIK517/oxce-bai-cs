@@ -505,14 +505,29 @@ internal static class StrategicWorldTestSupport
 
     /// <summary>
     /// Advances a reloaded campaign and its never-saved control by the same ticks and requires the same state: the save
-    /// kept everything later ticks read. A control whose crafts a load changes takes that change (<see cref="AsLoaded"/>).
+    /// kept everything later ticks read. The crafts of a control that a load changes take that change (<see cref="AsLoaded"/>) where they
+    /// are; the rest of the control stays as it was played, as no capture may hide what a save loses.
     /// </summary>
     public static void AssertContinuesLike(CampaignState control, CampaignState campaign, int ticks)
     {
-        var state = control.Capture();
-        var loaded = AsLoaded(control.Content, state);
-        if (!ReferenceEquals(state, loaded))
-            control = CampaignState.Restore(loaded, control.Content, new SplitMix64RandomSource(loaded.RandomState));
+        var loaded = AsLoaded(control.Content, control.Capture()).Bases;
+        for (var index = 0; index < loaded.Count; index++)
+        {
+            var crafts = control.BaseStates[index].Crafts;
+            for (var craft = 0; craft < crafts.Count; craft++)
+                if (crafts[craft].Logistics is { Destination: not null } state && loaded[index].Crafts[craft].Logistics is { } given)
+                    crafts[craft] = crafts[craft] with
+                    {
+                        Logistics = state with
+                        {
+                            Takeoff = given.Takeoff,
+                            Speed = given.Speed,
+                            SpeedRadian = given.SpeedRadian,
+                            SpeedLongitude = given.SpeedLongitude,
+                            SpeedLatitude = given.SpeedLatitude,
+                        },
+                    };
+        }
         AdvanceUnblocked(campaign, ticks);
         AdvanceUnblocked(control, ticks);
         AssertSameState(control.Capture(), campaign.Capture());

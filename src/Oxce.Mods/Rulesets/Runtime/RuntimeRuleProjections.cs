@@ -452,6 +452,9 @@ public sealed record RuntimeArmorRule(
     public RuntimeArmorVision Vision { get; init; } = RuntimeArmorVision.Default;
     public RuleHandle<ItemRuleFamily>? CorpseGeoscape { get; init; }
     public int Group { get; init; }
+
+    /// <summary>Armor::isPilotArmor: its statistics count as a bonus of the soldier.</summary>
+    public bool IsPilotArmor { get; init; }
     public IReadOnlyDictionary<string, short> Stats { get; init; } = new ReadOnlyDictionary<string, short>(new Dictionary<string, short>());
     public RuntimeArmorScriptFields Script { get; init; } = RuntimeArmorScriptFields.Default;
 
@@ -632,6 +635,12 @@ public sealed record RuntimeStartingBaseTemplate(
 
     /// <summary>Base::load's <c>fakeUnderwater</c>.</summary>
     public bool FakeUnderwater { get; init; }
+
+    /// <summary>Base::load's <c>inBattlescape</c>.</summary>
+    public bool InBattlescape { get; init; }
+
+    /// <summary>Base::load's <c>retaliationTarget</c>: the aliens know the base.</summary>
+    public bool RetaliationTarget { get; init; }
 
     /// <summary>The <c>globalTemplates</c> node (<c>SavedGame::loadTemplates</c>), whose equipment layouts a new campaign reads with the rules of the whole content; null without one.</summary>
     public YamlMappingNode? GlobalTemplates { get; init; }

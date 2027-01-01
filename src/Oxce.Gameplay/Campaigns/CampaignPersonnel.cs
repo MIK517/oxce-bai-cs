@@ -61,13 +61,19 @@ public sealed partial class CampaignState
         var owner = FindBase(command.BaseId);
         var index = owner.Soldiers.FindIndex(s => s.Id == command.SoldierId);
         if (index < 0 || owner.Soldiers[index].Personal is not { } personal) return Blocked("Soldier was not found or is unresolved.");
+        // CraftSoldiersState::lstSoldiersClick leaves the crew of a craft that is out alone.
+        var left = CraftIndex(owner, personal.CraftId, personal.CraftType);
+        if (left >= 0 && IsAirborne(owner.Crafts[left])) return Blocked("The soldier's craft is out.");
         if (command.CraftRuleId.Length == 0)
         {
+            if (MoveEquipment(-1) is { } stays) return Blocked(stays);
             owner.Soldiers[index] = owner.Soldiers[index] with { Personal = personal with { CraftType = "", CraftId = 0 } };
             return new([new CampaignPersonnelChanged(owner.Id, command.SoldierId)]);
         }
         var craft = CraftById(owner, command.CraftId, command.CraftRuleId);
         if (craft is null) return Blocked("Craft was not found or is unresolved.");
+        // CraftsState::lstCraftsClick opens no window for one that is out.
+        if (IsAirborne(craft)) return Blocked("The craft is out.");
         var rule = _content.RuntimeRules.Crafts[craft.Rule].Value;
         var armor = _content.RuntimeRules.Armors.GetRequiredValue(personal.Armor);
         var crew = Crew(owner, command.CraftRuleId, command.CraftId).Where(s => s.Id != command.SoldierId).ToArray();
@@ -95,10 +101,28 @@ public sealed partial class CampaignState
             rule.ArmorGroupLimits.TryGetValue(armor.Group, out var limit) && crew.Count(s => _content.RuntimeRules.Armors.GetRequiredValue(s.Personal!.Armor).Group == armor.Group) >= limit ||
             !rule.AllowLanding && (crew.Length >= rule.Pilots || !SoldierPiloting.MeetsRequirements(personal, soldierRule, rule, _content.RuntimeRules)))
             return Blocked("Soldier does not fit this craft.");
+        if (MoveEquipment(owner.Crafts.IndexOf(craft)) is { } refusal) return Blocked(refusal);
         owner.Soldiers[index] = owner.Soldiers[index] with { Personal = personal with { CraftType = command.CraftRuleId, CraftId = command.CraftId } };
         // Soldier::setCraft(craft, true): adding a soldier invalidates the craft's custom deployment.
-        ResetCustomDeployment(owner, owner.Crafts.IndexOf(craft));
+        ResetCustomDeployment(owner, CraftIndex(owner, command.CraftId, command.CraftRuleId));
         return new([new CampaignPersonnelChanged(owner.Id, command.SoldierId)]);
+
+        // Soldier::setCraftAndMoveEquipment: from the craft he leaves to the stores, then from the stores to the one he joins. Returns why it cannot, with nothing changed.
+        string? MoveEquipment(int joined)
+        {
+            if (!Options.AlternateCraftEquipmentManagement || MonthsPassed == -1 || left == joined) return null;
+            var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
+            Dictionary<string, int>? leftItems = null, joinedItems = null;
+            if (PlanRefusal("the move of a soldier's equipment", () =>
+            {
+                if (left >= 0) leftItems = MoveLayout(owner.Crafts[left].Logistics.Items, stock, personal, toStores: true);
+                if (joined >= 0) joinedItems = MoveLayout(owner.Crafts[joined].Logistics.Items, stock, personal, toStores: false);
+            }) is { } reason) return reason;
+            ReplaceStock(owner, stock);
+            if (leftItems is not null) SetCraftItems(owner, left, leftItems);
+            if (joinedItems is not null) SetCraftItems(owner, joined, joinedItems);
+            return null;
+        }
     }
 
     private CampaignCommandResult EquipArmor(EquipSoldierArmor command)

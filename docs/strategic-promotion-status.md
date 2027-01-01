@@ -30,8 +30,8 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S14 what is left made plain | Done (2027-01-01) |
 | S14b dismantling and building over facilities as in the reference | Done (2027-01-01) |
 | S15 the newborn UFO of the reference, and a craft that only a save sends off | Done (2027-01-01) |
-| S16 manufacture shortcuts | Planned |
-| S17 the memorial soldier's transformation, the starting base's flags | Planned |
+| S16 manufacture shortcuts | Done (2027-01-01) |
+| S17 the memorial soldier's transformation, the starting base's flags | Done (2027-01-01) |
 | S18 BA7, TD8, acceptance | Planned |
 | S19 branch audit | Planned |
 
@@ -1116,14 +1116,14 @@ interception, asks for its landing, fights, and goes home. `SetDestination` keep
 its radar and the hunters ask the status, as there. Its negative fuel or takeoff, which did no harm in the base, now refuses the tick, as for any craft in flight.
 
 **A load gives a craft its destination anew** (`CampaignWorld.SetLoadedDestinations`, by `fromSave` of `CampaignState.Restore`), as `Craft::load` and `finishLoading` do: the full speed by the rules of today, whatever
-the status, and the takeoff of one that is not out where the save has no ticks left. One whose target is gone keeps its numbers, and one in the battlescape stands still, but for a craft as its target. A shadow is no load.
+the status, and the takeoff of one that is not out where the save has no ticks left. One whose target is gone keeps its numbers, and one in the battlescape stands still, but for a craft as its target. A craft in a transfer that is bound for its base is given it too (`Transfer::load`, S16). A shadow is no load.
 In the private saves no craft's speed changes by it. Tests that gave a craft another speed by hand compare with `AsLoaded`.
 
 **A craft off the globe's range** flies, and its first step puts it on the globe.
 
 Tests: `StrategicWorldNewbornReferenceTests` (single steps against the reference's formulas, written out there), with one each in `BattleDebriefingFinishTests` and `StrategicGeneratedMissionCheckTests`; the
-tests of the sentences that are gone, and those of docked crafts that follow a base or a craft, play now. Each of the changed lines was taken back in turn and a test failed, but for one without an effect of its own: the raw point of a leader in the event's test, which
-is folded there before anything is compared with it.
+tests of the sentences that are gone, and those of docked crafts that follow a base or a craft, play now. Each of the changed lines was taken back in turn and a test failed; the raw point of a leader in the event's test has its test since S16
+(`ACraftDoesNotMeetAnEscortWhoseLeaderIsOffTheGlobe`).
 
 **An intended difference** (ADR 0058): a craft has no raw point, so that one which follows a UFO more than one fold off the globe stands at the folded point, where its loss counts for the region.
 
@@ -1137,6 +1137,68 @@ is folded there before anything is compared with it.
 "UFO speed is invalid." and "Mission site UFO reactivation speed exceeds the supported range." stay for the lift of a UFO whose maximum with its race bonus is past an `int`.
 
 Beside it, the base defense preview that a click on an access lift opens (`BasescapeState.cpp:416-438`) had no owner in the plan: branch 8.
+
+## S16 — Manufacture shortcuts (2027-01-01)
+
+A mod's `manufactureShortcut` is a project like any other: `ManufactureShortcuts.Make` makes a rule of each while the content is linked, as `Mod::afterLoad` (`Mod.cpp:2419-2443`) and
+`RuleManufacture::breakDown` (`RuleManufacture.cpp:150-210`) do. ADR 0058, "Manufacture shortcuts are rules made at the load", has the rules and the differences.
+
+- The shortcuts are made in the order of their names (by their UTF-8 bytes), each from the rules made so far. So `startFrom` and `breakDownItems` may name one whose name sorts before, and
+  an entry of `breakDownItems` the shortcut itself, which then has the numbers so far. The loader refused all of these.
+- A copy keeps what `breakDown` does not touch: products, category, list order and the crafts that its source needs. The crafts that a project taken apart needs are lost, as there.
+- Three load errors name the rule: a name that a manufacture rule has, a time of 0 or less, and a breakdown without an end.
+- `EquipmentProductionRuleCatalog.Manufacture` stays what the files declare; `ManufactureWithShortcuts` is what the linker reads. The compiled cache holds the declarations, so its format is as before, and a load
+  from it makes the same rules. The game and the tests load by the same way (`InstallationContentLoader.Load`). No private mod declares a shortcut.
+- The hand-off said that a warning names the shortcuts. There was none: they did nothing, in silence.
+
+Tests: `ManufactureShortcutTests` (the rules made and the errors), `StrategicManufactureShortcutTests` (a project of one offered, started, saved, finished, blocked and refunded).
+
+**The second review of S15's fixes** is closed in this part: a craft in a transfer that is bound for its base gets its way home anew by a load (`Transfer::load`); a test for the raw point of an escort's leader
+in the test of the events; `AssertContinuesLike` plays its control on itself instead of a copy; the other targets of a load in the tests; the save matrix and ADR 0058 say what a load and a craft that burns no fuel do.
+
+**The audit of S16 and S17** found ten (4 High, 2 Medium, 4 Low), all closed; those on transformations are in S17. An entry of `breakDownItems` that is empty or `STR_NULL` names nothing and is passed over, as in the reference;
+it was a load error.
+
+## S17 — The memorial soldier's transformation, the starting base's flags (2027-01-01)
+
+`TransformCampaignSoldier` takes a soldier of the memorial, whom the reference offers at every base (`SoldierTransformationListState.cpp:255-262`). The screen is branch 8's.
+
+- **Brought back:** he leaves the memorial and comes by a transfer, of 24 hours where the rule has none. The armor he died in goes to the stores where he gets another. He keeps his node of the save, without `death`.
+- **A clone:** the source stays in the memorial with its death and one more in its history.
+- **An item made of the dead** (`retire`): he is gone from the memorial. The reference makes the item and no clone where a rule has both, and so does the port, which refused that.
+- The free living space is asked of a clone and of the dead, even where an item is made (`SoldierTransformationState.cpp:193-197`).
+
+Compared line by line: `SoldierTransformationState` (`initTransformationData`'s checks, `btnStartClick`, `performTransformation`, `retire`), `SoldierTransformationListState`'s choice of soldiers, `Soldier::isEligibleForTransformation`, `transform`,
+`calculateStatChanges`, `prepareStatsWithBonuses`, `setCraftAndMoveEquipment` and `autoMoveEquipment`, and `SavedGame::spawnEvent`. Changed by it for the living too:
+
+- The rank falls to what the soldier type allows only where the type changes (`Soldier.cpp:1786-1818`).
+- A clone has the gender, the look and the name of its source, and its nationality where the type is the same. It had drawn ones.
+- A soldier on a craft that is out is not transformed (`SoldierTransformationListState.cpp:247`); he left the flying craft before.
+- **The event** that a rule chooses is scheduled, for an item made as well. It was named and then lost. One that no rule defines is none, and `CampaignTransformationEventSelected` is given only for one that is scheduled.
+- **A clone under `keepSoldierArmor`** has the default armor of its type. It had its source's, for nothing.
+- **With `oxceAlternateCraftEquipmentManagement`** the equipment that he wears in his craft goes to the stores, also for a clone's source, and not where an item is made. `AssignSoldierToCraft` moves it too, from the old craft to the stores and
+  from the stores to the new one, but not before the first month; and it refuses a soldier whose craft is out, or a craft that is out, as the screens do.
+- **A second death:** a soldier who was brought back and dies again is saved with his second death, its cause or none, where the save kept the first cause. The node of the loaded save counts only where its death has the same time.
+- A required item that no rule defines is not needed, and a negative number of one adds to the stock that is there. `STR_NULL` is an empty name. A negative transfer time is none.
+- Eligibility with bonuses: no statistic below 0, nor health below 1; no bonus unlocks the psi skill; a pilot's armor (`isPilotArmor`) counts as a bonus.
+- A statistic's change is a 16-bit number at each step, which wraps before the limits apply.
+
+What the command cannot do is refused before its first change and its first draw: an item, a soldier type or an armor that no rule defines and a soldier who cannot be made (both stopped the campaign), an event
+whose timer or count is out of range or that the save could not hold, and a stock or account past its range.
+
+Differences kept: eligibility uses the bonuses that hold now, where the reference has those that the last screen computed; a soldier of the memorial whose save has no `death` counts as dead; an item, a type or an armor that no rule defines is
+refused, where the reference reads a null rule.
+
+**The starting base's `inBattlescape` and `retaliationTarget`** (`Base::load`) are taken by a new campaign, and their warnings are gone.
+
+Tests: `StrategicMemorialTransformationTests` (the dead, a second death, the starting base as the target of a wave), `StrategicTransformationTests` (the living, and every refusal with nothing changed).
+
+| Sentence gone | Reason |
+|---|---|
+| "Transformation transfer time cannot be negative." | Played: none |
+| "Returned armor exceeds the supported stock range." | By `PlanRefusal`, with the other stocks and the account; a full stock that the rule takes from first is played |
+| "A memorial soldier cannot be transformed yet." | Ported |
+| "A transformation cannot both clone a soldier and produce an item." | Played: the item is made |
 
 ## Left to build on
 
@@ -1200,16 +1262,18 @@ From this branch:
 - **S14b:** `FacilityListRestriction` and `PlacementRestriction`, for the base screens of Phase 8 branch 8, which also owe the command that removes a base with its last lift; `StrategicFacilityPlacementTests`, which a check of a place or a dismantling joins.
 - **S15:** `UfoSnapshot.Place` (the numbers the reference computes with) and `At`, for whatever moves a UFO; `ScoreUfoActivity(ufo, ...)`, which finds no region off the globe; `Flies`, whether `Craft::think` moves
   a craft; `SetDestination` and `Launch`; `StrategicWorldNewbornReferenceTests`, whose `ReferenceStep` is the reference's move and whose `DockedWith` is a craft that only a save holds.
+- **S16:** `ManufactureShortcuts.Make`, for whoever needs the rules as the game has them (`ManufactureWithShortcuts`; `Manufacture` is what the files say); `ManufactureShortcutTests`.
+- **S17:** `StrategicTransformationTests` and `StrategicMemorialTransformationTests`, for the screens of Phase 8 branch 8; the name of a clone that the command leaves out is its source's, as the window's edit field begins.
+  `MoveLayout` (a soldier's equipment between his craft and the stores, on copies) for branch 8's other ways on and off a craft; `ICampaignEventScheduling.ScheduleReason` for a command that schedules an event.
+  `AssignSoldierToCraft` does not ask for the soldier's full health yet, as `CraftSoldiersState::lstSoldiersClick` does: branch 8's.
 
 ## Next
 
-**S16, the manufacture shortcuts** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S16; ADR 0058, "Manufacture shortcuts are rules made at the load").
+**S18, BA7, TD8 and the acceptance** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S18; ADR 0058, "Trial copies of a battle stay" and the exception for `AGENTS.md`).
 
-- `Mod::afterLoad` (`Mod.cpp:2420`) makes a manufacture rule for each shortcut, in the order of their names, before the lists are sorted; `RuleManufacture::breakDown` takes the products of other projects apart.
-  The port does the same where it links the content, so commands, queries, saves and screens see an ordinary rule.
-- `startFrom` and the entries of `breakDownItems` may name a shortcut whose name sorts before. The loader refuses both today.
-- Sums wrap in 32 bits. A time of 0 or less and a breakdown without an end are load errors that name the rule; the second is found by a repeated state of the counts, and at the latest after 1,000,000 passes.
-- `docs/compatibility/gameplay.md` ("Manufacture"), the warning that names the shortcuts and the hand-off row of the plan describe the state before.
+- Recorded in ADR 0038: the next stage's and the briefing's trial copies, the debriefing's shadows of the campaign and the rule on `IsTrialCopy`, with a test that a trial changes nothing of the campaign.
+- TD8: the exception in `AGENTS.md`.
+- The acceptance of the branch in the plan: the private saves' days and horizons, the staged mode over the whole suite and the private saves, the oracles, the matrices, the refusal inventory.
 
 **For S18, the days** (decided 2027-01-01): the goal of 100 ms stays, and the miss of S14 stays recorded (the middle run of Rosigma `Begining`, 100.8 ms). S18 warms up
 `PrivateStrategicOneDayTests` until the runtime compiles nothing more, reports the figures with the old and with the longer warm-up, and profiles the slow days if the middle run is still over the goal.

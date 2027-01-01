@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 120, bound 141, action 200, input 493; 975 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 2, hold 18, invariant 120, bound 140, action 202, input 492; 974 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -19,7 +19,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 
 ## Phase 8 boundaries (options, screens and inventory flows the implementation plan gives to Phase 8)
 
-- "A memorial soldier cannot be transformed yet." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Removing a base with its last access lift is not ported yet (Phase 8)." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "The craft deployment preview needs its own battle mode, which arrives with the craft screens (Phase 8)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 
@@ -108,7 +107,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Random source returned an invalid alien mission roll." — `Oxce.Gameplay/Campaigns/World/WorldAlienMissionGeneration.cs`
 - "Random source returned an invalid retaliation mission roll." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "Random source returned an invalid strategic script roll." — `Oxce.Gameplay/Campaigns/World/WorldScriptSelection.cs`
-- "Random source returned an invalid weighted choice." — `Oxce.Gameplay/Campaigns/SoldierGeneration.cs`
+- "Random source returned an invalid weighted choice." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs` (+1)
 - "Research project was not found." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Rule binding {name} has no handler." — `Oxce.Gameplay/Battles/BattleScriptRuleBindings.cs`
 - "Sale quantity exceeds available inventory." — `Oxce.Gameplay/Campaigns/CampaignSales.cs`
@@ -267,7 +266,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Research diary identity sequence is exhausted." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs`
 - "Research refunds exceed the supported stock range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Retaliation mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
-- "Returned armor exceeds the supported stock range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Sale inventory exceeds the supported quantity range." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Sale refunds exceed the item quantity range." — `Oxce.Gameplay/Campaigns/CampaignSales.cs`
 - "Site mission location history exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
@@ -429,6 +427,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The craft does not have enough pilots." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The craft is not airborne." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The craft is not ready to depart." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
+- "The craft is out." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "The craft is returning to base." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The destination kind is invalid." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The destination no longer exists or is not visible." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -470,6 +469,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The session has no battle whose units can be commanded." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
 - "The soldier has no personal layout (STR_PERSONAL_EQUIPMENT_NOT_DEFINED)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The soldier is not at that base." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
+- "The soldier's craft is out." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+1)
 - "The starting base is already placed." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The target tile is not on the map." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The tile to turn towards lies outside the map." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
@@ -558,7 +558,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A strategic event payload requires a base." — `Oxce.Gameplay/Campaigns/CampaignEvents.cs`
 - "A transfer must contain exactly one payload." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "A transferred craft follows the alien base, which a reference save cannot hold." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseCleanup.cs`
-- "A transformation cannot both clone a soldier and produce an item." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "A unit's armor or a map object refers to a line of fire template that LOFTEMPS.DAT lacks, where the reference's sight would throw." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "A world mission requires at least one alien race." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A world mission requires at least one region." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
@@ -972,7 +971,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Transfer kind or quantity is invalid." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Transfer payload does not match its kind." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Transferred crew must travel with its assigned craft." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
-- "Transformation transfer time cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "UFO altitude '{ufo.Altitude}' is not a reference altitude." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "UFO base detection requires a valid mission link." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
 - "UFO counters cannot be negative." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
@@ -1004,6 +1002,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Vehicle item {itemId} has no vehicle unit." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Vehicle item {vehicleItem} names ammo slot {slot}, which it does not have." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
 - "Waypoint IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
+- "What the transformation makes does not exist." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "but this host provides {ManagedExtensionApi.Current}." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "the extension was not loaded." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "{caller} random damage requires a null profile or null state." — `Oxce.Gameplay/Campaigns/World/WorldDetectionDamageQueries.cs`

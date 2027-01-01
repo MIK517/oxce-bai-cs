@@ -230,7 +230,6 @@ public sealed class StrategicWorldOptionalPactResearchTests
                 AlienBaseBirthSequence = caller >= 2 ? 9UL : 8UL,
                 AlienBases = caller >= 2 ? [source, generator] : [source],
                 Missions = caller == 1 ? [new(4, "OPTIONAL_PACT_MISSION", "REGION", "RACE_A", 0, 0, 0, 0, -1)] : [],
-                Waypoints = caller == 3 ? [new(1, 1, 0.6)] : [],
             },
         };
     }

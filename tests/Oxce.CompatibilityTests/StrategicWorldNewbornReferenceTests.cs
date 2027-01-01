@@ -472,6 +472,57 @@ public sealed class StrategicWorldNewbornReferenceTests
         Assert.Equal(new WorldPosition(0.4, 0.2), CampaignState.Restore(alone, content, new SplitMix64RandomSource(3)).Capture().World.Ufos[0].Destination!.Position, WithinRounding);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACraftDoesNotMeetAnEscortWhoseLeaderIsOffTheGlobe(bool leaderFirst)
+    {
+        // The escort keeps its leader's numbers, so the test of the events expects it there and not at the folded point, where the craft is.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-hunting.rul"]);
+        var initial = Scout(content, raw: false, new(1, 1, 1, 1999, 1, 0, 5), static ufo => ufo with
+        { Status = UfoStatus.Landed, Altitude = WorldAltitudes.Ground, SecondsRemaining = 10_000, LandId = 1, Latitude = 0.2 + 4 * Math.PI });
+        var leader = initial.World.Ufos[0];
+        var escort = leader with
+        {
+            UniqueId = 10,
+            Id = 4,
+            Status = UfoStatus.Flying,
+            Altitude = WorldAltitudes.High,
+            SecondsRemaining = 0,
+            LandId = 0,
+            Speed = 2200,
+            Detected = true,
+            Escort = true,
+            Escorting = true,
+            OriginalWaypoint = new(1.0, 0.6),
+            Destination = new(WorldTargetKind.Ufo, WorldTargetReference.UfoType, leader.Id, 0.4, 0.2) { UniqueId = leader.UniqueId },
+        };
+        var campaign = CampaignState.Restore((initial with
+        {
+            World = initial.World with { Ufos = leaderFirst ? [leader, escort] : [escort, leader], Missions = [initial.World.Missions[0] with { LiveUfos = 2 }] },
+        }).WithCraft("SHIP", static craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            {
+                Status = "STR_OUT",
+                Fuel = 300,
+                Speed = 6000,
+                Longitude = 0.4,
+                Latitude = 0.2,
+                Destination = new(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 4, 0.4, 0.2) { UniqueId = 10 },
+            },
+        }), content, new SplitMix64RandomSource(3));
+        var promoted = CampaignState.PromotedTicks;
+        for (var tick = 0; tick < 10; tick++)
+        {
+            Assert.Equal(FiveSecondEvent.None, campaign.DueFiveSecondEvent(CampaignTimeSpeed.FiveSeconds));
+            Assert.DoesNotContain(campaign.Execute(new AdvanceCampaignTime(1)).Events, static item => item is InterceptionStarted or CampaignActionBlocked or CraftTargetLost);
+            Assert.NotNull(campaign.Capture().World.Ufos.Single(static ufo => ufo.Id == 4).RawPoint);
+            Assert.Equal(WorldTargetKind.Ufo, Ship(campaign).Destination!.Kind);
+        }
+        Assert.Equal(promoted, CampaignState.PromotedTicks);
+    }
+
     [Fact]
     public void ASaveHoldsTheReferencesNumbersAndRefusesOnlyDamagedOnes()
     {
@@ -591,23 +642,40 @@ public sealed class StrategicWorldNewbornReferenceTests
     [InlineData("STR_READY", "waypoint", 0, true, 0, 60)]
     [InlineData("STR_OUT", "craft", 0, true, 6000, 0)]
     [InlineData("STR_READY", "craft", 20, false, 6000, 60)]
+    // Craft::load has a branch of its own for each kind of target.
+    [InlineData("STR_READY", "ufo", 0, false, 6000, 60)]
+    [InlineData("STR_READY", "site", 0, false, 6000, 60)]
+    [InlineData("STR_READY", "alien base", 0, false, 6000, 60)]
+    // The weapons and their bonuses are read before the destination.
+    [InlineData("STR_OUT", "waypoint armed", 0, false, 6500, 0)]
     public void ALoadGivesACraftItsDestinationAnew(string status, string target, int takeoff, bool inBattlescape, int speed, int loadedTakeoff)
     {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], finalRules: "craftWeapons: [{type: FAST, ammoMax: 0, launcher: SUPPLY, stats: {speedMax: 500}}]");
         var snapshot = CreateUfoTransitCampaign(content, new(1, 1, 1, 1999, 1, 0, 5)).Capture();
-        snapshot = (snapshot with { World = snapshot.World with { Waypoints = [new(1, 1.0, 0.6)] } }).WithCraft("SHIP", craft => craft with
+        snapshot = (snapshot with
+        {
+            World = snapshot.World with
+            {
+                Waypoints = [new(1, 1.0, 0.6)],
+                MissionSites = [new MissionSiteSnapshot(5, "MISSION_SITE", "SITE_DEPLOY", "RACE_A", 1.0, 0.6, 100_000) { Detected = true }],
+                AlienBases = [new AlienBaseSnapshot(6, "ALIEN_BASE_DEPLOY", "RACE_A", 1.0, 0.6) { Discovered = true }],
+            },
+        }).WithCraft("SHIP", craft => craft with
         {
             Logistics = craft.Logistics! with
             {
                 Status = status,
                 Fuel = 300,
-                Weapons = [],
+                Weapons = target == "waypoint armed" ? [new("FAST", 0), null] : [],
                 Speed = 500,
                 Takeoff = takeoff,
                 InBattlescape = inBattlescape,
                 Destination = target switch
                 {
-                    "waypoint" => WorldTargetReference.ForWaypoint(1, new(1.0, 0.6)),
+                    "waypoint" or "waypoint armed" => WorldTargetReference.ForWaypoint(1, new(1.0, 0.6)),
+                    "ufo" => new(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 3, 0.4, 0.2) { UniqueId = 9 },
+                    "site" => new(WorldTargetKind.MissionSite, "STR_TERROR_SITE", 5, 1.0, 0.6),
+                    "alien base" => new(WorldTargetKind.AlienBase, "STR_ALIEN_BASE", 6, 1.0, 0.6),
                     "gone" => WorldTargetReference.ForWaypoint(2, new(1.0, 0.6)),
                     "base" => new(WorldTargetKind.Base, WorldTargetReference.BaseType, 0, 0.2, 0.1),
                     "craft" => new(WorldTargetKind.Craft, "INTERCEPTOR", 1, 0.2, 0.1),
@@ -617,7 +685,46 @@ public sealed class StrategicWorldNewbornReferenceTests
         });
         var loaded = Ship(TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(snapshot), content, seed: 3, name: "given-anew.sav").Campaign);
         Assert.Equal((speed, loadedTakeoff, target is "gone" or "none"), (loaded.Speed, loaded.Takeoff, loaded.Destination is null));
-        if (speed == 6000) Assert.Equal(WorldGeometry.RadianSpeed(6000), loaded.SpeedRadian);
+        if (speed >= 6000) Assert.Equal(WorldGeometry.RadianSpeed(speed), loaded.SpeedRadian);
+    }
+
+    [Theory]
+    [InlineData("STR_READY", 0, 6000, 60)]
+    [InlineData("STR_READY", 20, 6000, 20)]
+    [InlineData("STR_OUT", 0, 6000, 0)]
+    public void ALoadGivesACraftInATransferItsWayHomeAnew(string status, int takeoff, int speed, int loadedTakeoff)
+    {
+        // Transfer::load calls Craft::load. Only an edited save has such a craft.
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = CreateSnapshot(content, "Craft in a transfer");
+        var owner = snapshot.Bases[0];
+        var ship = owner.Crafts.Single(static craft => craft.RuleId == "SHIP");
+        ship = ship with
+        {
+            Logistics = ship.Logistics with
+            { Status = status, Weapons = [], Speed = 500, Takeoff = takeoff, Destination = new(WorldTargetKind.Base, WorldTargetReference.BaseType, 0, 0.2, 0.1) },
+        };
+        snapshot = snapshot with
+        {
+            Bases = [owner with { Crafts = [.. owner.Crafts.Where(static craft => craft.RuleId != "SHIP")], Transfers = [new(700, 5, CampaignTransferKind.Craft, "SHIP", 1, Craft: ship)] },
+                .. snapshot.Bases.Skip(1)],
+        };
+        var loaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(snapshot), content, seed: 3, name: "transferred-craft.sav").Campaign;
+        var state = Assert.Single(loaded.Capture().Bases[0].Transfers).Craft!.Logistics;
+        Assert.Equal((speed, WorldGeometry.RadianSpeed(speed), loadedTakeoff), (state.Speed, state.SpeedRadian, state.Takeoff));
+    }
+
+    [Fact]
+    public void AControlThatALoadWouldChangeIsComparedAsItWasPlayed()
+    {
+        // The helper of the save tests: the control plays on itself, as a copy made from its capture would have lost what a save loses.
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var control = DockedWith(content, new(WorldTargetKind.Base, WorldTargetReference.BaseType, 0, 0.2, 0.1), 30);
+        control = CampaignState.Restore(control.Capture().WithCraft("SHIP", static craft => craft with { Logistics = craft.Logistics! with { Speed = 500 } }),
+            content, new SplitMix64RandomSource(17));
+        var before = control.Capture().Time;
+        AssertContinuesLike(control, Reload(content, control, 17, "changed-control.sav"), 2);
+        Assert.NotEqual(before, control.Capture().Time);
     }
 
     [Fact]

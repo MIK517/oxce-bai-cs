@@ -319,6 +319,9 @@ public static partial class OxceSaveAdapter
         {
             var source = buried.GetValueOrDefault(item.Soldier.Id);
             var death = source is not null && source.TryGet("death", out var savedDeath) ? savedDeath as YamlMappingNode : null;
+            // One who was brought back and died again has another death than the node (Soldier::die replaces the record): later, as he came by a transfer.
+            if ((death is not null && death.TryGet("time", out var savedTime) ? ReadTime(RequireMap(savedTime!, "death time")) : (CampaignTime?)null) != item.DiedAt)
+                (source, death) = (null, null);
             var deathNode = item.DiedAt is not { } time ? death : Overlay(death, [Pair("time", Time(time))]);
             // A death in battle (Phase 7 branch 5) names its cause; a loaded node keeps the one it has.
             if (item.Cause is { } cause && (death is null || !death.TryGet("cause", out _)))
@@ -1249,6 +1252,8 @@ public static partial class OxceSaveAdapter
             if (transfer.TryGet("soldier", out var soldier)) AddSoldier(RequireMap(soldier!, "transfer soldier"));
             if (transfer.TryGet("craft", out var craft)) AddCraft(RequireMap(craft!, "transfer craft"));
         }
+        // A soldier whom a transformation brought back from the memorial keeps the node of the dead one.
+        foreach (var soldier in Maps(body, "deadSoldiers")) index.Soldiers.TryAdd(soldier.ReadInt32("id", 0), soldier);
         return index;
 
         void AddSoldier(YamlMappingNode soldier)

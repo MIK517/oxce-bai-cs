@@ -185,7 +185,7 @@ public static class CampaignFactory
             crafts[index] = crafts[index] with { Logistics = crafts[index].Logistics with { Longitude = longitude, Latitude = latitude } };
         var startingBase = new CampaignState.BaseState(
             0, baseName, longitude, latitude, facilities, crafts, soldiers, items, template.Scientists, template.Engineers)
-        { FakeUnderwater = template.FakeUnderwater };
+        { FakeUnderwater = template.FakeUnderwater, InBattlescape = template.InBattlescape, RetaliationTarget = template.RetaliationTarget };
         var start = rules.Campaign.StartingTime;
         var identity = new CampaignIdentity(
             request.Id,

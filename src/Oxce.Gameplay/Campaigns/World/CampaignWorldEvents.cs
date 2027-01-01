@@ -7,6 +7,9 @@ internal interface ICampaignEventScheduling
 {
     bool Schedule(string ruleId);
 
+    /// <summary>Why <see cref="Schedule"/> cannot take the event, or the campaign not hold one more; null for an event that no rule defines. For a command, which asks before its first change.</summary>
+    string? ScheduleReason(string ruleId);
+
     /// <summary>SavedGame::canSpawnInstantEvent and the popup (the debriefing's <c>btnOkClick</c>): runs the event's payload now unless research interrupted it; false for an interrupted or unknown event.</summary>
     bool SpawnInstant(string ruleId, CampaignState.TimeEffects effects);
 }
@@ -48,9 +51,7 @@ internal sealed partial class CampaignWorld : ICampaignEventScheduling
     {
         if (!campaign.Content.RuntimeRules.Events.TryGet(ruleId, out var handle)) return false;
         var rule = campaign.Content.RuntimeRules.Events[handle].Value;
-        if (!WorldEventTiming.IsValid(rule.Timer, rule.TimerRandom)) throw new UnsupportedTickException(EventTimerReason);
-        if (_generatedEvents.GetValueOrDefault(ruleId) == int.MaxValue)
-            throw new UnsupportedTickException(EventCapacityReason);
+        if (RangeReason(ruleId, rule) is { } reason) throw new UnsupportedTickException(reason);
         var countdown = WorldEventTiming.SpawnCountdown(rule.Timer, rule.TimerRandom, campaign.Random);
         var generation = _generatedEvents.GetValueOrDefault(ruleId) + 1;
         _events.Add(new GeoscapeEventSnapshot(ruleId, countdown)
@@ -60,6 +61,16 @@ internal sealed partial class CampaignWorld : ICampaignEventScheduling
         _generatedEvents[ruleId] = generation;
         return true;
     }
+
+    // A tick asks for the population at its end, when the events that are over are gone.
+    string? ICampaignEventScheduling.ScheduleReason(string ruleId) =>
+        !campaign.Content.RuntimeRules.Events.TryGet(ruleId, out var handle) ? null
+        : RangeReason(ruleId, campaign.Content.RuntimeRules.Events[handle].Value) ??
+            (_events.Count >= MaximumScheduledEvents || _generatedEvents.Count >= MaximumScheduledEvents && !_generatedEvents.ContainsKey(ruleId) ? EventCapacityReason : null);
+
+    private string? RangeReason(string ruleId, RuntimeEventRule rule) =>
+        !WorldEventTiming.IsValid(rule.Timer, rule.TimerRandom) ? EventTimerReason
+        : _generatedEvents.GetValueOrDefault(ruleId) == int.MaxValue ? EventCapacityReason : null;
 
     private void ValidateEventHistory()
     {

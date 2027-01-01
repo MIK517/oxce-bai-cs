@@ -58,13 +58,36 @@ public sealed partial class CampaignState
             AddToStores(owner, handle, 1);
             if (--items[type] <= 0) items.Remove(type);
         }
-        foreach (var item in personal.EquipmentLayout)
-        {
-            if (!item.Fixed) Move(item.ItemType);
-            foreach (var ammunition in item.AmmoItems) Move(ammunition);
-        }
-        owner.Crafts[craftIndex] = owner.Crafts[craftIndex] with { Logistics = logistics with { Items = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(items) } };
+        foreach (var type in LayoutItems(personal)) Move(type);
+        SetCraftItems(owner, craftIndex, items);
     }
+
+    /// <summary>
+    /// <c>Soldier::autoMoveEquipment</c> for a command, on copies: between the craft and the stores, with nothing lost where a stock is full (an overflow refuses the command, by
+    /// <see cref="PlanRefusal"/>), as the command can wait and the debriefing cannot. Returns what the craft then holds.
+    /// </summary>
+    private Dictionary<string, int> MoveLayout(IReadOnlyDictionary<string, int> craft, Dictionary<RuleHandle<ItemRuleFamily>, int> stock, SoldierPersonalState personal, bool toStores)
+    {
+        var items = new Dictionary<string, int>(craft, StringComparer.Ordinal);
+        foreach (var type in LayoutItems(personal))
+        {
+            if (!_content.RuntimeRules.Items.TryGet(type, out var handle)) continue;
+            var held = items.GetValueOrDefault(type);
+            if ((toStores ? held : stock.GetValueOrDefault(handle)) <= 0) continue;
+            ChangeStock(stock, handle, toStores ? 1 : -1);
+            held = checked(held + (toStores ? -1 : 1));
+            if (held == 0) items.Remove(type);
+            else items[type] = held;
+        }
+        return items;
+    }
+
+    private static IEnumerable<string> LayoutItems(SoldierPersonalState personal) =>
+        personal.EquipmentLayout.SelectMany(static item => item.Fixed ? item.AmmoItems : item.AmmoItems.Prepend(item.ItemType));
+
+    private static void SetCraftItems(BaseState owner, int craftIndex, Dictionary<string, int> items) =>
+        owner.Crafts[craftIndex] = owner.Crafts[craftIndex] with
+        { Logistics = owner.Crafts[craftIndex].Logistics with { Items = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(items) } };
 
     /// <summary>
     /// <c>canSpawnInstantEvent</c> and the window's <c>eventLogic</c>: runs the event on the campaign now, with what it notified (the window it opened) in <paramref name="notifications"/>. False when research

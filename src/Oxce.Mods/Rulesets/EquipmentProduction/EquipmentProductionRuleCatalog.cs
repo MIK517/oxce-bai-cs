@@ -70,6 +70,16 @@ public sealed class EquipmentProductionRuleCatalog
                 Required(unresolved, "manufactureShortcut"), diagnostics, typedOptions));
     }
 
+    /// <summary>
+    /// The manufacture rules with those of the shortcuts after them, as the game has them: <see cref="Manufacture"/> is what the files declare.
+    /// A shortcut that <see cref="ValidateRelationships"/> refuses has none.
+    /// </summary>
+    internal TypedRuleSection<ManufactureRule> ManufactureWithShortcuts(ItemRuleCatalog items)
+    {
+        var made = EquipmentProduction.ManufactureShortcuts.Make(this, items);
+        return made.Count == 0 ? Manufacture : new(Manufacture.Definition, [.. Manufacture.Rules, .. made]);
+    }
+
     public RuleValidation ValidateRelationships(
         ItemRuleCatalog items,
         IDiagnosticSink? diagnostics = null)
@@ -195,21 +205,11 @@ public sealed class EquipmentProductionRuleCatalog
             }
         }
 
-        void ValidateShortcuts()
+        void ValidateShortcuts() => EquipmentProduction.ManufactureShortcuts.Make(this, items, (shortcut, property, id, message) =>
         {
-            foreach (var shortcut in ManufactureShortcuts.Rules)
-            {
-                if (Manufacture.TryGet(shortcut.Id, out _))
-                    Invalid(shortcut, "name", shortcut.Id, "Shortcut name conflicts with a manufacture rule.");
-                if (!Manufacture.TryGet(shortcut.Value.StartFrom, out _))
-                    Missing(shortcut, "startFrom", shortcut.Value.StartFrom);
-                foreach (var id in shortcut.Value.BreakDownItems)
-                {
-                    if (!items.Items.TryGet(id, out _)) Missing(shortcut, "breakDownItems", id);
-                    if (!Manufacture.TryGet(id, out _)) Missing(shortcut, "breakDownItems", id);
-                }
-            }
-        }
+            if (message is null) Missing(shortcut, property, id!);
+            else Invalid(shortcut, property, id, message);
+        });
 
         void Missing<T>(TypedRule<T> owner, string property, string id) where T : notnull
         {

@@ -127,7 +127,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | Refusals: `battle.fixed-option-unsupported` (three options; retired by S3), `battle.auto-combat-unsupported` (retired by S18) | 4 |
 | Refusals: the inventory's five flows (layouts, clear, auto-equip, templates, rename) | 4 |
 | Refusals: the craft deployment preview | 8 |
-| Refusals: the memorial soldier's transformation | 6 (rule), 8 (screen) |
+| Refusals: the memorial soldier's transformation | 6 (rule; done, S17), 8 (screen) |
 | Refusals: the newborn wave born crashed, with a negative shield or speed | 6 (done, S15) |
 | Client codes: options | 2 |
 | Client codes: wounded indicators | 3 |
@@ -147,9 +147,9 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The starting base's `globalTemplates`: the craft loadouts | 8 |
 | The starting base's `ufopediaRuleStatus` (`Mod::newSave`), named by a warning until then | 10 |
 | The starting base's `transfers`, `research` and `productions` (`Base::load` from `Mod::newSave`), named by a warning until then | 9 |
-| The starting base's `inBattlescape` and `retaliationTarget` (`Base::load` from `Mod::newSave`), named by a warning until then | 6 |
+| The starting base's `inBattlescape` and `retaliationTarget` (`Base::load` from `Mod::newSave`) | 6 (done, S17) |
 | Save key `geoscapeDebugLog` | 11 |
-| Manufacture shortcuts (`RuleManufacture::breakDown`) | 6 |
+| Manufacture shortcuts (`RuleManufacture::breakDown`) | 6 (done, S16) |
 | The inventory's armor change and `initUnit` at its call site (`InventoryState.cpp:496`, `tryArmorChange`): the reference has it only for the inventory with a base (ADR 0056) | 8 |
 | The inventory's ground-item drop target | 4 |
 | The reactor's free turn and the three events Phase 7 did not raise; BA2's map and item events | 3 |

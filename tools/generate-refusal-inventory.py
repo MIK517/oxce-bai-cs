@@ -68,6 +68,7 @@ OVERRIDES = {
     'Production queue was not found.': 'action',
     # A soldier with no corpse is no candidate of the transformation screen (Soldier::isEligibleForTransformation): a player command and content reach it (S18 audit 2).
     'Soldier corpse was not recovered.': 'action',
+    "The soldier's craft is out.": 'action',
     # S18b (ADR 0045): the reference lists an airborne craft only with the option and the fuel, so a transfer of one without it is a player refusal; a craft with no positive maximum speed divides by zero in Craft::getFuelLimit.
     'Airborne craft cannot be transferred.': 'action',
     'Craft fuel limit is undefined without a positive maximum speed.': 'input',
@@ -201,8 +202,6 @@ OVERRIDES = {
     'The script host has no battle.': 'invariant',
     # The waiting site UFO's lift needs a destination and a speed the port can work out (battle-outcome-status: the port's own limit).
     'The UFO waiting on the mission site cannot take off again.': 'bound',
-    # The memorial's soldiers are offered by SoldierTransformationListState; the memorial screens are Phase 8's.
-    'A memorial soldier cannot be transformed yet.': 'phase8',
     # Command refusals: the reference's screens refuse or do not offer these, or the command names a row or slot no screen shows.
     'Funds, capacity or purchase limit leaves no available quantity.': 'action',
     'Sell or transfer enough items to bring stores within capacity.': 'action',
@@ -299,7 +298,6 @@ OVERRIDES = {
     'Random starting soldiers were requested but no soldier type is eligible.': 'input',
     "A primed spawn item spawns a unit, but the mod lists no ten alien item levels for the battle's month.": 'input',
     'A retaliation mission without waves cannot start.': 'input',
-    'A transformation cannot both clone a soldier and produce an item.': 'input',
     "A unit's armor or a map object refers to a line of fire template that LOFTEMPS.DAT lacks, where the reference's sight would throw.": 'input',
     'Alien base mission selects an empty region.': 'input',
     'Deployment data has a negative alien rank {alienRank}.': 'input',

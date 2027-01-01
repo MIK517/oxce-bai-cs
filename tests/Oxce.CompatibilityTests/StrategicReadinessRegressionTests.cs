@@ -281,7 +281,7 @@ public sealed class StrategicReadinessRegressionTests
     }
 
     [Fact]
-    public void ACloneOrAResurrectionNeedsAFreeLivingSpaceAndAMemorialSoldierIsRefusedByName()
+    public void ACloneOrAResurrectionNeedsAFreeLivingSpaceAndDeathClearsAnEarlierOne()
     {
         // SoldierTransformationState::initTransformationData disables a clone, and a resurrection under allowsDeadSoldiers, when the quarters are full.
         var content = StrategicReadinessTestContent.Load(["strategic-bases.rul"], extraRules: """
@@ -300,14 +300,12 @@ public sealed class StrategicReadinessRegressionTests
         // A live soldier transformed in place needs no space, and the roomy base lets the clone through.
         Assert.IsType<CampaignSoldierTransformed>(Assert.Single(Crowded(Personal()).Execute(new TransformCampaignSoldier(0, 1, "DEAD_RESET")).Events));
         Assert.IsType<CampaignSoldierTransformed>(Assert.Single(CreateCampaign(content, Personal()).Execute(new TransformCampaignSoldier(0, 1, "CLONE_RESET_TRANSFORMATION")).Events));
-        // A soldier of the memorial (the base's list no longer holds it) is a named refusal until the memorial is ported.
         var killed = CreateCampaign(content, Personal() with
         { Death = death, PersonalEquipmentLayout = [new SoldierLayoutItem("SUPPLY", "STR_RIGHT_HAND", 0, 0, ["", "", "", ""], -1, false)] });
         Assert.True(killed.KillSoldierInBattle(1, new Oxce.Gameplay.Battles.BattleUnitKillSnapshot()));
         // Soldier::die clears the record of an earlier death and the personal layout of the soldier the memorial keeps.
         var remembered = killed.Capture().DeadSoldiers.Single().Soldier.Personal!;
         Assert.Equal((null, 0), (remembered.Death, remembered.PersonalEquipmentLayout.Count));
-        Assert.Equal("A memorial soldier cannot be transformed yet.", Reason(killed, "DEAD_RESET"));
     }
 
     [Fact]
