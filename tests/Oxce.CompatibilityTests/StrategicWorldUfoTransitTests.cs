@@ -470,18 +470,17 @@ public sealed class StrategicWorldUfoTransitTests
     [Theory]
     [InlineData("hunter", "UFO hunting or escort state requires a valid original waypoint.")]
     [InlineData("shield", "UFO shield arithmetic exceeds the supported range.")]
-    [InlineData("speed", "UFO speed is invalid.")]
     public void UnsupportedUfoStateRefusesTheTickWithItsReason(string condition, string reason)
     {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"],
+            "ufos: [{type: UFO_HUNTER, shieldCapacity: 2147483647, shieldRechargeInGeoscape: 1000}]\n");
         var campaign = CreateUfoTransitCampaign(content, new CampaignTime(1, 1, 1, 1999, 1, 0, 0));
         var snapshot = campaign.Capture();
         var ufo = Assert.Single(snapshot.World.Ufos);
         ufo = condition switch
         {
             "hunter" => ufo with { HunterKiller = true, Hunting = true, OriginalWaypoint = null },
-            "shield" => ufo with { Shield = -2 },
-            "speed" => ufo with { Speed = -1 },
+            "shield" => ufo with { Shield = int.MaxValue - 5 },
             _ => throw new ArgumentOutOfRangeException(nameof(condition)),
         };
         var restored = CampaignState.Restore(snapshot with

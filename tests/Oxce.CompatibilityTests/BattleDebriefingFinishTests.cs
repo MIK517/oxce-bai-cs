@@ -106,6 +106,18 @@ public sealed class BattleDebriefingFinishTests
         Assert.Equivalent(before, arena.Campaign.Capture(), strict: true);
     }
 
+    [Fact]
+    public void ACraftThatWasNotOutGoesHomeFromItsBattleWithTheStatusItHas()
+    {
+        // Only a save holds one with a destination; Craft::think flies it there, and the battle asks no status (Phase 8 branch 6 S15).
+        var arena = BattleDebriefingTests.Landed(adjust: static snapshot => snapshot.WithCraft("SHIP", static craft => craft with { Logistics = craft.Logistics! with { Status = "STR_REFUELLING", Takeoff = 0 } }));
+        Win(arena);
+        Assert.IsType<MissionDebriefed>(arena.Campaign.Execute(new FinishBattle()).Events[0]);
+        var state = arena.Campaign.Capture().Bases[0].Crafts.Single(static craft => craft.RuleId == "SHIP").Logistics!;
+        Assert.Equal(("STR_REFUELLING", 60, WorldTargetKind.Base, true), (state.Status, state.Takeoff, state.Destination!.Kind, state.MissionComplete));
+        StrategicWorldTestSupport.AdvanceUnblocked(arena.Campaign, 70);
+    }
+
     // ---- the VIPs ----
 
     [Theory]

@@ -69,13 +69,21 @@ public sealed class StrategicWorldOptionalSupplyEscortSourceTests
     [Theory]
     [InlineData(0)]
     [InlineData(2)]
-    public void AnIdleEscortWithANegativeSpeedIsRefusedWhereItFliesWithItAndPlaysWhereALeaderGivesItAnother(int point)
+    public void AnIdleEscortWithANegativeSpeedFliesWithItUntilALeaderGivesItAnother(int point)
     {
         var content = StrategicWorldOptionalSupplySourceTests.Content(0);
         var initial = Snapshot(content, 17, false);
         initial = initial with { World = initial.World with { Ufos = [initial.World.Ufos[0] with { TrajectoryPoint = point, Speed = -1 }] } };
-        AssertTimeRefusedByItsDraws(content, initial, "UFO speed is invalid.",
-            static after => after.World.Ufos.Single(static ufo => ufo.UniqueId == 9) is { Escorting: true, Speed: 2200 });
+        HashSet<bool> outcomes = [];
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var campaign = CampaignState.Restore(initial with { RandomState = seed }, content, new SplitMix64RandomSource(seed));
+            AdvanceUnblocked(campaign, 1);
+            var escort = campaign.Capture().World.Ufos.Single(static ufo => ufo.UniqueId == 9);
+            outcomes.Add(escort.Escorting);
+            Assert.Equal(escort.Escorting ? 2200 : -1, escort.Speed);
+        }
+        Assert.Equal(2, outcomes.Count);
     }
 
     internal static CampaignSnapshot Snapshot(RuntimeContent content, ulong seed, bool arrival)

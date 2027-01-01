@@ -162,21 +162,17 @@ public sealed class StrategicWorldDailyBaseResearchTests
         for (ulong seed = 1; seed <= 32; seed++)
         {
             var initial = Snapshot(content, seed, false).WithCraft("SHIP", craft => craft with
-            { Logistics = craft.Logistics! with { Destination = new(WorldTargetKind.AlienBase, "QUIET_RESEARCH_MARKER", 6, 0.2, 0.1) } });
+            { Logistics = craft.Logistics! with { Speed = 6000, Takeoff = 7, Destination = new(WorldTargetKind.AlienBase, "QUIET_RESEARCH_MARKER", 6, 0.2, 0.1) } });
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var deleted = after.CompletedResearch.Contains("BONUS");
             outcomes.Add(deleted);
             var state = after.Bases[0].Crafts.Single(craft => craft.RuleId == "SHIP").Logistics!;
-            Assert.Equal(deleted ? WorldTargetKind.Base : WorldTargetKind.AlienBase, state.Destination!.Kind);
-            Assert.Equal(deleted ? after.Bases[0].Id : 6, state.Destination.Id);
+            // Craft::think, which asks no status: it takes off, or is home at once, as it still stands at its base.
+            Assert.Equal(deleted ? null : WorldTargetKind.AlienBase, state.Destination?.Kind);
             Assert.NotEqual("STR_OUT", state.Status);
-            if (deleted)
-            {
-                Assert.Equal(6000, state.Speed);
-                Assert.Equal(60, state.Takeoff);
-            }
+            Assert.Equal(deleted ? (0, 0) : (6000, 6), (state.Speed, state.Takeoff));
             var control = CampaignState.Restore(initial, deleted ? deletedContent : survivedContent, new SplitMix64RandomSource(seed));
             AdvanceUnblocked(control, 1);
             Assert.Equivalent(control.Capture(), after, strict: true);

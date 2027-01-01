@@ -164,7 +164,7 @@ internal sealed partial class CampaignWorld
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value,
                         state.Weapons, rules, out var speed))
                     throw new UnsupportedTickException(SpeedRangeReason);
-                owner.Crafts[index] = craft with { Logistics = SetDestination(state, speed, BaseReference(owner)) with { Status = state.Status } };
+                owner.Crafts[index] = craft with { Logistics = SetDestination(state, speed, BaseReference(owner)) };
             }
     }
 }

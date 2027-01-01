@@ -279,7 +279,6 @@ OVERRIDES = {
     'A destroyed UFO has no live mission count to release.': 'input',
     'Alien mission cannot expire while UFOs still reference it.': 'input',
     'A non-retaliation mission cannot expire while a base links it as retaliation.': 'input',
-    'UFO site follower craft cannot change destination.': 'input',
     'Soldier refers to a craft outside its base.': 'input',
     'Transfer payload does not match its kind.': 'input',
     'A deployment request records ammo for a different number of vehicles than it carries.': 'input',
@@ -353,8 +352,8 @@ DECIDED = {
     'Price script requires missing inventory {role}.': ('input', ADR_0045, '## The strategic scripts (S13)'),
     '{caller} random damage requires a null profile or null state.': ('input', ADR_0045, '## The strategic scripts (S13)'),
     # S15's: a defect of the reference (a pointer it holds and a save cannot, a mission, region or race the content does not define,
-    # a follower the reference never makes). The played cases have their own sentences (branch audit X-M2): the wave whose newborn
-    # is not ported (Phase 8 by its words) and the first wave's delay (a bound by its words).
+    # a follower the reference never makes). A played case has its own sentence (branch audit X-M2): the first wave's delay (a bound
+    # by its words).
     'Immediate generated mission source identity is ambiguous.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
     'UFO destination requires world simulation.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),
     'UFO waypoint arrival requires mission simulation.': ('input', ADR_0045, '## The rest of S15: waves, escorts, scripts and the unnamed base (S15f)'),

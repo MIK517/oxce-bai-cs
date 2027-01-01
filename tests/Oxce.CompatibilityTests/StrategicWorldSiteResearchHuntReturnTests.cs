@@ -51,7 +51,8 @@ public sealed class StrategicWorldSiteResearchHuntReturnTests
         Assert.Equal("STR_READY", craft.Status);
         Assert.Equal(300, craft.Fuel);
         Assert.Equal(6000, craft.Speed);
-        Assert.Equal(60, craft.Takeoff);
+        // The five-second handlers end the tick, and Craft::think takes off one that is not out as well.
+        Assert.Equal(59, craft.Takeoff);
         Assert.Equal(WorldTargetKind.Base, craft.Destination!.Kind);
         Assert.True(Assert.Single(after.World.Ufos).Hunting);
         Assert.Equivalent(after, Reload(content, campaign, 17, "grounded-world-follower.sav").Capture(), strict: true);

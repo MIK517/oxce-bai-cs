@@ -212,7 +212,7 @@ public sealed class StrategicWorldOptionalPactResearchTests
                 Speed = 0,
                 Longitude = 0.2,
                 Latitude = 0.1,
-                Destination = WorldTargetReference.ForWaypoint(1, new(1, 0.6))
+                Destination = null,
             },
         });
         var source = new AlienBaseSnapshot(6, "OPTIONAL_PACT_SOURCE", "RACE_A", 0.2, 0.1)

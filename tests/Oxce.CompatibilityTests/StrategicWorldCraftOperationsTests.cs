@@ -305,26 +305,18 @@ public sealed class StrategicWorldCraftOperationsTests
         Assert.Equivalent(next with { Bases = [next.Bases[0] with { Name = "" }] }, reloaded.Capture(), strict: true);
     }
 
-    [Theory]
-    [InlineData("takeoff", "Airborne craft fuel or takeoff state is out of range.")]
-    [InlineData("position", "Airborne craft coordinates are invalid.")]
-    public void ACraftInFlightWithAnInvalidStateRefusesTheTick(string condition, string reason)
+    [Fact]
+    public void ACraftInFlightWithAnInvalidStateRefusesTheTick()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = ReadyCampaign(content);
         var snapshot = campaign.Capture();
         var craft = Ship(snapshot);
-        var logistics = craft.Logistics! with { Status = "STR_OUT" };
-        logistics = condition switch
-        {
-            "takeoff" => logistics with { Takeoff = -1 },
-            "position" => logistics with { Longitude = 7 },
-            _ => throw new ArgumentOutOfRangeException(nameof(condition)),
-        };
+        var logistics = craft.Logistics! with { Status = "STR_OUT", Takeoff = -1 };
         var restored = CampaignState.Restore(snapshot.WithCraft("SHIP", _ => craft with { Logistics = logistics }),
             content, new SplitMix64RandomSource(60));
 
-        AssertTimeBlocked(restored, reason);
+        AssertTimeBlocked(restored, "Airborne craft fuel or takeoff state is out of range.");
     }
 
     [Fact]

@@ -55,7 +55,7 @@ internal sealed partial class CampaignWorld
             }
             var rules = campaign.Content.RuntimeRules;
             var ufoRule = rules.Ufos.GetRequiredValue(ufo.RuleId);
-            ScoreUfoActivity(ufo.Position, (long)ufoRule.MissionScore * (ufo.Status == UfoStatus.Landed ? 2 : 1), rules);
+            ScoreUfoActivity(ufo, (long)ufoRule.MissionScore * (ufo.Status == UfoStatus.Landed ? 2 : 1), rules);
             if (!radarsProjected)
             {
                 ProjectBaseRadars();
@@ -93,6 +93,12 @@ internal sealed partial class CampaignWorld
             return _minimum >= int.MinValue && _maximum <= int.MaxValue;
         }
 
+    }
+
+    // RuleRegion::insideRegion and RuleCountry::insideCountry find none for a UFO off the globe.
+    private void ScoreUfoActivity(UfoSnapshot ufo, long score, RuntimeRuleCatalog rules)
+    {
+        if (ufo.RawPoint is null) ScoreUfoActivity(ufo.Position, score, rules);
     }
 
     private void ScoreUfoActivity(WorldPosition position, long score, RuntimeRuleCatalog rules)

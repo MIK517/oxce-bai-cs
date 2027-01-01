@@ -3,14 +3,10 @@ using Oxce.Core.Random;
 namespace Oxce.Gameplay.Campaigns.World;
 
 /// <summary>
-/// Trajectory and wave timing arithmetic. Reference: <c>Mod/UfoTrajectory.h::applySpeedPercentage</c>
-/// and the spawn countdown statements in <c>Savegame/AlienMission.cpp</c>.
+/// Wave timing arithmetic. Reference: the spawn countdown statements in <c>Savegame/AlienMission.cpp</c>.
 /// </summary>
 public static class WorldTrajectory
 {
-    /// <summary>UfoTrajectory::applySpeedPercentage.</summary>
-    public static int Speed(int baseSpeed, int percentage) => checked((int)((long)baseSpeed * percentage / 100));
-
     /// <summary>The half-hour steps of a wave spawn timer; the reference divides before rolling.</summary>
     public static int SpawnTimerSteps(int spawnTimer)
     {

@@ -440,6 +440,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// Restores a captured campaign. <paramref name="battleTerrainFiles"/> are the installation's terrain files (attached
     /// as <see cref="BattleTerrainFiles"/>); a snapshot with a battle needs them, since the battle's map loads its data sets.
     /// <paramref name="scriptTags"/> is the host's tag table of the content, whose writes a load keeps; without one the campaign has its own.
+    /// <paramref name="fromSave"/> is for a saved game: its crafts are given their destinations anew, as <c>Craft::load</c> does.
     /// </summary>
     public static CampaignState Restore(
         CampaignSnapshot snapshot,
@@ -447,7 +448,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         IStatefulRandomSource random,
         Battles.Terrain.IBattleTerrainFiles? battleTerrainFiles = null,
         Oxce.Core.Options.UserOptions? userOptions = null,
-        ScriptTagTable? scriptTags = null)
+        ScriptTagTable? scriptTags = null,
+        bool fromSave = false)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(snapshot.Options);
@@ -532,6 +534,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 campaign._deadSoldiers.Add(dead);
             }
             campaign._handlers.Restore(snapshot);
+            if (fromSave) campaign._handlers.Operation<World.ICampaignSaveLoad>().SetLoadedDestinations();
             campaign._handlers.Validate();
             return campaign;
         }

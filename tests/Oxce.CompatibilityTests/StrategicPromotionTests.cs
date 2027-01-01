@@ -38,6 +38,8 @@ public sealed class StrategicPromotionTests
         {
             Logistics = craft.Logistics! with
             {
+                // On its way from elsewhere, so that it is not home in the tick's own five seconds.
+                Longitude = owner.Longitude + 1,
                 Destination = new WorldTargetReference(WorldTargetKind.Base, WorldTargetReference.BaseType, owner.Id, owner.Longitude + 0.3, owner.Latitude + 0.2),
             },
         };

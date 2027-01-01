@@ -169,7 +169,7 @@ public sealed class StrategicWorldNewbornRegionalArrivalTests
         initial = initial.WithCraft("SHIP", craft => craft with
         {
             Logistics = craft.Logistics! with
-            { Status = "STR_OUT", Speed = 0, Fuel = 100, Destination = WorldTargetReference.ForWaypoint(1, new(1, 0.6)) },
+            { Status = "STR_OUT", Speed = 0, Fuel = 100, Destination = null },
         });
         return initial with
         {
@@ -178,7 +178,6 @@ public sealed class StrategicWorldNewbornRegionalArrivalTests
             World = initial.World with
             {
                 Missions = [],
-                Waypoints = [new(1, 1, 0.6)],
                 AlienBases = [new(6, "FIRST_GENERATOR", "RACE_A", Degrees(8.01), Degrees(2.01)) { MinutesSinceLastHuntMissionGeneration = 50 }],
             },
         };

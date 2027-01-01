@@ -29,7 +29,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S13 the forecasts of research | Done (2027-01-01) |
 | S14 what is left made plain | Done (2027-01-01) |
 | S14b dismantling and building over facilities as in the reference | Done (2027-01-01) |
-| S15 the newborn UFO of the reference | Planned |
+| S15 the newborn UFO of the reference, and a craft that only a save sends off | Done (2027-01-01) |
 | S16 manufacture shortcuts | Planned |
 | S17 the memorial soldier's transformation, the starting base's flags | Planned |
 | S18 BA7, TD8, acceptance | Planned |
@@ -606,7 +606,7 @@ custom counters (S13's row had it; its only reader went). What a site does on a 
 | "Mission site UFO reactivation requires a dormant UFO." | Played for a landed and a crashed UFO, as `ufoLifting` does; a flying or destroyed one, on which it asserts, refused by `AdvanceSites`: "The UFO of an expiring mission site already flies or is destroyed." |
 | "... reactivation speed ...", a follower without its waypoint | Moved: `AdvanceSites`, `LiftUfo` |
 | "Crashed UFO cannot expire while a mission site references it." | Moved: `RemoveDestroyedUfos` |
-| "UFO site follower craft cannot change destination." | Moved: `TransferUfoSiteFollowers`. The reference flies such a craft (`Craft::think` asks no status), the port's `MoveCrafts` does not; only a save can hold one |
+| "UFO site follower craft cannot change destination." | Moved: `TransferUfoSiteFollowers`. Played since S15 |
 | "Mission site research item stocks exceed the supported range." | Cannot happen any more: it said that the forecast's bounds of the stores contradicted each other. A grant reads the stores as they are |
 | "... follower speed changed after world preflight." (two), "UFO takeoff changed after world preflight." | Refused by execution, which now names the speed that is out of range |
 
@@ -810,7 +810,7 @@ site's helpers that only the hunting forecast read (`UfoAfterTimedTransitions`, 
 | "Craft auto-patrol coordinates are invalid." | Played: the relaunch puts the point on the globe (`WorldPosition.Fold`), as `Waypoint::setLongitude` and `setLatitude` do |
 | A craft told to escort itself, "TargetSelf" | Played: it stays where it is, as in `Craft::think` |
 | "UFO hunting or escort state requires a valid original waypoint." | Refused by execution for a UFO that hunts or escorts: `ProjectHunting`. Moved for one that only has a craft as its target: `StopHuntingReturnedCrafts` and `LoseDestroyedCraft`, same sentence, when that craft comes home or is lost; while the craft flies on, the tick plays. `PlanReason`, for a craft that a production uses up, asks it only of a UFO that hunts or escorts, as it did before |
-| "Craft speed exceeds the supported range.", "Airborne craft fuel or takeoff state is out of range.", "Airborne craft coordinates are invalid." | Moved: `AirborneCraftReason`, same sentences, asked by `MoveCrafts` of each craft in flight and by the test of a five-second tick's events |
+| "Craft speed exceeds the supported range.", "Airborne craft fuel or takeoff state is out of range.", "Airborne craft coordinates are invalid." | Moved: `AirborneCraftReason`, same sentences, asked by `MoveCrafts` of each craft in flight and by the test of a five-second tick's events. The last one is played since S15 |
 | The speed of a docked craft on automatic patrol | Moved: the relaunch, same sentence. A craft that is not launched plays |
 | "Craft geoscape shield stats exceed the supported range." | A guard made a refusal: `MoveCrafts`, same sentence |
 | "Waypoint IDs are exhausted or collide with a saved waypoint." | A guard made a refusal: the relaunch, same sentence, for the number that it draws. The bound over every craft that may relaunch is gone |
@@ -828,7 +828,7 @@ site's helpers that only the hunting forecast read (`UfoAfterTimedTransitions`, 
   the burn of fuel, for a craft in flight.
 - **A direct five-second tick** keeps nothing unchecked: what `MoveCrafts` refuses there is named by `CraftNumbers`, by the same function; a lost
   craft, one that comes home to a UFO without a waypoint and an interception are events as before. The checks of fuel and relaunch belong to ten minutes and longer.
-- **Not changed:** a docked craft with a destination, which only a save holds, stays in its base, where the reference flies it (S15).
+- **Not changed here:** a docked craft with a destination, which only a save holds, stayed in its base. Since S15 it flies.
 
 Twelve changes, the checks above and the two of the review, were taken back in one batch, and a test failed for each. The tests that only met a budget
 or a mark are gone (four of hunting, one of a craft that follows itself); the daily stock forecasts keep theirs until S13.
@@ -1094,6 +1094,50 @@ Left out:
 |---|---|
 | "Access lift is in use.", "Facility conflicts with another base function.", "Required base function is in use." | The reference's keys in their place |
 
+## S15 — The newborn UFO of the reference (2027-01-01)
+
+No wave is refused any more because its UFO is born crashed or has a negative shield capacity or speed. ADR 0058, "A newborn UFO is what the reference makes of it", has the rules.
+
+- **Born crashed:** on the ground without a damage capacity. An ordinary wave gives it its timer, a supply or an assault none; with 0 seconds it is gone in the tick of its birth. It is not
+  scored and no radar finds it; as any wreck it is on the globe from its first five seconds (`Ufo::think`) and can be landed at. One that lands at a waypoint with a ground timer of 0 crashes there and is
+  gone five seconds later. A living ship of a supply or an assault on the ground stays refused, as `Ufo::think` asserts that it has time (ADR 0045, S15f and S17a).
+- **A negative shield capacity** gives a shield of 0 after the first five seconds, and a saved shield below 0 is lifted.
+- **The speed** is the one of the reference's 64-bit build, in one function (`RuntimeUfoTrajectoryRule.ApplyPercentage`), for a birth, a waypoint and a lift. A hunter and an escort take theirs
+  from the maximum alone. A maximum with its race bonus, or a hunter's product, past an `int` stays refused.
+- **Off the globe:** `UfoSnapshot.RawPoint`. A step, its direction and an arrival use it, with the reference's one fold (`WorldGeometry.MoveRaw`, `Arrives`). No region or country gives the
+  score of such a UFO: in its half hour, at its lift and in a fight; at a waypoint it is on the globe again. A craft does not reach it, as
+  `reachedDestination` compares the numbers: it follows without an interception or a landing until the UFO is on the globe or its fuel sends it home. A save has the raw numbers, and a load goes on with them.
+- **A direct five-second tick** was looked at again: a negative speed or shield cannot fail there, so neither is an event, and nothing of the kind promotes every tick (100 ticks of such a UFO,
+  none promoted but that of the ten minutes). ADR 0058 has the argument.
+
+**A craft that only a save sends off.** `Craft::think` asks no status, so a craft that is not out and has a destination flies to it, with the status it has: it takes off for 60 ticks, opens an
+interception, asks for its landing, fights, and goes home. `SetDestination` keeps the status as `Craft::setDestination` does, and takes none as the destination for a patrol at half the speed;
+`Launch` is the player's order, which sets `STR_OUT`. Its fuel,
+its radar and the hunters ask the status, as there. Its negative fuel or takeoff, which did no harm in the base, now refuses the tick, as for any craft in flight.
+
+**A load gives a craft its destination anew** (`CampaignWorld.SetLoadedDestinations`, by `fromSave` of `CampaignState.Restore`), as `Craft::load` and `finishLoading` do: the full speed by the rules of today, whatever
+the status, and the takeoff of one that is not out where the save has no ticks left. One whose target is gone keeps its numbers, and one in the battlescape stands still, but for a craft as its target. A shadow is no load.
+In the private saves no craft's speed changes by it. Tests that gave a craft another speed by hand compare with `AsLoaded`.
+
+**A craft off the globe's range** flies, and its first step puts it on the globe.
+
+Tests: `StrategicWorldNewbornReferenceTests` (single steps against the reference's formulas, written out there), with one each in `BattleDebriefingFinishTests` and `StrategicGeneratedMissionCheckTests`; the
+tests of the sentences that are gone, and those of docked crafts that follow a base or a craft, play now. Each of the changed lines was taken back in turn and a test failed, but for one without an effect of its own: the raw point of a leader in the event's test, which
+is folded there before anything is compared with it.
+
+**An intended difference** (ADR 0058): a craft has no raw point, so that one which follows a UFO more than one fold off the globe stands at the folded point, where its loss counts for the region.
+
+| Sentence gone | Reason |
+|---|---|
+| "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8)." | Played |
+| "UFO escort speed exceeds the supported range." | Played: an escort flies away from its leader with a negative maximum |
+| "Airborne craft coordinates are invalid." | Played |
+| "UFO site follower craft cannot change destination." | Played |
+
+"UFO speed is invalid." and "Mission site UFO reactivation speed exceeds the supported range." stay for the lift of a UFO whose maximum with its race bonus is past an `int`.
+
+Beside it, the base defense preview that a click on an access lift opens (`BasescapeState.cpp:416-438`) had no owner in the plan: branch 8.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on" or section:
@@ -1115,21 +1159,20 @@ From this branch:
 - **S2:** `StrategicWorldTestSupport.Direct` (the control) and `AssertTimeRefused`; `StrategicLongerTickTests` (the shape of
   a promoted tick); `CampaignState.ComparedShadows` (0 where a test measures
   promoted ticks);
-  `SupportedRangeException` for an overflow that names its number. Left open: a craft
-  whose saved position is off the globe's range, refused in the tick that launches it (S15).
+  `SupportedRangeException` for an overflow that names its number.
 - **S3:** the staged mode over the whole suite, `python tools/verify-local.py --staging`; a test of what a five-second tick
   does on the campaign itself sets `CampaignState.StageEveryTick` to false. `StrategicWorldTestSupport.Described`
   compares events in order, `AssertSameState` states with their lists in order;
   `PrivateStrategicWorldTests.AssertLikeADirectRun` runs the control of a private save.
 - **S3b:** the slices' new numbers, the tables of what goes and stays, the guards and the values to check in execution,
-  above. Kept designs for S15: the 64-bit negative speed and the raw point (ADR 0058). Kept proofs, by literal bounds
+  above. Kept proofs, by literal bounds
   (ADR 0058): a research grant (built in S6) and an event's ad hoc missions (built in S11) for the debriefing, a new operation base (S8)
   for the interception too; and without a bound the check before a craft is removed (`PlanReason`), for a production's start and
   a base defense.
 - **S4:** `IFiveSecondEvents.DueEvent` and `CampaignState.DueFiveSecondEvent` (asks it in a test);
   `StrategicWorldFiveSecondEventTests` (a test for each clause and lasting state; `AssertDirect` runs the tick on the campaign
   itself), which a new event joins;
-  `WorldPosition.Fold` for S15's raw point; `CloseInterceptionsOfRemovedCrafts` for any new way to remove a craft.
+  `CloseInterceptionsOfRemovedCrafts` for any new way to remove a craft.
 - **S5:** `CampaignState.FiveSecondEvents` (counts the events asked for, in a test); `CampaignTimeProfile.FiveSecondEvents`.
 - **S6:** `AllocateMarkerId` (every held number of a marker), `SiteIdentityAndTimer`; the third argument of
   `WorldAlienMissionGeneration.Choose` and `Total`, a sentence for the weights; `StrategicWorldTestSupport.OutOfRange`,
@@ -1155,20 +1198,18 @@ From this branch:
   that several places or tests name. `StoresOverfull` never fails, and `AvailableRooms` sums
   any kind of room in `long`; `Shown` makes a view's number of it. `StrategicFacilityUseTests`, which a check of a facility's use joins.
 - **S14b:** `FacilityListRestriction` and `PlacementRestriction`, for the base screens of Phase 8 branch 8, which also owe the command that removes a base with its last lift; `StrategicFacilityPlacementTests`, which a check of a place or a dismantling joins.
+- **S15:** `UfoSnapshot.Place` (the numbers the reference computes with) and `At`, for whatever moves a UFO; `ScoreUfoActivity(ufo, ...)`, which finds no region off the globe; `Flies`, whether `Craft::think` moves
+  a craft; `SetDestination` and `Launch`; `StrategicWorldNewbornReferenceTests`, whose `ReferenceStep` is the reference's move and whose `DockedWith` is a craft that only a save holds.
 
 ## Next
 
-**S15, the newborn UFO of the reference** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S15; ADR 0058, "A newborn UFO is what the reference makes of it" and "The length of
-a step"; ADR 0045, S15f). Today the port refuses the tick in which such a UFO is born.
+**S16, the manufacture shortcuts** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S16; ADR 0058, "Manufacture shortcuts are rules made at the load").
 
-- Born crashed, with a negative shield capacity, or with a negative speed by the value of the reference's 64-bit build: from `AlienMission::spawnUfo` through `Ufo::setAltitude`, `isCrashed`, `isDestroyed`
-  (`Ufo.cpp:572-616`), `setShield` (`:1104-1107`), `UfoTrajectory::applySpeedPercentage` (`UfoTrajectory.h:81`) with its five callers, `MovingTarget::move` and `ufoReachedWaypoint`
-  (`AlienMission.cpp:843-1027`). It touches the spawn, the half hour (score, detection, the crashed ship's end), hunting and interception.
-- The test of the events loses its clauses on a negative speed and shield and on a craft's position (`StrategicWorldFiveSecondEventTests` has a test for each), so that no such state
-  promotes every tick. What a direct tick may then meet must not fail: the argument of ADR 0058, "Why a direct five-second tick needs no proof", is to be made again for what changes.
-- The raw point of a ship off the globe, for which no region or country is found, beside its folded position (`WorldPosition.Fold`), saved and loaded as the reference writes it.
-- A craft whose saved position is off the globe's range is refused in the tick that launches it (`StrategicWorldRetargetingMarkTests`; left open since S2).
-- The checks that now refuse, with their tests: `TryUfoShields`, `HasInvalidLanding`, `AirborneCraftReason`; `StrategicWorldUfoCheckTests`, `StrategicWorldCraftCheckTests`.
+- `Mod::afterLoad` (`Mod.cpp:2420`) makes a manufacture rule for each shortcut, in the order of their names, before the lists are sorted; `RuleManufacture::breakDown` takes the products of other projects apart.
+  The port does the same where it links the content, so commands, queries, saves and screens see an ordinary rule.
+- `startFrom` and the entries of `breakDownItems` may name a shortcut whose name sorts before. The loader refuses both today.
+- Sums wrap in 32 bits. A time of 0 or less and a breakdown without an end are load errors that name the rule; the second is found by a repeated state of the counts, and at the latest after 1,000,000 passes.
+- `docs/compatibility/gameplay.md` ("Manufacture"), the warning that names the shortcuts and the hand-off row of the plan describe the state before.
 
 **For S18, the days** (decided 2027-01-01): the goal of 100 ms stays, and the miss of S14 stays recorded (the middle run of Rosigma `Begining`, 100.8 ms). S18 warms up
 `PrivateStrategicOneDayTests` until the runtime compiles nothing more, reports the figures with the old and with the longer warm-up, and profiles the slow days if the middle run is still over the goal.

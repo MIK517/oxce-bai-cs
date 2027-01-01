@@ -76,10 +76,10 @@ again for each tick, so it does not matter what a command did in between.
 | Handler (order) | Promoted when |
 |---|---|
 | New targets (50) | a flying UFO has no destination; or `ProjectHunting`, called for each UFO that execution calls it for, due (the fast retarget option) or not, returns a reason or an alert: a hunt begins and may take a marker number |
-| UFO movement (100), flying | the ship arrives: `!(distance > step)`, as in `MoveUfos`, neither hunting nor escorting; or it hunts, its craft is within the step and not destroyed (`CraftLogistics.IsDestroyed`), and no UFO has an attack window open or pending; or it has a negative speed, or shield numbers out of range |
+| UFO movement (100), flying | the ship arrives (`WorldGeometry.Arrives`, as in `MoveUfos`: it is within its step and the place after the step is the target's; one with a negative speed only where it already stood there), neither hunting nor escorting; or it hunts, its craft is within the step and not destroyed (`CraftLogistics.IsDestroyed`), and no UFO has an attack window open or pending; or its shield numbers are out of range |
 | UFO movement, on the ground | it lifts in this tick (5 seconds left), or its timer is not a positive multiple of five, or it is not at ground level |
 | UFO movement, the end | a crashed ship without seconds, or a destroyed one |
-| Craft movement (200) | a craft is lost; its shield, or in flight its speed, fuel, takeoff or position, is out of range; it comes home, and a UFO without a valid original waypoint has it as its target; or an interception would open: its target is a flying UFO, the conditions of `ArriveAtFlyingUfo` hold, and the UFO is within the craft's step at the place where its own step puts it (for an escort by its leader's place, which has moved already if the leader comes first in the list, as in `MoveUfos`) |
+| Craft movement (200) | a craft is lost; its shield, or in flight its speed, fuel or takeoff, is out of range; it comes home, and a UFO without a valid original waypoint has it as its target; or an interception would open: its target is a flying UFO, the conditions of `ArriveAtFlyingUfo` hold, and the UFO is within the craft's step at the place where its own step puts it (for an escort by its leader's place, which has moved already if the leader comes first in the list, as in `MoveUfos`) |
 
 *In execution's order and on its state:*
 
@@ -118,8 +118,10 @@ shadow refuses, by which the clock stands. From this follows:
 - A UFO that has a craft as its target but no valid original waypoint is asked for only when that craft comes home, where
   the reference throws. A hunter's is refused before by `ProjectHunting`. Without the flags of a hunt only a forecast
   refused it for as long as the craft flew (until S10).
-- A slice that makes a broken state playable takes its clause out. S15 does so for a negative speed (the ship never
-  arrives), a negative shield capacity, and a craft in flight off the globe's range, which stays there while it patrols.
+- A slice that makes a broken state playable takes its clause out. S15 did so for a negative speed (the ship arrives only
+  where it already is), a negative shield capacity, and a craft in flight off the globe's range, which stays there while it patrols.
+- A craft flies if it is out or has a destination, whatever its status (`Craft::think` asks none). One that is not out and
+  has one comes only from a save; the clauses for a craft in flight hold for it as well.
 
 **What it costs:** one pass over UFOs and crafts, with a distance for each flying UFO, a second projection for each hunter
 or escort and the sums of each craft's equipment. It replaces the whole preflight of today on the 17,136 five-second
@@ -162,10 +164,11 @@ each clause:
 - **New targets:** execution calls the same function on the same state. The projection of one UFO reads missions,
   crafts and its leader's position, which the ones before it do not change. Without a reason or an alert it writes the
   projection and allocates nothing. The recheck of the campaign's ending only counts.
-- **UFOs:** a flying ship moves by one step, recharges its shield and does nothing else. The destination, the shield's
-  numbers and the speed are in the test. A ship on the ground counts down by five. No earlier UFO of the same pass can
+- **UFOs:** a flying ship moves by one step, recharges its shield and does nothing else. The destination and the shield's
+  numbers are in the test. No speed is refused: a negative one gives a step like any other, and `setShield` lifts a negative shield to 0. A ship on the ground counts down by five. No earlier UFO of the same pass can
   give a later one an event: that needs an arrival or an attack, and both are in the test.
-- **The step** is finite for every number, and so is an arrival (S4).
+- **The step** is finite for every number, and so is an arrival (S4). The one fold of a UFO's step refuses only a number that is
+  not finite. The raw latitude grows by 868 radians a step at the most, from 10^12 at the most, so it stays one.
 - **Crafts:** takeoff counts down, the step is the same, and shields recharge from the numbers in the test. A return to
   the base (S4's comparison), a reached waypoint and the request for a landing change the craft and queue a window. The
   hunters of a craft that came home get their waypoint back, which the test has looked at. A pursuit whose target
@@ -313,11 +316,13 @@ mode.
 
 ### A newborn UFO is what the reference makes of it
 
-The three cases that ADR 0045 (S15f) left are played by the ordinary spawn, with no path of their own.
+The three cases that ADR 0045 (S15f) left are played by the ordinary spawn, with no path of their own (S15).
 
 **Born crashed.** On the ground with a damage capacity of 0 or less, `Ufo::setAltitude` gives `CRASHED`, since
 `isDestroyed` is `0 >= 0`. An ordinary wave gives the ship its ground timer; the supply and retaliation branches of
-`spawnUfo` set none, so it has 0 seconds. When it goes:
+`spawnUfo` set none, so it has 0 seconds. A living ship of those two stays refused, as `Ufo::think` asserts that it has time.
+The same holds for one that lands at a waypoint whose trajectory has a ground timer of 0: it crashes there and is gone in the
+next five seconds, and a living one is refused. When a newborn goes:
 
 - With 0 seconds, in the tick of its birth, whichever level that is: `time5Seconds` ends every tick, destroys a crashed
   ship without seconds and removes it in the same call (`GeoscapeState.cpp:1129-1136`, `:1452-1457`).
@@ -331,14 +336,14 @@ five seconds and stays there.
 **Negative speed.** `UfoTrajectory::applySpeedPercentage` multiplies an `int` by a `size_t` percentage, divides by 100
 and returns an `int`. In the 64-bit build a small negative speed becomes a huge one: -5,000 at 100% gives -171,803,692,
 about -69 radians every five seconds. The ship jumps about the globe and never arrives, as `MovingTarget::move` compares
-a distance with a negative step. The port computes the same value, in one function for all five callers: the product in
-unsigned 64 bits, divided by 100, the low 32 bits taken as an `int`. This also plays the quotient outside `int` that the
-port refuses today, as the reference cuts it. A hunting or escorting UFO's speed is set without that function, from the
+a distance with a negative step; only a ship that is at its destination already has no direction, stays and arrives. The port computes the same value, in one function for all five callers: the product in
+unsigned 64 bits, divided by 100, the low 32 bits taken as an `int`. This also plays a quotient outside `int`, as the
+reference cuts it. A hunting or escorting UFO's speed is set without that function, from the
 maximum alone. A negative maximum (a race bonus) gives the small negative number, and the ship flies away from its
 target. Where only the trajectory's percentage is negative, the maximum is positive and the ship hunts and escorts as
-any other; a hunter whose rule has no `huntSpeed` keeps the speed it had. The checks that refuse a negative maximum go
-(the [status record](../strategic-promotion-status.md#s0--planning-2026-12-31) names them; those in forecasts go with
-these), and with them the test's clause on a negative speed: such a ship flies for good and its step cannot fail.
+any other; a hunter whose rule has no `huntSpeed` keeps the speed it had. No check refuses a negative maximum, and the
+test of the events has no clause on a negative speed: such a ship flies for good and its step cannot fail. A maximum with its race
+bonus, or a hunter's product, past an `int` stays refused.
 
 **Off the globe.** `Target::setLatitude` folds once, so such a ship's latitude leaves [-π/2, π/2] in the reference, and
 the save keeps it so. No region or country contains it then (`RuleRegion::insideRegion`, `RuleCountry::insideCountry`):
@@ -346,21 +351,28 @@ the ship scores no activity. By the formulas the latitude is in range in about 1
 such a ship about once in two days, and a port that only folded would score it in nearly every half hour, for as long as
 the ship lives. That would move the monthly rating, so the port keeps what the reference has:
 
-- `UfoSnapshot` gets the **raw point**, the reference's longitude and latitude; null while the ship is on the globe, and
+- `UfoSnapshot` has the **raw point**, the reference's longitude and latitude; null while the ship is on the globe, and
   for every ship that never left it. `Position` is always that point folded onto the globe, as often as needed: the same
   point of the sphere. A mark alone would not do, as whether the next step ends in range depends on the raw latitude.
 - A step, its speeds and the direction are computed from the raw point with the reference's one fold, and `Position`
-  from the result. A UFO that arrives at another UFO takes over its raw point.
+  from the result. An escort that is at its leader, or is born to it, has the leader's raw point after that one fold.
 - Every lookup of a region or a country for a UFO finds none while there is a raw point: activity by the half hour, at
-  landing and lifting and by a dogfight. All else (distance, radar, land, drawing) uses `Position`, as it is periodic in
+  lifting and by a dogfight (a landing is at a waypoint, so on the globe). All else (distance, radar, land, drawing) uses `Position`, as it is periodic in
   the reference.
-- **Saves.** The reference writes the raw numbers as `lon` and `lat`, and the port writes the same. The port's loader
-  refuses them today. It takes them for a UFO, keeps them as the raw point and folds, so a game goes on after a load as
+- **Saves.** The reference writes the raw numbers as `lon` and `lat`, and the port writes the same. The loader
+  takes them for a UFO, keeps them as the raw point and folds, so a game goes on after a load as
   without one, and a save of the reference's loads. A `dest` that names such a UFO is read folded; a craft's position
-  stays as the save has it, as today. A raw latitude past 10^12, or one that is not finite, is refused as damaged: the
+  stays as the save has it, and its first step puts it on the globe. A raw latitude past 10^12, or one that is not finite, is refused as damaged: the
   fastest ship (868 radians a step) would need 180 years in one direction to get there.
-- *Difference:* the port hands no raw point to a craft. One that catches such a ship (a hunter, whose speed is positive)
-  stands at the folded point, and its loss or its battle counts for the region there, where the reference finds none.
+- **A craft does not reach such a ship.** `MovingTarget::move` puts it at the ship's numbers by the setters, which fold its
+  latitude, and `reachedDestination` compares the result with the ship's own number. So no interception opens, a wreck or a
+  landed ship off the globe asks for no landing, and the craft stands at the same point of the sphere, burns its fuel and goes
+  home when it is low. The port compares the raw point (`TryGetCraftDestinationPosition`), in the handler and in the test of the
+  events, so that such a flight promotes no tick of its own. It has an end: each step of a ship with an ordinary speed
+  brings its latitude nearer by half a turn and a waypoint puts it on the globe, where the craft arrives; otherwise the fuel ends it.
+- *Difference:* the port gives a craft no raw point. For a ship more than one fold away the reference's craft has numbers off
+  the globe as well, until its next step or two; in the port it is at the folded point, in the region there.
+- The last position of such a ship that is lost is folded onto the globe (the reference's waypoint folds once).
 
 **The length of a step.** The longitude's step is divided by the cosine of the new latitude, so near a pole it is as
 large as 10^21. `WorldPosition` throws above its `CoordinateLimit` (1,000,000), which such a ship passes about once a

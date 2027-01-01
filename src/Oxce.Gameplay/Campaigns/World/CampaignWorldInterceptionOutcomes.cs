@@ -199,12 +199,11 @@ internal sealed partial class CampaignWorld
                 return;
             }
             var speedRadian = WorldGeometry.RadianSpeed(snapshot.Speed);
-            var vector = WorldGeometry.SpeedVector(snapshot.Position, destination.Position, speedRadian);
-            var moved = WorldGeometry.Move(snapshot.Position, destination.Position, speedRadian, vector);
-            SetUfo(snapshot with
+            var (place, to) = (snapshot.Place, world.DestinationPlace(snapshot, destination));
+            var vector = WorldGeometry.SpeedVector(place, to, speedRadian);
+            var moved = snapshot.At(WorldGeometry.MoveRaw(place, to, speedRadian, vector, WorldGeometry.Distance(place, to)));
+            SetUfo(moved with
             {
-                Longitude = moved.Longitude,
-                Latitude = moved.Latitude,
                 SpeedRadian = speedRadian,
                 SpeedLongitude = vector.Longitude,
                 SpeedLatitude = vector.Latitude,
@@ -534,8 +533,10 @@ internal sealed partial class CampaignWorld
         }
 
         // The first country and the first region containing the UFO.
-        public void AddXcomActivity(DogfightUfo ufo, int score) =>
-            world.AddXcomActivity(new WorldPosition(ufo.Longitude, ufo.Latitude), score, AddActivity);
+        public void AddXcomActivity(DogfightUfo ufo, int score)
+        {
+            if (Ufo(ufo).RawPoint is null) world.AddXcomActivity(new WorldPosition(ufo.Longitude, ufo.Latitude), score, AddActivity);
+        }
 
         private void AddActivity(bool country, int index, List<int> history, int score)
         {

@@ -21,8 +21,7 @@ internal sealed partial class CampaignWorld
 
     /// <summary>
     /// The craft followers of a UFO that became a site: <c>Craft::setDestination</c> to the site, or home when the craft has
-    /// nobody aboard and the UFO is dormant. The reference then flies a craft that is not out too (<c>Craft::think</c> asks no
-    /// status), which the port does not (<c>MoveCrafts</c>); only a save can hold such a follower, and it refuses the tick.
+    /// nobody aboard and the UFO is dormant.
     /// </summary>
     private void TransferUfoSiteFollowers(UfoSnapshot ufo, MissionSiteSnapshot site, bool dormant)
     {
@@ -36,7 +35,6 @@ internal sealed partial class CampaignWorld
                 if (craft.Logistics is not { } state || !FollowsUfo(state.Destination, ufo)) continue;
                 var units = CraftHasUnits(owner, craft, state);
                 if (!units && !dormant) continue;
-                if (state.Status != "STR_OUT") throw new UnsupportedTickException("UFO site follower craft cannot change destination.");
                 if (!CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value,
                         state.Weapons, rules, out var maximum))
                     throw new UnsupportedTickException(SpeedRangeReason);

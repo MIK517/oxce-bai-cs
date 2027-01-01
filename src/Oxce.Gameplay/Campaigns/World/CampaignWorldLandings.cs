@@ -437,17 +437,7 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
                 break;
             default:
                 // Craft::setDestination(0): the craft patrols at half speed where it is.
-                owner.Crafts[index] = craft with
-                {
-                    Logistics = state with
-                    {
-                        Destination = null,
-                        Speed = maximum / 2,
-                        SpeedRadian = WorldGeometry.RadianSpeed(maximum / 2),
-                        SpeedLongitude = 0,
-                        SpeedLatitude = 0,
-                    },
-                };
+                owner.Crafts[index] = craft with { Logistics = SetDestination(state, maximum, null) };
                 break;
         }
         _landings.RemoveAt(0);

@@ -113,8 +113,13 @@ public sealed class StrategicWorldFiveSecondEventTests
         var ufos = Ufos(campaign);
         ufos[0] = ufos[0] with { Destination = null };
         Assert.Equal(FiveSecondEvent.UfoWithoutDestination, Due(campaign));
-        Assert.Equal(FiveSecondEvent.UfoNumbers, Due(Restore(content, With(start, static ufo => ufo with { Speed = -1 }))));
-        Assert.Equal(FiveSecondEvent.UfoNumbers, Due(Restore(content, With(start, static ufo => ufo with { Shield = -2 }))));
+        // These last for as long as the UFO flies, and their step cannot fail.
+        AssertDirect(Restore(content, With(start, static ufo => ufo with { Speed = -1 })));
+        AssertDirect(Restore(content, With(start, static ufo => ufo with { Shield = -2 })));
+        AssertDirect(Restore(content, With(start, static ufo => ufo with { Latitude = 5 })));
+        // No step of a negative speed is as long as the distance, but a UFO at its destination has nowhere to go.
+        Assert.Equal(FiveSecondEvent.UfoArrival, Due(Restore(content, With(start, static ufo => ufo with
+        { Speed = -1, Destination = WorldTargetReference.ForWaypoint(0, UfoStart) }))));
         foreach (var (steps, due) in new[] { (0.99, FiveSecondEvent.UfoArrival), (1.01, FiveSecondEvent.None) })
             Assert.Equal(due, Due(Restore(content, With(start, ufo => ufo with
             {
@@ -137,14 +142,14 @@ public sealed class StrategicWorldFiveSecondEventTests
     }
 
     [Theory]
-    [InlineData("shieldCapacity: -1", true, FiveSecondEvent.UfoNumbers)]
+    [InlineData("shieldCapacity: -1", true, FiveSecondEvent.None)]
     [InlineData("shieldCapacity: 1, raceBonus: {RACE_A: {shieldCapacity: 2147483647}}", true, FiveSecondEvent.UfoNumbers)]
     [InlineData("shieldCapacity: 1, raceBonus: {RACE_A: {shieldCapacity: 2147483646}}", true, FiveSecondEvent.None)]
     [InlineData("shieldCapacity: 10, shieldRechargeInGeoscape: 1, raceBonus: {RACE_A: {shieldRechargeInGeoscape: 2147483647}}", true, FiveSecondEvent.UfoNumbers)]
     // A shield that its recharge takes past the range.
     [InlineData("shieldCapacity: 2147483647, shieldRechargeInGeoscape: 1000", true, FiveSecondEvent.UfoNumbers)]
     // A UFO without a mission has no race's bonus.
-    [InlineData("shieldCapacity: -1", false, FiveSecondEvent.UfoNumbers)]
+    [InlineData("shieldCapacity: 2147483647, shieldRechargeInGeoscape: 1000", false, FiveSecondEvent.UfoNumbers)]
     [InlineData("shieldCapacity: 1, raceBonus: {RACE_A: {shieldCapacity: 2147483647}}", false, FiveSecondEvent.None)]
     public void AFlyingUfoIsAskedForTheShieldOfItsRuleAndOfItsRace(string rule, bool mission, object due)
     {
@@ -408,12 +413,15 @@ public sealed class StrategicWorldFiveSecondEventTests
             static state => state with { Weapons = [new("ENGINES", 0), null] },
             static state => state with { Fuel = -1 },
             static state => state with { Takeoff = -1 },
-            static state => state with { Longitude = 7 },
         ];
+        // The first step puts it on the globe.
+        AssertDirect(Restore(content, Ship(flying, static state => state with { Longitude = 7, Destination = Home })));
         foreach (var change in inFlight)
         {
             // A load refuses some of them, so the live state is changed. In the hangar none of them is read in these ticks.
-            foreach (var (snapshot, due) in new[] { (flying, FiveSecondEvent.CraftNumbers), (docked, FiveSecondEvent.None) })
+            // One that is not out flies if a save gives it a destination.
+            foreach (var (snapshot, due) in new[] { (flying, FiveSecondEvent.CraftNumbers), (docked, FiveSecondEvent.None),
+                (Ship(docked, static state => state with { Destination = Home }), FiveSecondEvent.CraftNumbers) })
             {
                 var campaign = Restore(content, snapshot);
                 var crafts = campaign.BaseStates[0].Crafts;

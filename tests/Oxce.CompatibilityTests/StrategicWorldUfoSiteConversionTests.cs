@@ -554,14 +554,19 @@ public sealed class StrategicWorldUfoSiteConversionTests
     }
 
     [Fact]
-    public void AFollowerThatIsNotOutIsRefused()
+    public void AFollowerThatIsNotOutTakesOffForTheSite()
     {
-        // The reference flies such a craft to the site (Craft::think asks no status), which the port does not. Only a save holds one.
+        // Craft::setDestination starts its takeoff, and Craft::think asks no status. Only a save holds one.
         var content = Load();
         var initial = Following(Snapshot(content, respawn: true), 1, new(1, 0.6))
             .WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { Status = "STR_READY" } });
         var campaign = CampaignState.Restore(initial, content, new QuarterChoices());
-        AssertTimeBlocked(campaign, "UFO site follower craft cannot change destination.");
+        AdvanceUnblocked(campaign, 1);
+        var after = campaign.Capture();
+        var state = after.Bases[0].Crafts.Single(static craft => craft.RuleId == "SHIP").Logistics!;
+        // The crafts move after the UFOs, so the first of the 60 ticks is over.
+        Assert.Equal(("STR_READY", 59, WorldTargetKind.MissionSite), (state.Status, state.Takeoff, state.Destination!.Kind));
+        Assert.Equal(new WorldPosition(1, 0.6), new(state.Longitude, state.Latitude));
     }
 
     [Theory]

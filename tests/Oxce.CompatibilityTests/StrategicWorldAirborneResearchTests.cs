@@ -52,28 +52,25 @@ public sealed class StrategicWorldAirborneResearchTests
     }
 
     [Fact]
-    public void PossibleContinuationStillRequiresSafeWaypointAndInterceptionProofs()
+    public void APossibleContinuationTakesTheReferencesSpeedOrEndsWithItsMission()
     {
         var content = Content(nextSpeed: -100);
-        // The forecast cannot tell whether the research roll interrupts the mission, so a shadow decides: where the mission
-        // goes on the arrival reads a waypoint speed the reference reads past its table for and the tick is refused with
-        // nothing changed; where it is interrupted the UFO is destroyed and the tick completes.
-        int refused = 0, completed = 0;
+        // The research roll may interrupt the mission. Where it goes on, the UFO takes the negative percentage's speed of the
+        // reference's 64-bit build; where it is interrupted, the UFO is destroyed.
+        int flying = 0, completed = 0;
         var interruptedContent = Content("CORE", nextSpeed: -100);
         for (ulong seed = 1; seed <= 32; seed++)
         {
             var restored = CampaignState.Restore(Snapshot(content, seed), content, new SplitMix64RandomSource(seed));
-            var before = restored.Capture();
-            var advance = restored.Execute(new AdvanceCampaignTime(1));
-            if (advance.Events[^1] is CampaignActionBlocked blocked)
+            AdvanceUnblocked(restored, 1);
+            var after = restored.Capture();
+            if (after.World.Ufos[0].Status == UfoStatus.Flying)
             {
-                Assert.Equal("UFO waypoint arrival requires mission simulation.", blocked.Reason);
-                Assert.Equivalent(before, restored.Capture(), strict: true);
-                refused++;
+                Assert.Equal((1, -171_800_892), (after.World.Ufos[0].TrajectoryPoint, after.World.Ufos[0].Speed));
+                flying++;
             }
             else
             {
-                var after = restored.Capture();
                 Assert.Equal(UfoStatus.Destroyed, after.World.Ufos[0].Status);
                 // The same tick where the interruption is certain (the forecast alone completes it) is the control.
                 var control = CampaignState.Restore(Snapshot(interruptedContent, seed), interruptedContent, new SplitMix64RandomSource(seed));
@@ -87,7 +84,7 @@ public sealed class StrategicWorldAirborneResearchTests
                 completed++;
             }
         }
-        Assert.True(refused > 0 && completed > 0);
+        Assert.True(flying > 0 && completed > 0);
         content = Content();
         var initial = Snapshot(content, 17);
         var ufo = initial.World.Ufos[0] with { Detected = true };

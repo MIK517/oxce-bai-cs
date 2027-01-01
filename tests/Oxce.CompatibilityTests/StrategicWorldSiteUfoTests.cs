@@ -194,12 +194,13 @@ public sealed class StrategicWorldSiteUfoTests
     [Fact]
     public void InvalidShieldsStopBeforeReactivationMutatesSiteCounters()
     {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"],
+            finalRules: "ufos: [{type: UFO_SHIELD_TEST, shieldCapacity: 2147483642, shieldRechargeInGeoscape: 1000}]\n");
         var snapshot = LinkedSnapshot(content, 1800);
         snapshot = snapshot with
         {
             World = snapshot.World with
-            { Ufos = [snapshot.World.Ufos[0] with { Shield = -2 }] }
+            { Ufos = [snapshot.World.Ufos[0] with { Shield = int.MaxValue - 5 }] }
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(campaign, 360);
@@ -266,9 +267,9 @@ public sealed class StrategicWorldSiteUfoTests
     }
 
     [Theory]
-    [InlineData("TRAJ_SITE_NEGATIVE_LIFT")]
-    [InlineData("TRAJ_SITE_OVERFLOW_LIFT")]
-    public void UnsafeLiftSpeedStopsOnlyWhenTheSiteWouldExpire(string trajectory)
+    [InlineData("TRAJ_SITE_NEGATIVE_LIFT", -171_800_892)]
+    [InlineData("TRAJ_SITE_OVERFLOW_LIFT", -22)]
+    public void ALiftOfTheSitesUfoTakesTheSpeedOfTheReferences64BitBuild(string trajectory, int speed)
     {
         TestFixtures.LoadVerifiedManifest("strategic-site-timer");
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
@@ -280,14 +281,18 @@ public sealed class StrategicWorldSiteUfoTests
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(campaign, 360);
-        AssertTimeBlocked(campaign, "Mission site UFO reactivation speed exceeds the supported range.");
+        AdvanceUnblocked(campaign, 1);
+        // UfoTrajectory::applySpeedPercentage multiplies by a size_t and cuts the quotient to an int (ADR 0058). The step follows in the same tick.
+        var lifted = Assert.Single(campaign.Capture().World.Ufos);
+        Assert.Equal((UfoStatus.Flying, speed), (lifted.Status, lifted.Speed));
+        Reload(content, campaign, 17, "site-ufo-wrapped-lift.sav");
     }
 
     [Theory]
-    [InlineData("UFO_NEGATIVE_LIFT_MAXIMUM", "TRAJ_NORMAL_NEGATIVE_LIFT", "RACE_A")]
-    [InlineData("UFO_OVERFLOW_LIFT_MAXIMUM", "TRAJ_NORMAL_NEGATIVE_LIFT", "RACE_B")]
-    [InlineData("UFO_SCOUT", "TRAJ_SITE_OVERFLOW_LIFT", "RACE_A")]
-    public void UnsafeOrdinaryLiftStopsBeforeSiteExpiry(string rule, string trajectory, string race)
+    [InlineData("UFO_NEGATIVE_LIFT_MAXIMUM", "TRAJ_NORMAL_NEGATIVE_LIFT", "RACE_A", 1100)]
+    [InlineData("UFO_OVERFLOW_LIFT_MAXIMUM", "TRAJ_NORMAL_NEGATIVE_LIFT", "RACE_B", null)]
+    [InlineData("UFO_SCOUT", "TRAJ_SITE_OVERFLOW_LIFT", "RACE_A", -22)]
+    public void AnOrdinaryLiftIsRefusedOnlyForAMaximumPastTheRange(string rule, string trajectory, string race, int? speed)
     {
         TestFixtures.LoadVerifiedManifest("strategic-site-timer");
         var content = StrategicReadinessTestContent.Load(
@@ -307,6 +312,12 @@ public sealed class StrategicWorldSiteUfoTests
             },
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
+        if (speed is { } expected)
+        {
+            AdvanceUnblocked(campaign, 1);
+            Assert.Equal((UfoStatus.Flying, expected), (campaign.Capture().World.Ufos[0].Status, campaign.Capture().World.Ufos[0].Speed));
+            return;
+        }
         // Site counters/activity precede the UFO takeoff handler. The whole tick,
         // including clock, RNG and those site changes, must remain untouched.
         AssertTimeBlocked(campaign, "UFO speed is invalid.");

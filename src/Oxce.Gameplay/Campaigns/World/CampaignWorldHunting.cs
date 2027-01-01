@@ -52,7 +52,7 @@ internal sealed partial class CampaignWorld
         if (ufo.Escort && !ufo.Hunting && !ufo.Escorting && FindMission(ufo.MissionId) is null) return UfoMissionLinkReason;
         var maximum = (long)rule.Stats.SpeedMaximum + bonus.SpeedMaximum;
         var radar = (long)rule.Stats.RadarRange + bonus.RadarRange;
-        if (maximum is < 0 or > int.MaxValue || radar is < int.MinValue or > int.MaxValue)
+        if (maximum is < int.MinValue or > int.MaxValue || radar is < int.MinValue or > int.MaxValue)
             return StrategicLimitReasons.UfoHuntingStatsRange;
         _huntingCandidates.Clear();
         foreach (var owner in campaign.BaseStates)

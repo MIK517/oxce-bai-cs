@@ -53,6 +53,20 @@ public readonly record struct WorldPosition(double Longitude, double Latitude)
         return new(longitude, latitude);
     }
 
+    /// <summary>
+    /// <c>Target::setLongitude</c> and then <c>setLatitude</c>, which folds a latitude past a pole once: after a step of more than
+    /// half a turn the point is still off the globe, and no region or country contains it (ADR 0058).
+    /// </summary>
+    internal static WorldPosition FoldOnce(double longitude, double latitude)
+    {
+        if (!double.IsFinite(longitude) || !double.IsFinite(latitude))
+            throw new InvalidDataException("A move does not end at a point of the globe.");
+        longitude = Wrap(longitude);
+        if (latitude < -Math.PI / 2) return new(Wrap(longitude + Math.PI), -Math.PI - latitude);
+        if (latitude > Math.PI / 2) return new(Wrap(longitude - Math.PI), Math.PI - latitude);
+        return new(longitude, latitude);
+    }
+
     // Target::setLongitude's loops, after a remainder where they would take too long or, past about 7·10^16, never end.
     private static double Wrap(double longitude)
     {
@@ -154,6 +168,19 @@ public static class WorldGeometry
             ? WorldPosition.Fold(current.Longitude + vector.Longitude, current.Latitude + vector.Latitude)
             : WorldPosition.Fold(destination.Longitude, destination.Latitude);
     }
+
+    /// <summary>The same step of a UFO, which keeps the reference's numbers where its one fold leaves them off the globe.</summary>
+    internal static WorldPosition MoveRaw(WorldPosition current, WorldPosition destination, double speedRadian,
+        (double Longitude, double Latitude) vector, double distance) => distance > speedRadian
+            ? WorldPosition.FoldOnce(current.Longitude + vector.Longitude, current.Latitude + vector.Latitude)
+            : WorldPosition.FoldOnce(destination.Longitude, destination.Latitude);
+
+    /// <summary>
+    /// MovingTarget::reachedDestination after the step that ended at <paramref name="moved"/>. A step of a negative speed is never as
+    /// long as the distance, but one that starts at the destination has no direction and stays there.
+    /// </summary>
+    internal static bool Arrives(WorldPosition moved, WorldPosition destination, double speedRadian, double distance) =>
+        (speedRadian < 0 || !(distance > speedRadian)) && ReachedDestination(moved, destination);
 
     /// <summary>RuleRegion::insideRegion.</summary>
     public static bool InsideRegion(

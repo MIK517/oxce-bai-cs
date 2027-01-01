@@ -1082,7 +1082,8 @@ fail, the change restored.
   flight, a refusal (ADR 0045, S15f).
 - X-M2 (played cases filed as invalid input): the newborn the reference plays (born crashed, a negative shield capacity, a negative
   speed) has its own Phase 8 sentence (`OrdinaryWaveRefusal`; test
-  `StrategicWorldNewbornFirstArrivalTests.ANewbornTheReferencePlaysAndThePortDoesNotIsRefusedWithItsOwnReason`, three cases) and the
+  `StrategicWorldNewbornFirstArrivalTests.ANewbornTheReferencePlaysAndThePortDoesNotIsRefusedWithItsOwnReason`, three cases; the
+  sentence, its function and the test are gone since Phase 8 branch 6 S15, which plays the cases) and the
   first wave's delay its own bound (test `StrategicMissionScriptTests.AFirstWaveDelayTheSavedTimerCannotHoldIsABoundNotInvalidInput`);
   ADR 0045 S15f and the Phase 7 status record say so.
 - X-M3 and C-M3 (the agreement claimed before the run; stale "uncommitted"): the [Phase 7 status record](phase-7-status.md)'s

@@ -145,11 +145,10 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void ADockedAutoPatrolCraftAtAnUnnormalizedPositionIsRefusedInTheTickOfItsLaunch()
+    public void AnAutoPatrolCraftAtAnUnnormalizedPositionIsLaunchedFromThere()
     {
-        // A craft's position is as the save recorded it (Target::load does not normalize it), and the port flies none from outside
-        // the globe's range. A docked one waits there without harm; launched by the half hour, it stopped the clock one tick later,
-        // when a check before the tick saw it in the air. The craft pass of the same tick checks it on the shadow (ADR 0058), so the launch itself is refused.
+        // A craft's position is as the save recorded it (Target::load does not normalize it). It takes off there, and its first step
+        // puts it on the globe (Target::setLongitude).
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             crafts: [{type: SHIP, fuelMax: 1000, refuelRate: 40, autoPatrol: true}]
             ufos: [{type: UFO_HUNTER, radarRange: 20000}]
@@ -166,17 +165,16 @@ public sealed partial class StrategicWorldHuntingTests
             }],
         };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        AssertTimeBlocked(campaign, "Airborne craft coordinates are invalid.");
-        var flying = campaign.Capture();
-        flying = flying with
-        {
-            Bases = [flying.Bases[0] with
-            {
-                Crafts = [flying.Bases[0].Crafts[0] with { Logistics = flying.Bases[0].Crafts[0].Logistics! with { Status = "STR_OUT", Takeoff = 60 } }],
-            }],
-            Time = new CampaignTime(1, 1, 1, 1999, 1, 0, 0),
-        };
-        AssertTimeBlocked(CampaignState.Restore(flying, content, new SplitMix64RandomSource(17)), "Airborne craft coordinates are invalid.");
+        AdvanceUnblocked(campaign, 1);
+        campaign = Reload(content, campaign, 17, "launched-off-the-globe.sav");
+        Assert.Equal(("STR_OUT", 59, 7.0), State());
+        AdvanceUnblocked(campaign, 59);
+        Assert.Equal(("STR_OUT", 0, 7.0), State());
+        AdvanceUnblocked(campaign, 1);
+        Assert.InRange(campaign.Capture().Bases[0].Crafts[0].Logistics!.Longitude, 0, 2 * Math.PI);
+
+        (string, int, double) State() => campaign.Capture().Bases[0].Crafts[0].Logistics! is var state
+            ? (state.Status, state.Takeoff, state.Longitude) : default;
     }
 
     private static (RuntimeContent Content, CampaignSnapshot Snapshot) RetargetingProductionScenario(string site)

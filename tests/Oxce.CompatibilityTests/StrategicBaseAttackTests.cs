@@ -98,6 +98,25 @@ public sealed class StrategicBaseAttackTests
 
     private static ICampaignBaseDefenseQuery Query(CampaignState campaign) => campaign.GetQuery<ICampaignBaseDefenseQuery>()!;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAssaultFromOffTheGlobeStandsOnItAtItsBase(bool defended)
+    {
+        // Its last step ends at the base's own numbers (Phase 8 branch 6 S15).
+        var (content, campaign, _) = Create(defended);
+        var snapshot = campaign.Capture();
+        var ufo = snapshot.World.Ufos[0];
+        campaign = CampaignState.Restore(snapshot with
+        {
+            World = snapshot.World with { Ufos = [ufo with { Longitude = ufo.Longitude + Math.PI, Latitude = Math.PI - ufo.Latitude }] },
+        }, content, new SplitMix64RandomSource(17));
+        Assert.NotNull(campaign.Capture().World.Ufos[0].RawPoint);
+        AdvanceUnblocked(campaign, 1);
+        var arrived = campaign.Capture().World.Ufos[0];
+        Assert.Equal((1, null), (arrived.TrajectoryPoint, arrived.RawPoint));
+    }
+
     [Fact]
     public void APromotedTickThatOpensTheDefenseWindowAdoptsItWithTheParkedUfo()
     {

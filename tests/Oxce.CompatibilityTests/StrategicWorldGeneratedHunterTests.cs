@@ -179,14 +179,16 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
     }
 
     [Fact]
-    public void GeneratedIdleHunterValidatesConsumedMaximumSpeedBeforeBirth()
+    public void AGeneratedIdleHunterWithANegativeMaximumIsBorn()
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = GeneratedHunterContent(0, speedMaximum: -1, spawnPercentage: 0);
         var initial = GeneratedHunterSnapshot(content);
         initial = initial with { Bases = [initial.Bases[0] with { Crafts = [], Soldiers = [] }] };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "UFO hunting stats exceed the supported range.");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        AdvanceUnblocked(campaign, 1);
+        Assert.NotEmpty(campaign.Capture().World.Ufos);
+        Assert.All(campaign.Capture().World.Ufos, static ufo => Assert.Equal((false, 0), (ufo.Hunting, ufo.Speed)));
     }
 
     private static RuntimeContent GeneratedHunterContent(int mode, bool hunting = false, bool combined = false,

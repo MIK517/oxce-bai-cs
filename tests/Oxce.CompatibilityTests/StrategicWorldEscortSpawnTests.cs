@@ -82,7 +82,9 @@ public sealed class StrategicWorldEscortSpawnTests
                 { UniqueId = target.UniqueId },
             }
         });
-        var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "leader-dependency-before.sav");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        // A load gives one that stands still beside its target its full speed.
+        if (!kind.EndsWith("-stationary", StringComparison.Ordinal)) campaign = Reload(content, campaign, 81, "leader-dependency-before.sav");
         if (kind is "direct" or "chain")
         {
             AssertInterceptionStarts(campaign);
@@ -294,7 +296,7 @@ public sealed class StrategicWorldEscortSpawnTests
     }
 
     [Fact]
-    public void EscortSpeedMaximumIsValidatedEvenWhenTrajectoryRoundsItToZero()
+    public void AnEscortWithANegativeMaximumFliesAwayFromItsLeader()
     {
         var content = Load(overlay: """
             ufos:
@@ -316,8 +318,21 @@ public sealed class StrategicWorldEscortSpawnTests
                 Missions = [initial.World.Missions[0] with { RuleId = "NEGATIVE_ESCORT_MISSION" }],
             },
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "UFO escort speed exceeds the supported range.");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        AdvanceUnblocked(campaign, 1);
+        // Ufo::setEscortedUfo takes the maximum as it is, without the percentage of a path.
+        var escort = campaign.Capture().World.Ufos.Single(static ufo => ufo.RuleId == "NEGATIVE_ESCORT");
+        Assert.Equal((true, -1), (escort.Escorting, escort.Speed));
+        campaign = Reload(content, campaign, 81, "negative-escort.sav");
+        var before = Away();
+        AdvanceUnblocked(campaign, 12);
+        Assert.True(Away() > before);
+
+        double Away()
+        {
+            var ufos = campaign.Capture().World.Ufos;
+            return WorldGeometry.Distance(ufos.Single(static ufo => ufo.RuleId == "NEGATIVE_ESCORT").Position, ufos[0].Position);
+        }
     }
 
     [Fact]
@@ -719,7 +734,9 @@ public sealed class StrategicWorldEscortSpawnTests
         var outcomes = new HashSet<bool>();
         for (ulong seed = 1; seed <= 32; seed++)
         {
-            var campaign = Reload(content, CampaignState.Restore(initial with { RandomState = seed }, content, new SplitMix64RandomSource(seed)), seed, "correlated-leader-before.sav");
+            var campaign = CampaignState.Restore(initial with { RandomState = seed }, content, new SplitMix64RandomSource(seed));
+            // A load gives one that stands still its full speed.
+            if (fast) campaign = Reload(content, campaign, seed, "correlated-leader-before.sav");
             if (!same || fast)
             {
                 if (fast) AssertInterceptionStarts(campaign);

@@ -2742,7 +2742,8 @@ public sealed partial class StrategicWorldHuntingTests
             {
                 Status = "STR_READY",
                 Fuel = 100,
-                Speed = 0,
+                Speed = 2000,
+                Takeoff = 60,
                 Weapons = [],
                 Items = new Dictionary<string, int>(),
                 Vehicles = [],
@@ -2770,7 +2771,8 @@ public sealed partial class StrategicWorldHuntingTests
         // The follower, in the hangar or still in its transfer, goes to the base (Craft::returnToBase).
         var returned = after.Bases[0].Crafts.Concat(after.Bases[0].Transfers.Select(transfer => transfer.Craft))
             .Single(craft => craft is { RuleId: "UNPLACED_FOLLOWER" })!;
-        Assert.Equal(WorldTargetKind.Base, returned.Logistics!.Destination!.Kind);
+        // One that the same hour delivered is there already: Craft::think, which asks no status, ends its flight in the same tick. The other has a position elsewhere.
+        Assert.Equal(arriving ? null : WorldTargetKind.Base, returned.Logistics!.Destination?.Kind);
         Reload(content, campaign, 81, "unplaced-follower-after.sav");
     }
 

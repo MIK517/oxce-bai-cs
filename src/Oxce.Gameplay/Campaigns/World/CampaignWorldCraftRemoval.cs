@@ -90,6 +90,6 @@ internal sealed partial class CampaignWorld : ICampaignCraftRemoval
         if (!CraftLogistics.TryEffectiveSpeedMaximum(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
             state.Weapons, campaign.Content.RuntimeRules, out var maximum))
             throw new UnsupportedTickException(SpeedRangeReason);
-        return SetDestination(state, maximum, BaseReference(owner)) with { Status = state.Status };
+        return SetDestination(state, maximum, BaseReference(owner));
     }
 }

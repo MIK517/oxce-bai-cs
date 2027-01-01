@@ -141,7 +141,7 @@ public sealed class StrategicWorldFlightFuelCapTests
             Assert.Equal(row[6].GetInt32(), after.Bases[0].Crafts[0].Logistics!.Fuel);
             Assert.Equal(row[7].GetInt32(), after.Bases[0].Crafts[0].Logistics!.ExcessFuel);
             Assert.Equal(row[8].GetInt32(), after.Bases[0].Items.GetValueOrDefault("SUPPLY"));
-            Assert.Equivalent(after, Reload(content, campaign, 17, "flight-fuel-weapon-bonus.sav").Capture(), strict: true);
+            Assert.Equivalent(AsLoaded(content, after), Reload(content, campaign, 17, "flight-fuel-weapon-bonus.sav").Capture(), strict: true);
         }
     }
 

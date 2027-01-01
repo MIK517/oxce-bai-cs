@@ -236,6 +236,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             TrajectoryPoint = nextWaypoint,
             Longitude = position.Longitude,
             Latitude = position.Latitude,
+            RawPoint = null,
             Altitude = WorldAltitudes.All[trajectory.Altitude(nextWaypoint)],
             Detected = false,
             Status = owner is null ? UfoStatus.Destroyed : ufo.Status,

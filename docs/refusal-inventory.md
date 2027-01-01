@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 4, hold 18, invariant 120, bound 142, action 200, input 495; 979 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 120, bound 141, action 200, input 493; 975 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -20,7 +20,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 ## Phase 8 boundaries (options, screens and inventory flows the implementation plan gives to Phase 8)
 
 - "A memorial soldier cannot be transformed yet." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
-- "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8)." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "Removing a base with its last access lift is not ported yet (Phase 8)." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "The craft deployment preview needs its own battle mode, which arrives with the craft screens (Phase 8)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 
@@ -53,7 +52,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A melee attack on a unit has an attacker." — `Oxce.Gameplay/Battles/BattleMelee.cs`
 - "A missile's path has a target: use PlanMissile." — `Oxce.Gameplay/Battles/BattlePathfinding.cs`
 - "A missile's step has a target." — `Oxce.Gameplay/Battles/BattlePathfinding.cs`
-- "A move does not end at a point of the globe." — `Oxce.Gameplay/Campaigns/World/WorldGeometry.cs`
+- "A move does not end at a point of the globe." — `Oxce.Gameplay/Campaigns/World/WorldGeometry.cs` (+1)
 - "A panicking unit was not handled." — `Oxce.Gameplay/Battles/BattlePanic.cs`
 - "A production summary was opened twice for one project." — `Oxce.Gameplay/Campaigns/CampaignRandomProductionSales.cs`
 - "A psi attack has a weapon." — `Oxce.Gameplay/Battles/BattlePsi.cs`
@@ -300,7 +299,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Transformation history exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Transformation identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs` (+1)
 - "UFO alien activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
-- "UFO escort speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "UFO hunt speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "UFO hunting stats exceed the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "UFO shield arithmetic exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
@@ -567,7 +565,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A {what} must reference a positive identity." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A {what} position is not finite." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "A {what} position is outside the globe coordinate range." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Airborne craft coordinates are invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Airborne craft fuel or takeoff state is out of range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Alien Deployment {name} not found." — `Oxce.Gameplay/Battles/BattleNextStage.cs`
 - "Alien base IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
@@ -983,8 +980,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "UFO dispatch requires its stable unique identity." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "UFO hunting or escort state requires a valid original waypoint." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHunting.cs`
 - "UFO mission link requires world simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
-- "UFO site follower craft cannot change destination." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfoSiteFollowers.cs`
-- "UFO speed is invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs` (+1)
+- "UFO speed is invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "UFO status is invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "UFO trajectory '{ufo.TrajectoryId}' has no waypoint {ufo.TrajectoryPoint}." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "UFO unique IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`

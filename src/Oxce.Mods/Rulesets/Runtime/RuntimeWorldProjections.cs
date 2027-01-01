@@ -136,8 +136,14 @@ public sealed record RuntimeUfoTrajectoryRule(int GroundTimer, IReadOnlyList<Run
     public int Altitude(int waypoint) => Waypoints[waypoint].Altitude;
 
     /// <summary>UfoTrajectory::applySpeedPercentage.</summary>
-    public int Speed(int waypoint, int baseSpeed) =>
-        checked((int)((long)baseSpeed * Waypoints[waypoint].SpeedPercentage / 100));
+    public int Speed(int waypoint, int baseSpeed) => ApplyPercentage(Waypoints[waypoint].SpeedPercentage, baseSpeed);
+
+    /// <summary>
+    /// The reference's 64-bit build multiplies the <c>int</c> by a <c>size_t</c> percentage and returns an <c>int</c>: a negative
+    /// speed becomes a huge one of either sign, and a quotient past the range of an <c>int</c> is cut (ADR 0058).
+    /// </summary>
+    public static int ApplyPercentage(int percentage, int baseSpeed) =>
+        unchecked((int)(uint)((ulong)(long)baseSpeed * (ulong)(long)percentage / 100));
 }
 
 /// <summary>One wave of an alien mission. Reference: <c>MissionWave</c> in <c>Mod/RuleAlienMission.h</c>.</summary>

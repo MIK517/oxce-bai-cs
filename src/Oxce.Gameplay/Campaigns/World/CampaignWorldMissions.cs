@@ -97,7 +97,7 @@ internal sealed partial class CampaignWorld
             var spawnsUfo = CanRunOrdinaryUfoWave(mission, rule);
             var spawnsSite = IsDirectSiteWave(mission, rule);
             if (!spawnsUfo && !spawnsSite && !CanAdvanceNoObjectWave(mission, rule))
-                throw new UnsupportedTickException(OrdinaryWaveRefusal(mission, rule));
+                throw new UnsupportedTickException(WaveSpawnReason);
             var wave = rule.Waves[mission.NextWave];
             if (InstantRetaliationWithoutTarget(mission, rule)) mission = mission with { Interrupted = true };
             if (spawnsSite && (wave.Trajectory is null || !CanAdvanceWaveCounters(mission, rule, wave)))
@@ -151,55 +151,34 @@ internal sealed partial class CampaignWorld
     /// <summary>
     /// The wave spawns an ordinary UFO and its counters advance: what the execution needs (S15e).
     /// </summary>
-    private bool CanRunOrdinaryUfoWave(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule) =>
-        OrdinaryUfoWaveRun(mission, rule) == OrdinaryWave.Runs;
-
-    /// <summary>
-    /// The refusal of an ordinary wave the execution cannot run: <see cref="WaveSpawnReason"/> (ADR 0045), or
-    /// <see cref="WaveNotPortedReason"/> when the reference plays the wave and the port has not ported it (branch audit X-M2).
-    /// </summary>
-    private string OrdinaryWaveRefusal(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule) =>
-        OrdinaryUfoWaveRun(mission, rule) == OrdinaryWave.NotPorted ? WaveNotPortedReason : WaveSpawnReason;
-
-    private enum OrdinaryWave { Runs, Refused, NotPorted }
-
-    private OrdinaryWave OrdinaryUfoWaveRun(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule)
+    private bool CanRunOrdinaryUfoWave(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule)
     {
         if (InstantRetaliationWithoutTarget(mission, rule) || mission.LiveUfos == int.MaxValue)
-            return OrdinaryWave.Refused;
+            return false;
         var wave = SpawnWave(mission, rule);
         if (wave.Ufo is not { } ufoHandle || wave.Trajectory is not { } trajectoryHandle ||
             SuppressedSupplyWave(mission, rule, wave))
-            return OrdinaryWave.Refused;
+            return false;
         var rules = campaign.Content.RuntimeRules;
         var ufoRule = rules.Ufos[ufoHandle].Value;
         var trajectory = rules.UfoTrajectories[trajectoryHandle].Value;
         if (trajectory.Waypoints.Count < 2 ||
             trajectory.Altitude(0) != 0 && !IsAirborne(trajectory.Altitude(0)) ||
             trajectory.Altitude(1) != 0 && !IsAirborne(trajectory.Altitude(1)))
-            return OrdinaryWave.Refused;
-        var stats = ufoRule.StatsForRace(mission.Race);
-        // A negative speed within int is played by the reference (ADR 0045, S15f); one outside int overflows there.
-        var negativeSpeed = (long)stats.SpeedMaximum * trajectory.Waypoints[0].SpeedPercentage / 100 is < 0 and >= int.MinValue;
-        if (!TryNewbornInitialSpeed(trajectory, stats.SpeedMaximum, out _) && !negativeSpeed) return OrdinaryWave.Refused;
-        if (trajectory.Altitude(0) == 0 &&
-            (rule.Objective == RuntimeMissionObjective.Supply || trajectory.GroundTimer <= 0 || trajectory.GroundTimer > int.MaxValue / 5))
-            return OrdinaryWave.Refused;
-        if (!CanAdvanceWaveCounters(mission, rule, wave)) return OrdinaryWave.Refused;
-        // Played by the reference, not ported (ADR 0045, S15f): a ground start with no damage capacity is born crashed, a negative
-        // shield capacity starts at -1, a negative speed flies. The half-hour UFO handler scores and detects this ship after spawning.
-        if (trajectory.Altitude(0) == 0 && stats.DamageMaximum <= 0 ||
-            !WorldUfoShields.IsValid(-1, stats.ShieldCapacity, stats.ShieldRechargeInGeoscape) || negativeSpeed)
-            return OrdinaryWave.NotPorted;
-        return OrdinaryWave.Runs;
+            return false;
+        var bornCrashed = ufoRule.StatsForRace(mission.Race).DamageMaximum <= 0;
+        if (trajectory.Altitude(0) == 0)
+        {
+            // Ufo::think asserts that a UFO which stands on the ground has time left (ADR 0045); a crashed one may have none.
+            var timer = HasGroundTimerAtBirth(mission, rule) ? trajectory.GroundTimer : 0;
+            if (timer < 0 || timer > int.MaxValue / 5 || timer == 0 && !bornCrashed) return false;
+        }
+        return CanAdvanceWaveCounters(mission, rule, wave);
     }
 
-    private static bool TryNewbornInitialSpeed(RuntimeUfoTrajectoryRule trajectory, int maximum, out int speed)
-    {
-        var value = (long)maximum * trajectory.Waypoints[0].SpeedPercentage / 100;
-        speed = value is >= 0 and <= int.MaxValue ? (int)value : 0;
-        return value is >= 0 and <= int.MaxValue;
-    }
+    // AlienMission::spawnUfo sets the seconds in its ordinary branch only: a UFO of a supply or an assault begins with none.
+    private bool HasGroundTimerAtBirth(AlienMissionSnapshot mission, RuntimeAlienMissionRule rule) =>
+        rule.Objective != RuntimeMissionObjective.Supply && !HasRetaliationTarget(mission, rule);
 
     private AlienBaseSnapshot? MissionSourceBase(AlienMissionSnapshot mission)
     {
@@ -256,21 +235,21 @@ internal sealed partial class CampaignWorld
             ? SupplySpawnDestination(mission, wave, trajectory, region, ufoRule)
             : OrdinaryWaypoint(mission, trajectory, 1, region, ufoRule, wave));
         var stats = ufoRule.StatsForRace(mission.Race);
-        // An escort takes its rule's own speed, whatever its path says; a save holds no negative one.
-        if (hunter.HunterKiller && wave.Escort && stats.SpeedMaximum < 0) throw new UnsupportedTickException(StrategicLimitReasons.UfoEscortSpeedRange);
         var speed = trajectory.Speed(0, stats.SpeedMaximum);
         var speedRadian = WorldGeometry.RadianSpeed(speed);
         var vector = WorldGeometry.SpeedVector(position, destination, speedRadian);
         var spawned = new UfoSnapshot(AllocateUfoId("STR_UFO_UNIQUE"), wave.UfoType, mission.Id,
             wave.TrajectoryId, 0, position.Longitude, position.Latitude,
-            trajectory.Altitude(0) == 0 ? UfoStatus.Landed : UfoStatus.Flying,
+            // Ufo::setAltitude: one without a damage capacity is destroyed as it is, so on the ground it is born crashed.
+            trajectory.Altitude(0) != 0 ? UfoStatus.Flying : stats.DamageMaximum <= 0 ? UfoStatus.Crashed : UfoStatus.Landed,
             WorldAltitudes.All[trajectory.Altitude(0)])
         {
             HunterKiller = hunter.HunterKiller,
             HuntMode = hunter.Mode,
             HuntBehavior = hunter.Behavior,
             MissionWaveNumber = mission.NextWave,
-            SecondsRemaining = trajectory.Altitude(0) == 0 ? checked(trajectory.GroundTimer * 5) : 0,
+            SecondsRemaining = trajectory.Altitude(0) == 0 && HasGroundTimerAtBirth(mission, missionRule)
+                ? checked(trajectory.GroundTimer * 5) : 0,
             Speed = speed,
             SpeedRadian = speedRadian,
             SpeedLongitude = vector.Longitude,
@@ -316,8 +295,6 @@ internal sealed partial class CampaignWorld
     }
 
     private const string WaveSpawnReason = "Alien mission wave spawning requires world simulation.";
-    private const string WaveNotPortedReason =
-        "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8).";
     private const int MaximumImmediateWaveSteps = 4096;
     private const string WaveWorkReason = "Immediate mission waves exceed the supported work limit.";
 }

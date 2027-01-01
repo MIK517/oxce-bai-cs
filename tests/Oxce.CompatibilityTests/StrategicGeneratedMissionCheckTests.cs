@@ -73,10 +73,17 @@ public sealed class StrategicGeneratedMissionCheckTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AnEscortHasASpeedOfItsRule(bool hunting) =>
-        AssertRefused(hunting, "objective: 0\n    waves: [{ufo: CHECK_ESCORT, count: 1, trajectory: CHECK_STILL, timer: 0, hunterKillerPercentage: 100, escort: true}]",
-            "ufos:\n  - {type: CHECK_ESCORT, speedMax: -5, damageMax: 50}\nufoTrajectories:\n  - {id: CHECK_STILL, waypoints: [[5, 3, 0], [5, 3, 0]]}\n",
-            "UFO escort speed exceeds the supported range.");
+    public void AnEscortAndAnAssaultWithoutADamageCapacityPlay(bool hunting)
+    {
+        AssertPlays(hunting, "objective: 0\n    waves: [{ufo: CHECK_ESCORT, count: 1, trajectory: CHECK_STILL, timer: 0, hunterKillerPercentage: 100, escort: true}]",
+            "ufos:\n  - {type: CHECK_ESCORT, speedMax: -5, damageMax: 50}\nufoTrajectories:\n  - {id: CHECK_STILL, waypoints: [[5, 3, 0], [5, 3, 0]]}\n");
+        // Born crashed and with no seconds, as the assault's branch of spawnUfo sets none, it is gone in the tick of its birth (ADR 0058).
+        var after = AssertPlays(hunting, Assault, "ufos:\n  - {type: UFO_SCOUT, damageMax: 0}\n" + AssaultRun.Replace("[0, 3, 100]", "[0, 0, 100]", StringComparison.Ordinal)
+            .Replace("waypoints", "groundTimer: 30, waypoints", StringComparison.Ordinal));
+        Assert.Empty(after.World.Ufos);
+        Assert.Equal(2, after.NextIds["STR_UFO_UNIQUE"]);
+        Assert.All(after.World.Missions, static mission => Assert.Equal(0, mission.LiveUfos));
+    }
 
     [Fact]
     public void ADailyMissionIsReadBeforeTheLimitAndItsPlaceAfterIt()
@@ -164,13 +171,14 @@ public sealed class StrategicGeneratedMissionCheckTests
             "Base objective population exceeds the supported limit.");
     }
 
-    private static void AssertPlays(bool hunting, string mission, string extra = "")
+    private static CampaignSnapshot AssertPlays(bool hunting, string mission, string extra = "")
     {
         var content = Content(hunting, mission, extra);
         var campaign = CampaignState.Restore(Initial(content, hunting), content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(campaign, 1);
         Assert.True(campaign.Capture().NextIds["ALIEN_MISSIONS"] > 1);
         Reload(content, campaign, 17, "generated-mission-check.sav");
+        return campaign.Capture();
     }
 
     private static void AssertRefused(bool hunting, string mission, string extra, string reason, string newBase = "", string hunted = "CHECK_MISSION", string weights = "REGION: 1")

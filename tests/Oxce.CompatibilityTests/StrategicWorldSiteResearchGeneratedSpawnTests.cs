@@ -43,10 +43,9 @@ public sealed class StrategicWorldSiteResearchGeneratedSpawnTests
                 Speed = 0,
                 Longitude = source.Longitude + WorldGeometry.Nautical(50),
                 Latitude = source.Latitude,
-                Destination = WorldTargetReference.ForWaypoint(1, new(1, 0.6)),
+                Destination = null,
             },
-        }) with
-        { World = initial.World with { Waypoints = [new(1, 1, 0.6)] } };
+        });
         var control = CampaignState.Restore(initial with { World = initial.World with { MissionSites = [] } }, content, new SplitMix64RandomSource(17));
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), 17, "generated-hunter-research-before.sav");
         AdvanceUnblocked(control, 1);
@@ -171,7 +170,8 @@ public sealed class StrategicWorldSiteResearchGeneratedSpawnTests
         TestFixtures.LoadVerifiedManifest("strategic-alien-base-hunt-generation");
         TestFixtures.LoadVerifiedManifest("strategic-world-lifecycle");
         var content = Content(hunting: true);
-        var initial = Snapshot(content, hunting: true);
+        // Without a destination, which a load would give it anew with the full speed.
+        var initial = Snapshot(content, hunting: true).WithCraft("SHIP", static craft => craft with { Logistics = craft.Logistics! with { Destination = null } });
         var batched = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
         var reloaded = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
         AdvanceUnblocked(batched, 1);
@@ -232,7 +232,7 @@ public sealed class StrategicWorldSiteResearchGeneratedSpawnTests
             Assert.Equal(2, mission.AlienBase!.Id);
             Assert.Empty(after.World.MissionSites);
             Assert.Equal("CORE", Assert.Single(after.ResearchDiary).RuleId);
-            Assert.Equivalent(after, Reload(content, campaign, 17, "site-research-generated-safe-hunter.sav").Capture(), strict: true);
+            Assert.Equivalent(AsLoaded(content, after), Reload(content, campaign, 17, "site-research-generated-safe-hunter.sav").Capture(), strict: true);
         }
     }
 

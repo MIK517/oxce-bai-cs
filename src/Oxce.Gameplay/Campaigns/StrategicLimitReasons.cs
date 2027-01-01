@@ -25,7 +25,6 @@ internal static class StrategicLimitReasons
     public const string StrategicEventWeightsRange = "Strategic event weights exceed the supported range.";
     public const string StrategicScriptWeightsRange = "Strategic script weights exceed the supported range.";
     public const string UfoAlienActivityRange = "UFO alien activity exceeds the supported range.";
-    public const string UfoEscortSpeedRange = "UFO escort speed exceeds the supported range.";
     public const string UfoHuntSpeedRange = "UFO hunt speed exceeds the supported range.";
     public const string UfoHuntingStatsRange = "UFO hunting stats exceed the supported range.";
     public const string UfoShieldArithmeticRange = "UFO shield arithmetic exceeds the supported range.";

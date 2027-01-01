@@ -455,13 +455,39 @@ internal static class StrategicWorldTestSupport
         Assert.Equal(2, outcomes.Count);
     }
 
+    /// <summary>
+    /// The state after a load: <c>Craft::load</c> gives each craft its destination anew, so that one whose speed is not the full one, which
+    /// these tests set by hand, has it afterwards, and one that is not out takes off again. The same snapshot where no craft changes.
+    /// </summary>
+    public static CampaignSnapshot AsLoaded(RuntimeContent content, CampaignSnapshot snapshot)
+    {
+        var rules = content.RuntimeRules;
+        var changed = false;
+        var bases = snapshot.Bases.Select(owner => owner with { Crafts = [.. owner.Crafts.Select(Loaded)] }).ToArray();
+        return changed ? snapshot with { Bases = bases } : snapshot;
+
+        CraftSnapshot Loaded(CraftSnapshot craft)
+        {
+            if (craft.Logistics is not { Destination: { } destination } state ||
+                !CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[rules.Crafts.GetRequired(craft.RuleId)].Value, [.. state.Weapons], rules, out var maximum)) return craft;
+            var last = destination.Kind == WorldTargetKind.Craft;
+            var takeoff = state.Status != "STR_OUT" && (last || state.Takeoff == 0) ? 60 : state.Takeoff;
+            var speed = state.InBattlescape && !last ? 0 : maximum;
+            if (takeoff != state.Takeoff) state = state with { Takeoff = takeoff };
+            if (speed != state.Speed) state = state with { Speed = speed, SpeedRadian = WorldGeometry.RadianSpeed(speed), SpeedLongitude = 0, SpeedLatitude = 0 };
+            if (ReferenceEquals(state, craft.Logistics)) return craft;
+            changed = true;
+            return craft with { Logistics = state };
+        }
+    }
+
     /// <summary>Saves, reloads and asserts that the loaded campaign is equivalent.</summary>
     public static CampaignState Reload(RuntimeContent content, CampaignState campaign, ulong seed, string name)
     {
         var snapshot = campaign.Capture();
         var restored = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(snapshot), content,
             seed, name).Campaign;
-        Assert.Equivalent(snapshot, restored.Capture(), strict: true);
+        Assert.Equivalent(AsLoaded(content, snapshot), restored.Capture(), strict: true);
         return restored;
     }
 
@@ -472,17 +498,21 @@ internal static class StrategicWorldTestSupport
         for (var pass = 0; pass < times; pass++)
         {
             campaign = Reload(content, campaign, seed, name);
-            AssertSameState(expected, campaign.Capture());
+            AssertSameState(AsLoaded(content, expected), campaign.Capture());
         }
         return campaign;
     }
 
     /// <summary>
     /// Advances a reloaded campaign and its never-saved control by the same ticks and requires the same state: the save
-    /// kept everything later ticks read.
+    /// kept everything later ticks read. A control whose crafts a load changes takes that change (<see cref="AsLoaded"/>).
     /// </summary>
     public static void AssertContinuesLike(CampaignState control, CampaignState campaign, int ticks)
     {
+        var state = control.Capture();
+        var loaded = AsLoaded(control.Content, state);
+        if (!ReferenceEquals(state, loaded))
+            control = CampaignState.Restore(loaded, control.Content, new SplitMix64RandomSource(loaded.RandomState));
         AdvanceUnblocked(campaign, ticks);
         AdvanceUnblocked(control, ticks);
         AssertSameState(control.Capture(), campaign.Capture());

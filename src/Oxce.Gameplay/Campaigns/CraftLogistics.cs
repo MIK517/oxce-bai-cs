@@ -29,6 +29,10 @@ public sealed record CraftLogisticsState(int Fuel, int Damage, string Status,
     public World.WorldTargetReference? Destination { get; init; }
     /// <summary>Craft::_takeoff: five-second ticks left before the craft actually leaves the base.</summary>
     public int Takeoff { get; init; }
+
+    /// <summary>Craft::setDestination's _takeoff of a craft at its base, in five-second ticks.</summary>
+    public const int TakeoffTicks = 60;
+
     /// <summary>Craft::_mission: the craft completed its mission and is heading home.</summary>
     public bool MissionComplete { get; init; }
     /// <summary>Craft::_interceptionOrder, shown by the interception list.</summary>

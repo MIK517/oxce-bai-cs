@@ -39,8 +39,9 @@ internal sealed partial class CampaignWorld
             throw new UnsupportedTickException("Retaliation assault spawning requires a source trajectory.");
         if (!paths.TryGet(RuntimeUfoTrajectoryRule.RetaliationAssaultRun, out var assault) || paths[assault].Value.Waypoints.Count == 0)
             throw new UnsupportedTickException("Retaliation assault spawning requires the assault trajectory.");
-        // The reference's defect (ADR 0045, S17a): the assault branch of spawnUfo never sets the ground timer.
-        if (paths[assault].Value.Altitude(0) == 0)
+        // The reference's defect (ADR 0045, S17a): the assault branch of spawnUfo never sets the ground timer. One born crashed needs none.
+        if (paths[assault].Value.Altitude(0) == 0 &&
+            campaign.Content.RuntimeRules.Ufos[(rule.SpawnUfo ?? wave.Ufo)!.Value].Value.StatsForRace(mission.Race).DamageMaximum > 0)
             throw new UnsupportedTickException("The retaliation assault trajectory starts on the ground, where the reference sets no ground timer.");
         return wave with
         {

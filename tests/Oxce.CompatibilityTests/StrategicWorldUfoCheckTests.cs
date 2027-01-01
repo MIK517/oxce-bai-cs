@@ -19,6 +19,10 @@ public sealed class StrategicWorldUfoCheckTests
     private const string Arrival = "UFO waypoint arrival requires mission simulation.";
     private const string DetectionInputs = "Base detection inputs are outside the supported range.";
 
+    /// <summary>A shield that the recharge takes past the range.</summary>
+    private const string FullShield = "ufos: [{type: UFO_HUNTER, shieldCapacity: 2147483647, shieldRechargeInGeoscape: 1000}]\n";
+    private const int NearlyFull = int.MaxValue - 5;
+
     private static readonly CampaignTime Start = new(1, 1, 1, 1999, 1, 0, 5);
 
     private static CampaignSnapshot With(CampaignSnapshot snapshot, params UfoSnapshot[] ufos) => snapshot with
@@ -41,14 +45,14 @@ public sealed class StrategicWorldUfoCheckTests
     public void AUfoOnTheGroundUsesNeitherItsShieldNorItsSpeedUntilItFlies()
     {
         // Ufo::think recharges in its flying branch, and ufoLifting sets the speed anew.
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], FullShield);
         var snapshot = CreateUfoTransitCampaign(content, Start).Capture();
-        var campaign = Restore(content, With(snapshot, Land(snapshot.World.Ufos[0], 10) with { Shield = -2, Speed = -1 }));
+        var campaign = Restore(content, With(snapshot, Land(snapshot.World.Ufos[0], 10) with { Shield = NearlyFull, Speed = -1 }));
         AdvanceUnblocked(campaign, 1);
         Assert.Equal((UfoStatus.Landed, 5), (campaign.Capture().World.Ufos[0].Status, campaign.Capture().World.Ufos[0].SecondsRemaining));
         AdvanceUnblocked(campaign, 1);
         var lifted = Assert.Single(campaign.Capture().World.Ufos);
-        Assert.Equal((UfoStatus.Flying, -2), (lifted.Status, lifted.Shield));
+        Assert.Equal((UfoStatus.Flying, NearlyFull), (lifted.Status, lifted.Shield));
         Assert.True(lifted.Speed > 0);
         AssertTimeRefused(campaign, Shield);
     }
@@ -56,19 +60,30 @@ public sealed class StrategicWorldUfoCheckTests
     [Fact]
     public void AUfoOnTheGroundIsAskedForItsLiftSpeedWhereItLifts()
     {
-        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"],
+            finalRules: "ufos: [{type: UFO_HUNTER, speedMax: 2147483647, raceBonus: {RACE_A: {speedMax: 1}}}]\n");
         var snapshot = CreateUfoTransitCampaign(content, Start).Capture();
-        var campaign = Restore(content, With(snapshot, Land(snapshot.World.Ufos[0], 10) with { TrajectoryId = "TRAJ_SITE_OVERFLOW_LIFT" }));
+        var campaign = Restore(content, With(snapshot, Land(snapshot.World.Ufos[0], 10)));
         AdvanceUnblocked(campaign, 1);
         AssertTimeRefused(campaign, "UFO speed is invalid.");
     }
 
     [Fact]
+    public void AUfoIsAskedForTheSpeedOfItsNextLegWhereItArrives()
+    {
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"],
+            finalRules: "ufos: [{type: UFO_HUNTER, speedMax: 2147483647, raceBonus: {RACE_A: {speedMax: 1}}}]\n");
+        var snapshot = CreateUfoTransitCampaign(content, Start).Capture();
+        AssertTimeRefused(Restore(content, With(snapshot, snapshot.World.Ufos[0] with { Longitude = 0.99999, Latitude = 0.6 })),
+            "UFO waypoint arrival requires mission simulation.");
+    }
+
+    [Fact]
     public void AUfoThatEndsAtItsLastWaypointDoesNotRechargeItsShield()
     {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], FullShield);
         var snapshot = CreateUfoTransitCampaign(content, Start).Capture();
-        var ufo = snapshot.World.Ufos[0] with { Longitude = 0.99999, Latitude = 0.6, Shield = -2 };
+        var ufo = snapshot.World.Ufos[0] with { Longitude = 0.99999, Latitude = 0.6, Shield = NearlyFull };
         var last = content.RuntimeRules.UfoTrajectories[content.RuntimeRules.UfoTrajectories.GetRequired(ufo.TrajectoryId)].Value.Waypoints.Count - 1;
         var campaign = Restore(content, With(snapshot, ufo with { TrajectoryPoint = last }));
         AdvanceUnblocked(campaign, 1);

@@ -10,7 +10,7 @@ internal enum FiveSecondEvent
     UfoWithoutDestination,
     /// <summary>A hunt begins, or its numbers are out of range.</summary>
     Hunt,
-    /// <summary>A flying UFO's speed or shield is out of range.</summary>
+    /// <summary>A flying UFO's shield is out of range.</summary>
     UfoNumbers,
     UfoArrival,
     HunterAttack,
@@ -20,7 +20,7 @@ internal enum FiveSecondEvent
     /// <summary>A crashed UFO's time is over, or a destroyed one is removed.</summary>
     UfoEnd,
     CraftLoss,
-    /// <summary>A craft's shield, or in flight its speed, fuel, takeoff or position, is out of range.</summary>
+    /// <summary>A craft's shield, or in flight its speed, fuel or takeoff, is out of range.</summary>
     CraftNumbers,
     /// <summary>A craft comes home that a UFO without a waypoint to go back to has as its target.</summary>
     HuntedCraftReturn,
@@ -107,13 +107,16 @@ internal sealed partial class CampaignWorld : IFiveSecondEvents
             default:
                 return FiveSecondEvent.None;
         }
-        if (ufo.Speed < 0 || !TryUfoShields(ufo, out _, out _))
-            return FiveSecondEvent.UfoNumbers;
+        if (!TryUfoShields(ufo, out _, out _)) return FiveSecondEvent.UfoNumbers;
         // An escort's arrival at its leader changes nothing.
         if (ufo.Escorting && !ufo.Hunting) return FiveSecondEvent.None;
         // Crafts move after the UFOs, so a hunted craft is still where it was.
-        if (WorldGeometry.Distance(ufo.Position, UfoTargetPosition(ufo, _ufos.Count)) > WorldGeometry.RadianSpeed(ufo.Speed))
-            return FiveSecondEvent.None;
+        var (place, to, step) = (ufo.Place, UfoTargetPosition(ufo, _ufos.Count), WorldGeometry.RadianSpeed(ufo.Speed));
+        var distance = WorldGeometry.Distance(place, to);
+        // The step itself matters only where it may end the flight: within it, or for a speed below 0, which never closes a distance.
+        if (step >= 0 && distance > step) return FiveSecondEvent.None;
+        var moved = WorldGeometry.MoveRaw(place, to, step, WorldGeometry.SpeedVector(place, to, step), distance);
+        if (!WorldGeometry.Arrives(moved, to, step, distance)) return FiveSecondEvent.None;
         if (!ufo.Hunting) return FiveSecondEvent.UfoArrival;
         return TryFindAttackedCraft(ufo, out _, out _) && !HunterAttackIsOpen ? FiveSecondEvent.HunterAttack : FiveSecondEvent.None;
     }
@@ -127,7 +130,7 @@ internal sealed partial class CampaignWorld : IFiveSecondEvents
         var state = craft.Logistics;
         if (IsLostCraft(state, rule)) return FiveSecondEvent.CraftLoss;
         if (!CraftLogistics.TryEffectiveGeoscapeShields(rule, state.Weapons, rules, out _, out _)) return FiveSecondEvent.CraftNumbers;
-        if (state.Status != "STR_OUT") return FiveSecondEvent.None;
+        if (!Flies(state)) return FiveSecondEvent.None;
         var from = new WorldPosition(state.Longitude, state.Latitude);
         if (AirborneCraftReason(state, rule, out var maximum) is not null) return FiveSecondEvent.CraftNumbers;
         if (state.Destination is not { } destination) return FiveSecondEvent.None;
@@ -162,17 +165,19 @@ internal sealed partial class CampaignWorld : IFiveSecondEvents
         var destination = ufo.Destination!;
         if (!ufo.Hunting && !ufo.Escorting) return destination.Position;
         if (destination.Kind == WorldTargetKind.Ufo && TargetUfo(destination) is { } leader)
-            return UfoIndex(leader.UniqueId) is var ahead && ahead < index ? EarlierUfoPosition(ahead) : leader.Position;
+            return UfoIndex(leader.UniqueId) is var ahead && ahead < index ? EarlierUfoPosition(ahead) : leader.Place;
         if (destination.Kind == WorldTargetKind.Craft && TargetCraft(destination) is { } craft)
             return new(craft.Logistics.Longitude, craft.Logistics.Latitude);
         return destination.Position;
     }
 
+    // Off the globe in the reference's numbers, as the step of an escort that follows this one starts from them.
     private WorldPosition UfoPositionAfterStep(int index)
     {
         var ufo = _eventUfos[index];
-        return ufo.Status != UfoStatus.Flying ? ufo.Position
-            : WorldGeometry.Move(ufo.Position, UfoTargetPosition(ufo, index), WorldGeometry.RadianSpeed(ufo.Speed));
+        if (ufo.Status != UfoStatus.Flying) return ufo.Place;
+        var (place, to, step) = (ufo.Place, UfoTargetPosition(ufo, index), WorldGeometry.RadianSpeed(ufo.Speed));
+        return WorldGeometry.MoveRaw(place, to, step, WorldGeometry.SpeedVector(place, to, step), WorldGeometry.Distance(place, to));
     }
 
     // In list order, so that a chain of escorts of any length needs no recursion of its length.

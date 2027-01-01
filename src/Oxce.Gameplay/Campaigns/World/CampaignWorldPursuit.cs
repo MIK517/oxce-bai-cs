@@ -22,7 +22,7 @@ internal sealed partial class CampaignWorld
         CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, campaign.Content.RuntimeRules, out var speed);
         owner.Crafts[index] = craft with
         {
-            Logistics = SetDestination(state with { IsAutoPatrolling = state.IsAutoPatrolling && !rule.AutoPatrol },
+            Logistics = Launch(state with { IsAutoPatrolling = state.IsAutoPatrolling && !rule.AutoPatrol },
                 speed, resolved),
         };
         return new([new CraftDestinationChanged(owner.Id, command.CraftTypeId, craft.Id, resolved)]);
@@ -115,6 +115,8 @@ internal sealed partial class CampaignWorld
             !LosesPursuit(target, out var ufo, out var targetPosition, out var exists, out var returnHome)) return state;
         CraftLogistics.TryEffectiveSpeedMaximum(campaign.Content.RuntimeRules.Crafts[craft.Rule].Value,
             state.Weapons, campaign.Content.RuntimeRules, out var maximum);
+        // Waypoint's setters put the last position of a UFO off the globe on it.
+        if (!targetPosition.IsNormalized) targetPosition = WorldPosition.Fold(targetPosition.Longitude, targetPosition.Latitude);
         var offersLastPosition = ufo is { Detected: false } && !(ufo.TrajectoryId == RuntimeUfoTrajectoryRule.RetaliationAssaultRun &&
             ufo.Status is UfoStatus.Landed or UfoStatus.Destroyed);
         effects.Notify(new CraftTargetLost(owner.Id, campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule),
@@ -122,15 +124,7 @@ internal sealed partial class CampaignWorld
         {
             OffersLastPosition = offersLastPosition,
         });
-        if (returnHome) return SetDestination(state, maximum, BaseReference(owner));
-        return state with
-        {
-            Destination = null,
-            Speed = maximum / 2,
-            SpeedRadian = WorldGeometry.RadianSpeed(maximum / 2),
-            SpeedLongitude = 0,
-            SpeedLatitude = 0
-        };
+        return SetDestination(state, maximum, returnHome ? BaseReference(owner) : null);
     }
 
     /// <summary>

@@ -2,6 +2,12 @@ using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
 
+/// <summary>What a load of a save does to the world after its state is restored.</summary>
+internal interface ICampaignSaveLoad
+{
+    void SetLoadedDestinations();
+}
+
 /// <summary>
 /// The strategic world capability: alien missions, UFOs, mission sites, alien bases, player
 /// waypoints, scheduled events and the alien strategy table. Timed handlers own the
@@ -10,7 +16,7 @@ namespace Oxce.Gameplay.Campaigns.World;
 /// <c>Ufo.cpp</c>, <c>MissionSite.cpp</c>, <c>AlienBase.cpp</c>, <c>Waypoint.cpp</c>,
 /// <c>GeoscapeEvent.cpp</c> and <c>AlienStrategy.cpp</c> at 4df3a5e.
 /// </summary>
-internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignCapability, ICampaignWorldQuery
+internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignCapability, ICampaignWorldQuery, ICampaignSaveLoad
 {
     private readonly List<AlienMissionSnapshot> _missions = [];
     private readonly List<UfoSnapshot> _ufos = [];
@@ -29,6 +35,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         ArgumentNullException.ThrowIfNull(registry);
         registry.Query<ICampaignWorldQuery>(this);
         registry.Operation<ICampaignMissionResearchInterruption>(this);
+        registry.Operation<ICampaignSaveLoad>(this);
         registry.Capture(CaptureWorldState);
         registry.Restore(Restore);
         registry.Validate(Validate);
@@ -358,6 +365,9 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 pair.Key, CampaignSnapshot.ReadOnly(pair.Value)))),
     };
 
+    /// <summary>A latitude that the fastest UFO, flying one way, would reach in 180 years (ADR 0058).</summary>
+    private const double RawLatitudeLimit = 1e12;
+
     private void Restore(CampaignSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot.World);
@@ -383,13 +393,18 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
             if (rules.AlienMissions.TryGet(mission.RuleId, out _)) _missions.Add(RestoreMission(mission, rules));
         foreach (var ufo in snapshot.World.Ufos)
             if (rules.Ufos.TryGet(ufo.RuleId, out _))
-                _ufos.Add(ufo.InBattlescape ? ufo with
+            {
+                // Target::load takes the numbers as they are; the ones that no ship reaches are left to the validation.
+                var loaded = ufo.Place is { IsNormalized: false } place && double.IsFinite(place.Longitude) &&
+                    Math.Abs(place.Latitude) <= RawLatitudeLimit ? ufo.At(place) : ufo;
+                _ufos.Add(loaded.InBattlescape ? loaded with
                 {
                     Speed = 0,
                     SpeedRadian = 0,
                     SpeedLongitude = 0,
                     SpeedLatitude = 0,
-                } : ufo);
+                } : loaded);
+            }
         foreach (var scheduled in snapshot.World.Events)
             if (rules.Events.TryGet(scheduled.RuleId, out _)) _events.Add(scheduled);
         foreach (var site in snapshot.World.MissionSites)
@@ -461,9 +476,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 : null;
             _ufos[index] = ufo with
             {
-                Destination = resolved ??
-                    new WorldTargetReference(WorldTargetKind.Waypoint, WorldTargetReference.WaypointType, 0,
-                        destination?.Longitude ?? ufo.Longitude, destination?.Latitude ?? ufo.Latitude),
+                Destination = resolved ?? WorldTargetReference.ForWaypoint(0, OfUfo(destination?.Position ?? ufo.Position)),
             };
         }
         foreach (var owner in campaign.BaseStates)
@@ -481,6 +494,34 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
             }
         }
     }
+
+    /// <summary>
+    /// What a load of a save, and no shadow, does to a craft whose target it found: <c>Craft::load</c> and <c>finishLoading</c> call
+    /// <c>setDestination</c>, which gives the full speed by the rules as they are now and starts the takeoff of one that is not out.
+    /// The saved takeoff and the stop of a craft in the battlescape come after that, but for a craft as the target, which is set last.
+    /// </summary>
+    public void SetLoadedDestinations()
+    {
+        var rules = campaign.Content.RuntimeRules;
+        foreach (var owner in campaign.BaseStates)
+            for (var index = 0; index < owner.Crafts.Count; index++)
+            {
+                var craft = owner.Crafts[index];
+                if (craft.Logistics is not { Destination: { } destination } state) continue;
+                var last = destination.Kind == WorldTargetKind.Craft;
+                if (state.Status != "STR_OUT" && (last || state.Takeoff == 0)) state = state with { Takeoff = CraftLogisticsState.TakeoffTicks };
+                // A maximum out of range is refused where the craft flies. The next step computes the direction.
+                if ((last || !state.InBattlescape) && CraftLogistics.TryEffectiveSpeedMaximum(rules.Crafts[craft.Rule].Value, state.Weapons, rules, out var maximum) &&
+                    maximum != state.Speed)
+                    state = state with { Speed = maximum, SpeedRadian = WorldGeometry.RadianSpeed(maximum), SpeedLongitude = 0, SpeedLatitude = 0 };
+                if (!ReferenceEquals(state, craft.Logistics)) owner.Crafts[index] = craft with { Logistics = state };
+            }
+    }
+
+    // The place that a save records for the target of a UFO may be that of another UFO off the globe.
+    private static WorldPosition OfUfo(WorldPosition saved) =>
+        saved.IsNormalized || !double.IsFinite(saved.Longitude) || !(Math.Abs(saved.Latitude) <= RawLatitudeLimit)
+            ? saved : WorldPosition.Fold(saved.Longitude, saved.Latitude);
 
     private void Validate()
     {

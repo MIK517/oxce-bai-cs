@@ -125,7 +125,22 @@ public sealed record UfoSnapshot(
     public WorldPosition? OriginalWaypoint { get; init; }
     public IReadOnlyList<ScriptValueEntry> ScriptValues { get; init; } = [];
 
+    /// <summary>
+    /// The reference's longitude and latitude while they are off the globe's range, where no region or country contains the UFO;
+    /// null on the globe. <see cref="Position"/> is the same point folded onto the globe (ADR 0058).
+    /// </summary>
+    public WorldPosition? RawPoint { get; init; }
+
     public WorldPosition Position => new(Longitude, Latitude);
+
+    /// <summary>The numbers that the reference computes the next step with.</summary>
+    internal WorldPosition Place => RawPoint ?? Position;
+
+    internal UfoSnapshot At(WorldPosition place)
+    {
+        var position = place.IsNormalized ? place : WorldPosition.Fold(place.Longitude, place.Latitude);
+        return this with { Longitude = position.Longitude, Latitude = position.Latitude, RawPoint = place.IsNormalized ? null : place };
+    }
 }
 
 /// <summary>Reference: <c>Savegame/Waypoint.cpp</c>; a bare globe marker crafts can be sent to.</summary>
