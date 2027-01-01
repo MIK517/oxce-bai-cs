@@ -194,7 +194,18 @@ a level opens holds the next tick, as the reference's popups pause after one.
 `UnsupportedTickException`, `InvalidDataException` and `OverflowException` refuse the tick before it, with the campaign
 untouched and the random source put back. Any other exception is a defect and reaches the host. The three are defects too
 where no rule or save is judged: in the copy, which restores what the campaign has just captured, and in the adoption. An
-overflow of plain checked arithmetic is refused with a sentence of the port's that names the tick.
+overflow of plain checked arithmetic is refused with a sentence of the port's that names the tick. An `ArgumentException` is the
+caller's only where the arguments of the command are wrong; from a step of time or of the dogfights with good ones it is a
+defect too, also in a direct tick, and the campaign is not saved after it.
+
+**The copy takes the state as it is** (S19). What a load makes of a save whose rules or links are gone (`AlienMission::load`
+gives a mission a region and a race, and interrupts it) is for a load alone: the copy of every longer tick did it as well, and the adoption brought it into play.
+
+**One function judges a campaign** (S19). `CampaignState.ValidateState`, with the handlers' own `Validate`, is asked alike by a load, a new campaign, the
+copy and the adoption. Until S19 the copy asked more than the adoption, so a tick could leave a state that the next copy refused, which stops the campaign.
+Now such a tick is refused. What a direct tick, a landing, a debriefing or another command leaves is still judged by the next copy alone; the game does not
+ask after each, and a defect there stops the campaign. The tests do ask (`VerifyAfter`): after every command on a campaign without a battle the state is judged, and where time
+could go on the next tick is tried on a copy with a random stream of its own. How many of a thing a base holds or awaits is no part of it.
 
 **On the way there** nothing is unchecked. S2 built the shape from the half hour with a **short check**, the preflight of a
 direct ten-minute tick, once more on the shadow after its half hour. From S5 on a direct five-second tick has had the test
@@ -429,7 +440,7 @@ BA7 names four things. They stay, and [ADR 0038](0038-battle-aggregate.md#trial-
 
 ### The tests' process-wide switches
 
-TD8: `GameplayVerification.Enable` sets static switches. They are set once, before any test, and never changed;
+TD8: `GameplayVerification.Enable` sets static switches. The one for the comparison of new copies also has the campaign judged after every command (above). They are set once, before any test, and never changed;
 `AGENTS.md` names this as the one exception to the rule on test switches.
 
 ## Consequences

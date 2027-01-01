@@ -45,7 +45,7 @@ public sealed class StrategicPromotionTests
         };
     }
 
-    private enum Variant { Plain, Failing, InvalidData, InvalidState, Defect }
+    private enum Variant { Plain, Failing, InvalidData, InvalidState, Defect, Argument, Unjudged }
 
     /// <summary>State a snapshot drops, copied by a transient registration like the world's windows and queues.</summary>
     private sealed class Window { public int Value; }
@@ -81,6 +81,8 @@ public sealed class StrategicPromotionTests
                 if (variant == Variant.InvalidData) throw new InvalidDataException(InvalidData);
                 if (variant == Variant.Failing) throw new UnsupportedTickException(Unsupported);
                 if (variant == Variant.Defect) throw new InvalidOperationException(Defect);
+                if (variant == Variant.Argument) throw new ArgumentException(Defect);
+                if (variant == Variant.Unjudged) campaign.BaseStates[0].Items[content.RuntimeRules.Items.GetRequired("LOCKED")] = 0;
             });
         })];
         try { return CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState)); }
@@ -242,6 +244,53 @@ public sealed class StrategicPromotionTests
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         Assert.Equal(before.RandomState, campaign.Random.State);
         Assert.Equal(1, campaign.PeekNextId(Counter));
+    }
+
+    [Fact]
+    public void AStateThatNoCopyCouldTakeRefusesThePromotedTickInsteadOfStoppingTheCampaignAtTheNext()
+    {
+        // The stores were judged by the copy alone, when the tick that spoilt them was long adopted (S19, finding R9, step 1).
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        AssertTimeRefused(Build(content, ShortTickSnapshot(content), Variant.Unjudged), "The stores hold an entry of 0 of 'LOCKED'.");
+    }
+
+    private static CampaignSnapshot DirectTickSnapshot(RuntimeContent content) =>
+        CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 1, 5, 0) };
+
+    [Fact]
+    public void TheTestsJudgeTheCampaignAfterEveryCommand()
+    {
+        // A direct tick, like a landing or a debriefing, is judged by nothing in the game before the next copy (S19, finding R9-3).
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var campaign = Build(content, DirectTickSnapshot(content), Variant.Unjudged, level: CampaignTimeTrigger.FiveSeconds);
+        var error = Assert.Throws<CampaignVerificationException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
+        Assert.Equal("The stores hold an entry of 0 of 'LOCKED'.", error.InnerException!.Message);
+
+        // After another command the next ten minutes are tried on a copy of their own, without a trace.
+        campaign = Build(content, DirectTickSnapshot(content), Variant.Plain);
+        var before = campaign.Capture();
+        var promoted = CampaignState.PromotedTicks;
+        campaign.Execute(new PrepareLogisticsQuote(before.Bases[0].Id, LogisticsOperation.Sell));
+        AssertSameState(before, campaign.Capture());
+        Assert.Equal((promoted, 1), (CampaignState.PromotedTicks, campaign.PeekNextId(Counter)));
+    }
+
+    [Fact]
+    public void AnArgumentExceptionInADirectTickStopsTheCampaignAndOneOfTheCallerDoesNot()
+    {
+        // The tick has changed part of the campaign, which could be saved so (S19, finding R1-2).
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var campaign = Build(content, DirectTickSnapshot(content), Variant.Argument, level: CampaignTimeTrigger.FiveSeconds);
+        Assert.Throws<ArgumentOutOfRangeException>(() => campaign.Execute(new AdvanceCampaignTime(0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => campaign.Execute(new AdvanceCampaignTime(1) { SelectedSpeed = (CampaignTimeSpeed)99 }));
+        Assert.Null(campaign.QueryFault());
+
+        Assert.Throws<ArgumentException>(() => campaign.Execute(new AdvanceCampaignTime(1)));
+
+        Assert.Equal(2, campaign.PeekNextId(Counter));
+        Assert.Contains(Defect, campaign.QueryFault(), StringComparison.Ordinal);
+        Assert.Null(campaign.CaptureForSave(out var refusal));
+        Assert.Equal(campaign.QueryFault(), refusal);
     }
 
     /// <summary>A campaign with a UFO on its way, whose next tick is a ten-minute one, with a test capability of its own.</summary>

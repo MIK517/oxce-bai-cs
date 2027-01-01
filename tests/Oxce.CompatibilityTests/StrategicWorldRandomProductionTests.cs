@@ -28,7 +28,7 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void DelayedVariantArrivalUpperBoundsIncludePendingStock()
+    public void ADelayedVariantIsSentBesideAStockAtTheRangesEnd()
     {
         var content = Load(VariantProductionRules(0, 2));
         var initial = VariantProductionSnapshot(content, false);
@@ -36,8 +36,9 @@ public sealed partial class StrategicWorldHuntingTests
         {
             Bases = [initial.Bases[0] with { Transfers = [new(17, 4, CampaignTransferKind.Item, "INERT_A", int.MaxValue)] }],
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Incoming quantity for item 'INERT_A' exceeds the supported range.");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        AdvanceUnblocked(campaign, 1);
+        Assert.True(campaign.Capture().Bases[0].Transfers.Count > 1);
     }
 
     [Theory]

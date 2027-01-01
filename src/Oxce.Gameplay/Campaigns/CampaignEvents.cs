@@ -41,9 +41,6 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
     /// <summary>The event windows popped and not yet answered; modal and not saved (D2).</summary>
     private readonly List<CampaignEventWindow> _eventWindows = [];
 
-    /// <summary>The tick that opened the windows: a popup pauses after its tick, so that tick's later levels still run.</summary>
-    private CampaignTime _eventWindowTick;
-
     private void RegisterEvents(CampaignCapabilityRegistry registry)
     {
         // An adapter, not the campaign: a client built from a session handle reads the windows (the debriefing's event) without holding the campaign.
@@ -55,19 +52,11 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
             // The debriefing opens the containment and stores screens above the event (Phase 7 branch 7 S10b, ADR 0044): their Transfer and Sell go through the logistics commands.
             !DebriefingLogistics(command)
             ? new CampaignCommandResult([new CampaignActionBlocked(EventWindowOpen)]) : null);
-        registry.Preflight(CampaignPreflightOrder.EventWindows, "event windows", next =>
-            _eventWindows.Count != 0 && next != _eventWindowTick ? EventWindowOpen : null);
+        registry.Preflight(CampaignPreflightOrder.EventWindows, "event windows", _ =>
+            _eventWindows.Count != 0 ? EventWindowOpen : null);
         registry.SaveGate(() => _eventWindows.Count != 0 ? EventWindowOpen : null);
-        registry.Transient("event windows", this, static (source, shadow) =>
-        {
-            Replace(shadow._eventWindows, source._eventWindows);
-            shadow._eventWindowTick = source._eventWindowTick;
-        });
-        registry.Adopt("event windows", this, static (shadow, campaign) =>
-        {
-            Replace(campaign._eventWindows, shadow._eventWindows);
-            campaign._eventWindowTick = shadow._eventWindowTick;
-        });
+        registry.Transient("event windows", this, static (source, shadow) => Replace(shadow._eventWindows, source._eventWindows));
+        registry.Adopt("event windows", this, static (shadow, campaign) => Replace(campaign._eventWindows, shadow._eventWindows));
     }
 
     /// <summary>
@@ -132,7 +121,6 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         try
         {
             var window = EventLogic(ruleId, EventRule(ruleId), effects);
-            if (_eventWindows.Count == 0) _eventWindowTick = Time;
             _eventWindows.Add(window);
             effects.Notify(new CampaignEventOpened(window));
         }
@@ -286,7 +274,8 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
             }
             else if (Options.GeoscapeEventsInstantDelivery)
             {
-                hq.Items[handle] = checked(hq.Items.GetValueOrDefault(handle) + quantity);
+                // ItemContainer::addItem takes any number; one of 0 adds nothing and shows its row.
+                AddAnyNumber(hq.Items, handle, quantity);
                 rows.Add(new(id, quantity));
             }
             else QueueTransfer(hq, 1, CampaignTransferKind.Item, id, quantity);

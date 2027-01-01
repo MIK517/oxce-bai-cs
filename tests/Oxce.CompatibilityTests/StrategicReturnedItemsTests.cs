@@ -1,6 +1,8 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Content;
+using Oxce.Savegames.Oxce;
+using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 
@@ -158,7 +160,7 @@ public sealed class StrategicReturnedItemsTests
     }
 
     [Fact]
-    public void AQuoteWhoseNumbersPassTheRangeIsBlocked()
+    public void AQuoteShowsQuartersPastTheRangeAsItsEnd()
     {
         var snapshot = Campaign(Content, "SUPPLY", 5, "GUN").Capture();
         var owner = snapshot.Bases[0];
@@ -167,7 +169,7 @@ public sealed class StrategicReturnedItemsTests
             Facilities = [.. owner.Facilities, new("CROWD", 2, 0, 0, 0, false, false, false), new("CROWD", 2, 1, 0, 0, false, false, false)],
         };
         var campaign = CampaignState.Restore(snapshot with { Bases = [owner] }, Content, new SplitMix64RandomSource(17));
-        AssertBlocked(campaign, new PrepareLogisticsQuote(owner.Id, LogisticsOperation.Sell), OutOfRange("a quote"));
+        Assert.Equal(int.MaxValue, Quoted(campaign).AvailableQuarters);
     }
 
     /// <summary>The same campaign with crates of one unit each, in depots of 30,000,000 units.</summary>
@@ -221,7 +223,8 @@ public sealed class StrategicReturnedItemsTests
         var campaign = CampaignState.Restore(snapshot with { Bases = [owner] }, Content, new SplitMix64RandomSource(17));
         var stores = campaign.QueryStores(0);
         Assert.Equal((int.MaxValue, int.MaxValue, 3), (stores.AvailableStores, stores.AvailableQuarters, stores.UsedQuarters));
-        AssertBlocked(campaign, new PrepareLogisticsQuote(owner.Id, LogisticsOperation.Purchase), "A number computed in a quote exceeds the supported range.");
+        var quote = Quoted(campaign, LogisticsOperation.Purchase);
+        Assert.Equal((int.MaxValue, int.MaxValue, 3), (quote.AvailableStores, quote.AvailableQuarters, quote.UsedQuarters));
 
         // Two are left, and the base's people need no more.
         Assert.Empty(campaign.Execute(new DismantleCampaignFacility(owner.Id, 2, 2)).Events.OfType<CampaignActionBlocked>());
@@ -242,6 +245,10 @@ public sealed class StrategicReturnedItemsTests
             Assert.IsType<LogisticsOrderCompleted>(Assert.Single(campaign.Execute(new SubmitLogisticsOrder(quote.Id, [new(row.Id, 2_000_000_000)])).Events));
         }
         Assert.Equal(int.MaxValue, Assert.Single(campaign.QueryStores(0).Items, static item => item.RuleId == "CLIP").Incoming);
+        // Time goes on with them: a limit on what is on its way stopped the campaign at the next copy (S19, finding R6-4).
+        AdvanceUnblocked(campaign, 130);
+        campaign = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(campaign.Capture()), Content, seed: 17, name: "past-the-range.sav").Campaign;
+        Assert.Equal(4_000_000_000, campaign.Capture().Bases[0].Transfers.Sum(static transfer => (long)transfer.Quantity));
     }
 
     private static LogisticsQuote Quoted(CampaignState campaign, LogisticsOperation operation = LogisticsOperation.Sell) => Assert.IsType<LogisticsQuoted>(Assert.Single(

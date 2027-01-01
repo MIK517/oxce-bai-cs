@@ -178,7 +178,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             var ammoHandle = rules.Items.GetRequired(ammo);
             var stock = owner.Items.GetValueOrDefault(ammoHandle) - taken.GetValueOrDefault(ammoHandle);
             var added = Math.Min(quantity, stock / perVehicle);
-            if (added == 0) continue;
+            if (added <= 0) continue;
             vehicles.AddRange(Enumerable.Repeat(item.Id, added));
             taken[handle] = added;
             taken[ammoHandle] = taken.GetValueOrDefault(ammoHandle) + added * perVehicle;
@@ -338,7 +338,12 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         foreach (var defense in defenses)
             owner.Facilities[defense.FacilityIndex] = owner.Facilities[defense.FacilityIndex] with { Ammo = defense.Ammo };
         foreach (var handle in owner.Items.Keys.ToArray())
-            if (!storage.ContainsKey(rules.Items.GetExternalId(handle))) owner.Items.Remove(handle);
+            if (!storage.ContainsKey(rules.Items.GetExternalId(handle)))
+            {
+                // The defenses fired the last free round; what the stored vehicles take is still here.
+                if (stored.Taken.GetValueOrDefault(handle) is > 0 and var aside) owner.Items[handle] = aside;
+                else owner.Items.Remove(handle);
+            }
         foreach (var (item, quantity) in storage)
         {
             var handle = rules.Items.GetRequired(item);

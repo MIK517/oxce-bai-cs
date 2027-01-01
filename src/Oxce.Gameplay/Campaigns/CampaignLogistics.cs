@@ -136,7 +136,7 @@ public sealed partial class CampaignState
             if (command.Operation == LogisticsOperation.Sell && rule.IsAlien && !Options.CanSellLiveAliens) continue;
             var owned = origin.Items.GetValueOrDefault(handle);
             if (saleInventory is not null) owned = saleInventory.GetValueOrDefault(entry.Id);
-            if (command.Operation != LogisticsOperation.Purchase && owned == 0) continue;
+            if (command.Operation != LogisticsOperation.Purchase && owned <= 0) continue;
             string? unavailable = null;
             var cost = command.Operation switch
             {
@@ -163,12 +163,12 @@ public sealed partial class CampaignState
             if (unavailable is not null) max = 0;
             rows.Add(new(rows.Count, CampaignTransferKind.Item, entry.Id, 0,
                 rule.Name.Length == 0 ? entry.Id : rule.Name, owned, cost, max,
-                command.Operation == LogisticsOperation.Transfer ? hours : rule.TransferTime, unavailable));
+                command.Operation == LogisticsOperation.Transfer ? hours : TransferHours(rule.TransferTime), unavailable));
         }
         if (rows.Count > MaximumLogisticsLines) return Blocked("The logistics catalog exceeds the bounded row limit.");
         var quote = new LogisticsQuote(quoteId, origin.Id, command.Operation,
             command.Operation == LogisticsOperation.Transfer ? destination.Id : null, _funds[^1], UsedStores(destination),
-            checked((int)AvailableStores(destination)), checked((int)UsedQuarters(destination)), checked((int)AvailableQuarters(destination)), CampaignSnapshot.ReadOnly(rows))
+            Shown(AvailableStores(destination)), Shown(UsedQuarters(destination)), Shown(AvailableQuarters(destination)), CampaignSnapshot.ReadOnly(rows))
         {
             TransferCostMultiplier = _content.RuntimeRules.Campaign.GlobalTransferCostMultiplier,
             TransferCostDivisor = _content.RuntimeRules.Campaign.GlobalTransferCostDivisor,
@@ -201,7 +201,7 @@ public sealed partial class CampaignState
             }
             if (max <= 0) unavailable ??= "No available staff, funds or living space.";
             rows.Add(new(rows.Count, kind, "", 0, label, owned, cost, unavailable is null ? max : 0,
-                command.Operation == LogisticsOperation.Transfer ? hours : _content.RuntimeRules.Campaign.PersonnelTransferTime, unavailable));
+                command.Operation == LogisticsOperation.Transfer ? hours : TransferHours(_content.RuntimeRules.Campaign.PersonnelTransferTime), unavailable));
         }
     }
 
@@ -505,6 +505,9 @@ public sealed partial class CampaignState
         return Math.Max(counter, minimum == int.MaxValue ? int.MaxValue : minimum + 1);
     }
 
+    /// <summary>A rule's hours as a transfer counts them down: of the one number that has none below it, the next.</summary>
+    private static int TransferHours(int hours) => Math.Max(hours, int.MinValue + 1);
+
     private void RemoveStock(BaseState origin, LogisticsRow row, int count)
     {
         switch (row.Kind)
@@ -629,7 +632,7 @@ public sealed partial class CampaignState
                             break;
                         case CampaignTransferKind.Item:
                             var handle = _content.RuntimeRules.Items.GetRequired(transfer.RuleId);
-                            ChangeStock(state.Items, handle, transfer.Quantity);
+                            AddAnyNumber(state.Items, handle, transfer.Quantity);
                             if (_content.RuntimeRules.Items[handle].Value.BattleType == RuntimeBattleItem.NoneBattleType)
                                 (reusableItems ??= []).Add(handle);
                             break;

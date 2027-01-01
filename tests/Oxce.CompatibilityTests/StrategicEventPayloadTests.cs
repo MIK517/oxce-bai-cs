@@ -4,6 +4,7 @@ using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Mods.Rulesets.Content;
+using Oxce.Savegames.Oxce;
 using Oxce.TestSupport;
 using Xunit;
 using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
@@ -88,6 +89,11 @@ public sealed class StrategicEventPayloadTests
             everyItemList: [STR_RIFLE, STR_BOGUS]
             spawnedPersons: 2
             spawnedPersonType: STR_NOBODY
+          - name: STR_ODD_ITEMS
+            everyMultiItemList: {STR_GRENADE: 0, STR_RIFLE: -5, STR_ELERIUM_115: -10, STR_MEDI_KIT: 2}
+          - name: STR_ODD_THEFT
+            invert: true
+            everyMultiItemList: {STR_RIFLE: 0, STR_ELERIUM_115: -4}
           - name: STR_THEFT
             invert: true
             everyMultiItemList: {STR_RIFLE: 7, STR_ELERIUM_115: 50, STR_GRENADE: 1}
@@ -285,6 +291,57 @@ public sealed class StrategicEventPayloadTests
         var before = campaign.Capture();
         AssertTimeBlocked(campaign, "Strategic event item 'STR_BOGUS' is not defined.");
         Assert.Equivalent(before, campaign.Capture(), strict: true);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnItemOfZeroOrLessIsPlayedAndTimeGoesOn(bool instant)
+    {
+        // ItemContainer::addItem adds any number: one of 0 adds nothing, a negative one can leave a stock below 0. The stores kept an
+        // entry of 0 or less, which the next copy refused, and the campaign stopped (Phase 8 branch 6 S19, finding R8-3). Rosigma
+        // has such an event (STR_SHOTGUN_SHELLS_MC: 0).
+        var (campaign, window, _) = Pop(World("STR_ODD_ITEMS", instant), []);
+        campaign.Execute(new AcknowledgeCampaignEvent());
+        if (instant)
+            Assert.Equal([new("STR_ELERIUM_115", -10), new("STR_GRENADE", 0), new("STR_MEDI_KIT", 2), new("STR_RIFLE", -5)], window.Items);
+        else
+        {
+            Assert.Equal([-10, 0, 2, -5], campaign.Capture().Bases[0].Transfers.Select(static transfer => transfer.Quantity));
+            campaign = Reload(Content.Value, campaign, 5, "odd-items-on-their-way.sav");
+            AdvanceUnblocked(campaign, 359);
+            Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<SuppliesArrived>());
+        }
+        var expected = new Dictionary<string, int> { ["STR_RIFLE"] = -2, ["STR_MEDI_KIT"] = 2 };
+        Assert.Equal(expected, campaign.Capture().Bases[0].Items.ToDictionary());
+        AdvanceUnblocked(campaign, 130);
+        campaign = Reload(Content.Value, campaign, 5, "odd-items.sav");
+        Assert.Equal(expected, campaign.Capture().Bases[0].Items.ToDictionary());
+        // What is not there is neither sold nor moved.
+        var quote = Assert.IsType<LogisticsQuoted>(Assert.Single(campaign.Execute(new PrepareLogisticsQuote(campaign.Capture().Bases[0].Id, LogisticsOperation.Sell)).Events)).Quote;
+        Assert.Equal(["STR_MEDI_KIT"], quote.Rows.Where(static row => row.Kind == CampaignTransferKind.Item).Select(static row => row.RuleId));
+        AdvanceUnblocked(campaign, 130);
+    }
+
+    [Fact]
+    public void AnInvertedEventOfZeroOrLessTakesNothing()
+    {
+        var snapshot = World("STR_ODD_THEFT");
+        var (campaign, _, _) = Pop(snapshot, []);
+        campaign.Execute(new AcknowledgeCampaignEvent());
+        AdvanceUnblocked(campaign, 130);
+        Assert.Equal(snapshot.Bases[1].Items.ToDictionary(), campaign.Capture().Bases[1].Items.ToDictionary());
+        Reload(Content.Value, campaign, 5, "odd-theft.sav");
+    }
+
+    [Fact]
+    public void ALoadPassesOverAnEntryOfZero()
+    {
+        var snapshot = World("STR_PLAIN");
+        var owner = snapshot.Bases[0];
+        var text = OxceSaveAdapter.EmitNewCampaign(snapshot with { Bases = [owner with { Items = new Dictionary<string, int> { ["STR_RIFLE"] = 0, ["STR_MEDI_KIT"] = -3 } }, snapshot.Bases[1]] });
+        var campaign = TestFixtures.LoadLogisticsSave(text, Content.Value, seed: 5, name: "zero-entry.sav").Campaign;
+        Assert.Equal(new Dictionary<string, int> { ["STR_MEDI_KIT"] = -3 }, campaign.Capture().Bases[0].Items.ToDictionary());
     }
 
     [Fact]

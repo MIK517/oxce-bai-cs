@@ -748,6 +748,51 @@ public sealed class StrategicBaseAttackTests
         Assert.Equal(before.Crafts.Count, owner.Crafts.Count);
     }
 
+    [Fact]
+    public void TheCrewOfACraftLostOnItsWayToAnEmptyHangarArrivesWithoutIt()
+    {
+        // Base::damageFacility drops the craft's transfer alone. Its crew named a craft that is not there, which stopped the campaign at
+        // the next copy; a load gives such a soldier no craft (Phase 8 branch 6 S19, finding R8-2).
+        const string Rooms = """
+              - type: TEST_HANGAR
+                mapName: LOGISTICS
+                crafts: 1
+                hangarType: 7
+
+            """;
+        const string Crafts = """
+            crafts:
+              - type: TEST_CRAFT
+                hangarType: 7
+
+            """;
+        var (_, campaign, before) = Missiled(1, Rooms, owner =>
+        {
+            var crew = owner.Soldiers[0] with { Personal = owner.Soldiers[0].Personal! with { CraftType = "TEST_CRAFT", CraftId = 31 } };
+            return owner with
+            {
+                Facilities = [Built("TEST_LIFT", 1, 1), Built("TEST_HANGAR", 2, 1)],
+                Soldiers = [.. owner.Soldiers.Skip(1)],
+                Transfers =
+                [
+                    new TransferSnapshot(900, 1, CampaignTransferKind.Soldier, crew.RuleId, 1, crew),
+                    new TransferSnapshot(901, 1, CampaignTransferKind.Craft, "TEST_CRAFT", 1, Craft: new CraftSnapshot("TEST_CRAFT", 31)
+                    { Logistics = new CraftLogisticsState(0, 0, "STR_READY", [], new Dictionary<string, int>(), []) }),
+                ],
+            };
+        }, rules: Crafts);
+
+        Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<BaseDamagedByMissiles>());
+        var left = Assert.Single(campaign.Capture().Bases[0].Transfers);
+        Assert.Equal((900, "", 0), (left.Id, left.Soldier!.Personal!.CraftType, left.Soldier.Personal.CraftId));
+        // Past the next copies, to the crew's arrival.
+        for (var ticks = 0; ticks < 720;) ticks += Assert.IsType<CampaignTimeAdvanced>(campaign.Execute(new AdvanceCampaignTime(720 - ticks)).Events[0]).Summary.TickCount;
+        var owner = campaign.Capture().Bases[0];
+        Assert.Empty(owner.Transfers);
+        Assert.Equal(before.Soldiers.Count + 1, owner.Soldiers.Count);
+        Assert.Null(campaign.QueryFault());
+    }
+
     [Theory]
     [InlineData(100, false)]
     [InlineData(50, true)]
@@ -869,6 +914,28 @@ public sealed class StrategicBaseAttackTests
         Assert.Equal(["VEHICLE"], request.Vehicles);
         var items = campaign.Capture().Bases[0].Items;
         Assert.Equal((2, 3), (items["VEHICLE"], items["VEHICLE_AMMO"]));
+    }
+
+    [Fact]
+    public void DefensesThatFireTheLastFreeRoundLeaveTheStoredVehiclesTheirs()
+    {
+        // Base::setupDefenses takes the vehicles and their clips out of the stores before a defense loads from what is left
+        // (Phase 8 branch 6 S19, finding R9-1). Two vehicles take two clips each, and one clip is free for the one shot.
+        const string Cannon = """
+              - type: DEF_CANNON
+                defense: 1
+                hitRatio: 0
+                ammoNeeded: 1
+                ammoItem: VEHICLE_AMMO
+
+            """;
+        var stores = new Dictionary<string, int> { ["VEHICLE"] = 2, ["VEHICLE_AMMO"] = 5 };
+        var (_, campaign, baseId) = Create(defended: true, defenders: false, stores: stores, facilities: Cannon);
+        campaign.Execute(new AdvanceCampaignTime(1));
+        var request = Assert.Single(campaign.Execute(new ResolveBaseDefense(baseId, Fire: true)).Events.OfType<DeploymentRequested>()).Request;
+        Assert.Equal(["VEHICLE", "VEHICLE"], request.Vehicles);
+        var items = campaign.Capture().Bases[0].Items;
+        Assert.Equal((2, 4), (items["VEHICLE"], items.GetValueOrDefault("VEHICLE_AMMO")));
     }
 
     [Fact]

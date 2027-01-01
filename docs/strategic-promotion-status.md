@@ -33,7 +33,8 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S16 manufacture shortcuts | Done (2027-01-01) |
 | S17 the memorial soldier's transformation, the starting base's flags | Done (2027-01-01) |
 | S18 BA7, TD8, acceptance | Done (2027-01-01) |
-| S19 branch audit | Planned |
+| S19a branch audit: what a copy refuses | Done (2027-01-01) |
+| S19b branch audit: the other findings | Next |
 
 ## S0 — Planning (2026-12-31)
 
@@ -817,7 +818,7 @@ site's helpers that only the hunting forecast read (`UfoAfterTimedTransitions`, 
 | "Lost craft count exceeds the supported range." and the activity of a lost craft | Refused by execution: checked additions in `LoseDestroyedCraft`, the general sentence |
 | "Transfer identity range is exhausted." for the crew of a lost craft | A guard made a refusal: `QueueTransfer`, same sentence, for a soldier who is evacuated. It was "Production arrivals exhaust ..." there, which the forecasts of production kept for a product until S12 |
 | "Craft flight fuel values exceed the supported range.", "Item flight fuel refunds require a positive refuel rate." | Refused by execution: `CraftLogistics.Arrive` and the burn by checked arithmetic, the general sentence; the rate by `CraftLogistics`, same sentence |
-| "Craft flight fuel refunds exceed ...", "Craft refuelling stock exceeds ...", "Transfer arrivals exceed the supported stock range." | Refused by execution: checked sums of the stores, the general sentence, and what validates the shadow ("Incoming quantity for item ...") |
+| "Craft flight fuel refunds exceed ...", "Craft refuelling stock exceeds ...", "Transfer arrivals exceed the supported stock range." | Refused by execution: checked sums of the stores, the general sentence, and, until S19, what validated the shadow ("Incoming quantity for item ..."), a limit that is gone |
 | The service capacities, rates and weapon values, "Facility service values cannot be negative.", "Undelivered transfer arrival requires positive remaining hours.", the stocks of research | Refused by what stays: the checks of servicing, transfers, production and research, same sentences |
 | "Research arrivals exceed the supported stock range." | Played: no code asked it any more. The constant went with S11 |
 
@@ -923,7 +924,7 @@ stands, as before, so the screen can name a value that no tick uses. `Production
 | "Craft production exceeds the supported population limit.", "Soldier production ..." | Moved: `RequireProductionPopulation`, same sentences: 100,000 crafts or soldiers, which end the loop over a number of a rule or a save |
 | "Production personnel arrivals exceed the supported population limit.", "Production item arrivals ...", "Production craft arrivals ..." (the last two were made of the first by `Replace`) | Moved: `RequireProductionTransfers`, same sentences, for the unit that sends one: 50,000 transfers of all kinds, where it was 100,000. The reader refuses a save of more than a million nodes, which 100,000 transfers of items or staff are; one with 50,000 of them reloads. Crafts and soldiers are three to eight times larger: since S13 a campaign that could not be read is not written |
 | "Craft production ID forecasts exceed the supported population limit." | Played: a craft's own limit above |
-| "Production personnel exceed the supported population range.", "Production captive populations exceed the supported range." | Refused by the validation of the shadow: "Base personnel including incoming transfers ...", "Alien containment usage for prison type ..." |
+| "Production personnel exceed the supported population range.", "Production captive populations exceed the supported range." | Refused by the validation of the shadow: "Base personnel including incoming transfers ...", "Alien containment usage for prison type ...". Since S19 both are played |
 | "Arrival exceeds the personnel quantity range." | Nothing reaches it: that validation counts the arrivals with the base's own. The sums are checked |
 | "Craft service capacity / rate ...", "Craft weapon bonuses ...", "Craft weapon service values ...", "Facility service values ...", for a tick | Refused by execution where servicing uses the value: "Craft maximum fuel cannot be negative.", the bonuses' own sentence, "Invalid craft weapon maintenance values.", "Facility service values cannot be negative.", and a rate past the range by the general sentence. A negative rate plays, and so do rounds near the end of the range while no clip is there to add any |
 | "Arrival provider was not preflighted." | A guard made a refusal: "An arrival's kind is not defined." |
@@ -1003,8 +1004,8 @@ reading each one's state and everything that sets it:
 
 | Check | What sets it, and why the rest of the same tick is not held |
 |---|---|
-| Monthly report | The month's own level, with the time of its tick; the check passes that time |
-| Event window | An event's payload in the day or half hour; the first window notes the time of its tick, which the check passes |
+| Monthly report | The month's own level, in the tick whose check is over |
+| Event window | An event's payload in the day or half hour, in the tick whose check is over |
 | Containment decision | A debriefing alone, which is no tick |
 | Interceptions | The five-second level, the last of a tick (`StartPendingInterceptions`), and commands |
 | Battle | Commands alone |
@@ -1249,6 +1250,36 @@ compatibility tests and 131 of the private corpus, none failed and none skipped.
 Tests: `StrategicInterceptionTests` and `StrategicTransformationTests` (the findings), `BattleFirstTurnTests`, `BattleCreationScriptTests`, `StrategicEventProofTests`, `BattleDebriefingFinishTests` (the trials).
 Each new one failed with its rule undone.
 
+## S19a — The branch audit: what a copy refuses (2027-01-01)
+
+The audit's reports are R1 to R9. This part closes R8 and R9, R3-1 (the same as R4-1), R6-4 and R1-2. Their common cause: the copy of a longer tick asked more than what had been asked before the
+adoption, and repaired what only a load repairs. [ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md#the-shape-of-a-promoted-tick) has the decision.
+
+| Finding | What closes it |
+|---|---|
+| R8-1, two exceptions of the preflights that never mattered | `_eventWindowTick` and `_monthlyReportTick` are gone |
+| R8-2, a hangar lost under an incoming craft with a crew | The crew forgets the craft that is gone, as `Transfer::load` has it (`CampaignBaseFacilityDamage`) |
+| R8-3, an event that gives 0 or fewer of an item | Played: 0 adds nothing and keeps its row, a negative number can leave a stock below 0, which is saved, loaded, and neither sold nor moved (`AddAnyNumber`) |
+| R1-2 and R8-4, other exceptions of a tick | An `ArgumentException` of a step with good arguments stops the campaign, so that no half tick is saved; the session halts its clock or its dogfights for it and for a `KeyNotFoundException` |
+| R3-1 = R4-1, a mission of an empty race interrupted by the next tick | `CampaignState.IsCopy`: a copy takes missions, links, speeds and options as they are |
+| R6-4, R9-7, sums past the range | No limit on a base's people, prisoners or arriving items; a view shows the end of the range. An arrival that the stock itself cannot take still refuses its tick (S12) |
+| R9-1, a base defense that fires the last free round | The rounds set aside for the stored vehicles stay |
+| R9-2, the numbers of a starting craft | Judged when the campaign is made, with a reason, where the reference would play them; 0 of an item is no entry |
+| R9-3, nothing between a change and the next copy | `ValidateState` is the one judge, so a promoted tick is refused instead; the tests ask it after every command and try the next tick. It found no further state |
+| R9-4, research of a negative cost | Starts with a cost of 0 and ends on the next day |
+| R9-5, a rubble rule larger than one square | An error of the mod's check |
+| R9-6, a soldier's number taken twice | A new number passes those of the memorial too |
+| R9-8, odd fields | An unknown remembered armor is none, a negative medal level 0, an armor of size 0 loads, the smallest transfer time is played. A recovery that is no number was refused by the content already |
+| R9-9, checks of other types | All are `InvalidDataException` |
+
+**Sentences gone:** "Incoming quantity for item ...", "Base personnel including incoming transfers ..." and "Alien containment usage for prison type ..." are played; "Item ... has a non-positive quantity." and
+"Starting item quantities must be positive." are left with the entry of 0 alone, "The stores hold an entry of 0 of ...", which no load makes.
+
+**The days** got shorter, as the three limits looked through all items of the mod: [the numbers](performance-baselines.md#the-check-of-a-campaign-without-its-item-limits-phase-8-branch-6-s19-2027-01-01).
+
+Tests: `StrategicOddNumbersTests` (new); `StrategicPromotionTests`, `StrategicBaseAttackTests`, `StrategicEventPayloadTests`, `StrategicReturnedItemsTests`, `StrategicMemorialTransformationTests`,
+`StrategicWorldGeneratedVariantTests`, `HostClockTests`, `CampaignStartRuleCatalogTests`. Each new one failed on the code before the slice. Tests of the three limits now show what is played.
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on" or section:
@@ -1317,7 +1348,17 @@ From this branch:
   `AssignSoldierToCraft` does not ask for the soldier's full health yet, as `CraftSoldiersState::lstSoldiersClick` does: branch 8's.
 - **S18:** `CampaignState.StatsWithSoldierBonusesOnly`, for every screen that shows a pilot's statistics; ADR 0038, "Trial copies", for a new way from a battle to the campaign; `PrivateStrategicOneDayTests` with its
   longer warm-up, whose record tells the methods compiled in each day.
+- **S19a:** `ValidateState`, which every new number of a base, soldier, craft or transfer joins with an `InvalidDataException`; `CampaignState.IsCopy`, which every repair of a load asks;
+  `VerifyAfter` (a `CampaignVerificationException` in a test is a state that would stop the game ten minutes later; `ComparedShadows` of 0 turns it off where a test measures); `AddAnyNumber` for what an event gives.
 
 ## Next
 
-**S19, the branch audit** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S19): every slice and the branch as a whole, and the reviews of its fixes.
+**S19b, the second part of the branch audit** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S19): the findings that S19a leaves, from the reports of the audit, then the reviews of the fixes of both parts.
+
+- **R1:** R1-1 (two controls called direct), R1-3 (the auto-patrol candidates of a shadow), R1-4 (the helpers' comments), R1-5 (two documents), R1-6 (overrides of the inventory for sentences that are gone).
+- **R2:** R2-1 (High: a hunter-killer's waypoint after it destroyed its craft), R2-2 (High: a craft with a negative shield capacity stops the clock), R2-3 (the window of a UFO that is gone).
+- **R3:** R3-2 (a site's research grant), R3-3 (refusals without a test), R3-4 (an area far past a pole), R3-5 and R3-6 (documents, comments), R3-7 (the score of a site's UFO), R3-8 (a retaliation for a base not drawn).
+- **R4:** R4-2 (High: a hunting UFO drops off the radar), R4-3 (no "contact lost" window), R4-4 (a comment), R4-5 (two guards of script providers).
+- **R5:** R5-1 (a debriefing's event after its changes), R5-2 (an undefined `missionRegion`), R5-3 (three documents).
+- **R6:** R6-1 (High: a vehicle put into a craft has no ammunition), R6-2 (a load does not check a vehicle's ammunition; the check belongs in `ValidateCraft`), R6-3 (three copies of a vehicle's clip and size).
+- **R7:** R7-1 (five checks of a transformation without a test), R7-2 (a number in a document), R7-3 (the draws of a trial).

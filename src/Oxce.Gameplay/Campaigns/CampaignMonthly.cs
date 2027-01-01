@@ -75,9 +75,6 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
     /// <summary>The report the month rollover opened. It is modal and not saved (D2).</summary>
     private CampaignMonthlyReport? _monthlyReport;
 
-    /// <summary>The tick that opened the report: a popup pauses after the tick, so that tick's later levels still run.</summary>
-    private CampaignTime _monthlyReportTick;
-
     private readonly ScriptExecutionFrame _countryScriptFrame = new();
     private readonly ScriptRuntimeValue[] _countryScriptInputs = new ScriptRuntimeValue[5];
     private readonly ScriptRuntimeValue[] _countryScriptOutputs = new ScriptRuntimeValue[4];
@@ -93,12 +90,10 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         // for the other windows, so it still reports that no tick ran.
         registry.CommandGate(command => _monthlyReport is not null && command is not (AcknowledgeMonthlyReport or AdvanceCampaignTime)
             ? new CampaignCommandResult([new CampaignActionBlocked(MonthlyReportOpen)]) : null);
-        registry.Preflight(CampaignPreflightOrder.MonthlyReport, "monthly report", next =>
-            _monthlyReport is not null && next != _monthlyReportTick ? MonthlyReportOpen : null);
-        registry.Transient("monthly report", this, static (source, shadow) =>
-            (shadow._monthlyReport, shadow._monthlyReportTick) = (source._monthlyReport, source._monthlyReportTick));
-        registry.Adopt("monthly report", this, static (shadow, campaign) =>
-            (campaign._monthlyReport, campaign._monthlyReportTick) = (shadow._monthlyReport, shadow._monthlyReportTick));
+        registry.Preflight(CampaignPreflightOrder.MonthlyReport, "monthly report", _ =>
+            _monthlyReport is not null ? MonthlyReportOpen : null);
+        registry.Transient("monthly report", this, static (source, shadow) => shadow._monthlyReport = source._monthlyReport);
+        registry.Adopt("monthly report", this, static (shadow, campaign) => campaign._monthlyReport = shadow._monthlyReport);
         registry.Timed(CampaignTimeTrigger.OneDay, CampaignTimeOrder.DayAutosave, "daily autosave", RequestDailySave);
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthPsiTraining, "monthly psi training", TrainPsiMonthly);
         registry.Timed(CampaignTimeTrigger.OneMonth, CampaignTimeOrder.MonthFunding, "monthly funding", _ =>
@@ -183,7 +178,6 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
             MonthlyCycle.CountryFunding(countries), evaluation.FundingDiff, BaseMaintenance(), evaluation.PerformanceBonus, _funds[^1],
             evaluation.CouncilText, evaluation.DebtWarning, evaluation.Happy, evaluation.Sad, evaluation.Pacts, evaluation.CancelledPacts)
         { GameOver = evaluation.GameOver };
-        _monthlyReportTick = Time;
         effects.Notify(new MonthlyReportReady(_monthlyReport));
     }
 

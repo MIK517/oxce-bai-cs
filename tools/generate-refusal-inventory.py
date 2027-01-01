@@ -215,6 +215,11 @@ OVERRIDES = {
     'The way of moving is none of those that a player can ask for.': 'action',
     'The mod has no such inventory section.': 'action',
     'Priming and unpriming are the PrimeItem and UnprimeItem commands, not attacks.': 'action',
+    # What no campaign holds, asked alike of a load, a new campaign and a copy (ADR 0058), and the links that only the tests look at.
+    'The months passed cannot be less than -1.': 'input',
+    "The stores hold an entry of 0 of '{rules.Items.GetExternalId(pair.Key)}'.": 'input',
+    'Base {owner.Id} has a retaliation mission that is gone.': 'invariant',
+    'Mission site {site.DeploymentId} {site.Id} belongs to a UFO that is gone.': 'invariant',
     # Caller invariants: the outcome's own UFO, craft and mission, a sale the preflight measured, the save's restore order, the
     # runtime's binding table and the session's clock requests.
     'An intercepted UFO no longer exists.': 'invariant',

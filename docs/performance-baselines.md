@@ -1355,3 +1355,16 @@ warm-up, which the short warm-up left in the measured days. No day had to be pro
 
 The runtime can compile again after two quiet rounds, when it makes a method anew that ran often: a steady day that counts for a vanilla save still compiled up to 58 methods (TFTD `Begining`, third run).
 In the steady days of Rosigma it compiled none. A player's first days after a load are those of the first rounds and cost more than these numbers.
+
+## The check of a campaign without its item limits (Phase 8 branch 6 S19, 2027-01-01)
+
+The same test, for Rosigma `Begining` alone, in Release with server GC: three runs on the code before the slice and three after it. The game's milliseconds of a steady day, and the microseconds of a promoted tick's steps:
+
+| | Before | After |
+|---|---:|---:|
+| Steady day, ms | 44 / 43.8 / 42.4 | 25.6 / 27 / 29.6 |
+| Copy | 268 / 250 / 255 | 209 / 196 / 197 |
+| Validation before the adoption | 50.9 / 46.1 / 44.8 | 2.8 / 2.2 / 2.4 |
+
+S19 moved every check of a soldier, a craft and a transfer into the function that a promoted tick asks twice, on the copy and before its adoption. It costs less than before, as the three limits that went
+(a base's people, its arriving items, its prisoners by type) looked through all items of the mod for each base. The other saves were not measured again.

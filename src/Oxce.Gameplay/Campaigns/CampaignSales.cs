@@ -48,7 +48,7 @@ public sealed partial class CampaignState
                 {
                     var personal = planned.Soldiers.Single(s => s.Id == row.EntityId).Personal!;
                     var armor = _content.RuntimeRules.Armors.GetRequiredValue(personal.Armor);
-                    if (armor.StoreItem is { } item) planned.Items[item] = checked(planned.Items.GetValueOrDefault(item) + 1);
+                    if (armor.StoreItem is { } item) ChangeStock(planned.Items, item, 1);
                 }
                 if (row.Kind == CampaignTransferKind.Craft)
                 {
@@ -81,7 +81,8 @@ public sealed partial class CampaignState
     {
         var handle = _content.RuntimeRules.Items.GetRequired(id);
         var stored = state.Items.GetValueOrDefault(handle);
-        var take = Math.Min(stored, count);
+        // A stock or an arrival that an event left below 0 has nothing to sell and stays.
+        var take = Math.Max(0, Math.Min(stored, count));
         count -= take;
         if (stored == take) state.Items.Remove(handle); else state.Items[handle] = stored - take;
         for (var i = 0; i < state.Crafts.Count && count > 0; i++)
@@ -95,7 +96,7 @@ public sealed partial class CampaignState
         {
             var transfer = state.Transfers[i];
             if (transfer.Delivered) { i++; continue; }
-            if (transfer.Kind == CampaignTransferKind.Item && transfer.RuleId == id)
+            if (transfer.Kind == CampaignTransferKind.Item && transfer.RuleId == id && transfer.Quantity > 0)
             {
                 var removed = Math.Min(count, transfer.Quantity);
                 count -= removed;
@@ -176,7 +177,7 @@ public sealed partial class CampaignState
     {
         if (id.Length == 0 || count <= 0) return;
         var handle = _content.RuntimeRules.Items.GetRequired(id);
-        state.Items[handle] = checked(state.Items.GetValueOrDefault(handle) + count);
+        ChangeStock(state.Items, handle, count);
     }
 
     private sealed class SaleCapabilityException(string message) : Exception(message);

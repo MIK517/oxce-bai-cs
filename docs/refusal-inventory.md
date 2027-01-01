@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 2, hold 18, invariant 120, bound 140, action 202, input 492; 974 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 2, hold 18, invariant 122, bound 137, action 202, input 496; 977 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -66,6 +66,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "An intercepted UFO no longer exists." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "An intercepting craft no longer exists." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs` (+1)
 - "An operation must have a unique interface registration." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
+- "Base {owner.Id} has a retaliation mission that is gone." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Battle command '{typeof(TCommand).Name}' has more than one handler." — `Oxce.Gameplay/Battles/BattleCommandTable.cs` (+1)
 - "Battle unit {Id} has no AI module." — `Oxce.Gameplay/Battles/BattleUnitState.cs`
 - "Battle unit {Id} is not on the map." — `Oxce.Gameplay/Battles/BattleMovement.cs`
@@ -99,6 +100,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Item tile {position} is outside the map." — `Oxce.Gameplay/Battles/BattleState.cs`
 - "Item {ItemType} has no bound rule." — `Oxce.Gameplay/Battles/BattleItem.cs`
 - "Item {itemType} was placed in an inventory section and then reported as not placed." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
+- "Mission site {site.DeploymentId} {site.Id} belongs to a UFO that is gone." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Only walls keep a door frame in the save." — `Oxce.Gameplay/Battles/BattleMap.cs`
 - "Price provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
 - "Price script requires unsupported binding {binding.Name}." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
@@ -179,7 +181,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A retaliation spawn timer exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "A strategic event payload spawns more soldiers than supported." — `Oxce.Gameplay/Campaigns/CampaignEvents.cs`
 - "Alien base mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
-- "Alien containment usage for prison type {prisonType} exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Alien mission IDs or population exceed the supported limit." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Alien mission spawn countdown exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "Alien race evolution reaches the reference 100-transition limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBaseMonthly.cs`
@@ -188,7 +189,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Base detection inputs are outside the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldBaseDetection.cs`
 - "Base identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs`
 - "Base objective population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldObjectiveBases.cs`
-- "Base personnel including incoming transfers exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Base staff released from unknown projects exceeds the supported range." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Construction reduction exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Country script failed: {result.FailureMessage ?? result.DiagnosticCode}." — `Oxce.Gameplay/Campaigns/CampaignMonthly.cs`
@@ -228,7 +228,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Extension-state string exceeds its length limit." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Ignored UFO contacts exceed the supported limit." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "Immediate mission waves exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
-- "Incoming quantity for item '{transfer.RuleId}' exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Marker identity range is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "Mission operation base IDs are exhausted or collide." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
 - "Mission operation base activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
@@ -609,7 +608,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Armor {unit.ArmorId} refers to line of fire template {template}, which {BattleVoxelData.VirtualPath} lacks." — `Oxce.Gameplay/Battles/BattleField.FieldOfView.cs`
 - "Assigned project staff cannot be negative." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Base IDs cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignState.cs` (+1)
-- "Base coordinates must be finite." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Base detection inputs cannot be negative." — `Oxce.Gameplay/Campaigns/World/WorldDetection.cs`
 - "Base latitude must be in [-π/2, π/2]." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Base longitude must be in [0, 2π)." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
@@ -734,6 +732,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Craft {_craftRuleId} has no map block in group 0." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Craft {_craftType} has no custom deployment point for soldier {soldier}." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Craft {_generated.CraftRuleId} has a deployment point without four values." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
+- "Craft {craft.Id} of base {owner.Id} flies to a target that is gone." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Crashed UFO cannot expire while a mission site references it." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "Default armor {pick} does not exist." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Deployment data has a negative alien rank {alienRank}." — `Oxce.Gameplay/Battles/Generation/AlienDeployment.cs`
@@ -746,14 +745,15 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Dismantling construction time cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Duplicate alien base preservation keys." — `Oxce.Savegames/Oxce/OxceWorldSave.cs`
 - "Duplicate base ID '{id}'." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
-- "Duplicate craft identity was found." — `Oxce.Gameplay/Campaigns/CampaignState.cs` (+1)
+- "Duplicate craft identity was found." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Duplicate craft ownership across bases/transfers." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Duplicate extension ID '{manifest.Id}'." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "Duplicate research diary preservation keys." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs` (+2)
 - "Duplicate save field '{key}'." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Duplicate scheduled event preservation keys." — `Oxce.Gameplay/Campaigns/World/CampaignWorldEvents.cs` (+1)
-- "Duplicate soldier ID was found." — `Oxce.Gameplay/Campaigns/CampaignState.cs` (+1)
+- "Duplicate soldier ID was found." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Duplicate soldier ownership across bases/transfers." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
+- "Duplicate transfer IDs were found." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Duplicate {name} '{value}'." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Duplicate {name} were found." — `Oxce.Gameplay/Campaigns/CampaignState.cs` (+1)
 - "Earlier mission scripts can exhaust a required strategy region table." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissionScripts.cs`
@@ -786,7 +786,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Invalid facility refund item." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Invalid or duplicate transfer ID." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Inventory {id} does not exist." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
-- "Item '{pair.Key}' has a non-positive quantity." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Item flight fuel refunds require a positive refuel rate." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs`
 - "Item {id} cannot be equipped in the craft inventory ({craft.RuleId}, {craft.Id}): {quantity} left out." — `Oxce.Savegames/Oxce/OxceSaveMissingRules.cs`
 - "Item {item.ItemType} names ammo slot {slot}." — `Oxce.Gameplay/Battles/BattleReserve.cs` (+1)
@@ -918,7 +917,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Soldier {soldier.Id} has no personal state." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Soldier {soldier.Id} wears unknown armor {personal.Armor}." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Something is wrong with your base, check your log file for additional information." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
-- "Starting item quantities must be positive." — `Oxce.Gameplay/Campaigns/CampaignFactory.cs`
 - "Strategic event {kind} '{id}' is not defined." — `Oxce.Gameplay/Campaigns/CampaignEvents.cs`
 - "Strategic script listing requires a nonempty timeline." — `Oxce.Gameplay/Campaigns/World/WorldScriptSelection.cs`
 - "Strategic script timeline has no entry for the requested month." — `Oxce.Gameplay/Campaigns/World/WorldScriptSelection.cs`
@@ -936,6 +934,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The campaign mod list must contain distinct non-empty IDs." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The campaign mod list must contain its master." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The content has no tags for the script type '{ownerType}'." — `Oxce.Gameplay/Campaigns/SoldierNodeReader.cs`
+- "The counter '{pair.Key}' must be positive." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
+- "The days passed cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The deployment request names no alien deployment to generate a battle from." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The deployment request records no ammo for vehicle {vehicle}, and its craft no longer carries its vehicles." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "The deployment request's base {request.BaseId} no longer exists." — `Oxce.Gameplay/Battles/BattleGenerator.cs` (+1)
@@ -949,6 +949,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The mod has no STR_GROUND inventory." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs` (+1)
 - "The mod has no ten alien item levels for month {month}." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
 - "The mod's {zero} is zero, and the promotions divide by it." — `Oxce.Gameplay/Battles/BattleDebriefingStatistics.cs`
+- "The months passed cannot be less than -1." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The new stage has no craft inventory tile for the items that came along." — `Oxce.Gameplay/Battles/BattleNextStagePlacement.cs`
 - "The reference purchase path cannot divide by a zero adjusted price." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "The reference purchase path cannot divide by a zero hire price." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
@@ -960,6 +961,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The save's header has a turn and no mission." — `Oxce.Savegames/Oxce/OxceSaveHeader.cs`
 - "The starting base's location is no place on the globe." — `Oxce.Gameplay/Campaigns/CampaignFactory.cs`
 - "The step limit is below zero, or the rest of the walk is none that the host tells: a direction that does not exist, more steps than the map has tiles, a way of moving that is not decided, a facing kept without a strafe, or a number of enemies seen that the unit has not seen this turn." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
+- "The stores hold an entry of 0 of '{rules.Items.GetExternalId(pair.Key)}'." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
+- "The {kind} '{id}' is not defined." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
 - "The {kind} version '{value}' is invalid." — `Oxce.Extensions/ManagedExtensionHost.cs`
 - "The {name} must be an object." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "The {script.ParserName} script of {script.OwnerId} is not run, its default is: {why}." — `Oxce.Gameplay/Battles/BattlePresentationScripts.cs`
@@ -998,7 +1001,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Unsupported extension-state document schema." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Vehicle '{vehicle.RuleId}' has no vehicle armor." — `Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs`
 - "Vehicle ammunition slot is outside the reference range." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs`
-- "Vehicle dimensions must be nonnegative and size must be positive." — `Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs`
+- "Vehicle dimensions must be nonnegative." — `Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs`
 - "Vehicle item {itemId} has no vehicle unit." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Vehicle item {vehicleItem} names ammo slot {slot}, which it does not have." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
 - "Waypoint IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`

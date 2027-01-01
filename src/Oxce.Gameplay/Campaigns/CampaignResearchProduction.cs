@@ -144,7 +144,8 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             if (rule.Cost > 0) cost = Math.Max(1, cost);
             if (cost > int.MaxValue) return Blocked("Research cost exceeds the supported range.");
             if (heldItem is { } held) ChangeStock(owner.Items, held, -1);
-            owner.Research.Add(new(handle, 0, 0, (int)cost));
+            // A negative cost ends the project on the next day, as one of 0 does.
+            owner.Research.Add(new(handle, 0, 0, (int)Math.Max(0, cost)));
             index = owner.Research.Count - 1;
         }
         var current = owner.Research[index];
@@ -921,7 +922,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         // An arrival of production or research, or a crew member who leaves a lost craft: a transfer that cannot be numbered refuses the tick.
         if (transferId == int.MaxValue) throw new UnsupportedTickException("Transfer identity range is exhausted.");
         TakeNumber(TransferCounter, transferId);
-        owner.Transfers.Add(new(transferId, hours, kind, ruleId, quantity, soldier, craft)
+        owner.Transfers.Add(new(transferId, TransferHours(hours), kind, ruleId, quantity, soldier, craft)
         {
             PreservationKey = FormattableString.Invariant($"created:{Identity.Id}:transfer:{transferId}"),
         });

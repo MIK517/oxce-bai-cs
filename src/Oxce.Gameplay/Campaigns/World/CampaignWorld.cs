@@ -6,6 +6,9 @@ namespace Oxce.Gameplay.Campaigns.World;
 internal interface ICampaignSaveLoad
 {
     void SetLoadedDestinations();
+
+    /// <summary>A link of the world that leads nowhere, or null: a load clears it in silence, and only the tests ask for it (<see cref="CampaignState.VerifyAfter"/>).</summary>
+    string? DanglingLink();
 }
 
 /// <summary>
@@ -69,10 +72,8 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
     /// are copied with their crafts and UFOs and bound to the target (<see cref="CopyInterceptionsTo"/>), so a promoted tick's
     /// five-second levels step the shadow's windows only and the campaign takes them over when it adopts the tick. The window parks its UFO without
     /// a destination, which the shadow's validation allows for that UFO and the live record carries over.
-    /// The base-attack notices are set and taken within one five-second handler. Loading also
-    /// turns live destinations into what a save can hold (a UFO following a site gets an anonymous waypoint, see
-    /// <see cref="NormalizeDestinations"/>), so the shadow takes the live UFO records and craft destinations; both
-    /// are immutable records.
+    /// The base-attack notices are set and taken within one five-second handler. A snapshot records where the target of a
+    /// destination is now, as a save does, so the shadow takes the live UFO records and craft destinations; both are immutable records.
     /// </summary>
     private void CopyTransientTo(CampaignWorld shadow)
     {
@@ -385,6 +386,23 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         _events.Clear();
         _generatedEvents.Clear();
         foreach (var pair in snapshot.World.GeneratedEvents) _generatedEvents.Add(pair.Key, pair.Value);
+        _waypoints.AddRange(snapshot.World.Waypoints);
+        _strategy = AlienStrategyState.Restore(
+            snapshot.World.Strategy.RegionChances,
+            snapshot.World.Strategy.RegionMissions,
+            snapshot.World.Strategy.MissionRuns,
+            snapshot.World.Strategy.MissionLocations,
+            id => campaign.IsCopy || rules.Regions.TryGet(id, out _));
+        if (campaign.IsCopy)
+        {
+            // What follows is what a load makes of a save: in a copy, a mission that the play gave an empty race would end with the next tick.
+            _alienBases.AddRange(snapshot.World.AlienBases);
+            _missions.AddRange(snapshot.World.Missions);
+            _ufos.AddRange(snapshot.World.Ufos);
+            _events.AddRange(snapshot.World.Events);
+            _sites.AddRange(snapshot.World.MissionSites);
+            return;
+        }
 
         // SavedGame::load drops entities whose rules are gone and keeps the rest.
         foreach (var alienBase in snapshot.World.AlienBases)
@@ -419,14 +437,7 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         foreach (var owner in campaign.BaseStates)
             if (owner.RetaliationMissionId is { } id && !_missions.Any(mission => mission.Id == id))
                 owner.RetaliationMissionId = null;
-        _waypoints.AddRange(snapshot.World.Waypoints);
         NormalizeDestinations();
-        _strategy = AlienStrategyState.Restore(
-            snapshot.World.Strategy.RegionChances,
-            snapshot.World.Strategy.RegionMissions,
-            snapshot.World.Strategy.MissionRuns,
-            snapshot.World.Strategy.MissionLocations,
-            id => rules.Regions.TryGet(id, out _));
     }
 
     /// <summary>
@@ -530,6 +541,19 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
                 state = state with { Speed = maximum, SpeedRadian = WorldGeometry.RadianSpeed(maximum), SpeedLongitude = 0, SpeedLatitude = 0 };
             return state;
         }
+    }
+
+    public string? DanglingLink()
+    {
+        foreach (var site in _sites)
+            if (site.UfoUniqueId != 0 && !_ufos.Exists(ufo => ufo.UniqueId == site.UfoUniqueId)) return $"Mission site {site.DeploymentId} {site.Id} belongs to a UFO that is gone.";
+        foreach (var owner in campaign.BaseStates)
+        {
+            if (owner.RetaliationMissionId is { } mission && !_missions.Exists(candidate => candidate.Id == mission)) return $"Base {owner.Id} has a retaliation mission that is gone.";
+            foreach (var craft in owner.Crafts)
+                if (craft.Logistics.Destination is { } destination && Resolve(destination) is null) return $"Craft {craft.Id} of base {owner.Id} flies to a target that is gone.";
+        }
+        return null;
     }
 
     // The place that a save records for the target of a UFO may be that of another UFO off the globe.

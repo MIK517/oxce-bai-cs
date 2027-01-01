@@ -141,7 +141,7 @@ public sealed partial class CampaignState
             if (maximum == 0) reason ??= "No funds, compatible hangar or monthly purchase allowance.";
             rows.Add(new(rows.Count, CampaignTransferKind.Craft, entry.Id, 0, entry.Id,
                 state.Crafts.Count(c => c.Rule == _content.RuntimeRules.Crafts.GetRequired(entry.Id)), rule.CostBuy,
-                reason is null ? maximum : 0, rule.TransferTime, reason));
+                reason is null ? maximum : 0, TransferHours(rule.TransferTime), reason));
         }
     }
 

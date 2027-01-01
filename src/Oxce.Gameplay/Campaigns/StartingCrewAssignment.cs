@@ -60,7 +60,7 @@ internal static class StartingCrewAssignment
         var armor = rules.Armors[handle].Value;
         var size = vehicle.Size ?? checked(armor.Size * armor.Size);
         var space = vehicle.SpaceOccupied ?? armor.SpaceOccupied;
-        if (size < 1 || space < 0) throw new InvalidDataException("Vehicle dimensions must be nonnegative and size must be positive.");
+        if (size < 0 || space < 0) throw new InvalidDataException("Vehicle dimensions must be nonnegative.");
         return (size, space);
     }
 }

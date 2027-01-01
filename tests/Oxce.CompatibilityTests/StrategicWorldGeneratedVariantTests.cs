@@ -29,6 +29,9 @@ public sealed partial class StrategicWorldAlienBaseGenerationTests
             Assert.False(mission.Interrupted);
             var ufo = Assert.Single(after.World.Ufos);
             Assert.Equal(2200, ufo.Speed);
+            // Only a load repairs: the copies of the next ticks gave the mission the first race and interrupted it (S19, findings R3-1 and R4-1).
+            AdvanceUnblocked(campaign, 130);
+            Assert.Equal((race, false), (campaign.Capture().World.Missions[0].Race, campaign.Capture().World.Missions[0].Interrupted));
             var loaded = TestFixtures.LoadLogisticsSave(OxceSaveAdapter.EmitNewCampaign(after), content, 19,
                 "generated-empty-race.sav").Campaign;
             var repaired = Assert.Single(loaded.Capture().World.Missions);

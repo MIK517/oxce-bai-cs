@@ -505,6 +505,8 @@ public sealed class StrategicWorldCraftOperationsTests
     {
         // Measures the game's short ticks, which run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
+        // Nor the tests' own look at the campaign after each command.
+        CampaignState.ComparedShadows = 0;
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var four = FlightAllocations(4);
         var sixteen = FlightAllocations(16);
@@ -606,6 +608,8 @@ public sealed class StrategicWorldCraftOperationsTests
     {
         // Measures the game's short ticks, which run on the campaign itself, also in the staged mode (ADR 0058).
         CampaignState.StageEveryTick = false;
+        // Nor the tests' own look at the campaign after each command.
+        CampaignState.ComparedShadows = 0;
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var two = PatrolAllocations(2);
         var thirtyTwo = PatrolAllocations(32);

@@ -110,9 +110,9 @@ public sealed class StrategicWorldProductionCheckTests
 
     [Theory]
     [InlineData("soldiers", "Soldier production exceeds the supported population limit.")]
-    [InlineData("quarters", "Base personnel including incoming transfers exceed the supported range.")]
-    [InlineData("captives", "Alien containment usage for prison type 0 exceeds the supported range.")]
-    public void WhatAProductionAddsToABaseStaysWithinItsLimits(string kind, string reason)
+    [InlineData("quarters", null)]
+    [InlineData("captives", null)]
+    public void WhatAProductionAddsToABaseStaysWithinItsLimits(string kind, string? reason)
     {
         var content = Content(kind switch
         {
@@ -128,7 +128,9 @@ public sealed class StrategicWorldProductionCheckTests
             "quarters" => owner with { Scientists = int.MaxValue - 3 - below },
             _ => owner with { Items = new Dictionary<string, int> { ["CAPTIVE_B"] = int.MaxValue - 1 - below } },
         });
-        AssertTimeRefused(Restore(content, At(0)), reason);
+        // Quarters and prisons in use have no range of their own.
+        if (reason is null) Assert.Empty(Played(content, At(0)).Bases[0].Productions);
+        else AssertTimeRefused(Restore(content, At(0)), reason);
         Assert.Empty(Played(content, At(1)).Bases[0].Productions);
     }
 

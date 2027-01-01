@@ -62,7 +62,7 @@ public sealed class StrategicAdoptionTests
         "CampaignState._priceTime",
         "CampaignState._content", "CampaignState._random", "CampaignState._transactionGate", "CampaignState._handlers", "CampaignState.UserOptions",
         "CampaignState._timeProfile", "CampaignState._scriptTags", "CampaignState.Identity", "CampaignState.Options", "CampaignState._battleTerrainFiles",
-        "CampaignState.Difficulty", "CampaignState._actor", "CampaignState._faulted", "CampaignState._comparedShadows", "CampaignWorld.campaign>P", "CampaignWorld._damagedBase",
+        "CampaignState.Difficulty", "CampaignState._actor", "CampaignState._faulted", "CampaignState._comparedShadows", "CampaignState.IsCopy", "CampaignWorld.campaign>P", "CampaignWorld._damagedBase",
         "CampaignWorld._destroyedBase", "CampaignWorld._followedWaypointIds", "CampaignWorld._returnedCraftTargets",
         "CampaignWorld._baseRadars", "CampaignWorld._baseRadarEnds", "CampaignWorld._percent", "CampaignWorld._detectionTime",
         "CampaignWorld._detectionShieldCapacity", "CampaignWorld._detectionDamageMaximum", "CampaignWorld._detectionScripts", "CampaignWorld._detectionDefaults",
@@ -90,8 +90,8 @@ public sealed class StrategicAdoptionTests
     /// <summary>The fields taken over that no snapshot holds: <see cref="EveryFieldThatNoSnapshotHoldsIsTakenOverFromTheShadow"/> proves them.</summary>
     private static readonly string[] LiveFields =
     [
-        "CampaignState._containmentDecisions", "CampaignState._nextContainmentDecision", "CampaignState._eventWindows", "CampaignState._eventWindowTick",
-        "CampaignState._monthlyReport", "CampaignState._monthlyReportTick", "CampaignState._randomSaleRights", "CampaignWorld._baseDefense",
+        "CampaignState._containmentDecisions", "CampaignState._nextContainmentDecision", "CampaignState._eventWindows",
+        "CampaignState._monthlyReport", "CampaignState._randomSaleRights", "CampaignWorld._baseDefense",
         "CampaignWorld._ignoredUfoContacts", "CampaignWorld._interceptions", "CampaignWorld._interceptionUfos", "CampaignWorld._pendingInterceptions",
         "CampaignWorld._pendingInterceptionErrors", "CampaignWorld._landings", "CampaignWorld._nextLanding", "CampaignState._countersAboveAll",
     ];
@@ -119,9 +119,7 @@ public sealed class StrategicAdoptionTests
         decisions.Add(Activator.CreateInstance(decisions.GetType().GetGenericArguments()[0], 3, 0, 1));
         Set(shadow, "_nextContainmentDecision", 4);
         Field<List<CampaignEventWindow>>(shadow, "_eventWindows").Add(new("EVENT", "REGION", null, [], "", ""));
-        Set(shadow, "_eventWindowTick", new CampaignTime(1, 2, 3, 1999, 4, 5, 10));
         Set(shadow, "_monthlyReport", new CampaignMonthlyReport(1, 1999, 500, "STR_RATING", 1, 2, 3, 4, 5, "", false, [], [], [], []));
-        Set(shadow, "_monthlyReportTick", new CampaignTime(2, 3, 4, 1999, 5, 6, 15));
         Field<Dictionary<(int BaseId, string RuleId, int Project, string ItemId), long>>(shadow, "_randomSaleRights").Add((1, "FUEL_PRODUCTION", 0, "FUEL"), 2);
         Set(shadowWorld, "_baseDefense", (BaseId: 1, UfoUniqueId: 9, InstaHyper: true));
         Field<HashSet<int>>(shadowWorld, "_ignoredUfoContacts").Add(9);

@@ -139,6 +139,7 @@ public sealed partial class CampaignState
             else
             {
                 // No crafts in the hangar: productions, then incoming crafts, beyond the remaining hangars go.
+                var lost = new HashSet<(string Type, int Id)>();
                 var remove = -(AvailableHangars(owner, rule.HangarType) - UsedHangars(owner, rule.HangarType) - rule.Crafts);
                 remove = DeleteIf(owner.Productions, remove, production =>
                 {
@@ -147,8 +148,16 @@ public sealed partial class CampaignState
                     owner.Engineers += production.Assigned;
                     return true;
                 });
-                DeleteIf(owner.Transfers, remove, transfer => !transfer.Delivered && transfer.Kind == CampaignTransferKind.Craft &&
-                    transfer.Craft is { } incoming && rules.Crafts.GetRequiredValue(incoming.RuleId).HangarType == rule.HangarType);
+                DeleteIf(owner.Transfers, remove, transfer =>
+                {
+                    if (transfer.Delivered || transfer.Craft is not { } incoming || rules.Crafts.GetRequiredValue(incoming.RuleId).HangarType != rule.HangarType) return false;
+                    lost.Add((incoming.RuleId, incoming.Id));
+                    return true;
+                });
+                // Their crew arrives without them.
+                for (var index = 0; index < owner.Transfers.Count && lost.Count != 0; index++)
+                    if (owner.Transfers[index] is { Delivered: false, Soldier: { Personal: { } personal } soldier } transfer && lost.Contains((personal.CraftType, personal.CraftId)))
+                        owner.Transfers[index] = transfer with { Soldier = soldier with { Personal = personal with { CraftType = "", CraftId = 0 } } };
             }
         }
         if (rule.PsiLaboratories > 0)

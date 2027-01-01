@@ -99,6 +99,22 @@ public sealed class StrategicMemorialTransformationTests
     }
 
     [Fact]
+    public void ARecruitDoesNotTakeTheNumberOfASoldierOfTheMemorial()
+    {
+        // A mod's counter may lower STR_SOLDIER (SavedGame::decreaseCustomCounter). Two soldiers of one number stopped the campaign at the
+        // next copy once the dead one was back (S19, finding R9-6).
+        var content = Content();
+        var snapshot = Campaign(content).Capture().WithNextId("STR_SOLDIER", 9);
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(42));
+        var quote = Assert.IsType<LogisticsQuoted>(Assert.Single(campaign.Execute(new PrepareLogisticsQuote(0, LogisticsOperation.Purchase)).Events)).Quote;
+        var row = Assert.Single(quote.Rows, static row => row is { Kind: CampaignTransferKind.Soldier, RuleId: "RECRUIT" });
+        Assert.IsType<LogisticsOrderCompleted>(Assert.Single(campaign.Execute(new SubmitLogisticsOrder(quote.Id, [new(row.Id, 1)])).Events));
+        Transformed(campaign, "RAISE", 24);
+        Assert.Equal([10, 9], campaign.Capture().Bases[0].Transfers.Select(static transfer => transfer.Soldier!.Id));
+        AdvanceUnblocked(campaign, 130);
+    }
+
+    [Fact]
     public void ARaisedSoldierKeepsHisNodeOfTheSaveWithoutHisDeath()
     {
         var content = Content();
@@ -181,7 +197,8 @@ public sealed class StrategicMemorialTransformationTests
     {
         var content = Content();
         var campaign = Campaign(content);
-        var clone = campaign.Capture().NextIds.GetValueOrDefault("STR_SOLDIER", 1);
+        // Past the numbers of the memorial, which the counter of this test is not.
+        const int clone = 10;
         var state = Transformed(campaign, "COPY", 24, clone);
         var source = state.DeadSoldiers[1];
         Assert.Equal((9, Died, 3, 3), (source.Soldier.Id, source.DiedAt!, source.Soldier.Personal!.Rank, source.Soldier.Personal.PreviousTransformations["COPY"]));
@@ -207,7 +224,7 @@ public sealed class StrategicMemorialTransformationTests
             var dead = snapshot.DeadSoldiers[1];
             // A nationality that the names of the types do not have.
             snapshot = snapshot with { DeadSoldiers = [dead with { Soldier = dead.Soldier with { Personal = dead.Soldier.Personal! with { Gender = 0, Look = 1, Nationality = 5 } } }] };
-            var clone = snapshot.NextIds.GetValueOrDefault("STR_SOLDIER", 1);
+            const int clone = 10;
             foreach (var (rule, nationality) in new[] { ("COPY", 5), ("COPY_SERGEANT", 0) })
             {
                 var made = Assert.Single(Transformed(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(seed)), rule, 24, clone).Bases[0].Transfers).Soldier!.Personal!;

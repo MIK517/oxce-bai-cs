@@ -68,7 +68,7 @@ public sealed class StrategicWorldResearchCounterLabelTests
         var content = StrategicWorldDailyResearchQuantityTests.Content(false);
         var initial = StrategicWorldDailyResearchQuantityTests.Snapshot(content, 17, false);
         initial = initial with { NextIds = new Dictionary<string, int>(initial.NextIds) { [label] = value } };
-        Assert.Throws<ArgumentOutOfRangeException>(() => CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
+        Assert.Throws<InvalidDataException>(() => CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)));
     }
 
     // SavedGame::getId("") is a valid key of the saved ids (an empty markerName draws from it); only the research

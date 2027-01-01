@@ -205,13 +205,14 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             throw new ArgumentException($"Unsupported campaign command '{command.GetType().Name}'.",
                 nameof(command));
         }
+        CampaignCommandResult result;
         try
         {
-            var result = _handlers.CommandGate(command) ?? handler(command);
+            result = _handlers.CommandGate(command) ?? handler(command);
             // A command that makes the prison type fit (the containment screen's Transfer) closes its decision.
-            return _containmentDecisions.Count != 0 ? CloseContainmentAfter(result) : result;
+            if (_containmentDecisions.Count != 0) result = CloseContainmentAfter(result);
         }
-        catch (Exception failure) when (failure is not (OutOfMemoryException or ArgumentException))
+        catch (Exception failure) when (failure is not OutOfMemoryException && !(failure is ArgumentException && MayBeCallersArgument(command)))
         {
             // The battle's fault model for the campaign (audit ST7, ADR 0038): a command that throws may have changed some
             // of the campaign (a dogfight step that wrote one window's damage), so every later command and the save are
@@ -219,7 +220,20 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             _faulted ??= $"The campaign stopped after an internal error ({failure.GetType().Name}: {failure.Message}) and refuses further commands; load the last save.";
             throw;
         }
+        VerifyAfter(command);
+        return result;
     }
+
+    /// <summary>
+    /// Whether an <see cref="ArgumentException"/> of the command can be about what the caller gave it. A step of time or of the dogfights
+    /// whose own arguments are good has handlers that change the campaign and nothing left for the caller to correct.
+    /// </summary>
+    private static bool MayBeCallersArgument(ICampaignCommand command) => command switch
+    {
+        AdvanceCampaignTime { FiveSecondTicks: > 0 and <= MaximumCommandTicks } advance => !Enum.IsDefined(advance.SelectedSpeed),
+        World.AdvanceInterceptions => false,
+        _ => true,
+    };
 
     /// <summary>Why the campaign refuses every command until a load (a command threw, audit ST7), or null.</summary>
     public string? QueryFault()
@@ -449,7 +463,24 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         Battles.Terrain.IBattleTerrainFiles? battleTerrainFiles = null,
         Oxce.Core.Options.UserOptions? userOptions = null,
         ScriptTagTable? scriptTags = null,
-        bool fromSave = false)
+        bool fromSave = false) =>
+        Restore(snapshot, content, random, battleTerrainFiles, userOptions, scriptTags, fromSave, copy: false);
+
+    /// <summary>
+    /// True for a copy of another campaign (<see cref="CreateShadow"/>): it takes the state as it is, without what a load makes of a save
+    /// whose rules or links are gone, as such a change would come into the campaign with the next promoted tick.
+    /// </summary>
+    internal bool IsCopy { get; private init; }
+
+    private static CampaignState Restore(
+        CampaignSnapshot snapshot,
+        RuntimeContent content,
+        IStatefulRandomSource random,
+        Battles.Terrain.IBattleTerrainFiles? battleTerrainFiles,
+        Oxce.Core.Options.UserOptions? userOptions,
+        ScriptTagTable? scriptTags,
+        bool fromSave,
+        bool copy)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(snapshot.Options);
@@ -462,26 +493,18 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         var rules = content.RuntimeRules;
         var countries = snapshot.Countries.Select(country => new CountryState(
             rules.Countries.GetRequired(country.RuleId),
-            RequiredHistory(country.Funding, "country funding"),
-            RequiredHistory(country.ActivityXcom, "country XCOM activity"),
-            RequiredHistory(country.ActivityAlien, "country alien activity"),
+            [.. country.Funding],
+            [.. country.ActivityXcom],
+            [.. country.ActivityAlien],
             country.Pact,
             country.NewPact,
             country.CancelPact,
             RestoreScriptValues(content, "Country", country.ScriptValues))).ToArray();
         var regions = snapshot.Regions.Select(region => new RegionState(
             rules.Regions.GetRequired(region.RuleId),
-            RequiredHistory(region.ActivityXcom, "region XCOM activity"),
-            RequiredHistory(region.ActivityAlien, "region alien activity"))).ToArray();
+            [.. region.ActivityXcom],
+            [.. region.ActivityAlien])).ToArray();
         var bases = snapshot.Bases.Select(source => RestoreBase(source, content)).ToArray();
-        foreach (var owner in bases) ValidateAssignments(owner, rules);
-        EnsureUnique(snapshot.Countries.Select(static country => country.RuleId), "country rule IDs");
-        EnsureUnique(snapshot.Regions.Select(static region => region.RuleId), "region rule IDs");
-        EnsureCraftIds(snapshot.Bases.SelectMany(static item => item.Crafts.Concat(
-            item.Transfers.Where(t => !t.Delivered && t.Craft is not null).Select(t => t.Craft!))));
-        EnsureSoldierIds(snapshot.Bases.SelectMany(static item => item.Soldiers.Concat(
-            item.Transfers.Where(t => !t.Delivered && t.Soldier is not null).Select(t => t.Soldier!))));
-        EnsureUnique(snapshot.Bases.SelectMany(static item => item.Transfers.Select(t => t.Id)), "transfer IDs");
         EnsureUnique(snapshot.CompletedResearch, "completed research IDs");
         foreach (var research in snapshot.CompletedResearch) ArgumentException.ThrowIfNullOrWhiteSpace(research);
         foreach (var purchase in snapshot.MonthlyPurchaseLog)
@@ -518,6 +541,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 scriptTags)
             {
                 _battleTerrainFiles = battleTerrainFiles,
+                IsCopy = copy,
                 // Set before the handlers restore the saved battle, which plays with them (BattleOptions.For).
                 UserOptions = userOptions,
                 _debugMode = snapshot.DebugMode,
@@ -526,7 +550,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 MapVision = snapshot.MapVision,
                 MissionStatistics = CampaignSnapshot.ReadOnly(snapshot.MissionStatistics),
                 // Mods that fix user options override the options a save was made with.
-                Options = snapshot.Options.WithFixedUserOptions(content.RuntimeRules.Campaign.FixedUserOptions),
+                Options = copy ? snapshot.Options : snapshot.Options.WithFixedUserOptions(content.RuntimeRules.Campaign.FixedUserOptions),
             };
             foreach (var dead in snapshot.DeadSoldiers)
             {
@@ -535,7 +559,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             }
             campaign._handlers.Restore(snapshot);
             if (fromSave) campaign._handlers.Operation<World.ICampaignSaveLoad>().SetLoadedDestinations();
-            campaign._handlers.Validate();
+            // A copy is judged when it has the live state too (CreateShadow).
+            if (!copy) campaign._handlers.Validate();
             return campaign;
         }
         catch
@@ -693,7 +718,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
 
     /// <summary>
     /// Test-only: compare a new shadow's snapshot with the original's (<see cref="VerifyNewShadow"/>). The test assemblies
-    /// enable it for every test; it never changes a result.
+    /// enable it for every test; it never changes a result. It also has the campaign judged after every command (<see cref="VerifyAfter"/>).
     /// </summary>
     internal static bool CompareNewShadows { get; set; }
 
@@ -703,14 +728,17 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private string? _faulted;
 
     /// <summary>A copy for a promoted tick, a command that runs a longer level or the trial of a debriefing's event: the save-neutral state, this random source and transient state.</summary>
-    internal CampaignState CreateShadow(bool withoutBattle = false)
+    /// <param name="ownRandom">The stream and a tag table of its own, for a copy whose run must leave no trace (<see cref="VerifyAfter"/>).</param>
+    internal CampaignState CreateShadow(bool withoutBattle = false, bool ownRandom = false)
     {
         var previous = TestCapabilities.Value;
         TestCapabilities.Value = _testCapabilities;
         try
         {
-            var shadow = Restore(withoutBattle ? Capture() with { Battle = null } : Capture(), _content, _random, _battleTerrainFiles, UserOptions, ScriptTags);
+            var shadow = Restore(withoutBattle ? Capture() with { Battle = null } : Capture(), _content, ownRandom ? new SplitMix64RandomSource(_random.State) : _random,
+                _battleTerrainFiles, UserOptions, ownRandom ? null : ScriptTags, fromSave: false, copy: true);
             _handlers.CopyTransientTo(shadow._handlers);
+            shadow._handlers.Validate();
             return shadow;
         }
         finally { TestCapabilities.Value = previous; }
@@ -764,6 +792,10 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// <summary>C's <c>DBL_EPSILON</c>.</summary>
     private const double DoubleEpsilon = 2.2204460492503131e-16;
 
+    /// <summary>
+    /// What a campaign of any origin must hold: a load, a new campaign, a copy for a promoted tick and that copy before it is adopted are
+    /// all judged here, so that nothing is adopted which the next copy refuses. A refusal is an <see cref="InvalidDataException"/>.
+    /// </summary>
     private void ValidateState()
     {
         if (Options.MaximumBases <= 0) throw new InvalidDataException("Maximum base count must be positive.");
@@ -772,29 +804,55 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         RequiredHistory(_incomes, "incomes");
         RequiredHistory(_expenditures, "expenditures");
         RequiredHistory(_researchScores, "research scores");
-        if (MonthsPassed < -1) throw new ArgumentOutOfRangeException(nameof(MonthsPassed));
-        if (DaysPassed < 0) throw new ArgumentOutOfRangeException(nameof(DaysPassed));
+        if (MonthsPassed < -1) throw new InvalidDataException("The months passed cannot be less than -1.");
+        if (DaysPassed < 0) throw new InvalidDataException("The days passed cannot be negative.");
+        foreach (var country in _countries)
+        {
+            RequiredHistory(country.Funding, "country funding");
+            RequiredHistory(country.ActivityXcom, "country XCOM activity");
+            RequiredHistory(country.ActivityAlien, "country alien activity");
+        }
+        foreach (var region in _regions)
+        {
+            RequiredHistory(region.ActivityXcom, "region XCOM activity");
+            RequiredHistory(region.ActivityAlien, "region alien activity");
+        }
+        EnsureUnique(_countries.Select(static country => country.Rule), "country rule IDs");
+        EnsureUnique(_regions.Select(static region => region.Rule), "region rule IDs");
         // A started campaign may have lost its last base; the next five-second tick ends it.
         if (_bases.Count == 0 && MonthsPassed < 0) throw new InvalidDataException("A campaign must contain at least one base.");
         EnsureUnique(_bases.Select(static item => item.Id), "base IDs");
         foreach (var pair in _nextIds)
         {
             // Native custom counters skip empty names, but SavedGame::getId("") is a valid key (an empty markerName).
-            ArgumentNullException.ThrowIfNull(pair.Key);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pair.Value);
+            if (pair.Value <= 0) throw new InvalidDataException($"The counter '{pair.Key}' must be positive.");
         }
         foreach (var item in _bases) ValidateBase(item, _content.RuntimeRules);
+        // What is on its way has its number already; what arrived is counted where it is.
         var craftIds = new HashSet<(string Type, int Id)>();
         var soldierIds = new HashSet<int>();
+        var transferIds = new HashSet<int>();
         foreach (var baseState in _bases)
         {
-            foreach (var craft in baseState.Crafts)
+            foreach (var craft in baseState.Crafts) AddCraft(_content.RuntimeRules.Crafts.GetExternalId(craft.Rule), craft.Id);
+            foreach (var soldier in baseState.Soldiers) AddSoldier(soldier.Id);
+            foreach (var transfer in baseState.Transfers)
             {
-                var identity = (_content.RuntimeRules.Crafts.GetExternalId(craft.Rule), craft.Id);
-                if (!craftIds.Add(identity)) throw new InvalidDataException("Duplicate craft identity was found.");
+                if (!transferIds.Add(transfer.Id)) throw new InvalidDataException("Duplicate transfer IDs were found.");
+                if (transfer.Delivered) continue;
+                if (transfer.Craft is { } craft) AddCraft(craft.RuleId, craft.Id);
+                if (transfer.Soldier is { } soldier) AddSoldier(soldier.Id);
             }
-            foreach (var soldier in baseState.Soldiers)
-                if (!soldierIds.Add(soldier.Id)) throw new InvalidDataException("Duplicate soldier ID was found.");
+        }
+
+        void AddCraft(string type, int id)
+        {
+            if (!craftIds.Add((type, id))) throw new InvalidDataException("Duplicate craft identity was found.");
+        }
+
+        void AddSoldier(int id)
+        {
+            if (!soldierIds.Add(id)) throw new InvalidDataException("Duplicate soldier ID was found.");
         }
     }
 
@@ -866,29 +924,22 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private static BaseState RestoreBase(BaseSnapshot source, RuntimeContent content)
     {
         var rules = content.RuntimeRules;
-        if (source.Id < 0) throw new InvalidDataException("Base IDs cannot be negative.");
-        if (!double.IsFinite(source.Longitude) || !double.IsFinite(source.Latitude))
-            throw new InvalidDataException("Base coordinates must be finite.");
         var facilities = source.Facilities.Select(facility => new FacilityState(
             rules.Facilities.GetRequired(facility.RuleId), facility.X, facility.Y, facility.BuildTime,
             facility.Ammo, facility.AmmoMissingReported, facility.Disabled, facility.HadPreviousFacility)
         { PreservationKey = facility.PreservationKey }).ToArray();
         var crafts = source.Crafts.Select(craft => new CraftState(
-            rules.Crafts.GetRequired(craft.RuleId), PositiveId(craft.Id, "craft"))
+            rules.Crafts.GetRequired(craft.RuleId), craft.Id)
         {
             PreservationKey = craft.PreservationKey,
             Logistics = RestoreCraftLogistics(craft.Logistics, craft.RuleId, rules),
             ScriptValues = RestoreScriptValues(content, "Craft", craft.ScriptValues)
         }).ToArray();
         var soldiers = source.Soldiers.Select(soldier => new SoldierState(
-            rules.Soldiers.GetRequired(soldier.RuleId), PositiveId(soldier.Id, "soldier"))
-        { PreservationKey = soldier.PreservationKey, Personal = RestorePersonal(soldier.Personal, rules) }).ToArray();
+            rules.Soldiers.GetRequired(soldier.RuleId), soldier.Id)
+        { PreservationKey = soldier.PreservationKey, Personal = RestorePersonal(soldier.Personal) }).ToArray();
         var items = new Dictionary<RuleHandle<ItemRuleFamily>, int>();
-        foreach (var pair in source.Items)
-        {
-            if (pair.Value <= 0) throw new InvalidDataException($"Item '{pair.Key}' has a non-positive quantity.");
-            items.Add(rules.Items.GetRequired(pair.Key), pair.Value);
-        }
+        foreach (var pair in source.Items) items.Add(rules.Items.GetRequired(pair.Key), pair.Value);
         var result = new BaseState(source.Id, source.Name, source.Longitude, source.Latitude, facilities, crafts,
             soldiers, items, source.Scientists, source.Engineers);
         result.Research.AddRange(source.Research.Select(project => new ResearchProjectState(
@@ -903,10 +954,9 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         result.InBattlescape = source.InBattlescape;
         foreach (var transfer in source.Transfers)
         {
-            ValidateTransfer(transfer, rules);
             result.Transfers.Add(transfer with
             {
-                Soldier = transfer.Soldier is { } soldier ? soldier with { Personal = RestorePersonal(soldier.Personal, rules) } : null,
+                Soldier = transfer.Soldier is { } soldier ? soldier with { Personal = RestorePersonal(soldier.Personal) } : null,
                 Craft = transfer.Craft is { } craft ? craft with
                 {
                     Logistics = RestoreCraftLogistics(craft.Logistics, craft.RuleId, rules),
@@ -919,9 +969,9 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
 
     private static void ValidateTransfer(TransferSnapshot transfer, RuntimeRuleCatalog rules)
     {
-        PositiveId(transfer.Id, "transfer");
-        if (!Enum.IsDefined(transfer.Kind) || transfer.Quantity < 0 ||
-            transfer.Quantity == 0 && transfer.Kind != CampaignTransferKind.Item)
+        EnsurePositive(transfer.Id, "transfer");
+        // The reference sends an item with any number, also below 0, and adds it on its arrival.
+        if (!Enum.IsDefined(transfer.Kind) || transfer.Quantity <= 0 && transfer.Kind != CampaignTransferKind.Item)
             throw new InvalidDataException("Transfer kind or quantity is invalid.");
         if (transfer.Hours == int.MinValue) throw new InvalidDataException("Transfer hours would overflow.");
         if ((transfer.Soldier is not null) != (transfer.Kind == CampaignTransferKind.Soldier) ||
@@ -929,53 +979,44 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             throw new InvalidDataException("Transfer payload does not match its kind.");
         if (transfer.Soldier is { } soldier)
         {
-            rules.Soldiers.GetRequired(soldier.RuleId);
-            PositiveId(soldier.Id, "soldier");
+            EnsureKnown(rules.Soldiers.TryGet(soldier.RuleId, out _), "soldier type", soldier.RuleId);
+            EnsurePositive(soldier.Id, "soldier");
+            ValidatePersonal(soldier.Personal, rules);
             if (transfer.Quantity != 1 || transfer.RuleId != soldier.RuleId)
                 throw new InvalidDataException("Soldier transfer payload is inconsistent.");
         }
         if (transfer.Craft is { } craft)
         {
-            rules.Crafts.GetRequired(craft.RuleId);
-            PositiveId(craft.Id, "craft");
+            EnsureKnown(rules.Crafts.TryGet(craft.RuleId, out _), "craft type", craft.RuleId);
+            EnsurePositive(craft.Id, "craft");
+            ValidateCraft(craft.Logistics, craft.RuleId, rules);
             if (transfer.Quantity != 1 || transfer.RuleId != craft.RuleId)
                 throw new InvalidDataException("Craft transfer payload is inconsistent.");
         }
-        if (transfer.Kind == CampaignTransferKind.Item) rules.Items.GetRequired(transfer.RuleId);
+        if (transfer.Kind == CampaignTransferKind.Item) EnsureKnown(rules.Items.TryGet(transfer.RuleId, out _), "item", transfer.RuleId);
     }
 
     private static void ValidateBase(BaseState state, RuntimeRuleCatalog rules)
     {
+        if (state.Id < 0) throw new InvalidDataException("Base IDs cannot be negative.");
         if (state.Scientists < 0 || state.Engineers < 0)
             throw new InvalidDataException("Base personnel counts cannot be negative.");
-        var usedQuarters = state.Soldiers.Count + (long)state.Scientists + state.Engineers;
-        usedQuarters += state.Research.Sum(project => (long)project.Assigned);
-        usedQuarters += state.Productions.Sum(project => (long)project.Assigned);
-        usedQuarters += state.Productions.Count(project => rules.Manufacture[project.Rule].Value.SpawnedPersonType.Length != 0);
-        var incomingItems = new Dictionary<RuleHandle<ItemRuleFamily>, long>();
-        foreach (var transfer in state.Transfers.Where(transfer => !transfer.Delivered))
+        // How many of a thing a base holds or awaits has no limit of its own: what shows or compares such a sum takes it in 64 bits, and an
+        // arrival that a stock cannot take refuses its tick.
+        foreach (var pair in state.Items)
+            if (pair.Value == 0) throw new InvalidDataException($"The stores hold an entry of 0 of '{rules.Items.GetExternalId(pair.Key)}'.");
+        foreach (var craft in state.Crafts)
         {
-            if (transfer.Kind is CampaignTransferKind.Soldier or CampaignTransferKind.Scientist or CampaignTransferKind.Engineer)
-                usedQuarters += transfer.Quantity;
-            if (transfer.Kind == CampaignTransferKind.Item)
-            {
-                var item = rules.Items.GetRequired(transfer.RuleId);
-                incomingItems[item] = incomingItems.GetValueOrDefault(item) + transfer.Quantity;
-                if (incomingItems[item] > int.MaxValue)
-                    throw new InvalidDataException($"Incoming quantity for item '{transfer.RuleId}' exceeds the supported range.");
-            }
+            EnsurePositive(craft.Id, "craft");
+            ValidateCraft(craft.Logistics, rules.Crafts.GetExternalId(craft.Rule), rules);
         }
-        if (usedQuarters > int.MaxValue)
-            throw new InvalidDataException("Base personnel including incoming transfers exceed the supported range.");
-        foreach (var prisonType in rules.Items.Rules.Where(entry => entry.Value.IsAlien).Select(entry => entry.Value.PrisonType).Distinct())
+        foreach (var soldier in state.Soldiers)
         {
-            var contained = state.Items.Where(pair => rules.Items[pair.Key].Value is { IsAlien: true } rule && rule.PrisonType == prisonType)
-                .Sum(pair => (long)pair.Value);
-            contained += incomingItems.Where(pair => rules.Items[pair.Key].Value is { IsAlien: true } rule && rule.PrisonType == prisonType)
-                .Sum(pair => pair.Value);
-            if (contained > int.MaxValue)
-                throw new InvalidDataException($"Alien containment usage for prison type {prisonType} exceeds the supported range.");
+            EnsurePositive(soldier.Id, "soldier");
+            ValidatePersonal(soldier.Personal, rules);
         }
+        foreach (var transfer in state.Transfers) ValidateTransfer(transfer, rules);
+        ValidateAssignments(state, rules);
         foreach (var project in state.Research)
         {
             rules.Research.Validate(project.Rule);
@@ -1022,12 +1063,9 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         return state;
     }
 
-    private static List<T> RequiredHistory<T>(IEnumerable<T> source, string name)
+    private static void RequiredHistory<T>(List<T> history, string name)
     {
-        var result = source.ToList();
-        if (result.Count == 0 || result.Count > 12)
-            throw new InvalidDataException($"Campaign {name} must contain between 1 and 12 entries.");
-        return result;
+        if (history.Count is 0 or > 12) throw new InvalidDataException($"Campaign {name} must contain between 1 and 12 entries.");
     }
 
     private static CampaignIdentity ValidateIdentity(CampaignIdentity identity)
@@ -1047,31 +1085,15 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     private static CampaignDifficulty ValidateDifficulty(CampaignDifficulty difficulty) =>
         Enum.IsDefined(difficulty) ? difficulty : throw new ArgumentOutOfRangeException(nameof(difficulty));
 
-    private static int PositiveId(int value, string kind) => value > 0
-        ? value
-        : throw new InvalidDataException($"{kind} IDs must be positive.");
+    private static void EnsurePositive(int id, string kind)
+    {
+        if (id <= 0) throw new InvalidDataException($"{kind} IDs must be positive.");
+    }
 
     private static void EnsureUnique<T>(IEnumerable<T> values, string name) where T : notnull
     {
         var seen = new HashSet<T>();
         if (values.Any(value => !seen.Add(value))) throw new InvalidDataException($"Duplicate {name} were found.");
-    }
-
-    private static void EnsureCraftIds(IEnumerable<CraftSnapshot> values)
-    {
-        var ids = new HashSet<(string Type, int Id)>();
-        foreach (var value in values)
-        {
-            if (!ids.Add((value.RuleId, value.Id)))
-                throw new InvalidDataException("Duplicate craft identity was found.");
-        }
-    }
-
-    private static void EnsureSoldierIds(IEnumerable<SoldierSnapshot> values)
-    {
-        var ids = new HashSet<int>();
-        foreach (var value in values)
-            if (!ids.Add(value.Id)) throw new InvalidDataException("Duplicate soldier ID was found.");
     }
 
     internal sealed class CountryState(

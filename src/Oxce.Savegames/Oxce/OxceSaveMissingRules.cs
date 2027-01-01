@@ -173,8 +173,9 @@ public static partial class OxceSaveAdapter
             _ => true,
         };
 
+        // An entry of 0 is as good as none.
         private ReadOnlyDictionary<string, int> Items(IReadOnlyDictionary<string, int> items) =>
-            new ReadOnlyDictionary<string, int>(items.Where(item => Has(rules.Items, item.Key, "item")).ToDictionary(StringComparer.Ordinal));
+            new ReadOnlyDictionary<string, int>(items.Where(item => item.Value != 0 && Has(rules.Items, item.Key, "item")).ToDictionary(StringComparer.Ordinal));
 
         private CraftSnapshot Craft(CraftSnapshot craft)
         {

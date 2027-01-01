@@ -9,6 +9,10 @@ internal sealed class UnsupportedTickException(string reason) : InvalidOperation
     public string Reason { get; } = reason;
 }
 
+/// <summary>Test-only: a command left a campaign that no promoted tick can copy. No host expects it, so none hides it.</summary>
+internal sealed class CampaignVerificationException(ICampaignCommand command, Exception error)
+    : Exception($"After {command} the campaign cannot go on: {error.Message}", error);
+
 /// <summary>An overflow whose sentence says which number is out of range; that of checked arithmetic names nothing.</summary>
 internal sealed class SupportedRangeException(string reason) : OverflowException(reason);
 
@@ -134,6 +138,35 @@ public sealed partial class CampaignState
         _comparedShadows++;
         ShadowComparisonsInThisFlow.Value++;
         StagingVerification.AssertSame(Capture(), shadow.Capture(), "a new shadow copy");
+    }
+
+    /// <summary>
+    /// Verification only (<see cref="CompareNewShadows"/>), after a command that is over. A direct tick, a landing, a debriefing and most
+    /// commands change the campaign itself, and what they leave is first judged when the next promoted tick copies it, where a bad state
+    /// stops the campaign and is long made. So the tests judge it at once, and where the next tick could run, the copy and its ten
+    /// minutes are tried on a shadow with a stream of its own, which changes nothing. A refusal of that tick is an answer and no defect.
+    /// </summary>
+    private void VerifyAfter(ICampaignCommand command)
+    {
+        if (!CompareNewShadows || ComparedShadows == 0 || _handlers.Query<Battles.ICampaignBattleOptions>() is { HasBattle: true }) return;
+        try
+        {
+            ValidateState();
+            _handlers.Validate();
+            if (_handlers.Operation<World.ICampaignSaveLoad>().DanglingLink() is { } link) throw new InvalidDataException(link);
+            // The next step of time makes the copy itself, and a dogfight has hundreds of steps.
+            if (command is AdvanceCampaignTime or World.AdvanceInterceptions || Ending != 0) return;
+            var next = Time.Advance(out _);
+            if (_handlers.Preflight(next) is not null) return;
+            var shadow = CreateShadow(ownRandom: true);
+            try
+            {
+                var effects = new TimeEffects(shadow);
+                for (var trigger = PromotionLevel; trigger >= CampaignTimeTrigger.FiveSeconds; trigger--) effects.Apply(next, trigger);
+            }
+            catch (Exception error) when (ShadowRefusal(error, "a tick") is not null) { }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException) { throw new CampaignVerificationException(command, error); }
     }
 
     /// <summary>

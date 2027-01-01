@@ -352,12 +352,22 @@ public sealed partial class CampaignState
         }
         if (facility.Ammo > 0 && rule.AmmoItem is { } ammo) ChangeStock(stock, ammo, facility.Ammo);
     }
+
+    /// <summary>Adds to a stock, which an event may have left below 0, or takes from it what must be there; an entry of 0 goes.</summary>
     private static void ChangeStock(Dictionary<RuleHandle<ItemRuleFamily>, int> stock, RuleHandle<ItemRuleFamily> item, int delta)
     {
         var value = checked(stock.GetValueOrDefault(item) + delta);
-        if (value < 0) throw new InvalidDataException("Insufficient facility stock.");
+        if (delta < 0 && value < 0) throw new InvalidDataException("Insufficient facility stock.");
         if (value == 0) stock.Remove(item); else stock[item] = value;
     }
+
+    /// <summary>What an event gives, which can be 0 or less and leave a stock below 0, as <c>ItemContainer::addItem</c> does; an entry of 0 goes.</summary>
+    private static void AddAnyNumber(Dictionary<RuleHandle<ItemRuleFamily>, int> stock, RuleHandle<ItemRuleFamily> item, int quantity)
+    {
+        var value = checked(stock.GetValueOrDefault(item) + quantity);
+        if (value == 0) stock.Remove(item); else stock[item] = value;
+    }
+
     private void PublishFacilityChange(BaseState owner, List<FacilityState> facilities,
         Dictionary<RuleHandle<ItemRuleFamily>, int> stock, long funds, long income, long spending)
     {

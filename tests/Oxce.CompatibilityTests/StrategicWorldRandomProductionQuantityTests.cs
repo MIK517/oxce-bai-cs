@@ -135,9 +135,15 @@ public sealed partial class StrategicWorldHuntingTests
             NextIds = new Dictionary<string, int> { ["oxcePortTransfer"] = 18 },
             Bases = [initial.Bases[0] with { Transfers = [new(17, 4, CampaignTransferKind.Item, "SUPPLY", int.MaxValue)] }],
         };
-        // Three units of nothing leave the stock on its way as it is.
-        AssertTimeRefusedByItsDraws(content, initial, "Incoming quantity for item 'SUPPLY' exceeds the supported range.",
-            static after => after.Bases[0].Transfers.Where(static transfer => transfer.RuleId == "SUPPLY").Sum(static transfer => (long)transfer.Quantity) == int.MaxValue);
+        // The sum of what is on its way has no limit; some seeds draw three units of nothing.
+        var sums = Enumerable.Range(1, 16).Select(seed =>
+        {
+            var played = CampaignState.Restore(initial with { RandomState = (ulong)seed }, content, new SplitMix64RandomSource((ulong)seed));
+            AdvanceUnblocked(played, 1);
+            return played.Capture().Bases[0].Transfers.Sum(static transfer => (long)transfer.Quantity);
+        }).ToArray();
+        Assert.Equal(int.MaxValue, sums.Min());
+        Assert.True(sums.Max() > int.MaxValue);
     }
 
     [Theory]

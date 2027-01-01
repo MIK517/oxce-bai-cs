@@ -2262,17 +2262,17 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Theory]
-    [InlineData(CampaignTransferKind.Item, -1)]
     [InlineData(CampaignTransferKind.Engineer, 0)]
+    [InlineData(CampaignTransferKind.Engineer, -1)]
     [InlineData(CampaignTransferKind.Scientist, 0)]
-    public void ZeroItemTransferCompatibilityDoesNotPermitNegativeOrEmptyStaff(CampaignTransferKind kind, int quantity)
+    public void TransfersOfNobodyAreInvalid(CampaignTransferKind kind, int quantity)
     {
         var content = Load();
         var initial = HuntingSnapshot(content) with { World = new() };
         initial = initial with
         {
             Bases = [initial.Bases[0] with
-        { Transfers = [new(17, 1, kind, kind == CampaignTransferKind.Item ? "SUPPLY" : "", quantity)] }]
+        { Transfers = [new(17, 1, kind, "", quantity)] }]
         };
         Assert.Throws<InvalidDataException>(() => CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
     }
@@ -2420,7 +2420,7 @@ public sealed partial class StrategicWorldHuntingTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public void FreeProductionFutureQuantitiesAreBoundedBeforeMutation(int units)
+    public void FreeProductionSendsQuantitiesWhoseSumPassesTheRange(int units)
     {
         var content = Load($"crafts: [{{type: FUTURE_BOUND_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, refuelItem: SUPPLY, autoPatrol: true}}]\nmanufacture: [{{name: FUTURE_BOUND_PRODUCT, time: 1, producedItems: {{SUPPLY: {int.MaxValue}}}, transferTimes: [1]}}]\nfacilities: [{{type: FUTURE_BOUND_WORKSHOP, mapName: LOGISTICS, workshops: 2}}]\n");
         var initial = HuntingSnapshot(content).WithCraft("SHIP", craft => craft with
@@ -2437,14 +2437,17 @@ public sealed partial class StrategicWorldHuntingTests
             Productions = [new("FUTURE_BOUND_PRODUCT", units, 0, units, false, false, false, new Dictionary<string, int>())],
         }]
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Incoming quantity for item 'SUPPLY' exceeds the supported range.");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(units == 1 ? int.MaxValue + 1L : 2L * int.MaxValue, campaign.Capture().Bases[0].Transfers.Sum(static transfer => (long)transfer.Quantity));
+        Assert.Equal(int.MaxValue, Assert.Single(campaign.QueryStores(0).Items, static item => item.RuleId == "SUPPLY").Incoming);
+        Reload(content, campaign, 81, "past-the-range.sav");
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    public void ProductionCaptivePopulationLimitsIncludeStocksAndFutureArrivals(int delay)
+    public void ProductionAddsACaptiveToAPrisonPastTheRange(int delay)
     {
         var content = Load($"items: [{{type: CAPTIVE_PRODUCT_A, liveAlien: true, prisonType: 0}}, {{type: CAPTIVE_PRODUCT_B, liveAlien: true, prisonType: 0}}]\ncrafts: [{{type: CAPTIVE_BOUND_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, refuelItem: SUPPLY, autoPatrol: true}}]\nmanufacture: [{{name: CAPTIVE_BOUND_PRODUCT, time: 1, producedItems: {{CAPTIVE_PRODUCT_B: 1}}, transferTimes: [{delay}]}}]\nfacilities: [{{type: CAPTIVE_BOUND_WORKSHOP, mapName: LOGISTICS, workshops: 1}}]\n");
         var initial = HuntingSnapshot(content).WithCraft("SHIP", craft => craft with
@@ -2460,8 +2463,11 @@ public sealed partial class StrategicWorldHuntingTests
             Productions = [new("CAPTIVE_BOUND_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
         }]
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Alien containment usage for prison type 0 exceeds the supported range.");
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        AdvanceUnblocked(campaign, 1);
+        var owner = campaign.Capture().Bases[0];
+        Assert.Equal((1, 1 - delay), (owner.Items.GetValueOrDefault("CAPTIVE_PRODUCT_B") + owner.Transfers.Count, owner.Items.GetValueOrDefault("CAPTIVE_PRODUCT_B")));
+        Assert.Equal(int.MaxValue + 1L, campaign.ContainmentUsed(campaign.BaseStates[0], 0));
     }
 
     [Fact]
@@ -3413,13 +3419,14 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void ImportedPersonnelReservationsCannotOverflowQuarters()
+    public void QuartersInUsePastTheRangeAreShownAsItsEnd()
     {
         var content = Load("manufacture: [{name: IMPORTED_PERSONNEL, time: 1, producedItems: {SUPPLY: 0}, spawnedPersonType: STR_ENGINEER}]\n");
-        var initial = HuntingSnapshot(content);
-        initial = initial with { Bases = [initial.Bases[0] with { Soldiers = [], Scientists = 0, Engineers = int.MaxValue, Research = [], Transfers = [], Productions = [new("IMPORTED_PERSONNEL", 0, 0, 1, false, false, false, new Dictionary<string, int>())] }] };
-        var error = Assert.Throws<InvalidDataException>(() => CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
-        Assert.Equal("Base personnel including incoming transfers exceed the supported range.", error.Message);
+        var initial = HuntingSnapshot(content) with { World = new() };
+        initial = initial with { Bases = [initial.Bases[0] with { Soldiers = [], Crafts = [], Scientists = 0, Engineers = int.MaxValue, Research = [], Transfers = [], Productions = [new("IMPORTED_PERSONNEL", 0, 0, 1, false, false, false, new Dictionary<string, int>())] }] };
+        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
+        Assert.Equal(int.MaxValue, campaign.QueryStores(0).UsedQuarters);
+        AdvanceUnblocked(campaign, 130);
     }
 
     [Fact]

@@ -36,6 +36,9 @@ internal interface ICampaignBattleOptions
 {
     /// <summary>The running battle plays with <paramref name="options"/> from its next command, but the players' <c>autoCombat</c> switches stay as they are (ADR 0056); its revision moves once. Nothing without a battle.</summary>
     void UseOptions(BattleOptions options);
+
+    /// <summary>Whether the campaign has a battle, in any phase.</summary>
+    bool HasBattle { get; }
 }
 
 /// <summary>
@@ -58,6 +61,8 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private IBattleTerrainFiles? _loaderFiles;
 
     /// <inheritdoc/>
+    public bool HasBattle => _battle is not null;
+
     public void UseOptions(BattleOptions options)
     {
         if (_battle is null) return;
@@ -387,7 +392,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
         {
             var handle = items.GetRequired(type);
             var left = checked(owner.Items.GetValueOrDefault(handle) + sign * quantity);
-            if (left > 0) owner.Items[handle] = left;
+            if (left > 0 || left < 0 && sign > 0) owner.Items[handle] = left;
             else owner.Items.Remove(handle);
         }
     }

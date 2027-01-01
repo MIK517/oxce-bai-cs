@@ -29,11 +29,11 @@ public sealed class CampaignLogisticsTests
     }
 
     [Fact]
-    public void RestoreRejectsIncomingItemTotalsThatExceedQueryRange()
+    public void RestoreTakesIncomingItemTotalsThatExceedQueryRange()
     {
         var content = LoadFixture();
         var snapshot = Create(content).Capture();
-        var invalidBase = snapshot.Bases[0] with
+        var crowdedBase = snapshot.Bases[0] with
         {
             Transfers =
             [
@@ -41,11 +41,10 @@ public sealed class CampaignLogisticsTests
                 new(2, 1, CampaignTransferKind.Item, "SUPPLY", 1),
             ],
         };
-        var random = new SplitMix64RandomSource(7);
-        var before = random.State;
 
-        Assert.Throws<InvalidDataException>(() => CampaignState.Restore(snapshot with { Bases = [invalidBase] }, content, random));
-        Assert.Equal(before, random.State);
+        var campaign = CampaignState.Restore(snapshot with { Bases = [crowdedBase] }, content, new SplitMix64RandomSource(7));
+
+        Assert.Equal(int.MaxValue, Assert.Single(campaign.QueryStores(0).Items, static item => item.RuleId == "SUPPLY").Incoming);
     }
 
     [Theory]

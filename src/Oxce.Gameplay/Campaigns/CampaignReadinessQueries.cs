@@ -115,12 +115,12 @@ public sealed partial class CampaignState : ICampaignReadinessQuery
         long craft = owner.Crafts.Sum(c => (long)_content.RuntimeRules.Crafts[c.Rule].Value.CostRent) +
             owner.Transfers.Where(t => !t.Delivered && t.Craft is not null).Sum(t =>
                 (long)_content.RuntimeRules.Crafts.GetRequiredValue(t.Craft!.RuleId).CostRent);
-        long personnel = checked((owner.Scientists + owner.Research.Sum(p => p.Assigned) +
-            owner.Transfers.Where(t => !t.Delivered && t.Kind == CampaignTransferKind.Scientist).Sum(t => t.Quantity)) *
-            (long)_content.RuntimeRules.Campaign.CostScientist +
-            (owner.Engineers + owner.Productions.Sum(p => p.Assigned) +
-            owner.Transfers.Where(t => !t.Delivered && t.Kind == CampaignTransferKind.Engineer).Sum(t => t.Quantity)) *
-            (long)_content.RuntimeRules.Campaign.CostEngineer);
+        long personnel = checked(((long)owner.Scientists + owner.Research.Sum(p => (long)p.Assigned) +
+            owner.Transfers.Where(t => !t.Delivered && t.Kind == CampaignTransferKind.Scientist).Sum(t => (long)t.Quantity)) *
+            _content.RuntimeRules.Campaign.CostScientist +
+            ((long)owner.Engineers + owner.Productions.Sum(p => (long)p.Assigned) +
+            owner.Transfers.Where(t => !t.Delivered && t.Kind == CampaignTransferKind.Engineer).Sum(t => (long)t.Quantity)) *
+            _content.RuntimeRules.Campaign.CostEngineer);
         foreach (var soldier in owner.Soldiers.Select(s => (s.Rule, s.Personal?.Rank ?? 0)).Concat(owner.Transfers
             .Where(t => !t.Delivered && t.Soldier is not null).Select(t => (_content.RuntimeRules.Soldiers.GetRequired(t.Soldier!.RuleId), t.Soldier.Personal?.Rank ?? 0))))
         {
