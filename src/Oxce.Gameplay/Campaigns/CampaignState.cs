@@ -153,8 +153,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         set { lock (_transactionGate) _timeProfile = value; }
     }
 
-    internal CampaignTimeProfile? ActiveTimeProfile => _timeProfile;
-
     /// <summary>
     /// The installation's terrain files, which battle generation reads (ADR 0038). The host attaches them; they are
     /// not campaign state, are not saved and are not copied to shadows. Null means battles cannot be generated.

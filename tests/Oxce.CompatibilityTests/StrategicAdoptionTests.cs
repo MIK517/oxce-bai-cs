@@ -63,14 +63,14 @@ public sealed class StrategicAdoptionTests
         "CampaignState._content", "CampaignState._random", "CampaignState._transactionGate", "CampaignState._handlers", "CampaignState.UserOptions",
         "CampaignState._timeProfile", "CampaignState._scriptTags", "CampaignState.Identity", "CampaignState.Options", "CampaignState._battleTerrainFiles",
         "CampaignState.Difficulty", "CampaignState._actor", "CampaignState._faulted", "CampaignState._comparedShadows", "CampaignWorld.campaign>P", "CampaignWorld._damagedBase",
-        "CampaignWorld._destroyedBase", "CampaignWorld._followedWaypointIds", "CampaignWorld._possibleCraftReturns", "CampaignWorld._returnedCraftTargets",
+        "CampaignWorld._destroyedBase", "CampaignWorld._followedWaypointIds", "CampaignWorld._returnedCraftTargets",
         "CampaignWorld._baseRadars", "CampaignWorld._baseRadarEnds", "CampaignWorld._percent", "CampaignWorld._detectionTime",
         "CampaignWorld._detectionShieldCapacity", "CampaignWorld._detectionDamageMaximum", "CampaignWorld._detectionScripts", "CampaignWorld._detectionDefaults",
         "CampaignWorld._detectionFrame", "CampaignWorld._detectionInputs", "CampaignWorld._detectionOutputs",
         "CampaignWorld._detectionUfoStats", "CampaignWorld._detectionUfoBonus", "CampaignWorld._huntingCandidates", "CampaignWorld._huntingFacts",
         "CampaignWorld._eventUfos", "CampaignWorld._eventUfoPositions",
         "CampaignWorld._ufoIsAttackingThisTick", "CampaignWorld._finalResearch",
-        "CampaignWorld._pass", "CampaignWorld._ufoArrivalEndedTick",
+        "CampaignWorld._ufoArrivalEndedTick",
     ];
 
     /// <summary>The fields taken over whose state a snapshot holds: <see cref="EveryPartOfASnapshotIsTakenOverFromTheShadow"/> proves them.</summary>

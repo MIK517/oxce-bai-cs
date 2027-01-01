@@ -8,9 +8,8 @@ using static Oxce.CompatibilityTests.StrategicWorldTestSupport;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// S14: each case the production and stock forecasts of the UFO retargeting inputs cannot bound (the sites that return
-/// <see cref="ForecastLimits.RetargetingInputsUnproven"/>) runs on a shadow, completes and leaves what the same tick leaves when no
-/// hunter needs the forecast.
+/// S14: each case that the forecast of the UFO retargeting inputs could not bound (a random output, a stock that a later project reads)
+/// completes on a shadow and leaves what the same tick leaves without a hunter. The forecast is gone (ADR 0058); the cases stay.
 /// </summary>
 public sealed partial class StrategicWorldHuntingTests
 {
@@ -105,8 +104,7 @@ public sealed partial class StrategicWorldHuntingTests
     [Fact]
     public void AnAutoPatrolRelaunchFromAnUnnamedBaseIsForecastLikeANamedOne()
     {
-        // The hunting forecast refused a relaunching craft of an unnamed base; the reference reads no base name, so the forecast
-        // no longer asks for one and the tick completes as it does for a named base.
+        // The reference reads no base name at a relaunch, so the tick completes as it does for a named base.
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             crafts: [{type: SHIP, fuelMax: 1000, refuelRate: 40, autoPatrol: true}]
             ufos: [{type: UFO_HUNTER, radarRange: 20000}]
@@ -134,8 +132,8 @@ public sealed partial class StrategicWorldHuntingTests
         var adopted = unnamed.Capture();
         Assert.Equivalent(named.Capture() with { Bases = [named.Capture().Bases[0] with { Name = "" }] }, adopted, strict: true);
         Reload(content, unnamed, 17, "retargeting-unnamed-after.sav");
-        // The relaunched craft is airborne from an unnamed base; the craft movement preflight no longer refuses it (the reference
-        // never reads the base's name), so the next tick runs like the named control's.
+        // The relaunched craft is airborne from an unnamed base; the reference
+        // never reads the base's name, so the next tick runs like the named control's.
         var nextExpected = named.Execute(new AdvanceCampaignTime(1)).Events;
         var next = unnamed.Execute(new AdvanceCampaignTime(1)).Events;
         Assert.DoesNotContain(nextExpected, static e => e is CampaignActionBlocked);

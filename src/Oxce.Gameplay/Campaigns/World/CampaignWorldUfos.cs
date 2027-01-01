@@ -34,8 +34,8 @@ internal sealed partial class CampaignWorld
         FindMission(ufo.MissionId) is { } mission ? rule.RaceBonus(mission.Race) : RuntimeUfoStats.Empty;
 
     /// <summary>
-    /// Whether the race bonus fits a UFO's stats. What makes a UFO's part of a command, which has no shadow to refuse on, asks it first;
-    /// a UFO on the ground and one that attacks a base get there without a recharge.
+    /// Whether the race bonus fits a UFO's stats. A UFO that reaches a base, without a recharge, is asked it before the window of the
+    /// base's defenses opens: the answer to that window is a command, which has no shadow to refuse on.
     /// </summary>
     private bool HasUfoStatistics(UfoSnapshot ufo)
     {

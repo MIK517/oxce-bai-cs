@@ -29,9 +29,6 @@ public sealed class CampaignTimeProfile
     /// <summary>The test of a five-second tick's events (ADR 0058), which decides whether the tick is promoted.</summary>
     public const string FiveSecondEvents = PreflightPrefix + "five-second events";
 
-    /// <summary>Prefix of world-simulation preflight steps, which are part of its preflight check.</summary>
-    public const string WorldPrefix = "world simulation/";
-
     private readonly Dictionary<string, int> _indexes = new(StringComparer.Ordinal);
     private readonly List<string> _names = [];
     private long[] _ticks = new long[64];

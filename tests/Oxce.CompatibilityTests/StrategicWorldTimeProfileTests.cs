@@ -34,9 +34,7 @@ public sealed class StrategicWorldTimeProfileTests
         Assert.Same(profile, profiled.TimeProfile);
         Assert.Null(plain.TimeProfile);
         var calls = profile.Entries.ToDictionary(static entry => entry.Name, static entry => entry.Calls);
-        Assert.Equal(2, calls[CampaignTimeProfile.PreflightPrefix + "world simulation"]);
-        Assert.Equal(2, calls[CampaignTimeProfile.WorldPrefix + "HuntingReason"]);
-        Assert.Equal(2, calls[CampaignTimeProfile.WorldPrefix + "FlightFuelRefundReason"]);
+        Assert.Equal(2, calls[CampaignTimeProfile.PreflightPrefix + "craft servicing"]);
         Assert.Equal(238, calls[CampaignTimeProfile.FiveSecondEvents]);
         Assert.Equal(240, calls[CampaignTimeProfile.ApplyPrefix + "world craft movement"]);
         Assert.All(profile.Entries, static entry => Assert.True(entry.Elapsed >= TimeSpan.Zero));
@@ -67,8 +65,8 @@ public sealed class StrategicWorldTimeProfileTests
         // Every tick's handlers are recorded once, on the shadow or not. Only a promoted tick is preflighted, on its shadow, at its
         // start and after its half-hour level; what holds the clock is checked on the campaign for every tick.
         Assert.Equal(720, calls[CampaignTimeProfile.ApplyPrefix + "world craft movement"]);
-        Assert.Equal(9, calls[CampaignTimeProfile.PreflightPrefix + "world simulation"]);
+        Assert.Equal(9, calls[CampaignTimeProfile.PreflightPrefix + "craft servicing"]);
         Assert.Equal(714, calls[CampaignTimeProfile.FiveSecondEvents]);
-        Assert.Equal(729, calls[CampaignTimeProfile.PreflightPrefix + "destroyed crafts"]);
+        Assert.Equal(729, calls[CampaignTimeProfile.PreflightPrefix + "landing confirmations"]);
     }
 }

@@ -37,7 +37,6 @@ internal interface ICampaignResearchPreflight
 {
     bool TryForecastDailyStocks(ref long work, out DailyResearchStockForecast forecast, bool includeDiscoveries = false);
     bool TryForecastDailyWorldStocks(ref long work, out DailyResearchStockForecast forecast);
-    bool HasDisabledDailyProjects(ref long work);
 }
 
 /// <summary>World arcs use SavedGame::addFinishedResearch, without daily project side effects.</summary>
@@ -840,7 +839,8 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             var craftTargets = materialPlan.Where(material => material.Craft is not null)
                 .Select(material => (material.Id, material.Craft!.Id)).ToArray();
             if (_handlers.Operation<World.ICampaignCraftRemoval>().PlanReason(craftTargets) is { } removalReason)
-                return removalReason;
+                // A command answers with the reason; in a tick it is no reason of the project's to stop for.
+                return effects is null ? removalReason : throw new UnsupportedTickException(removalReason);
         }
         foreach (var material in materialPlan)
         {
@@ -1121,9 +1121,8 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         // Loaded reference saves assign transfer IDs without a matching counter, so allocation must
         // skip every existing ID exactly like the logistics and transformation paths.
         var transferId = NextTransferId();
-        // A tick the forecast of the arrivals' identities did not prove (a marked one) is not bounded beforehand: the transfer that
-        // cannot be numbered stops it.
-        if (transferId == int.MaxValue) throw new UnsupportedTickException("Production arrivals exhaust the transfer identity range.");
+        // An arrival of production or research, or a crew member who leaves a lost craft: a transfer that cannot be numbered refuses the tick.
+        if (transferId == int.MaxValue) throw new UnsupportedTickException("Transfer identity range is exhausted.");
         _nextIds["oxcePortTransfer"] = transferId + 1;
         owner.Transfers.Add(new(transferId, hours, kind, ruleId, quantity, soldier, craft)
         {

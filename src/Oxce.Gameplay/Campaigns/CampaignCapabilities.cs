@@ -92,16 +92,12 @@ internal static class CampaignPreflightOrder
     public const int Interceptions = 120;
     public const int Battle = 121;
     public const int Landings = 122;
-    public const int DestroyedCrafts = 125;
     // The checks up to here read what holds the clock as it stands: all that the campaign checks before a promoted tick
     // (ADR 0058). The rest runs on the shadow.
-    public const int LastOfTheClock = DestroyedCrafts;
-    public const int WorldSimulation = 150;
-    public const int CraftMovement = 200;
+    public const int LastOfTheClock = Landings;
     public const int MonthlyWorldScheduling = 350;
     public const int Servicing = 400;
     public const int ResearchProduction = 500;
-    public const int ProductionCraftTargets = 510;
     public const int Transfers = 600;
 }
 

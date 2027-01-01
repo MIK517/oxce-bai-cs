@@ -8,58 +8,9 @@ namespace Oxce.Gameplay.Campaigns.World;
 /// </summary>
 internal sealed partial class CampaignWorld
 {
-
-    private void RegisterCraftLosses(CampaignCapabilityRegistry registry)
-    {
-        registry.Preflight(CampaignPreflightOrder.DestroyedCrafts, "destroyed crafts", (_, _, _) => DestroyedCraftReason());
+    private void RegisterCraftLosses(CampaignCapabilityRegistry registry) =>
         registry.Timed(CampaignTimeTrigger.OneDay, CampaignTimeOrder.DayDogfightExperience,
             "dogfight experience cache", ClearDailyDogfightExperience);
-    }
-
-    // Every input of a destroyed craft's loss is checked before the tick. Evacuation draws a percent roll
-    // for each crew member; those who fail die with the craft. Every crew member may be evacuated, so
-    // transfer identities are reserved for all of them.
-    private string? DestroyedCraftReason()
-    {
-        var rules = campaign.Content.RuntimeRules;
-        var settings = rules.Campaign.Interception;
-        var transfers = 0;
-        var losses = 0;
-        foreach (var owner in campaign.BaseStates)
-        {
-            foreach (var craft in owner.Crafts)
-            {
-                if (craft.Logistics is not { } state || !IsLostCraft(state, rules.Crafts[craft.Rule].Value)) continue;
-                var type = rules.Crafts.GetExternalId(craft.Rule);
-                foreach (var soldier in owner.Soldiers)
-                {
-                    if (soldier.Personal is not { } personal || personal.CraftType != type || personal.CraftId != craft.Id) continue;
-                    transfers++;
-                }
-                if (CraftLossActivityReason(state, rules.Crafts[craft.Rule].Value.Score) is { } activity) return activity;
-                if (((ICampaignCraftRemoval)this).PlanReason([(type, craft.Id)]) is { } removal) return removal;
-                foreach (var ufo in _ufos)
-                    if (ufo.Destination is { Kind: WorldTargetKind.Craft } target && target.TypeId == type && target.Id == craft.Id &&
-                        ufo.OriginalWaypoint is not { IsNormalized: true }) return HuntStateReason;
-                losses++;
-            }
-        }
-        if (losses == 0) return null;
-        if (losses > int.MaxValue - _craftLostDogfight) return "Lost craft count exceeds the supported range.";
-        return campaign.CanQueueTransfers(transfers) ? null : "Transfer identity range is exhausted.";
-    }
-
-    // Kept out of the craft loop so its closure is only allocated for a destroyed craft.
-    private string? CraftLossActivityReason(CraftLogisticsState state, int score)
-    {
-        string? reason = null;
-        AddXcomActivity(new WorldPosition(state.Longitude, state.Latitude), -score, (_, _, history, change) =>
-        {
-            if ((long)history[^1] + change is < int.MinValue or > int.MaxValue)
-                reason = ForecastLimits.XcomActivityRange;
-        });
-        return reason;
-    }
 
     /// <summary>The start of the craft loop for a craft destroyed in an interception.</summary>
     private void LoseDestroyedCraft(CampaignState.BaseState owner, int index)
@@ -90,11 +41,12 @@ internal sealed partial class CampaignWorld
         {
             var ufo = _ufos[ufoIndex];
             if (ufo.Destination is not { Kind: WorldTargetKind.Craft } target || target.TypeId != type || target.Id != craft.Id) continue;
+            if (ufo.OriginalWaypoint is not { IsNormalized: true }) throw new UnsupportedTickException(HuntStateReason);
             _ufos[ufoIndex] = WorldHunting.RestoreAndAim(ufo);
         }
         owner.Crafts.RemoveAt(index);
         ((ICampaignCraftRemoval)this).Removed(type, craft.Id, null);
-        _craftLostDogfight++;
+        _craftLostDogfight = checked(_craftLostDogfight + 1);
     }
 
     /// <summary>

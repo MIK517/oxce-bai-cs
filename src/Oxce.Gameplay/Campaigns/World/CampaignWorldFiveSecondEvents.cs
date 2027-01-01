@@ -129,8 +129,7 @@ internal sealed partial class CampaignWorld : IFiveSecondEvents
         if (!CraftLogistics.TryEffectiveGeoscapeShields(rule, state.Weapons, rules, out _, out _)) return FiveSecondEvent.CraftNumbers;
         if (state.Status != "STR_OUT") return FiveSecondEvent.None;
         var from = new WorldPosition(state.Longitude, state.Latitude);
-        if (!CraftLogistics.TryEffectiveSpeedMaximum(rule, state.Weapons, rules, out var maximum) || state.Fuel < 0 || state.Takeoff < 0 || !from.IsNormalized)
-            return FiveSecondEvent.CraftNumbers;
+        if (AirborneCraftReason(state, rule, out var maximum) is not null) return FiveSecondEvent.CraftNumbers;
         if (state.Destination is not { } destination) return FiveSecondEvent.None;
         var speed = state.Speed;
         if (LosesPursuit(destination, out var target, out var to, out _, out var returnHome))

@@ -266,28 +266,6 @@ public sealed class StrategicWorldCraftOperationsTests
     }
 
     [Fact]
-    public void SelfEscortBlocksBeforeTimeAdvances()
-    {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = ReadyCampaign(content);
-        var snapshot = campaign.Capture();
-        var ship = Ship(snapshot);
-        var following = ship with
-        {
-            Logistics = ship.Logistics! with
-            {
-                Status = "STR_OUT",
-                Speed = 6000,
-                Destination = new WorldTargetReference(WorldTargetKind.Craft, "SHIP", ship.Id, 0.2, 0.1),
-            }
-        };
-        var restored = CampaignState.Restore(snapshot.WithCraft("SHIP", _ => following), content,
-            new SplitMix64RandomSource(34));
-
-        AssertTimeBlocked(restored, "A craft cannot escort itself.");
-    }
-
-    [Fact]
     public void AnAirborneCraftOfAnUnnamedBaseFliesLikeANamedBasesCraft()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
@@ -328,10 +306,9 @@ public sealed class StrategicWorldCraftOperationsTests
     }
 
     [Theory]
-    [InlineData("patrol", "Craft auto-patrol coordinates are invalid.")]
     [InlineData("takeoff", "Airborne craft fuel or takeoff state is out of range.")]
     [InlineData("position", "Airborne craft coordinates are invalid.")]
-    public void InvalidCraftFlightStateReportsItsPreflightReason(string condition, string reason)
+    public void ACraftInFlightWithAnInvalidStateRefusesTheTick(string condition, string reason)
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var campaign = ReadyCampaign(content);
@@ -340,7 +317,6 @@ public sealed class StrategicWorldCraftOperationsTests
         var logistics = craft.Logistics! with { Status = "STR_OUT" };
         logistics = condition switch
         {
-            "patrol" => logistics with { IsAutoPatrolling = true, AutoPatrolLongitude = 7 },
             "takeoff" => logistics with { Takeoff = -1 },
             "position" => logistics with { Longitude = 7 },
             _ => throw new ArgumentOutOfRangeException(nameof(condition)),
@@ -352,7 +328,7 @@ public sealed class StrategicWorldCraftOperationsTests
     }
 
     [Fact]
-    public void CraftSpeedOverflowReportsItsPreflightReason()
+    public void ACraftInFlightWhoseSpeedPassesTheRangeRefusesTheTick()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world-speed-range.rul");
         var campaign = ReadyCampaign(content);
@@ -370,7 +346,7 @@ public sealed class StrategicWorldCraftOperationsTests
     [Fact]
     public void AnExpiringSiteRefusesAFollowerWhoseSpeedIsOutOfRange()
     {
-        // The check of craft movement looks at crafts that are out only, so the site's own check decides here.
+        // The craft pass asks crafts that are out only, so the site's own check decides here.
         var content = StrategicReadinessTestContent.Load(["strategic-world-speed-range.rul", "strategic-site-timer.rul"]);
         var snapshot = ReadyCampaign(content).Capture();
         snapshot = snapshot.WithCraft("SHIP", craft => craft with

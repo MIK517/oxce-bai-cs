@@ -4,8 +4,8 @@ namespace Oxce.Gameplay.Campaigns.World;
 
 /// <summary>
 /// The strategic world capability: alien missions, UFOs, mission sites, alien bases, player
-/// waypoints, scheduled events and the alien strategy table. Timed handlers own supported
-/// transitions; preflight prevents unavailable world and later-phase effects from mutating a tick.
+/// waypoints, scheduled events and the alien strategy table. Timed handlers own the
+/// transitions; each checks what it needs where it uses it, and a refusal ends the tick's shadow (ADR 0058).
 /// Reference: <c>Savegame/SavedGame.cpp</c> load/save of the world sections, <c>AlienMission.cpp</c>,
 /// <c>Ufo.cpp</c>, <c>MissionSite.cpp</c>, <c>AlienBase.cpp</c>, <c>Waypoint.cpp</c>,
 /// <c>GeoscapeEvent.cpp</c> and <c>AlienStrategy.cpp</c> at 4df3a5e.
@@ -35,7 +35,6 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         registry.Initialize(Initialize);
         registry.Transient("world windows and queues", this, static (source, shadow) => source.CopyTransientTo(shadow));
         registry.Adopt("world", this, static (shadow, campaign) => shadow.MoveTo(campaign));
-        registry.Preflight(CampaignPreflightOrder.WorldSimulation, "world simulation", (_, highest, speed) => LiveWorldReason(highest, speed));
         RegisterUfoOperations(registry);
         RegisterHunting(registry);
         RegisterMissionOperations(registry);
@@ -641,23 +640,6 @@ internal sealed partial class CampaignWorld(CampaignState campaign) : ICampaignC
         if (reference.Kind != WorldTargetKind.Craft) ValidatePosition(reference.Position, what);
         else if (!double.IsFinite(reference.Position.Longitude) || !double.IsFinite(reference.Position.Latitude))
             throw new InvalidDataException($"A {what} position is not finite.");
-    }
-
-    /// <summary>The reason live world state blocks time until its handlers exist.</summary>
-    private string? LiveWorldReason(CampaignTimeTrigger highest, CampaignTimeSpeed speed)
-    {
-        // Opt-in timing of each step (CampaignTimeProfile); a no-op without a profile.
-        const string Step = CampaignTimeProfile.WorldPrefix;
-        var steps = new CampaignTimeProfile.Steps(campaign.ActiveTimeProfile);
-        _pass.BeginWorld();
-        steps.Mark(Step + nameof(WorldPreflightPass.BeginWorld));
-        if (FlightFuelValuesReason(highest) is { } fuelValuesReason) return fuelValuesReason;
-        steps.Mark(Step + nameof(FlightFuelValuesReason));
-        if (HuntingReason(highest, speed) is { } huntingReason) return huntingReason;
-        steps.Mark(Step + nameof(HuntingReason));
-        if (FlightFuelRefundReason(highest) is { } fuelRefundReason) return fuelRefundReason;
-        steps.Mark(Step + nameof(FlightFuelRefundReason));
-        return null;
     }
 
     private CampaignWorldUfoDetails UfoDetails(UfoSnapshot ufo)

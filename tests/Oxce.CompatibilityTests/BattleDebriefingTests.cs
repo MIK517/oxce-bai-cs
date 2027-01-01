@@ -281,15 +281,15 @@ public sealed class BattleDebriefingTests
     }
 
     [Fact]
-    public void ALostLandedUfoWhoseNumbersPassTheRangeIsRefusedBeforeAnythingChanges()
+    public void ALostLandedUfoWhoseNumbersPassTheRangeIsNoMatterForTheDebriefing()
     {
-        // Phase 8 branch 6 S9: the loss reads the UFO's stats on the campaign itself; one that takes off again needs none.
+        // The loss reads the UFO's mission, race, region and wave. A won battle has no other answer than its debriefing.
         var arena = Landed(rules: static rules => Replaced(rules, "\nufos:\n",
             "\nufos:\n  - type: UFO_HUNTER\n    shieldRechargeInGeoscape: 2147483647\n    raceBonus: {RACE_A: {shieldRechargeInGeoscape: 1}}\n"),
             adjust: static snapshot => snapshot with { World = snapshot.World with { Ufos = [snapshot.World.Ufos[0] with { RuleId = "UFO_HUNTER" }] } });
-        Assert.Contains("UFO statistics with the race bonus exceed the supported range.", BattleDebriefing.Refusal(arena.Campaign, arena.Battle)!.Text, StringComparison.Ordinal);
-        arena.Battle.AbortMission();
         Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+        Debrief(arena);
+        Assert.Empty(arena.Campaign.Capture().World.Ufos);
     }
 
     [Fact]

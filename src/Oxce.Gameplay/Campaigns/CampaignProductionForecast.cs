@@ -12,7 +12,6 @@ internal interface ICampaignProductionPreflight
         Dictionary<int, Dictionary<RuleHandle<ItemRuleFamily>, int>> stockUncertainty,
         int? nextResearchTransferId, bool uncertainResearch, IReadOnlyList<CustomCounterChange>? researchCounters,
         CampaignTimeTrigger highest, ref long work);
-    string? CraftRemovalWork(int ufos, CampaignTimeTrigger highest, ref long work, out IReadOnlySet<string> types);
     (long Minimum, long Maximum) CraftCounter(string name, CampaignTimeTrigger highest,
         (long Minimum, long Maximum) before);
 }
@@ -20,43 +19,6 @@ internal interface ICampaignProductionPreflight
 public sealed partial class CampaignState
 {
     internal ICampaignProductionPreflight ProductionPreflight => _handlers.Operation<ICampaignProductionPreflight>();
-
-    string? ICampaignProductionPreflight.CraftRemovalWork(int ufos, CampaignTimeTrigger highest, ref long work, out IReadOnlySet<string> types)
-    {
-        types = System.Collections.Frozen.FrozenSet<string>.Empty;
-        if (highest < CampaignTimeTrigger.OneHour) return null;
-        HashSet<string>? possibleTypes = null;
-        const string reason = ForecastLimits.CraftTargetRemovalWork;
-        long actors = ufos, removals = 0;
-        var rules = _content.RuntimeRules;
-        foreach (var owner in _bases)
-        {
-            actors += owner.Crafts.Count + owner.Transfers.Count(transfer => !transfer.Delivered && transfer.Craft is not null && transfer.Hours <= 1);
-            work += owner.Transfers.Count;
-            if (ForecastProductionAssignments(owner, highest, out var assignments, ref work) is { } staffing) return staffing;
-            for (var index = 0; index < owner.Productions.Count; index++)
-            {
-                var project = owner.Productions[index]; var rule = rules.Manufacture[project.Rule].Value;
-                work += rule.RequiredMaterials.Count + (long)rule.ProducedMaterials.Count;
-                if (work > ForecastLimits.Work) return reason;
-                var units = ProductionProgress.Requested(rule.Time, project.Spent, assignments[index], project.Amount, project.Infinite);
-                var starts = units - (!project.Infinite && ProductionProgress.Produced(rule.Time,
-                    project.Spent + assignments[index], project.Amount) >= project.Amount && units != 0 ? 1 : 0);
-                foreach (var material in rule.RequiredMaterials)
-                    if (material.Craft is { } craft && starts > 0)
-                    {
-                        removals += starts;
-                        (possibleTypes ??= new(StringComparer.Ordinal)).Add(rules.Crafts.GetExternalId(craft));
-                    }
-                foreach (var material in rule.ProducedMaterials)
-                    if (material.Craft is not null) actors = Math.Min(1_000_001, actors + Math.Min(1_000_001, units * (long)material.Quantity));
-            }
-        }
-        if (removals != 0 && (actors > ForecastLimits.Work || removals > (ForecastLimits.Work - work) / Math.Max(1, actors))) return reason;
-        work += removals * actors;
-        if (possibleTypes is not null) types = possibleTypes;
-        return null;
-    }
 
     (long Minimum, long Maximum) ICampaignProductionPreflight.CraftCounter(string name, CampaignTimeTrigger highest,
         (long Minimum, long Maximum) before)

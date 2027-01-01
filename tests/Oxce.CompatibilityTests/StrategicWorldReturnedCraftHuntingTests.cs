@@ -64,7 +64,7 @@ public sealed class StrategicWorldReturnedCraftHuntingTests
     }
 
     [Fact]
-    public void NonArrivalRetainsHuntingAndCorruptOriginalRemainsAtomic()
+    public void NonArrivalRetainsHuntingAndAnArrivalNeedsTheOriginalWaypoint()
     {
         var content = Content(true);
         var initial = Snapshot(content, 5);

@@ -199,10 +199,10 @@ public sealed class StrategicWorldCraftRadarTests
     }
 
     [Theory]
-    [InlineData("longitude", "Craft auto-patrol coordinates are invalid.")]
-    [InlineData("latitude", "Craft auto-patrol coordinates are invalid.")]
-    [InlineData("speed", "Craft speed exceeds the supported range.")]
-    public void IncomingCraftConditionsAreCheckedBeforeTheirArrivalTick(string condition, string reason)
+    [InlineData("longitude")]
+    [InlineData("latitude")]
+    [InlineData("speed")]
+    public void AnIncomingCraftIsAskedItsSpeedWhereItIsLaunchedAndItsPatrolPointIsPutOnTheGlobe(string condition)
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = CreateSnapshot(content, "Incoming craft preflight");
@@ -212,7 +212,7 @@ public sealed class StrategicWorldCraftRadarTests
         {
             Logistics = incoming.Logistics! with
             {
-                Damage = condition == "destroyed" ? 100 : 0,
+                Damage = 0,
                 AutoPatrolLongitude = condition == "longitude" ? 7 : 0.3,
                 AutoPatrolLatitude = condition == "latitude" ? 2 : 0.1,
                 Weapons = condition == "speed" ? [new CraftWeaponSnapshot("SPEED_EXCESS", 0), null] : [null, null],
@@ -226,7 +226,13 @@ public sealed class StrategicWorldCraftRadarTests
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(90));
         AdvanceOne(campaign); // No arrival at 1:59:55, so the invalid incoming state is still inert.
-        AssertTimeBlocked(campaign, reason); // No time, transfers, fuel, RNG or waypoints may change.
+        if (condition == "speed") AssertTimeBlocked(campaign, "Craft speed exceeds the supported range."); // No time, transfers, fuel, RNG or waypoints may change.
+        else
+        {
+            AdvanceUnblocked(campaign, 1);
+            Assert.Equal(WorldPosition.Fold(incoming.Logistics!.AutoPatrolLongitude, incoming.Logistics.AutoPatrolLatitude),
+                Assert.Single(campaign.Capture().World.Waypoints).Position);
+        }
 
         var delayed = CampaignState.Restore(snapshot with
         {

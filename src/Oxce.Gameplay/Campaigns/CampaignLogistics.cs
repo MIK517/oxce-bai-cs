@@ -471,9 +471,6 @@ public sealed partial class CampaignState
             });
     }
 
-    /// <summary>Whether <paramref name="count"/> more transfers can still get identities.</summary>
-    internal bool CanQueueTransfers(int count) => NextTransferId() <= int.MaxValue - count;
-
     private int NextTransferId()
     {
         const string key = "oxcePortTransfer";

@@ -62,8 +62,7 @@ public sealed class StrategicWorldDailyResearchQuantityIdentityTests
         var content = Content(person);
         var counter = person ? "STR_SOLDIER" : "PRODUCED_CRAFT";
         var initial = Snapshot(content, 17, counter, int.MaxValue);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            person ? "Research custom counters exceed the supported range." : "Craft production exhausts the craft identity range.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), "Research custom counters exceed the supported range.");
         initial = initial with { Bases = [initial.Bases[0] with { Productions = [] }] };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
             "Research custom counters exceed the supported range.");
@@ -83,7 +82,7 @@ public sealed class StrategicWorldDailyResearchQuantityIdentityTests
         var content = StrategicWorldDailyResearchQuantityTests.Content(false, int.MaxValue - 1, int.MaxValue);
         var initial = StrategicWorldDailyResearchQuantityTests.Snapshot(content, 17, false);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Research arrivals exceed the supported stock range.");
+            OutOfRange("the day's tick"));
     }
 
     internal static RuntimeContent Content(bool person, bool floorRewardTrace = false, bool differentFinalCounters = false)

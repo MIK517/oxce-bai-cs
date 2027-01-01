@@ -55,13 +55,12 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
         if (removed && _missions.Find(candidate => candidate.Id == battleUfo.MissionId) is { LiveUfos: <= 0 }) return "Destroyed UFO count exceeds its mission's live count.";
         if (battleUfo.Status == UfoStatus.Landed && !aborted && anySurvivor && campaign.MonthsPassed > -1)
         {
-            if (!HasUfoStatistics(battleUfo)) return UfoStatisticsReason;
             // The retaliation and the damage's interrupt roll run on overlays first, with the stream put back.
             return campaign.Random.WithStreamRestored(() =>
             {
                 var forecast = new InterceptionWorld(this, forecast: true, []);
                 var craftBase = campaign.BaseStates.FirstOrDefault(static owner => owner.Crafts.Any(static craft => craft.Logistics is { InBattlescape: true }));
-                LandedUfoLoss(forecast, CreateInterceptionUfo(battleUfo), craftBase?.Id ?? -1);
+                LandedUfoLoss(forecast, LostUfo(battleUfo), craftBase?.Id ?? -1);
                 return forecast.Reason;
             });
         }
@@ -158,7 +157,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
             _ufos[index] = ufo with { SecondsRemaining = 5 };
             return result;
         }
-        if (campaign.MonthsPassed > -1 && ufo.Status == UfoStatus.Landed) LandedUfoLoss(new InterceptionWorld(this, forecast: false, []), CreateInterceptionUfo(ufo), craftBaseId);
+        if (campaign.MonthsPassed > -1 && ufo.Status == UfoStatus.Landed) LandedUfoLoss(new InterceptionWorld(this, forecast: false, []), LostUfo(ufo), craftBaseId);
         DeleteUfo(_ufos.FindIndex(candidate => candidate.UniqueId == ufo.UniqueId));
         return result;
     }

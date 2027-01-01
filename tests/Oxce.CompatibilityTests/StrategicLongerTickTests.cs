@@ -116,13 +116,13 @@ public sealed class StrategicLongerTickTests
     {
         List<string> trace = [];
         var campaign = Build(Time(tick), trace, static (_, own, registry) =>
-            registry.Preflight(CampaignPreflightOrder.LastOfTheClock - 1, "test hold", (_, _) => own ? "Test hold." : null));
+            registry.Preflight(CampaignPreflightOrder.LastOfTheClock - 3, "test hold", (_, _) => own ? "Test hold." : null));
         AssertTimeRefused(campaign, "Test hold.");
         Assert.Empty(trace);
         Assert.Equal(
             [CampaignPreflightOrder.MonthlyReport, CampaignPreflightOrder.EventWindows, CampaignPreflightOrder.ContainmentDecision, CampaignPreflightOrder.Interceptions,
-                CampaignPreflightOrder.Battle, CampaignPreflightOrder.Landings, CampaignPreflightOrder.DestroyedCrafts],
-            [110, 112, 113, 120, 121, 122, CampaignPreflightOrder.LastOfTheClock]);
+                CampaignPreflightOrder.Battle, CampaignPreflightOrder.Landings],
+            [110, 112, 113, 120, 121, CampaignPreflightOrder.LastOfTheClock]);
     }
 
     [Fact]

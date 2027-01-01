@@ -22,29 +22,7 @@ internal interface ICampaignCraftRemoval
 
 internal sealed partial class CampaignWorld : ICampaignCraftRemoval
 {
-    private void RegisterCraftRemoval(CampaignCapabilityRegistry registry)
-    {
-        registry.Operation<ICampaignCraftRemoval>(this);
-        registry.Preflight(CampaignPreflightOrder.ProductionCraftTargets, "craft target removal", (_, highest, _) =>
-        {
-            long work = 0;
-            if (campaign.ProductionPreflight.CraftRemovalWork(_ufos.Count, highest, ref work, out var types) is { } reason) return reason;
-            if (types.Count == 0) return null;
-            List<(string TypeId, int Id)> targets = [];
-            foreach (var owner in campaign.BaseStates)
-            {
-                foreach (var craft in owner.Crafts)
-                {
-                    var type = campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule);
-                    if (types.Contains(type)) targets.Add((type, craft.Id));
-                }
-                foreach (var transfer in owner.Transfers)
-                    if (!transfer.Delivered && transfer.Hours <= 1 && transfer.Craft is { } craft && types.Contains(craft.RuleId))
-                        targets.Add((craft.RuleId, craft.Id));
-            }
-            return ((ICampaignCraftRemoval)this).PlanReason(targets);
-        });
-    }
+    private void RegisterCraftRemoval(CampaignCapabilityRegistry registry) => registry.Operation<ICampaignCraftRemoval>(this);
 
     string? ICampaignCraftRemoval.PlanReason(IReadOnlyList<(string TypeId, int Id)> targets)
     {

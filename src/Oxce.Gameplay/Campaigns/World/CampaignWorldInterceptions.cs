@@ -1,6 +1,7 @@
 using Oxce.Core.Random;
 using Oxce.Gameplay.Campaigns.World.Interception;
 using Oxce.Mods.Rulesets.CampaignStart;
+using Oxce.Mods.Rulesets.Runtime;
 
 namespace Oxce.Gameplay.Campaigns.World;
 
@@ -357,17 +358,24 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
             Refresh(existing, snapshot);
             return existing;
         }
-        var ufo = CreateInterceptionUfo(snapshot);
+        var rule = campaign.Content.RuntimeRules.Ufos.GetRequiredValue(snapshot.RuleId);
+        var ufo = CreateInterceptionUfo(snapshot, rule, rule.Stats.WithBonus(UfoRaceBonus(rule, snapshot)));
         _interceptionUfos.Add(snapshot.UniqueId, ufo);
         return ufo;
     }
 
-    /// <summary>The dogfight's view of a UFO, not kept: the debriefing's retaliation reads the UFO through it.</summary>
-    private DogfightUfo CreateInterceptionUfo(UfoSnapshot snapshot)
+    /// <summary>
+    /// The view of a UFO that was lost on the ground, not kept: the debriefing's retaliation reads the UFO through it, but none of its
+    /// numbers, so the race's bonus, whose sum may pass the range, is left out.
+    /// </summary>
+    private DogfightUfo LostUfo(UfoSnapshot snapshot)
     {
-        var rules = campaign.Content.RuntimeRules;
-        var rule = rules.Ufos.GetRequiredValue(snapshot.RuleId);
-        var stats = rule.Stats.WithBonus(UfoRaceBonus(rule, snapshot));
+        var rule = campaign.Content.RuntimeRules.Ufos.GetRequiredValue(snapshot.RuleId);
+        return CreateInterceptionUfo(snapshot, rule, rule.Stats);
+    }
+
+    private DogfightUfo CreateInterceptionUfo(UfoSnapshot snapshot, RuntimeUfoRule rule, RuntimeUfoStats stats)
+    {
         var ufo = new DogfightUfo
         {
             Key = snapshot.UniqueId,

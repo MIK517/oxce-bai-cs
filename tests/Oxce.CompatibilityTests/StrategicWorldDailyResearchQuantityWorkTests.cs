@@ -9,7 +9,7 @@ namespace Oxce.CompatibilityTests;
 public sealed class StrategicWorldDailyResearchQuantityWorkTests
 {
     [Fact]
-    public void FailedCachedWorldProjectionStillConsumesItsCallerWorkBudget()
+    public void AFailedWorldProjectionStillConsumesItsCallersWorkBudget()
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var labels = string.Join(", ", Enumerable.Range(0, 257).Select(index => "WORK_REWARD_" + index));
@@ -31,10 +31,5 @@ public sealed class StrategicWorldDailyResearchQuantityWorkTests
         Assert.False(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out _));
         Assert.True(work > 1_000_000);
         Assert.Equivalent(initial, campaign.Capture(), strict: true);
-        // The tick runs on a shadow, whose budgets are lifted (ADR 0058).
-        AssertTimeBlocked(campaign, "UFO retargeting exceeds the supported work limit.");
-        var adopted = campaign.Capture();
-        var control = CampaignState.Restore(adopted, content, new SplitMix64RandomSource(adopted.RandomState));
-        AssertContinuesLike(control, campaign, 1);
     }
 }

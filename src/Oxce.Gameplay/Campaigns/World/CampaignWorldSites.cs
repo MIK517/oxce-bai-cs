@@ -127,46 +127,11 @@ internal sealed partial class CampaignWorld
             if (_sites[index].UfoUniqueId != 0 && UfoIndex(_sites[index].UfoUniqueId) < 0) _sites[index] = _sites[index] with { UfoUniqueId = 0 };
     }
 
-    private bool SiteExpiresThisTick(MissionSiteSnapshot site, CampaignTimeTrigger highest)
-    {
-        if (highest < CampaignTimeTrigger.ThirtyMinutes || site.SecondsRemaining >= 30 * 60 ||
-            highest >= CampaignTimeTrigger.OneHour && !site.Detected) return false;
-        var key = (site.DeploymentId, site.Id, highest);
-        if (_pass.SiteExpiryForecast.TryGetValue(key, out var expires)) return expires;
-        var rule = campaign.Content.RuntimeRules.AlienMissions[
-            campaign.Content.RuntimeRules.AlienMissions.GetRequired(site.MissionRuleId)].Value;
-        // Dormant UFO projections revisit the sites, so each site's followers are looked for once in a pass.
-        expires = rule.DespawnEvenIfTargeted || !SiteHasFollowers(site);
-        _pass.SiteExpiryForecast.Add(key, expires);
-        return expires;
-    }
-
     /// <summary>The site's despawn event: AlienDeployment::chooseDespawnEvent, then an instant event.</summary>
     private void SpawnSiteDespawnEvent(RuntimeAlienDeploymentRule deployment, CampaignState.TimeEffects effects) =>
         SpawnInstantEvent(WorldAlienMissionGeneration.Choose(deployment.DespawnEvents, campaign.Random, MissionSiteWeightsReason), effects);
 
     internal static UfoSnapshot RestoreUfoOriginalWaypoint(UfoSnapshot ufo) => WorldHunting.Restore(ufo);
-
-    // Pure forecast for handlers that run after the half-hour site loop: ten-minute
-    // base detection, five-second flight and craft interception/deployment guards.
-    private UfoSnapshot UfoAfterTimedTransitions(UfoSnapshot ufo, CampaignTimeTrigger highest)
-    {
-        ufo = WorldCrashedUfo.FiveSeconds(highest >= CampaignTimeTrigger.ThirtyMinutes ? WorldCrashedUfo.HalfHour(ufo) : ufo);
-        if (highest < CampaignTimeTrigger.ThirtyMinutes) return ufo;
-        if (ufo.Status is UfoStatus.Flying or UfoStatus.Destroyed && ufo.Destination?.Kind != WorldTargetKind.MissionSite) return ufo;
-        foreach (var site in _sites)
-        {
-            if (!SiteExpiresThisTick(site, highest)) continue;
-            if (site.UfoUniqueId == ufo.UniqueId)
-            {
-                if (ufo.Status == UfoStatus.Crashed) ufo = WorldCrashedUfo.Lifted(ufo);
-                else if (ufo.Status is UfoStatus.IgnoreMe or UfoStatus.Landed &&
-                         TryLiftUfo(ufo, fromSite: true, out var lifted, out _)) ufo = lifted;
-            }
-            if (FollowsSite(ufo.Destination, site)) ufo = RestoreUfoOriginalWaypoint(ufo);
-        }
-        return ufo;
-    }
 
     private bool SiteHasFollowers(MissionSiteSnapshot site)
     {
@@ -187,12 +152,6 @@ internal sealed partial class CampaignWorld
         if (deployment.DecreaseCounterFailure.Length != 0) changes.Add(new(deployment.DecreaseCounterFailure, false));
         if (deployment.DecreaseCounterAll.Length != 0) changes.Add(new(deployment.DecreaseCounterAll, false));
     }
-
-    private bool ReturnsFromSiteBeforeMovement(WorldTargetReference destination, CampaignTimeTrigger highest) =>
-        _sites.Any(site => FollowsSite(destination, site) && site.SecondsRemaining < 30 * 60 &&
-            !(highest >= CampaignTimeTrigger.OneHour && !site.Detected) &&
-            campaign.Content.RuntimeRules.AlienMissions[
-                campaign.Content.RuntimeRules.AlienMissions.GetRequired(site.MissionRuleId)].Value.DespawnEvenIfTargeted);
 
     private void ReturnSiteCraftFollowers(MissionSiteSnapshot site)
     {

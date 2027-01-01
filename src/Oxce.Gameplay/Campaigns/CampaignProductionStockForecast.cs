@@ -4,8 +4,8 @@ namespace Oxce.Gameplay.Campaigns;
 
 public sealed partial class CampaignState
 {
-    // The stock forecast runs inside the UFO retargeting forecast (CampaignWorld.ForecastHuntingCrafts) and spends
-    // that forecast's work, so it refuses with its reason.
+    // The stock forecast ran inside the UFO retargeting forecast, whose reason it still gives. No tick asks it any more; it goes with the
+    // forecasts of production (ADR 0058).
     private const string StockWorkReason = ForecastLimits.UfoRetargetingWork;
 
     string? ICampaignProductionPreflight.ForecastStocks(

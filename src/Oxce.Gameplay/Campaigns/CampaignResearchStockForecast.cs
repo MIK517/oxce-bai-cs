@@ -317,17 +317,6 @@ public sealed partial class CampaignState
         return true;
     }
 
-    bool ICampaignResearchPreflight.HasDisabledDailyProjects(ref long work)
-    {
-        foreach (var owner in _bases)
-            foreach (var project in owner.Research)
-            {
-                if (++work > ForecastLimits.Work) return true;
-                if (_researchRuleStatus.GetValueOrDefault(_content.RuntimeRules.Research.GetExternalId(project.Rule)) == 2) return true;
-            }
-        return false;
-    }
-
     private bool DailyItemsUnchanged(ref long work)
     {
         HashSet<string> sideEffects = new(StringComparer.Ordinal);

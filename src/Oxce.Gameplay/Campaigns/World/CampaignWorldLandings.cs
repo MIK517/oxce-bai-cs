@@ -330,8 +330,9 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
                     missionType = ufo.Status == UfoStatus.Crashed ? "STR_UFO_CRASH_RECOVERY" : "STR_UFO_GROUND_ASSAULT";
                     var underwater = rules.Campaign.Globe.Textures.TryGetValue(missionTexture, out var texture) && texture.FakeUnderwater;
                     deployment = underwater ? ufo.RuleId + "_UNDERWATER" : ufo.RuleId;
-                    var stats = rules.Ufos.GetRequiredValue(ufo.RuleId).StatsForRace(mission.Race);
-                    customDeploy = stats.CraftCustomDeployment;
+                    // The name alone, without the sum of the numbers, which a landing has no use for.
+                    var ufoRule = rules.Ufos.GetRequiredValue(ufo.RuleId);
+                    customDeploy = ufoRule.RaceBonus(mission.Race).CraftCustomDeployment is { Length: > 0 } custom ? custom : ufoRule.Stats.CraftCustomDeployment;
                     customMission = underwater ? deployment : "";
                     race = mission.Race;
                     break;
@@ -407,7 +408,6 @@ internal sealed partial class CampaignWorld : ICampaignLandingQuery, Battles.ICa
                     CloseStaleLandings();
                     return new CampaignCommandResult([new LandingRefused(owner.Id, landing.CraftTypeId, landing.CraftId, refusal)]);
                 }
-                if (TargetUfo(landing.Target) is { } landed && !HasUfoStatistics(landed)) return Blocked(UfoStatisticsReason);
                 // The reference throws "No mission available!"; the port refuses Yes and leaves No and Patrol.
                 if (DeploymentRequestFor(owner, craft, landing) is not { } request) return Blocked(WorldCommandReasons.LandingTargetGone);
                 // Craft::destroyRequiredItems, then the request records the craft's load.

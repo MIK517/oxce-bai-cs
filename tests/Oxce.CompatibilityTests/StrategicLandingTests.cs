@@ -173,23 +173,14 @@ public sealed class StrategicLandingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void YesRefusesAUfoWhoseNumbersPassTheRangeAndLeavesTheOtherAnswers(bool crashed)
+    public void YesTakesTheCustomDeploymentOfAUfoWhoseNumbersPassTheRange(bool bonus)
     {
-        // Phase 8 branch 6 S9: the ticks of a UFO on the ground do not ask them, and a command has no shadow to refuse on.
-        var (content, campaign) = Create(finalRules: "ufos: [{type: UFO_SCOUT, shieldCapacity: 2147483647, raceBonus: {RACE_A: {shieldCapacity: 1}}}]\n");
-        if (crashed)
-        {
-            var snapshot = campaign.Capture();
-            campaign = CampaignState.Restore(snapshot with
-            {
-                World = snapshot.World with { Ufos = [snapshot.World.Ufos[0] with { Status = UfoStatus.Crashed, SecondsRemaining = 7200 }] },
-            }, content, new SplitMix64RandomSource(17));
-        }
+        // ConfirmLandingState::btnYesClick reads the name alone, the race's before the rule's.
+        var (_, campaign) = Create(finalRules: "ufos: [{type: UFO_SCOUT, shieldCapacity: 2147483647, craftCustomDeploy: SITE_DEPLOY, raceBonus: {RACE_A: {shieldCapacity: 1" +
+            (bonus ? ", craftCustomDeploy: ALIEN_BASE_DEPLOY" : "") + "}}}]\n");
         var requested = AssertLandingRequested(campaign);
-        Assert.Equal("UFO statistics with the race bonus exceed the supported range.", Assert.IsType<CampaignActionBlocked>(Assert.Single(
-            campaign.Execute(new AnswerLanding(requested.Confirmation, LandingAnswer.Yes)).Events)).Reason);
-        Assert.Null(campaign.QueryFault());
-        Assert.IsType<CraftDestinationChanged>(Assert.Single(campaign.Execute(new AnswerLanding(requested.Confirmation, LandingAnswer.No)).Events));
+        var request = Assert.IsType<DeploymentRequested>(Assert.Single(campaign.Execute(new AnswerLanding(requested.Confirmation, LandingAnswer.Yes)).Events)).Request;
+        Assert.Equal(bonus ? "ALIEN_BASE_DEPLOY" : "SITE_DEPLOY", request.AlienCustomDeploymentId);
     }
 
     [Fact]

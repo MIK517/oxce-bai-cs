@@ -14,7 +14,7 @@ end of budgets and marks on the campaign are built (S5). Carries out part 2 of
 ADR 0048 decided that every half-hour and longer tick runs on a shadow that is adopted, and that the forecasts which
 only prove those ticks go. Its conditions were to be checked at this branch's S0. What reading the code shows:
 
-- **Execution hardly reads the preflight's pass.** Of the timed handlers, only the helpers that hunting shares with its
+- **Execution hardly reads the preflight's pass** (gone in S10, with its last reader). Of the timed handlers, only the helpers that hunting shares with its
   preflight (`ProjectHunting`, `MarkUfoMovement`) touch `WorldPreflightPass`. This comes from scans of the call graph by
   text, not from a compiler; each slice proves it for what it deletes, as the code no longer builds otherwise.
 - **The short ticks need a part of the same forecasts.** A ten-minute tick burns fuel, lets UFOs find bases, lets alien
@@ -68,7 +68,7 @@ A five-second tick runs on the campaign itself, unless something is due in it th
 doubtful goes to the shadow, where execution plays or refuses it. It looks at what is due, never at how it ends.
 
 *Where:* in `TimeEffects.Preflight`, for a tick whose highest level is five seconds, after the clock's checks
-(`CampaignPreflightOrder` 110 to 125) let it pass, on the state the tick starts from and with its speed. It is asked
+(`CampaignPreflightOrder` 110 to 124) let it pass, on the state the tick starts from and with its speed. It is asked
 again for each tick, so it does not matter what a command did in between.
 
 *What:* the tick is promoted when any of these holds. Every number is read by the function that execution uses itself.
@@ -117,7 +117,7 @@ shadow refuses, by which the clock stands. From this follows:
   near it, and every tick be promoted.
 - A UFO that has a craft as its target but no valid original waypoint is asked for only when that craft comes home, where
   the reference throws. A hunter's is refused before by `ProjectHunting`. Without the flags of a hunt only a forecast
-  refuses it for as long as the craft flies, and that goes in S10.
+  refused it for as long as the craft flew (until S10).
 - A slice that makes a broken state playable takes its clause out. S15 does so for a negative speed (the ship never
   arrives), a negative shield capacity, and a craft in flight off the globe's range, which stays there while it patrols.
 
@@ -179,8 +179,8 @@ what I add refuse or fail? If so, its event joins the test.
 ### The shape of a promoted tick
 
 1. The real campaign checks only what holds the clock: the monthly report, event windows, the containment decision, open
-   interceptions, the battle, landings and, until S10, destroyed crafts (`CampaignPreflightOrder` 110 to 125). These read
-   the present state.
+   interceptions, the battle and landings (`CampaignPreflightOrder` 110 to 124). These read the present state. Until S10 the check
+   of destroyed crafts (125) was among them; the craft pass asks the same now, on the shadow on which such a tick runs.
 2. The level or the test promotes the tick. A shadow is made and runs the levels from the highest down, in the
    reference's order (`GeoscapeState::timeAdvance`).
 3. The validators run and the campaign adopts the shadow (ADR 0035, "Adoption").
@@ -221,7 +221,7 @@ Tests that assert an outcome stay as they are; only those of budgets, marks and 
 ### No budgets and no marks
 
 ADR 0048's part 1 made an exhausted budget a mark, and a mark promotes a tick. With S5 the campaign runs no forecast
-before a tick but the check of destroyed crafts (order 125, until S10), whose one budget, that of
+before a tick but the check of destroyed crafts (order 125, gone in S10), whose one budget, that of
 `CraftRemoval.PlanReason`, goes in S5. So no mark can be set there and none is needed: the promotion by a mark, the
 counting of marks and the clock's checks passing over one go in S5. On the shadow the forecasts still run with their
 budgets lifted (`ForecastLimits.Unbudgeted`), so each family takes its budgets and its marks with it, and S14 deletes

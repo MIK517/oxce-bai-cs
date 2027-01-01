@@ -73,6 +73,6 @@ public sealed class StrategicWorldDailyResearchCounterIdentityTests
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = StrategicWorldDailyResearchQuantityIdentityTests.Content(false);
         var initial = StrategicWorldDailyResearchQuantityIdentityTests.Snapshot(content, 17, "PRODUCED_CRAFT", int.MaxValue);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), "Craft production exhausts the craft identity range.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), "Research custom counters exceed the supported range.");
     }
 }

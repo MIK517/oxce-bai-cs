@@ -5,7 +5,6 @@ namespace Oxce.Gameplay.Campaigns.World;
 /// <summary>GeoscapeState::time5Seconds craft pursuit and target-loss handling.</summary>
 internal sealed partial class CampaignWorld
 {
-
     private CampaignCommandResult DispatchTarget(DispatchCraftToTarget command)
     {
         ArgumentNullException.ThrowIfNull(command.Target);
@@ -93,12 +92,6 @@ internal sealed partial class CampaignWorld
         return owner.Soldiers.Any(soldier => soldier.Personal is { } personal &&
             personal.CraftType == type && personal.CraftId == craft.Id);
     }
-
-    // Arrivals need no refusal since branch 5 S4-S6: a flying UFO opens an interception and a landing
-    // target queues a confirmation. Only a craft told to escort itself is refused.
-    private string? CraftArrivalReason(CampaignState.CraftState craft, CraftLogisticsState state) =>
-        state.Destination is { Kind: WorldTargetKind.Craft } escort && escort.Id == craft.Id &&
-        escort.TypeId == campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule) ? WorldCommandReasons.TargetSelf : null;
 
     /// <summary>
     /// Whether a craft has to give its destination up: it is gone, or is a UFO out of sight. It then returns to its base or

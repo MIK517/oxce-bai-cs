@@ -148,7 +148,7 @@ public sealed partial class StrategicWorldHuntingTests
         };
         var restored = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
         if (effect is "craft" or "facility" or "material") AssertTimePromoted(restored);
-        else AssertTimeBlocked(restored, "Production outputs exceed the supported stock range.");
+        else AssertTimeBlocked(restored, OutOfRange("the hour's tick"));
     }
 
     [Fact]

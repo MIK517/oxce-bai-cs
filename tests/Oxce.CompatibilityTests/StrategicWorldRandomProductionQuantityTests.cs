@@ -157,7 +157,9 @@ public sealed partial class StrategicWorldHuntingTests
             NextIds = new Dictionary<string, int> { ["oxcePortTransfer"] = 18 },
             Bases = [initial.Bases[0] with { Transfers = [new(17, 4, CampaignTransferKind.Item, "SUPPLY", int.MaxValue)] }],
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Production arrivals exceed the supported quantity range.");
+        // Three units of nothing leave the stock on its way as it is.
+        AssertTimeRefusedByItsDraws(content, initial, "Incoming quantity for item 'SUPPLY' exceeds the supported range.",
+            static after => after.Bases[0].Transfers.Where(static transfer => transfer.RuleId == "SUPPLY").Sum(static transfer => (long)transfer.Quantity) == int.MaxValue);
     }
 
     [Fact]

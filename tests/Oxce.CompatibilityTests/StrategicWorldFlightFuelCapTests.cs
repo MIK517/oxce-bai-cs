@@ -54,10 +54,10 @@ public sealed class StrategicWorldFlightFuelCapTests
         var craft = initial.Bases[0].Crafts[0];
         var overflow = initial with { Bases = [initial.Bases[0] with { Crafts = [craft, craft with { Id = 2 }] }] };
         AssertTimeBlocked(CampaignState.Restore(overflow, content, new SplitMix64RandomSource(17)),
-            "Craft flight fuel refunds exceed the supported stock range.");
+            OutOfRange("the ten minutes' tick"));
         overflow = initial.WithCraft("SHIP", craft => craft with { Logistics = craft.Logistics! with { ExcessFuel = int.MaxValue } });
         AssertTimeBlocked(CampaignState.Restore(overflow, content, new SplitMix64RandomSource(17)),
-            "Craft flight fuel values exceed the supported range.");
+            OutOfRange("the ten minutes' tick"));
         content = Content(true, false, 0);
         AssertTimeBlocked(CampaignState.Restore(Snapshot(content, true, 500, 245, 0), content, new SplitMix64RandomSource(17)),
             "Item flight fuel refunds require a positive refuel rate.");
@@ -86,21 +86,21 @@ public sealed class StrategicWorldFlightFuelCapTests
             { Items = new Dictionary<string, int> { ["SUPPLY"] = int.MaxValue - 3 } }]
         };
         AssertTimeBlocked(CampaignState.Restore(overflow, content, new SplitMix64RandomSource(17)),
-            "Craft flight fuel refunds exceed the supported stock range.");
+            OutOfRange("the hour's tick"));
     }
 
     [Fact]
-    public void UnsafeFlightArithmeticIsRefusedBeforeForecastsOrTickMutation()
+    public void UnsafeFlightArithmeticRefusesTheTick()
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = Content(false, false);
         var initial = Snapshot(content, true, -100, int.MaxValue, 0);
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Craft flight fuel values exceed the supported range.");
+            OutOfRange("the ten minutes' tick"));
     }
 
     [Fact]
-    public void RelaunchedFlightRefundIsValidatedBeforeHuntingForecast()
+    public void ARelaunchedCraftsRefundIsAskedInTheSameTick()
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = Content(true, false, 0);
@@ -146,7 +146,7 @@ public sealed class StrategicWorldFlightFuelCapTests
     }
 
     [Fact]
-    public void OrdinaryRelaunchSubtractionIsValidatedWithoutAnyHunter()
+    public void ARelaunchedCraftsBurnIsAskedInTheSameTick()
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], finalRules: "crafts: [{type: SHIP, speedMax: -100, fuelMax: 100, refuelRate: 0}]\n");
@@ -162,7 +162,7 @@ public sealed class StrategicWorldFlightFuelCapTests
             },
         });
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Craft flight fuel values exceed the supported range.");
+            OutOfRange("the hour's tick"));
     }
 
     internal static RuntimeContent Content(bool itemFuel, bool freePatrol, int rate = 40) =>

@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 131, bound 174, action 203, mark 24, input 496; 1049 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 128, bound 169, action 203, mark 22, input 495; 1038 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -88,8 +88,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Could not compile the identity script of {parser}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
 - "Country provider '{name}' was not preflighted." — `Oxce.Gameplay/Campaigns/GeoscapeCountryQueries.cs`
 - "Country script requires unsupported binding {binding.Name}." — `Oxce.Gameplay/Campaigns/CampaignMonthly.cs`
-- "Craft shield stats changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
-- "Craft speed changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs` (+2)
 - "Craft speed range was checked before the craft changed base." — `Oxce.Gameplay/Campaigns/CampaignAirborneTransfers.cs`
 - "Craft was not found or is unresolved." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
 - "Detection UFO provider has no handler." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionBindings.cs`
@@ -173,7 +171,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Unknown script parser {parser}." — `Oxce.Gameplay/Battles/BattleScriptBindings.cs` (+1)
 - "Unsupported campaign command '{command.GetType().Name}'." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Unsupported stock kind." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
-- "Waypoint IDs changed after world preflight." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Weighted selection did not produce a result." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "{action} runs on the host's frame thread only." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "{command.GetType().Name} is not a known clock request." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
@@ -214,8 +211,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Construction reduction exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Country script failed: {result.FailureMessage ?? result.DiagnosticCode}." — `Oxce.Gameplay/Campaigns/CampaignMonthly.cs`
 - "Country scripts exceed the supported event execution limit." — `Oxce.Gameplay/Campaigns/CampaignMonthly.cs`
-- "Craft flight fuel refunds exceed the supported stock range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldFlightFuel.cs`
-- "Craft flight fuel values exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldFlightFuel.cs`
 - "Craft fuel limit is outside the supported range." — `Oxce.Gameplay/Campaigns/World/WorldFlight.cs`
 - "Craft geoscape shield stats exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Craft hunter attraction exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHunting.cs`
@@ -224,7 +219,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Craft production ID forecasts exceed the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignProductionForecast.cs`
 - "Craft production exceeds the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignProductionCraftPreflight.cs`
 - "Craft production exhausts the craft identity range." — `Oxce.Gameplay/Campaigns/CampaignProductionCraftPreflight.cs` (+2)
-- "Craft refuelling stock exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHuntingCrafts.cs`
 - "Craft service capacity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Craft service rate exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Craft speed exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -260,7 +254,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Ignored UFO contacts exceed the supported limit." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "Immediate mission waves exceed the supported work limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
 - "Incoming quantity for item '{transfer.RuleId}' exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
-- "Lost craft count exceeds the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCraftLosses.cs`
 - "Marker identity range is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldInterceptionOutcomes.cs`
 - "Mission operation base IDs are exhausted or collide." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
 - "Mission operation base activity exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
@@ -286,7 +279,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Produced craft service values exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Production accounting exceeds the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Production arrivals exceed the supported quantity range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Production arrivals exhaust the transfer identity range." — `Oxce.Gameplay/Campaigns/CampaignProductionPersonnelPreflight.cs` (+3)
+- "Production arrivals exhaust the transfer identity range." — `Oxce.Gameplay/Campaigns/CampaignProductionPersonnelPreflight.cs` (+2)
 - "Production captive populations exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs`
 - "Production craft unload quantities exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs`
 - "Production craft unload stocks exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignProductionStockForecast.cs`
@@ -335,7 +328,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The sale exceeds the supported funds range." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The scientists freed by the cleanup would exceed the supported staff range." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The {Parser} script failed: {failure ?? status.ToString()}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
-- "Transfer arrivals exceed the supported stock range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldHuntingInputs.cs`
 - "Transfer identity range is exhausted." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)
 - "Transformation bonuses exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Transformation event weights exceed the supported random range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
@@ -566,8 +558,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Alien base monthly processing exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Arc scripts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Arrival item reuse exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Craft flight fuel checks exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Craft flight fuel refunds exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Craft production ID forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Craft production exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Craft target removal exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
@@ -791,7 +781,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Cannot spawn mission site, invalid spawn zone." — `Oxce.Gameplay/Campaigns/World/CampaignWorldSiteScripts.cs` (+1)
 - "Commendation level cannot be negative." — `Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs`
 - "Corrupted save: a world mission references a missing alien base." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
-- "Craft auto-patrol coordinates are invalid." — `Oxce.Gameplay/Campaigns/World/CampaignWorldCrafts.cs`
 - "Craft coordinates must be finite." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
 - "Craft fuel consumption cannot be zero." — `Oxce.Gameplay/Campaigns/World/WorldFlight.cs`
 - "Craft fuel limit is undefined without a positive maximum speed." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -846,7 +835,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Extension-state value '{kind}' has inconsistent storage." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Extension-state version '{versionText}' is invalid." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Facility construction time cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
-- "Facility service values cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignServicing.cs` (+2)
+- "Facility service values cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignServicing.cs` (+1)
 - "Facility {facility.Id} at {facility.X}, {facility.Y} does not fit the {_map.Width}x{_map.Length} base defense map." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Facility {facility.Id} map name '{rule.MapName}' is too short to number its blocks." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Facility {facility.Id} verticalLevels leave no level to place." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
@@ -861,7 +850,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Invalid or duplicate transfer ID." — `Oxce.Savegames/Oxce/OxceSaveAdapter.cs`
 - "Inventory {id} does not exist." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
 - "Item '{pair.Key}' has a non-positive quantity." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
-- "Item flight fuel refunds require a positive refuel rate." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs` (+1)
+- "Item flight fuel refunds require a positive refuel rate." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs`
 - "Item {id} cannot be equipped in the craft inventory ({craft.RuleId}, {craft.Id}): {quantity} left out." — `Oxce.Savegames/Oxce/OxceSaveMissingRules.cs`
 - "Item {item.ItemType} names ammo slot {slot}." — `Oxce.Gameplay/Battles/BattleReserve.cs` (+1)
 - "Item {itemType} does not exist." — `Oxce.Gameplay/Battles/BattleReserve.cs` (+4)
@@ -1063,7 +1052,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "UFO waypoint arrival requires mission simulation." — `Oxce.Gameplay/Campaigns/World/CampaignWorldUfos.cs`
 - "UFO {_inputs.CustomUfo} does not exist." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "UFO {_ufoType} has no map block in group 0." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
-- "Undelivered transfer arrival requires positive remaining hours." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)
+- "Undelivered transfer arrival requires positive remaining hours." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Unit generator encountered an error: custom craft deployment failed." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
 - "Unit {type} does not exist." — `Oxce.Gameplay/Battles/BattleState.cs`
 - "Unit {type} has no armor." — `Oxce.Gameplay/Battles/BattleState.cs`

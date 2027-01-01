@@ -23,7 +23,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S7 the forecasts of newborn ships and of a base's hunting | Done (2026-12-31) |
 | S8 the forecasts of saved missions' waves and of alien bases | Done (2026-12-31) |
 | S9 the forecasts of the UFOs' half hour, movement and events | Done (2026-12-31) |
-| S10 the forecasts of hunting, crafts and fuel | Planned |
+| S10 the forecasts of hunting, crafts and fuel | Done (2027-01-01) |
 | S11 the month and the entry into the world | Planned |
 | S12 the forecasts of production, transfers and servicing | Planned |
 | S13 the forecasts of research | Planned |
@@ -751,7 +751,7 @@ flights of ADR 0033 with their recomputation in the tests; `CampaignProductionPo
 | Eight budgets (destroyed UFOs' cleanup and its followers, the base selection of aggressive retaliation, new UFOs' retargeting, an arrival's followers, escorts' movement, operation base and takeoff target lookups) | Played |
 | The marks "UFO state requires world simulation." and "Detection scripts are not proven by a forecast." | Played |
 | "UFO destination requires ...", "UFO waypoint arrival requires ...", "UFO mission link requires ..." as marks and refusals | Refused by execution, same sentences: `MoveUfos`, `RequireUfoMission`, `ProjectHunting` |
-| "UFO shield arithmetic exceeds the supported range." | Moved: `RechargeUfoShield`, same sentence, where a UFO recharges: not on the ground, at its last waypoint as a hunter begins its attack or as an assault reaches its base, which play as in the reference. A sum with the race bonus past the range is refused there too: at the attack by the checked sum, the general sentence, and at the assault, before the window of the defenses opens, by `HasUfoStatistics`, "UFO statistics with the race bonus exceed the supported range." |
+| "UFO shield arithmetic exceeds the supported range." | Moved: `RechargeUfoShield`, same sentence, where a UFO recharges: not on the ground, at its last waypoint, as a hunter begins its attack or as an assault reaches its base, which play as in the reference. A sum with the race bonus past the range is refused in two of them: at the attack by the checked sum, the general sentence, and at the assault, before the window of the defenses opens, by `HasUfoStatistics`, "UFO statistics with the race bonus exceed the supported range." |
 | "UFO speed is invalid." | Refused by execution: `MoveUfos` for one that flies, `LiftUfo` for the speed of a lift, in the tick of the lift; a landed UFO's own speed is not read, as in the reference |
 | "Landed UFO timer or altitude is invalid." | Moved: `MoveUfos`, same sentence, by `HasInvalidLanding`, which the test of the events asks too |
 | "UFO hunting or escort state requires a valid original waypoint." for a UFO that flies | Refused by execution: `ProjectHunting` |
@@ -770,15 +770,13 @@ flights of ADR 0033 with their recomputation in the tests; `CampaignProductionPo
   `Schedule` is gone.
 - **A defect of before mended:** an assault run whose saved wave its mission does not have stopped the campaign with an index out of range. It is
   now refused with the sentence of an arrival.
-- **A UFO on the ground whose sums pass the range** plays now, so that a craft can land there: the answer Yes to the landing and, for a battle
-  of a save, the debriefing of a won battle refuse with the sentence of `HasUfoStatistics`; as commands they would have stopped the campaign.
-  The answer Yes at a crashed UFO, which could do so before, is refused as well.
+- **A UFO on the ground whose sums pass the range** plays now, so that a craft can land there. The answer Yes to the landing and the debriefing of a won battle
+  would have stopped the campaign by the sum; the first fix refused both, and since the review of that fix (below) neither makes the sum.
 - **A tick is refused by its own draws alone:** a research or production with several events, a contact that no radar makes, a base with an
   invalid mind shield that no UFO sees.
 - **A direct five-second tick** has nothing new to check: the moved checks stand in the tick of an event (`LandedUfoState`, `UfoEnd`,
   `UfoArrival`), the shield's numbers are asked by the test itself (`UfoNumbers`, by the same `TryUfoShields`), and bases are seen every ten minutes.
-- **Until S10** the forecast of the crafts still refuses a tick with an airborne craft of an unusable speed, so that a follower's speed at a
-  destroyed craft has no test of its own here.
+- The speed of a follower of a destroyed craft got its test in S10, which took the forecast in front of it.
 - **Not changed:** an attack without missiles that destroys a base leaves a hunter without a waypoint at the craft it hunted, as before; the
   hunter is refused when it flies.
 
@@ -788,6 +786,50 @@ budget are gone, with the test of the shared flights and that of the world's mar
 
 **The review of S9** (1 High, 2 Medium, 2 Low) is closed: `HasUfoStatistics` at an assault, a landing and the debriefing, each with a test that fails
 without it; the clause on the number of events in `Schedule` gone; a test of a hunter's attack with an unusable shield; and the comments and this record.
+
+**The review of those fixes** (2 Medium, 1 Low) is closed with S10: a landing reads the custom deployment of the bonus, else of the rule, and the loss of a
+landed UFO in the debriefing a view of the UFO without the bonus, as neither needs the sum; only the assault still asks `HasUfoStatistics`. A refused
+debriefing had left a won battle without a way on. The rows of the compatibility matrix that still named forecasts and marks, and the row of the shield
+sentence above, are corrected.
+
+## S10 — The forecasts of hunting, crafts and fuel (2027-01-01)
+
+Gone: `HuntingReason` with the forecast half of `ProjectHunting`, the files `CampaignWorldHuntingCrafts`, `CampaignWorldHuntingInputs`,
+`CampaignWorldFlightFuel` and `CampaignWorldPreflightPass`, as no handler is left that reads the pass; `CraftMovementReason` with
+`CraftConditionReason` and `CraftArrivalReason`; the check of destroyed crafts before a tick (order 125), so that landings are the last of the
+clock's; the preflights "world simulation", "craft movement" and "production craft targets"; the restriction "UFO retargeting inputs"; the
+site's helpers that only the hunting forecast read (`UfoAfterTimedTransitions`, `SiteExpiresThisTick`, `ReturnsFromSiteBeforeMovement`).
+
+**Each deleted sentence with its reason** (ADR 0058):
+
+| Sentence | Reason |
+|---|---|
+| The budgets "Craft flight fuel checks ...", "Craft flight fuel refunds ..." and, for a tick, "UFO retargeting exceeds the supported work limit." | Played |
+| The mark "Production and stock forecasts of the UFO retargeting inputs are not proven." | Played |
+| "Craft auto-patrol coordinates are invalid." | Played: the relaunch puts the point on the globe (`WorldPosition.Fold`), as `Waypoint::setLongitude` and `setLatitude` do |
+| A craft told to escort itself, "TargetSelf" | Played: it stays where it is, as in `Craft::think` |
+| "UFO hunting or escort state requires a valid original waypoint." | Refused by execution for a UFO that hunts or escorts: `ProjectHunting`. Moved for one that only has a craft as its target: `StopHuntingReturnedCrafts`, `LoseDestroyedCraft` and `PlanReason`, same sentence, when that craft comes home, is lost or is used up; while the craft flies on, the tick plays |
+| "Craft speed exceeds the supported range.", "Airborne craft fuel or takeoff state is out of range.", "Airborne craft coordinates are invalid." | Moved: `AirborneCraftReason`, same sentences, asked by `MoveCrafts` of each craft in flight and by the test of a five-second tick's events |
+| The speed of a docked craft on automatic patrol | Moved: the relaunch, same sentence. A craft that is not launched plays |
+| "Craft geoscape shield stats exceed the supported range." | A guard made a refusal: `MoveCrafts`, same sentence |
+| "Waypoint IDs are exhausted or collide with a saved waypoint." | A guard made a refusal: the relaunch, same sentence, for the number that it draws. The bound over every craft that may relaunch is gone |
+| "Lost craft count exceeds the supported range." and the activity of a lost craft | Refused by execution: checked additions in `LoseDestroyedCraft`, the general sentence |
+| "Transfer identity range is exhausted." for the crew of a lost craft | A guard made a refusal: `QueueTransfer`, same sentence, for a soldier who is evacuated. It was "Production arrivals exhaust ..." there, which the forecasts of production keep for a product |
+| "Craft flight fuel values exceed the supported range.", "Item flight fuel refunds require a positive refuel rate." | Refused by execution: `CraftLogistics.Arrive` and the burn by checked arithmetic, the general sentence; the rate by `CraftLogistics`, same sentence |
+| "Craft flight fuel refunds exceed ...", "Craft refuelling stock exceeds ...", "Transfer arrivals exceed the supported stock range." | Refused by execution: checked sums of the stores, the general sentence, and what validates the shadow ("Incoming quantity for item ...") |
+| The service capacities, rates and weapon values, "Facility service values cannot be negative.", "Undelivered transfer arrival requires positive remaining hours.", the stocks of research | Refused by what stays: the checks of servicing, transfers, production and research, same sentences |
+
+- **Guards made refusals:** the five "... changed after world preflight." of the crafts have the sentences of the checks.
+- **A production that uses up a craft:** in a tick `PlanReason` refuses the tick. Before, the production forecast stopped it; the answer as a
+  reason, which a command gives, would have left the project without its unit and said nothing. The command still answers.
+- **Two checks have no test of their own,** as the craft pass asks the same first, with the same sentence: the speed at a waypoint's arrival and at
+  the burn of fuel, for a craft in flight.
+- **A direct five-second tick** keeps nothing unchecked: what `MoveCrafts` refuses there is named by `CraftNumbers`, by the same function; a lost
+  craft, one that comes home to a UFO without a waypoint and an interception are events as before. The checks of fuel and relaunch belong to ten minutes and longer.
+- **Not changed:** a docked craft with a destination, which only a save holds, stays in its base, where the reference flies it (S15).
+
+Twelve changes, the checks above and the two of the review, were taken back in one batch, and a test failed for each. The tests that only met a budget
+or a mark are gone (four of hunting, one of a craft that follows itself); the daily stock forecasts keep theirs until S13.
 
 ## Left to build on
 
@@ -819,7 +861,7 @@ From this branch:
 - **S3b:** the slices' new numbers, the tables of what goes and stays, the guards and the values to check in execution,
   above. Kept designs for S15: the 64-bit negative speed and the raw point (ADR 0058). Kept proofs, by literal bounds
   (ADR 0058): a research grant (built in S6) and an event's ad hoc missions (S11) for the debriefing, a new operation base (S8)
-  for the interception too; and without a bound the check before a craft is removed (S10), for a production's start and
+  for the interception too; and without a bound the check before a craft is removed (`PlanReason`), for a production's start and
   a base defense.
 - **S4:** `IFiveSecondEvents.DueEvent` and `CampaignState.DueFiveSecondEvent` (asks it in a test);
   `StrategicWorldFiveSecondEventTests` (a test for each clause and lasting state; `AssertDirect` runs the tick on the campaign
@@ -836,25 +878,26 @@ From this branch:
   mission's own values (`weights`).
 - **S9:** `TryUfoShields`, `HasInvalidLanding` (execution and the test of the events share both); `StrategicWorldUfoCheckTests` (what a UFO's
   half hour, movement and events check where they do it), which such a check joins.
+- **S10:** `AirborneCraftReason` (execution and the test of the events share it); `StrategicWorldCraftCheckTests` (a craft's numbers, its loss, its
+  relaunch and its use by a production), which a check of a craft joins; `WorldPosition.Fold` at the relaunch. Kept until S12 though no tick asks
+  for it: `ICampaignProductionPreflight.ForecastStocks` with `RetargetingInputsUnproven`, `UfoRetargetingWork`, `CraftTargetRemovalWork` and
+  `ForecastFollowers`, and `CraftServicing.TryForecastRearmRange`; only tests read them.
 
 ## Next
 
-**S10, the forecasts of hunting, crafts and fuel** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S10;
-ADR 0058, "A forecast is deleted with a reason for each of its sentences").
+**S11, the month and the entry into the world** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S11; ADR 0058, "Commands that run a
+longer level use a shadow too", "The debriefing keeps its proof of an event's ad hoc missions").
 
-- What goes: "S3b", "What goes and what stays", row S10: `HuntingReason` with the forecast half of `ProjectHunting` (`forecastFuel`, its work),
-  `CampaignWorldHuntingCrafts`, `CampaignWorldHuntingInputs`, `CampaignWorldFlightFuel`'s and the crafts' preflights, with their budgets and the
-  mark "UFO retargeting inputs"; `ForecastFollowers` only with S12, whose forecast reads it.
-- What goes with them, as the hunting forecast alone still reads it: `UfoAfterTimedTransitions` and the site's helpers behind it, and most of
-  what is left of `WorldPreflightPass`.
-- What stays: `ProjectHunting` for execution and the test of the events; the check before a craft is removed (`ICampaignCraftRemoval.PlanReason`), without a
-  bound, for a sale, a production's start and `BaseDefenseOutcomeReason`; what a command asks of a craft before it is sent out.
-- Values that only a forecast looks at: look at a craft's speed, shield, fuel, takeoff and position in flight (the test of the events asks them as
-  `CraftNumbers`, so that execution on the shadow must refuse them), the refund of fuel at home, and a relaunch's waypoint number. A follower of an
-  unusable speed at a destroyed craft gets its test here (S9).
-- Played as in the reference, and refused today: a craft told to escort itself, an automatic patrol whose saved point is off the globe's range.
-- The stock forecasts of production and research that hunting asked are still asked by their own families (S12, S13): look for the readers
-  before one goes.
-- Regenerate the inventories. The staged mode over the classes touched (hunting, crafts, fuel, pursuit, removal).
+- `EnterCampaignWorld` and the internal scheduling commands (`ScheduleMonthlyWorldArcs`, `-Missions`, `-Events`, `ScheduleAdhocWorldMissions`,
+  `AdvanceMonthlyWorldAlienBases`) on a shadow that is adopted, by the helper of a promoted tick: a refusal blocks the command and changes nothing.
+- What goes: `WorldSchedulingReason` with the reasons of arc, mission and event scripts, those of `CampaignWorldAlienBaseMonthly`, and execution's
+  `ScriptCountBudget` and the budget of `EvolvedRace`, which keeps its literal 100 transitions.
+- What stays, without the month's parts and with literal bounds: `MissionScriptReason` with `SiteScriptReason` for the ad hoc scripts of a
+  debriefing's event (`InstantEventReason` alone asks), and `ReserveOperationBaseCreation` for it and for the interception command.
+- "S3b" above lists the guards of the month ("Monthly world preflight failed after calendar advancement", which then must refuse, not stop the
+  campaign) and the values to check in execution. A draw's number that is held is refused at its draw; the scheduling command still refuses a held
+  number that no script draws (S7), which ends here.
+- A test with an event whose drawn choice runs and whose other choice cannot (the plan's row has the cases).
+- Regenerate the inventories; the staged mode over the classes of the month, the scheduling and the debriefing's events.
 
-Then S11 (the month and the entry into the world). Open decisions: none.
+Then S12 (production, transfers and servicing). Open decisions: none.

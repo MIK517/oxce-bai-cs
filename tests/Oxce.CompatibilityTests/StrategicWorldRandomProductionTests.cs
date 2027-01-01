@@ -37,7 +37,7 @@ public sealed partial class StrategicWorldHuntingTests
             Bases = [initial.Bases[0] with { Transfers = [new(17, 4, CampaignTransferKind.Item, "INERT_A", int.MaxValue)] }],
         };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Production arrivals exceed the supported quantity range.");
+            "Incoming quantity for item 'INERT_A' exceeds the supported range.");
     }
 
     [Theory]
@@ -60,7 +60,7 @@ public sealed partial class StrategicWorldHuntingTests
             Bases = [initial.Bases[0] with { Items = new Dictionary<string, int> { ["SUPPLY"] = 1, ["INERT_A"] = int.MaxValue } }],
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "variant-guard.sav");
-        if (effect == "overflow") AssertTimeBlocked(campaign, "Production outputs exceed the supported stock range.");
+        if (effect == "overflow") AssertTimeBlocked(campaign, OutOfRange("the hour's tick"));
         else AssertTimePromoted(campaign);
     }
 
