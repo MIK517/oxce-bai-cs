@@ -1,4 +1,4 @@
-using Oxce.Gameplay.Campaigns.World;
+using Oxce.Gameplay.Campaigns;
 using Oxce.TestSupport;
 using Xunit;
 
@@ -11,7 +11,7 @@ namespace Oxce.CompatibilityTests;
 [Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleOutcomeAcceptanceRosigmaTests
 {
-    public PrivateBattleOutcomeAcceptanceRosigmaTests() => CampaignWorld.ProductionWorkBounds = true;
+    public PrivateBattleOutcomeAcceptanceRosigmaTests() => CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
 
     /// <summary>
     /// Phase 7 branch 8 S11, the first acceptance scenario: Rosigma's <c>early/Early.sav</c> runs to its terror landing, the battle is played (the armors' scripts run in it), aborted and finished with the

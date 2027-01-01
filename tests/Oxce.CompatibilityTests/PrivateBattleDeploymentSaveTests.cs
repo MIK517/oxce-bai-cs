@@ -85,7 +85,7 @@ public sealed class PrivateBattleDeploymentSaveTests
 
     internal static (string First, Generated Entry) GenerateAll(Deployment deployment, Action<CampaignState, BattleState>? atFirstTurn = null)
     {
-        CampaignWorld.ProductionWorkBounds = true;
+        CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
         string? text = null;
         Generated? entry = null;
         PrivateBattleGenerationTests.WithFamily(TestFixtures.RequirePrivateInstallation(), deployment.Family, loaded =>

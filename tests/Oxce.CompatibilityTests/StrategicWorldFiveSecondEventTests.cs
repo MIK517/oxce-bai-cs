@@ -90,7 +90,7 @@ public sealed class StrategicWorldFiveSecondEventTests
         return due;
     }
 
-    /// <summary>No event is due, and the tick runs on the campaign itself; a shadow would play it alike, but for the state its old preflight refuses.</summary>
+    /// <summary>No event is due, and the tick runs on the campaign itself; a shadow would play it alike.</summary>
     private static IReadOnlyList<ICampaignEvent> AssertDirect(CampaignState campaign, CampaignTimeSpeed speed = CampaignTimeSpeed.FiveSeconds)
     {
         Assert.Equal(FiveSecondEvent.None, Due(campaign, speed));
@@ -501,26 +501,6 @@ public sealed class StrategicWorldFiveSecondEventTests
             Assert.Equal(4, counted.Values.Sum());
         }
         finally { CampaignState.FiveSecondEvents = null; }
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AFiveSecondTickMeetsNoBudget(bool lost)
-    {
-        // Neither the projection of a hunter nor the clock's check of a destroyed craft compares its work with one (ADR 0058).
-        var content = Content();
-        var start = With(Start(content), static ufo => ufo with { HunterKiller = true, Escort = true });
-        if (lost) start = Ship(start, static state => state with { Damage = 10_000, Status = "STR_REPAIRS" });
-        var (campaign, control) = (Restore(content, start), Restore(content, start));
-        AdvanceUnblocked(control, 1);
-        var promoted = CampaignState.PromotedTicks;
-        ForecastLimits.WorkBoundDivisor = long.MaxValue;
-        try { AdvanceUnblocked(campaign, 1); }
-        finally { ForecastLimits.WorkBoundDivisor = 0; }
-        Assert.Equal(promoted + (lost ? 1 : 0), CampaignState.PromotedTicks);
-        Assert.Equal(lost ? 0 : 1, campaign.Capture().Bases[0].Crafts.Count);
-        AssertSameState(control.Capture(), campaign.Capture());
     }
 
     [Fact]

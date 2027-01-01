@@ -14,37 +14,25 @@ public sealed class CampaignCapabilityRegistryTests
         registry.Timed(CampaignTimeTrigger.OneHour, 300, "third", static _ => { });
         registry.Timed(CampaignTimeTrigger.OneHour, 100, "first", static _ => { });
         registry.Timed(CampaignTimeTrigger.OneHour, 200, "second", static _ => { });
-        registry.Preflight(20, "later", static (_, _) => "later");
-        registry.Preflight(10, "earlier", static (_, _) => null);
+        registry.Preflight(20, "later", static _ => "later");
+        registry.Preflight(10, "earlier", static _ => null);
 
         var table = registry.Build();
 
         Assert.Equal<string>(["first", "second", "third"], table.HandlerNames(CampaignTimeTrigger.OneHour));
         Assert.Empty(table.HandlerNames(CampaignTimeTrigger.OneDay));
         Assert.Equal<string>(["earlier", "later"], table.PreflightNames);
-        Assert.Equal("later", table.Preflight(default, CampaignTimeTrigger.FiveSeconds));
+        Assert.Equal("later", table.Preflight(default));
     }
 
     [Fact]
-    public void StagePointsNeedAPromotedLevelAndTransientCopiesMustMatchByName()
+    public void TransientCopiesMustMatchByName()
     {
-        // ADR 0058: a five-second tick may run on the campaign itself, which nothing could put back after a recheck.
         var registry = new CampaignCapabilityRegistry();
-        Assert.Throws<ArgumentOutOfRangeException>(() => registry.StagePoint(CampaignTimeTrigger.FiveSeconds, "no shadow", static (_, _) => true));
-        registry.StagePoint(CampaignTimeTrigger.TenMinutes, "ten minutes", static (_, _) => false);
-        registry.StagePoint(CampaignTimeTrigger.OneDay, "day", static (_, highest) => highest == CampaignTimeTrigger.OneMonth);
-        registry.StagePoint(CampaignTimeTrigger.ThirtyMinutes, "half hour", static (_, _) => true);
         var original = new List<int> { 3 };
         registry.Transient("numbers", original, static (source, shadow) => shadow.AddRange(source));
         Assert.Throws<InvalidOperationException>(() => registry.Transient("numbers", original, static (_, _) => { }));
         var table = registry.Build();
-
-        // Points above the tick's highest level are not offered; a point that does not apply is not set.
-        Assert.Equal(1 << (int)CampaignTimeTrigger.ThirtyMinutes, table.StagePoints(default, CampaignTimeTrigger.OneHour));
-        Assert.Equal(1 << (int)CampaignTimeTrigger.ThirtyMinutes, table.StagePoints(default, CampaignTimeTrigger.OneDay));
-        Assert.Equal(1 << (int)CampaignTimeTrigger.OneDay | 1 << (int)CampaignTimeTrigger.ThirtyMinutes,
-            table.StagePoints(default, CampaignTimeTrigger.OneMonth));
-        Assert.Equal(0, table.StagePoints(default, CampaignTimeTrigger.TenMinutes));
 
         var copy = new List<int>();
         var shadowRegistry = new CampaignCapabilityRegistry();

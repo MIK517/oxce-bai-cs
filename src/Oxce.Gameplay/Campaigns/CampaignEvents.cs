@@ -55,7 +55,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
             // The debriefing opens the containment and stores screens above the event (Phase 7 branch 7 S10b, ADR 0044): their Transfer and Sell go through the logistics commands.
             !DebriefingLogistics(command)
             ? new CampaignCommandResult([new CampaignActionBlocked(EventWindowOpen)]) : null);
-        registry.Preflight(CampaignPreflightOrder.EventWindows, "event windows", (next, _) =>
+        registry.Preflight(CampaignPreflightOrder.EventWindows, "event windows", next =>
             _eventWindows.Count != 0 && next != _eventWindowTick ? EventWindowOpen : null);
         registry.SaveGate(() => _eventWindows.Count != 0 ? EventWindowOpen : null);
         registry.Transient("event windows", this, static (source, shadow) =>

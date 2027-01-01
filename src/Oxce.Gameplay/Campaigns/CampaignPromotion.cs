@@ -1,8 +1,8 @@
 namespace Oxce.Gameplay.Campaigns;
 
 /// <summary>
-/// Thrown by an execution that meets a case it cannot run while a promoted tick runs on its shadow (ADR 0035,
-/// "Promotion"). The tick is refused with <see cref="Reason"/> and the real campaign is untouched.
+/// Thrown by an execution that meets a case it cannot run while a promoted tick runs on its shadow (ADR 0058, "The shape of a
+/// promoted tick"). The tick is refused with <see cref="Reason"/> and the real campaign is untouched.
 /// </summary>
 internal sealed class UnsupportedTickException(string reason) : InvalidOperationException(reason)
 {
@@ -52,15 +52,14 @@ public sealed partial class CampaignState
 
     /// <summary>
     /// Test-only, for <see cref="PromotedFrom"/>: the level "none" (ADR 0058), the control of the copy. No tick is promoted;
-    /// each runs a promoted tick's steps on the campaign itself, with the forecast budgets lifted. A refusal after the longer
-    /// levels ran stops the campaign, as nothing can be put back.
+    /// each runs its levels on the campaign itself. A case that they cannot run stops the campaign, as nothing can be put back.
     /// </summary>
     internal const CampaignTimeTrigger NeverPromoted = CampaignTimeTrigger.OneMonth + 1;
 
     /// <summary>
     /// Test-only (ADR 0058, "The test switch and the staged mode"): replaces <see cref="PromotionLevel"/> in the current async
     /// flow, by <see cref="CampaignTimeTrigger.FiveSeconds"/> or <see cref="NeverPromoted"/>; a level between them has no meaning,
-    /// as a direct ten-minute tick has no check. It is read once per advance command.
+    /// as a ten-minute tick may refuse, which only a shadow can. It is read once per advance command.
     /// </summary>
     internal static CampaignTimeTrigger PromotedFrom
     {
@@ -71,10 +70,19 @@ public sealed partial class CampaignState
 
     /// <summary>
     /// Test-only: promoted from <see cref="CampaignTimeTrigger.FiveSeconds"/>, one in how many ticks that reach no longer level is.
-    /// Every one in the fixtures' tests; on a real mod (<see cref="World.CampaignWorld.ProductionWorkBounds"/>), whose days cost too
-    /// much so, 177 a day, spread over the ten minutes as the prime number divides neither them nor the day.
+    /// Every one by default, as the fixtures' tests want it. The tests of real mods, whose days cost too much so, set
+    /// <see cref="RealModFiveSecondShare"/> for their async flow. It is read once per advance command.
     /// </summary>
-    internal static int FiveSecondShare => World.CampaignWorld.ProductionWorkBounds ? 97 : 1;
+    internal static int FiveSecondShare
+    {
+        get => FiveSecondShareInThisFlow.Value ?? 1;
+        set => FiveSecondShareInThisFlow.Value = value;
+    }
+
+    private static readonly AsyncLocal<int?> FiveSecondShareInThisFlow = new();
+
+    /// <summary>Test-only: 177 ticks a day, spread over the ten minutes, as the prime number divides neither them nor the day.</summary>
+    internal const int RealModFiveSecondShare = 97;
 
     private static bool InFiveSecondShare(CampaignTime time, int share) =>
         share == 1 || (time.Hour * 3600 + time.Minute * 60 + time.Second) / 5 % share == 0;
@@ -136,7 +144,6 @@ public sealed partial class CampaignState
     private string? RunOnShadow(Func<CampaignState, string?> run, Func<Exception, string?> refusal)
     {
         var randomState = _random.State;
-        var budgeted = !ForecastLimits.Unbudgeted;
         var (refusable, adopted) = (false, false);
         try
         {
@@ -145,11 +152,8 @@ public sealed partial class CampaignState
             steps.Mark(CampaignTimeProfile.PromotionPrefix + "shadow copy");
             VerifyNewShadow(shadow);
             shadow._timeProfile = _timeProfile;
-            // The forecasts that are left run on the shadow without their work budgets (ADR 0048, part 1).
-            ForecastLimits.Unbudgeted = true;
             refusable = true;
-            // Nothing real has changed, so a reason refuses the whole run, a forecast past even its lifted ceiling included
-            // (ForecastLimits.UnbudgetedCeiling, audit S1-H1).
+            // Nothing real has changed, so a reason refuses the whole run.
             if (run(shadow) is { } reason) return reason;
             steps.Skip();
             // A shadow that cannot stand as a campaign is refused before anything real changes.
@@ -167,7 +171,6 @@ public sealed partial class CampaignState
         catch (Exception error) when (refusable && refusal(error) is not null) { return refusal(error); }
         finally
         {
-            if (budgeted) ForecastLimits.Unbudgeted = false;
             if (!adopted) _random.Restore(randomState);
         }
     }

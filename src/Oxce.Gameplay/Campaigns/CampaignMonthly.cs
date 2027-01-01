@@ -93,11 +93,8 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         // for the other windows, so it still reports that no tick ran.
         registry.CommandGate(command => _monthlyReport is not null && command is not (AcknowledgeMonthlyReport or AdvanceCampaignTime)
             ? new CampaignCommandResult([new CampaignActionBlocked(MonthlyReportOpen)]) : null);
-        registry.Preflight(CampaignPreflightOrder.MonthlyReport, "monthly report", (next, _) =>
+        registry.Preflight(CampaignPreflightOrder.MonthlyReport, "monthly report", next =>
             _monthlyReport is not null && next != _monthlyReportTick ? MonthlyReportOpen : null);
-        // ADR 0035: time1Month changes much of what the rest of the tick reads, so the rest is preflighted again.
-        registry.StagePoint(CampaignTimeTrigger.OneMonth, "month rollover",
-            static (_, highest) => highest >= CampaignTimeTrigger.OneMonth);
         registry.Transient("monthly report", this, static (source, shadow) =>
             (shadow._monthlyReport, shadow._monthlyReportTick) = (source._monthlyReport, source._monthlyReportTick));
         registry.Adopt("monthly report", this, static (shadow, campaign) =>
@@ -119,7 +116,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         if (Options.AnytimePsiTraining) return;
         foreach (var owner in _bases)
         {
-            if (AvailablePsi(owner) <= 0) continue;
+            if (AvailablePsiLabs(owner) <= 0) continue;
             for (var index = 0; index < owner.Soldiers.Count; index++)
             {
                 var soldier = owner.Soldiers[index];
@@ -270,7 +267,7 @@ public sealed partial class CampaignState : ICampaignMonthlyReportQuery
         }
         if (commended.Count != 0) events.Add(new SoldiersCommended(commended));
         // Base::getAvailablePsiLabs as a truth value: any non-zero capacity.
-        if (!Options.AnytimePsiTraining && _bases.Where(owner => AvailablePsi(owner) != 0).Select(static owner => owner.Id).ToArray() is { Length: > 0 } psiBases)
+        if (!Options.AnytimePsiTraining && _bases.Where(owner => AvailablePsiLabs(owner) != 0).Select(static owner => owner.Id).ToArray() is { Length: > 0 } psiBases)
             events.Add(new PsiTrainingReminder(psiBases));
         if (ironman) events.Add(new CampaignSaveRequested(CampaignSaveKind.Ironman));
         else if (Options.Autosave) events.Add(new CampaignSaveRequested(CampaignSaveKind.Autosave));

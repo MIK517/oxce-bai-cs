@@ -342,7 +342,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             var state = FindBase(baseId);
             var incoming = state.Transfers.Where(t => !t.Delivered && t.Kind == CampaignTransferKind.Item)
                 .GroupBy(t => t.RuleId, StringComparer.Ordinal).ToDictionary(g => g.Key,
-                    g => checked((int)g.Sum(t => (long)t.Quantity)), StringComparer.Ordinal);
+                    g => Shown(g.Sum(t => (long)t.Quantity)), StringComparer.Ordinal);
             var items = _content.RuntimeRules.Items.Rules.Select(r => new CampaignStoreItem(r.Id,
                 r.Value.Name.Length == 0 ? r.Id : r.Value.Name,
                 state.Items.GetValueOrDefault(_content.RuntimeRules.Items.GetRequired(r.Id)),
@@ -354,7 +354,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                     CampaignTransferKind.Engineer => "STR_ENGINEER",
                     _ => t.RuleId,
                 }), t.Quantity, t.Hours));
-            return new(baseId, UsedStores(state), AvailableStores(state), UsedQuarters(state), AvailableQuarters(state),
+            return new(baseId, UsedStores(state), Shown(AvailableStores(state)), Shown(UsedQuarters(state)), Shown(AvailableQuarters(state)),
                 CampaignSnapshot.ReadOnly(items), CampaignSnapshot.ReadOnly(transfers));
         }
     }
@@ -575,11 +575,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         // The summaries of productions that ended earlier were closed before time moved on.
         _randomSaleRights.Clear();
         var effects = new TimeEffects(this, command.SelectedSpeed);
-        CampaignTimeDispatchResult result;
-        var lifted = effects.Direct && !ForecastLimits.Unbudgeted;
-        if (lifted) ForecastLimits.Unbudgeted = true;
-        try { result = CampaignTimeDispatcher.Advance(Time, command.FiveSecondTicks, effects); }
-        finally { if (lifted) ForecastLimits.Unbudgeted = false; }
+        var result = CampaignTimeDispatcher.Advance(Time, command.FiveSecondTicks, effects);
         var advanced = new CampaignTimeAdvanced(previous, Time, result.Summary) { SelectedSpeed = command.SelectedSpeed };
         if (effects.Events is { } notifications)
         {
@@ -608,26 +604,19 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         // GeoscapeState::popup's _pause.
         private bool _paused;
 
-        /// <summary>True on a promoted tick's shadow: a stage recheck that fails refuses the tick instead of faulting the campaign.</summary>
-        private bool _promoting;
-
         /// <summary>The level from which ticks are promoted, five seconds only in tests.</summary>
         private readonly CampaignTimeTrigger _promotedFrom = PromotedFrom;
         private readonly int _fiveSecondShare = FiveSecondShare;
         private readonly Dictionary<World.FiveSecondEvent, int>? _countedEvents = FiveSecondEvents;
 
-        /// <summary>The test level <see cref="NeverPromoted"/>: the steps of a promoted tick on the campaign itself.</summary>
-        internal bool Direct => _promotedFrom == NeverPromoted;
-
-        // ADR 0058, "The shape of a promoted tick": the campaign checks only what holds the clock. A tick that is not promoted then
-        // needs no other check ("Why a direct five-second tick needs no proof"); a shadow, and a direct run, check all.
+        // ADR 0058, "The shape of a promoted tick": the campaign checks only what holds the clock. A tick that is not promoted needs
+        // no other check ("Why a direct five-second tick needs no proof"), and a promoted one is checked by what it does on its shadow.
         public string? Preflight(CampaignTime nextTime, CampaignTimeTrigger highestTrigger)
         {
             HasPromotion = false;
-            if (_promoting || Direct) return campaign._handlers.Preflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile);
-            if (campaign._handlers.ClockPreflight(nextTime, highestTrigger, SelectedSpeed, campaign._timeProfile) is { } held) return held;
-            HasPromotion = highestTrigger >= PromotionLevel ||
-                _promotedFrom == CampaignTimeTrigger.FiveSeconds && InFiveSecondShare(nextTime, _fiveSecondShare) || HasDueEvent();
+            if (campaign._handlers.Preflight(nextTime, campaign._timeProfile) is { } held) return held;
+            HasPromotion = _promotedFrom != NeverPromoted && (highestTrigger >= PromotionLevel ||
+                _promotedFrom == CampaignTimeTrigger.FiveSeconds && InFiveSecondShare(nextTime, _fiveSecondShare) || HasDueEvent());
             return null;
         }
 
@@ -653,16 +642,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             var refused = campaign.RunOnShadow(shadow =>
             {
                 var steps = new CampaignTimeProfile.Steps(campaign._timeProfile);
-                effects = new TimeEffects(shadow, SelectedSpeed) { _promoting = true };
-                // The tick's first whole preflight, so a refusal is the tick's.
-                if (effects.Preflight(nextTime, highestTrigger) is { } refusal) return refusal;
-                steps.Mark(CampaignTimeProfile.PromotionPrefix + "shadow preflight");
-                var stages = effects.StagePoints(nextTime, highestTrigger) & ((2 << (int)highestTrigger) - 2);
-                for (var trigger = (int)highestTrigger; trigger >= 0; trigger--)
-                {
-                    shadowPaused |= effects.Apply(nextTime, (CampaignTimeTrigger)trigger);
-                    if ((stages & (1 << trigger)) != 0) effects.Restage(nextTime, (CampaignTimeTrigger)(trigger - 1));
-                }
+                effects = new TimeEffects(shadow, SelectedSpeed);
+                for (var trigger = (int)highestTrigger; trigger >= 0; trigger--) shadowPaused |= effects.Apply(nextTime, (CampaignTimeTrigger)trigger);
                 steps.Mark(CampaignTimeProfile.PromotionPrefix + "handlers");
                 return null;
             }, error => TickRefusal(error, highestTrigger));
@@ -687,22 +668,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             campaign._handlers.Apply(trigger, this, campaign._timeProfile);
             return _paused;
         }
-
-        // A longer tick on a shadow, or directly run, has the short check after its half-hour level, on the state that the
-        // longer levels left (ADR 0058). It is the recheck after an event's payload too, which so runs only once.
-        public int StagePoints(CampaignTime nextTime, CampaignTimeTrigger highestTrigger) =>
-            campaign._handlers.StagePoints(nextTime, highestTrigger) |
-            ((_promoting || Direct) && highestTrigger >= CampaignTimeTrigger.ThirtyMinutes ? 1 << (int)CampaignTimeTrigger.ThirtyMinutes : 0);
-
-        // On a promoted tick's shadow, or directly run on the campaign itself; no other tick has a stage point.
-        public void Restage(CampaignTime current, CampaignTimeTrigger remainingHighestTrigger)
-        {
-            if (Preflight(current, remainingHighestTrigger) is not { } reason) return;
-            if (_promoting) throw new UnsupportedTickException(reason);
-            // The higher levels already ran, so the campaign is mid-tick: refuse every later command.
-            campaign._faulted = $"A tick run without a shadow was refused after its longer levels: {reason}";
-            throw new InvalidOperationException(campaign._faulted);
-        }
     }
 
     private static readonly AsyncLocal<bool?> StageEveryTickOnThisFlow = new();
@@ -710,8 +675,8 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     /// <summary>
     /// Test-only, the staged mode (ADR 0058, "The test switch and the staged mode"): five-second ticks without an event are
     /// promoted too (<see cref="PromotedFrom"/>, <see cref="FiveSecondShare"/>) and every new shadow is compared
-    /// (<see cref="ComparedShadows"/>). It never changes a state; a difference is a defect in the copy, in the adoption, in a
-    /// forecast or in the test of the events. Setting it applies to the current async flow, ahead of
+    /// (<see cref="ComparedShadows"/>). It never changes a state; a difference is a defect in the copy, in the adoption or in
+    /// the test of the events. Setting it applies to the current async flow, ahead of
     /// <see cref="StageEveryTickEverywhere"/>, so a test of what a five-second tick does on the campaign itself can turn it off.
     /// </summary>
     internal static bool StageEveryTick
@@ -730,8 +695,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
     internal static bool CompareNewShadows { get; set; }
 
     /// <summary>
-    /// Set when a command threw (a recheck of a tick run without a shadow that refused after its longer levels ran, an adoption
-    /// that failed half way, any other defect); every later command and the save refuse.
+    /// Set when a command threw (an adoption that failed half way, any other defect); every later command and the save refuse.
     /// </summary>
     private string? _faulted;
 

@@ -67,12 +67,12 @@ Ticks that run on a shadow copy have a goal of their own within that target
 ([ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes)), measured by
 `PrivateStrategicOneDayTests` on every staged save, on the days after the first. It is for a day with every tick of ten
 minutes and longer promoted and every five-second tick in which one of ADR 0058's events is due, which the game has since
-Phase 8 branch 6 S5. The preflight on each shadow is still in the numbers; S6 to S14 take it away:
+Phase 8 branch 6 S5. The preflight on each shadow is gone since S14:
 
-| Goal for a steady day, Release, every staged save | Measured (2026-12-31, Release, Windows) | Status |
+| Goal for a steady day, Release, every staged save | Measured (2027-01-01, Release, Windows) | Status |
 |---|---:|---|
-| at most 100 ms | 26 to 88 ms (S5), on a day on which the machine was slower than for S2's 25 to 69 ms | Met; one save took 102 ms in one of three runs, whose controls were slow too. |
-| at most 48 MB allocated | 23 to 35 MB | Met ([S5's numbers](performance-baselines.md#ten-minute-ticks-and-five-second-events-promoted-phase-8-branch-6-s5-2026-12-31)). |
+| at most 100 ms | 23 to 73 ms (S14, the middle of three runs), and 100.8 ms for Rosigma `Begining` | Missed by 0.8 ms on that save, met on the other ten. Its three runs took 103, 100.8 and 79.9 ms. It is the first save after Rosigma's content is loaded, and the runtime still compiles methods during most of its days; those with few take 56 to 79 ms. |
+| at most 48 MB allocated | 22 to 33 MB | Met ([S14's numbers](performance-baselines.md#without-the-preflight-on-the-shadow-phase-8-branch-6-s14-2027-01-01)). |
 
 The soft 0.6 s above stays the outer target. If a day misses the goal, fewer five-second ticks are promoted (ADR 0058).
 The allocation goal was 32 MB while only half hours were promoted, twice what Rosigma allocated before; neither number is

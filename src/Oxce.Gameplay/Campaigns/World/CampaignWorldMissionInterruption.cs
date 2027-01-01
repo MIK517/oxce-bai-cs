@@ -10,7 +10,7 @@ internal sealed partial class CampaignWorld : ICampaignMissionResearchInterrupti
     {
         // A grant checks the links, then visits the missions again to interrupt those of its explicit topics.
         work += 2L * _missions.Count;
-        if (work > CampaignState.MissionResearchForecast.MaximumWork) return ForecastLimits.MissionResearchDiscoveryWork;
+        if (work > CampaignState.MissionResearchForecast.MaximumWork) return StrategicLimitReasons.MissionResearchDiscoveryWork;
         var rules = campaign.Content.RuntimeRules;
         foreach (var mission in _missions)
         {

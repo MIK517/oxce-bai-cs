@@ -6,8 +6,8 @@ namespace Oxce.Gameplay.Campaigns;
 public readonly record struct CampaignTimeProfileEntry(string Name, TimeSpan Elapsed, long Calls);
 
 /// <summary>
-/// Opt-in diagnostics for time advance: wall time per registered preflight check, per time handler,
-/// per world-simulation preflight step and per step of a promoted tick. It never affects gameplay and is not saved. Attach it
+/// Opt-in diagnostics for time advance: wall time per registered preflight check, per time handler
+/// and per step of a promoted tick. It never affects gameplay and is not saved. Attach it
 /// with <see cref="CampaignState.TimeProfile"/>; timing adds about two clock reads per phase, so
 /// compare profiled runs only with each other.
 /// </summary>
@@ -20,9 +20,8 @@ public sealed class CampaignTimeProfile
     public const string ApplyPrefix = "apply: ";
 
     /// <summary>
-    /// Prefix of a promoted tick's steps (ADR 0035, "Promotion"): the shadow's copy, its preflight, its handlers with their
-    /// rechecks, its validation and its adoption. The checks and handlers that run on the shadow are also recorded under their
-    /// own names, inside these.
+    /// Prefix of a promoted tick's steps (ADR 0058, "The shape of a promoted tick"): the shadow's copy, its handlers, its
+    /// validation and its adoption. The handlers that run on the shadow are also recorded under their own names, inside theirs.
     /// </summary>
     public const string PromotionPrefix = "promotion: ";
 

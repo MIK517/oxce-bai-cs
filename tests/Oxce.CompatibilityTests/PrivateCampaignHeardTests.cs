@@ -33,7 +33,7 @@ public abstract class PrivateCampaignHeardTests(string family, string save, stri
     [Fact]
     public void ACampaignIsHeardFromTheGlobeThroughADogfightAndABattleToTheDebriefing()
     {
-        CampaignWorld.ProductionWorkBounds = true;
+        CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
         // The mods' files are read as the game reads them.
         WithFamily(TestFixtures.RequirePrivateInstallation(), family, loaded =>
         {

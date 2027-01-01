@@ -27,7 +27,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S11 the month and the entry into the world | Done (2027-01-01) |
 | S12 the forecasts of production, transfers and servicing | Done (2027-01-01) |
 | S13 the forecasts of research | Done (2027-01-01) |
-| S14 what is left made plain | Planned |
+| S14 what is left made plain | Done (2027-01-01) |
 | S15 the newborn UFO of the reference | Planned |
 | S16 manufacture shortcuts | Planned |
 | S17 the memorial soldier's transformation, the starting base's flags | Planned |
@@ -989,6 +989,67 @@ the debriefing, `ResearchRecoveryReason` for the cancel of a project and `Weight
   from overfull stores, which lists what the crafts carry. A quote whose numbers pass the range is blocked too.
 - The comment of the test with 50,000 numbers, the sentence above on people, and two names of tests' rules (L1 to L3).
 
+## S14 — What is left made plain (2027-01-01)
+
+Gone: `ForecastLimits` with `Budget`, `Unbudgeted`, `UnbudgetedCeiling` and its override, and `WorkBoundDivisor` (its sentences stay in `StrategicLimitReasons`);
+`CampaignCapabilityRegistry.Restriction`, `StagePoint` and `ClockPreflight`, `CampaignHandlerTable.Promotable` and `StagePoints`; the preflight on the shadow, `Restage`, both stage points
+("month rollover", "event payloads") and the short check; `CampaignPreflightOrder.LastOfTheClock`; the fixtures' work bounds (`FixtureWorkBoundsEverywhere`, `ProductionWorkBounds`); the class
+of marks in `tools/generate-refusal-inventory.py`; `StrategicForecastBudgetTests`. A `Preflight` is now a check of what holds the clock, asked with the next time
+on the campaign before the tick, and nothing else. `CampaignState.FiveSecondShare` is a switch of its own: 1, or 97 where a test of a real mod sets it.
+
+**No check of the clock can change within a tick,** so asking them again on the shadow, at the start, after the month and after the half hour, could refuse nothing. Checked by
+reading each one's state and everything that sets it:
+
+| Check | What sets it, and why the rest of the same tick is not held |
+|---|---|
+| Monthly report | The month's own level, with the time of its tick; the check passes that time |
+| Event window | An event's payload in the day or half hour; the first window notes the time of its tick, which the check passes |
+| Containment decision | A debriefing alone, which is no tick |
+| Interceptions | The five-second level, the last of a tick (`StartPendingInterceptions`), and commands |
+| Battle | Commands alone |
+| Landings, a base's defense and deployment | The five-second level (the craft pass, a base attack), and commands |
+
+`StrategicLongerTickTests` holds the shape: the checks run once, on the campaign, before the tick, and a window that a level opens lets the lower levels run and holds the next tick.
+
+**The bound of an event's proof** (`MaximumMissionScriptChecks`) is the game's 100,000,000 in tests too. "targetWork" reaches it with 1,010 scripts and 98,000 missions,
+where 1,000 scripts pass; the proof of new bases with 63 scripts on a globe of 2,000 more squares, where 62 pass. Until now no test saw where the game's own bound lies.
+
+**Two older overflows** that the review of S13 found by reading are closed. Both stopped the campaign.
+
+- `StrategicLogisticsMath.StoresOverfull` threw `InvalidDataException` past about 21 million units, where the hundredths pass an int. `CompleteSale` and `SubmitLogistics` asked it
+  outside any catch. It compares in `double` there and never fails (`Base::storesOverfull`, `Base.cpp:858`, casts to int, which C++ leaves undefined); a size that is no number
+  is overfull. So a sale from such stores is blocked until they fit, as any sale from full stores is, a purchase
+  that fits is taken, and a quote for stores of that size is made, which was refused.
+- The quarters of a base were summed in checked `int` in `QueryStores` and `FacilityUsageRestriction`, and its other rooms wherever a command, a tick or the loss of a facility asked them:
+  with two psi labs of 2,000,000,000 places no soldier could be trained and no day or month ended. Every kind of room is summed in `long` now by one function (`AvailableRooms`), and so are the
+  workshops, prisons and hangars in use and the items on their way. A query shows a sum past the range as the end of the range, and a logistics quote is blocked with the sentence it had.
+
+**When a facility may go** (`FacilityUsageRestriction`, dismantling and building over) now follows `Base::isAreaInUse` (`Base.cpp:2378-2665`) in four things that the audit of this part found or led to,
+all older than it: with the storage limits enforced a facility under upgrade gives no stores (`addWithoutStores`); besides the hangars of a type, which count those still being built too, all the
+hangars that are finished or under upgrade must hold all the crafts; a soldier on the way home in psi training needs a psi lab; and the first reason is that of the reference's order.
+`StrategicFacilityUseTests` has a case for each, and for each room past the range.
+
+| Sentence gone | Reason |
+|---|---|
+| "Storage quantity exceeds the reference integer range." | Played: the comparison needs no int |
+| "A stage point needs a level from which every tick is promoted." | Gone with the stage points |
+
+**Code that only a preflight used.** The scan over `Campaigns/` and `World/`, by every method that returns a reason and every member without a reader, finds the test of the events, the three kept
+proofs, the check before a craft's removal, and what commands and queries ask: `PlanRefusal`, `CapacityReason`, `ResearchRecoveryReason`, `WeightsFit`, `ServiceLimitation` of the
+readiness screen, and the trial of an interception's outcome on copies. The preflights left none to delete. `MissionExpiryReason` and `ProjectHunting` are execution's own.
+Four members had no reader in `src` for other reasons: `CraftLogistics.EffectiveSpeedMaximum` and `CampaignWorldTarget`'s `ActionUnavailable` are deleted, and `WorldDetection.BaseDetection` and
+`CampaignWorld.StartInterception` stay, as tests reach the reference's numbers and an interception through them.
+
+**The tests.** Gone: `StrategicForecastBudgetTests`, the cases with a budget, a mark, a stage point or a check on the shadow in `StrategicLongerTickTests`, `StrategicPromotionTests` and the unit tests of the
+dispatcher and the registry, `AFiveSecondTickMeetsNoBudget`, and the count of the checks in the tick of a daily mission. What they proved of a refusal is asked of a handler now: an overflow, a number out of
+range, invalid data and a case it cannot run, at the half hour, at ten minutes and at five seconds, refuse the whole tick, and another exception is a defect. At the test level "none" such a case stops the
+campaign, as before, now with the sentence of every defect. Each change of a sum, the comparison of full stores, the one check before the tick and the bound (by 5% down and 1.5% up) was undone, and a test failed for each.
+
+**The days** ([numbers](performance-baselines.md#without-the-preflight-on-the-shadow-phase-8-branch-6-s14-2027-01-01)): in the middle one of three runs ten saves take 23 to 73 ms a steady
+day, and Rosigma `Begining` 100.8, so **the goal of 100 ms is missed there by 0.8 ms** (103 and 79.9 ms in the other runs). That save is the first after Rosigma's content is loaded, and the
+runtime still compiles methods during most of its days; those with few take 56 to 79 ms. That explains a part of it, not all. At most 33 MB are allocated, of 48. S18 measures
+again with a longer warm-up ("Next").
+
 ## Left to build on
 
 From earlier branches, by the name of the entry in their own "Left to build on" or section:
@@ -1004,11 +1065,11 @@ From this branch:
 
 - **S0:** "Found in the code while planning", above, with the old numbers of the slices.
 - **S1:** `CampaignState.PromotedFrom` (the switch; tests use `StrategicWorldTestSupport.PromotedFrom` and `Direct`);
-  `CampaignCapabilityRegistry.Adopt` and `Install`; `CampaignTimeProfile.PromotionPrefix` with the five steps of a
+  `CampaignCapabilityRegistry.Adopt` and `Install`; `CampaignTimeProfile.PromotionPrefix` with the four steps of a
   promoted tick; `StrategicAdoptionTests`, whose lists of fields a new field joins (a live one is also given a value
   there); the levels of `PrivateStrategicOneDayTests`.
 - **S2:** `StrategicWorldTestSupport.Direct` (the control) and `AssertTimeRefused`; `StrategicLongerTickTests` (the shape of
-  a promoted tick); `CampaignPreflightOrder.LastOfTheClock`; `CampaignState.ComparedShadows` (0 where a test measures
+  a promoted tick); `CampaignState.ComparedShadows` (0 where a test measures
   promoted ticks);
   `SupportedRangeException` for an overflow that names its number. Left open: a craft
   whose saved position is off the globe's range, refused in the tick that launches it (S15).
@@ -1042,27 +1103,28 @@ From this branch:
   script joins; `StrategicEventProofTests` for the proof of a debriefing's event; `BattleDebriefingFinishTests.OutcomeArena`. A command that adopts a shadow ends by hand what an adoption leaves, as the quotes.
 - **S12:** `RequireProductionPopulation`, `RequireProductionTransfers`; `PlanRefusal` (a part of a command that works on copies), for any new command that returns
   items, with a row in `StrategicReturnedItemsTests`; `TryNextNumber` and `TakeNumber` for a number drawn in a loop; `StrategicWorldProductionCheckTests` (a saved project, an arrival and a craft or facility in service with one
-  value each), which a check of them joins; `CampaignPreflightOrder.Research`, the last preflight of the campaign's own (gone in S13).
+  value each), which a check of them joins.
 - **S13:** `StrategicWorldResearchCheckTests` (what a day's research cannot do), which a check of it joins; `StrategicWorldTestSupport.QueuedTransfers`
   (how many a tick sent); `YamlWriteOptions.MaxNodes`. `TakeNumber` is how every giver of a transfer or a craft counts on.
+- **S14:** `CampaignCapabilityRegistry.Preflight`, for what holds the clock and nothing else: a check asked once before the tick, with the next time; `StrategicLongerTickTests`
+  for the shape of a tick. `CampaignState.FiveSecondShare`, which a test of a real mod sets to `RealModFiveSecondShare`. `StrategicLimitReasons`, the sentences of limits
+  that several places or tests name. `StoresOverfull` never fails, and `AvailableRooms` sums
+  any kind of room in `long`; `Shown` makes a view's number of it. `StrategicFacilityUseTests`, which a check of a facility's use joins.
 
 ## Next
 
-**S14, what is left made plain** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S14). No forecast of a tick is left, so what carried them goes.
+**S15, the newborn UFO of the reference** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S15; ADR 0058, "A newborn UFO is what the reference makes of it" and "The length of
+a step"; ADR 0045, S15f). Today the port refuses the tick in which such a UFO is born.
 
-- `ForecastLimits`: `Budget`, `Unbudgeted`, `UnbudgetedCeiling` and its override, `WorkBoundDivisor`. No check charges a budget since S13. Its sentences stay,
-  under a name that says what they are.
-- `CampaignCapabilityRegistry.Restriction` and `Promotable`; the class of marks in `tools/generate-refusal-inventory.py`, which is empty.
-- The shadow's preflight, the stage points ("month rollover", "event payloads"), `Restage` and the short check: each now asks only what holds the clock
-  (`CampaignPreflightOrder`, all up to `LastOfTheClock`), which the campaign asked already before the tick. Look first whether one of them can change within a tick,
-  as a window that the month or an event opens; what can must still be refused or played as today (`StrategicLongerTickTests`, `StrategicGeneratedMissionCheckTests`).
-- The fixtures' work bounds (`FixtureWorkBoundsEverywhere`, `ProductionWorkBounds`), read only by `MaximumMissionScriptChecks`: the cases "targetWork" and "baseWork" of
-  `StrategicEventProofTests` hang on its 1,000,000 steps and need another way to the two limits.
-- Tests: `StrategicForecastBudgetTests` only proves the lifting of budgets and goes; of `StrategicLongerTickTests` the cases with a budget. `CampaignState.FiveSecondShare`
-  reads a switch of the bounds and gets one of its own.
-- The scan for code that only a preflight used, run again over `Campaigns/` and `World/`: nothing but the test of the events, the three kept proofs (a research grant, an
-  event's missions, an operation base) and the check before a craft's removal should be left.
-- Documents: ADR 0033 (shared flights), ADR 0035 (stage points, "Forecasts kept"), ADR 0058's sentences on S14, `docs/presentation-foundation-status.md` where it is no history.
-- The days measured again (`PrivateStrategicOneDayTests`, `StagedTickBenchmarks`) against `docs/performance-targets.md`.
+- Born crashed, with a negative shield capacity, or with a negative speed by the value of the reference's 64-bit build: from `AlienMission::spawnUfo` through `Ufo::setAltitude`, `isCrashed`, `isDestroyed`
+  (`Ufo.cpp:572-616`), `setShield` (`:1104-1107`), `UfoTrajectory::applySpeedPercentage` (`UfoTrajectory.h:81`) with its five callers, `MovingTarget::move` and `ufoReachedWaypoint`
+  (`AlienMission.cpp:843-1027`). It touches the spawn, the half hour (score, detection, the crashed ship's end), hunting and interception.
+- The test of the events loses its clauses on a negative speed and shield and on a craft's position (`StrategicWorldFiveSecondEventTests` has a test for each), so that no such state
+  promotes every tick. What a direct tick may then meet must not fail: the argument of ADR 0058, "Why a direct five-second tick needs no proof", is to be made again for what changes.
+- The raw point of a ship off the globe, for which no region or country is found, beside its folded position (`WorldPosition.Fold`), saved and loaded as the reference writes it.
+- A craft whose saved position is off the globe's range is refused in the tick that launches it (`StrategicWorldRetargetingMarkTests`; left open since S2).
+- The checks that now refuse, with their tests: `TryUfoShields`, `HasInvalidLanding`, `AirborneCraftReason`; `StrategicWorldUfoCheckTests`, `StrategicWorldCraftCheckTests`.
 
-Open decisions: none.
+**For S18, the days** (decided 2027-01-01): the goal of 100 ms stays, and the miss of S14 stays recorded (the middle run of Rosigma `Begining`, 100.8 ms). S18 warms up
+`PrivateStrategicOneDayTests` until the runtime compiles nothing more, reports the figures with the old and with the longer warm-up, and profiles the slow days if the middle run is still over the goal.
+No threshold is moved.

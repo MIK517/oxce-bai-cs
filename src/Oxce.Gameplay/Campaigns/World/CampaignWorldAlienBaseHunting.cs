@@ -49,7 +49,7 @@ internal sealed partial class CampaignWorld
     /// </summary>
     private void RequireGeneratedMissionSource(AlienBaseSnapshot source, RuntimeAlienDeploymentRule deployment)
     {
-        if (_missions.Count >= 100_000) throw new UnsupportedTickException(ForecastLimits.AlienMissionIdsOrPopulationLimit);
+        if (_missions.Count >= 100_000) throw new UnsupportedTickException(StrategicLimitReasons.AlienMissionIdsOrPopulationLimit);
         // A save holds no two bases of one deployment and id.
         foreach (var other in _alienBases)
             if (other.Id == source.Id && MarkerName(other.DeploymentId) == deployment.MarkerName)

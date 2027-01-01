@@ -7,7 +7,7 @@ internal interface ICampaignCraftRemoval
 {
     /// <summary>
     /// Why the crafts may not be removed: a craft that follows one needs a speed to return with, and a UFO that hunts one a waypoint
-    /// to go back to. It looks once at each craft and UFO, so it has no budget (ADR 0058).
+    /// to go back to. It looks once at each craft and UFO, so it needs no bound (ADR 0058).
     /// </summary>
     string? PlanReason(IReadOnlyList<(string TypeId, int Id)> targets);
     void Removed(string typeId, int id, CampaignState.TimeEffects? effects);

@@ -197,8 +197,7 @@ public sealed class StrategicRandomProductionSaleTests
     [Fact]
     public void TheOffersOfAPromotedTickSurviveItsAdoption()
     {
-        // A production that sells an item with a sell price script marks its tick, which runs on a shadow whose offers the
-        // campaign adopts with the rest of the state.
+        // The tick runs on a shadow, whose offers the campaign adopts with the rest of the state.
         var ticks = CampaignState.PromotedTicks;
         var campaign = Campaign(Load("add cost_current 11; return cost_current;", sold: true), sell: true);
         Assert.Equal(ticks + 1, CampaignState.PromotedTicks);

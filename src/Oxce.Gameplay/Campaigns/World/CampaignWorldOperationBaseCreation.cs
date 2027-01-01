@@ -55,7 +55,7 @@ internal sealed partial class CampaignWorld
             var areas = WorldGeometry.MissionAreas(region, rule.OperationSpawnZone);
             work += 100L * (2 * geometryWork + region.Areas.Count + 1) + areas.Count +
                 areas.Count * scoreWork;
-            if (work > MaximumMissionScriptChecks) return ForecastLimits.MissionOperationBaseCreationWork;
+            if (work > MaximumMissionScriptChecks) return StrategicLimitReasons.MissionOperationBaseCreationWork;
             foreach (var area in areas)
             {
                 var position = SpawnAreaBound(area);
@@ -72,7 +72,7 @@ internal sealed partial class CampaignWorld
             var first = campaign.PeekNextId(marker);
             work += _alienBases.Count + (long)_sites.Count;
             foreach (var owner in campaign.BaseStates) work += 1L + owner.Crafts.Count + owner.Transfers.Count;
-            if (work > MaximumMissionScriptChecks) return ForecastLimits.MissionOperationBaseCreationWork;
+            if (work > MaximumMissionScriptChecks) return StrategicLimitReasons.MissionOperationBaseCreationWork;
             // The missions draw from the counter of a marker ALIEN_MISSIONS too, so the caller, which knows their draws, checks it.
             if (numbersAreDrawn || marker == "ALIEN_MISSIONS") continue;
             if (first <= 0 || (long)first + count > int.MaxValue || TargetIdentityHeld(marker, first, (long)first + count))
@@ -81,11 +81,11 @@ internal sealed partial class CampaignWorld
         for (var index = 0; index < regionScores.Length; index++)
             if (!regionScores[index].Add(minimumRegions[index]) ||
                 !regionScores[index].Add(maximumRegions[index]))
-                return ForecastLimits.MissionOperationBaseActivityRange;
+                return StrategicLimitReasons.MissionOperationBaseActivityRange;
         for (var index = 0; index < countryScores.Length; index++)
             if (!countryScores[index].Add(minimumCountries[index]) ||
                 !countryScores[index].Add(maximumCountries[index]))
-                return ForecastLimits.MissionOperationBaseActivityRange;
+                return StrategicLimitReasons.MissionOperationBaseActivityRange;
         return null;
 
         void RecordPossibleScore(SpawnArea position, int score, int[] minimumRegions, int[] maximumRegions,

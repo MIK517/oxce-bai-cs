@@ -1291,3 +1291,40 @@ The goal of 100 ms is missed once, by Rosigma `Begining` with 109.3 in the secon
 gave 76.1 and 74.9. The same save alone passed the goal in S5, with 101.6 in one of three runs. The recorded times of a promoted tick's steps are the same in all
 three runs (shadow copy 362 to 376 microseconds), so they do not show where the second run lost its time, and the cause is not known. Every other day
 stays below 82 ms, and the allocation is within 35.2 MB of the goal's 48. S6 took out forecasts that these saves rarely ran, so no gain was expected and none is seen.
+
+## Without the preflight on the shadow (Phase 8 branch 6 S14, 2027-01-01)
+
+Every forecast, the preflight on the shadow, its stage points and its short check are gone. The same test in Release, with no verify or test beside it; three runs in a row.
+"None" (ms / MB) and the allocation of the game are those of the last run, the game's time in ms is given for each run:
+
+| Save | None | Run 1 | Run 2 | Run 3 | MB |
+|---|---:|---:|---:|---:|---:|
+| UFO `Begining` | 9 / 0.5 | 59.2 | 73 | 77.2 | 25.2 |
+| UFO `IronMode` | 5.4 / 0 | 29.5 | 28.3 | 27.7 | 23 |
+| UFO `Middle` | 10 / 1.8 | 43.6 | 42.8 | 42.5 | 23.9 |
+| UFO `_autogeo_` | 6.7 / 1.8 | 33.2 | 27.8 | 36.6 | 23.9 |
+| TFTD `Begining` | 6.5 / 0 | 38.2 | 33.2 | 32.6 | 24.1 |
+| TFTD `IronMode` | 6.8 / 0 | 23.8 | 26.7 | 30 | 23.2 |
+| TFTD `Middle` | 4 / 0 | 23.6 | 22.6 | 23.4 | 21.9 |
+| Rosigma `Begining` | 3.2 / 0.5 | 103 | 100.8 | 79.9 | 24.5 |
+| Rosigma `Early` | 6.2 / 1.8 | 71.6 | 73.4 | 72.6 | 33 |
+| Rosigma `Middle` | 5.8 / 1.1 | 70.7 | 71.2 | 70.6 | 31.4 |
+| Rosigma `_autogeo_` | 5.8 / 1.1 | 70 | 71.4 | 70 | 31.4 |
+
+**The goal of 100 ms is missed by 0.8 ms** in the run that counts, the middle one, by Rosigma `Begining` alone: 103, 100.8 and 79.9 ms in the three runs. Every other save stays
+below 78 ms, and a steady day allocates at most 33 MB of the goal's 48. The same save was over it in one run of S5 and in one of S6.
+
+A fourth run, which noted the garbage collections and the methods that the runtime compiled during each day, shows where a part of that save's time goes. It is the first of Rosigma,
+right after the mod's content was loaded. 16 of the 21 days that its seven plays take still compiled 21 to 450 methods, where most days of a TFTD save compile none, and two lost 24 and 33 ms to a
+collection. These days took 57 to 136 ms. Its days with at most 13 methods compiled took 56 to 79. This is no full account: in that run `Early`, the next save, had days of 99 and 103 ms with nothing
+compiled. But the test's two rounds of warm-up look too few for the first save of Rosigma. The test is unchanged.
+
+A promoted tick's steps, in microseconds, for UFO and TFTD and for Rosigma: shadow copy 106–181 and 336–442; handlers 3–27 and 7–35; validation 3–11 and 48–56; adoption 2–9 and
+3–5. The preflight on the shadow, 10 to 27 before, is gone. The test of the events takes 0.05 to 1.1 microseconds a tick.
+
+`StagedTickBenchmarks` (BenchmarkDotNet short job, in process, one invocation per iteration, so with wide errors): one midnight tick of a world with flying UFOs.
+
+| Flying UFOs | Direct | Promoted | Direct allocation | Promoted allocation |
+|---:|---:|---:|---:|---:|
+| 8 | 75 us | 565 us | 7 KB | 146 KB |
+| 128 | 302 us | 923 us | 61 KB | 260 KB |

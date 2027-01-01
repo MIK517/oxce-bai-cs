@@ -63,7 +63,7 @@ public sealed partial class CampaignState : ICampaignReadinessQuery
                 _content.RuntimeRules.Facilities.GetExternalId(f.Rule), f.X, f.Y, f.Ammo,
                 _content.RuntimeRules.Facilities[f.Rule].Value.AmmoMaximum, f.BuildTime, f.Disabled));
             var craftReadiness = CampaignSnapshot.ReadOnly(crafts);
-            var serviceLimitation = !serviceCapacitySupported ? ForecastLimits.CraftServiceCapacityRange : ServiceLimitation();
+            var serviceLimitation = !serviceCapacitySupported ? StrategicLimitReasons.CraftServiceCapacityRange : ServiceLimitation();
             return new(craftReadiness, CampaignSnapshot.ReadOnly(defenses), serviceLimitation);
         }
     }

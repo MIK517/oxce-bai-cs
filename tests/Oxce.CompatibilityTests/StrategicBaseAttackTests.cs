@@ -638,6 +638,49 @@ public sealed class StrategicBaseAttackTests
         Assert.DoesNotContain(owner.Soldiers, static soldier => soldier.Personal?.Training == true);
     }
 
+    [Theory]
+    [InlineData(2, 12)]
+    [InlineData(0, 0)]
+    public void ALossLeavesStaffAndTraineesWhereTheRoomsLeftAreEnoughPastTheRange(int left, int staff)
+    {
+        const string Rooms = """
+              - type: TEST_VAST
+                mapName: LOGISTICS
+                labs: 2000000000
+                workshops: 2000000000
+                trainingRooms: 2000000000
+                psiLabs: 2000000000
+                missileAttraction: 0
+              - type: TEST_VAST_HIT
+                mapName: LOGISTICS
+                labs: 2000000000
+                workshops: 2000000000
+                trainingRooms: 2000000000
+                psiLabs: 2000000000
+
+            """;
+        const string Manufacture = """
+            manufacture:
+              - {name: TEST_MAKE, category: STR_TEST, time: 100, producedItems: {SUPPLY: 1}}
+
+            """;
+        var (_, campaign, before) = Missiled(1, Rooms, owner => owner with
+        {
+            Facilities = [Built("TEST_LIFT", 1, 1), Built("TEST_VAST_HIT", 2, 1), .. Enumerable.Range(0, left).Select(static y => Built("TEST_VAST", 1, y * 2))],
+            Research = [new ResearchProjectSnapshot("UNLOCK", 12, 0, 1000)],
+            Productions = [new ProductionSnapshot("TEST_MAKE", 12, 0, 5, false, false, false, new Dictionary<string, int>())],
+            Soldiers = [.. owner.Soldiers.Select(static soldier => soldier with { Personal = soldier.Personal! with { Training = true, PsiTraining = true } })],
+        }, rules: Manufacture);
+
+        var damaged = Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<BaseDamagedByMissiles>());
+        Assert.Equal([new DestroyedFacilityCount("TEST_VAST_HIT", 1)], damaged.Destroyed);
+        var owner = campaign.Capture().Bases[0];
+        Assert.Equal((staff, before.Scientists + 12 - staff), (Assert.Single(owner.Research).Assigned, owner.Scientists));
+        // A production left without engineers is cancelled.
+        Assert.Equal((staff, before.Engineers + 12 - staff), (owner.Productions.Sum(static production => production.Assigned), owner.Engineers));
+        Assert.All(owner.Soldiers, soldier => Assert.Equal((left != 0, left != 0), (soldier.Personal!.Training, soldier.Personal.PsiTraining)));
+    }
+
     [Fact]
     public void AnEmptyHangarsLossCancelsCraftProductionThatNoLongerFitsAndLostStorageDropsItemTransfers()
     {

@@ -26,8 +26,8 @@ namespace Oxce.CompatibilityTests;
 [Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateStrategicOneDayTests
 {
-    // Real mods run with the production forecast work bounds (branch 6 S3).
-    public PrivateStrategicOneDayTests() => Oxce.Gameplay.Campaigns.World.CampaignWorld.ProductionWorkBounds = true;
+    // A day of a real mod costs too much with every five-second tick on a shadow (ADR 0058).
+    public PrivateStrategicOneDayTests() => CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
 
     private const int TicksPerDay = 17_280;
     private const int Days = 3;

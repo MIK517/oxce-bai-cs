@@ -164,8 +164,7 @@ public sealed partial class CampaignState
         }
         if (rule.TrainingRooms > 0)
         {
-            var available = owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).TrainingRooms);
-            var toRemove = rule.TrainingRooms - (available - owner.Soldiers.Count(s => s.Personal?.Training == true));
+            var toRemove = rule.TrainingRooms - (AvailableTraining(owner) - owner.Soldiers.Count(s => s.Personal?.Training == true));
             for (var index = 0; index < owner.Soldiers.Count && toRemove > 0; index++)
                 if (owner.Soldiers[index].Personal is { Training: true } personal)
                 {
@@ -176,15 +175,14 @@ public sealed partial class CampaignState
         if (rule.Laboratories != 0)
         {
             // Laboratories: scientists leave projects until the space fits; research is not cancelled.
-            var available = owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).Laboratories);
-            var toRemove = rule.Laboratories - (available - owner.Research.Sum(project => project.Assigned));
+            var toRemove = rule.Laboratories - (AvailableLaboratories(owner, rules) - UsedLaboratories(owner));
             for (var index = 0; index < owner.Research.Count && toRemove > 0; index++)
             {
                 var project = owner.Research[index];
                 if (project.Assigned >= toRemove)
                 {
-                    owner.Research[index] = project with { Assigned = project.Assigned - toRemove };
-                    owner.Scientists += toRemove;
+                    owner.Research[index] = project with { Assigned = project.Assigned - (int)toRemove };
+                    owner.Scientists += (int)toRemove;
                     break;
                 }
                 toRemove -= project.Assigned;
@@ -195,15 +193,14 @@ public sealed partial class CampaignState
         if (rule.Workshops != 0)
         {
             // Workshops: engineers leave productions, and a production left without them is cancelled.
-            var available = owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).Workshops);
-            var toRemove = rule.Workshops - (available - UsedWorkshopSpace(owner));
+            var toRemove = rule.Workshops - (AvailableWorkshops(owner) - UsedWorkshopSpace(owner));
             for (var index = 0; index < owner.Productions.Count && toRemove > 0;)
             {
                 var production = owner.Productions[index];
                 if (production.Assigned > toRemove)
                 {
-                    owner.Productions[index] = production with { Assigned = production.Assigned - toRemove };
-                    owner.Engineers += toRemove;
+                    owner.Productions[index] = production with { Assigned = production.Assigned - (int)toRemove };
+                    owner.Engineers += (int)toRemove;
                     toRemove = 0;
                     break;
                 }
@@ -222,11 +219,8 @@ public sealed partial class CampaignState
         owner.Facilities.Remove(facility);
     }
 
-    // Base::storesOverfull: compared in hundredths of a store unit, the used space truncated.
     internal bool StoresOverfull(BaseState owner, double offset) =>
-        (long)((UsedStores(owner) + offset) * 100) > AvailableStores(owner) * 100L;
-
-    private int AvailablePsiLabs(BaseState owner) => owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).PsiLaboratories);
+        StrategicLogisticsMath.StoresOverfull(AvailableStores(owner), UsedStores(owner), offset);
 
     // Base::getUsedPsiLabs counts soldiers coming home in psi training too.
     private static int UsedPsiLabs(BaseState owner) => owner.Soldiers.Count(s => s.Personal?.PsiTraining == true) +
@@ -234,7 +228,7 @@ public sealed partial class CampaignState
 
     // Collections::deleteIf: removes up to count matching entries, stops testing once none are left to
     // remove, and returns how many could not be removed.
-    private static int DeleteIf<T>(List<T> values, int count, Func<T, bool> remove)
+    private static long DeleteIf<T>(List<T> values, long count, Func<T, bool> remove)
     {
         if (count <= 0) return 0;
         for (var index = 0; index < values.Count && count > 0;)

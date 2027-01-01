@@ -11,10 +11,10 @@ public sealed partial class CampaignState
     /// </summary>
     internal sealed class MissionResearchForecast
     {
-        /// <summary>The steps one proof may take, past which the grant is refused; a bound to end, not a budget.</summary>
+        /// <summary>The steps one proof may take, past which the grant is refused; a literal bound to end.</summary>
         internal const long MaximumWork = 1_000_000_000;
 
-        private const string WorkReason = ForecastLimits.MissionResearchDiscoveryWork;
+        private const string WorkReason = StrategicLimitReasons.MissionResearchDiscoveryWork;
         private readonly CampaignState _campaign;
         private readonly RuntimeRuleCatalog _rules;
         private readonly HashSet<RuleHandle<ItemRuleFamily>>? _uncertainItems;
@@ -56,7 +56,7 @@ public sealed partial class CampaignState
         {
             foreach (var item in items)
             {
-                if (_outcomes.Count > 128) { _reason = ForecastLimits.MissionResearchOutcomes; return; }
+                if (_outcomes.Count > 128) { _reason = StrategicLimitReasons.MissionResearchOutcomes; return; }
                 List<Outcome> next = [];
                 foreach (var prior in _outcomes)
                 {
@@ -96,7 +96,7 @@ public sealed partial class CampaignState
                 foreach (var bonus in choices)
                 {
                     found = true;
-                    if (next.Count == 256) { _reason = ForecastLimits.MissionResearchOutcomes; break; }
+                    if (next.Count == 256) { _reason = StrategicLimitReasons.MissionResearchOutcomes; break; }
                     var outcome = Clone(primary);
                     if (_reason is not null) break;
                     if (_rules.Research.TryGet(bonus, out _))
@@ -107,7 +107,7 @@ public sealed partial class CampaignState
                 if (_reason is not null) break;
                 if (!found)
                 {
-                    if (next.Count == 256) { _reason = ForecastLimits.MissionResearchOutcomes; break; }
+                    if (next.Count == 256) { _reason = StrategicLimitReasons.MissionResearchOutcomes; break; }
                     next.Add(primary);
                 }
             }
@@ -143,7 +143,7 @@ public sealed partial class CampaignState
             {
                 outcome.Score += points;
                 if (discovered != topic) outcome.DiaryEntries++;
-                if (outcome.Score is < int.MinValue or > int.MaxValue) _reason = ForecastLimits.MissionResearchScoreRange;
+                if (outcome.Score is < int.MinValue or > int.MaxValue) _reason = StrategicLimitReasons.MissionResearchScoreRange;
             }, ref _work, MaximumWork);
             if (!supported) _reason = WorkReason;
             if (!_campaign.ResearchDiaryCapacityFits(outcome.DiaryEntries))

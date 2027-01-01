@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using Oxce.Gameplay.Campaigns;
-using Oxce.Gameplay.Campaigns.World;
 
 namespace Oxce.TestSupport;
 
@@ -16,8 +15,6 @@ internal static class GameplayVerification
     internal static void Enable()
     {
         CampaignState.CompareNewShadows = true;
-        // Fixture-sized forecast work bounds; tests on real mods switch to the production bounds.
-        CampaignWorld.FixtureWorkBoundsEverywhere = true;
         CampaignState.StageEveryTickEverywhere = Environment.GetEnvironmentVariable("OXCE_VERIFY_STAGING") == "1";
     }
 }

@@ -164,7 +164,7 @@ public sealed partial class CampaignState
         var remaining = owner.Facilities.Except(removed).ToArray();
         var rules = remaining.Select(FacilityRule).ToArray();
         var removedRules = removed.Select(FacilityRule).ToArray();
-        var operational = remaining.Where(f => f.BuildTime == 0 || f.HadPreviousFacility).Select(FacilityRule).ToArray();
+        RuntimeFacilityRule[] operational = [.. remaining.Where(f => f.BuildTime == 0 || f.HadPreviousFacility).Select(FacilityRule), .. replacement is null ? [] : new[] { replacement }];
         var (geographicProvided, geographicForbidden) = GeographicFunctions(owner);
         var future = rules.SelectMany(r => r.ProvidedBaseFunctions).ToHashSet(StringComparer.Ordinal);
         future.UnionWith(geographicProvided);
@@ -177,27 +177,26 @@ public sealed partial class CampaignState
         if (replacement is not null) provided.UnionWith(replacement.ProvidedBaseFunctions);
         if (rules.SelectMany(r => r.RequiredBaseFunctions).Any(f => missed.Contains(f) && !provided.Contains(f))) return "Required base function is in use.";
         if (removed.Length == 0) return null;
-        if (removedRules.Any(r => r.Storage > 0) && operational.Sum(r => r.Storage) + (Options.StorageLimitsEnforced ? 0 : replacement?.Storage ?? 0) < UsedStores(owner))
-            return "STR_FACILITY_IN_USE_STORAGE";
-        if (removedRules.Any(r => r.Personnel > 0) && operational.Sum(r => r.Personnel) + (replacement?.Personnel ?? 0) < UsedQuarters(owner))
-            return "STR_FACILITY_IN_USE_QUARTERS";
-        foreach (var type in removedRules.Where(r => r.Crafts > 0).Select(r => r.HangarType).Distinct())
-            if (rules.Where(r => r.HangarType == type).Sum(r => r.Crafts) < UsedHangars(owner, type)) return "STR_FACILITY_IN_USE_HANGARS";
+        // Base::isAreaInUse's order. Prisons and hangars count by type every facility that is left, finished or not.
         foreach (var type in removedRules.Where(r => r.Aliens > 0).Select(r => r.PrisonType).Distinct())
-            if (rules.Where(r => r.PrisonType == type).Sum(r => r.Aliens) +
+            if (rules.Where(r => r.PrisonType == type).Sum(r => (long)r.Aliens) +
                 (!Options.StorageLimitsEnforced && replacement?.PrisonType == type ? replacement.Aliens : 0) < UsedContainment(owner, type))
                 return "STR_FACILITY_IN_USE_PRISONS";
-        if (removedRules.Any(r => r.PsiLaboratories > 0) && operational.Sum(r => r.PsiLaboratories) + (replacement?.PsiLaboratories ?? 0) < owner.Soldiers.Count(s => s.Personal?.PsiTraining == true))
-            return "STR_FACILITY_IN_USE_PSI_LABS";
-        if (removedRules.Any(r => r.TrainingRooms > 0) && operational.Sum(r => r.TrainingRooms) + (replacement?.TrainingRooms ?? 0) < owner.Soldiers.Count(s => s.Personal?.Training == true))
-            return "STR_FACILITY_IN_USE_GYMS";
-        if (removedRules.Any(r => r.Laboratories > 0) && operational.Sum(r => r.Laboratories) +
-            (replacement?.Laboratories ?? 0) < UsedLaboratories(owner))
-            return "STR_FACILITY_IN_USE_LABS";
-        if (removedRules.Any(r => r.Workshops > 0) && operational.Sum(r => r.Workshops) +
-            (replacement?.Workshops ?? 0) < UsedWorkshopSpace(owner))
-            return "STR_FACILITY_IN_USE_WORKSHOPS";
+        foreach (var type in removedRules.Where(r => r.Crafts > 0).Select(r => r.HangarType).Distinct())
+            if (rules.Where(r => r.HangarType == type).Sum(r => (long)r.Crafts) < UsedHangars(owner, type)) return "STR_FACILITY_IN_USE_HANGARS";
+        // The rest counts what is finished or being upgraded, with the new facility; the stores of both only where the limits are not enforced.
+        var stores = Options.StorageLimitsEnforced ? remaining.Where(f => f.BuildTime == 0).Select(FacilityRule).ToArray() : operational;
+        if (removedRules.Any(r => r.Storage > 0) && Rooms(stores, static r => r.Storage) < UsedStores(owner)) return "STR_FACILITY_IN_USE_STORAGE";
+        if (TooSmall(static r => r.Personnel, UsedQuarters(owner))) return "STR_FACILITY_IN_USE_QUARTERS";
+        if (TooSmall(static r => r.Laboratories, UsedLaboratories(owner))) return "STR_FACILITY_IN_USE_LABS";
+        if (TooSmall(static r => r.Workshops, UsedWorkshopSpace(owner))) return "STR_FACILITY_IN_USE_WORKSHOPS";
+        if (TooSmall(static r => r.Crafts, UsedHangars(owner))) return "STR_FACILITY_IN_USE_HANGARS";
+        if (TooSmall(static r => r.PsiLaboratories, UsedPsiLabs(owner))) return "STR_FACILITY_IN_USE_PSI_LABS";
+        if (TooSmall(static r => r.TrainingRooms, owner.Soldiers.Count(s => s.Personal?.Training == true))) return "STR_FACILITY_IN_USE_GYMS";
         return null;
+
+        static long Rooms(RuntimeFacilityRule[] facilities, Func<RuntimeFacilityRule, int> room) => facilities.Sum(r => (long)room(r));
+        bool TooSmall(Func<RuntimeFacilityRule, int> room, long used) => removedRules.Any(r => room(r) > 0) && Rooms(operational, room) < used;
     }
 
     private (HashSet<string> Provided, HashSet<string> Forbidden) GeographicFunctions(BaseState owner)

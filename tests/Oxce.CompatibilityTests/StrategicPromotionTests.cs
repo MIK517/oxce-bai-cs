@@ -14,7 +14,7 @@ namespace Oxce.CompatibilityTests;
 /// Phase 7 branch 8 S12 (ADR 0035, "Promotion"; ADR 0058): a promoted tick runs on a shadow with every level; if its handlers
 /// complete the campaign adopts the shadow's state, random state and notifications, and if one throws
 /// <see cref="UnsupportedTickException"/> the tick is refused with its reason and nothing is changed. Every ten-minute tick is
-/// promoted, and the mark of a test restriction changes nothing; the test's handler there draws, numbers and notifies.
+/// promoted; the test's handler there draws, numbers and notifies.
 /// </summary>
 public sealed class StrategicPromotionTests
 {
@@ -22,12 +22,10 @@ public sealed class StrategicPromotionTests
     public StrategicPromotionTests() => CampaignState.StageEveryTick = false;
 
     private const CampaignTimeTrigger Level = CampaignTimeTrigger.TenMinutes;
-    private const string Mark = "Test restriction: the handler is not proven.";
     private const string Unsupported = "Test unsupported case in the handler.";
     private const string Counter = "promotion-test";
     private const string InvalidData = "Test invalid data in the handler.";
     private const string InvalidState = "Test invalid state after the handler.";
-    private const string LateMark = "Test restriction found after the handler.";
     private const string Defect = "Test defect after the handler's changes.";
 
     /// <summary>Gives the first craft a live destination that a load would rewrite: its own base with stale coordinates.</summary>
@@ -45,20 +43,13 @@ public sealed class StrategicPromotionTests
         };
     }
 
-    private enum Variant
-    {
-        Control, Marked, MarkedFailing, MarkedWithHardRefusal, MarkedLateRefusal, MarkedInvalidData,
-        MarkedInvalidState, UnmarkedLateMark, ControlDefect,
-    }
+    private enum Variant { Plain, Failing, InvalidData, InvalidState, Defect }
 
     /// <summary>State a snapshot drops, copied by a transient registration like the world's windows and queues.</summary>
     private sealed class Window { public int Value; }
 
     private static CampaignSnapshot ShortTickSnapshot(RuntimeContent content) =>
         CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 1, 9, 55) };
-
-    private static CampaignSnapshot HalfHourSnapshot(RuntimeContent content) =>
-        CreateLifecycleSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 1, 29, 55) };
 
     /// <summary>The same handler in every variant; a control is run by <see cref="Direct{T}"/>, on the campaign itself.</summary>
     private static CampaignState Build(RuntimeContent content, CampaignSnapshot snapshot, Variant variant, int[]? restores = null,
@@ -73,28 +64,11 @@ public sealed class StrategicPromotionTests
             if (window is not null) window[0] ??= own;
             registry.Transient("promotion test window", own, static (source, shadow) => shadow.Value = source.Value);
             registry.Adopt("promotion test window", own, static (shadow, real) => real.Value = shadow.Value);
-            if (variant is not (Variant.Control or Variant.UnmarkedLateMark or Variant.ControlDefect))
-                registry.Restriction(9_990, "test restriction", (_, highest, _) => highest >= level ? Mark : null);
-            if (variant == Variant.MarkedInvalidState)
+            if (variant == Variant.InvalidState)
                 registry.Validate(() =>
                 {
                     if (campaign.PeekNextId(Counter) > 1) throw new InvalidDataException(InvalidState);
                 });
-            if (variant == Variant.UnmarkedLateMark)
-            {
-                // Nothing marks the tick as it begins; the handler's work makes the level below need a promotion.
-                registry.StagePoint(level, "test stage", (_, highest) => highest >= level);
-                registry.Restriction(9_991, "test late mark", (_, highest, _) =>
-                    highest < level && campaign.PeekNextId(Counter) > 1 ? LateMark : null);
-            }
-            if (variant == Variant.MarkedWithHardRefusal)
-                registry.Preflight(9_995, "test hard refusal", (_, highest) => highest >= level ? "Test hard refusal." : null);
-            if (variant == Variant.MarkedLateRefusal)
-            {
-                registry.StagePoint(level, "test stage", (_, highest) => highest >= level);
-                registry.Preflight(9_996, "test late refusal", (_, highest) =>
-                    highest < level && campaign.PeekNextId(Counter) > 1 ? "Test late refusal after the handler." : null);
-            }
             registry.Timed(level, 9_000, "test handler", effects =>
             {
                 campaign.NextId(Counter);
@@ -102,9 +76,9 @@ public sealed class StrategicPromotionTests
                 effects.Notify(new CampaignActionBlocked("Test notification of the handler."));
                 own.Value = 42;
                 if (moveCraft) MoveCraft(campaign);
-                if (variant == Variant.MarkedInvalidData) throw new InvalidDataException(InvalidData);
-                if (variant == Variant.MarkedFailing) throw new UnsupportedTickException(Unsupported);
-                if (variant == Variant.ControlDefect) throw new InvalidOperationException(Defect);
+                if (variant == Variant.InvalidData) throw new InvalidDataException(InvalidData);
+                if (variant == Variant.Failing) throw new UnsupportedTickException(Unsupported);
+                if (variant == Variant.Defect) throw new InvalidOperationException(Defect);
             });
         })];
         try { return CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(snapshot.RandomState)); }
@@ -117,8 +91,8 @@ public sealed class StrategicPromotionTests
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = ShortTickSnapshot(content);
         int[] restores = [0], controlRestores = [0];
-        var promoted = Build(content, snapshot, Variant.Marked, restores);
-        var control = Build(content, snapshot, Variant.Control, controlRestores);
+        var promoted = Build(content, snapshot, Variant.Plain, restores);
+        var control = Build(content, snapshot, Variant.Plain, controlRestores);
         var before = CampaignState.PromotedTicks;
 
         var result = promoted.Execute(new AdvanceCampaignTime(3));
@@ -140,7 +114,7 @@ public sealed class StrategicPromotionTests
         // Phase 8 branch 2 S8: the daily save reads its frequency from the user options, which the shadow takes from the campaign.
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = ShortTickSnapshot(content) with { Time = new CampaignTime(5, 1, 1, 1999, 23, 59, 55) };
-        var campaign = Build(content, snapshot with { Options = snapshot.Options with { Autosave = true } }, Variant.Control);
+        var campaign = Build(content, snapshot with { Options = snapshot.Options with { Autosave = true } }, Variant.Plain);
         campaign.UserOptions = UserOptions.Defaults.With("oxceGeoAutosaveFrequency", "1");
         var before = CampaignState.PromotedTicks;
 
@@ -157,7 +131,7 @@ public sealed class StrategicPromotionTests
         // tick stopped half way, so the campaign refuses every later command and the save; a load of the last save goes on.
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = ShortTickSnapshot(content);
-        var campaign = Build(content, snapshot, Variant.ControlDefect);
+        var campaign = Build(content, snapshot, Variant.Defect);
         Assert.Null(campaign.QueryFault());
 
         var failure = Direct(() => Assert.Throws<InvalidOperationException>(() => campaign.Execute(new AdvanceCampaignTime(3))));
@@ -171,7 +145,7 @@ public sealed class StrategicPromotionTests
         Assert.Equal(fault, refusal);
 
         // A caller's argument is refused before anything changes: it does not fault.
-        var control = Build(content, snapshot, Variant.Control);
+        var control = Build(content, snapshot, Variant.Plain);
         Assert.Throws<ArgumentException>(() => control.Execute(new UnregisteredCommand()));
         Assert.Null(control.QueryFault());
         control.Execute(new AdvanceCampaignTime(3));
@@ -185,13 +159,13 @@ public sealed class StrategicPromotionTests
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = ShortTickSnapshot(content);
-        var promoted = Build(content, snapshot, Variant.Marked);
-        var control = Build(content, snapshot, Variant.Control);
+        var promoted = Build(content, snapshot, Variant.Plain);
+        var control = Build(content, snapshot, Variant.Plain);
         promoted.Execute(new AdvanceCampaignTime(1));
         Direct(() => control.Execute(new AdvanceCampaignTime(1)));
 
         var saved = promoted.Capture();
-        var reloaded = Build(content, saved, Variant.Control);
+        var reloaded = Build(content, saved, Variant.Plain);
         AdvanceUnblocked(reloaded, 40);
         AdvanceUnblocked(control, 40);
         AdvanceUnblocked(promoted, 40);
@@ -204,7 +178,7 @@ public sealed class StrategicPromotionTests
     public void AnUnsupportedCaseRefusesTheTickWithNothingChangedAndTheStreamPutBack()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = Build(content, ShortTickSnapshot(content), Variant.MarkedFailing);
+        var campaign = Build(content, ShortTickSnapshot(content), Variant.Failing);
         var before = campaign.Capture();
 
         for (var attempt = 0; attempt < 2; attempt++)
@@ -220,42 +194,13 @@ public sealed class StrategicPromotionTests
     }
 
     [Fact]
-    public void AHardRefusalStillStopsATickThatAlsoHasAMark()
-    {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = Build(content, ShortTickSnapshot(content), Variant.MarkedWithHardRefusal);
-        var before = campaign.Capture();
-
-        var result = campaign.Execute(new AdvanceCampaignTime(3));
-
-        Assert.Equal("Test hard refusal.", Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-    }
-
-    [Fact]
-    public void ARecheckAfterAStagePointThatFailsOnTheShadowRefusesTheTickInsteadOfFaultingTheCampaign()
-    {
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = Build(content, HalfHourSnapshot(content), Variant.MarkedLateRefusal, level: CampaignTimeTrigger.ThirtyMinutes);
-        var before = campaign.Capture();
-
-        var result = campaign.Execute(new AdvanceCampaignTime(3));
-
-        Assert.Equal("Test late refusal after the handler.", Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        Assert.Equal(before.RandomState, campaign.Random.State);
-        // Not faulted: a command still runs.
-        Assert.IsType<CampaignTimeAdvanced>(campaign.Execute(new AdvanceCampaignTime(1)).Events[0]);
-    }
-
-    [Fact]
     public void TheShadowsTransientStateAndLiveCraftDestinationsAreAdoptedLikeTheControls()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
         var snapshot = ShortTickSnapshot(content);
         Window[] promotedWindow = [null!], controlWindow = [null!];
-        var promoted = Build(content, snapshot, Variant.Marked, window: promotedWindow, moveCraft: true);
-        var control = Build(content, snapshot, Variant.Control, window: controlWindow, moveCraft: true);
+        var promoted = Build(content, snapshot, Variant.Plain, window: promotedWindow, moveCraft: true);
+        var control = Build(content, snapshot, Variant.Plain, window: controlWindow, moveCraft: true);
 
         promoted.Execute(new AdvanceCampaignTime(3));
         Direct(() => control.Execute(new AdvanceCampaignTime(3)));
@@ -271,7 +216,7 @@ public sealed class StrategicPromotionTests
     public void AnInvalidDataFailureOfAPromotedTickRefusesItWithTheStreamPutBack()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = Build(content, ShortTickSnapshot(content), Variant.MarkedInvalidData);
+        var campaign = Build(content, ShortTickSnapshot(content), Variant.InvalidData);
         var before = campaign.Capture();
 
         var result = campaign.Execute(new AdvanceCampaignTime(3));
@@ -286,7 +231,7 @@ public sealed class StrategicPromotionTests
     public void AShadowThatCannotStandAsACampaignRefusesTheTickBeforeAnythingIsAdopted()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = Build(content, ShortTickSnapshot(content), Variant.MarkedInvalidState);
+        var campaign = Build(content, ShortTickSnapshot(content), Variant.InvalidState);
         var before = campaign.Capture();
 
         var result = campaign.Execute(new AdvanceCampaignTime(3));
@@ -366,38 +311,6 @@ public sealed class StrategicPromotionTests
     }
 
     [Fact]
-    public void ARefusalOfTheShadowsPreflightIsTheTicks()
-    {
-        // The whole preflight runs on the shadow alone.
-        const string refusal = "Test refusal on the shadow.";
-        CampaignState? real = null;
-        var campaign = WithCapability((owner, registry) =>
-        {
-            real ??= owner;
-            registry.Preflight(9_995, "test shadow refusal", (_, _) => ReferenceEquals(real, owner) ? null : refusal);
-        });
-        AssertTimeRefused(campaign, refusal);
-    }
-
-    [Fact]
-    public void AMarkFoundAtAStagePointOfALongerTickLeavesItPromoted()
-    {
-        // The tick is on a shadow already, so a case that only an execution can judge is played there (ADR 0058).
-        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var campaign = Build(content, HalfHourSnapshot(content), Variant.UnmarkedLateMark, level: CampaignTimeTrigger.ThirtyMinutes);
-        var control = Build(content, HalfHourSnapshot(content), Variant.Control, level: CampaignTimeTrigger.ThirtyMinutes);
-        var promoted = CampaignState.PromotedTicks;
-
-        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
-
-        Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
-        Assert.Equivalent(Direct(() => control.Execute(new AdvanceCampaignTime(1)).Events), events, strict: true);
-        Assert.Equal(2, campaign.PeekNextId(Counter));
-        AssertSameState(control.Capture(), campaign.Capture());
-        Assert.Equal(control.Random.State, campaign.Random.State);
-    }
-
-    [Fact]
     public void ATickThatStartsAnInterceptionIsAdoptedWithTheWindowBoundToTheCampaign()
     {
         // A dogfight is bound to the world that made it, which here is the shadow's; the campaign rebinds it when it takes
@@ -442,7 +355,7 @@ public sealed class StrategicPromotionTests
     public void AFiveSecondTickWithoutAnEventIsNotPromoted()
     {
         var content = StrategicReadinessTestContent.Load("strategic-world.rul");
-        var control = Build(content, ShortTickSnapshot(content) with { Time = new(5, 1, 1, 1999, 1, 9, 35) }, Variant.Marked, level: CampaignTimeTrigger.FiveSeconds);
+        var control = Build(content, ShortTickSnapshot(content) with { Time = new(5, 1, 1, 1999, 1, 9, 35) }, Variant.Plain, level: CampaignTimeTrigger.FiveSeconds);
         var before = CampaignState.PromotedTicks;
 
         control.Execute(new AdvanceCampaignTime(3));

@@ -257,7 +257,7 @@ internal sealed partial class CampaignWorld
             : OrdinaryWaypoint(mission, trajectory, 1, region, ufoRule, wave));
         var stats = ufoRule.StatsForRace(mission.Race);
         // An escort takes its rule's own speed, whatever its path says; a save holds no negative one.
-        if (hunter.HunterKiller && wave.Escort && stats.SpeedMaximum < 0) throw new UnsupportedTickException(ForecastLimits.UfoEscortSpeedRange);
+        if (hunter.HunterKiller && wave.Escort && stats.SpeedMaximum < 0) throw new UnsupportedTickException(StrategicLimitReasons.UfoEscortSpeedRange);
         var speed = trajectory.Speed(0, stats.SpeedMaximum);
         var speedRadian = WorldGeometry.RadianSpeed(speed);
         var vector = WorldGeometry.SpeedVector(position, destination, speedRadian);

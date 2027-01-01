@@ -7,8 +7,8 @@ internal sealed partial class CampaignWorld
     // The literal bound of the two proofs that a debriefing and an interception keep (ADR 0058), on their own work and on the worst case they admit. Rosigma's monthly scripts need about
     // 1,180,000 checks for site and base targeting and over 10,000,000 for the possible operation-base searches on its
     // 3,253-point globe (each charged as 100 tries scanning every polygon) (branch 6 S3).
-    private static long MaximumMissionScriptChecks => FixtureWorkBounds ? 1_000_000 : 100_000_000;
-    private const string MissionScriptWorkReason = ForecastLimits.MissionScriptBaseTargetingWork;
+    private const long MaximumMissionScriptChecks = 100_000_000;
+    private const string MissionScriptWorkReason = StrategicLimitReasons.MissionScriptBaseTargetingWork;
 
     /// <summary>GeoscapeState::processCommand: uniform mission-list entry, circular retry, duplicate base regions.</summary>
     private (string Region, string Mission)? SelectBaseTargetMission(RuntimeMissionScriptRule script, int month)

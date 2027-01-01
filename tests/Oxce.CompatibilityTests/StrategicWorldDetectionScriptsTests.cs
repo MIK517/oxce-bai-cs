@@ -275,18 +275,17 @@ public sealed class StrategicWorldDetectionScriptsTests
     }
 
     [Fact]
-    public void AMonthTickIsMarkedBeforeItsHandlersCreateTheUfosItsHalfHourPassDetects()
+    public void AMonthTickPlaysTheScriptThoughItsHandlersCreateTheUfosItsHalfHourPassDetects()
     {
-        // A mark found only after a stage point would be a refusal: a month tick with a script that could run is promoted at once.
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: """
             ufos:
-              - type: UFO_MONTH_MARK
+              - type: UFO_MONTH_SCRIPT
                 speedMax: 2200
                 damageMax: 50
                 scripts:
                   detectUfoFromBase: "return detection_type detection_chance;"
             """);
-        var campaign = CampaignState.Restore(CreateSnapshot(content, "Month mark") with { Time = new(1, 31, 1, 1999, 23, 59, 55) },
+        var campaign = CampaignState.Restore(CreateSnapshot(content, "Month script") with { Time = new(1, 31, 1, 1999, 23, 59, 55) },
             content, new SplitMix64RandomSource(94));
         var promoted = CampaignState.PromotedTicks;
 

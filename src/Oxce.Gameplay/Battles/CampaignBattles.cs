@@ -117,7 +117,7 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
             : _battle is { Phase: BattlePhase.InProgress, Side: not BattleFaction.Player } ? BattleFlowReasons.SaveOffTurnUnsupported.Text
             : _battle is { Phase: BattlePhase.Inventory, StartWavesRan: true } ? BattleFlowReasons.SaveAfterStartWavesUnsupported.Text : null);
         // The geoscape is frozen during a battle: time stops in the preflight, every other command here.
-        registry.Preflight(CampaignPreflightOrder.Battle, "battle", (_, _) => _battle is not null ? BattleHostReasons.BattleInProgress.Text : null);
+        registry.Preflight(CampaignPreflightOrder.Battle, "battle", _ => _battle is not null ? BattleHostReasons.BattleInProgress.Text : null);
         registry.CommandGate(command =>
         {
             if (_battle is null) return null;

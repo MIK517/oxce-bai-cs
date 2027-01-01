@@ -116,7 +116,7 @@ internal sealed partial class CampaignWorld
             foreach (var regionId in regionIds)
             {
                 var region = rules.Regions.GetRequiredValue(regionId);
-                // Bound preflight plus runtime scans and every possible repeat lookup.
+                // Bound the proof, the scans of the run and every possible repeat lookup.
                 work += 3L * (1L + _missions.Count + batchSize + campaign.BaseStates.Count * baseRegionWork);
                 if (mission.SpawnZone < region.MissionZones.Count)
                     work += 3L * region.MissionZones[mission.SpawnZone].Areas.Count * (1L + recentCount + batchSize);

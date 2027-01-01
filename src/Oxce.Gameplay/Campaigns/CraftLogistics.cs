@@ -105,14 +105,6 @@ public static class CraftLogistics
     }
 
     /// <summary>Craft::getCraftStats speed, including installed craft-weapon bonuses.</summary>
-    public static int EffectiveSpeedMaximum(RuntimeCraftRule rule,
-        IReadOnlyList<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules)
-    {
-        if (!TryEffectiveSpeedMaximum(rule, weapons, rules, out var speed))
-            throw new SupportedRangeException("Craft weapon speed bonuses exceed the supported range.");
-        return speed;
-    }
-
     public static bool TryEffectiveSpeedMaximum(RuntimeCraftRule rule,
         IReadOnlyList<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules, out int result)
     {
@@ -478,7 +470,7 @@ public static class CraftLogistics
     private static int SupportedValue(long value)
     {
         if (!IsSupportedValue(value))
-            throw new SupportedRangeException(ForecastLimits.CraftWeaponBonusesCapacityRange);
+            throw new SupportedRangeException(StrategicLimitReasons.CraftWeaponBonusesCapacityRange);
         return (int)value;
     }
 

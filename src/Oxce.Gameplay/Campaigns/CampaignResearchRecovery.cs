@@ -34,7 +34,7 @@ public sealed partial class CampaignState
         Dictionary<RuleHandle<ItemRuleFamily>, long> added = [];
         AddRecovered(added, recovered);
         return added.Any(pair => pair.Value + owner.Items.GetValueOrDefault(pair.Key) > int.MaxValue)
-            ? ForecastLimits.ResearchRefundsStockRange : null;
+            ? StrategicLimitReasons.ResearchRefundsStockRange : null;
     }
 
     private static void AddRecovered(Dictionary<RuleHandle<ItemRuleFamily>, long> added,

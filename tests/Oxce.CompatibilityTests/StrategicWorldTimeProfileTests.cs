@@ -34,7 +34,7 @@ public sealed class StrategicWorldTimeProfileTests
         Assert.Same(profile, profiled.TimeProfile);
         Assert.Null(plain.TimeProfile);
         var calls = profile.Entries.ToDictionary(static entry => entry.Name, static entry => entry.Calls);
-        Assert.Equal(242, calls[CampaignTimeProfile.PreflightPrefix + "battle"]);
+        Assert.Equal(240, calls[CampaignTimeProfile.PreflightPrefix + "battle"]);
         Assert.Equal(238, calls[CampaignTimeProfile.FiveSecondEvents]);
         Assert.Equal(240, calls[CampaignTimeProfile.ApplyPrefix + "world craft movement"]);
         Assert.All(profile.Entries, static entry => Assert.True(entry.Elapsed >= TimeSpan.Zero));
@@ -59,13 +59,13 @@ public sealed class StrategicWorldTimeProfileTests
 
         AssertSameState(control.Capture(), campaign.Capture());
         var calls = profile.Entries.ToDictionary(static entry => entry.Name, static entry => entry.Calls);
-        foreach (var step in new[] { "shadow copy", "shadow preflight", "handlers", "validation", "adoption" })
+        foreach (var step in new[] { "shadow copy", "handlers", "validation", "adoption" })
             Assert.Equal(7, calls[CampaignTimeProfile.PromotionPrefix + step]);
-        Assert.Equal(5, calls.Keys.Count(static name => name.StartsWith(CampaignTimeProfile.PromotionPrefix, StringComparison.Ordinal)));
-        // Every tick's handlers are recorded once, on the shadow or not. Only a promoted tick is preflighted, on its shadow, at its
-        // start and after its half-hour level; what holds the clock is checked on the campaign for every tick.
+        Assert.Equal(4, calls.Keys.Count(static name => name.StartsWith(CampaignTimeProfile.PromotionPrefix, StringComparison.Ordinal)));
+        // Every tick's handlers are recorded once, on the shadow or not. What holds the clock is checked
+        // once for every tick, on the campaign.
         Assert.Equal(720, calls[CampaignTimeProfile.ApplyPrefix + "world craft movement"]);
         Assert.Equal(714, calls[CampaignTimeProfile.FiveSecondEvents]);
-        Assert.Equal(729, calls[CampaignTimeProfile.PreflightPrefix + "landing confirmations"]);
+        Assert.Equal(720, calls[CampaignTimeProfile.PreflightPrefix + "landing confirmations"]);
     }
 }

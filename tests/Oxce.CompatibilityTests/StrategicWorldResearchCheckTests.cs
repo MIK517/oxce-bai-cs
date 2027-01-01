@@ -38,7 +38,7 @@ public sealed class StrategicWorldResearchCheckTests
     public void TheEventWeightsOfATopicRefuseOnlyTheTickThatCompletesIt()
     {
         var content = Content("events: {EVENT_A: 2147483647, EVENT_B: 1}");
-        AssertTimeRefused(Restore(content, Day(content, 9)), ForecastLimits.StrategicEventWeightsRange);
+        AssertTimeRefused(Restore(content, Day(content, 9)), StrategicLimitReasons.StrategicEventWeightsRange);
         var campaign = Restore(content, Day(content, 8));
         AdvanceUnblocked(campaign, 1);
         Assert.Equal(9, Assert.Single(campaign.Capture().Bases[0].Research).Spent);

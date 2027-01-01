@@ -4,7 +4,7 @@ Status: accepted for Phase 8 (planning slice, 2026-12-13; maintainer's choice). 
 is branch 6 ([Phase 8 plan](../phase-8-plan.md)), whose [ADR 0058](0058-longer-ticks-on-a-shadow.md) carries it out and
 goes further: the maintainer left the level to the branch on 2026-12-31, and since its S5 ten-minute ticks are promoted too, and a
 five-second tick by a test of its events. With them part 1 ends: no forecast runs on the campaign before a tick, so there is
-no budget to exhaust and no mark to set. Its S1 made the measurement that part 2 asks for. Amends
+no budget to exhaust and no mark to set; its S14 deleted `ForecastLimits` and the marks, so part 1 below is history. Its S1 made the measurement that part 2 asks for. Amends
 [ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) ("Forecasts kept").
 
 ## Context

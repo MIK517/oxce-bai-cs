@@ -168,7 +168,7 @@ public sealed partial class CampaignState
         if (rows.Count > MaximumLogisticsLines) return Blocked("The logistics catalog exceeds the bounded row limit.");
         var quote = new LogisticsQuote(quoteId, origin.Id, command.Operation,
             command.Operation == LogisticsOperation.Transfer ? destination.Id : null, _funds[^1], UsedStores(destination),
-            AvailableStores(destination), UsedQuarters(destination), AvailableQuarters(destination), CampaignSnapshot.ReadOnly(rows))
+            checked((int)AvailableStores(destination)), checked((int)UsedQuarters(destination)), checked((int)AvailableQuarters(destination)), CampaignSnapshot.ReadOnly(rows))
         {
             TransferCostMultiplier = _content.RuntimeRules.Campaign.GlobalTransferCostMultiplier,
             TransferCostDivisor = _content.RuntimeRules.Campaign.GlobalTransferCostDivisor,
@@ -196,7 +196,7 @@ public sealed partial class CampaignState
             }
             if (command.Operation != LogisticsOperation.Sell)
             {
-                max = Math.Min(max, Math.Max(0, AvailableQuarters(destination) - UsedQuarters(destination)));
+                max = (int)Math.Min(max, Math.Max(0, AvailableQuarters(destination) - UsedQuarters(destination)));
                 if (command.Operation == LogisticsOperation.Purchase && cost > 0) max = (int)Math.Min(max, Math.Max(0, _funds[^1] / cost));
             }
             if (max <= 0) unavailable ??= "No available staff, funds or living space.";
@@ -261,14 +261,14 @@ public sealed partial class CampaignState
             if ((quote.Operation == LogisticsOperation.Purchase || Options.StorageLimitsEnforced || hasStoredItem) &&
                 storageAdded > 0 && StrategicLogisticsMath.StoresOverfull(AvailableStores(destination), UsedStores(destination), storageAdded))
                 return Blocked("STR_NOT_ENOUGH_STORE_SPACE");
-            if (peopleAdded > 0 && peopleAdded > AvailableQuarters(destination) - (long)UsedQuarters(destination)) return Blocked("STR_NOT_ENOUGH_LIVING_SPACE");
+            if (peopleAdded > 0 && peopleAdded > AvailableQuarters(destination) - UsedQuarters(destination)) return Blocked("STR_NOT_ENOUGH_LIVING_SPACE");
             foreach (var pair in prisoners)
                 if (quote.Operation == LogisticsOperation.Transfer && !Options.StorageLimitsEnforced
                     ? AvailableContainment(destination, pair.Key) < 1
-                    : pair.Value > AvailableContainment(destination, pair.Key) - (long)UsedContainment(destination, pair.Key))
+                    : pair.Value > AvailableContainment(destination, pair.Key) - UsedContainment(destination, pair.Key))
                     return Blocked("STR_NOT_ENOUGH_PRISON_SPACE");
             foreach (var pair in hangars)
-                if (pair.Value > AvailableHangars(destination, pair.Key) - (long)UsedHangars(destination, pair.Key))
+                if (pair.Value > AvailableHangars(destination, pair.Key) - UsedHangars(destination, pair.Key))
                     return Blocked("STR_NO_FREE_HANGARS_FOR_PURCHASE");
             if (quote.Operation == LogisticsOperation.Transfer)
                 subtotal = StrategicLogisticsMath.TransferTotal((int)subtotal, _content.RuntimeRules.Campaign.GlobalTransferCostMultiplier,
@@ -555,10 +555,9 @@ public sealed partial class CampaignState
         return required.All(provided.Contains);
     }
 
-    private int AvailableStores(BaseState state) => state.Facilities.Where(f => f.BuildTime == 0).Sum(f => _content.RuntimeRules.Facilities[f.Rule].Value.Storage);
-    private int AvailableQuarters(BaseState state) => state.Facilities.Where(f => f.BuildTime == 0).Sum(f => _content.RuntimeRules.Facilities[f.Rule].Value.Personnel);
-    private int UsedQuarters(BaseState state) => checked((int)UsedQuartersWide(state));
-    private long UsedQuartersWide(BaseState state) =>
+    private long AvailableStores(BaseState state) => AvailableRooms(state, _content.RuntimeRules, static rule => rule.Storage);
+    private long AvailableQuarters(BaseState state) => AvailableRooms(state, _content.RuntimeRules, static rule => rule.Personnel);
+    private long UsedQuarters(BaseState state) =>
         (long)state.Soldiers.Count + state.Scientists + state.Engineers +
         state.Research.Sum(project => (long)project.Assigned) +
         state.Productions.Sum(project => (long)project.Assigned) +
@@ -570,9 +569,10 @@ public sealed partial class CampaignState
         state.Transfers.Where(t => !t.Delivered).Sum(t => t.Kind == CampaignTransferKind.Item
             ? _content.RuntimeRules.Items.GetRequiredValue(t.RuleId).Size * t.Quantity
             : t.Craft is { } craft ? CraftLogistics.StoredSize(craft.Logistics, _content.RuntimeRules) : 0);
-    private int AvailableContainment(BaseState state, int prisonType) => state.Facilities.Where(f => f.BuildTime == 0).Select(f => _content.RuntimeRules.Facilities[f.Rule].Value).Where(f => f.PrisonType == prisonType).Sum(f => f.Aliens);
+    private long AvailableContainment(BaseState state, int prisonType) =>
+        AvailableRooms(state, _content.RuntimeRules, rule => rule.PrisonType == prisonType ? rule.Aliens : 0);
     // Base::getUsedContainment: the stores' live aliens, then the external ones (a research project that holds its needed live alien still occupies a cell).
-    private int UsedContainment(BaseState state, int prisonType) => state.Items.Where(p => _content.RuntimeRules.Items[p.Key].Value is { IsAlien: true } rule && rule.PrisonType == prisonType).Sum(p => p.Value) +
+    private long UsedContainment(BaseState state, int prisonType) => state.Items.Where(p => _content.RuntimeRules.Items[p.Key].Value is { IsAlien: true } rule && rule.PrisonType == prisonType).Sum(p => (long)p.Value) +
         ExternalContainment(state, prisonType);
 
     private int StorageLimit(BaseState state, RuntimeItemRule rule, int maximum, LogisticsOperation operation)
@@ -580,7 +580,7 @@ public sealed partial class CampaignState
         if (rule.IsAlien)
             maximum = operation == LogisticsOperation.Transfer && !Options.StorageLimitsEnforced
                 ? AvailableContainment(state, rule.PrisonType) < 1 ? 0 : maximum
-                : Math.Min(maximum, Math.Max(0, AvailableContainment(state, rule.PrisonType) - UsedContainment(state, rule.PrisonType)));
+                : (int)Math.Min(maximum, Math.Max(0, AvailableContainment(state, rule.PrisonType) - UsedContainment(state, rule.PrisonType)));
         if (rule.Size > 0.000001)
         {
             var limit = (AvailableStores(state) - UsedStores(state) + 0.05) / rule.Size;

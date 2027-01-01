@@ -113,7 +113,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                         selectionMonth, race: true), campaign.Random)
                     : WorldScriptSelection.Generate(script.Races, selectionMonth, campaign.Random)?.Id ?? "";
                 if (!rules.AlienRaces.TryGet(race, out _)) throw new UnsupportedTickException(MissionScriptBoundary);
-                if (_missions.Count >= 100_000) throw new UnsupportedTickException(ForecastLimits.AlienMissionIdsOrPopulationLimit);
+                if (_missions.Count >= 100_000) throw new UnsupportedTickException(StrategicLimitReasons.AlienMissionIdsOrPopulationLimit);
                 var delay = WorldMissionScriptSelection.Delay(script, campaign.Random);
                 // AlienMission::start reads the first wave's timer only without a delay; a mission without waves then
                 // reads past its wave list, which the port takes as a zero timer (ADR 0036).
@@ -141,7 +141,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
     /// </summary>
     private string? MissionScriptReason(RuntimeRule<RuntimeMissionScriptRule>[] available, int month)
     {
-        if (available.Length > MaximumProvedScripts) return ForecastLimits.MissionScriptsWork;
+        if (available.Length > MaximumProvedScripts) return StrategicLimitReasons.MissionScriptsWork;
         string? missionFailureReason = null;
         var labels = new HashSet<int>();
         var runs = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -338,7 +338,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
         return (long)_missions.Count + possible > 100_000 || next <= 0 || (long)next + window > int.MaxValue ||
             _missions.Any(mission => mission.Id >= next && mission.Id < (long)next + window) ||
             sharedBases != 0 && TargetIdentityHeld("ALIEN_MISSIONS", next, (long)next + window)
-            ? ForecastLimits.AlienMissionIdsOrPopulationLimit : null;
+            ? StrategicLimitReasons.AlienMissionIdsOrPopulationLimit : null;
 
         string? StrategyMissionReason(string region, WorldWeightedOptions options, RuntimeMissionScriptRule script,
             HashSet<string> credited, bool explicitRegion)
@@ -422,7 +422,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
         foreach (var choice in choices)
         {
             if (choice.Weight > (ulong)int.MaxValue - total)
-                throw new InvalidDataException(ForecastLimits.StrategicScriptWeightsRange);
+                throw new InvalidDataException(StrategicLimitReasons.StrategicScriptWeightsRange);
             total += choice.Weight;
         }
         return total == 0;
@@ -436,7 +436,7 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
         foreach (var choice in choices)
         {
             if (choice.Weight > (ulong)int.MaxValue - total)
-                throw new InvalidDataException(ForecastLimits.StrategicScriptWeightsRange);
+                throw new InvalidDataException(StrategicLimitReasons.StrategicScriptWeightsRange);
             total += choice.Weight;
             if (choice.Weight != 0 && !valid(choice.Rule)) return MissionScriptBoundary;
         }

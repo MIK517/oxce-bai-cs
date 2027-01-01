@@ -41,7 +41,7 @@ public sealed partial class CampaignState
         if (command.Physical && !wounded && !personal.Training &&
             owner.Soldiers.Count(s => s.Personal?.Training == true) >= AvailableTraining(owner))
             return Blocked("STR_NOT_ENOUGH_GYM_SPACE");
-        if (command.Psi && !personal.PsiTraining && owner.Soldiers.Count(s => s.Personal?.PsiTraining == true) >= AvailablePsi(owner))
+        if (command.Psi && !personal.PsiTraining && owner.Soldiers.Count(s => s.Personal?.PsiTraining == true) >= AvailablePsiLabs(owner))
             return Blocked("STR_NOT_ENOUGH_PSI_LAB_SPACE");
         if (command.Psi && !_debugMode && _content.RuntimeRules.Campaign.PsiUnlockResearch is { } research &&
             !_completedResearch.Contains(_content.RuntimeRules.Research.GetExternalId(research)))
@@ -75,7 +75,7 @@ public sealed partial class CampaignState
         var vehicleSpace = craft.Logistics.Vehicles.Sum(v => v.SpaceOccupied ?? _content.RuntimeRules.Armors[
             _content.RuntimeRules.Items.GetRequiredValue(v.RuleId).VehicleArmor!.Value].Value.SpaceOccupied);
         if (!CraftLogistics.TryEffectiveUnitCapacities(rule, craft.Logistics.Weapons, _content.RuntimeRules, out var effective))
-            return Blocked(ForecastLimits.CraftWeaponBonusesCapacityRange);
+            return Blocked(StrategicLimitReasons.CraftWeaponBonusesCapacityRange);
         var soldierRule = _content.RuntimeRules.Soldiers[owner.Soldiers[index].Rule].Value;
         var small = crew.Count(s => _content.RuntimeRules.Armors.GetRequiredValue(s.Personal!.Armor).Size == 1);
         var large = crew.Length - small;
@@ -205,7 +205,7 @@ public sealed partial class CampaignState
         {
             effective = CraftLogistics.EffectiveStats(craftRule, weapons, _content.RuntimeRules);
         }
-        catch (OverflowException) { return Blocked(ForecastLimits.CraftWeaponBonusesCapacityRange); }
+        catch (OverflowException) { return Blocked(StrategicLimitReasons.CraftWeaponBonusesCapacityRange); }
         var crewSpace = Crew(owner, command.CraftRuleId, command.CraftId).Sum(s =>
             _content.RuntimeRules.Armors.GetRequiredValue(s.Personal!.Armor).SpaceOccupied);
         var vehicleSpace = logistics.Vehicles.Sum(v => v.SpaceOccupied ?? _content.RuntimeRules.Armors[
@@ -245,7 +245,7 @@ public sealed partial class CampaignState
         {
             var craft = _content.RuntimeRules.Crafts[owner.Crafts[index].Rule].Value;
             if (!CraftLogistics.TryEffectiveUnitCapacities(craft, logistics.Weapons, _content.RuntimeRules, out var effective))
-                return Blocked(ForecastLimits.CraftWeaponBonusesCapacityRange);
+                return Blocked(StrategicLimitReasons.CraftWeaponBonusesCapacityRange);
             var occupied = vehicles.Sum(v => v.SpaceOccupied ?? _content.RuntimeRules.Armors[
                 _content.RuntimeRules.Items.GetRequiredValue(v.RuleId).VehicleArmor!.Value].Value.SpaceOccupied);
             var crew = Crew(owner, command.CraftRuleId, command.CraftId).ToArray();
@@ -313,8 +313,6 @@ public sealed partial class CampaignState
         return new([new CampaignPersonnelChanged(owner.Id, 0)]);
     }
 
-    private int AvailableTraining(BaseState owner) => owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).TrainingRooms);
-    private int AvailablePsi(BaseState owner) => owner.Facilities.Where(f => f.BuildTime == 0).Sum(f => FacilityRule(f).PsiLaboratories);
     private void AdvanceReadinessDaily(TimeEffects effects)
     {
         foreach (var owner in _bases)
@@ -360,7 +358,7 @@ public sealed partial class CampaignState
                         personal = personal with { Training = true };
                     personal = personal with { ReturnToTrainingWhenHealed = false };
                 }
-                if (Options.AnytimePsiTraining && AvailablePsi(owner) > 0)
+                if (Options.AnytimePsiTraining && AvailablePsiLabs(owner) > 0)
                 {
                     personal = SoldierReadiness.TrainPsiDaily(personal, rule, Options.AllowPsiStrengthImprovement, _random);
                     if (personal.PsiTraining && SoldierReadiness.IsFullyPsiTrained(personal, rule, Options.AllowPsiStrengthImprovement))

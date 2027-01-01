@@ -53,7 +53,7 @@ internal sealed partial class CampaignWorld
         var maximum = (long)rule.Stats.SpeedMaximum + bonus.SpeedMaximum;
         var radar = (long)rule.Stats.RadarRange + bonus.RadarRange;
         if (maximum is < 0 or > int.MaxValue || radar is < int.MinValue or > int.MaxValue)
-            return ForecastLimits.UfoHuntingStatsRange;
+            return StrategicLimitReasons.UfoHuntingStatsRange;
         _huntingCandidates.Clear();
         foreach (var owner in campaign.BaseStates)
             foreach (var craft in owner.Crafts)
@@ -91,7 +91,7 @@ internal sealed partial class CampaignWorld
             if (original?.TypeId != selected.TypeId || original.Id != selected.Id)
             {
                 if (!WorldHunting.TryHunt(projected, selected, (int)maximum, rule.HuntSpeed, out projected))
-                    return ForecastLimits.UfoHuntSpeedRange;
+                    return StrategicLimitReasons.UfoHuntSpeedRange;
                 projected = projected with { Detected = true };
                 alert = true;
             }

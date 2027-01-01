@@ -22,7 +22,7 @@ namespace Oxce.CompatibilityTests;
 [Trait(TestFixtures.CategoryTrait, TestFixtures.PrivateCorpus)]
 public sealed class PrivateBattleOutcomeAcceptanceTests
 {
-    public PrivateBattleOutcomeAcceptanceTests() => CampaignWorld.ProductionWorkBounds = true;
+    public PrivateBattleOutcomeAcceptanceTests() => CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
 
     private static CampaignState Reloaded(LoadedFamily loaded, CampaignState campaign)
     {

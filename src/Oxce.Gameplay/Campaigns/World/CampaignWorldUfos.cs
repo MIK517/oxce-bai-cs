@@ -47,7 +47,7 @@ internal sealed partial class CampaignWorld
 
     private UfoSnapshot RechargeUfoShield(UfoSnapshot ufo)
     {
-        if (!TryUfoShields(ufo, out var capacity, out var recharge)) throw new UnsupportedTickException(ForecastLimits.UfoShieldArithmeticRange);
+        if (!TryUfoShields(ufo, out var capacity, out var recharge)) throw new UnsupportedTickException(StrategicLimitReasons.UfoShieldArithmeticRange);
         var shield = WorldUfoShields.Recharge(ufo.Shield, capacity, recharge, campaign.Random);
         return shield == ufo.Shield ? ufo : ufo with { Shield = shield };
     }

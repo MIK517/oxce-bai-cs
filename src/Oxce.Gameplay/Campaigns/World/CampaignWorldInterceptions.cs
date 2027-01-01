@@ -115,7 +115,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         registry.Operation<IFiveSecondEvents>(this);
         // GeoscapeState::think runs the clock only while every window is minimized.
         registry.Preflight(CampaignPreflightOrder.Interceptions, "interceptions",
-            (_, _) => _interceptions.Any(static d => !d.Minimized) ? WorldCommandReasons.InterceptionsOpen : null);
+            _ => _interceptions.Any(static d => !d.Minimized) ? WorldCommandReasons.InterceptionsOpen : null);
         RegisterInterceptionStart(registry);
         RegisterCraftLosses(registry);
         RegisterLandings(registry);

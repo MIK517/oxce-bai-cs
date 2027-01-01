@@ -26,10 +26,10 @@ public sealed partial class CampaignState
     }
 
     /// <summary><c>Base::getAvailableContainment</c>.</summary>
-    internal int ContainmentAvailable(BaseState owner, int prisonType) => AvailableContainment(owner, prisonType);
+    internal long ContainmentAvailable(BaseState owner, int prisonType) => AvailableContainment(owner, prisonType);
 
     /// <summary><c>Base::getUsedContainment</c>: the stores' live aliens, the ones in transfer and the research projects that hold one.</summary>
-    internal int ContainmentUsed(BaseState owner, int prisonType) => UsedContainment(owner, prisonType);
+    internal long ContainmentUsed(BaseState owner, int prisonType) => UsedContainment(owner, prisonType);
 
     /// <summary>Whether any base has containment for the prison type: a live alien that no base could keep is killed at once.</summary>
     internal bool AnyContainment(int prisonType) => _bases.Any(candidate => AvailableContainment(candidate, prisonType) > 0);

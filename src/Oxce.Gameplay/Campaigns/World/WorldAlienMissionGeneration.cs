@@ -21,7 +21,7 @@ internal static class WorldAlienMissionGeneration
         new System.Collections.ObjectModel.ReadOnlyDictionary<string, ulong>(new Dictionary<string, ulong>());
 
     public static string Choose(IReadOnlyDictionary<string, ulong> weights, IRandomSource random,
-        string rangeReason = ForecastLimits.AlienBaseMissionWeightsRange)
+        string rangeReason = StrategicLimitReasons.AlienBaseMissionWeightsRange)
     {
         var total = Total(weights, rangeReason);
         if (total == 0) return string.Empty;
@@ -35,7 +35,7 @@ internal static class WorldAlienMissionGeneration
     }
 
     public static int Total(IReadOnlyDictionary<string, ulong> weights,
-        string rangeReason = ForecastLimits.AlienBaseMissionWeightsRange)
+        string rangeReason = StrategicLimitReasons.AlienBaseMissionWeightsRange)
     {
         ulong total = 0;
         foreach (var choice in weights)

@@ -62,6 +62,8 @@ manual comparison.
 
 ## S1 — Forecast budgets as marks (2026-12-13)
 
+*Phase 8 branch 6 ([record](strategic-promotion-status.md)) deleted all that this section describes: the forecasts, their budgets, the marks, the stage points and the tests' switches.*
+
 [ADR 0048](decisions/0048-forecast-budgets-and-promotion.md) part 1. No reference code: the budgets are the port's own
 (the reference has no forecasts).
 
@@ -1103,7 +1105,7 @@ build on:
   `LegacyScreenState` and `LayerScreenClient` until their 640x400 screens are gone. (The surface sets that S5
   refused are loaded since branch 3's S7.)
 - **Branch 5** (audio): `ButtonPressSound`, `WindowPopupSound`, `Window.Mute`, `ScreenApp.BackgroundMute`.
-- **Branch 6** (forecasts): `ForecastLimits`.
+- **Branch 6** (forecasts): nothing; it deleted the forecasts and their budgets (`StrategicLimitReasons` keeps the sentences).
 
 By slice, newest first:
 
@@ -1257,9 +1259,8 @@ names), and `PresentationFamilyLinks` for a new presentation family (a refusal g
 `Refuse`). S8's caller of `GetBackgroundImage` passes a predicate that answers false for a research the rules do not
 define.
 
-Left to build on from S1: `ForecastLimits.BudgetMarkReasons` (a new forecast budget sentence goes there and into the
-mark class), `ForecastLimits.Unbudgeted` and the promotion of a stage budget mark; branch 6 (ADR 0048 part 2) deletes
-the forecasts. Left to build on from S2 and S3: `ISessionPort` (with `Revision`, `TakeHostNotices` and
+Nothing is left to build on from S1: branch 6 (ADR 0048 part 2) deleted the forecasts, their budgets and marks.
+Left to build on from S2 and S3: `ISessionPort` (with `Revision`, `TakeHostNotices` and
 `PumpWithoutHostLoop`), `IPendingCommand`, `SessionClockView`, `SessionClientQueries` (a query a screen needs is
 registered there), `BattleSessionFeed(ISessionPort)` (the geoscape drains it while there is no battle),
 `CampaignSession.HostLocal` for composing a screen test's session, and the Engine's Mods allow-list in

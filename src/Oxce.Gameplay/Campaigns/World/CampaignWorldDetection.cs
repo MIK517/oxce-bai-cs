@@ -113,7 +113,7 @@ internal sealed partial class CampaignWorld
 
     private static int AddActivity(int total, long score) =>
         total + score is var sum and >= int.MinValue and <= int.MaxValue
-            ? (int)sum : throw new SupportedRangeException(ForecastLimits.UfoAlienActivityRange);
+            ? (int)sum : throw new SupportedRangeException(StrategicLimitReasons.UfoAlienActivityRange);
 
     private UfoDetectionResult DetectUfoFromBases(UfoSnapshot ufo, RuntimeUfoRule ufoRule)
     {

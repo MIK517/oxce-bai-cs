@@ -110,7 +110,7 @@ public class CampaignTimeAdvanceBenchmarks
     {
         var initial = Flight(count, detected: true);
         // Base radar keeps the target detected. The fixture's zero-speed crafts pursue it for the
-        // whole interval without ever intercepting, so every tick runs the pursuit preflight.
+        // whole interval without ever intercepting, so every tick runs the pursuit.
         var target = initial.World.Ufos[^1] with { Longitude = 0.35, Latitude = 0.1 };
         initial = initial with
         {

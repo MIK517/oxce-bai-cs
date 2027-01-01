@@ -5,23 +5,6 @@ namespace Oxce.Gameplay.Campaigns.World;
 /// <summary>Alien-base activity and discovery, after the daily player-base loop.</summary>
 internal sealed partial class CampaignWorld
 {
-    private static readonly AsyncLocal<bool?> ProductionWorkBoundsOnThisFlow = new();
-
-    /// <summary>
-    /// Test-only: the forecast work bounds at the sizes the fixture tests were calibrated with (1,000,000 checks), so those
-    /// tests keep small workloads. The test assemblies set it for the process.
-    /// </summary>
-    internal static bool FixtureWorkBoundsEverywhere { get; set; }
-
-    /// <summary>Test-only: the production bounds on this async flow, for tests that load real mods.</summary>
-    internal static bool ProductionWorkBounds
-    {
-        get => ProductionWorkBoundsOnThisFlow.Value == true;
-        set => ProductionWorkBoundsOnThisFlow.Value = value;
-    }
-
-    private static bool FixtureWorkBounds => FixtureWorkBoundsEverywhere && !ProductionWorkBounds;
-
     private void RegisterAlienBaseOperations(CampaignCapabilityRegistry registry)
     {
         registry.Timed(CampaignTimeTrigger.OneDay, CampaignTimeOrder.DayWorldAlienBases,

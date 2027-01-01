@@ -14,7 +14,9 @@ public sealed class StrategicReturnedItemsTests
 {
     private static RuntimeContent Content => StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-bases.rul"], """
         items:
-          - {type: CLIP, clipSize: 1}
+          - {type: CLIP, clipSize: 1, costBuy: 1}
+          - {type: CRATE, size: 1, costBuy: 1, costSell: 1}
+          - {type: CRATE_TOO, size: 1, costBuy: 1}
           - {type: TANK, fixedWeapon: true, clipSize: 3, compatibleAmmo: [CLIP]}
           - {type: BAD_TANK, fixedWeapon: true, vehicleFixedAmmoSlot: 4}
         units:
@@ -32,6 +34,9 @@ public sealed class StrategicReturnedItemsTests
           - {type: OVER, mapName: LOGISTICS, buildTime: 2, buildOverFacilities: [RETURNS, STORE]}
           - {type: STORE, mapName: LOGISTICS, storage: 5}
           - {type: CROWD, mapName: LOGISTICS, personnel: 2000000000}
+          - {type: WARD, mapName: LOGISTICS, buildTime: 2, personnel: 2000000000, buildOverFacilities: [VAST]}
+          - {type: VAST, mapName: LOGISTICS, storage: 2000000000, personnel: 2000000000, psiLabs: 2000000000, aliens: 2000000000, trainingRooms: 2000000000, labs: 2000000000, workshops: 2000000000}
+          - {type: DEPOT, mapName: LOGISTICS, storage: 30000000}
 
         """, extraRulesAfterOverlays: true);
 
@@ -165,8 +170,82 @@ public sealed class StrategicReturnedItemsTests
         AssertBlocked(campaign, new PrepareLogisticsQuote(owner.Id, LogisticsOperation.Sell), OutOfRange("a quote"));
     }
 
-    private static LogisticsQuote Quoted(CampaignState campaign) => Assert.IsType<LogisticsQuoted>(Assert.Single(
-        campaign.Execute(new PrepareLogisticsQuote(campaign.Capture().Bases[0].Id, LogisticsOperation.Sell)).Events)).Quote;
+    /// <summary>The same campaign with crates of one unit each, in depots of 30,000,000 units.</summary>
+    private static CampaignState Crated(int crates, int depots)
+    {
+        var snapshot = Campaign(Content, "CRATE", crates, "GUN").Capture();
+        var owner = snapshot.Bases[0];
+        owner = owner with { Facilities = [.. owner.Facilities, .. Enumerable.Range(0, depots).Select(static index => new FacilitySnapshot("DEPOT", 2, index, 0, 0, false, false, false))] };
+        return CampaignState.Restore(snapshot with { Bases = [owner], Funds = [10_000_000_000], Options = snapshot.Options with { StorageLimitsEnforced = true } }, Content, new SplitMix64RandomSource(17));
+    }
+
+    [Fact]
+    public void ASaleFromStoresPastTheReferencesRangeIsBlockedUntilTheyFit()
+    {
+        // Base::storesOverfull counts hundredths of a unit in an int, which ends at 21,474,836 units.
+        var campaign = Crated(25_000_000, depots: 0);
+        var quote = Quoted(campaign);
+        var row = Assert.Single(quote.Rows, static row => row.RuleId == "CRATE");
+        AssertBlocked(campaign, new SubmitLogisticsOrder(quote.Id, [new(row.Id, 1)]), "Sell or transfer enough items to bring stores within capacity.");
+        Assert.IsType<LogisticsOrderCompleted>(Assert.Single(campaign.Execute(new SubmitLogisticsOrder(quote.Id, [new(row.Id, 25_000_000)])).Events));
+        Assert.False(campaign.Capture().Bases[0].Items.ContainsKey("CRATE"));
+    }
+
+    [Fact]
+    public void APurchaseThatFillsStoresPastTheReferencesRangeIsTakenWhileItFits()
+    {
+        var campaign = Crated(25_000_000, depots: 1);
+        var id = campaign.Capture().Bases[0].Id;
+        var quote = Quoted(campaign, LogisticsOperation.Purchase);
+        var row = Assert.Single(quote.Rows, static row => row.RuleId == "CRATE");
+        Assert.IsType<LogisticsOrderCompleted>(Assert.Single(campaign.Execute(new SubmitLogisticsOrder(quote.Id, [new(row.Id, 10)])).Events));
+        Assert.Equal(10, Assert.Single(campaign.Capture().Bases[0].Transfers).Quantity);
+
+        // Two purchases that fit one by one and not together.
+        quote = Quoted(campaign, LogisticsOperation.Purchase);
+        row = Assert.Single(quote.Rows, static row => row.RuleId == "CRATE");
+        var other = Assert.Single(quote.Rows, static row => row.RuleId == "CRATE_TOO");
+        Assert.InRange(row.MaximumQuantity, 3_000_000, 5_000_000);
+        AssertBlocked(campaign, new SubmitLogisticsOrder(quote.Id, [new(row.Id, 3_000_000), new(other.Id, 3_000_000)]), "STR_NOT_ENOUGH_STORE_SPACE");
+    }
+
+    [Fact]
+    public void QuartersAndStoresPastTheRangeAreShownAsItsEndAndAFacilityGoesWhereTheyAreEnough()
+    {
+        var snapshot = Campaign(Content, "SUPPLY", 5, "GUN").Capture();
+        var owner = snapshot.Bases[0];
+        owner = owner with
+        {
+            Facilities = [.. owner.Facilities, .. Enumerable.Range(0, 3).Select(static index => new FacilitySnapshot("VAST", 2, index, 0, 0, false, false, false))],
+        };
+        var campaign = CampaignState.Restore(snapshot with { Bases = [owner] }, Content, new SplitMix64RandomSource(17));
+        var stores = campaign.QueryStores(0);
+        Assert.Equal((int.MaxValue, int.MaxValue, 3), (stores.AvailableStores, stores.AvailableQuarters, stores.UsedQuarters));
+        AssertBlocked(campaign, new PrepareLogisticsQuote(owner.Id, LogisticsOperation.Purchase), "A number computed in a quote exceeds the supported range.");
+
+        // Two are left, and the base's people need no more.
+        Assert.Empty(campaign.Execute(new DismantleCampaignFacility(owner.Id, 2, 2)).Events.OfType<CampaignActionBlocked>());
+        Assert.Equal(2, campaign.Capture().Bases[0].Facilities.Count(static facility => facility.RuleId == "VAST"));
+        Assert.Empty(campaign.Execute(new BuildCampaignFacility(owner.Id, "WARD", 2, 1)).Events.OfType<CampaignActionBlocked>());
+        Assert.Null(campaign.QueryFault());
+    }
+
+    [Fact]
+    public void ItemsOnTheirWayPastTheRangeAreShownAsItsEnd()
+    {
+        // Two orders of clips, which take no room.
+        var campaign = Crated(1, depots: 0);
+        for (var order = 0; order < 2; order++)
+        {
+            var quote = Quoted(campaign, LogisticsOperation.Purchase);
+            var row = Assert.Single(quote.Rows, static row => row.RuleId == "CLIP");
+            Assert.IsType<LogisticsOrderCompleted>(Assert.Single(campaign.Execute(new SubmitLogisticsOrder(quote.Id, [new(row.Id, 2_000_000_000)])).Events));
+        }
+        Assert.Equal(int.MaxValue, Assert.Single(campaign.QueryStores(0).Items, static item => item.RuleId == "CLIP").Incoming);
+    }
+
+    private static LogisticsQuote Quoted(CampaignState campaign, LogisticsOperation operation = LogisticsOperation.Sell) => Assert.IsType<LogisticsQuoted>(Assert.Single(
+        campaign.Execute(new PrepareLogisticsQuote(campaign.Capture().Bases[0].Id, operation)).Events)).Quote;
 
     private static void AssertBlocked(CampaignState campaign, ICampaignCommand command, string reason)
     {

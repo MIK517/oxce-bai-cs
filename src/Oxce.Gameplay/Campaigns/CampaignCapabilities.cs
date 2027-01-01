@@ -20,9 +20,6 @@ internal sealed class DelegatedCampaignCapability(Action<CampaignCapabilityRegis
     public override string ToString() => register.Method.Name;
 }
 
-/// <summary>Checks the next tick without mutating state; returns a stop reason or null.</summary>
-internal delegate string? CampaignTimePreflight(CampaignTime next, CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed);
-
 /// <summary>
 /// Handler order inside one reference time handler (<c>GeoscapeState::time5Seconds</c> ...
 /// <c>time1Month</c>). Values are sparse so later capabilities can slot between existing ones;
@@ -80,7 +77,10 @@ internal static class CampaignTimeOrder
     public const int ThirtyMinutesWorldEvents = 500;
 }
 
-/// <summary>Order of time preflight checks; the first non-null reason stops time.</summary>
+/// <summary>
+/// Order of the time preflight checks, each of something that holds the clock as it stands: all that is asked before a tick (ADR 0058).
+/// What a tick does is checked where it does it. The first non-null reason stops time.
+/// </summary>
 internal static class CampaignPreflightOrder
 {
     // The report's popup is pushed over the geoscape and its dogfights, so it is answered before any other window.
@@ -92,15 +92,12 @@ internal static class CampaignPreflightOrder
     public const int Interceptions = 120;
     public const int Battle = 121;
     public const int Landings = 122;
-    // The checks up to here read what holds the clock as it stands: all that the campaign checks before a promoted tick
-    // (ADR 0058). A check after them would run on the shadow; none is left.
-    public const int LastOfTheClock = Landings;
 }
 
 internal sealed class CampaignCapabilityRegistry
 {
     private readonly Dictionary<Type, Func<ICampaignCommand, CampaignCommandResult>> _commands = [];
-    private readonly List<Ordered<CampaignTimePreflight>> _preflights = [];
+    private readonly List<Ordered<Func<CampaignTime, string?>>> _preflights = [];
     private readonly List<Ordered<Action<CampaignState.TimeEffects>>>[] _handlers =
         Enumerable.Range(0, TriggerCount).Select(static _ => new List<Ordered<Action<CampaignState.TimeEffects>>>()).ToArray();
     private readonly List<Func<CampaignSnapshot, CampaignSnapshot>> _captures = [];
@@ -111,7 +108,6 @@ internal sealed class CampaignCapabilityRegistry
     private readonly Dictionary<Type, object> _operations = [];
     private readonly List<Func<ICampaignCommand, CampaignCommandResult?>> _commandGates = [];
     private readonly List<Func<string?>> _saveGates = [];
-    private readonly List<CampaignStagePoint> _stagePoints = [];
     private readonly List<CampaignTransientCopy> _transients = [];
     private readonly List<CampaignTransientCopy> _adoptions = [];
 
@@ -157,27 +153,14 @@ internal sealed class CampaignCapabilityRegistry
         _saveGates.Add(gate);
     }
 
-    public void Preflight(int order, string name, CampaignTimePreflight check)
-    {
-        ArgumentNullException.ThrowIfNull(check);
-        Add(_preflights, new Ordered<CampaignTimePreflight>(order, name, check, CampaignTimeProfile.PreflightPrefix + name), "preflight");
-    }
-
-    public void Preflight(int order, string name, Func<CampaignTime, CampaignTimeTrigger, string?> check)
-    {
-        ArgumentNullException.ThrowIfNull(check);
-        Preflight(order, name, (next, highest, _) => check(next, highest));
-    }
-
     /// <summary>
-    /// A check whose reason is a mark, not a refusal (ADR 0035, "Promotion"): what its forecast cannot prove. Every tick that is
-    /// checked runs on a shadow (ADR 0058), so the mark has no effect; a handler that meets a case it cannot run throws
-    /// <see cref="UnsupportedTickException"/> and the tick is refused.
+    /// A check of what holds the clock, asked with the time of the next tick before that tick, on the campaign itself; a reason stops
+    /// time. It changes nothing, and nothing asks it again within the tick, so a window that a tick opens holds the next one.
     /// </summary>
-    public void Restriction(int order, string name, CampaignTimePreflight check)
+    public void Preflight(int order, string name, Func<CampaignTime, string?> check)
     {
         ArgumentNullException.ThrowIfNull(check);
-        Add(_preflights, new Ordered<CampaignTimePreflight>(order, name, check, CampaignTimeProfile.PreflightPrefix + name, Promotable: true), "preflight");
+        Add(_preflights, new Ordered<Func<CampaignTime, string?>>(order, name, check, CampaignTimeProfile.PreflightPrefix + name), "preflight");
     }
 
     public void Timed(CampaignTimeTrigger trigger, int order, string name, Action<CampaignState.TimeEffects> handler)
@@ -188,23 +171,8 @@ internal sealed class CampaignCapabilityRegistry
     }
 
     /// <summary>
-    /// A stage point (ADR 0035): when <paramref name="applies"/> holds for the next tick, the rest of that tick after
-    /// <paramref name="level"/> is preflighted again on the shadow that has run the handlers down to that level. Only a
-    /// ten-minute or longer tick always has a shadow (ADR 0058), so a five-second one can have none.
-    /// </summary>
-    public void StagePoint(CampaignTimeTrigger level, string name, Func<CampaignTime, CampaignTimeTrigger, bool> applies)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentNullException.ThrowIfNull(applies);
-        if (level is < CampaignState.PromotionLevel or > CampaignTimeTrigger.OneMonth)
-            throw new ArgumentOutOfRangeException(nameof(level), "A stage point needs a level from which every tick is promoted.");
-        _stagePoints.Add(new(level, name, applies));
-    }
-
-    /// <summary>
     /// Copies state that snapshots drop (open windows, queues) into the same capability of a shadow copy
-    /// (ADR 0035). The shadow only runs handlers above five seconds and preflights; it never changes what it
-    /// shares with the original.
+    /// (ADR 0035). A tick on the shadow never changes what it shares with the original.
     /// </summary>
     public void Transient<TCapability>(string name, TCapability owner, Action<TCapability, TCapability> copyTo) where TCapability : class =>
         AddCopy(_transients, "transient copy", name, owner, copyTo);
@@ -277,7 +245,6 @@ internal sealed class CampaignCapabilityRegistry
         _operations.ToFrozenDictionary(),
         [.. _commandGates],
         [.. _saveGates],
-        [.. _stagePoints],
         [.. _transients],
         [.. _adoptions]);
 
@@ -303,16 +270,14 @@ internal sealed class CampaignCapabilityRegistry
         [.. source.OrderBy(static entry => entry.Order)];
 
     /// <param name="ProfileName">The name <see cref="CampaignTimeProfile"/> reports, built once at registration.</param>
-    internal readonly record struct Ordered<T>(int Order, string Name, T Handler, string ProfileName = "", bool Promotable = false);
+    internal readonly record struct Ordered<T>(int Order, string Name, T Handler, string ProfileName = "");
 }
-
-internal sealed record CampaignStagePoint(CampaignTimeTrigger Level, string Name, Func<CampaignTime, CampaignTimeTrigger, bool> Applies);
 
 internal sealed record CampaignTransientCopy(string Name, object Owner, Action<object, object> CopyTo);
 
 internal sealed class CampaignHandlerTable(
     FrozenDictionary<Type, Func<ICampaignCommand, CampaignCommandResult>> commands,
-    CampaignCapabilityRegistry.Ordered<CampaignTimePreflight>[] preflights,
+    CampaignCapabilityRegistry.Ordered<Func<CampaignTime, string?>>[] preflights,
     CampaignCapabilityRegistry.Ordered<Action<CampaignState.TimeEffects>>[][] handlers,
     Func<CampaignSnapshot, CampaignSnapshot>[] captures,
     Action<CampaignSnapshot>[] restores,
@@ -322,19 +287,9 @@ internal sealed class CampaignHandlerTable(
     FrozenDictionary<Type, object> operations,
     Func<ICampaignCommand, CampaignCommandResult?>[] commandGates,
     Func<string?>[] saveGates,
-    CampaignStagePoint[] stagePoints,
     CampaignTransientCopy[] transients,
     CampaignTransientCopy[] adoptions)
 {
-    /// <summary>The stage points of the next tick as a bit per trigger level (ADR 0035).</summary>
-    public int StagePoints(CampaignTime next, CampaignTimeTrigger highest)
-    {
-        var points = 0;
-        foreach (var point in stagePoints)
-            if (point.Level <= highest && point.Applies(next, highest)) points |= 1 << (int)point.Level;
-        return points;
-    }
-
     private readonly CampaignTransientCopy[] _transients = transients;
     private readonly CampaignTransientCopy[] _adoptions = adoptions;
 
@@ -376,28 +331,15 @@ internal sealed class CampaignHandlerTable(
 
     public IReadOnlyCollection<Type> CommandTypes => commands.Keys;
 
-    /// <summary>The first refusal of all the checks, on a promoted tick's shadow or in a run without one; or null.</summary>
-    public string? Preflight(CampaignTime next, CampaignTimeTrigger highest,
-        CampaignTimeSpeed selectedSpeed = CampaignTimeSpeed.FiveSeconds, CampaignTimeProfile? profile = null) =>
-        Refusal(preflights, next, highest, selectedSpeed, profile);
-
-    private readonly CampaignCapabilityRegistry.Ordered<CampaignTimePreflight>[] _clockPreflights =
-        [.. preflights.Where(static check => check.Order <= CampaignPreflightOrder.LastOfTheClock)];
-
-    /// <summary>The first refusal of the checks of what holds the clock, all that the campaign itself checks (ADR 0058); or null.</summary>
-    public string? ClockPreflight(CampaignTime next, CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed, CampaignTimeProfile? profile) =>
-        Refusal(_clockPreflights, next, highest, selectedSpeed, profile);
-
-    /// <summary>The reason of a promotable check is a mark, which has no effect.</summary>
-    private static string? Refusal(CampaignCapabilityRegistry.Ordered<CampaignTimePreflight>[] checks, CampaignTime next,
-        CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed, CampaignTimeProfile? profile)
+    /// <summary>The first reason that holds the clock before the tick of <paramref name="next"/>, or null.</summary>
+    public string? Preflight(CampaignTime next, CampaignTimeProfile? profile = null)
     {
-        foreach (var check in checks)
+        foreach (var check in preflights)
         {
             var started = profile is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-            var reason = check.Handler(next, highest, selectedSpeed);
+            var reason = check.Handler(next);
             profile?.Record(check.ProfileName, started);
-            if (reason is not null && !check.Promotable) return reason;
+            if (reason is not null) return reason;
         }
         return null;
     }

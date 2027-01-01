@@ -61,9 +61,9 @@ public sealed class StrategicWorldProductionCheckTests
     [InlineData("requiredItems: {SUPPLY: -1}, producedItems: {SUPPLY: 1}", Negative, true)]
     [InlineData("producedItems: {SUPPLY: -1}", NegativeOutput, false)]
     [InlineData("producedItems: {SUPPLY: 1}, randomProducedItems: [[1, {SUPPLY: -1}]]", NegativeOutput, false)]
-    [InlineData("producedItems: {SUPPLY: 1}, randomProducedItems: [[0, {SUPPLY: 1}]]", ForecastLimits.RandomProductionWeightsRange, false)]
-    [InlineData("producedItems: {SUPPLY: 1}, randomProducedItems: [[-1, {SUPPLY: 1}]]", ForecastLimits.RandomProductionWeightsRange, false)]
-    [InlineData("producedItems: {SUPPLY: 1}, events: {EVENT_A: 2147483647, EVENT_B: 1}", ForecastLimits.StrategicEventWeightsRange, false)]
+    [InlineData("producedItems: {SUPPLY: 1}, randomProducedItems: [[0, {SUPPLY: 1}]]", StrategicLimitReasons.RandomProductionWeightsRange, false)]
+    [InlineData("producedItems: {SUPPLY: 1}, randomProducedItems: [[-1, {SUPPLY: 1}]]", StrategicLimitReasons.RandomProductionWeightsRange, false)]
+    [InlineData("producedItems: {SUPPLY: 1}, events: {EVENT_A: 2147483647, EVENT_B: 1}", StrategicLimitReasons.StrategicEventWeightsRange, false)]
     public void ASavedProjectOfAnInvalidRuleRefusesTheTickThatMeetsTheValue(string product, string reason, bool starts)
     {
         var content = Content(product);
@@ -103,7 +103,7 @@ public sealed class StrategicWorldProductionCheckTests
     {
         var content = Content("requiredItems: {SUPPLY: 1}, producedItems: {CAPTIVE_A: 1}, cost: 10");
         var snapshot = World(content, amount: 2) with { Expenditures = [long.MaxValue] };
-        AssertTimeRefused(Restore(content, snapshot), ForecastLimits.ProductionAccountingRange);
+        AssertTimeRefused(Restore(content, snapshot), StrategicLimitReasons.ProductionAccountingRange);
         snapshot = World(content, amount: 2, adjust: static owner => owner with { Items = new Dictionary<string, int>() }) with { Expenditures = [long.MaxValue] };
         Assert.Empty(Played(content, snapshot).Bases[0].Productions);
     }

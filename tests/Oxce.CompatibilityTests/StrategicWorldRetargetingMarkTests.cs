@@ -149,7 +149,7 @@ public sealed partial class StrategicWorldHuntingTests
     {
         // A craft's position is as the save recorded it (Target::load does not normalize it), and the port flies none from outside
         // the globe's range. A docked one waits there without harm; launched by the half hour, it stopped the clock one tick later,
-        // when the next preflight saw it in the air. The short check sees what the half hour left (ADR 0058), so the launch itself is refused.
+        // when a check before the tick saw it in the air. The craft pass of the same tick checks it on the shadow (ADR 0058), so the launch itself is refused.
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             crafts: [{type: SHIP, fuelMax: 1000, refuelRate: 40, autoPatrol: true}]
             ufos: [{type: UFO_HUNTER, radarRange: 20000}]

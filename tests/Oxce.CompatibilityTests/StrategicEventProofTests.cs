@@ -109,9 +109,8 @@ public sealed class StrategicEventProofTests
         "strategyExhausted" => new(Scripts(2, missions: ""), "Earlier mission scripts can exhaust a required strategy region table.", Table(new KeyValuePair<string, ulong>("MISSION_SCOUT", 1))),
 
         "targetRegion" => new(Script("targetBaseOdds: 50"), "Mission script cannot locate a valid player base region.", FarBase),
-        // These 1.2 million steps and the 450 scripts of "baseWork" pass the fixtures' bound of 1,000,000, not the game's: they go with that bound (S14).
-        "targetWork" => new(Scripts(100, "targetBaseOdds: 50"), Work, World(static world => world with
-        { Missions = [.. world.Missions, .. Enumerable.Range(100, 12_000).Select(static id => Mission(id))] })),
+        // For each script one step for each mission under way and for each script: 100,000,000 and no more with 1,000 of them (below).
+        "targetWork" => new(Scripts(1_010, "targetBaseOdds: 50"), Work, ManyMissions),
 
         "siteHistory" => new(Script("varName: PROOF_CITY\navoidRepeats: 2", Site), History, Strategy(static strategy => strategy with
         { MissionLocations = [new("PROOF_CITY", [.. Enumerable.Repeat(new AlienStrategyState.MissionLocation("REGION", 0), 100_000)])] })),
@@ -149,9 +148,11 @@ public sealed class StrategicEventProofTests
             World(static world => world with { AlienBases = [.. Enumerable.Range(1_000, 100_000).Select(static id => new AlienBaseSnapshot(id, "PROOF_BASE", "RACE_A", 1, 0.5))] })),
         "baseActivity" => new(Scripts(2, missions: Create), "Mission operation base activity exceeds the supported range.", static snapshot => snapshot with
         { Regions = [.. snapshot.Regions.Select(static region => region.RuleId == "REGION" ? region with { ActivityAlien = [int.MaxValue - 13] } : region)] }),
-        "baseWork" => new(Scripts(450, missions: Create), "Mission operation base creation exceeds the supported work limit."),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
+
+    private static Func<CampaignSnapshot, CampaignSnapshot> ManyMissions => World(static world => world with
+    { Missions = [.. world.Missions, .. Enumerable.Range(10_000, 98_000).Select(static id => Mission(id))] });
 
     private static AlienMissionSnapshot Mission(int id) => new(id, "MISSION_SCOUT", "REGION", "RACE_A", 0, 0, 900_000, 0, -1);
 
@@ -197,7 +198,6 @@ public sealed class StrategicEventProofTests
     [InlineData("baseMarker")]
     [InlineData("basePopulation")]
     [InlineData("baseActivity")]
-    [InlineData("baseWork")]
     public void WhatAnEventsScriptCouldDrawRefusesTheDebriefing(string kind)
     {
         var proof = Of(kind);
@@ -220,6 +220,29 @@ public sealed class StrategicEventProofTests
         var campaign = CampaignState.Restore(snapshot with { World = snapshot.World with { Strategy = new() } }, content, new SplitMix64RandomSource(17));
         Assert.Equal("Mission script strategy cannot refresh an empty region distribution.", campaign.InstantEventReason("E_WIN"));
         Assert.True(campaign.CreateShadow().SpawnInstantEvent("E_WIN", []));
+    }
+
+    [Fact]
+    public void AProofOfNearlyAHundredMillionStepsIsTaken()
+    {
+        // The bound is the game's own literal (ADR 0058): "targetWork" above passes it by ten scripts more.
+        var arena = BattleDebriefingFinishTests.OutcomeArena(Rules(Scripts(1_000, "targetBaseOdds: 50")), Deployment(), static snapshot => ManyMissions(Counted(snapshot)));
+        Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+    }
+
+    [Theory]
+    [InlineData(62, false)]
+    [InlineData(63, true)]
+    public void TheProofOfNewBasesEndsAtAHundredMillionSteps(int scripts, bool refused)
+    {
+        // For each script a hundred tries on the globe, which scan its 8,004 points twice: 1,601,000 steps and some.
+        var squares = string.Concat(Enumerable.Range(0, 2_000).Select(static index => (Longitude: 200 + index % 100, Latitude: 30 + index / 100))
+            .Select(static at => $"    - [0, {at.Longitude}, {at.Latitude}, {at.Longitude + 1}, {at.Latitude}, {at.Longitude + 1}, {at.Latitude + 1}, {at.Longitude}, {at.Latitude + 1}]\n"));
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], Rules(Scripts(scripts, missions: Create)) + "alienDeployments:\n" + Deployment() +
+            "globe:\n  polygons:\n    - [0, -15, -15, 15, -15, 15, 15, -15, 15]\n" + squares, extraRulesAfterOverlays: true);
+        Assert.Equal(2_001, content.RuntimeRules.Campaign.Globe.Polygons.Count);
+        var campaign = CampaignState.Restore(Counted(CreateSnapshot(content, "Large globe")), content, new SplitMix64RandomSource(17));
+        Assert.Equal(refused ? "Mission operation base creation exceeds the supported work limit." : null, campaign.InstantEventReason("E_WIN"));
     }
 
     [Fact]

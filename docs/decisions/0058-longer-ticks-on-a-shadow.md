@@ -3,7 +3,7 @@
 Status: accepted for Phase 8 (branch 6 planning slice, 2026-12-31); the level and the budgets decided anew the same day
 (S3b), as the maintainer left the level to the branch. Implemented by Phase 8 branch 6
 ([Phase 8 plan](../phase-8-plan.md#branch-6--strategic-promotion)), which records what it changes. The level, the test of the events and the
-end of budgets and marks on the campaign are built (S5). Carries out part 2 of
+end of budgets and marks on the campaign are built (S5), every forecast of a tick is gone (S6 to S13) and with them what carried them (S14). Carries out part 2 of
 [ADR 0048](0048-forecast-budgets-and-promotion.md) and goes further than it; amends
 [ADR 0035](0035-staged-ticks-on-a-shadow-copy.md) (marks, stage points, the staged mode, "Forecasts kept"). Builds on
 [ADR 0033](0033-shared-per-tick-flight-projection.md), whose shared flights went with the forecast of the movement (S9), and
@@ -68,7 +68,7 @@ A five-second tick runs on the campaign itself, unless something is due in it th
 doubtful goes to the shadow, where execution plays or refuses it. It looks at what is due, never at how it ends.
 
 *Where:* in `TimeEffects.Preflight`, for a tick whose highest level is five seconds, after the clock's checks
-(`CampaignPreflightOrder` 110 to 124) let it pass, on the state the tick starts from and with its speed. It is asked
+(`CampaignPreflightOrder` 110 to 122) let it pass, on the state the tick starts from and with its speed. It is asked
 again for each tick, so it does not matter what a command did in between.
 
 *What:* the tick is promoted when any of these holds. Every number is read by the function that execution uses itself.
@@ -179,13 +179,14 @@ what I add refuse or fail? If so, its event joins the test.
 ### The shape of a promoted tick
 
 1. The real campaign checks only what holds the clock: the monthly report, event windows, the containment decision, open
-   interceptions, the battle and landings (`CampaignPreflightOrder` 110 to 124). These read the present state. Until S10 the check
+   interceptions, the battle and landings (`CampaignPreflightOrder` 110 to 122). These read the present state. Until S10 the check
    of destroyed crafts (125) was among them; the craft pass asks the same now, on the shadow on which such a tick runs.
 2. The level or the test promotes the tick. A shadow is made and runs the levels from the highest down, in the
    reference's order (`GeoscapeState::timeAdvance`).
 3. The validators run and the campaign adopts the shadow (ADR 0035, "Adoption").
 
-No preflight runs on a shadow: execution checks what it does, where it does it.
+No preflight runs on a shadow: execution checks what it does, where it does it. Nor does the campaign ask step 1 again within the tick: what
+a level opens holds the next tick, as the reference's popups pause after one.
 
 `UnsupportedTickException`, `InvalidDataException` and `OverflowException` refuse the tick before it, with the campaign
 untouched and the random source put back. Any other exception is a defect and reaches the host. The three are defects too
@@ -193,9 +194,9 @@ where no rule or save is judged: in the copy, which restores what the campaign h
 overflow of plain checked arithmetic is refused with a sentence of the port's that names the tick.
 
 **On the way there** nothing is unchecked. S2 built the shape from the half hour with a **short check**, the preflight of a
-direct ten-minute tick, once more on the shadow after its half hour. From S5 on a direct five-second tick has the test
-alone, and every shadow still runs the old preflight at the tick's start, the recheck after the month and the short
-check. They shrink with each family and go in S14, once nothing is left in them.
+direct ten-minute tick, once more on the shadow after its half hour. From S5 on a direct five-second tick has had the test
+alone, and until S14 every shadow still ran the old preflight at the tick's start, the recheck after the month and the short
+check. They shrank with each family, and S14 deleted them, as they asked only for what holds the clock.
 
 ### A forecast is deleted with a reason for each of its sentences
 
@@ -223,9 +224,9 @@ Tests that assert an outcome stay as they are; only those of budgets, marks and 
 ADR 0048's part 1 made an exhausted budget a mark, and a mark promotes a tick. With S5 the campaign runs no forecast
 before a tick but the check of destroyed crafts (order 125, gone in S10), whose one budget, that of
 `CraftRemoval.PlanReason`, goes in S5. So no mark can be set there and none is needed: the promotion by a mark, the
-counting of marks and the clock's checks passing over one go in S5. On the shadow the forecasts still run with their
-budgets lifted (`ForecastLimits.Unbudgeted`), so each family takes its budgets and its marks with it. The last went in S13,
-with `BudgetMarkReasons`; S14 deletes what carried them: `Unbudgeted`, `WorkBoundDivisor`, `Restriction` and the fixtures' work bounds.
+counting of marks and the clock's checks passing over one go in S5. On the shadow the forecasts ran on with their
+budgets lifted (`ForecastLimits.Unbudgeted`), so each family took its budgets and its marks with it. The last went in S13,
+with `BudgetMarkReasons`; S14 deleted what carried them: `Unbudgeted`, `WorkBoundDivisor`, `Restriction` and the fixtures' work bounds.
 
 Three proofs and one check are kept for callers that are no tick. The proofs are the debriefing's of a research grant and
 of an event's ad hoc missions, and the interception's of a new operation base (all below). Nothing promotes these callers,
@@ -237,9 +238,9 @@ production that uses up a craft (`StartProductionUnit`), and the answer to a bas
 hangars (`BaseDefenseOutcomeReason`). Without it the first would fail with the materials already gone. It looks once at
 each craft and UFO, so it needs no bound.
 
-Execution charges no budget. Today some handlers compare with one: `ProjectHunting` without the fuel forecast and
+Execution charges no budget. Some handlers compared with one: `ProjectHunting` without the fuel forecast and
 `CraftRemoval.PlanReason` (gone since S5, as five-second ticks and the clock's checks use them), `EvolvedRace` and the three
-schedulers with `ScriptCountBudget` (gone since S11). Where
+schedulers with `ScriptCountBudget` (S11). Where
 a loop needs a bound to end, it keeps a literal one that is no budget, as `EvolvedRace` does with its 100 transitions.
 
 ### Commands that run a longer level use a shadow too
@@ -260,8 +261,8 @@ debriefing that is half done. So `MissionScriptReason`, which looks at every cho
 
 - `InstantEventReason` asks for it, on its shadow. The real run and a tick's payload do not ask: the first was proved,
   the second runs on a shadow, where execution itself refuses.
-- Its bounds are the literals of today's game: 100,000,000 steps and 4,096 scripts. The 1,000,000 steps of the fixtures'
-  tests go with the fixtures' work bounds (S14).
+- Its bounds are the literals of today's game: 100,000,000 steps and 4,096 scripts. The 1,000,000 steps that the fixtures'
+  tests had went with the fixtures' work bounds (S14).
 - As today, what the debriefing itself changes (score, funds, stores, research) can make a script eligible that the
   proof did not see. The proof covers the draws, not this.
 
@@ -294,20 +295,21 @@ A test switch (`CampaignState.PromotedFrom`, an `AsyncLocal`) sets the level fro
 never sets it.
 
 - **None** runs every tick directly on the real campaign, with the same handlers. It promotes nothing: what the test of
-  the events says is ignored, and, as long as forecasts are left, they run with their budgets lifted. It is the control:
+  the events says is ignored. It is the control:
   without it, both sides of every comparison would run on a shadow, and state that the copy lacks would be lost in both.
   The private saves' days are compared with it, final snapshots and events included, to the end of the branch.
 - **Five seconds** is the meaning of `OXCE_VERIFY_STAGING=1` (S3): it promotes the five-second ticks too, every one in the
-  fixtures' tests and each 97th on the private saves. The mode is a default of the switch, so a test that sets a level
+  fixtures' tests and each 97th on the private saves
+  (`CampaignState.FiveSecondShare`, which a test of a real mod sets). The mode is a default of the switch, so a test that sets a level
   itself keeps it. On the fixtures it also shows a mistake of the test of the events: a direct tick that differs from its
   shadow, or fails where the shadow refuses. It hardly can on the private saves, where only each 97th is promoted, and
-  nor can their days against the level "none", as both sides run such a tick directly. There the test is held against
-  today's preflight instead, while that still runs: S5 first builds the test beside it, and a five-second tick of the
-  private saves' days that the preflight refuses or marks must be one that the test sends to the shadow, but for budgets
+  nor can their days against the level "none", as both sides run such a tick directly. There the test was held against
+  the preflight of that time instead: S5 built the test beside it, and a five-second tick of the
+  private saves' days that the preflight refused or marked had to be one that the test sends to the shadow, but for budgets
   and for the [refusals that the reference plays](../strategic-promotion-status.md#s3b--replanning-2026-12-31).
 
 A new shadow's snapshot is compared with the original's in test runs: the first two of each campaign, all in the staged
-mode. A stage point needs a level from which every tick is promoted.
+mode.
 
 ### A newborn UFO is what the reference makes of it
 

@@ -135,7 +135,7 @@ public sealed partial class CampaignState
                 try { _ = CraftLogistics.Purchase(rule, _content.RuntimeRules, state.Longitude, state.Latitude); }
                 catch (OverflowException) { reason = "Craft weapon bonuses exceed the capacity range."; }
             }
-            var maximum = Math.Min(MaximumLogisticsLines, Math.Max(0, AvailableHangars(state, rule.HangarType) - UsedHangars(state, rule.HangarType)));
+            var maximum = (int)Math.Min(MaximumLogisticsLines, Math.Max(0, AvailableHangars(state, rule.HangarType) - UsedHangars(state, rule.HangarType)));
             if (rule.CostBuy > 0) maximum = (int)Math.Min(maximum, Math.Max(0, _funds[^1] / rule.CostBuy));
             if (rule.Purchase.MonthlyLimit > 0) maximum = Math.Min(maximum, Math.Max(0, rule.Purchase.MonthlyLimit - _monthlyPurchaseLog.GetValueOrDefault(entry.Id)));
             if (maximum == 0) reason ??= "No funds, compatible hangar or monthly purchase allowance.";
@@ -153,13 +153,18 @@ public sealed partial class CampaignState
         return Math.Max(counter, highest == int.MaxValue ? int.MaxValue : highest + 1);
     }
 
-    private int AvailableHangars(BaseState state, int type) => state.Facilities.Where(f => f.BuildTime == 0)
-        .Select(f => _content.RuntimeRules.Facilities[f.Rule].Value).Where(f => f.HangarType == type).Sum(f => f.Crafts);
+    private long AvailableHangars(BaseState state, int type) =>
+        AvailableRooms(state, _content.RuntimeRules, rule => rule.HangarType == type ? rule.Crafts : 0);
 
-    // Base::getUsedHangars(type) also reserves one hangar per craft still to be manufactured.
-    private int UsedHangars(BaseState state, int type) => state.Crafts.Count(c => _content.RuntimeRules.Crafts[c.Rule].Value.HangarType == type) +
-        state.Transfers.Where(t => !t.Delivered && t.Craft is not null &&
-            _content.RuntimeRules.Crafts.GetRequiredValue(t.Craft.RuleId).HangarType == type).Sum(t => t.Quantity) +
-        state.Productions.Sum(p => ProducedCraft(_content.RuntimeRules.Manufacture[p.Rule].Value) is { } craft &&
-            _content.RuntimeRules.Crafts[craft].Value.HangarType == type ? Math.Max(0, p.Amount - Produced(p)) : 0);
+    // Base::getUsedHangars, of one type or, without one, of all: each also reserves one hangar per craft still to be manufactured.
+    private long UsedHangars(BaseState state, int? type = null)
+    {
+        var crafts = _content.RuntimeRules.Crafts;
+        return state.Crafts.Count(c => Counted(crafts[c.Rule].Value)) +
+            state.Transfers.Where(t => !t.Delivered && t.Craft is not null && Counted(crafts.GetRequiredValue(t.Craft.RuleId))).Sum(t => (long)t.Quantity) +
+            state.Productions.Sum(p => ProducedCraft(_content.RuntimeRules.Manufacture[p.Rule].Value) is { } craft &&
+                Counted(crafts[craft].Value) ? Math.Max(0L, p.Amount - Produced(p)) : 0);
+
+        bool Counted(RuntimeCraftRule rule) => type is null || rule.HangarType == type;
+    }
 }

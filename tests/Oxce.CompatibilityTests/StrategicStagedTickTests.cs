@@ -44,7 +44,7 @@ public sealed class StrategicStagedTickTests
         var snapshot = CreateLifecycleBesideMissions(content, new CampaignTime(5, 1, 1, 1999, 0, 0, 0));
         const int ticks = 720;
         var (direct, directEvents) = Play(content, snapshot, ticks, CampaignState.NeverPromoted);
-        CampaignWorld.ProductionWorkBounds = true;
+        CampaignState.FiveSecondShare = CampaignState.RealModFiveSecondShare;
         CampaignState.StageEveryTick = true;
         Dictionary<FiveSecondEvent, int> events = [];
         CampaignState.FiveSecondEvents = events;
@@ -59,7 +59,7 @@ public sealed class StrategicStagedTickTests
         Assert.Equal(6 + 7 + due, CampaignState.PromotedTicks - promoted);
         Assert.Equal(directEvents, stagedEvents);
         AssertSameState(direct.Capture(), staged.Capture());
-        // Without the mode the same bounds change nothing: the ten-minute boundaries and the events alone.
+        // Without the mode the same share changes nothing: the ten-minute boundaries and the events alone.
         CampaignState.StageEveryTick = false;
         promoted = CampaignState.PromotedTicks;
         Play(content, snapshot, ticks, CampaignState.PromotedFrom);
