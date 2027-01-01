@@ -272,7 +272,7 @@ public sealed partial class CampaignState
             if (x < 0 || x >= BaseGridSize || y < 0 || y >= BaseGridSize || grid[x, y] is not { } cell || cells[cell].Connected) continue;
             cells[cell] = (cells[cell].Facility, true);
             var facility = cells[cell].Facility;
-            var open = facility.BuildTime == 0 || facility.HadPreviousFacility;
+            var open = facility.IsBuiltOrUpgrading;
             if (open || Queued(x - 1, y)) stack.Push((x - 1, y));
             if (open || Queued(x + 1, y)) stack.Push((x + 1, y));
             if (open || Queued(x, y - 1)) stack.Push((x, y - 1));

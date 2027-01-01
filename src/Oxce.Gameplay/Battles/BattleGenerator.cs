@@ -214,7 +214,7 @@ internal static class BattleGenerator
             ?? throw new MapGenerationException($"The deployment request's base {request.BaseId} no longer exists.");
         var layout = new BattleBaseLayout(Array.AsReadOnly(owner.Facilities.Select(facility => new BattleBaseFacility(
             rules.Facilities.GetExternalId(facility.Rule), rules.Facilities[facility.Rule].Value, facility.X, facility.Y,
-            facility.BuildTime == 0 || facility.HadPreviousFacility)).ToArray()));
+            facility.IsBuiltOrUpgrading)).ToArray()));
         inputs = inputs with { Base = layout };
         if (rules.Campaign.BaseDefenseMapFromLocation != 1) return (inputs, random);
         var seeded = new SplitMix64RandomSource(BaseSeed(owner.Longitude, owner.Latitude));

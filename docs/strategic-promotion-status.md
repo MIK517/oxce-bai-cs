@@ -28,6 +28,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S12 the forecasts of production, transfers and servicing | Done (2027-01-01) |
 | S13 the forecasts of research | Done (2027-01-01) |
 | S14 what is left made plain | Done (2027-01-01) |
+| S14b dismantling and building over facilities as in the reference | Done (2027-01-01) |
 | S15 the newborn UFO of the reference | Planned |
 | S16 manufacture shortcuts | Planned |
 | S17 the memorial soldier's transformation, the starting base's flags | Planned |
@@ -1021,13 +1022,13 @@ where 1,000 scripts pass; the proof of new bases with 63 scripts on a globe of 2
   is overfull. So a sale from such stores is blocked until they fit, as any sale from full stores is, a purchase
   that fits is taken, and a quote for stores of that size is made, which was refused.
 - The quarters of a base were summed in checked `int` in `QueryStores` and `FacilityUsageRestriction`, and its other rooms wherever a command, a tick or the loss of a facility asked them:
-  with two psi labs of 2,000,000,000 places no soldier could be trained and no day or month ended. Every kind of room is summed in `long` now by one function (`AvailableRooms`), and so are the
+  with two psi labs of 2,000,000,000 places no soldier could be trained and no day or month ended. Every kind of room is summed in `long` now by one function (`AvailableRooms`) and by the check of a facility's use, which leaves facilities out, and so are the
   workshops, prisons and hangars in use and the items on their way. A query shows a sum past the range as the end of the range, and a logistics quote is blocked with the sentence it had.
 
 **When a facility may go** (`FacilityUsageRestriction`, dismantling and building over) now follows `Base::isAreaInUse` (`Base.cpp:2378-2665`) in four things that the audit of this part found or led to,
 all older than it: with the storage limits enforced a facility under upgrade gives no stores (`addWithoutStores`); besides the hangars of a type, which count those still being built too, all the
-hangars that are finished or under upgrade must hold all the crafts; a soldier on the way home in psi training needs a psi lab; and the first reason is that of the reference's order.
-`StrategicFacilityUseTests` has a case for each, and for each room past the range.
+hangars that are finished or under upgrade must hold all the crafts; a soldier on the way home in psi training needs a psi lab; and the first reason is that of the reference's order within that
+check. `StrategicFacilityUseTests` has a case for each, and for the other rooms past the range; stores and quarters past it are in `StrategicReturnedItemsTests`. The rest of both commands is S14b's.
 
 | Sentence gone | Reason |
 |---|---|
@@ -1049,6 +1050,49 @@ campaign, as before, now with the sentence of every defect. Each change of a sum
 day, and Rosigma `Begining` 100.8, so **the goal of 100 ms is missed there by 0.8 ms** (103 and 79.9 ms in the other runs). That save is the first after Rosigma's content is loaded, and the
 runtime still compiles methods during most of its days; those with few take 56 to 79 ms. That explains a part of it, not all. At most 33 MB are allocated, of 48. S18 measures
 again with a longer warm-up ("Next").
+
+## S14b — Dismantling and building over facilities (2027-01-01)
+
+The review of S14's fixes found differences from the reference in the two commands, most of them older than this branch. The whole of both was compared with `BuildFacilitiesState`,
+`BaseView::getPlacementError`, `PlaceFacilityState`, `BasescapeState::viewLeftClick`, `DismantleFacilityState` and `Base::isAreaInUse`. `FacilityListRestriction` is the list's check, and the
+view of a base's facilities (`QueryBaseManagement`) gives its answer, so the screen shows the command's own reason; `PlacementRestriction` is the place's, in the reference's order.
+
+What the review found:
+
+- A facility under upgrade is not dismantled, after the checks of its use and of the base's connection.
+- The building queue excuses an unfinished neighbour on empty ground only, and the reason is then `STR_CANNOT_BUILD_QUEUE_OFF`.
+- What the new facility requires is asked of what is left and of itself. The reference's window has no text for that reason and says `STR_CANNOT_BUILD_HERE`; so does the port. Dismantling says
+  `STR_FACILITY_IN_USE_PROVIDES_REQUIRED`.
+- A negative refund that the funds cannot pay blocks the dismantling, with `STR_NOT_ENOUGH_MONEY` (the reference hides OK).
+- A function that the region or the country gives stays when a facility with it goes.
+- Building over asks the use first, and the laboratories' reason has the reference's key.
+
+What the comparison found besides:
+
+- A facility without `buildOverFacilities` that the base's others forbid is not offered, nor one past a negative `maxAllowedPerBase`. Other facilities are compared where they are placed.
+  The limit is asked before the required functions, as in `populateBuildList`, so a facility that fails both has the limit's sentence.
+- "Upgrade only" asks each square for a facility, not the sum of their sizes; the facility on the first square gives the reason; one that is not in the new one's list is
+  `STR_CANNOT_UPGRADE_FACILITY_WRONG_TYPE`; a lift gives way to a lift only, with `STR_FACILITY_IN_USE`; the tenth kind of prison or hangar under one new facility blocks it.
+- A facility is dismantled by any of its squares. The lift is asked for its use only when it is the last facility.
+- With the queue on, every new facility brings forward the queued ones that it reaches, not only a queued one; one that is finished at once brings none forward.
+- A remainder with a negative building time blocks the dismantling; it stopped the campaign.
+
+The port's own refusals: a negative building time, a negative item cost (which said that items were missing, and has a sentence of its own now), an item to give back that is negative or
+unknown, and a reduction of the building time past the range, a large negative one included, which overflowed before.
+
+Left out:
+
+- **Removing a base with its last access lift** (`DismantleFacilityState::btnOkClick`, `DismantleFacilityState.cpp:235-247`). The last lift with nothing in use is refused with a sentence that
+  names Phase 8. Branch 8 owns the command, by the plan's hand-off table.
+- Moving a facility by Ctrl and a click with the debug password (`BasescapeState.cpp:408-412`, `PlaceFacilityState.cpp:156-192`): branch 11, by the same table.
+- **An intended difference:** with Shift the reference's window stays open after a facility is placed (`PlaceFacilityState.cpp:386-389`), and the next one is placed without the list's checks,
+  past `maxAllowedPerBase` too. The port's command asks the list each time, so the limit holds.
+
+`StrategicFacilityPlacementTests` has the cases, those of a dismantled facility's remainders and of the shorter time over an old one included, which had none; each was seen to fail without its line.
+
+| Sentence gone | Reason |
+|---|---|
+| "Access lift is in use.", "Facility conflicts with another base function.", "Required base function is in use." | The reference's keys in their place |
 
 ## Left to build on
 
@@ -1110,6 +1154,7 @@ From this branch:
   for the shape of a tick. `CampaignState.FiveSecondShare`, which a test of a real mod sets to `RealModFiveSecondShare`. `StrategicLimitReasons`, the sentences of limits
   that several places or tests name. `StoresOverfull` never fails, and `AvailableRooms` sums
   any kind of room in `long`; `Shown` makes a view's number of it. `StrategicFacilityUseTests`, which a check of a facility's use joins.
+- **S14b:** `FacilityListRestriction` and `PlacementRestriction`, for the base screens of Phase 8 branch 8, which also owe the command that removes a base with its last lift; `StrategicFacilityPlacementTests`, which a check of a place or a dismantling joins.
 
 ## Next
 

@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 120, bound 142, action 203, input 494; 980 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 4, hold 18, invariant 120, bound 142, action 200, input 495; 979 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -21,6 +21,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 
 - "A memorial soldier cannot be transformed yet." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "An alien mission wave whose newborn UFO is born crashed, has a negative shield capacity or a negative speed is played by the reference and not ported (Phase 8)." — `Oxce.Gameplay/Campaigns/World/CampaignWorldMissions.cs`
+- "Removing a base with its last access lift is not ported yet (Phase 8)." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "The craft deployment preview needs its own battle mode, which arrives with the craft screens (Phase 8)." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 
 ## Modal holds and the ended campaign (reference behaviour: the windows and the game over stop time and input; the port's faulted battle, ADR 0038)
@@ -330,7 +331,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "A transfer needs two different bases." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "A wing has one to four distinct craft." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "A wing needs either a target or a waypoint." — `Oxce.Gameplay/Campaigns/World/CampaignWorldWings.cs`
-- "Access lift is in use." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Access lift removal requires base abandonment." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Airborne craft cannot be sold." — `Oxce.Gameplay/Campaigns/CampaignCrafts.cs`
 - "Airborne craft cannot be transferred." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -344,7 +344,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Craft vehicle capacity is full." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Craft weapon slot is outside its range." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Dismantling remainder facilities do not fit the vacated area." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
-- "Facility conflicts with another base function." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Facility is not available for this base type." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Facility {facility.RuleId} at [{facility.X}, {facility.Y}] of base {owner.Name} overlaps another one." — `Oxce.Savegames/Oxce/OxceSaveMissingRules.cs`
 - "Funds, capacity or purchase limit leaves no available quantity." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
@@ -384,7 +383,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Quantity exceeds the legal limit." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Removing this weapon would exceed craft capacity." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Required armor is not in stores." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
-- "Required base function is in use." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Required base functions are missing." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)
 - "Required base functions are unavailable." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs` (+3)
 - "Required commendation is missing." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
@@ -777,6 +775,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Extension-state value '{kind}' has inconsistent storage." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Extension-state version '{versionText}' is invalid." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Facility construction time cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
+- "Facility item cost cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs`
 - "Facility service values cannot be negative." — `Oxce.Gameplay/Campaigns/CampaignServicing.cs` (+1)
 - "Facility {facility.Id} at {facility.X}, {facility.Y} does not fit the {_map.Width}x{_map.Length} base defense map." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`
 - "Facility {facility.Id} map name '{rule.MapName}' is too short to number its blocks." — `Oxce.Gameplay/Battles/Generation/BattleMapGenerator.cs`

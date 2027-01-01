@@ -39,10 +39,10 @@ public sealed class StrategicFacilityUseTests
 
         """, extraRulesAfterOverlays: true);
 
-    private static FacilitySnapshot At(string rule, int x, int y, int days = 0, bool upgrade = false) => new(rule, x, y, days, 0, false, false, upgrade);
+    internal static FacilitySnapshot At(string rule, int x, int y, int days = 0, bool upgrade = false) => new(rule, x, y, days, 0, false, false, upgrade);
 
     /// <summary>A base with an access lift (stores and quarters for 10, two hangars), the facilities given and nothing in use.</summary>
-    private static CampaignState Campaign(RuntimeContent content, FacilitySnapshot[] facilities, Func<BaseSnapshot, BaseSnapshot>? use = null,
+    internal static CampaignState Campaign(RuntimeContent content, FacilitySnapshot[] facilities, Func<BaseSnapshot, BaseSnapshot>? use = null,
         Func<CampaignSnapshot, CampaignSnapshot>? adjust = null)
     {
         var snapshot = CreateSnapshot(content, "Facility use");
@@ -60,7 +60,7 @@ public sealed class StrategicFacilityUseTests
         return CampaignState.Restore(adjust?.Invoke(snapshot) ?? snapshot, content, new SplitMix64RandomSource(17));
     }
 
-    private static CraftSnapshot[] Ships(RuntimeContent content, int count)
+    internal static CraftSnapshot[] Ships(RuntimeContent content, int count)
     {
         var ship = CreateSnapshot(content, "Ships").Bases[0].Crafts.First(static craft => craft.RuleId == "SHIP");
         return [.. Enumerable.Range(1, count).Select(id => ship with { Id = id, Logistics = ship.Logistics! with { Status = "STR_READY", Weapons = [null, null], Items = new Dictionary<string, int>(), Vehicles = [] } })];
@@ -127,7 +127,7 @@ public sealed class StrategicFacilityUseTests
     [InlineData(1, "STR_FACILITY_IN_USE_HANGARS")]
     [InlineData(2, "STR_FACILITY_IN_USE_STORAGE")]
     [InlineData(3, "STR_FACILITY_IN_USE_QUARTERS")]
-    [InlineData(4, "STR_FACILITY_IN_USE_LABS")]
+    [InlineData(4, "STR_FACILITY_IN_USE_LABORATORIES")]
     [InlineData(5, "STR_FACILITY_IN_USE_WORKSHOPS")]
     [InlineData(6, "STR_FACILITY_IN_USE_HANGARS")]
     [InlineData(7, "STR_FACILITY_IN_USE_PSI_LABS")]
@@ -250,5 +250,19 @@ public sealed class StrategicFacilityUseTests
             Crafts = Ships(content, 1),
             Productions = [.. Enumerable.Repeat(new ProductionSnapshot("MAKE_SHIP", 0, 0, int.MaxValue, false, false, false, new Dictionary<string, int>()), 2)],
         }), "STR_FACILITY_IN_USE_HANGARS");
+    }
+
+    /// <summary><c>Base::destroyFacility</c>: what an empty hangar would have held goes with it, here two productions of 2,147,483,647 crafts each.</summary>
+    [Fact]
+    public void AnEmptyHangarIsLostWithCraftsInProductionPastTheRange()
+    {
+        var campaign = Campaign(Content, [At("HANGAR", 1, 0)], owner => owner with
+        {
+            Productions = [.. Enumerable.Repeat(new ProductionSnapshot("MAKE_SHIP", 3, 0, int.MaxValue, false, false, false, new Dictionary<string, int>()), 2)],
+        });
+        var (destroyed, _) = campaign.DamageBaseFacilities(campaign.BaseStates[0], 1, static _ => { });
+        Assert.Equal(new DestroyedFacilityCount("HANGAR", 1), Assert.Single(destroyed));
+        var after = campaign.Capture().Bases[0];
+        Assert.Equal((0, 6, "STORES"), (after.Productions.Count, after.Engineers, Assert.Single(after.Facilities).RuleId));
     }
 }

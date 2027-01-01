@@ -13,7 +13,9 @@ commands and indexed UI actions and survive fresh/cache creation plus OXCE save 
 - Globe data loads from ruleset polygons or bounded `WORLD.DAT` records. Placement uses
   the reference spherical polygon test, texture ocean/fake-underwater flags, research
   gates, first-matching region cost, the base limit option, and compatible access lifts.
-- Facility commands enforce the 6x6 grid, type/research/function restrictions, overlap,
+- Facility commands follow the reference's checks in its order
+  ([Phase 8 branch 6 S14b](strategic-promotion-status.md#s14b--dismantling-and-building-over-facilities-2027-01-01)). They
+  enforce the 6x6 grid, type/research/function restrictions, overlap,
   upgrades, construction reduction, build queues, connectivity, dismantling remainders,
   refunds, ammunition, capacity use and stable preservation keys. Daily construction
   resets replacement state at completion. Queries expose monthly maintenance components

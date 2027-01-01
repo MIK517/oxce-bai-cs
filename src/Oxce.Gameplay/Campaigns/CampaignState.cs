@@ -1170,6 +1170,9 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         bool HadPreviousFacility)
     {
         public string PreservationKey { get; init; } = string.Empty;
+
+        /// <summary><c>BaseFacility::isBuiltOrHadPreviousFacility</c>: others can be built next to it, and its rooms are in use.</summary>
+        public bool IsBuiltOrUpgrading => BuildTime == 0 || HadPreviousFacility;
     }
 
     internal sealed record CraftState(RuleHandle<CraftRuleFamily> Rule, int Id)

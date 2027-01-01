@@ -16,8 +16,11 @@ public sealed partial class CampaignState
     }
 
     private RuntimeFacilityRule FacilityRule(FacilityState facility) => _content.RuntimeRules.Facilities[facility.Rule].Value;
-    private static bool Overlaps(int x, int y, RuntimeFacilityRule a, int bx, int by, RuntimeFacilityRule b) =>
-        x < bx + b.SizeX && bx < x + a.SizeX && y < by + b.SizeY && by < y + a.SizeY;
+    private bool Overlaps(int x, int y, int sizeX, int sizeY, FacilityState b)
+    {
+        var rule = FacilityRule(b);
+        return x < b.X + rule.SizeX && b.X < (long)x + sizeX && y < b.Y + rule.SizeY && b.Y < (long)y + sizeY;
+    }
     private bool Adjacent(FacilityState a, FacilityState b)
     {
         var ar = FacilityRule(a); var br = FacilityRule(b);
@@ -33,30 +36,11 @@ public sealed partial class CampaignState
         if (FacilityActionRestriction(owner) is { } restriction) return Blocked(restriction);
         var handle = _content.RuntimeRules.Facilities.GetRequired(command.RuleId);
         var rule = _content.RuntimeRules.Facilities[handle].Value;
-        if (!FacilityFits(rule, command.X, command.Y)) return Blocked("STR_CANNOT_BUILD_HERE");
-        if (!IsAvailableForExistingBase(rule, owner.FakeUnderwater)) return Blocked("Facility is not available for this base type.");
-        if (!MeetsFacilityResearch(rule)) return Blocked("Required research is not complete.");
-        if (!HasFunctions(owner, rule.RequiredBaseFunctions)) return Blocked("Required base functions are unavailable.");
-        if (rule.MaximumAllowedPerBase > 0 && owner.Facilities.Count(f => f.Rule == handle) >= rule.MaximumAllowedPerBase)
-            return Blocked("Maximum facility count reached.");
-        var removed = owner.Facilities.Where(f => Overlaps(command.X, command.Y, rule, f.X, f.Y, FacilityRule(f))).ToArray();
+        if (FacilityListRestriction(owner, handle) is { } unavailable) return Blocked(unavailable);
+        var removed = owner.Facilities.Where(f => Overlaps(command.X, command.Y, rule.SizeX, rule.SizeY, f)).ToArray();
         var remaining = owner.Facilities.Except(removed).ToList();
-        if (rule.UpgradeOnly && removed.Sum(f => FacilityRule(f).SizeX * FacilityRule(f).SizeY) != rule.SizeX * rule.SizeY)
-            return Blocked("STR_CANNOT_BUILD_UPGRADE_ONLY");
-        foreach (var old in removed)
-        {
-            var oldRule = FacilityRule(old);
-            if (!oldRule.CanBeBuiltOver && !rule.BuildOverFacilities.Contains(old.Rule)) return Blocked("STR_CANNOT_UPGRADE_FACILITY_DISALLOWED");
-            if (old.X < command.X || old.Y < command.Y || old.X + oldRule.SizeX > command.X + rule.SizeX || old.Y + oldRule.SizeY > command.Y + rule.SizeY)
-                return Blocked("STR_CANNOT_UPGRADE_FACILITY_WRONG_SIZE");
-            if (old.HadPreviousFacility && old.BuildTime != 0) return Blocked("STR_CANNOT_UPGRADE_FACILITY_ALREADY_UPGRADING");
-            if (oldRule.Lift && !rule.Lift) return Blocked("Access lift is in use.");
-        }
-        if (FacilityUsageRestriction(owner, removed, rule) is { } usage) return Blocked(usage);
         var placed = new FacilityState(handle, command.X, command.Y, rule.BuildTime, 0, false, false, false);
-        var adjacent = remaining.Where(f => Adjacent(placed, f)).ToArray();
-        if (!adjacent.Any(f => f.BuildTime == 0 || f.HadPreviousFacility) && (!Options.AllowBuildingQueue || adjacent.Length == 0))
-            return Blocked("STR_CANNOT_BUILD_HERE");
+        if (PlacementRestriction(owner, placed, removed, remaining) is { } placement) return Blocked(placement);
         var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
         long funds = _funds[^1], income = _incomes[^1], spending = _expenditures[^1];
         double reduction = 0;
@@ -67,7 +51,7 @@ public sealed partial class CampaignState
             foreach (var old in removed.Reverse())
             {
                 var oldRule = FacilityRule(old);
-                eligibilityFunds = checked(_funds[^1] + (old.BuildTime > oldRule.BuildTime ? oldRule.BuildCost : oldRule.RefundValue));
+                eligibilityFunds = checked(_funds[^1] + RefundValue(old));
                 Refund(old, stock, ref funds, ref income, ref spending);
                 if (old.BuildTime <= oldRule.BuildTime)
                 {
@@ -80,20 +64,22 @@ public sealed partial class CampaignState
         if (rule.BuildTime < 0) return Blocked("Facility construction time cannot be negative.");
         foreach (var item in rule.BuildCostItems)
         {
-            if (item.Item is not { } id || item.Build < 0 || stock.GetValueOrDefault(id) < item.Build) return Blocked("STR_NOT_ENOUGH_ITEMS");
+            if (item.Build < 0) return Blocked("Facility item cost cannot be negative.");
+            if (item.Item is not { } id || stock.GetValueOrDefault(id) < item.Build) return Blocked("STR_NOT_ENOUGH_ITEMS");
             ChangeStock(stock, id, -item.Build);
         }
         Account(-(long)rule.BuildCost, ref funds, ref income, ref spending);
         if (upgrading)
         {
             var scaled = Math.Round(reduction * _content.RuntimeRules.Campaign.BuildTimeReductionScaling / 100, MidpointRounding.AwayFromZero);
-            if (scaled < int.MinValue || scaled > int.MaxValue) return Blocked("Construction reduction exceeds the supported range.");
-            placed = placed with { BuildTime = Math.Max(1, checked(rule.BuildTime - (int)scaled)), HadPreviousFacility = true };
+            if (Math.Abs(scaled) > int.MaxValue || rule.BuildTime - scaled > int.MaxValue) return Blocked("Construction reduction exceeds the supported range.");
+            placed = placed with { BuildTime = Math.Max(1, rule.BuildTime - (int)scaled), HadPreviousFacility = true };
         }
         remaining.Add(placed);
-        if (Options.AllowBuildingQueue && !adjacent.Any(f => f.BuildTime == 0 || f.HadPreviousFacility))
+        if (Options.AllowBuildingQueue)
         {
-            remaining[^1] = remaining[^1] with { BuildTime = int.MaxValue };
+            if (!remaining.Any(f => f.IsBuiltOrUpgrading && Adjacent(placed, f))) remaining[^1] = placed with { BuildTime = int.MaxValue };
+            // The new facility can bring others forward that waited for a later one.
             RecalculateQueuedBuildings(remaining);
             placed = remaining[^1];
         }
@@ -101,41 +87,109 @@ public sealed partial class CampaignState
         return new([new CampaignFacilityChanged(owner.Id, command.X, command.Y, command.RuleId, placed.BuildTime)]);
     }
 
+    /// <summary>
+    /// Why the list of a base's facilities does not offer one (<c>BuildFacilitiesState::populateBuildList</c>), or null. What a facility that
+    /// builds over others provides and forbids is compared with the other facilities where it is placed; here with the base's region and country.
+    /// </summary>
+    private string? FacilityListRestriction(BaseState owner, RuleHandle<FacilityRuleFamily> handle)
+    {
+        var rule = _content.RuntimeRules.Facilities[handle].Value;
+        if (!IsAvailableForExistingBase(rule, owner.FakeUnderwater)) return "Facility is not available for this base type.";
+        if (!MeetsFacilityResearch(rule)) return "Required research is not complete.";
+        if (rule.MaximumAllowedPerBase != 0 && owner.Facilities.Count(f => f.Rule == handle) >= rule.MaximumAllowedPerBase)
+            return "Maximum facility count reached.";
+        if (!HasFunctions(owner, rule.RequiredBaseFunctions)) return "Required base functions are unavailable.";
+        return ForbiddenRestriction(owner, rule.BuildOverFacilities.Count == 0 ? owner.Facilities : [], rule);
+    }
+
+    private string? ForbiddenRestriction(BaseState owner, IReadOnlyList<FacilityState> others, RuntimeFacilityRule rule)
+    {
+        if (rule.ProvidedBaseFunctions.Count == 0 && rule.ForbiddenBaseFunctions.Count == 0) return null;
+        var (provided, forbidden) = GeographicFunctions(owner);
+        foreach (var other in others.Select(FacilityRule))
+        {
+            provided.UnionWith(other.ProvidedBaseFunctions);
+            forbidden.UnionWith(other.ForbiddenBaseFunctions);
+        }
+        if (rule.ProvidedBaseFunctions.Any(forbidden.Contains)) return "STR_FACILITY_FORBIDDEN_BY_OTHER";
+        return rule.ForbiddenBaseFunctions.Any(provided.Contains) ? "STR_FACILITY_OTHER_FORBIDDEN_BY_THIS" : null;
+    }
+
+    /// <summary>Why a facility cannot be placed (<c>BaseView::getPlacementError</c>, in its order, with <c>PlaceFacilityState</c>'s messages), or null.</summary>
+    private string? PlacementRestriction(BaseState owner, FacilityState placed, FacilityState[] removed, List<FacilityState> remaining)
+    {
+        var rule = FacilityRule(placed);
+        if (!FacilityFits(rule, placed.X, placed.Y)) return "STR_CANNOT_BUILD_HERE";
+        if (FacilityUsageRestriction(owner, removed, rule) is { } usage)
+            return usage == ProvidesRequired ? "STR_CANNOT_BUILD_HERE" : usage; // The reference's window has no text of its own for it.
+        var squares = (from y in Enumerable.Range(placed.Y, rule.SizeY)
+                       from x in Enumerable.Range(placed.X, rule.SizeX)
+                       select removed.LastOrDefault(f => Covers(f, x, y))).ToArray();
+        if (rule.UpgradeOnly && squares.Contains(null)) return "STR_CANNOT_BUILD_UPGRADE_ONLY";
+        foreach (var old in squares.OfType<FacilityState>())
+        {
+            var oldRule = FacilityRule(old);
+            if (!oldRule.CanBeBuiltOver && !rule.BuildOverFacilities.Contains(old.Rule))
+                return rule.BuildOverFacilities.Count == 0 ? "STR_CANNOT_UPGRADE_FACILITY_DISALLOWED" : "STR_CANNOT_UPGRADE_FACILITY_WRONG_TYPE";
+            if (old.X < placed.X || old.Y < placed.Y || old.X + oldRule.SizeX > placed.X + rule.SizeX || old.Y + oldRule.SizeY > placed.Y + rule.SizeY)
+                return "STR_CANNOT_UPGRADE_FACILITY_WRONG_SIZE";
+            if (old.HadPreviousFacility && old.BuildTime != 0) return "STR_CANNOT_UPGRADE_FACILITY_ALREADY_UPGRADING";
+        }
+        var adjacent = remaining.Where(f => Adjacent(placed, f)).ToArray();
+        if (adjacent.Length == 0) return "STR_CANNOT_BUILD_HERE";
+        // The queue takes a facility behind an unfinished one on empty ground only.
+        return adjacent.Any(static f => f.IsBuiltOrUpgrading) || Options.AllowBuildingQueue && removed.Length == 0 ? null : "STR_CANNOT_BUILD_QUEUE_OFF";
+    }
+
+    private bool Covers(FacilityState facility, int x, int y) => Overlaps(x, y, 1, 1, facility);
+
     private CampaignCommandResult DismantleFacility(DismantleCampaignFacility command)
     {
         var owner = FindBase(command.BaseId);
         if (FacilityActionRestriction(owner) is { } restriction) return Blocked(restriction);
-        var target = owner.Facilities.FirstOrDefault(f => f.X == command.X && f.Y == command.Y);
+        var target = owner.Facilities.LastOrDefault(f => Covers(f, command.X, command.Y));
         if (target is null) return Blocked("No facility at that position.");
         var rule = FacilityRule(target);
-        if (target.BuildTime == 0 && FacilityUsageRestriction(owner, [target], null) is { } usage) return Blocked(usage);
+        // BasescapeState::viewLeftClick's order: a lift with other facilities is not asked at all, the last one like any facility.
+        if (rule.Lift && owner.Facilities.Count > 1) return Blocked("Access lift removal requires base abandonment.");
+        if (target.BuildTime <= 0 && FacilityUsageRestriction(owner, [target], null) is { } usage) return Blocked(usage);
         var remaining = owner.Facilities.Where(f => f != target).ToList();
-        if (rule.Lift) return Blocked("Access lift removal requires base abandonment.");
         if (rule.LeavesBehindOnSell.Count == 0 && !FacilitiesConnected(remaining)) return Blocked("STR_CANNOT_DISMANTLE_FACILITY");
+        if (target.BuildTime > 0 && target.HadPreviousFacility) return Blocked("STR_CANNOT_DISMANTLE_FACILITY_UPGRADING");
+        // DismantleFacilityState::btnOkClick removes the base here; the command for it comes with the base screens.
+        if (rule.Lift) return Blocked("Removing a base with its last access lift is not ported yet (Phase 8).");
+        // DismantleFacilityState hides OK where the funds cannot pay a negative refund.
+        if (RefundValue(target) is < 0 and var refund && _funds[^1] < -refund) return Blocked("STR_NOT_ENOUGH_MONEY");
         var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
         long funds = _funds[^1], income = _incomes[^1], spending = _expenditures[^1];
-        if (PlanRefusal(FacilityRefundPlace, () => Refund(target, stock, ref funds, ref income, ref spending)) is { } refundReason)
-            return Blocked(refundReason);
-        if (target.BuildTime == 0 && rule.LeavesBehindOnSell.Count > 0)
+        if (PlanRefusal(FacilityRefundPlace, () =>
         {
-            var first = _content.RuntimeRules.Facilities[rule.LeavesBehindOnSell[0]].Value;
-            if (first.SizeX == rule.SizeX && first.SizeY == rule.SizeY) AddRemainder(rule.LeavesBehindOnSell[0], target.X, target.Y);
-            else
-            {
-                var slot = 0;
-                for (var y = target.Y; y < target.Y + rule.SizeY; y++)
-                    for (var x = target.X; x < target.X + rule.SizeX; x++)
-                    {
-                        var type = rule.LeavesBehindOnSell[slot++ % rule.LeavesBehindOnSell.Count];
-                        var child = _content.RuntimeRules.Facilities[type].Value;
-                        if (child.SizeX != 1 || child.SizeY != 1) return Blocked("Dismantling remainder facilities do not fit the vacated area.");
-                        AddRemainder(type, x, y);
-                    }
-            }
-        }
+            Refund(target, stock, ref funds, ref income, ref spending);
+            if (target.BuildTime == 0 && rule.LeavesBehindOnSell.Count > 0) AddRemainders();
+        }) is { } refundReason) return Blocked(refundReason);
         if (Options.AllowBuildingQueue) RecalculateQueuedBuildings(remaining);
         PublishFacilityChange(owner, remaining, stock, funds, income, spending);
-        return new([new CampaignFacilityChanged(owner.Id, command.X, command.Y, "", 0)]);
+        return new([new CampaignFacilityChanged(owner.Id, target.X, target.Y, "", 0)]);
+
+        void AddRemainders()
+        {
+            // The load has checked the sizes: one of the same size, or others of one square each.
+            var first = _content.RuntimeRules.Facilities[rule.LeavesBehindOnSell[0]].Value;
+            if (first.SizeX == rule.SizeX && first.SizeY == rule.SizeY)
+            {
+                AddRemainder(rule.LeavesBehindOnSell[0], target.X, target.Y);
+                return;
+            }
+            var slot = 0;
+            for (var y = target.Y; y < target.Y + rule.SizeY; y++)
+                for (var x = target.X; x < target.X + rule.SizeX; x++)
+                {
+                    var type = rule.LeavesBehindOnSell[slot++ % rule.LeavesBehindOnSell.Count];
+                    var child = _content.RuntimeRules.Facilities[type].Value;
+                    if (child.SizeX != 1 || child.SizeY != 1) throw new InvalidDataException("Dismantling remainder facilities do not fit the vacated area.");
+                    AddRemainder(type, x, y);
+                }
+        }
 
         void AddRemainder(RuleHandle<FacilityRuleFamily> type, int x, int y)
         {
@@ -154,41 +208,57 @@ public sealed partial class CampaignState
         while (pending.TryDequeue(out var current))
             foreach (var next in facilities)
                 if (!visited.Contains(next) && Adjacent(current, next) &&
-                    (current.BuildTime == 0 || current.HadPreviousFacility || next.BuildTime > FacilityRule(next).BuildTime))
+                    (current.IsBuiltOrUpgrading || next.BuildTime > FacilityRule(next).BuildTime))
                 { visited.Add(next); pending.Enqueue(next); }
         return visited.Count == facilities.Count;
     }
 
+    private const string ProvidesRequired = "STR_FACILITY_IN_USE_PROVIDES_REQUIRED";
+
+    /// <summary>How many kinds of prisons, and of hangars, one facility can replace: <c>Base::isAreaInUse</c> gives up past them.</summary>
+    private const int MaximumReplacedKinds = 9;
+
+    /// <summary><c>Base::isAreaInUse</c>, with its order of reasons: what keeps <paramref name="removed"/> from going, for <paramref name="replacement"/> or for nothing.</summary>
     private string? FacilityUsageRestriction(BaseState owner, FacilityState[] removed, RuntimeFacilityRule? replacement)
     {
         var remaining = owner.Facilities.Except(removed).ToArray();
         var rules = remaining.Select(FacilityRule).ToArray();
         var removedRules = removed.Select(FacilityRule).ToArray();
-        RuntimeFacilityRule[] operational = [.. remaining.Where(f => f.BuildTime == 0 || f.HadPreviousFacility).Select(FacilityRule), .. replacement is null ? [] : new[] { replacement }];
-        var (geographicProvided, geographicForbidden) = GeographicFunctions(owner);
-        var future = rules.SelectMany(r => r.ProvidedBaseFunctions).ToHashSet(StringComparer.Ordinal);
-        future.UnionWith(geographicProvided);
-        var forbidden = rules.SelectMany(r => r.ForbiddenBaseFunctions).ToHashSet(StringComparer.Ordinal);
-        forbidden.UnionWith(geographicForbidden);
-        if (replacement is not null && (replacement.ProvidedBaseFunctions.Any(forbidden.Contains) || replacement.ForbiddenBaseFunctions.Any(future.Contains)))
-            return "Facility conflicts with another base function.";
-        var missed = removedRules.SelectMany(r => r.ProvidedBaseFunctions).ToHashSet(StringComparer.Ordinal);
-        var provided = remaining.Where(f => f.BuildTime == 0).SelectMany(f => FacilityRule(f).ProvidedBaseFunctions).ToHashSet(StringComparer.Ordinal);
-        if (replacement is not null) provided.UnionWith(replacement.ProvidedBaseFunctions);
-        if (rules.SelectMany(r => r.RequiredBaseFunctions).Any(f => missed.Contains(f) && !provided.Contains(f))) return "Required base function is in use.";
+        RuntimeFacilityRule[] operational = [.. remaining.Where(static f => f.IsBuiltOrUpgrading).Select(FacilityRule), .. replacement is null ? [] : new[] { replacement }];
+        List<int> prisons = [], hangars = [];
+        foreach (var old in removedRules)
+        {
+            if (old.Aliens > 0 && !prisons.Contains(old.PrisonType))
+            {
+                if (prisons.Count == MaximumReplacedKinds) return "STR_FACILITY_IN_USE_PRISONS";
+                prisons.Add(old.PrisonType);
+            }
+            if (old.Crafts > 0 && !hangars.Contains(old.HangarType))
+            {
+                if (hangars.Count == MaximumReplacedKinds) return "STR_FACILITY_IN_USE_HANGARS";
+                hangars.Add(old.HangarType);
+            }
+            if (old.Lift && replacement is { Lift: false }) return "STR_FACILITY_IN_USE";
+        }
+        if (replacement is not null && ForbiddenRestriction(owner, remaining, replacement) is { } forbidden) return forbidden;
+        // What the region and the country provide stays, and the new facility counts as finished; it also needs what it requires.
+        var missed = removedRules.SelectMany(static r => r.ProvidedBaseFunctions).ToHashSet(StringComparer.Ordinal);
+        missed.ExceptWith(GeographicFunctions(owner).Provided);
+        missed.ExceptWith(remaining.Where(static f => f.BuildTime == 0).SelectMany(f => FacilityRule(f).ProvidedBaseFunctions));
+        if (replacement is not null) missed.ExceptWith(replacement.ProvidedBaseFunctions);
+        if (rules.SelectMany(static r => r.RequiredBaseFunctions).Concat(replacement?.RequiredBaseFunctions ?? []).Any(missed.Contains)) return ProvidesRequired;
         if (removed.Length == 0) return null;
-        // Base::isAreaInUse's order. Prisons and hangars count by type every facility that is left, finished or not.
-        foreach (var type in removedRules.Where(r => r.Aliens > 0).Select(r => r.PrisonType).Distinct())
-            if (rules.Where(r => r.PrisonType == type).Sum(r => (long)r.Aliens) +
-                (!Options.StorageLimitsEnforced && replacement?.PrisonType == type ? replacement.Aliens : 0) < UsedContainment(owner, type))
-                return "STR_FACILITY_IN_USE_PRISONS";
-        foreach (var type in removedRules.Where(r => r.Crafts > 0).Select(r => r.HangarType).Distinct())
-            if (rules.Where(r => r.HangarType == type).Sum(r => (long)r.Crafts) < UsedHangars(owner, type)) return "STR_FACILITY_IN_USE_HANGARS";
+        // Prisons and hangars count by type every facility that is left, finished or not.
+        foreach (var type in prisons)
+            if (rules.Concat(!Options.StorageLimitsEnforced && replacement is not null ? [replacement] : Array.Empty<RuntimeFacilityRule>())
+                .Where(r => r.PrisonType == type).Sum(static r => Math.Max(0L, r.Aliens)) < UsedContainment(owner, type)) return "STR_FACILITY_IN_USE_PRISONS";
+        foreach (var type in hangars)
+            if (rules.Where(r => r.HangarType == type).Sum(static r => Math.Max(0L, r.Crafts)) < UsedHangars(owner, type)) return "STR_FACILITY_IN_USE_HANGARS";
         // The rest counts what is finished or being upgraded, with the new facility; the stores of both only where the limits are not enforced.
         var stores = Options.StorageLimitsEnforced ? remaining.Where(f => f.BuildTime == 0).Select(FacilityRule).ToArray() : operational;
-        if (removedRules.Any(r => r.Storage > 0) && Rooms(stores, static r => r.Storage) < UsedStores(owner)) return "STR_FACILITY_IN_USE_STORAGE";
+        if (Rooms(removedRules, static r => r.Storage) > 0 && Rooms(stores, static r => r.Storage) < UsedStores(owner)) return "STR_FACILITY_IN_USE_STORAGE";
         if (TooSmall(static r => r.Personnel, UsedQuarters(owner))) return "STR_FACILITY_IN_USE_QUARTERS";
-        if (TooSmall(static r => r.Laboratories, UsedLaboratories(owner))) return "STR_FACILITY_IN_USE_LABS";
+        if (TooSmall(static r => r.Laboratories, UsedLaboratories(owner))) return "STR_FACILITY_IN_USE_LABORATORIES";
         if (TooSmall(static r => r.Workshops, UsedWorkshopSpace(owner))) return "STR_FACILITY_IN_USE_WORKSHOPS";
         if (TooSmall(static r => r.Crafts, UsedHangars(owner))) return "STR_FACILITY_IN_USE_HANGARS";
         if (TooSmall(static r => r.PsiLaboratories, UsedPsiLabs(owner))) return "STR_FACILITY_IN_USE_PSI_LABS";
@@ -196,7 +266,7 @@ public sealed partial class CampaignState
         return null;
 
         static long Rooms(RuntimeFacilityRule[] facilities, Func<RuntimeFacilityRule, int> room) => facilities.Sum(r => (long)room(r));
-        bool TooSmall(Func<RuntimeFacilityRule, int> room, long used) => removedRules.Any(r => room(r) > 0) && Rooms(operational, room) < used;
+        bool TooSmall(Func<RuntimeFacilityRule, int> room, long used) => Rooms(removedRules, room) > 0 && Rooms(operational, room) < used;
     }
 
     private (HashSet<string> Provided, HashSet<string> Forbidden) GeographicFunctions(BaseState owner)
@@ -235,7 +305,8 @@ public sealed partial class CampaignState
                 foreach (var neighbor in facilities.Where((_, candidate) => candidate != index && Adjacent(facility, facilities[candidate])).ToArray())
                 {
                     var adjusted = neighbor.HadPreviousFacility ? 0 : neighbor.BuildTime;
-                    if (adjusted == int.MaxValue || (long)adjusted + ownTime >= facility.BuildTime) continue;
+                    // A finished facility brings nothing forward (reCalcQueuedBuildings): what it lets be built at once was never queued.
+                    if (adjusted is <= 0 or int.MaxValue || (long)adjusted + ownTime >= facility.BuildTime) continue;
                     facilities[index] = facility = facility with { BuildTime = adjusted + ownTime };
                     changed = true;
                 }
@@ -261,11 +332,18 @@ public sealed partial class CampaignState
         foreach (var pair in stock) owner.Items.Add(pair.Key, pair.Value);
     }
 
+    /// <summary>The whole cost of a facility that is only queued, else its rule's refund.</summary>
+    private long RefundValue(FacilityState facility)
+    {
+        var rule = FacilityRule(facility);
+        return facility.BuildTime > rule.BuildTime ? rule.BuildCost : rule.RefundValue;
+    }
+
     private void Refund(FacilityState facility, Dictionary<RuleHandle<ItemRuleFamily>, int> stock, ref long funds, ref long income, ref long spending)
     {
         var rule = FacilityRule(facility);
         var queued = facility.BuildTime > rule.BuildTime;
-        Account(queued ? rule.BuildCost : rule.RefundValue, ref funds, ref income, ref spending);
+        Account(RefundValue(facility), ref funds, ref income, ref spending);
         foreach (var item in rule.BuildCostItems)
         {
             var quantity = queued ? item.Build : item.Refund;

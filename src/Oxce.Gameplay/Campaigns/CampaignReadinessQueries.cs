@@ -76,12 +76,8 @@ public sealed partial class CampaignState : ICampaignReadinessQuery
             var facilities = _content.RuntimeRules.Facilities.Rules.Select(entry =>
             {
                 var rule = entry.Value;
-                string? reason = null;
-                if (rule.Lift && !rule.UpgradeOnly) reason = "Access lift already exists";
-                else if (!IsAvailableForExistingBase(rule, owner.FakeUnderwater)) reason = "Incompatible base type";
-                else if (!MeetsFacilityResearch(rule)) reason = "Research required";
-                else if (!HasFunctions(owner, rule.RequiredBaseFunctions)) reason = "Base function required";
-                return new CampaignFacilityChoice(entry.Id, rule.SizeX, rule.SizeY, rule.BuildCost, rule.BuildTime, rule.Lift, reason);
+                return new CampaignFacilityChoice(entry.Id, rule.SizeX, rule.SizeY, rule.BuildCost, rule.BuildTime, rule.Lift,
+                    FacilityListRestriction(owner, _content.RuntimeRules.Facilities.GetRequired(entry.Id)));
             });
             var soldiers = owner.Soldiers.Where(s => s.Personal is not null).Select(s => new CampaignSoldierReadiness(s.Id,
                 s.Personal!.Name, s.Personal.Armor, s.Personal.Training, s.Personal.PsiTraining,
