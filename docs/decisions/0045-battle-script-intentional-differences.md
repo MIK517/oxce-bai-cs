@@ -3,6 +3,9 @@
 Status: accepted for Phase 7 branch 8 (created by S1, 2026-12-05). Each later slice adds its own section when it decides a
 difference; the [plan's branch decisions](../phase-7-plan.md#branch-8--battle-scripts-and-the-corpus) say which slice owns which.
 
+Where a section below speaks of a forecast, a mark or the preflight of a tick, it tells how the case was decided in Phase 7. Phase 8 branch 6 deleted them all: a tick of ten minutes and longer runs on a shadow, where
+the handler that meets the case refuses it ([ADR 0058](0058-longer-ticks-on-a-shadow.md)). The decisions themselves stand.
+
 ## Context
 
 The reference runs a battle's scripts in one worker (`ScriptWorker::execute`, `Script.h:781-807`) that sets the output

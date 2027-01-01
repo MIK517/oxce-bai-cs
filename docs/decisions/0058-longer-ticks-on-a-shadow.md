@@ -417,19 +417,20 @@ The port does the same while it links the content, so commands, queries, saves a
 
 ### Trial copies of a battle stay
 
-BA7 names four things. They stay, and S18 records them in ADR 0038:
+BA7 names four things. They stay, and [ADR 0038](0038-battle-aggregate.md#trial-copies) says why for each (S18):
 
 - the next stage, which is made twice (41 ms on Cydonia, once a mission), and the briefing's crash check and primed
   spawns: the reference throws where the port refuses, and scripts of the creation write to the campaign, so the trial
   cannot simply be kept as the real one;
 - the debriefing's shadows of the campaign, for an event and for the grant after a lost first base;
-- the rule that every write from the battle to the campaign asks `IsTrialCopy` first. A test holds that a trial changes
-  nothing of the campaign, by its snapshot, on the battles and scripts it plays.
+- the rule on `IsTrialCopy`: a write from the battle to the campaign goes through the battle's link, which a trial copy has
+  in a form that drops it, or asks `IsTrialCopy` first. Tests hold that a trial changes nothing of the campaign, by its
+  snapshot, on the battles and scripts they play.
 
 ### The tests' process-wide switches
 
-TD8: `GameplayVerification.Enable` sets static switches. They are set once, before any test, and never changed; S18
-names this in `AGENTS.md` as the one exception to the rule on test switches.
+TD8: `GameplayVerification.Enable` sets static switches. They are set once, before any test, and never changed;
+`AGENTS.md` names this as the one exception to the rule on test switches.
 
 ## Consequences
 

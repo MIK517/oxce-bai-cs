@@ -508,27 +508,10 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         return (result, ids);
     }
 
-    // Soldier::getStatsWithSoldierBonusesOnly: current statistics plus transformation and commendation bonuses.
     private DogfightPilot PilotStats(SoldierPersonalState personal)
     {
-        var rules = campaign.Content.RuntimeRules;
-        var bonuses = new HashSet<Oxce.Mods.Rulesets.Runtime.RuleHandle<Oxce.Mods.Rulesets.Runtime.SoldierBonusRuleFamily>>();
-        foreach (var id in personal.TransformationBonuses.Keys)
-            if (rules.SoldierBonuses.TryGet(id, out var handle)) bonuses.Add(handle);
-        foreach (var commendation in personal.Commendations)
-        {
-            if (!rules.Commendations.TryGet(commendation.RuleId, out var commendationHandle)) continue;
-            var types = rules.Commendations[commendationHandle].Value.SoldierBonusTypes;
-            if (types.Count != 0 && rules.SoldierBonuses.TryGet(types[Math.Clamp(commendation.DecorationLevel, 0, types.Count - 1)], out var bonus))
-                bonuses.Add(bonus);
-        }
-        int Stat(string key)
-        {
-            short value = personal.CurrentStats.GetValueOrDefault(key);
-            foreach (var bonus in bonuses) value = unchecked((short)(value + rules.SoldierBonuses[bonus].Value.Stats.GetValueOrDefault(key)));
-            return value;
-        }
-        return new DogfightPilot(Stat("firing"), Stat("reactions"), Stat("bravery"));
+        var stats = CampaignState.StatsWithSoldierBonusesOnly(personal, campaign.Content.RuntimeRules);
+        return new DogfightPilot(stats["firing"], stats["reactions"], stats["bravery"]);
     }
 
     private int CraftMaximumAltitude(DogfightCraft craft)

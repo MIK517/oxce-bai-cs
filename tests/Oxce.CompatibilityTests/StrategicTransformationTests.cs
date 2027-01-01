@@ -32,6 +32,9 @@ public sealed class StrategicTransformationTests
         soldiers:
           - {type: HEAVY, armor: LARGE_ARMOR, soldierNames: [SoldierName/test.nam], minStats: {tu: 50}, maxStats: {tu: 50}}
           - {type: INVERTED, armor: ARMOR, soldierNames: [SoldierName/test.nam], minStats: {tu: 50}, maxStats: {tu: 40}}
+          - {type: LIMITED, armor: ARMOR, soldierNames: [SoldierName/test.nam], minStats: {tu: 40}, maxStats: {tu: 60}, statCaps: {tu: 65}}
+          - {type: WIDE, armor: ARMOR, soldierNames: [SoldierName/test.nam], maxStats: {tu: 32767}}
+          - {type: LIMITED_TOO, armor: ARMOR, soldierNames: [SoldierName/test.nam], minStats: {tu: 40}, maxStats: {tu: 60}, statCaps: {tu: 65}}
         soldierTransformation:
           - {name: CHANGE, allowsLiveSoldiers: true, allowedSoldierTypes: [RECRUIT], {{{Event}}}}
           - {name: TO_CLONE, allowsLiveSoldiers: true, createsClone: true, allowedSoldierTypes: [RECRUIT], {{{Event}}}}
@@ -59,8 +62,27 @@ public sealed class StrategicTransformationTests
           - {name: STAMINA_0, allowsLiveSoldiers: true, includeBonusesForMinStats: true, requiredMinStats: {stamina: 0, health: 1}, allowedSoldierTypes: [RECRUIT]}
           - {name: HEALTH_2, allowsLiveSoldiers: true, includeBonusesForMinStats: true, requiredMinStats: {health: 2}, allowedSoldierTypes: [RECRUIT]}
           - {name: PSI_1, allowsLiveSoldiers: true, includeBonusesForMinStats: true, requiredMinStats: {psiSkill: 1}, allowedSoldierTypes: [RECRUIT]}
-          - {name: PSI_AT_MOST_0, allowsLiveSoldiers: true, includeBonusesForMaxStats: true, requiredMaxStats: {psiSkill: -1}, allowedSoldierTypes: [RECRUIT]}
+          - {name: PSI_AT_MOST_MINUS_1, allowsLiveSoldiers: true, includeBonusesForMaxStats: true, requiredMaxStats: {psiSkill: -1}, allowedSoldierTypes: [RECRUIT]}
           - {name: FAST, allowsLiveSoldiers: true, includeBonusesForMinStats: true, requiredMinStats: {tu: 57}, allowedSoldierTypes: [RECRUIT]}
+          - {name: GAINED, allowsLiveSoldiers: true, percentGainedStatChange: {tu: 50, stamina: -50}, allowedSoldierTypes: [RECRUIT]}
+          - {name: GAINED_DRAWN, allowsLiveSoldiers: true, percentGainedMin: {tu: 10}, percentGainedMax: {tu: 30}, allowedSoldierTypes: [RECRUIT]}
+          - {name: PERCENT_DRAWN, allowsLiveSoldiers: true, percentMin: {tu: 10}, percentMax: {tu: 30}, allowedSoldierTypes: [RECRUIT]}
+          - {name: FLAT_DRAWN, allowsLiveSoldiers: true, flatMin: {tu: 3}, flatMax: {tu: -3}, allowedSoldierTypes: [RECRUIT]}
+          - {name: ALL_DRAWN, allowsLiveSoldiers: true, flatOverallStatChange: {tu: 1}, flatMin: {tu: 2}, flatMax: {tu: 9}, percentOverallStatChange: {tu: 7}, percentMin: {tu: 10}, percentMax: {tu: 30}, percentGainedStatChange: {tu: 11}, percentGainedMin: {tu: 40}, percentGainedMax: {tu: 60}, allowedSoldierTypes: [RECRUIT]}
+          - {name: BRAVER, allowsLiveSoldiers: true, percentOverallStatChange: {bravery: 100}, lowerBoundAtMinStats: false, allowedSoldierTypes: [RECRUIT]}
+          - {name: LESS_BRAVE, allowsLiveSoldiers: true, percentOverallStatChange: {bravery: -100}, lowerBoundAtMinStats: false, allowedSoldierTypes: [RECRUIT]}
+          - {name: BRAVEST, allowsLiveSoldiers: true, percentOverallStatChange: {bravery: 100}, lowerBoundAtMinStats: false, upperBoundAtMaxStats: true, requiredMaxStats: {bravery: 32767}, allowedSoldierTypes: [LIMITED]}
+          - {name: WIDE_SOFT, allowsLiveSoldiers: true, flatOverallStatChange: {tu: 20}, upperBoundAtMaxStats: true, requiredMinStats: {tu: -100}, allowedSoldierTypes: [WIDE]}
+          - {name: WIDE_HARD, allowsLiveSoldiers: true, flatOverallStatChange: {tu: 20}, upperBoundAtMaxStats: true, upperBoundType: 2, requiredMinStats: {tu: -100}, allowedSoldierTypes: [WIDE]}
+          - {name: GAINED_WRAPPED, allowsLiveSoldiers: true, percentGainedStatChange: {tu: 50}, requiredMaxStats: {tu: 32767}, allowedSoldierTypes: [RECRUIT]}
+          - {name: REMOVER, allowsLiveSoldiers: true, removeTransformations: [NULL_NAMES], allowedSoldierTypes: [RECRUIT]}
+          - {name: MAX_SAME, allowsLiveSoldiers: true, flatOverallStatChange: {tu: 20}, upperBoundAtMaxStats: true, allowedSoldierTypes: [LIMITED]}
+          - {name: MAX_SOFT, allowsLiveSoldiers: true, flatOverallStatChange: {tu: 20}, upperBoundAtMaxStats: true, upperBoundType: 1, producedSoldierType: LIMITED_TOO, allowedSoldierTypes: [LIMITED]}
+          - {name: MAX_HARD, allowsLiveSoldiers: true, flatOverallStatChange: {tu: 20}, upperBoundAtMaxStats: true, upperBoundType: 2, allowedSoldierTypes: [LIMITED]}
+          - {name: MAX_OTHER, allowsLiveSoldiers: true, flatOverallStatChange: {tu: 20}, upperBoundAtMaxStats: true, producedSoldierType: LIMITED_TOO, allowedSoldierTypes: [LIMITED]}
+          - {name: CAPS, allowsLiveSoldiers: true, flatOverallStatChange: {tu: 20}, upperBoundAtStatCaps: true, allowedSoldierTypes: [LIMITED]}
+          - {name: BOTH, allowsLiveSoldiers: true, flatOverallStatChange: {tu: 20}, upperBoundAtMaxStats: true, upperBoundAtStatCaps: true, allowedSoldierTypes: [LIMITED]}
+          - {name: LOWERED, allowsLiveSoldiers: true, flatOverallStatChange: {tu: -20}, upperBoundAtMaxStats: true, allowedSoldierTypes: [LIMITED]}
 
         """;
 
@@ -381,6 +403,95 @@ public sealed class StrategicTransformationTests
         }
     }
 
+    /// <summary>A soldier of the type with one statistic, after the rule.</summary>
+    private static int Changed(string rule, string stat, int current, int initial = 0, string type = "RECRUIT", ulong seed = 42)
+    {
+        var content = Content();
+        var personal = Personal() with
+        {
+            InitialStats = new Dictionary<string, short>(StringComparer.Ordinal) { [stat] = (short)initial },
+            CurrentStats = new Dictionary<string, short>(StringComparer.Ordinal) { [stat] = (short)current, ["health"] = 30 },
+        };
+        var snapshot = Campaign(content, seed: seed).Capture();
+        var campaign = CampaignState.Restore(snapshot with { Bases = [snapshot.Bases[0] with { Soldiers = [new(type, 1) { Personal = personal }] }] }, content, new SplitMix64RandomSource(seed));
+        return Assert.Single(Transformed(campaign, rule).Bases[0].Soldiers).Personal!.CurrentStats[stat];
+    }
+
+    [Theory]
+    // Half of what he gained, or lost.
+    [InlineData("GAINED", "tu", 80, 50, 95)]
+    [InlineData("GAINED", "stamina", 60, 90, 75)]
+    // 32767 less -32768 is -1 in 16 bits, and half of it nothing.
+    [InlineData("GAINED_WRAPPED", "tu", short.MaxValue, short.MinValue, short.MaxValue)]
+    // The change of the bravery is rounded to tens, away from 0 from 5 on.
+    [InlineData("BRAVER", "bravery", 54, 0, 104)]
+    [InlineData("BRAVER", "bravery", 55, 0, 115)]
+    [InlineData("LESS_BRAVE", "bravery", 54, 0, 4)]
+    [InlineData("LESS_BRAVE", "bravery", 55, 0, -5)]
+    public void AStatisticChangesByWhatWasGainedAndTheBraveryInTens(string rule, string stat, int current, int initial, int after) =>
+        Assert.Equal(after, Changed(rule, stat, current, initial));
+
+    [Fact]
+    public void TheDrawnPartsOfAChangeAreDrawnBetweenTheirLimits()
+    {
+        for (ulong seed = 1; seed <= 8; seed++)
+        {
+            int Drawn(int least, int most) => new SplitMix64RandomSource(seed).NextInclusive(least, most);
+            Assert.Equal(80 + Drawn(-3, 3), Changed("FLAT_DRAWN", "tu", 80, 50, seed: seed));
+            Assert.Equal(80 + 80 * Drawn(10, 30) / 100, Changed("PERCENT_DRAWN", "tu", 80, 50, seed: seed));
+            Assert.Equal(80 + 30 * Drawn(10, 30) / 100, Changed("GAINED_DRAWN", "tu", 80, 50, seed: seed));
+            // All of them, each rounded by itself.
+            var random = new SplitMix64RandomSource(seed);
+            var expected = 80 + 1 + random.NextInclusive(2, 9) + 5 + 80 * random.NextInclusive(10, 30) / 100 + 3 + 30 * random.NextInclusive(40, 60) / 100;
+            Assert.Equal(expected, Changed("ALL_DRAWN", "tu", 80, 50, seed: seed));
+        }
+    }
+
+    [Theory]
+    // UnitStats::softLimit, for the same type: up to the limit, and no change above it.
+    [InlineData("MAX_SAME", 30, 50)]
+    [InlineData("MAX_SAME", 50, 60)]
+    [InlineData("MAX_SAME", 60, 60)]
+    [InlineData("MAX_SAME", 70, 70)]
+    [InlineData("MAX_SOFT", 50, 60)]
+    [InlineData("MAX_SOFT", 70, 70)]
+    // The hard one takes away what is above it, and is the one of another type.
+    [InlineData("MAX_HARD", 30, 50)]
+    [InlineData("MAX_HARD", 50, 60)]
+    [InlineData("MAX_HARD", 70, 60)]
+    [InlineData("MAX_OTHER", 70, 60)]
+    // The caps, unless the maximum is asked for too.
+    [InlineData("CAPS", 50, 65)]
+    [InlineData("CAPS", 70, 70)]
+    [InlineData("BOTH", 50, 60)]
+    // A soft limit leaves a change for the worse alone.
+    [InlineData("LOWERED", 70, 50)]
+    public void AChangeHoldsTheUpperLimitOfItsKind(string rule, int current, int after) =>
+        Assert.Equal(after, Changed(rule, "tu", current, type: "LIMITED"));
+
+    [Fact]
+    public void TheUpperLimitIsReadIn16Bits()
+    {
+        // 32767 and 10 more are -32759, which is less than the change of 20; then -10 less 32759 is 32767.
+        Assert.Equal(short.MaxValue, Changed("WIDE_SOFT", "tu", -10, type: "WIDE"));
+        Assert.Equal(short.MaxValue, Changed("WIDE_HARD", "tu", -10, type: "WIDE"));
+        // The bravery's change of 32767 is rounded to 32770, which is -32766 and no more a change that the limit holds.
+        Assert.Equal(1, Changed("BRAVEST", "bravery", short.MaxValue, type: "LIMITED"));
+    }
+
+    [Fact]
+    public void TheEmptyNameOfARemovedTransformationsBonusTakesNoBonus()
+    {
+        // Mod::isEmptyRuleName: a bonus of the name STR_NULL, which only a save can hold, stays.
+        var personal = Personal() with
+        {
+            PreviousTransformations = new Dictionary<string, int> { ["NULL_NAMES"] = 1 },
+            TransformationBonuses = new Dictionary<string, int> { ["STR_NULL"] = 1 },
+        };
+        var after = Assert.Single(Transformed(Campaign(Content(), personal), "REMOVER").Bases[0].Soldiers).Personal!;
+        Assert.Equal(("REMOVER", "STR_NULL"), (Assert.Single(after.PreviousTransformations).Key, Assert.Single(after.TransformationBonuses).Key));
+    }
+
     [Fact]
     public void TheStatisticsWithBonusesAreThoseOfTheReference()
     {
@@ -393,7 +504,7 @@ public sealed class StrategicTransformationTests
         Assert.Equal(Stats, Refusal(Campaign(content, weak), "PSI_1"));
         SoldierPersonalState Psi(SoldierPersonalState personal, short skill) =>
             personal with { CurrentStats = new Dictionary<string, short>(personal.CurrentStats, StringComparer.Ordinal) { ["psiSkill"] = skill } };
-        Transformed(Campaign(content, Psi(weak, -2)), "PSI_AT_MOST_0");
+        Transformed(Campaign(content, Psi(weak, -2)), "PSI_AT_MOST_MINUS_1");
         // A pilot's armor is a bonus, which unlocks it too. Any other armor is none.
         Transformed(Campaign(content, Personal() with { Armor = "PILOT_SUIT" }), "FAST");
         Transformed(Campaign(content, Personal() with { Armor = "PILOT_SUIT" }), "PSI_1");

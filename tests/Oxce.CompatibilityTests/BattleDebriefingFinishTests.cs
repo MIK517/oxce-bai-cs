@@ -786,6 +786,9 @@ public sealed class BattleDebriefingFinishTests
         var research = DefenseResearch.Replace("cost: 1\n", "cost: 1\n    points: 1\n", StringComparison.Ordinal);
         var (campaign, battle) = Defended(edit: WithDefenseResearch, extraRules: research, adjust: snapshot => (secondBase ? WithSecondBase(snapshot) : snapshot) with { ResearchScores = [int.MaxValue] });
         if (lost) foreach (var unit in battle.Units.Where(static unit => unit.OriginalFaction == BattleFaction.Player)) unit.Status = BattleUnitStatus.Dead;
+        var before = campaign.Capture();
         Assert.Equal(refused ? BattleDebriefing.DebriefingRefusalCode : null, BattleDebriefing.Refusal(campaign, battle)?.Code);
+        // The grant after a lost first base is looked at on a shadow that lost it: the campaign keeps its bases.
+        StrategicWorldTestSupport.AssertSameState(before, campaign.Capture());
     }
 }

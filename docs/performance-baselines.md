@@ -1328,3 +1328,30 @@ A promoted tick's steps, in microseconds, for UFO and TFTD and for Rosigma: shad
 |---:|---:|---:|---:|---:|
 | 8 | 75 us | 565 us | 7 KB | 146 KB |
 | 128 | 302 us | 923 us | 61 KB | 260 KB |
+
+## The days with a runtime that compiles nothing more (Phase 8 branch 6 S18, 2027-01-01)
+
+`PrivateStrategicOneDayTests` warmed up in two rounds until now. Since S18 it does so until two rounds in a row have compiled no method, 40 rounds or 15 seconds at most, and its record tells for each
+day the methods compiled in it and the time that the garbage collector held it. Nothing else of the test changed. Three runs of each kind, one after the other, in Release with server GC and nothing else
+running; the game's milliseconds of a steady day in each run, the rounds of warm-up that the new kind took, and its largest allocation:
+
+| Save | Two rounds of warm-up | Until nothing is compiled | Rounds | MB |
+|---|---:|---:|---:|---:|
+| UFO `Begining` | 61 / 73.3 / 79.2 | 33.2 / 28.1 / 27.8 | 21 / 35 / 34 | 25.2 |
+| UFO `IronMode` | 33.9 / 24.3 / 29.2 | 22.4 / 23.2 / 23.3 | 4 / 2 / 7 | 23.6 |
+| UFO `Middle` | 41.8 / 41.2 / 35 | 34.1 / 28.6 / 27 | 2 / 2 / 2 | 24.6 |
+| UFO `_autogeo_` | 33.2 / 36.1 / 25.7 | 25.2 / 25.6 / 25.7 | 8 / 8 / 8 | 24.6 |
+| TFTD `Begining` | 36 / 37.6 / 31 | 23.6 / 25.4 / 32.3 | 9 / 17 / 3 | 24.6 |
+| TFTD `IronMode` | 23.8 / 24 / 24.8 | 22.4 / 25 / 23.3 | 2 / 2 / 2 | 23.7 |
+| TFTD `Middle` | 24.1 / 23.5 / 23.6 | 22.3 / 25.5 / 23.4 | 12 / 12 / 15 | 22.3 |
+| Rosigma `Begining` | 106.7 / 75.2 / 85 | 54.8 / 56.4 / 54.3 | 18 / 18 / 13 | 25.1 |
+| Rosigma `Early` | 71 / 72.6 / 75.1 | 71.6 / 73.1 / 70.8 | 13 / 13 / 18 | 33.6 |
+| Rosigma `Middle` | 69.9 / 70.4 / 71.4 | 70.4 / 71.6 / 70.1 | 2 / 2 / 2 | 32 |
+| Rosigma `_autogeo_` | 69.9 / 70.2 / 70.4 | 71.9 / 72.2 / 69.8 | 2 / 2 / 2 | 32 |
+
+**With the longer warm-up every save meets the goal of 100 ms in all three runs**, Rosigma `Begining` with 54.3 to 56.4. With the short one that save took 106.7, 75.2 and 85 ms on the same code: one run over
+the goal, the middle value within it. In S14 its middle value was 100.8, and that miss stays recorded above. So its time over the goal was the runtime's compiling, 3,700 to 3,900 methods in its rounds of
+warm-up, which the short warm-up left in the measured days. No day had to be profiled. The goal is the same.
+
+The runtime can compile again after two quiet rounds, when it makes a method anew that ran often: a steady day that counts for a vanilla save still compiled up to 58 methods (TFTD `Begining`, third run).
+In the steady days of Rosigma it compiled none. A player's first days after a load are those of the first rounds and cost more than these numbers.

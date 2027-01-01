@@ -32,7 +32,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S15 the newborn UFO of the reference, and a craft that only a save sends off | Done (2027-01-01) |
 | S16 manufacture shortcuts | Done (2027-01-01) |
 | S17 the memorial soldier's transformation, the starting base's flags | Done (2027-01-01) |
-| S18 BA7, TD8, acceptance | Planned |
+| S18 BA7, TD8, acceptance | Done (2027-01-01) |
 | S19 branch audit | Planned |
 
 ## S0 — Planning (2026-12-31)
@@ -1187,7 +1187,7 @@ What the command cannot do is refused before its first change and its first draw
 whose timer or count is out of range or that the save could not hold, and a stock or account past its range.
 
 Differences kept: eligibility uses the bonuses that hold now, where the reference has those that the last screen computed; a soldier of the memorial whose save has no `death` counts as dead; an item, a type or an armor that no rule defines is
-refused, where the reference reads a null rule.
+refused, where the reference throws for the item (`getItem(..., true)`) and reads a null rule for the type and the armor.
 
 **The starting base's `inBattlescape` and `retaliationTarget`** (`Base::load`) are taken by a new campaign, and their warnings are gone.
 
@@ -1199,6 +1199,55 @@ Tests: `StrategicMemorialTransformationTests` (the dead, a second death, the sta
 | "Returned armor exceeds the supported stock range." | By `PlanRefusal`, with the other stocks and the account; a full stock that the rule takes from first is played |
 | "A memorial soldier cannot be transformed yet." | Ported |
 | "A transformation cannot both clone a soldier and produce an item." | Played: the item is made |
+
+## S18 — BA7, TD8 and the acceptance (2027-01-01)
+
+**The five findings of the second review of S16 and S17 are closed.**
+
+- *A pilot's armor did not count in a dogfight.* `PilotStats` had its own, shorter copy of `Soldier::getStatsWithSoldierBonusesOnly`. It now uses the whole one (`CampaignState.StatsWithSoldierBonusesOnly`,
+  which eligibility uses too): the armor of `isPilotArmor` counts, and no statistic is below 0. The other readers of a pilot's statistics are right as they are: `SoldierPiloting.MeetsRequirements` with its
+  callers counts every armor, as the reference does; the battle adds the armor and the minimums; the experience of a dogfight uses the current statistics.
+- *The arithmetic of a statistic's change had few tests.* `StrategicTransformationTests` has each part now: the gained value, the drawn parts, the tens of the bravery, and the upper limit by its kind. All of it
+  already agreed with the reference.
+- The bonus of a removed transformation takes `STR_NULL` as an empty name; the record of S17 says which undefined rule throws in the reference; the test rule `PSI_AT_MOST_MINUS_1` has its right name.
+
+**BA7.** [ADR 0038, "Trial copies"](decisions/0038-battle-aggregate.md#trial-copies) says what each of the four trials finds, why it stays, by which two ways a battle may write to the campaign, and which tests hold
+that a trial changes nothing of it. No trial changed anything, so no code changed.
+
+**TD8.** The exception is in `AGENTS.md`.
+
+**Documents.** ADRs 0025, 0028, 0030, 0031, 0036, 0038, 0045 and 0048, the matrices of saves and scripting, `architecture.md`, `performance-targets.md` and the Phase 7 record no longer describe a forecast, a budget, a
+mark or the preflight of a tick as existing; a decision that tells its history says so. ADRs 0033 and 0035 did already. The full health that `CraftSoldiersState` asks for has its row in the plan's hand-off table.
+
+### The acceptance
+
+The wide run is `python tools/verify-local.py --staging`, once, on this slice's final code (Release, `artifacts/verify/2027-01-01T140831Z-4ebb2664.json`): **passed in 2,378 s**, with 3,885 unit tests, 8,592
+compatibility tests and 131 of the private corpus, none failed and none skipped.
+
+| Point of the [plan](phase-8-plan.md#branch-6--strategic-promotion) | Result |
+|---|---|
+| Ticks of ten minutes and longer, and a five-second one with an event, on a shadow | Met: `StrategicLongerTickTests`, `StrategicWorldFiveSecondEventTests` in the wide run |
+| A refused tick leaves the campaign as it was, with its random source; no direct tick can refuse | Met by the tests of S4 to S15 in the wide run (`AssertTimeRefused`). That no direct tick can fail is an argument (ADR 0058) with a test for each clause, no proof by exhaustion |
+| No forecast of a tick but the test itself, no budget that can stop a campaign | Met (S14). The bounds that stay are limits of execution, in the refusal inventory |
+| Each deleted sentence has its reason | Met: every sentence that the inventory had at the start of the branch and has no more was looked for in this record by a script, and by reading where the record names a family. A few guards of deleted code had none; they are below |
+| A new strategic rule is written on the execution path alone | Met (S5 to S13). A rule that can refuse in a five-second tick also needs its event (ADR 0058, "Consequences") |
+| The private saves reach the days of before, with the same states | Met: `PrivateStrategicWorldTests` in the wide run. The expected tick and reason of each first stop, and of the 40 days with every window answered, are the ones from before the branch, and each run ends in the state of a control without a shadow; so do three months with a reload at each report |
+| A day meets the goal of ADR 0058 | Met once the runtime compiles nothing more: 22 to 73 ms in each of three runs, at most 34 MB. With the old, short warm-up Rosigma `Begining` took 106.7, 75.2 and 85 ms; its miss in S14 (100.8) stays recorded. [The numbers](performance-baselines.md#the-days-with-a-runtime-that-compiles-nothing-more-phase-8-branch-6-s18-2027-01-01) |
+| The staged mode and the oracles | Passed in the wide run, 279 oracle tests among them. The staged mode promotes every five-second tick of the suite, and a share of them on real mods (`RealModFiveSecondShare`) |
+| The hand-off rows owned by 6, the memorial's transformation by a command | Met: S15, S16, S17, and BA7 and TD8 here |
+| No sentence of the inventory's Phase 8 class is this branch's | Met: two are left, the removal of a base with its last lift and the craft deployment preview, both branch 8's |
+| The routine suite | Its tests passed within the wide run, in the staged mode. The full verify in the ordinary mode is run after this slice |
+
+| Sentence gone without a word before | Reason |
+|---|---|
+| "Accounting bounds are reversed.", "Guaranteed score bounds are inconsistent.", "Shared flight of UFO ... differs from its recomputation.", "Mission wave work changed after preflight.", "The mark '...' is not a decided mark.", "A stage point needs a later level to check." | Guards of the forecasts, marks and stage points, gone with them |
+| "Site script region lost its preflighted candidates." | Gone with the preflight (S11); a region without candidates has the sentences of `SiteScriptCandidates` |
+| "Craft weapon speed bonuses exceed the supported range." | `TryEffectiveSpeedMaximum` tells it, and each caller refuses or blocks by its own sentence |
+| "A shadow campaign must have the same transient registrations." | Gone in S1: each capability registers its adoption |
+| "Time script provider was not preflighted.", "A promoted tick's state could not be adopted.", "A staged tick's campaign differs from ...", "The transient copy '...' is registered twice." | Still there in other words |
+
+Tests: `StrategicInterceptionTests` and `StrategicTransformationTests` (the findings), `BattleFirstTurnTests`, `BattleCreationScriptTests`, `StrategicEventProofTests`, `BattleDebriefingFinishTests` (the trials).
+Each new one failed with its rule undone.
 
 ## Left to build on
 
@@ -1266,15 +1315,9 @@ From this branch:
 - **S17:** `StrategicTransformationTests` and `StrategicMemorialTransformationTests`, for the screens of Phase 8 branch 8; the name of a clone that the command leaves out is its source's, as the window's edit field begins.
   `MoveLayout` (a soldier's equipment between his craft and the stores, on copies) for branch 8's other ways on and off a craft; `ICampaignEventScheduling.ScheduleReason` for a command that schedules an event.
   `AssignSoldierToCraft` does not ask for the soldier's full health yet, as `CraftSoldiersState::lstSoldiersClick` does: branch 8's.
+- **S18:** `CampaignState.StatsWithSoldierBonusesOnly`, for every screen that shows a pilot's statistics; ADR 0038, "Trial copies", for a new way from a battle to the campaign; `PrivateStrategicOneDayTests` with its
+  longer warm-up, whose record tells the methods compiled in each day.
 
 ## Next
 
-**S18, BA7, TD8 and the acceptance** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S18; ADR 0058, "Trial copies of a battle stay" and the exception for `AGENTS.md`).
-
-- Recorded in ADR 0038: the next stage's and the briefing's trial copies, the debriefing's shadows of the campaign and the rule on `IsTrialCopy`, with a test that a trial changes nothing of the campaign.
-- TD8: the exception in `AGENTS.md`.
-- The acceptance of the branch in the plan: the private saves' days and horizons, the staged mode over the whole suite and the private saves, the oracles, the matrices, the refusal inventory.
-
-**For S18, the days** (decided 2027-01-01): the goal of 100 ms stays, and the miss of S14 stays recorded (the middle run of Rosigma `Begining`, 100.8 ms). S18 warms up
-`PrivateStrategicOneDayTests` until the runtime compiles nothing more, reports the figures with the old and with the longer warm-up, and profiles the slow days if the middle run is still over the goal.
-No threshold is moved.
+**S19, the branch audit** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S19): every slice and the branch as a whole, and the reviews of its fixes.

@@ -1,6 +1,8 @@
 # 0031: Persistent alien-base birth identity
 
-Status: accepted for Phase 6 branch 4c.
+Status: accepted for Phase 6 branch 4c. Since Phase 8 branch 6
+no preflight looks at this before a tick: execution checks it on the tick's shadow, which is dropped if it refuses
+([ADR 0058](0058-longer-ticks-on-a-shadow.md)).
 
 ## Problem
 

@@ -165,7 +165,7 @@ public sealed partial class CampaignState
             history.Remove(removed);
             if (count > 0 && _content.RuntimeRules.SoldierTransformations.TryGet(removed, out var removedHandle))
             {
-                var removedBonus = _content.RuntimeRules.SoldierTransformations[removedHandle].Value.Strings["soldierBonusType"];
+                var removedBonus = NamedIn(_content.RuntimeRules.SoldierTransformations[removedHandle].Value, "soldierBonusType");
                 if (removedBonus.Length != 0 && bonuses.TryGetValue(removedBonus, out var existing))
                 { if (existing > count) bonuses[removedBonus] = existing - count; else bonuses.Remove(removedBonus); }
             }
@@ -242,7 +242,8 @@ public sealed partial class CampaignState
         }
 
         // Mod::isEmptyRuleName.
-        string Named(string key) => transformation.Strings[key] is var name && name == "STR_NULL" ? "" : name;
+        static string NamedIn(RuntimeSoldierTransformationRule rule, string key) => rule.Strings[key] is var name && name == "STR_NULL" ? "" : name;
+        string Named(string key) => NamedIn(transformation, key);
 
         // RuleSoldierTransformation::chooseEvent.
         string? DrawEvent()
@@ -282,8 +283,8 @@ public sealed partial class CampaignState
     {
         var minimum = rule.StatSets["requiredMinStats"];
         var maximum = rule.StatSets["requiredMaxStats"];
-        var minimumStats = rule.Booleans["includeBonusesForMinStats"] ? StatsWithSoldierBonusesOnly(soldier) : soldier.CurrentStats;
-        var maximumStats = rule.Booleans["includeBonusesForMaxStats"] ? StatsWithSoldierBonusesOnly(soldier) : soldier.CurrentStats;
+        var minimumStats = rule.Booleans["includeBonusesForMinStats"] ? StatsWithSoldierBonusesOnly(soldier, _content.RuntimeRules) : soldier.CurrentStats;
+        var maximumStats = rule.Booleans["includeBonusesForMaxStats"] ? StatsWithSoldierBonusesOnly(soldier, _content.RuntimeRules) : soldier.CurrentStats;
         foreach (var key in TransformationStats)
         {
             var minimumValue = minimumStats.GetValueOrDefault(key);
@@ -297,10 +298,10 @@ public sealed partial class CampaignState
     /// Soldier::getStatsWithSoldierBonusesOnly: no statistic below 0, nor health below 1, no psi skill that only a bonus would unlock, and a
     /// pilot's armor counted as a bonus. The reference reads what the last screen computed, the port what is so now.
     /// </summary>
-    private Dictionary<string, short> StatsWithSoldierBonusesOnly(SoldierPersonalState soldier)
+    internal static Dictionary<string, short> StatsWithSoldierBonusesOnly(SoldierPersonalState soldier, RuntimeRuleCatalog rules)
     {
-        var stats = StatsWithBonuses(soldier, _content.RuntimeRules);
-        var armor = _content.RuntimeRules.Armors.GetRequiredValue(soldier.Armor);
+        var stats = StatsWithBonuses(soldier, rules);
+        var armor = rules.Armors.GetRequiredValue(soldier.Armor);
         foreach (var key in TransformationStats)
         {
             var value = stats.GetValueOrDefault(key);

@@ -15,9 +15,10 @@ namespace Oxce.CompatibilityTests;
 /// <list type="bullet">
 /// <item>ST2: three game days, each timed with its allocation, ticks and promoted ticks (ADR 0035, "Promotion").</item>
 /// <item>ADR 0058: the same three days with no tick on a shadow (<see cref="CampaignState.NeverPromoted"/>, the control) and as the
-/// game plays them (from ten minutes, and a five-second tick for an event). The two take turns, in two unmeasured rounds for the
-/// JIT and then in measured ones, and the round with the median time is kept; each ends in the control's state with the control's
-/// events. A profiled day more tells what a promoted tick's steps and the test of the events cost.</item>
+/// game plays them (from ten minutes, and a five-second tick for an event). The two take turns, in unmeasured rounds until the
+/// runtime has compiled nothing in two rounds in a row, and then in measured ones, and the round with the median time is kept; each
+/// ends in the control's state with the control's events. Each day tells how many methods were compiled in it and how long the
+/// garbage collector held it. A profiled day more tells what a promoted tick's steps and the test of the events cost.</item>
 /// <item>The five-second ticks a day that an event promotes, by their event, at the longest speed and on one day at the shortest, at
 /// which hunters look for targets in every tick.</item>
 /// </list>
@@ -31,12 +32,15 @@ public sealed class PrivateStrategicOneDayTests
 
     private const int TicksPerDay = 17_280;
     private const int Days = 3;
-    private const int WarmupRounds = 2;
+    private const int QuietRounds = 2;
+    private const int MaximumWarmupRounds = 40;
+    // Beside other tests, which compile their own methods all the time, no round is quiet.
+    private static readonly TimeSpan MaximumWarmup = TimeSpan.FromSeconds(15);
     private const int MeasuredRounds = 5;
     private static readonly CampaignTimeTrigger[] Levels = [CampaignState.NeverPromoted, CampaignState.PromotionLevel];
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    private sealed record Day(double Milliseconds, long AllocatedBytes, int Ticks, long PromotedTicks);
+    private sealed record Day(double Milliseconds, long AllocatedBytes, int Ticks, long PromotedTicks, int CompiledMethods, double CollectorMilliseconds);
 
     /// <param name="Microseconds">The profiled day's time per call: of a promoted tick's steps, by name, and of the test of a five-second tick's events.</param>
     private sealed record Level(string From, List<Day> Days, double SteadyDayMilliseconds, double SteadyDayAllocatedMegabytes,
@@ -79,7 +83,12 @@ public sealed class PrivateStrategicOneDayTests
                     string? stop = null;
                     CampaignSnapshot? control = null;
                     string[]? controlEvents = null;
-                    for (var round = -WarmupRounds; round < MeasuredRounds; round++)
+                    List<int> warmup = [];
+                    var warming = System.Diagnostics.Stopwatch.StartNew();
+                    while (levels[^1].Count < MeasuredRounds)
+                    {
+                        var warm = levels[0].Count > 0 || warmup.Count == MaximumWarmupRounds || warming.Elapsed > MaximumWarmup || (warmup.Count >= QuietRounds && warmup[^QuietRounds..].All(static count => count == 0));
+                        var compiledInRound = 0;
                         for (var index = 0; index < Levels.Length; index++)
                         {
                             CampaignState.PromotedFrom = Levels[index];
@@ -95,10 +104,13 @@ public sealed class PrivateStrategicOneDayTests
                                 StrategicWorldTestSupport.AssertSameState(control, campaign.Capture());
                                 if (Levels[index] == CampaignState.NeverPromoted) Assert.All(days, static day => Assert.Equal(0, day.PromotedTicks));
                                 else if (stop is null) Assert.All(days, day => Assert.True(day.PromotedTicks >= 144));
-                                if (round >= 0) levels[index].Add(days);
+                                compiledInRound += days.Sum(static day => day.CompiledMethods);
+                                if (warm) levels[index].Add(days);
                             }
                             finally { CampaignState.PromotedFrom = CampaignState.PromotionLevel; }
                         }
+                        if (!warm) warmup.Add(compiledInRound);
+                    }
 
                     var fiveSecondEvents = CountedEvents(Load, control!, stop);
 
@@ -107,6 +119,7 @@ public sealed class PrivateStrategicOneDayTests
                         Family = family,
                         Save = name,
                         Stop = stop,
+                        WarmupCompiledMethods = warmup,
                         Levels = Levels.Select((from, index) => Measured(from, levels[index], ProfiledSteps(Load(), from))).ToList(),
                         FiveSecondEventsPerDay = fiveSecondEvents,
                     });
@@ -199,6 +212,8 @@ public sealed class PrivateStrategicOneDayTests
         CampaignTimeSpeed speed = CampaignTimeSpeed.OneDay)
     {
         var promoted = CampaignState.PromotedTicks;
+        var compiled = System.Runtime.JitInfo.GetCompiledMethodCount();
+        var collector = GC.GetTotalPauseDuration();
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var ticks = 0;
@@ -222,6 +237,7 @@ public sealed class PrivateStrategicOneDayTests
         }
         watch.Stop();
         return (new Day(Math.Round(watch.Elapsed.TotalMilliseconds, 1), GC.GetAllocatedBytesForCurrentThread() - allocated, ticks,
-            CampaignState.PromotedTicks - promoted), stop);
+            CampaignState.PromotedTicks - promoted, (int)(System.Runtime.JitInfo.GetCompiledMethodCount() - compiled),
+            Math.Round((GC.GetTotalPauseDuration() - collector).TotalMilliseconds, 1)), stop);
     }
 }

@@ -63,7 +63,7 @@ and runs on a shadow, whose execution needs no forecast.
 
 **Part 2 (branch 6; the level amended by [ADR 0058](0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes)).** Every
 half-hour and longer tick runs on a shadow and is adopted; the five-second level keeps
-its own preflight (17,280 ticks a day are too many to copy). The forecasts whose only job is to prove those ticks,
+its own preflight (17,280 ticks a day are too many to copy; it has the test of its events instead since branch 6 S5). The forecasts whose only job is to prove those ticks,
 and their work-limit and "requires world simulation" sentences, are deleted. Conditions, checked at the branch's S0:
 
 - the allocation of a vanilla and a Rosigma game day with every tick promoted is measured against the
@@ -80,5 +80,5 @@ and their work-limit and "requires world simulation" sentences, are deleted. Con
   costs one shadow copy. An execution bound can still refuse a tick, as before.
 - The refusal inventory's bounds class shrinks in part 1 and the forecasts' sentences go in part 2; a strategic rule
   that runs in a tick and is added after part 2 (the newborn wave case) is written once, on the execution path.
-- A promoted tick is not profiled per handler today (`CampaignTimeProfile` records its preflight only); part 2 adds the
+- A promoted tick was not profiled per handler (`CampaignTimeProfile` recorded its preflight only); part 2 added the
   shadow's time to the profile.

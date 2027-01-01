@@ -100,7 +100,9 @@ Multiplayer later adds only a wire protocol and remote clients. Keep new code co
 - Per-player interaction state (selections, quotes, drafts) is client state or keyed by actor; never a
   single campaign-wide slot that another player's action or a time advance invalidates.
 - Decisions with gameplay effects are pending state with an ID that a command answers.
-- No process-wide mutable state in simulation code; test switches use `AsyncLocal` or options.
+- No process-wide mutable state in simulation code; test switches use `AsyncLocal` or options. One exception:
+  `GameplayVerification.Enable` (`tests/Shared`) sets two static switches as the test assembly loads, before any test, and
+  nothing changes them after (ADR 0058, "The tests' process-wide switches"). Add no other.
 - Phase 7 battles: an action resolves fully in the simulation (animation replays its events), every unit
   has a controller (AI or human), and visibility is per faction.
 

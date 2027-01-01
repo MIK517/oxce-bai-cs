@@ -338,6 +338,53 @@ public sealed class StrategicInterceptionTests
         Assert.Equal((SoldierDogfightExperience.None, 1), (cleared.DailyDogfightExperience, cleared.UfosShotDownTotal));
     }
 
+    private const string PilotBonusRules = """
+
+        armors:
+          - {type: PILOT_SUIT, isPilotArmor: true, stats: {firing: 50, reactions: 20, bravery: 40}, corpseBattle: [CORPSE], corpseGeo: CORPSE, loftempsSet: [0]}
+          - {type: HEAVY_SUIT, stats: {firing: 50, reactions: 20, bravery: 40}, corpseBattle: [CORPSE], corpseGeo: CORPSE, loftempsSet: [0]}
+        soldierBonuses:
+          - {name: WEAKER, stats: {firing: -500, reactions: -500, bravery: -500}}
+          - {name: BETTER, stats: {firing: 10}}
+        commendations:
+          - {type: MEDAL, criteria: {totalKills: [1]}, soldierBonusTypes: [BETTER]}
+        """;
+
+    [Theory]
+    [InlineData("ARMOR", "", false, 0, 0, 2)]
+    // (55 + 50 - 55) * 40%, (55 + 20 - 55) * 60%, and a bravery of 50 + 40.
+    [InlineData("PILOT_SUIT", "", false, 20, 12, 4)]
+    // Any other armor counts for the seat alone.
+    [InlineData("HEAVY_SUIT", "", false, 0, 0, 2)]
+    // No statistic is below 0: -55 * 40% and -55 * 60%.
+    [InlineData("ARMOR", "WEAKER", false, -22, -33, 1)]
+    // A bonus that two things give counts once.
+    [InlineData("ARMOR", "BETTER", true, 4, 0, 2)]
+    [InlineData("ARMOR", "", true, 4, 0, 2)]
+    public void APilotFightsWithHisStatisticsWithSoldierBonuses(string armor, string bonus, bool medal, int accuracy, int dodge, int approach)
+    {
+        var (content, created, _) = Create(shipRules: "    soldiers: 1\n    pilots: 1\n", extraRules: PilotBonusRules, singlePilot: true);
+        var snapshot = created.Capture();
+        var owner = snapshot.Bases[0];
+        var stats = new Dictionary<string, short>(owner.Soldiers[0].Personal!.CurrentStats, StringComparer.Ordinal) { ["firing"] = 55, ["reactions"] = 55, ["bravery"] = 50 };
+        var pilot = owner.Soldiers[0] with
+        {
+            Personal = owner.Soldiers[0].Personal! with
+            {
+                Armor = armor,
+                CurrentStats = stats,
+                TransformationBonuses = bonus.Length == 0 ? new Dictionary<string, int>() : new Dictionary<string, int> { [bonus] = 1 },
+                Commendations = medal ? [new("MEDAL", "NoNoun", 0)] : [],
+            },
+        };
+        var campaign = CampaignState.Restore(snapshot with { Bases = [owner with { Soldiers = [pilot, .. owner.Soldiers.Skip(1)] }, .. snapshot.Bases.Skip(1)] },
+            content, new SplitMix64RandomSource(7));
+        var world = (CampaignWorld)campaign.GetQuery<ICampaignInterceptionQuery>()!;
+        Start(campaign, world);
+        var dogfight = Assert.Single(world.Interceptions);
+        Assert.Equal((accuracy, dodge, approach), (dogfight.PilotAccuracyBonus, dogfight.PilotDodgeBonus, dogfight.PilotApproachSpeedModifier));
+    }
+
     [Fact]
     public void ATractorBeamForcesALandingThatKeepsItsLandingId()
     {

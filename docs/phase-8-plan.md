@@ -5,8 +5,8 @@ Reference: `../oxce-bai` (`4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`).
 Status: branch 1 is complete and audited: [presentation foundation status](presentation-foundation-status.md).
 Branch 2 is complete and audited: [menus, saves and options status](menus-saves-options-status.md). Branch 3 is complete and
 audited: [battle map status](battle-map-status.md). Branch 4 is complete and audited: [battle screens and inventory
-status](battle-screens-inventory-status.md). Branch 5 is complete and audited: [game audio status](game-audio-status.md). Branch 6 is in
-progress: [strategic promotion status](strategic-promotion-status.md). Branches 7 to 14 are planned.
+status](battle-screens-inventory-status.md). Branch 5 is complete and audited: [game audio status](game-audio-status.md). Branch 6 is built
+and waits for its audit: [strategic promotion status](strategic-promotion-status.md). Branches 7 to 14 are planned.
 
 ## Goal and scope
 
@@ -180,7 +180,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | BA4 one options factory and the set-options command (an action of the host: [ADR 0054](decisions/0054-menus-saves-and-options.md)) | 2 |
 | BA5 inventory open and close commands | 4 |
 | BA6 a monotonic change counter | 3 |
-| BA7 trial copies, TD8 test switches | 6 |
+| BA7 trial copies, TD8 test switches | 6 (done, S18) |
 | BA8 per-host script tags | 3 |
 | BA9, ST8 per-family linking of the presentation families | 1 |
 | BA9, ST8 the runtime link, the remaining families' linking, ADR 0038's save parts | 14 |
@@ -219,6 +219,7 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | The button of `SelectMusicTrackState` in `ExtendedGeoscapeLinksState`; until then only its key opens the window on the geoscape | 7 |
 | A facility's `placeSound`: placed (`PlaceFacilityState.cpp:371`, `PlaceLiftState.cpp:154`, `PlaceStartFacilityState.cpp:74`) and left behind by a dismantled one (`DismantleFacilityState.cpp:164-171`); the craft deployment preview's and the memorial's `GMGEO` (`BattlescapeState.cpp:3647`, `SoldierMemorialState.cpp:146`) | 8 |
 | Removing a base with its last access lift (`DismantleFacilityState.cpp:235-247`), a rule of the campaign as well as a window: a campaign command `RemoveCampaignBase` that takes the base out with what it holds (facilities, stores, staff, soldiers, crafts, transfers, projects) and settles whatever else names it or its crafts (`CampaignWorldBaseAttacks.RemoveBaseAndCrafts` does so for a base that is lost), beside `DismantleCampaignFacility`, which refuses the last lift until then ("Removing a base with its last access lift is not ported yet (Phase 8).") | 8 |
+| A soldier who is not in full health is not put on a craft by the crew screen (`CraftSoldiersState::lstSoldiersClick`, `Soldier::hasFullHealth`), which `AssignSoldierToCraft` does not ask yet; and the equipment that he wears goes with him in every way on and off a craft (`MoveLayout`, [branch 6 S17](strategic-promotion-status.md)) | 8 |
 | The base defense preview: clicking an access lift while other facilities stand opens the briefing and the map of a base defense, if a soldier is available (`BasescapeState.cpp:416-438`, `Base::getAvailableSoldiers(true, true)`, `SavedBattleGame` with its preview flag, `BriefingState(0, _base)`); no vehicles are deployed in it. The craft deployment preview has a row of its own, above | 8 |
 | Moving a facility by Ctrl and a click with the debug password (`BasescapeState.cpp:408-412`, `PlaceFacilityState.cpp:156-192`), without a cost and with its own recalculation of the queue; it has no command yet | 11 |
 | The sound of a sale (`SellState.cpp:1071`) | 9 |

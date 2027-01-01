@@ -61,7 +61,7 @@ prints where the time goes by phase, and confirm with the benchmark.
 | Scenario | Measured (2026-10-12, Linux VM on the comparison machine) | Status |
 |---|---:|---|
 | 8, 32 flying UFOs; 32 with pursuit; 8 leaders with 24 escorts; 32 hunters with 16 craft | 0.12–0.43 s | Within target. |
-| 128 flying UFOs | 0.91 s; about 0.63 s after branch 5 S1 ([Windows paired runs](performance-baselines.md#shared-per-tick-flight-projection-branch-5-s1-2026-10-12)) | Exceeded. Reason: every tick is preflighted completely before it mutates anything, so a tick the port cannot simulate is refused atomically ([ADR 0025](decisions/0025-strategic-time-and-mobile-save-ownership.md), [4c closure](phase-6-world-integration-plan.md#branch-4c-closure-2026-10-11)). Since S1 each UFO's flight is projected once per tick ([ADR 0033](decisions/0033-shared-per-tick-flight-projection.md)); the remaining preflight (one projection, distance and validation per UFO) costs about as much as the movement it guards. Capture-and-restore ticks would not be cheaper (ADR 0033). |
+| 128 flying UFOs | 0.91 s; about 0.63 s after branch 5 S1 ([Windows paired runs](performance-baselines.md#shared-per-tick-flight-projection-branch-5-s1-2026-10-12)) | Exceeded, as of Phase 6; the preflight that the reason names is gone since Phase 8 branch 6 ([ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md)). Reason: every tick is preflighted completely before it mutates anything, so a tick the port cannot simulate is refused atomically ([ADR 0025](decisions/0025-strategic-time-and-mobile-save-ownership.md), [4c closure](phase-6-world-integration-plan.md#branch-4c-closure-2026-10-11)). Since S1 each UFO's flight is projected once per tick ([ADR 0033](decisions/0033-shared-per-tick-flight-projection.md)); the remaining preflight (one projection, distance and validation per UFO) costs about as much as the movement it guards. Capture-and-restore ticks would not be cheaper (ADR 0033). |
 
 Ticks that run on a shadow copy have a goal of their own within that target
 ([ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md#the-level-is-ten-minutes)), measured by
@@ -71,8 +71,8 @@ Phase 8 branch 6 S5. The preflight on each shadow is gone since S14:
 
 | Goal for a steady day, Release, every staged save | Measured (2027-01-01, Release, Windows) | Status |
 |---|---:|---|
-| at most 100 ms | 23 to 73 ms (S14, the middle of three runs), and 100.8 ms for Rosigma `Begining` | Missed by 0.8 ms on that save, met on the other ten. Its three runs took 103, 100.8 and 79.9 ms. It is the first save after Rosigma's content is loaded, and the runtime still compiles methods during most of its days; those with few take 56 to 79 ms. |
-| at most 48 MB allocated | 22 to 33 MB | Met ([S14's numbers](performance-baselines.md#without-the-preflight-on-the-shadow-phase-8-branch-6-s14-2027-01-01)). |
+| at most 100 ms | 22 to 73 ms (S18, every one of three runs) | Met, [once the runtime compiles nothing more](performance-baselines.md#the-days-with-a-runtime-that-compiles-nothing-more-phase-8-branch-6-s18-2027-01-01). With two rounds of warm-up Rosigma `Begining` missed it in S14 by 0.8 ms (100.8, the middle of three runs) and took 106.7, 75.2 and 85 ms in S18. |
+| at most 48 MB allocated | 22 to 34 MB | Met. |
 
 The soft 0.6 s above stays the outer target. If a day misses the goal, fewer five-second ticks are promoted (ADR 0058).
 The allocation goal was 32 MB while only half hours were promoted, twice what Rosigma allocated before; neither number is

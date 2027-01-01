@@ -251,6 +251,9 @@ public sealed class StrategicEventProofTests
         // The control of the cases above: the same rules, each kind of script with choices that can run.
         var arena = BattleDebriefingFinishTests.OutcomeArena(Rules(Script("label: 7\nstartDelay: 30\nvarName: PROOF_RUNS") + Script(missions: "", regions: "", index: 1) +
             Script("targetBaseOdds: 50", index: 2) + Script("varName: PROOF_CITY\navoidRepeats: 2\ntargetBaseOdds: 50", Site, index: 3) + Script(missions: Create, index: 4)), Deployment(), Counted);
+        var before = arena.Campaign.Capture();
         Assert.Null(BattleDebriefing.Refusal(arena.Campaign, arena.Battle));
+        // The event and its scripts, which made missions, ran on a shadow that is gone: the campaign is as it was, with its stream.
+        AssertSameState(before, arena.Campaign.Capture());
     }
 }

@@ -173,7 +173,8 @@ ammunition, disabled weapons, interception order, escape and fire countdowns, sh
 softlock counter, hunter flag and speed are written back. Transient `Ufo` fields (tractor slowdown,
 firing window, hit frame) stay on a per-UFO mirror until the UFO leaves the world, as on the reference
 object, and are dropped by a reload. Craft statistics are the rule's statistics plus installed-weapon
-bonuses; pilot bonuses use `Craft::getPilotList(false)` with soldier-bonus statistics, and the chosen
+bonuses; pilot bonuses use `Craft::getPilotList(false)` with `getStatsWithSoldierBonusesOnly`: the soldier's
+bonuses, the armor of a pilot (`isPilotArmor`) and no statistic below 0 (since Phase 8 branch 6 S18); the chosen
 pilots are written to the craft's `pilots` list, which the port now owns (saved and loaded like
 `Craft::save`/`load`).
 

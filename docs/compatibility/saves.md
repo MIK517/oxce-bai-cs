@@ -107,8 +107,8 @@ rewrites remove cleared fields while conserving unknown base data. Reference
 traces and fresh/cache regressions are recorded in [retaliation cleanup status](../strategic-world-retaliation-cleanup-status.md).
 
 Existing crashed UFOs now reveal, count down and expire in reference order,
-return followers and release mission live counts. Pure forecasts preserve landing
-and tactical boundaries; fresh/cache, reload, resource and 72-hour scenarios are
+return followers and release mission live counts. Landing and tactical boundaries
+are kept; fresh/cache, reload, resource and 72-hour scenarios are
 recorded in [crashed UFO status](../strategic-world-crashed-ufo-status.md).
 
 Known save difference: a craft sent to a destination (a flight home after a battle included), or given it anew by a load at another speed than the saved one, is saved with a speed vector of 0 (`speedLon`, `speedLat`) until it next moves, where the reference's `Craft::setDestination` computes the vector at once (`MovingTarget::calculateSpeed`). Gameplay is unaffected, as the port derives the vector before it moves the craft; the reference battle oracle's saves name it in `BattleOracleSaveTests.Masks` (a craft in flight in a generated deployment's save carries the vector the port last derived, which the reference recomputes from the position it loads: `Craft::load` calls `setDestination` or `returnToBase` (`Craft.cpp:200-250`, `:523-534`), which calls `MovingTarget::calculateSpeed` (`MovingTarget.cpp:110`): 9.5290e-05 against 9.5286e-05 on `rosigma-base-defense`).
