@@ -18,6 +18,7 @@ public sealed class StrategicLongerTickTests
     public StrategicLongerTickTests() => CampaignState.StageEveryTick = false;
 
     private const string Counter = "longer-tick-test";
+    private const string Budget = "Test forecast exceeds its work limit.";
     private static readonly CampaignTime MonthEnd = new(1, 31, 1, 1999, 23, 59, 55);
     private static readonly CampaignTime HalfHourEnd = new(5, 1, 1, 1999, 1, 29, 55);
     private static readonly CampaignTime TenMinutesEnd = new(5, 1, 1, 1999, 1, 9, 55);
@@ -237,29 +238,25 @@ public sealed class StrategicLongerTickTests
         Assert.False(ForecastLimits.Unbudgeted);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ABudgetPastItsLiftedCeilingOnlyOnWhatTheHalfHourLeftRefusesTheTick(bool marks)
+    [Fact]
+    public void ABudgetPastItsLiftedCeilingOnlyOnWhatTheHalfHourLeftRefusesTheTick()
     {
-        // Also where every other reason of the check is a mark without effect.
         // Audit S2-M4: the charge passes a thousand times the bound, but only at the short check; the first preflight and every
         // other forecast stay within theirs.
         var charge = 2_000L * ForecastLimits.UnbudgetedCeiling;
         List<CampaignTimeTrigger> charged = [];
         var campaign = Build(HalfHourEnd, null, (owner, _, registry) =>
         {
-            if (marks) registry.Restriction(9_950, "test short budget", (_, highest, _) => Check(highest));
-            else registry.Preflight(9_950, "test short budget", (_, highest) => Check(highest));
+            registry.Preflight(9_950, "test short budget", (_, highest) => Check(highest));
 
             string? Check(CampaignTimeTrigger highest)
             {
                 if (owner.PeekNextId(Counter) == 1) return null;
                 charged.Add(highest);
-                return charge > ForecastLimits.Budget(1_000) ? ForecastLimits.ResearchRecoveryWork : null;
+                return charge > ForecastLimits.Budget(1_000) ? Budget : null;
             }
         });
-        AssertTimeRefused(campaign, ForecastLimits.ResearchRecoveryWork);
+        AssertTimeRefused(campaign, Budget);
         Assert.Equal([CampaignTimeTrigger.TenMinutes], charged);
         charge = 2_000;
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(campaign.Execute(new AdvanceCampaignTime(1)).Events[0]).Summary.TickCount);
@@ -288,7 +285,7 @@ public sealed class StrategicLongerTickTests
         {
             registry.Restriction(9_950, "test mark", static (_, _, _) => "Test mark.");
             registry.Timed(CampaignTimeTrigger.TenMinutes, 9_100, "test budget", _ => lifted.Add(ForecastLimits.Unbudgeted));
-            registry.Preflight(9_960, "test budget", static (_, _) => ForecastLimits.Budget(1_000) < 2_000 ? ForecastLimits.ResearchRecoveryWork : null);
+            registry.Preflight(9_960, "test budget", static (_, _) => ForecastLimits.Budget(1_000) < 2_000 ? Budget : null);
         }
         var time = HalfHourEnd with { Minute = 19 };
         var (campaign, control) = (Build(time, null, Marked), Build(time, null, Marked));
@@ -308,13 +305,11 @@ public sealed class StrategicLongerTickTests
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void WithoutAShadowARefusalAfterTheLongerLevelsStopsTheCampaign(bool budget)
+    [Fact]
+    public void WithoutAShadowARefusalAfterTheLongerLevelsStopsTheCampaign()
     {
         // Nothing can be put back, so the control says so and takes no more commands; before the tick it is a refusal as ever.
-        var reason = budget ? ForecastLimits.ResearchRecoveryWork : "Test refusal.";
+        const string reason = "Test refusal.";
         var level = CampaignTimeTrigger.TenMinutes;
         var campaign = Build(HalfHourEnd, null, (_, _, registry) => registry.Preflight(9_950, "test refusal", (_, highest) => highest == level ? reason : null));
         var failure = Direct(() => Assert.Throws<InvalidOperationException>(() => campaign.Execute(new AdvanceCampaignTime(1))));

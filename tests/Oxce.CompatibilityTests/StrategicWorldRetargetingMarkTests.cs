@@ -35,7 +35,7 @@ public sealed partial class StrategicWorldHuntingTests
     {
         // MixedFutureProductionRunsOnAShadowAndStopsAtTheTransferIdentityRange ends in a refusal at the end of the identity range;
         // this is the same tick with the counter where it stands: the arrivals of both productions are numbered and queued.
-        var content = Load("crafts: [{type: MIXED_ID_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, autoPatrol: true}]\nmanufacture: [{name: MIXED_UNFORECAST_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, randomProducedItems: [[1, {SUPPLY: 1}], [1, {BULKY: 1}]], transferTimes: [1]}, {name: MIXED_FIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, transferTimes: [1]}]\nfacilities: [{type: MIXED_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
+        var content = Load("crafts: [{type: MIXED_ID_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, autoPatrol: true}]\nmanufacture: [{name: MIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, randomProducedItems: [[1, {SUPPLY: 1}], [1, {BULKY: 1}]], transferTimes: [1]}, {name: MIXED_FIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, transferTimes: [1]}]\nfacilities: [{type: MIXED_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
         var initial = HuntingSnapshot(content).WithCraft("SHIP", craft => craft with
         {
             RuleId = "MIXED_ID_HUNT",
@@ -56,7 +56,7 @@ public sealed partial class StrategicWorldHuntingTests
             {
                 Items = new Dictionary<string, int>(),
                 Facilities = [.. initial.Bases[0].Facilities, new("MIXED_ID_WORKSHOP", 1, 1, 0, 0, false, false, false)],
-                Productions = [new("MIXED_UNFORECAST_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>()),
+                Productions = [new("MIXED_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>()),
                     new("MIXED_FIXED_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
             }],
         };

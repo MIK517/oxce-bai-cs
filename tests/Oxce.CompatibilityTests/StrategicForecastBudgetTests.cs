@@ -18,7 +18,7 @@ public sealed class StrategicForecastBudgetTests
     public StrategicForecastBudgetTests() => CampaignState.StageEveryTick = false;
 
     private const string Counter = "budget-test";
-    private const string Budget = ForecastLimits.ResearchRecoveryWork;
+    private const string Budget = "Test forecast exceeds its work limit.";
 
     public enum Variant { Control, BudgetFirst, BudgetAtStage }
 
@@ -69,19 +69,6 @@ public sealed class StrategicForecastBudgetTests
 
     private static CampaignSnapshot MonthEnd(RuntimeContent content) =>
         CreateLifecycleSnapshot(content) with { Time = new CampaignTime(1, 31, 1, 1999, 23, 59, 55) };
-
-    [Fact]
-    public void EveryWorkLimitSentenceIsABudgetButTheEndlessWavesAndTheKeptProofs()
-    {
-        Assert.Equal(4, ForecastLimits.BudgetMarkReasons.Count);
-        Assert.All(ForecastLimits.BudgetMarkReasons, static reason => Assert.Contains("work limit.", reason, StringComparison.Ordinal));
-        Assert.DoesNotContain("Immediate mission waves exceed the supported work limit.", ForecastLimits.BudgetMarkReasons);
-        Assert.DoesNotContain(ForecastLimits.MissionResearchDiscoveryWork, ForecastLimits.BudgetMarkReasons);
-        Assert.DoesNotContain(ForecastLimits.MissionScriptsWork, ForecastLimits.BudgetMarkReasons);
-        Assert.DoesNotContain(ForecastLimits.MissionScriptBaseTargetingWork, ForecastLimits.BudgetMarkReasons);
-        Assert.DoesNotContain(ForecastLimits.MissionOperationBaseCreationWork, ForecastLimits.BudgetMarkReasons);
-        Assert.Contains(ForecastLimits.ResearchRecoveryWork, ForecastLimits.BudgetMarkReasons);
-    }
 
     [Theory]
     [InlineData(Variant.BudgetFirst, CampaignTimeTrigger.TenMinutes)]
@@ -153,14 +140,12 @@ public sealed class StrategicForecastBudgetTests
         try { result = campaign.Execute(new AdvanceCampaignTime(3)); }
         finally { ForecastLimits.UnbudgetedCeilingOverride = null; }
 
-        // The zero ceiling exhausts the world's real forecasts on the shadow as well as the test's.
-        Assert.True(ForecastLimits.IsBudgetMark(Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason));
+        Assert.Equal(Budget, Assert.Single(result.Events.OfType<CampaignActionBlocked>()).Reason);
         Assert.Equal(promoted, CampaignState.PromotedTicks);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
         Assert.False(ForecastLimits.Unbudgeted);
         // The campaign is not faulted: with the ceiling back the same tick is promoted.
-        Assert.DoesNotContain(campaign.Execute(new AdvanceCampaignTime(3)).Events,
-            static e => e is CampaignActionBlocked blocked && ForecastLimits.IsBudgetMark(blocked.Reason));
+        Assert.DoesNotContain(campaign.Execute(new AdvanceCampaignTime(3)).Events, static e => e is CampaignActionBlocked { Reason: Budget });
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
     }
 
@@ -304,12 +289,12 @@ public sealed class StrategicForecastBudgetTests
     public async Task TheWorkBoundDivisorBelongsToTheAsyncFlowThatSetIt()
     {
         ForecastLimits.WorkBoundDivisor = 0;
-        var work = ForecastLimits.Work;
+        var work = ForecastLimits.Budget(1_000_000);
         await Task.Run(() =>
         {
             ForecastLimits.WorkBoundDivisor = 10;
-            Assert.Equal(work / 10, ForecastLimits.Work);
+            Assert.Equal(work / 10, ForecastLimits.Budget(1_000_000));
         }, TestContext.Current.CancellationToken);
-        Assert.Equal(work, ForecastLimits.Work);
+        Assert.Equal(work, ForecastLimits.Budget(1_000_000));
     }
 }

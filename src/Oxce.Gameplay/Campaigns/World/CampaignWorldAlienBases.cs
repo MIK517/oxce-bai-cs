@@ -5,10 +5,6 @@ namespace Oxce.Gameplay.Campaigns.World;
 /// <summary>Alien-base activity and discovery, after the daily player-base loop.</summary>
 internal sealed partial class CampaignWorld
 {
-    // The world forecasts' shared work budget (ForecastLimits.Work is the campaign forecasts'): a bound on the
-    // forecasts' own work and the worst case they admit.
-    private static long MaximumWorldWork => ForecastLimits.Budget(FixtureWorkBounds ? 1_000_000 : 100_000_000);
-
     private static readonly AsyncLocal<bool?> ProductionWorkBoundsOnThisFlow = new();
 
     /// <summary>

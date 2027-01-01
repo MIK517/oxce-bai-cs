@@ -329,6 +329,7 @@ internal sealed class GameSession : IDisposable
     /// <exception cref="InvalidOperationException">The campaign cannot be saved now; nothing has changed.</exception>
     /// <exception cref="IOException">The file could not be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The same.</exception>
+    /// <exception cref="FormatException">The campaign is too large to be read again; the file before stays.</exception>
     public void Save(SaveRequest request, string instantName)
     {
         ArgumentNullException.ThrowIfNull(request);

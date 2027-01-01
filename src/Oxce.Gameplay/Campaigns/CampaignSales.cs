@@ -61,7 +61,8 @@ public sealed partial class CampaignState
             }
         }
         catch (OverflowException) { return Blocked("Sale refunds exceed the item quantity range."); }
-        catch (SaleCapabilityException error) { return Blocked(error.Message); }
+        // A craft whose clips cannot be counted. Only the copy has changed.
+        catch (Exception error) when (error is SaleCapabilityException or InvalidDataException) { return Blocked(error.Message); }
         if (Options.StorageLimitsEnforced && StrategicLogisticsMath.StoresOverfull(AvailableStores(planned), UsedStores(planned)))
             return Blocked("Sell or transfer enough items to bring stores within capacity.");
         origin.Items.Clear();

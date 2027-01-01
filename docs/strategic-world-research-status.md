@@ -2,6 +2,10 @@
 
 Branch 4c; reference `4df3a5e571a1a4b5e8a46d3161fb2e21a2adba15`.
 
+The forecasts, projections, budgets and guards of a tick's research that this record describes are gone since Phase 8 branch 6
+([S13](strategic-promotion-status.md#s13--research-2027-01-01), ADR 0058): a tick runs on a shadow and is refused where it does something
+that the port cannot. The proof of a mission's research grant is kept.
+
 ## Research diary persistence (2026-10-08)
 
 The shared research capability owns ordered diary occurrences and a monotonic

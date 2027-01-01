@@ -25,12 +25,6 @@ public sealed class StrategicWorldDailyResearchQuantityIdentityTests
             {
                 var initial = Snapshot(content, seed, counter, start);
                 var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
-                long strictWork = 0;
-                Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref strictWork, out _));
-                long work = 0;
-                Assert.True(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var daily));
-                Assert.Equal(6, daily.CounterChanges.Count);
-                Assert.Equivalent(initial, campaign.Capture(), strict: true);
                 var result = campaign.Execute(new AdvanceCampaignTime(1));
                 Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
                 var after = campaign.Capture();
@@ -62,10 +56,10 @@ public sealed class StrategicWorldDailyResearchQuantityIdentityTests
         var content = Content(person);
         var counter = person ? "STR_SOLDIER" : "PRODUCED_CRAFT";
         var initial = Snapshot(content, 17, counter, int.MaxValue);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), "Research custom counters exceed the supported range.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), OutOfRange("the day's tick"));
         initial = initial with { Bases = [initial.Bases[0] with { Productions = [] }] };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Research custom counters exceed the supported range.");
+            OutOfRange("the day's tick"));
         initial = Snapshot(content, 17, counter, int.MaxValue - 1);
         initial = initial with
         {

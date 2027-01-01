@@ -26,7 +26,7 @@ CLASSES = [
      r'runs? once|has not run|does not end|do not come to rest|did not produce|exact concrete type|published through interfaces|'
      r'interface registration|needs a level from which|opened twice|has no refusal of its own|^the action (has no actor|is not a shot)|'
      r'^a (melee|psi) attack|names no weapon|reported as not placed|is not in the content|from a session event callback'),
-    ('bound', 'Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded; forecast work budgets are marks)',
+    ('bound', 'Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded)',
      r'work limit|exceed|supported range|exhaust|outside the supported|reaches the reference|out of range|outside its range|'
      r'overflow|too many|more soldiers than supported|population limit'),
     ('action', 'Player command refusals the reference also makes (its states disable or refuse the action; the session\'s refusals of a battle with no player unit)',
@@ -45,7 +45,7 @@ CLASSES = [
      r'does not control unit|^the destination|^the landing target|^the ufo contact|^the interception does|^that (base|landing)|'
      r'^a craft cannot|not a clock speed|comes from a player|^order contains|^a wing needs|^a sale quantity|not available for this base type|'
      r'craft production cannot be infinite'),
-    ('mark', 'Marks: what the forecasts on a promoted tick\'s shadow cannot prove (ADR 0035, "Promotion"), or their work budgets, which are lifted there (ADR 0058); they have no effect, and what the shadow cannot run is a decided refusal of ADR 0045',
+    ('mark', 'Marks: none is left since the last forecasts are gone (ADR 0058); a sentence that the patterns put here needs a decision',
      r'forecast|ambiguous|shares|may reuse|unsupported|not supported|requires? world simulation|simulation is unavailable|latitude domain|'
      r'namespace|alternatives|guaranteed|bounded|compiler-owned|dormant ufo|reference the same|unavailable world transition|repair|require'),
     # No fallback: a sentence no pattern and no override places is an error (audit ST4). The families below are content and save
@@ -233,7 +233,6 @@ OVERRIDES = {
     # catalog's own query names, a base defense generated without its base; and the site script's candidate list: a read past its
     # end in the reference, and the debriefing's proof, which does not look for the generated mission's own areas.
     'Accounting bounds are reversed.': 'invariant',
-    'Score bounds are reversed.': 'invariant',
     'Item tile {position} is outside the map.': 'invariant',
     'Tile {tile} is outside the map.': 'invariant',
     'The start {start} is outside the map.': 'invariant',
@@ -341,8 +340,7 @@ NOT_REASONS = {
 }
 
 # The restrictions S13-S16 decided rather than marked (Phase 7 closure, S20), each with the decision it relies on (branch audit
-# X-M6): the generator checks that the record holds the cited heading. A sentence of an exhausted budget is in the mark class
-# whatever this says (see BUDGET_SOURCE).
+# X-M6): the generator checks that the record holds the cited heading.
 ADR_0045 = 'docs/decisions/0045-battle-script-intentional-differences.md'
 DECIDED = {
     # Every binding the detection, price and country parsers can call runs (branch audit X-H1): the check guards a catalog change;
@@ -439,11 +437,8 @@ for _text, (_key, _record, _heading) in DECIDED.items():
         raise SystemExit(f'the decision of "{_text}" cites {_heading!r}, which {_record} does not hold')
     OVERRIDES[_text] = _key
 
-# The exhausted forecast budgets (ADR 0048, part 1): ForecastLimits.BudgetMarkReasons. Each is a decided mark: the tick
-# preflight stops there and the tick is promoted (StrategicForecastBudgetTests).
-BUDGET_SOURCE = 'src/Oxce.Gameplay/Campaigns/ForecastLimits.cs'
-# The work-limit sentences that are execution bounds, not budgets (audit S1-L2): a work-limit sentence in neither list fails
-# the generator, so a new forecast budget cannot fall into the bound class and stay a refusal.
+# The work-limit sentences, each a literal bound of execution or of a kept proof (ADR 0058): any other fails the generator, so
+# that a new bound on work is decided.
 EXECUTION_WORK_BOUNDS = {
     # CampaignWorld.WaveWorkReason: the reference recurses without end for an endless infiltration whose waves all spawn at once.
     'Immediate mission waves exceed the supported work limit.',
@@ -455,21 +450,6 @@ EXECUTION_WORK_BOUNDS = {
     'Mission script base targeting exceeds the supported work limit.',
     'Mission operation base creation exceeds the supported work limit.',
 }
-
-
-def listed_names(path, name):
-    source = io.open(path, encoding='utf-8').read()
-    body = re.search(name + r' = new HashSet<string>\(StringComparer\.Ordinal\)\s*\{(.*?)\};', source, re.S)
-    if not body:
-        raise SystemExit(name + ' was not found in ' + path)
-    return [name.strip() for name in body.group(1).split(',') if name.strip()]
-
-
-def budget_marks():
-    constants = {}
-    for match in re.finditer(r'const string (\w+) =\s*"((?:[^"\\]|\\.)*)";', io.open(BUDGET_SOURCE, encoding='utf-8').read()):
-        constants[match.group(1)] = match.group(2)
-    return {constants[name] for name in listed_names(BUDGET_SOURCE, 'BudgetMarkReasons')}
 
 
 def literals():
@@ -492,8 +472,6 @@ def literals():
 
 
 def classify(text):
-    if text in CODE_MARKS:
-        return 'mark'
     if text in OVERRIDES:
         return OVERRIDES[text]
     lowered = text.lower()
@@ -506,10 +484,6 @@ def classify(text):
         if re.search(pattern, lowered):
             return key
     return None
-
-
-CODE_MARKS = budget_marks()
-MARKS |= CODE_MARKS
 
 
 def source_file(place):
@@ -537,8 +511,8 @@ def render():
     for text in sorted(NOT_REASONS - set(places)):
         raise SystemExit('NOT_REASONS names a sentence the code does not hold: ' + text)
     for text in sorted(places):
-        if 'work limit' in text.lower() and text not in MARKS and text not in EXECUTION_WORK_BOUNDS:
-            raise SystemExit('a work-limit sentence is neither in ForecastLimits.BudgetMarkReasons nor a named execution bound: ' + text)
+        if 'work limit' in text.lower() and text not in EXECUTION_WORK_BOUNDS:
+            raise SystemExit('a work-limit sentence is no named execution bound: ' + text)
     for text in sorted(EXECUTION_WORK_BOUNDS - set(places)):
         raise SystemExit('EXECUTION_WORK_BOUNDS names a sentence the code does not hold: ' + text)
     for text in groups['mark']:

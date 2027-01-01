@@ -93,9 +93,8 @@ internal static class CampaignPreflightOrder
     public const int Battle = 121;
     public const int Landings = 122;
     // The checks up to here read what holds the clock as it stands: all that the campaign checks before a promoted tick
-    // (ADR 0058). The rest runs on the shadow.
+    // (ADR 0058). A check after them would run on the shadow; none is left.
     public const int LastOfTheClock = Landings;
-    public const int Research = 500;
 }
 
 internal sealed class CampaignCapabilityRegistry
@@ -389,10 +388,7 @@ internal sealed class CampaignHandlerTable(
     public string? ClockPreflight(CampaignTime next, CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed, CampaignTimeProfile? profile) =>
         Refusal(_clockPreflights, next, highest, selectedSpeed, profile);
 
-    /// <summary>
-    /// The reason of a promotable check is a mark, which has no effect, but for a forecast past even its lifted budget
-    /// (<see cref="ForecastLimits.UnbudgetedCeiling"/>): it left what the later checks and the handlers read incomplete.
-    /// </summary>
+    /// <summary>The reason of a promotable check is a mark, which has no effect.</summary>
     private static string? Refusal(CampaignCapabilityRegistry.Ordered<CampaignTimePreflight>[] checks, CampaignTime next,
         CampaignTimeTrigger highest, CampaignTimeSpeed selectedSpeed, CampaignTimeProfile? profile)
     {
@@ -401,7 +397,7 @@ internal sealed class CampaignHandlerTable(
             var started = profile is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
             var reason = check.Handler(next, highest, selectedSpeed);
             profile?.Record(check.ProfileName, started);
-            if (reason is not null && (!check.Promotable || ForecastLimits.IsBudgetMark(reason))) return reason;
+            if (reason is not null && !check.Promotable) return reason;
         }
         return null;
     }

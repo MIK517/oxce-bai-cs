@@ -17,9 +17,10 @@ public sealed class StrategicWorldProductionCheckTests
 
     private static RuntimeContent Content(string product, string more = "", int time = 1) => StrategicReadinessTestContent.Load(["strategic-world.rul"], $$"""
         items:
+          - {type: SUPPLY, transferTime: 30}
           - {type: CAPTIVE_A, liveAlien: true}
           - {type: CAPTIVE_B, liveAlien: true}
-        events: [{name: EVENT_A}, {name: EVENT_B}]
+        events: [{name: EVENT_A}, {name: EVENT_B}, {name: GIVES_SHIP, spawnedCraftType: SHIP}]
         manufacture:
           - {name: PRODUCT, time: {{time}}, {{product}}}
         facilities:
@@ -135,7 +136,7 @@ public sealed class StrategicWorldProductionCheckTests
     [InlineData("producedItems: {SUPPLY: 1}, transferTimes: [5]", "Production item arrivals exceed the supported population limit.")]
     [InlineData("producedItems: {SHIP: 1}, category: STR_CRAFT, transferTimes: [0, 0, 5]", "Production craft arrivals exceed the supported population limit.")]
     [InlineData("producedItems: {SUPPLY: 0}, spawnedPersonType: STR_SCIENTIST", "Production personnel arrivals exceed the supported population limit.")]
-    public void AProductionSendsOnlyAsManyTransfersAsASaveCanHold(string product, string reason)
+    public void AProductionSendsOnlyAsManyTransfersAsASaveCanHoldOfItems(string product, string reason)
     {
         var content = Content(product, "  - {type: ROOMS, mapName: LOGISTICS, size: 1, personnel: 200000}\n");
         CampaignSnapshot Sending(int held) => World(content, adjust: owner => owner with
@@ -153,7 +154,7 @@ public sealed class StrategicWorldProductionCheckTests
     [Fact]
     public void AnHourSendsEveryUnitUnderItsOwnNumber()
     {
-        // Each number once took a look at all transfers or crafts, which made such an hour last for minutes.
+        // The numbers alone: with a look at all transfers or crafts for each they were the same, and such an hour lasted for minutes.
         var content = Content("producedItems: {SUPPLY: 1}, transferTimes: [5]");
         var after = Played(content, World(content, amount: 49_999, adjust: static owner => owner with { Transfers = [new(7, 9, CampaignTransferKind.Item, "SUPPLY", 1)] }));
         Assert.Equal(Enumerable.Range(7, 50_000), after.Bases[0].Transfers.Select(static transfer => transfer.Id));
@@ -178,6 +179,71 @@ public sealed class StrategicWorldProductionCheckTests
         // The day's transfers arrive in the hour of the same tick.
         var arrived = Assert.Single(Restore(content, snapshot).Execute(new AdvanceCampaignTime(1)).Events.OfType<SuppliesArrived>());
         Assert.Equal([5, 6], arrived.TransferIds);
+    }
+
+    [Theory]
+    [InlineData("buyItem")]
+    [InlineData("transformation")]
+    [InlineData("clone")]
+    [InlineData("buyCraft")]
+    [InlineData("event")]
+    public void ANumberThatACommandOrAnEventTookIsNotGivenAgainAfterARuleLoweredTheCounter(string taker)
+    {
+        // A production leaves the counter above all numbers; another giver takes one; a research lowers the counter to it, and the production goes on.
+        // The ticks run on the campaign itself, which keeps what it knows of its counters. A shadow starts without that and searches again, so that
+        // in the game all this has to come together in one tick.
+        var craft = taker is "buyCraft" or "event";
+        var counter = craft ? "SHIP" : "oxcePortTransfer";
+        var content = Content(craft ? "producedItems: {SHIP: 1}, category: STR_CRAFT" : "producedItems: {SUPPLY: 1}, transferTimes: [30]", $$"""
+              - {type: PADS, mapName: LOGISTICS, size: 1, crafts: 5}
+            crafts:
+              - {type: SHIP, costBuy: 1}
+            research:
+              - {name: LOWERS, cost: 1, decreaseCounter: [{{counter}}]}
+            soldierTransformation:
+              - {name: TO_ITEM, producedItem: SUPPLY, transferTime: 30, allowsLiveSoldiers: true, allowedSoldierTypes: [RECRUIT]}
+              - {name: TO_CLONE, createsClone: true, transferTime: 30, allowsLiveSoldiers: true, allowedSoldierTypes: [RECRUIT]}
+            """);
+        var recruit = CreateSnapshot(content, "Production checks").Bases[0].Soldiers.First(static soldier => soldier.RuleId == "RECRUIT");
+        recruit = recruit with { Personal = recruit.Personal! with { CraftType = "", CraftId = 0 } };
+        var snapshot = World(content, amount: 2, assigned: 1, adjust: owner => owner with
+        {
+            Soldiers = [recruit],
+            Research = [new("LOWERS", 1, 0, 1)],
+            Facilities = [.. owner.Facilities, new("PADS", 0, 5, 0, 0, false, false, false)],
+        });
+        snapshot = snapshot.WithNextId(counter, 1) with
+        {
+            Time = new(1, 1, 1, 1999, 22, 59, 55),
+            World = taker != "event" ? snapshot.World : snapshot.World with
+            {
+                Events = [new("GIVES_SHIP", 60) { PreservationKey = "event:generated:GIVES_SHIP:1" }],
+                GeneratedEvents = new Dictionary<string, int> { ["GIVES_SHIP"] = 1 },
+            },
+        };
+        var campaign = Restore(content, snapshot);
+        Direct(() => campaign.Execute(new AdvanceCampaignTime(1)));
+        var owner = campaign.Capture().Bases[0].Id;
+        if (taker.StartsWith("buy", StringComparison.Ordinal))
+        {
+            var quote = Assert.IsType<LogisticsQuoted>(Assert.Single(campaign.Execute(new PrepareLogisticsQuote(owner, LogisticsOperation.Purchase)).Events)).Quote;
+            var row = quote.Rows.First(row => row.RuleId == (craft ? "SHIP" : "SUPPLY"));
+            Assert.IsType<LogisticsOrderCompleted>(Assert.Single(campaign.Execute(new SubmitLogisticsOrder(quote.Id, [new(row.Id, 1)])).Events));
+        }
+        else if (taker != "event")
+            Assert.IsType<CampaignSoldierTransformed>(campaign.Execute(new TransformCampaignSoldier(owner, recruit.Id, taker == "clone" ? "TO_CLONE" : "TO_ITEM")).Events[0]);
+        while (campaign.Time.Day == 1)
+        {
+            Direct(() => campaign.Execute(new AdvanceCampaignTime(360)));
+            if (campaign.GetQuery<ICampaignEventWindowQuery>()!.QueryEventWindows().Count != 0) campaign.Execute(new AcknowledgeCampaignEvent());
+        }
+        var after = campaign.Capture();
+        Assert.Contains("LOWERS", after.CompletedResearch);
+        var ids = craft ? after.Bases[0].Crafts.Concat(after.Bases[0].Transfers.Select(static transfer => transfer.Craft).OfType<CraftSnapshot>()).Select(static held => held.Id)
+            : after.Bases[0].Transfers.Select(static transfer => transfer.Id);
+        Assert.Equal([1, 2, 3], ids.Order());
+        Assert.Equal(4, after.NextIds[counter]);
+        Reload(content, campaign, 17, "taken-number.sav");
     }
 
     [Fact]

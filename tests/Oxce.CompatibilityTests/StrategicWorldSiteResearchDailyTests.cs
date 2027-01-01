@@ -11,33 +11,6 @@ public sealed class StrategicWorldSiteResearchDailyTests
 {
     [Theory]
     [InlineData(0)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void DailyPrefixForecastMatchesExecutionWithoutMutation(int mode)
-    {
-        var content = Content(mode);
-        var initial = Snapshot(content, mode);
-        initial = initial with { World = initial.World with { MissionSites = [] } };
-        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        long work = 0;
-        Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var prefix, includeDiscoveries: true));
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        Assert.Equal(work, prefix.Work);
-        long exhausted = 1_000_000;
-        Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref exhausted, out _, includeDiscoveries: true));
-        AdvanceUnblocked(campaign, 1);
-        var after = campaign.Capture();
-        Assert.Equal(after.CompletedResearch.Order(StringComparer.Ordinal), prefix.CompletedResearch!.Order(StringComparer.Ordinal));
-        Assert.Equivalent(after.ResearchRuleStatus, prefix.ResearchStatuses, strict: true);
-        Assert.Equal(after.ResearchScores[^1] - before.ResearchScores[^1], prefix.ScoreChange);
-        Assert.Equal(after.ResearchDiary.Count - before.ResearchDiary.Count, prefix.DiaryEntries);
-        Assert.Equal(after.Bases[0].Research.Select(project => project.RuleId).Order(StringComparer.Ordinal),
-            prefix.ActiveResearch![after.Bases[0].Id].Order(StringComparer.Ordinal));
-    }
-
-    [Theory]
-    [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]

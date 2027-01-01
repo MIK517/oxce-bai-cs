@@ -16,8 +16,10 @@ public sealed class StrategicReturnedItemsTests
         items:
           - {type: CLIP, clipSize: 1}
           - {type: TANK, fixedWeapon: true, clipSize: 3, compatibleAmmo: [CLIP]}
+          - {type: BAD_TANK, fixedWeapon: true, vehicleFixedAmmoSlot: 4}
         units:
           - {type: TANK, armor: VEHICLE_ARMOR}
+          - {type: BAD_TANK, armor: VEHICLE_ARMOR}
         craftWeapons:
           - {type: GUN, ammoMax: 10, rearmRate: 1, launcher: LOCKED, clip: CLIP}
           - {type: BAD_GUN, ammoMax: 0, rearmRate: 0, launcher: LOCKED, clip: BULKY}
@@ -27,11 +29,13 @@ public sealed class StrategicReturnedItemsTests
         facilities:
           - {type: SHOP, mapName: LOGISTICS, size: 1, workshops: 10}
           - {type: RETURNS, mapName: LOGISTICS, buildTime: 2, buildCostItems: {BULKY: {build: 3, refund: 2}}}
-          - {type: OVER, mapName: LOGISTICS, buildTime: 2, buildOverFacilities: [RETURNS]}
+          - {type: OVER, mapName: LOGISTICS, buildTime: 2, buildOverFacilities: [RETURNS, STORE]}
+          - {type: STORE, mapName: LOGISTICS, storage: 5}
+          - {type: CROWD, mapName: LOGISTICS, personnel: 2000000000}
 
         """, extraRulesAfterOverlays: true);
 
-    private static CampaignState Campaign(RuntimeContent content, string item, int held, string weapon)
+    private static CampaignState Campaign(RuntimeContent content, string item, int held, string weapon, string vehicle = "TANK")
     {
         var snapshot = CreateSnapshot(content, "Returned items");
         var owner = snapshot.Bases[0];
@@ -43,12 +47,13 @@ public sealed class StrategicReturnedItemsTests
                 Status = "STR_READY",
                 Weapons = [null, new(weapon, weapon == "GUN" ? 4 : 0)],
                 Items = new Dictionary<string, int> { ["BULKY"] = 1 },
-                Vehicles = [new("TANK", 3)],
+                Vehicles = [new(vehicle, 3)],
             } }],
             Soldiers = [.. owner.Soldiers.Take(1).Select(static soldier => soldier with { Personal = soldier.Personal! with { CraftType = "", CraftId = 0 } })],
             Engineers = 0,
             Items = new Dictionary<string, int> { ["SUPPLY"] = 5, [item] = held },
-            Facilities = [.. owner.Facilities, new("SHOP", 1, 0, 0, 0, false, false, false), new("RETURNS", 0, 1, 0, 0, false, false, false)],
+            Facilities = [.. owner.Facilities, new("SHOP", 1, 0, 0, 0, false, false, false), new("RETURNS", 0, 1, 0, 0, false, false, false),
+                new("STORE", 1, 1, 0, 0, false, false, false)],
             Productions = [new("REFUNDED", 2, 0, 1, false, false, false, new Dictionary<string, int>())],
         };
         return CampaignState.Restore(snapshot with { Bases = [owner] }, content, new SplitMix64RandomSource(17));
@@ -64,6 +69,7 @@ public sealed class StrategicReturnedItemsTests
             "cancel" => new ConfigureProductionProject(owner.Id, "REFUNDED", 0, 1, Cancel: true),
             "weapon" => new EquipCraftWeapon(owner.Id, "SHIP", craft, 1, ""),
             "vehicle" => new ChangeCraftVehicle(owner.Id, "SHIP", craft, "TANK", Add: false),
+            "sell" => new PrepareLogisticsQuote(owner.Id, LogisticsOperation.Sell),
             // VEHICLE_ARMOR has no item, so the old armor's returns.
             "armor" => new EquipSoldierArmor(owner.Id, owner.Soldiers[0].Id, "VEHICLE_ARMOR"),
             "dismantle" => new DismantleCampaignFacility(owner.Id, 0, 1),
@@ -99,11 +105,68 @@ public sealed class StrategicReturnedItemsTests
     [Theory]
     [InlineData("start")]
     [InlineData("weapon")]
+    [InlineData("sell")]
     public void ACommandThatCannotCountAWeaponsClipsIsBlockedBeforeAnyChange(string kind)
     {
         var campaign = Campaign(Content, "SUPPLY", 5, "BAD_GUN");
+        if (kind == "sell")
+        {
+            // What the craft carries overfills the stores: the quote of a sale then lists it too.
+            var snapshot = campaign.Capture();
+            var owner = snapshot.Bases[0];
+            owner = owner with { Crafts = [owner.Crafts[0] with { Logistics = owner.Crafts[0].Logistics! with { Items = new Dictionary<string, int> { ["BULKY"] = 1_000_000 } } }] };
+            campaign = CampaignState.Restore(snapshot with { Bases = [owner], Options = snapshot.Options with { StorageLimitsEnforced = true } },
+                Content, new SplitMix64RandomSource(17));
+        }
+
         AssertBlocked(campaign, Command(kind, campaign.Capture()), "Craft weapon clip divisor must be positive.");
     }
+
+    [Fact]
+    public void ASaleOfACraftWhoseClipsCannotBeCountedIsBlockedBeforeAnyChange()
+    {
+        var campaign = Campaign(Content, "SUPPLY", 5, "BAD_GUN");
+        var quote = Quoted(campaign);
+        var row = Assert.Single(quote.Rows, static row => row.Kind == CampaignTransferKind.Craft);
+        AssertBlocked(campaign, new SubmitLogisticsOrder(quote.Id, [new(row.Id, 1)]), "Craft weapon clip divisor must be positive.");
+
+        row = Assert.Single(quote.Rows, static row => row.RuleId == "SUPPLY");
+        Assert.IsType<LogisticsOrderCompleted>(Assert.Single(campaign.Execute(new SubmitLogisticsOrder(quote.Id, [new(row.Id, 1)])).Events));
+        Assert.Equal(4, campaign.Capture().Bases[0].Items["SUPPLY"]);
+    }
+
+    /// <summary>The size of the stores is asked where nothing can be refused, so clips that cannot be counted take no room.</summary>
+    [Theory]
+    [InlineData("dismantle", "BAD_GUN", "TANK")]
+    [InlineData("build", "BAD_GUN", "TANK")]
+    [InlineData("dismantle", "GUN", "BAD_TANK")]
+    public void AStoreGoesWhereACraftsClipsCannotBeCounted(string kind, string weapon, string vehicle)
+    {
+        var campaign = Campaign(Content, "SUPPLY", 5, weapon, vehicle);
+        // The clips of GUN and TANK have no size.
+        Assert.Equal(Campaign(Content, "SUPPLY", 5, "GUN").QueryStores(0).UsedStores, campaign.QueryStores(0).UsedStores);
+        var id = campaign.Capture().Bases[0].Id;
+        ICampaignCommand command = kind == "dismantle" ? new DismantleCampaignFacility(id, 1, 1) : new BuildCampaignFacility(id, "OVER", 1, 1);
+        Assert.Empty(campaign.Execute(command).Events.OfType<CampaignActionBlocked>());
+        Assert.DoesNotContain(campaign.Capture().Bases[0].Facilities, static facility => facility.RuleId == "STORE");
+        Assert.Null(campaign.QueryFault());
+    }
+
+    [Fact]
+    public void AQuoteWhoseNumbersPassTheRangeIsBlocked()
+    {
+        var snapshot = Campaign(Content, "SUPPLY", 5, "GUN").Capture();
+        var owner = snapshot.Bases[0];
+        owner = owner with
+        {
+            Facilities = [.. owner.Facilities, new("CROWD", 2, 0, 0, 0, false, false, false), new("CROWD", 2, 1, 0, 0, false, false, false)],
+        };
+        var campaign = CampaignState.Restore(snapshot with { Bases = [owner] }, Content, new SplitMix64RandomSource(17));
+        AssertBlocked(campaign, new PrepareLogisticsQuote(owner.Id, LogisticsOperation.Sell), OutOfRange("a quote"));
+    }
+
+    private static LogisticsQuote Quoted(CampaignState campaign) => Assert.IsType<LogisticsQuoted>(Assert.Single(
+        campaign.Execute(new PrepareLogisticsQuote(campaign.Capture().Bases[0].Id, LogisticsOperation.Sell)).Events)).Quote;
 
     private static void AssertBlocked(CampaignState campaign, ICampaignCommand command, string reason)
     {

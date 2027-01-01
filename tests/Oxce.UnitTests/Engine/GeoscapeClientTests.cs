@@ -673,7 +673,8 @@ public sealed class GeoscapeClientTests
     {
         var content = CampaignLogisticsTests.LoadFixture();
         var campaign = Placed(content);
-        var client = Client(campaign, content, save: () => throw new IOException("Disk full."),
+        Exception failure = new IOException("Disk full.");
+        var client = Client(campaign, content, save: () => throw failure,
             load: () => throw new FileNotFoundException("No quick save."));
         var start = campaign.QueryOverview().Time;
         Key(client, 'b');
@@ -685,6 +686,9 @@ public sealed class GeoscapeClientTests
 
         Key(client, 0x4000003E);
         Assert.Equal("Disk full.", client.Status);
+        failure = new FormatException("Too large.");
+        Key(client, 0x4000003E);
+        Assert.Equal("Too large.", client.Status);
         Key(client, 0x40000042);
         Assert.Equal("No quick save.", client.Status);
         Assert.Empty(client.Popups);

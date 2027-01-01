@@ -297,7 +297,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         {
             var type = rules.Crafts.GetExternalId(craftRule);
             var craftId = NextCraftId(type);
-            _nextIds[type] = checked(craftId + 1);
+            TakeNumber(type, craftId);
             var key = FormattableString.Invariant($"created:{Identity.Id}:craft:{type}:{craftId}");
             if (Options.GeoscapeEventsInstantDelivery)
                 hq.Crafts.Add(new(craftRule, craftId) { PreservationKey = key, Logistics = ProducedCraftLogistics(hq, craftRule) });

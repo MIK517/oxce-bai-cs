@@ -27,15 +27,6 @@ public sealed class StrategicWorldDailyResearchCounterAlternativeTests
             {
                 var initial = Snapshot(content, seed, start, withSite);
                 var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
-                long work = 0;
-                Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out _));
-                work = 0;
-                Assert.True(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref work, out var forecast));
-                Assert.Equal(2, forecast.DiscoveryAlternatives.Count);
-                Assert.False(forecast.CounterChangesAreCommon);
-                Assert.Empty(forecast.CounterChanges);
-                Assert.All(forecast.DiscoveryAlternatives, branch => Assert.True(branch.CounterChangesAreCommon));
-                Assert.Equivalent(initial, campaign.Capture(), strict: true);
                 AdvanceUnblocked(campaign, 1);
                 var after = campaign.Capture();
                 var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;
@@ -53,12 +44,12 @@ public sealed class StrategicWorldDailyResearchCounterAlternativeTests
     }
 
     [Fact]
-    public void UnsafeCounterAlternativeRefusesWithoutSelectingAReward()
+    public void ACounterPastTheRangeWithEveryRewardRefusesTheTick()
     {
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = Content(0);
         var initial = Snapshot(content, 17, int.MaxValue, false);
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), "Research custom counters exceed the supported range.");
+        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)), OutOfRange("the day's tick"));
     }
 
     internal static RuntimeContent Content(int mode, bool withSite = false) =>

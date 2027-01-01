@@ -174,7 +174,8 @@ public sealed class StrategicGeneratedMissionCheckTests
         campaign.TimeProfile = profile;
         AdvanceUnblocked(campaign, 1);
         Assert.Single(campaign.Capture().World.Missions);
-        Assert.Equal(2, profile.Entries.Single(static entry => entry.Name == CampaignTimeProfile.PreflightPrefix + "research").Calls);
+        // On the campaign, and on the shadow at the tick's start and after its half hour.
+        Assert.Equal(3, profile.Entries.Single(static entry => entry.Name == CampaignTimeProfile.PreflightPrefix + "battle").Calls);
     }
 
     private static void AssertPlays(bool hunting, string mission, string extra = "")

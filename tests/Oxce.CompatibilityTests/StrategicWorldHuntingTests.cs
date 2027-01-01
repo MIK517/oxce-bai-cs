@@ -340,25 +340,6 @@ public sealed partial class StrategicWorldHuntingTests
         Reload(content, campaign, 81, "safe-lookup-counters.sav");
     }
 
-    [Fact]
-    public void UnknownResearchCounterWorkMarksTheTickAtTheDiaryBudget()
-    {
-        var counters = string.Join(", ", Enumerable.Repeat("WORK_COUNTER", 1001));
-        var content = Load($"research: [{{name: COUNTER_WORK_TOPIC, cost: 1, getOneFree: [COUNTER_WORK_A, COUNTER_WORK_B], increaseCounter: [{counters}]}}, {{name: COUNTER_WORK_A, cost: 1, repeatable: true}}, {{name: COUNTER_WORK_B, cost: 1, repeatable: true}}]\nfacilities: [{{type: COUNTER_WORK_LAB, mapName: LOGISTICS, labs: 1}}]\n");
-        var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 23, 59, 55), World = WorldSnapshot.Empty };
-        var owner = initial.Bases[0] with
-        {
-            Crafts = [],
-            Soldiers = [],
-            Facilities = [.. initial.Bases[0].Facilities, new("COUNTER_WORK_LAB", 1, 1, 0, 0, false, false, false)],
-            Research = [new("COUNTER_WORK_TOPIC", 1, 0, 1)]
-        };
-        initial = initial with { Bases = Enumerable.Range(0, 1001).Select(index => owner with { Id = index }).ToArray() };
-        var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
-        // The bounded reward search runs in the earlier diary forecast; its exhausted budget promotes the tick (ADR 0048).
-        AssertTimeBlocked(campaign, "Research diary forecasts exceed the supported work limit.");
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -376,8 +357,9 @@ public sealed partial class StrategicWorldHuntingTests
                 Research = [new("COUNTER_OVERFLOW_TOPIC", 1, 0, 1)]
             }]
         };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)),
-            "Research custom counters exceed the supported range.");
+        var reason = OutOfRange("the day's tick");
+        if (randomReward) AssertTimeRefusedByItsDraws(content, initial, reason, static after => after.CompletedResearch.Contains("SAFE_REWARD"));
+        else AssertTimeRefused(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), reason);
     }
 
     [Fact]
@@ -401,7 +383,7 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void DifferentResearchRewardsKeepAtomicCraftIdentityForecastGuard()
+    public void DifferentResearchRewardsNumberAProducedCraftOnAShadow()
     {
         var content = Load("research: [{name: RANDOM_COUNTER_SOURCE, cost: 1, getOneFree: [RANDOM_COUNTER_A, RANDOM_COUNTER_B]}, {name: RANDOM_COUNTER_A, cost: 1, increaseCounter: [RANDOM_COUNTER_CRAFT]}, {name: RANDOM_COUNTER_B, cost: 1}]\ncrafts: [{type: RANDOM_COUNTER_CRAFT, fuelMax: 100, refuelRate: 40}]\nmanufacture: [{name: RANDOM_COUNTER_BIRTH, category: STR_CRAFT, time: 1, producedItems: {RANDOM_COUNTER_CRAFT: 1}}]\nfacilities: [{type: RANDOM_COUNTER_LAB_WORKSHOP, mapName: LOGISTICS, labs: 1, workshops: 1}]\n");
         var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 23, 59, 55) };
@@ -457,7 +439,7 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void DailyResearchCounterProjectionMatchesNativePrimaryOrdering()
+    public void DailyResearchCountersMatchNativePrimaryOrdering()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         foreach (var bonus in new[] { false, true })
@@ -479,12 +461,6 @@ public sealed partial class StrategicWorldHuntingTests
                 };
                 if (row[2].GetBoolean()) initial = initial with { Bases = [initial.Bases[0], initial.Bases[0] with { Id = 1, Crafts = [], Soldiers = [] }] };
                 var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(81));
-                var before = campaign.Capture();
-                long work = 0;
-                Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast));
-                Assert.Equivalent(before, campaign.Capture(), strict: true);
-                Assert.All(forecast.CounterChanges, change => Assert.Equal("COUNTER_TRACE", change.Name));
-                TestFixtures.AssertJsonEqual(row[4], JsonSerializer.SerializeToUtf8Bytes(forecast.CounterChanges.Select(change => change.Increase)));
                 var result = campaign.Execute(new AdvanceCampaignTime(1));
                 Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
                 Assert.Single(result.Events.OfType<CampaignResearchCompleted>());
@@ -1790,7 +1766,7 @@ public sealed partial class StrategicWorldHuntingTests
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "direct-refund-before.sav");
         if (stock == int.MaxValue)
         {
-            AssertTimeBlocked(campaign, "Research refunds exceed the supported stock range.");
+            AssertTimeBlocked(campaign, OutOfRange("the day's tick"));
             return;
         }
         Assert.Empty(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>());
@@ -1988,42 +1964,6 @@ public sealed partial class StrategicWorldHuntingTests
         }
     }
 
-    [Fact]
-    public void DailyResearchDiscoveryForecastBypassesTheStockOnlyShortcut()
-    {
-        using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
-        var row = TestFixtures.Rows(oracle.RootElement, "researchRewardRows").First(value =>
-            !value[0].GetBoolean() && !value[1].GetBoolean() && value[2].GetInt32() == 0 &&
-            value[3].GetInt32() == 0 && !value[4].GetBoolean());
-        Assert.Equal(1, row[5].GetInt32());
-        var content = Load("research: [{name: STOCK_FREE_SOURCE, cost: 1, getOneFree: [STOCK_FREE_REWARD]}, {name: STOCK_FREE_REWARD, cost: 1}]\nfacilities: [{type: STOCK_FREE_LAB, mapName: LOGISTICS, labs: 1}]\n");
-        var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 23, 59, 55) };
-        initial = initial with
-        {
-            World = new(),
-            Bases = [initial.Bases[0] with
-            {
-                Research = [new("STOCK_FREE_SOURCE", 1, 0, 1)],
-                Facilities = [.. initial.Bases[0].Facilities, new("STOCK_FREE_LAB", 1, 1, 0, 0, false, false, false)],
-            }],
-        };
-        var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "stock-free-before.sav");
-        var before = campaign.Capture();
-        long work = 0;
-        Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var stockOnly));
-        Assert.Null(stockOnly.CompletedResearch);
-        long limitedWork = 1_000_000;
-        Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref limitedWork, out var refused, includeDiscoveries: true));
-        Assert.Null(refused.CompletedResearch);
-        Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var discovery, includeDiscoveries: true));
-        Assert.NotNull(discovery.CompletedResearch);
-        Assert.Contains("STOCK_FREE_REWARD", discovery.CompletedResearch);
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
-        AdvanceUnblocked(campaign, 1);
-        Assert.Equal(campaign.Capture().CompletedResearch.Order(StringComparer.Ordinal), discovery.CompletedResearch.Order(StringComparer.Ordinal));
-        Reload(content, campaign, 81, "stock-free-after.sav");
-    }
-
     [Theory]
     [InlineData()]
     [InlineData(true)]
@@ -2065,14 +2005,8 @@ public sealed partial class StrategicWorldHuntingTests
                 }]
                 };
                 var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "discovery-refund-before.sav");
-                var before = campaign.Capture();
-                long work = 0;
-                Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast, includeDiscoveries: true));
-                Assert.NotNull(forecast.CompletedResearch);
-                Assert.Equivalent(before, campaign.Capture(), strict: true);
                 Assert.Empty(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CampaignActionBlocked>());
                 var after = campaign.Capture();
-                Assert.Equal(after.CompletedResearch.Order(StringComparer.Ordinal), forecast.CompletedResearch.Order(StringComparer.Ordinal));
                 var fuel = after.Bases[0].Crafts.Single(craft => craft.RuleId == "DISCOVERY_HUNT").Logistics!.Fuel;
                 var actual = JsonSerializer.SerializeToUtf8Bytes(new object[]
                 {
@@ -2135,24 +2069,11 @@ public sealed partial class StrategicWorldHuntingTests
                     Research = [new("REWARD_SOURCE", 0, 0, 100)] }]
                 };
                 var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "reward-stocks-before.sav");
-                var before = campaign.Capture();
-                long work = 0;
-                var supported = campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast, includeDiscoveries: true);
-                Assert.Equivalent(before, campaign.Capture(), strict: true);
                 if (!group.Key.Sequential && row[2].GetInt32() == 0 && row[3].GetInt32() == 0 && row[4].GetBoolean())
                 {
-                    Assert.False(supported);
-                    long worldWork = 0;
-                    Assert.True(campaign.ResearchPreflight.TryForecastDailyWorldStocks(ref worldWork, out var worldForecast));
-                    Assert.Equal(2, worldForecast.DiscoveryAlternatives.Count);
-                    Assert.Equal(1, worldForecast.ArrivalUncertainty[owner.Id]["SUPPLY"]);
-                    Assert.Equivalent(before, campaign.Capture(), strict: true);
                     AdvanceUnblocked(campaign, 1);
                     var selected = campaign.Capture();
                     var chosen = selected.CompletedResearch.Contains("REWARD_A") ? "REWARD_A" : "REWARD_B";
-                    var branch = Assert.Single(worldForecast.DiscoveryAlternatives, alternative => alternative.CompletedResearch!.Contains(chosen));
-                    Assert.Equal(selected.CompletedResearch.Order(StringComparer.Ordinal), branch.CompletedResearch!.Order(StringComparer.Ordinal));
-                    Assert.Equal(branch.Arrivals[owner.Id].Sum(arrival => arrival.Value) - 1, selected.Bases[0].Items.GetValueOrDefault("SUPPLY"));
                     Assert.Equal(99, selected.Bases[0].Crafts.Single(craft => craft.RuleId == "REWARD_HUNT").Logistics!.Fuel);
                     Assert.True(selected.World.Ufos[0].Hunting);
                     Assert.Single(selected.Bases[1].Research);
@@ -2164,9 +2085,6 @@ public sealed partial class StrategicWorldHuntingTests
                 var result = campaign.Execute(new AdvanceCampaignTime(1));
                 Assert.Empty(result.Events.OfType<CampaignActionBlocked>());
                 var after = campaign.Capture();
-                Assert.True(supported);
-                Assert.NotNull(forecast.CompletedResearch);
-                Assert.Equal(after.CompletedResearch.Order(StringComparer.Ordinal), forecast.CompletedResearch.Order(StringComparer.Ordinal));
                 var discoveries = Assert.Single(result.Events.OfType<CampaignResearchCompleted>()).Discoveries;
                 var bonus = row[5].GetInt32();
                 Assert.Equal(bonus != 0, after.World.Ufos[0].Hunting);
@@ -2549,7 +2467,7 @@ public sealed partial class StrategicWorldHuntingTests
     [Fact]
     public void MixedFutureProductionRunsOnAShadowAndStopsAtTheTransferIdentityRange()
     {
-        var content = Load("crafts: [{type: MIXED_ID_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, autoPatrol: true}]\nmanufacture: [{name: MIXED_UNFORECAST_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, randomProducedItems: [[1, {SUPPLY: 1}], [1, {BULKY: 1}]], transferTimes: [1]}, {name: MIXED_FIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, transferTimes: [1]}]\nfacilities: [{type: MIXED_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
+        var content = Load("crafts: [{type: MIXED_ID_HUNT, speedMax: 2000, damageMax: 100, fuelMax: 100, refuelRate: 40, autoPatrol: true}]\nmanufacture: [{name: MIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, randomProducedItems: [[1, {SUPPLY: 1}], [1, {BULKY: 1}]], transferTimes: [1]}, {name: MIXED_FIXED_PRODUCT, time: 1, producedItems: {SUPPLY: 0}, transferTimes: [1]}]\nfacilities: [{type: MIXED_ID_WORKSHOP, mapName: LOGISTICS, workshops: 2}]\n");
         var initial = HuntingSnapshot(content).WithCraft("SHIP", craft => craft with
         {
             RuleId = "MIXED_ID_HUNT",
@@ -2572,7 +2490,7 @@ public sealed partial class StrategicWorldHuntingTests
             {
                 Items = new Dictionary<string, int>(),
                 Facilities = [.. initial.Bases[0].Facilities, new("MIXED_ID_WORKSHOP", 1, 1, 0, 0, false, false, false)],
-                Productions = [new("MIXED_UNFORECAST_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>()),
+                Productions = [new("MIXED_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>()),
                     new("MIXED_FIXED_PRODUCT", 1, 0, 1, false, false, false, new Dictionary<string, int>())],
             }],
         };
@@ -3476,18 +3394,6 @@ public sealed partial class StrategicWorldHuntingTests
     }
 
     [Fact]
-    public void EmptyProtectedRewardGroupsCountTowardScoreForecastWork()
-    {
-        var groups = string.Join(", ", Enumerable.Range(0, 1001).Select(index => $"EMPTY_SCORE_GATE_{index}: []"));
-        var gates = string.Join(", ", Enumerable.Range(0, 1001).Select(index => $"{{name: EMPTY_SCORE_GATE_{index}, cost: 1}}"));
-        var content = Load(overlay: $"research: [{{name: EMPTY_SCORE_SOURCE, cost: 1, getOneFreeProtected: {{{groups}}}}}, {gates}]\n");
-        var initial = HuntingSnapshot(content) with { Time = new(1, 1, 1, 1999, 23, 59, 55), World = new() };
-        var owner = initial.Bases[0] with { Crafts = [], Soldiers = [], Transfers = [], Productions = [], Scientists = 0, Engineers = 0, Research = [new("EMPTY_SCORE_SOURCE", 0, 1, 1)] };
-        initial = initial with { Bases = Enumerable.Range(0, 1001).Select(id => owner with { Id = id }).ToArray() };
-        AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), "Research score forecasts exceed the supported work limit.");
-    }
-
-    [Fact]
     public void ExistingTransfersConsumePersonnelProductionPopulationCapacity()
     {
         var content = Load(overlay: "manufacture: [{name: POPULATED_PERSONNEL, time: 1, producedItems: {SUPPLY: 0}, spawnedPersonType: STR_ENGINEER}]\nfacilities: [{type: POPULATED_PERSONNEL_WORKSHOP, mapName: LOGISTICS, workshops: 1}]\n");
@@ -3592,7 +3498,7 @@ public sealed partial class StrategicWorldHuntingTests
             Bases = [initial.Bases[0] with { Research = [new("RECOVERY_TOPIC", 0, 1, 1)], Items = new Dictionary<string, int> { ["RECOVERY_OUTPUT"] = int.MaxValue - (cancel ? 0 : 1) } }]
         };
         var campaign = Reload(content, CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)), 81, "corpse-limit.sav");
-        if (!cancel) AssertTimeBlocked(campaign, "Research refunds exceed the supported stock range.");
+        if (!cancel) AssertTimeBlocked(campaign, OutOfRange("the day's tick"));
         else
         {
             var before = JsonSerializer.SerializeToUtf8Bytes(campaign.Capture());

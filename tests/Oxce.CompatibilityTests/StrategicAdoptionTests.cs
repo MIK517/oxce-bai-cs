@@ -59,7 +59,7 @@ public sealed class StrategicAdoptionTests
         "CampaignState._countryScriptFrame", "CampaignState._countryScriptInputs", "CampaignState._countryScriptOutputs", "CampaignState._commendationInputs",
         "CampaignState._monthlyCountries", "CampaignState._priceFrame", "CampaignState._priceDefaults", "CampaignState._priceItemReferences",
         "CampaignState._priceInputs", "CampaignState._priceOutput", "CampaignState._priceInvocations", "CampaignState._priceSharedInvocations",
-        "CampaignState._priceTime", "CampaignState._researchCountersPresent", "CampaignState._researchEventWeightsFit",
+        "CampaignState._priceTime",
         "CampaignState._content", "CampaignState._random", "CampaignState._transactionGate", "CampaignState._handlers", "CampaignState.UserOptions",
         "CampaignState._timeProfile", "CampaignState._scriptTags", "CampaignState.Identity", "CampaignState.Options", "CampaignState._battleTerrainFiles",
         "CampaignState.Difficulty", "CampaignState._actor", "CampaignState._faulted", "CampaignState._comparedShadows", "CampaignWorld.campaign>P", "CampaignWorld._damagedBase",

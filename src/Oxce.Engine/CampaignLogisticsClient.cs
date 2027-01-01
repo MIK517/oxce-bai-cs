@@ -418,7 +418,8 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                 _row = Math.Clamp(_row + (key == 0x40000051 ? 1 : -1), 0,
                     Math.Max(0, _screen.Stores.Items.Count + _screen.Stores.Transfers.Count - 1));
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or OverflowException or ArgumentException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or
+                                              InvalidOperationException or ArgumentException or OverflowException or FormatException)
         {
             _message = exception.Message;
         }

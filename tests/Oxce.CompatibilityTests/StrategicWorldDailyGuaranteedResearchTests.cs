@@ -27,19 +27,11 @@ public sealed class StrategicWorldDailyGuaranteedResearchTests
         {
             var initial = Snapshot(content, mode, seed);
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
-            var before = campaign.Capture();
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast, includeDiscoveries: true));
-            Assert.Contains("STOP_GUARANTEED", forecast.CompletedResearch!);
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             Assert.Contains("STOP_GUARANTEED", after.CompletedResearch);
             Assert.Empty(after.World.Events);
             Assert.Equal(2, after.World.GeneratedEvents["EVENT_GUARANTEED"]);
-            Assert.Equal(forecast.CompletedResearch!.Order(StringComparer.Ordinal), after.CompletedResearch.Order(StringComparer.Ordinal));
-            Assert.Equal(forecast.ScoreChange, after.ResearchScores[^1] - before.ResearchScores[^1]);
-            Assert.Equal(forecast.DiaryEntries, after.ResearchDiary.Count - before.ResearchDiary.Count);
             var control = CampaignState.Restore(initial with { World = initial.World with { Events = [] } }, content, new SplitMix64RandomSource(seed));
             AdvanceUnblocked(control, 1);
             Assert.Equivalent(control.Capture(), after, strict: true);

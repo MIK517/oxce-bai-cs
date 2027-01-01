@@ -26,7 +26,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S10 the forecasts of hunting, crafts and fuel | Done (2027-01-01) |
 | S11 the month and the entry into the world | Done (2027-01-01) |
 | S12 the forecasts of production, transfers and servicing | Done (2027-01-01) |
-| S13 the forecasts of research | Planned |
+| S13 the forecasts of research | Done (2027-01-01) |
 | S14 what is left made plain | Planned |
 | S15 the newborn UFO of the reference | Planned |
 | S16 manufacture shortcuts | Planned |
@@ -920,7 +920,7 @@ stands, as before, so the screen can name a value that no tick uses. `Production
 | "Production references an unresolved item or craft.", "Random production references an invalid item quantity or ID." (the ID), for a tick | Nothing reaches it: the content's load proves that each item and craft exists. The sentences stay for the start of a production |
 | An unknown `spawnedPersonType` | Played: nobody is made, as in `Production::step`. The start of a production still refuses it |
 | "Craft production exceeds the supported population limit.", "Soldier production ..." | Moved: `RequireProductionPopulation`, same sentences: 100,000 crafts or soldiers, which end the loop over a number of a rule or a save |
-| "Production personnel arrivals exceed the supported population limit.", "Production item arrivals ...", "Production craft arrivals ..." (the last two were made of the first by `Replace`) | Moved: `RequireProductionTransfers`, same sentences, for the unit that sends one: 50,000 transfers of all kinds, where it was 100,000. The reader refuses a save of more than a million nodes, which 100,000 transfers of items are; one with 50,000 reloads |
+| "Production personnel arrivals exceed the supported population limit.", "Production item arrivals ...", "Production craft arrivals ..." (the last two were made of the first by `Replace`) | Moved: `RequireProductionTransfers`, same sentences, for the unit that sends one: 50,000 transfers of all kinds, where it was 100,000. The reader refuses a save of more than a million nodes, which 100,000 transfers of items or staff are; one with 50,000 of them reloads. Crafts and soldiers are three to eight times larger: since S13 a campaign that could not be read is not written |
 | "Craft production ID forecasts exceed the supported population limit." | Played: a craft's own limit above |
 | "Production personnel exceed the supported population range.", "Production captive populations exceed the supported range." | Refused by the validation of the shadow: "Base personnel including incoming transfers ...", "Alien containment usage for prison type ..." |
 | "Arrival exceeds the personnel quantity range." | Nothing reaches it: that validation counts the arrivals with the base's own. The sums are checked |
@@ -934,12 +934,60 @@ stands, as before, so the screen can name a value that no tick uses. `Production
 - **Commands that return items to the stores** run on the campaign itself, where a stock past its range stopped the campaign, a production's start and
   cancel after they had changed it. Each plans the stock on a copy by `PlanRefusal` now and is blocked with "A number computed in the start of a
   production exceeds the supported range." or its like: the start that uses up a craft, the cancel with a refund, a craft's weapon or vehicle taken
-  off, a changed armor, a facility dismantled or built over (`StrategicReturnedItemsTests`). A sale and a transformation asked already.
+  off, a changed armor, a facility dismantled or built over (`StrategicReturnedItemsTests`). A sale and a transformation asked already for the
+  overflow. A sale of a craft whose clips cannot be counted still stopped the campaign; it is blocked since S13.
 - **The cargo of a craft that is lost with its hangar** saturates a full stock (`AddToStores`), as what a debriefing recovers does (ADR 0044). A
   refusal would leave no way on: a finished battle has none, and the window of a base's defenses can be neither saved nor left. A tick in which
   missiles hit a base without defenses plays so too, where it was refused.
 - **An hour that sends or makes many** took time by the square of their number, since each new number looked at all transfers or crafts. A counter that
   is known to be above them is taken as it is (`TryNextNumber`, `TakeNumber`): 50,000 transfers took 26 s and take 2 s, 20,000 crafts 16 s and 0.2 s.
+  People still take the square: each new soldier looks at the numbers and the names of all others (`NextSoldierId`, `SpawnSoldier`).
+
+## S13 — Research (2027-01-01)
+
+Gone: `CampaignResearchStockForecast`, `CampaignResearchStockAlternatives`, `CampaignResearchCounterPreflight`, `CampaignResearchScorePreflight`,
+`ResearchScoreCapacity`, `ICampaignResearchPreflight`, `PreflightDailyResearch`, `PreflightDailyResearchDiary`, `PreflightResearchRecovery`, the preflight
+"research" with its order, the last four budgets with `BudgetMarkReasons`, and `ForecastLimits.Work` and `MaximumWorldWork`, which nothing read any more.
+No forecast of a tick is left: a shadow's preflight asks only what holds the clock.
+
+**What stays.** The proof of a mission's research grant (`MissionResearchForecast`, `CampaignMissionResearch.Grant`), `CapacityReason` of the counters for
+the debriefing, `ResearchRecoveryReason` for the cancel of a project and `WeightsFit` for the start of one: they run on the campaign itself and are as strict as they were.
+
+**Each deleted sentence with its reason** (ADR 0058). No check had to move: execution had each already.
+
+| Sentence | Reason |
+|---|---|
+| "Research diary forecasts ...", "Research recovery ...", "Research score forecasts ...", "Research custom counters exceed the supported work limit." | Played: budgets |
+| "Strategic event weights exceed the supported range." for a day | Refused by execution, same sentence: `SelectWeighted`, for a topic that is completed and for a free one that is drawn. Every topic of the content was asked before, so one such topic refused each day of its mod, with no project at all |
+| "Research progress exceeds the supported range." | Refused by execution: checked arithmetic, the general sentence |
+| "Research and production scores exceed the supported range." (a day's) | Refused by execution: `AddFinishedResearch`, the general sentence, for the sum of the topics that are discovered |
+| "Research diary exceeds its supported population or identity range." | Refused by execution, same sentence: `AppendResearchDiary`, for an entry that is written |
+| "Research refunds exceed the supported stock range." for a tick | Refused by execution: the checked stock, the general sentence. It stays for the cancel of a project |
+| "Research custom counters exceed the supported range." | Refused by execution: `CustomCounterValue.Apply`, the general sentence, in the order of the changes |
+| "Research arrivals exhaust the transfer identity range." | No tick was refused with it, as the projection's reason was not read. `QueueTransfer` refuses: "Transfer identity range is exhausted." |
+| "Daily research exceeds the supported world outcome limit." | Played: a limit of the projection, whose reason was not read |
+| "Score bounds are reversed." | Gone with its only function, `ResearchScoreCapacity`; nothing else computes bounds |
+
+- **A refusal follows the draw.** A day whose free topic would pass a limit is refused only when that topic is drawn: a score, a counter on its way, a third
+  entry of the diary by a lookup. The forecast took the worst choice. The scores' extremes on the way are checked against the reference's own
+  (`researchDailyScorePrefixRows`) by the two starts on either side of the limit.
+- **The tests** of the projections assert the outcomes of the reference still, which they did beside the forecast. The order of a reward's arrivals is read from
+  the base's transfers at the start of the hour. Eight that only met a budget, a projection or its limits are gone,
+  and the unit tests of `ResearchScoreCapacity`.
+- **The checks of execution** were taken out in one batch, and a test failed for each.
+
+**The six findings of the review of S12's fixes** are closed:
+
+- A number that an order, an event or a transformation takes goes through `TakeNumber` like a production's (M1). The counter was remembered as free otherwise, and a rule
+  that lowered it gave the number twice. A shadow starts without what the campaign knows, so this needed a production, another giver and the rule in one tick.
+- A campaign of more than 1,000,000 nodes is not written (M2, `YamlWriteOptions.MaxNodes`): the save before stays, and the player is told: by the menus, by the quick save
+  of the globe and of the developer command's base screens, and by the line of the exit's save. The limit of 50,000 transfers is
+  for items and staff, which come from a rule's number; its comment says so.
+- Where a craft's clips cannot be counted (M3: a weapon whose clip has no `clipSize` and whose `rearmRate` is 0), they take no room in the stores (`CraftLogistics.StoredSize`).
+  Dismantling or building over a store, the query of the stores, an airborne transfer, a base's damage and the debriefing's report ask that size, and a refusal there stopped
+  the campaign or left a battle without an end; the reference divides by zero. What returns such clips to the stores is refused still: the sale of that craft, and the quote of a sale
+  from overfull stores, which lists what the crafts carry. A quote whose numbers pass the range is blocked too.
+- The comment of the test with 50,000 numbers, the sentence above on people, and two names of tests' rules (L1 to L3).
 
 ## Left to build on
 
@@ -977,8 +1025,7 @@ From this branch:
   `StrategicWorldFiveSecondEventTests` (a test for each clause and lasting state; `AssertDirect` runs the tick on the campaign
   itself), which a new event joins;
   `WorldPosition.Fold` for S15's raw point; `CloseInterceptionsOfRemovedCrafts` for any new way to remove a craft.
-- **S5:** `CampaignState.FiveSecondEvents` (counts the events asked for, in a test); `CampaignTimeProfile.FiveSecondEvents`; the budget
-  sentences, which `AssertTimeBlocked` takes for "plays" until each family takes its own.
+- **S5:** `CampaignState.FiveSecondEvents` (counts the events asked for, in a test); `CampaignTimeProfile.FiveSecondEvents`.
 - **S6:** `AllocateMarkerId` (every held number of a marker), `SiteIdentityAndTimer`; the third argument of
   `WorldAlienMissionGeneration.Choose` and `Total`, a sentence for the weights; `StrategicWorldTestSupport.OutOfRange`,
   `IdentityHeld` and `AssertTimeRefusedByItsDraws` (a tick that only some seeds refuse).
@@ -995,23 +1042,27 @@ From this branch:
   script joins; `StrategicEventProofTests` for the proof of a debriefing's event; `BattleDebriefingFinishTests.OutcomeArena`. A command that adopts a shadow ends by hand what an adoption leaves, as the quotes.
 - **S12:** `RequireProductionPopulation`, `RequireProductionTransfers`; `PlanRefusal` (a part of a command that works on copies), for any new command that returns
   items, with a row in `StrategicReturnedItemsTests`; `TryNextNumber` and `TakeNumber` for a number drawn in a loop; `StrategicWorldProductionCheckTests` (a saved project, an arrival and a craft or facility in service with one
-  value each), which a check of them joins; `CampaignPreflightOrder.Research`, the last preflight of the campaign's own.
+  value each), which a check of them joins; `CampaignPreflightOrder.Research`, the last preflight of the campaign's own (gone in S13).
+- **S13:** `StrategicWorldResearchCheckTests` (what a day's research cannot do), which a check of it joins; `StrategicWorldTestSupport.QueuedTransfers`
+  (how many a tick sent); `YamlWriteOptions.MaxNodes`. `TakeNumber` is how every giver of a transfer or a craft counts on.
 
 ## Next
 
-**S13, the forecasts of research** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S13).
+**S14, what is left made plain** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S14). No forecast of a tick is left, so what carried them goes.
 
-- What goes: `CampaignResearchStockForecast`, `CampaignResearchStockAlternatives`, `CampaignResearchCounterPreflight`, `CampaignResearchScorePreflight`,
-  `ResearchScoreCapacity`, the preflight parts of `CampaignResearchDiary` and `CampaignResearchRecovery`, and `PreflightDailyResearch` with its
-  registration, `_researchEventWeightsFit` and `CampaignPreflightOrder.Research`. With them the last four budgets of `BudgetMarkReasons`.
-- What stays: `ICampaignCustomCounters.CapacityReason` for the debriefing, which has no day or hour in it any more; the proof of a research grant (S6).
-- Values to check in execution first, each with a test that fails without it: the events' weights of a topic that is completed, a project's progress,
-  the scores, the diary's capacity and the numbers of its entries, a reward's stock and transfer, a refund's stock, the counters. Many are checked
-  arithmetic already. Look at each sentence of the forecasts ("Research refunds exceed ...", "... arrivals exhaust ...") for its own.
-- Before a sentence goes: its reason from ADR 0058.
-- `StrategicForecastBudgetTests` and `StrategicLongerTickTests` use `ResearchRecoveryWork` as their test handler's budget. No budget is left after S13:
-  what these tests still prove is for a plain reason, or goes with S14. `BudgetMarkReasons` is empty then, and `tools/generate-refusal-inventory.py` reads it.
-- Regenerate the inventories; the staged mode over the classes of research and of the days.
+- `ForecastLimits`: `Budget`, `Unbudgeted`, `UnbudgetedCeiling` and its override, `WorkBoundDivisor`. No check charges a budget since S13. Its sentences stay,
+  under a name that says what they are.
+- `CampaignCapabilityRegistry.Restriction` and `Promotable`; the class of marks in `tools/generate-refusal-inventory.py`, which is empty.
+- The shadow's preflight, the stage points ("month rollover", "event payloads"), `Restage` and the short check: each now asks only what holds the clock
+  (`CampaignPreflightOrder`, all up to `LastOfTheClock`), which the campaign asked already before the tick. Look first whether one of them can change within a tick,
+  as a window that the month or an event opens; what can must still be refused or played as today (`StrategicLongerTickTests`, `StrategicGeneratedMissionCheckTests`).
+- The fixtures' work bounds (`FixtureWorkBoundsEverywhere`, `ProductionWorkBounds`), read only by `MaximumMissionScriptChecks`: the cases "targetWork" and "baseWork" of
+  `StrategicEventProofTests` hang on its 1,000,000 steps and need another way to the two limits.
+- Tests: `StrategicForecastBudgetTests` only proves the lifting of budgets and goes; of `StrategicLongerTickTests` the cases with a budget. `CampaignState.FiveSecondShare`
+  reads a switch of the bounds and gets one of its own.
+- The scan for code that only a preflight used, run again over `Campaigns/` and `World/`: nothing but the test of the events, the three kept proofs (a research grant, an
+  event's missions, an operation base) and the check before a craft's removal should be left.
+- Documents: ADR 0033 (shared flights), ADR 0035 (stage points, "Forecasts kept"), ADR 0058's sentences on S14, `docs/presentation-foundation-status.md` where it is no history.
+- The days measured again (`PrivateStrategicOneDayTests`, `StagedTickBenchmarks`) against `docs/performance-targets.md`.
 
-Then S14, which also takes the fixtures' bound of 1,000,000 steps on the kept proof of an event's scripts: the cases "targetWork" and "baseWork" of
-`StrategicEventProofTests` hang on it and need another way to the two limits. Open decisions: none.
+Open decisions: none.

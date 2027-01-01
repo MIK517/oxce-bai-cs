@@ -37,49 +37,6 @@ public sealed partial class CampaignState
             ? ForecastLimits.ResearchRefundsStockRange : null;
     }
 
-    private string? PreflightResearchRecovery(ref long work)
-    {
-        var hasProjects = false;
-        foreach (var owner in _bases)
-            if (owner.Research.Count != 0) { hasProjects = true; break; }
-        if (!hasProjects) return null;
-        var finishing = FinishingResearchTopics();
-        var possible = finishing.Count == 0 ? new HashSet<string>(StringComparer.Ordinal) : DailyResearchPossibilities(finishing);
-        HashSet<string> disabled = new(StringComparer.Ordinal);
-        var rules = _content.RuntimeRules.Research;
-        foreach (var id in possible)
-        {
-            if (++work > ForecastLimits.Work) return ForecastLimits.ResearchRecoveryWork;
-            if (!rules.TryGet(id, out var handle)) continue;
-            var disables = rules[handle].Value.Disables;
-            work += disables.Count;
-            if (work > ForecastLimits.Work) return ForecastLimits.ResearchRecoveryWork;
-            disabled.UnionWith(disables);
-        }
-        foreach (var owner in _bases)
-        {
-            Dictionary<RuleHandle<ItemRuleFamily>, long> added = [];
-            foreach (var project in owner.Research)
-            {
-                if (++work > ForecastLimits.Work) return ForecastLimits.ResearchRecoveryWork;
-                var entry = rules[project.Rule];
-                Dictionary<RuleHandle<ItemRuleFamily>, long> maximum = [];
-                if ((long)project.Spent + project.Assigned >= project.Cost)
-                    AddRecovered(maximum, ResearchRecoveredItems(entry.Value, entry.Id, finished: true, dailyCompletion: true));
-                if (possible.Contains(entry.Id) || disabled.Contains(entry.Id) || _researchRuleStatus.GetValueOrDefault(entry.Id) == 2)
-                {
-                    Dictionary<RuleHandle<ItemRuleFamily>, long> cancelled = [];
-                    AddRecovered(cancelled, ResearchRecoveredItems(entry.Value, entry.Id, project.Spent >= project.Cost, dailyCompletion: false));
-                    foreach (var item in cancelled) maximum[item.Key] = Math.Max(maximum.GetValueOrDefault(item.Key), item.Value);
-                }
-                foreach (var item in maximum) added[item.Key] = added.GetValueOrDefault(item.Key) + item.Value;
-            }
-            if (added.Any(pair => pair.Value + owner.Items.GetValueOrDefault(pair.Key) > int.MaxValue))
-                return ForecastLimits.ResearchRefundsStockRange;
-        }
-        return null;
-    }
-
     private static void AddRecovered(Dictionary<RuleHandle<ItemRuleFamily>, long> added,
         (RuleHandle<ItemRuleFamily>? Held, RuleHandle<ItemRuleFamily>? Corpse, int Corpses) recovered)
     {

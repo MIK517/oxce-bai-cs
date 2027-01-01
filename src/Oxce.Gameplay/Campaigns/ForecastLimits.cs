@@ -1,15 +1,11 @@
 namespace Oxce.Gameplay.Campaigns;
 
 /// <summary>
-/// The campaign forecasts' work budgets and the reasons that several forecasts share when a budget or a bound is reached.
-/// The world's globe-scaled budgets are <c>CampaignWorld.MaximumWorldWork</c> and its siblings, all built on
-/// <see cref="Budget"/>.
+/// The forecasts' work budgets (ADR 0048, part 1), which no check charges any more, and the reasons that execution shares with
+/// the proofs of commands, queries and the debriefing.
 /// </summary>
 internal static class ForecastLimits
 {
-    /// <summary>Work one campaign forecast pass may spend (ADR 0048, part 1); on a promoted tick's shadow it is lifted.</summary>
-    public static long Work => Budget(1_000_000);
-
     private static readonly AsyncLocal<long> WorkBoundDivisorOnThisFlow = new();
     private static readonly AsyncLocal<bool> UnbudgetedOnThisFlow = new();
 
@@ -36,9 +32,8 @@ internal static class ForecastLimits
 
     /// <summary>
     /// How many times its bound a budget allows while <see cref="Unbudgeted"/> (audit S1-H1, S1-M3). The ceiling keeps two
-    /// cases a refusal rather than a defect or a stall: a charge that is a product of save and rule values, and the
-    /// proof-style forecasts whose work is not execution's (the region proof scans a rectangle's boundary grid against every region area where execution locates
-    /// one point; the research branch enumeration). The largest bound, 10^8, times this stays far
+    /// cases a refusal rather than a defect or a stall: a charge that is a product of save and rule values, and a
+    /// proof-style forecast whose work is not execution's. The largest bound, 10^8, times this stays far
     /// below the range, so a sum of a charge and a budget cannot overflow.
     /// </summary>
     internal const long UnbudgetedCeiling = 1_000;
@@ -59,22 +54,6 @@ internal static class ForecastLimits
     internal static long Budget(long bound) =>
         Unbudgeted ? bound * (UnbudgetedCeilingOverride ?? UnbudgetedCeiling) : WorkBoundDivisor > 1 ? bound / WorkBoundDivisor : bound;
 
-    /// <summary>
-    /// Every reason a forecast returns when it exhausts a work budget (ADR 0048, part 1). In a tick it can only be a budget lifted
-    /// on the shadow, past which the tick is refused. <c>tools/generate-refusal-inventory.py</c> reads this list into the
-    /// inventory's mark class. The other work-limit sentences are literal bounds and left out: <c>CampaignWorld.WaveWorkReason</c>, as
-    /// an endless infiltration whose waves all spawn at once never ends in the reference, and those of the kept proofs (ADR 0058),
-    /// <see cref="MissionResearchDiscoveryWork"/>, <see cref="MissionScriptsWork"/>, <see cref="MissionScriptBaseTargetingWork"/> and
-    /// <see cref="MissionOperationBaseCreationWork"/>.
-    /// </summary>
-    internal static readonly IReadOnlySet<string> BudgetMarkReasons = new HashSet<string>(StringComparer.Ordinal)
-    {
-        ResearchDiaryForecastsWork, ResearchRecoveryWork, ResearchScoreForecastsWork, ResearchCustomCountersWork,
-    };
-
-    /// <summary>True when <paramref name="reason"/> is an exhausted forecast budget (<see cref="BudgetMarkReasons"/>).</summary>
-    internal static bool IsBudgetMark(string reason) => BudgetMarkReasons.Contains(reason);
-
     public const string AlienBaseMissionWeightsRange = "Alien base mission weights exceed the supported range.";
     public const string AlienMissionIdsOrPopulationLimit = "Alien mission IDs or population exceed the supported limit.";
     public const string CraftServiceCapacityRange = "Craft service capacity exceeds the supported range.";
@@ -89,11 +68,7 @@ internal static class ForecastLimits
     public const string MissionScriptsWork = "Mission scripts exceed the supported work limit.";
     public const string ProductionAccountingRange = "Production accounting exceeds the supported range.";
     public const string RandomProductionWeightsRange = "Random production weights exceed the supported range.";
-    public const string ResearchAndProductionScoresRange = "Research and production scores exceed the supported range.";
-    public const string ResearchDiaryForecastsWork = "Research diary forecasts exceed the supported work limit.";
-    public const string ResearchRecoveryWork = "Research recovery exceeds the supported work limit.";
     public const string ResearchRefundsStockRange = "Research refunds exceed the supported stock range.";
-    public const string ResearchScoreForecastsWork = "Research score forecasts exceed the supported work limit.";
     public const string RetaliationMissionWeightsRange = "Retaliation mission weights exceed the supported range.";
     public const string StrategicEventWeightsRange = "Strategic event weights exceed the supported range.";
     public const string StrategicScriptWeightsRange = "Strategic script weights exceed the supported range.";
@@ -103,6 +78,5 @@ internal static class ForecastLimits
     public const string UfoHuntingStatsRange = "UFO hunting stats exceed the supported range.";
     public const string UfoShieldArithmeticRange = "UFO shield arithmetic exceeds the supported range.";
     public const string MissionScriptBaseTargetingWork = "Mission script base targeting exceeds the supported work limit.";
-    public const string ResearchCustomCountersWork = "Research custom counters exceed the supported work limit.";
     public const string XcomActivityRange = "X-COM activity exceeds the supported range.";
 }

@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 122, bound 149, action 203, mark 4, input 494; 993 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 3, hold 18, invariant 121, bound 144, action 203, mark 0, input 494; 983 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -113,7 +113,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Research project was not found." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Rule binding {name} has no handler." — `Oxce.Gameplay/Battles/BattleScriptRuleBindings.cs`
 - "Sale quantity exceeds available inventory." — `Oxce.Gameplay/Campaigns/CampaignSales.cs`
-- "Score bounds are reversed." — `Oxce.Gameplay/Campaigns/ResearchScoreCapacity.cs`
 - "Site script region lost its candidates." — `Oxce.Gameplay/Campaigns/World/WorldMissionSiteSelection.cs`
 - "Soldier was not found or is unresolved." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
 - "Soldier was not found." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
@@ -169,7 +168,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "{action} runs on the host's frame thread only." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "{command.GetType().Name} is not a known clock request." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
 
-## Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded; forecast work budgets are marks)
+## Port work and range bounds (deterministic execution limits on work, identities and values the reference leaves unbounded)
 
 - ")} failed: {result.FailureMessage ?? result.DiagnosticCode}." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
 - "A globe coordinate is outside the supported range." — `Oxce.Gameplay/Campaigns/World/WorldGeometry.cs`
@@ -213,7 +212,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Craft weapon sight bonuses exceed the supported range." — `Oxce.Gameplay/Campaigns/World/CampaignWorldAlienBases.cs`
 - "Craft weapon speed bonuses exceed the supported range." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs`
 - "Custom craft deployments exceed their supported size." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
-- "Daily research exceeds the supported world outcome limit." — `Oxce.Gameplay/Campaigns/CampaignResearchStockAlternatives.cs`
 - "Deployment {id} asks for a {battle.Width}x{battle.Length}x{battle.Height} map, outside the supported size." — `Oxce.Gameplay/Battles/BattleGenerator.cs`
 - "Detection script exceeds the supported event execution limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldDetectionScripts.cs`
 - "Encoded extension state is {stream.Length} bytes; the limit is {limits.MaximumEncodedBytes}." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
@@ -265,14 +263,10 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Production item arrivals exceed the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Production personnel arrivals exceed the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Random production weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Research and production scores exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchScorePreflight.cs` (+1)
-- "Research arrivals exhaust the transfer identity range." — `Oxce.Gameplay/Campaigns/CampaignResearchStockForecast.cs`
 - "Research cost exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
-- "Research custom counters exceed the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchCounterPreflight.cs` (+1)
 - "Research diary exceeds its supported population or identity range." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs`
 - "Research diary exceeds the supported population limit." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs` (+3)
 - "Research diary identity sequence is exhausted." — `Oxce.Gameplay/Campaigns/CampaignResearchDiary.cs`
-- "Research progress exceeds the supported range." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Research refunds exceed the supported stock range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Retaliation mission weights exceed the supported range." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 - "Returned armor exceeds the supported stock range." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
@@ -527,12 +521,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "{player} is already attached." — `Oxce.Gameplay/Sessions/CampaignSession.cs`
 - "{player} is not attached to the session." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
 
-## Marks: what the forecasts on a promoted tick's shadow cannot prove (ADR 0035, "Promotion"), or their work budgets, which are lifted there (ADR 0058); they have no effect, and what the shadow cannot run is a decided refusal of ADR 0045
+## Marks: none is left since the last forecasts are gone (ADR 0058); a sentence that the patterns put here needs a decision
 
-- "Research custom counters exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Research diary forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Research recovery exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
-- "Research score forecasts exceed the supported work limit." — `Oxce.Gameplay/Campaigns/ForecastLimits.cs`
 
 ## Invalid content or save input (the reference throws, crashes or misbehaves; ADR 0036 and earlier decision records hold the choices)
 

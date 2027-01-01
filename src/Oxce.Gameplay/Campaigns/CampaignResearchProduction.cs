@@ -32,13 +32,6 @@ public interface ICampaignResearchProductionQuery
     bool QueryResearched(string id);
 }
 
-/// <summary>Read-only proof for guards that run before the daily research handler.</summary>
-internal interface ICampaignResearchPreflight
-{
-    bool TryForecastDailyStocks(ref long work, out DailyResearchStockForecast forecast, bool includeDiscoveries = false);
-    bool TryForecastDailyWorldStocks(ref long work, out DailyResearchStockForecast forecast);
-}
-
 /// <summary>World arcs use SavedGame::addFinishedResearch, without daily project side effects.</summary>
 internal interface ICampaignArcResearch
 {
@@ -56,18 +49,15 @@ public sealed record CampaignResearchProduction(
     IReadOnlyList<CampaignResearchChoice> ResearchChoices, IReadOnlyList<CampaignResearchProject> Research,
     IReadOnlyList<CampaignProductionChoice> ProductionChoices, IReadOnlyList<CampaignProductionProject> Productions);
 
-public sealed partial class CampaignState : ICampaignResearchProductionQuery, ICampaignResearchPreflight, ICampaignArcResearch
+public sealed partial class CampaignState : ICampaignResearchProductionQuery, ICampaignArcResearch
 {
     private void RegisterResearchProduction(CampaignCapabilityRegistry registry)
     {
-        registry.Operation<ICampaignResearchPreflight>(this);
         registry.Operation<ICampaignArcResearch>(this);
         registry.Operation<ICampaignMissionResearch>(this);
         registry.Operation<ICampaignCustomCounters>(this);
         registry.Command<ConfigureResearchProject>(ConfigureResearch);
         registry.Command<ConfigureProductionProject>(ConfigureProduction);
-        registry.Preflight(CampaignPreflightOrder.Research, "research", (_, highest) =>
-            highest >= CampaignTimeTrigger.OneDay ? PreflightDailyResearch() : null);
         registry.Timed(CampaignTimeTrigger.OneHour, CampaignTimeOrder.HourProduction, "production", AdvanceProductionHourly);
         registry.Capture(snapshot => snapshot with
         {
@@ -94,11 +84,7 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         });
     }
 
-    private bool? _researchEventWeightsFit;
-
     internal bool HasCompletedResearch(string id) => _completedResearch.Contains(id);
-
-    internal ICampaignResearchPreflight ResearchPreflight => _handlers.Operation<ICampaignResearchPreflight>();
 
     internal ICampaignArcResearch ArcResearch => _handlers.Operation<ICampaignArcResearch>();
 
@@ -115,38 +101,6 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
         if (rule.Lookup.Length == 0 || !_content.RuntimeRules.Research.TryGet(rule.Lookup, out _)) return id;
         AddFinishedResearch(_bases[0], rule.Lookup, discoveries);
         return rule.Lookup;
-    }
-
-    private HashSet<string> FinishingResearchTopics()
-    {
-        var finishing = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var owner in _bases)
-            foreach (var project in owner.Research)
-                if ((long)project.Spent + project.Assigned >= project.Cost)
-                    finishing.Add(_content.RuntimeRules.Research.GetExternalId(project.Rule));
-        return finishing;
-    }
-
-    private HashSet<string> DailyResearchPossibilities(IReadOnlySet<string> finishing)
-    {
-        var rules = _content.RuntimeRules.Research;
-        // CompleteResearch applies a possible free topic and its lookup before the primary
-        // topic and its lookup. AddFinishedResearch can also discover zero-cost topics.
-        // Include all such possible disablers without choosing rewards or consuming RNG.
-        var possible = new HashSet<string>(finishing, StringComparer.Ordinal);
-        foreach (var id in finishing)
-        {
-            var rule = rules.GetRequiredValue(id);
-            possible.UnionWith(rule.GetOneFree);
-            foreach (var group in rule.GetOneFreeProtected) possible.UnionWith(group.Topics);
-        }
-        var topics = possible.ToArray();
-        foreach (var id in topics)
-            if (rules.TryGet(id, out var handle) && rules[handle].Value.Lookup.Length != 0)
-                possible.Add(rules[handle].Value.Lookup);
-        foreach (var entry in rules.Rules)
-            if (entry.Value.Cost == 0) possible.Add(entry.Id);
-        return possible;
     }
 
     private void ScheduleStrategicEvent(string ruleId, string source, TimeEffects effects)
@@ -379,23 +333,6 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
     }
 
     private const string ProductionNegativeReason = "Production rule contains an unsupported negative value.";
-
-    private string? PreflightDailyResearch()
-    {
-        long work = 0;
-        // Any topic can complete through free or lookup discoveries, so all research events are checked.
-        // Content is immutable for the campaign lifetime, so the scan result is cached.
-        _researchEventWeightsFit ??= _content.RuntimeRules.Research.Rules.All(rule =>
-            WeightsFit(rule.Value.Events, static entry => entry.Value));
-        if (_researchEventWeightsFit == false)
-            return ForecastLimits.StrategicEventWeightsRange;
-        foreach (var owner in _bases)
-            foreach (var project in owner.Research)
-                if ((long)project.Spent + project.Assigned > int.MaxValue)
-                    return "Research progress exceeds the supported range.";
-        return ReserveDailyResearchScores(ref work) ?? PreflightDailyResearchDiary(ref work) ??
-            PreflightResearchRecovery(ref work) ?? PreflightDailyResearchCounters(ref work);
-    }
 
     private void AdvanceResearchDaily(BaseState owner, TimeEffects effects)
     {
@@ -912,8 +849,9 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
     }
 
     /// <summary>
-    /// The same for the transfers of all kinds under way. It is lower because a save must hold them: the reader refuses a file of
-    /// more than a million nodes, and 100,000 transfers of items alone are more.
+    /// The same for the transfers of all kinds under way. It is lower because the reader refuses a save of more than a million nodes,
+    /// which 100,000 transfers of items or staff are. A craft or a soldier is several times larger: a campaign with too many of them
+    /// is not written (<c>YamlWriteOptions.MaxNodes</c>), and the save before stays.
     /// </summary>
     private const int ProductionTransferLimit = 50_000;
 

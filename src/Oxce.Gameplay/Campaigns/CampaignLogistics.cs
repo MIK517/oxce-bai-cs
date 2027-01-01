@@ -83,7 +83,14 @@ public sealed partial class CampaignState
             current.DestinationBaseId == quote.DestinationBaseId && current.Rows.SequenceEqual(quote.Rows);
     }
 
+    /// <summary>The quote, or why there is none: a sale from overfull stores lists what the crafts carry, and clips that cannot be counted have no number.</summary>
     private CampaignCommandResult BuildLogisticsQuote(PrepareLogisticsQuote command, long quoteId)
+    {
+        try { return LogisticsQuoteNow(command, quoteId); }
+        catch (Exception error) when (error is InvalidDataException or OverflowException) { return Blocked(InputRefusal(error, "a quote")); }
+    }
+
+    private CampaignCommandResult LogisticsQuoteNow(PrepareLogisticsQuote command, long quoteId)
     {
         if (!Enum.IsDefined(command.Operation)) throw new ArgumentOutOfRangeException(nameof(command));
         var origin = FindBase(command.BaseId);
@@ -439,9 +446,9 @@ public sealed partial class CampaignState
         }
         destination.Transfers.AddRange(transfers);
         PublishAccounting(accounting);
-        if (transfers.Count != 0) _nextIds["oxcePortTransfer"] = nextTransferId;
+        if (transfers.Count != 0) TakeNumber(TransferCounter, nextTransferId - 1);
         if (recruitCount != 0) _nextIds["STR_SOLDIER"] = nextSoldierId;
-        foreach (var pair in craftIds) _nextIds[pair.Key] = pair.Value;
+        foreach (var pair in craftIds) TakeNumber(pair.Key, pair.Value - 1);
         _quotes.Remove(_actor);
         return new CampaignCommandResult([new LogisticsOrderCompleted(origin.Id, quote.Operation, subtotal)]);
     }
@@ -471,8 +478,9 @@ public sealed partial class CampaignState
 
     /// <summary>
     /// The counters of transfers and of craft types as <see cref="TakeNumber"/> left them, above every number that is held; another value
-    /// is not known to be, as in a loaded campaign or after a rule's counter of that name. Without them each transfer or craft of a
-    /// production would look at all others.
+    /// is not known to be, as in a loaded campaign or after a rule's counter of that name. All that number a transfer or a craft go
+    /// through it, or a rule could lower the counter back to a value that was left here before. Without them each transfer or craft
+    /// of a production would look at all others.
     /// </summary>
     private readonly Dictionary<string, int> _countersAboveAll = new(StringComparer.Ordinal);
 

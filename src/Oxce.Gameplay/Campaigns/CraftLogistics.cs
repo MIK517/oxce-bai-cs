@@ -262,13 +262,17 @@ public static class CraftLogistics
         return new ReadOnlyDictionary<string, int>(items);
     }
 
+    /// <summary>
+    /// <c>Craft::getTotalItemStorageSize</c>. Clips that cannot be counted take no room: every use of the stores asks for the size, also a
+    /// query and a battle's end, which cannot be refused. The reference divides by zero there. What returns such clips to the stores is refused.
+    /// </summary>
     public static double StoredSize(CraftLogisticsState state, RuntimeRuleCatalog rules)
     {
         var size = state.Items.Sum(pair => rules.Items.GetRequiredValue(pair.Key).Size * pair.Value);
         foreach (var vehicle in state.Vehicles)
         {
             size += rules.Items.GetRequiredValue(vehicle.RuleId).Size;
-            var ammunition = VehicleAmmunition(vehicle, rules);
+            var ammunition = CountedVehicleAmmunition(vehicle, rules) ?? ("", 0);
             if (ammunition.Id.Length != 0)
                 size += rules.Items.GetRequiredValue(ammunition.Id).Size * ammunition.Count;
         }
@@ -277,27 +281,32 @@ public static class CraftLogistics
             var rule = rules.CraftWeapons.GetRequiredValue(weapon.RuleId);
             size += rules.Items.GetRequiredValue(rule.Launcher).Size;
             if (rule.Clip.Length != 0)
-                size += rules.Items.GetRequiredValue(rule.Clip).Size * WeaponClipCount(weapon, rules);
+                size += rules.Items.GetRequiredValue(rule.Clip).Size * (CountedWeaponClips(weapon, rules) ?? 0);
         }
         return size;
     }
 
-    internal static int WeaponClipCount(CraftWeaponSnapshot weapon, RuntimeRuleCatalog rules)
+    internal static int WeaponClipCount(CraftWeaponSnapshot weapon, RuntimeRuleCatalog rules) =>
+        CountedWeaponClips(weapon, rules) ?? throw new InvalidDataException("Craft weapon clip divisor must be positive.");
+
+    private static int? CountedWeaponClips(CraftWeaponSnapshot weapon, RuntimeRuleCatalog rules)
     {
         var rule = rules.CraftWeapons.GetRequiredValue(weapon.RuleId);
         if (rule.Clip.Length == 0) return 0;
         var clip = rules.Items.GetRequiredValue(rule.Clip);
         var divisor = clip.ClipSize > 0 ? clip.ClipSize : rule.RearmRate;
-        if (divisor <= 0) throw new InvalidDataException("Craft weapon clip divisor must be positive.");
+        if (divisor <= 0) return null;
         return checked((int)Math.Floor((double)weapon.Ammo / divisor));
     }
 
-    internal static (string Id, int Count) VehicleAmmunition(CraftVehicleSnapshot vehicle, RuntimeRuleCatalog rules)
+    internal static (string Id, int Count) VehicleAmmunition(CraftVehicleSnapshot vehicle, RuntimeRuleCatalog rules) =>
+        CountedVehicleAmmunition(vehicle, rules) ?? throw new InvalidDataException("Vehicle ammunition slot is outside the reference range.");
+
+    private static (string Id, int Count)? CountedVehicleAmmunition(CraftVehicleSnapshot vehicle, RuntimeRuleCatalog rules)
     {
         var rule = rules.Items.GetRequiredValue(vehicle.RuleId);
         if (rule.VehicleFixedAmmoSlot < 0) return ("", 0);
-        if (rule.VehicleFixedAmmoSlot >= rule.CompatibleAmmo.Count)
-            throw new InvalidDataException("Vehicle ammunition slot is outside the reference range.");
+        if (rule.VehicleFixedAmmoSlot >= rule.CompatibleAmmo.Count) return null;
         var ammunition = rule.CompatibleAmmo[rule.VehicleFixedAmmoSlot];
         if (ammunition.Count == 0) return ("", 0);
         var ammo = rules.Items[ammunition[0]].Value;

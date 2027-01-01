@@ -224,8 +224,8 @@ ADR 0048's part 1 made an exhausted budget a mark, and a mark promotes a tick. W
 before a tick but the check of destroyed crafts (order 125, gone in S10), whose one budget, that of
 `CraftRemoval.PlanReason`, goes in S5. So no mark can be set there and none is needed: the promotion by a mark, the
 counting of marks and the clock's checks passing over one go in S5. On the shadow the forecasts still run with their
-budgets lifted (`ForecastLimits.Unbudgeted`), so each family takes its budgets and its marks with it, and S14 deletes
-what carried them: `Unbudgeted`, `WorkBoundDivisor`, `BudgetMarkReasons`, `Restriction` and the fixtures' work bounds.
+budgets lifted (`ForecastLimits.Unbudgeted`), so each family takes its budgets and its marks with it. The last went in S13,
+with `BudgetMarkReasons`; S14 deletes what carried them: `Unbudgeted`, `WorkBoundDivisor`, `Restriction` and the fixtures' work bounds.
 
 Three proofs and one check are kept for callers that are no tick. The proofs are the debriefing's of a research grant and
 of an event's ad hoc missions, and the interception's of a new operation base (all below). Nothing promotes these callers,

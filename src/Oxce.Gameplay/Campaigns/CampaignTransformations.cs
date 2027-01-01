@@ -82,7 +82,7 @@ public sealed partial class CampaignState
             var hours = transferHours > 0 ? transferHours : 1;
             owner.Transfers.Add(new(nextTransferId, hours, CampaignTransferKind.Item, producedItem, 1)
             { PreservationKey = $"{Identity.Id}:transfer:{nextTransferId}" });
-            _nextIds["oxcePortTransfer"] = nextTransferId + 1;
+            TakeNumber(TransferCounter, nextTransferId);
             return TransformationEvents(command.SoldierId, hours);
         }
 
@@ -198,7 +198,7 @@ public sealed partial class CampaignState
             };
             owner.Transfers.Add(new(nextTransferId, hours, CampaignTransferKind.Soldier, destinationRuleId, 1, snapshot)
             { PreservationKey = $"{Identity.Id}:transfer:{nextTransferId}" });
-            _nextIds["oxcePortTransfer"] = nextTransferId + 1;
+            TakeNumber(TransferCounter, nextTransferId);
             if (createsClone) _nextIds["STR_SOLDIER"] = nextSoldierId + 1;
             transferHours = hours;
         }

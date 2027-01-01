@@ -46,60 +46,6 @@ public sealed partial class CampaignState
             AppendResearchDiary(id, source, sourceName);
     }
 
-    private string? PreflightDailyResearchDiary(ref long work)
-    {
-        if (!_bases.Any(owner => owner.Research.Any(project => (long)project.Spent + project.Assigned >= project.Cost))) return null;
-        long additions;
-        if (ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast, includeDiscoveries: true))
-            additions = forecast.DiaryEntries!.Value;
-        else
-        {
-            // Random rewards can change later eligibility. Bound each initial/lookup
-            // chain separately, including repeated discoveries after disables/re-enables.
-            long automatic = 0;
-            foreach (var entry in _content.RuntimeRules.Research.Rules)
-            {
-                if (++work > ForecastLimits.Work) return ForecastLimits.ResearchDiaryForecastsWork;
-                if (entry.Value.Cost == 0) automatic++;
-            }
-            additions = 0;
-            foreach (var owner in _bases)
-                foreach (var project in owner.Research)
-                {
-                    if (++work > ForecastLimits.Work) return ForecastLimits.ResearchDiaryForecastsWork;
-                    if ((long)project.Spent + project.Assigned < project.Cost) continue;
-                    var rule = _content.RuntimeRules.Research[project.Rule].Value;
-                    var calls = 1 + (rule.Lookup.Length == 0 ? 0 : 1);
-                    var bonusCalls = 0;
-                    work += rule.GetOneFreeProtected.Count;
-                    if (work > ForecastLimits.Work) return ForecastLimits.ResearchDiaryForecastsWork;
-                    foreach (var id in rule.GetOneFree.Concat(rule.GetOneFreeProtected.SelectMany(group => group.Topics)))
-                    {
-                        if (++work > ForecastLimits.Work) return ForecastLimits.ResearchDiaryForecastsWork;
-                        if (_content.RuntimeRules.Research.TryGet(id, out var handle))
-                            bonusCalls = Math.Max(bonusCalls, 1 + (_content.RuntimeRules.Research[handle].Value.Lookup.Length == 0 ? 0 : 1));
-                    }
-                    additions += (calls + bonusCalls) * (automatic + (_debugMode ? 0 : 1));
-                }
-        }
-        if (work > ForecastLimits.Work) return ForecastLimits.ResearchDiaryForecastsWork;
-        if (ResearchDiaryCapacityFits(additions)) return null;
-        // Entries only accumulate. If the conservative bound cannot fit, the
-        // bounded world proof may exclude unreachable automatic/lookup paths.
-        if (ResearchPreflight.TryForecastDailyWorldStocks(ref work, out forecast))
-        {
-            additions = forecast.DiaryEntries ?? 0;
-            foreach (var branch in forecast.DiscoveryAlternatives)
-            {
-                if (++work > ForecastLimits.Work) return ForecastLimits.ResearchDiaryForecastsWork;
-                additions = Math.Max(additions, branch.DiaryEntries!.Value);
-            }
-            if (ResearchDiaryCapacityFits(additions)) return null;
-        }
-        return work > ForecastLimits.Work ? ForecastLimits.ResearchDiaryForecastsWork :
-            ResearchDiaryCapacityReason;
-    }
-
     private void RestoreResearchDiary(CampaignSnapshot snapshot)
     {
         if (snapshot.ResearchDiary.Count > MaximumResearchDiaryEntries)

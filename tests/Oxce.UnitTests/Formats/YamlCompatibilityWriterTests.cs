@@ -91,6 +91,28 @@ public sealed class YamlCompatibilityWriterTests
             new YamlWriteOptions { MaxDepth = 2 }));
     }
 
+    [Theory]
+    [InlineData("a: 1\n")]
+    [InlineData("defaults: &d\n  on: true\n  list: [1, [2, 3], {k: v}]\ncopy: *d\nempty: {}\nnone:\n---\n- x\n- y: [~, '']\n- - z\n")]
+    [InlineData("--- []\n--- text\n")]
+    public void EmitCountsNodesAsTheReaderDoes(string yaml)
+    {
+        var documents = YamlCompatibilityReader.Parse(yaml, "nodes.yml");
+        var nodes = Enumerable.Range(1, 100).First(limit => Reads(yaml, limit));
+
+        var emitted = YamlCompatibilityWriter.Emit(documents, new YamlWriteOptions { MaxNodes = nodes });
+
+        Assert.True(Reads(emitted, nodes));
+        if (nodes > 1)
+            Assert.Throws<YamlFormatException>(() => YamlCompatibilityWriter.Emit(documents, new YamlWriteOptions { MaxNodes = nodes - 1 }));
+
+        static bool Reads(string text, int limit)
+        {
+            try { YamlCompatibilityReader.Parse(text, "nodes.yml", new YamlReadOptions { MaxNodes = limit }); return true; }
+            catch (YamlFormatException) { return false; }
+        }
+    }
+
     private static YamlNode Required(YamlMappingNode mapping, string key)
     {
         Assert.True(mapping.TryGet(key, out var value));

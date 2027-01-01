@@ -21,37 +21,19 @@ public sealed class StrategicWorldResearchArrivalOrderTests
         for (ulong seed = 1; seed <= 32; seed++)
         {
             var initial = StrategicWorldResearchStockAlternativesTests.Snapshot(content, seed);
-            var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
+            List<string> arrivals = [];
+            var campaign = RestoreWatched(initial, content, seed, arrivals);
             var before = campaign.Capture();
-            long work = 0;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast));
-            var arrivals = forecast.Arrivals[before.Bases[0].Id];
-            Assert.Equal(duplicate ? 4 : 3, arrivals.Count);
-            Assert.Equal(2, arrivals.Count(item => item.Key == "SUPPLY"));
-            Assert.Equal(duplicate ? 2 : 1, arrivals.Count(item => item.Key == "CLIP"));
-            Assert.All(arrivals, item => Assert.Equal(1, item.Value));
-            long exactWork = 0;
-            Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref exactWork, out _, includeDiscoveries: true));
-            long exhausted = 999_999;
-            Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref exhausted, out _));
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;
             choices.Add(choice);
             var expected = TestFixtures.Rows(oracle.RootElement, "researchOrderedArrivalRows").Single(row => row[0].GetBoolean() == duplicate && row[1].GetInt32() == choice);
-            // A deterministic exact projection exposes the native order, whereas
-            // the common stock-only projection exposes only the reusable subsequence.
-            var selectedInitial = initial with { CompletedResearch = [choice == 0 ? "EQUIV_B" : "EQUIV_A"] };
-            var selected = CampaignState.Restore(selectedInitial, content, new SplitMix64RandomSource(seed));
-            long selectedWork = 0;
-            Assert.True(selected.ResearchPreflight.TryForecastDailyStocks(ref selectedWork, out var ordered, includeDiscoveries: true));
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[] { duplicate, choice,
-                ordered.Arrivals[before.Bases[0].Id].Select(item => item.Key).ToArray(),
+                arrivals.ToArray(),
                 after.Bases[0].Items.GetValueOrDefault("SUPPLY") + 1, after.Bases[0].Items.GetValueOrDefault("CLIP"),
-                arrivals.Count, after.ResearchScores[^1] - before.ResearchScores[^1] });
+                QueuedTransfers(before, after), after.ResearchScores[^1] - before.ResearchScores[^1] });
             TestFixtures.AssertJsonEqual(expected, actual);
-            Assert.Equal(forecast.NextTransferId, after.NextIds["oxcePortTransfer"]);
             Assert.Empty(after.Bases[0].Transfers);
             Assert.Equal("STR_OUT", after.Bases[0].Crafts[0].Logistics!.Status);
             Assert.True(Assert.Single(after.World.Ufos).Hunting);
@@ -63,7 +45,7 @@ public sealed class StrategicWorldResearchArrivalOrderTests
     }
 
     [Fact]
-    public void ReusableAmmunitionPermutationsRemainOrderedAndRefusedAtomically()
+    public void ReusableAmmunitionPermutationsRemainOrdered()
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var content = Content(false, reusable: true);
@@ -80,25 +62,18 @@ public sealed class StrategicWorldResearchArrivalOrderTests
                 }] }],
             };
             var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
-            var before = campaign.Capture();
-            long work = 0;
-            Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out _));
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AssertTimePromoted(campaign);
-            // The native side effects themselves remain executable when no hunter
-            // needs an unselected craft forecast in this tick.
+            // The native effects are the same when no hunter reads the craft in this tick.
             initial = initial with { World = initial.World with { Ufos = [initial.World.Ufos[0] with { HunterKiller = false }] } };
-            campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed));
+            List<string> arrivals = [];
+            campaign = RestoreWatched(initial, content, seed, arrivals);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             var choice = after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1;
             choices.Add(choice);
-            var selected = CampaignState.Restore(initial with { CompletedResearch = [choice == 0 ? "EQUIV_B" : "EQUIV_A"] }, content, new SplitMix64RandomSource(seed));
-            long selectedWork = 0;
-            Assert.True(selected.ResearchPreflight.TryForecastDailyStocks(ref selectedWork, out var ordered));
             var expected = TestFixtures.Rows(oracle.RootElement, "researchReusableArrivalRows").Single(row => row[0].GetInt32() == choice);
             var ship = after.Bases[0].Crafts[0].Logistics!;
-            var actual = JsonSerializer.SerializeToUtf8Bytes(new object[] { choice, ordered.Arrivals[before.Bases[0].Id].Select(item => item.Key).ToArray(),
+            var actual = JsonSerializer.SerializeToUtf8Bytes(new object[] { choice, arrivals.ToArray(),
                 after.Bases[0].Items.GetValueOrDefault("SUPPLY"), after.Bases[0].Items.GetValueOrDefault("CLIP"),
                 ship.Weapons[0]!.Rearming, ship.Weapons[1]!.Rearming, ship.Status });
             TestFixtures.AssertJsonEqual(expected, actual);
@@ -110,7 +85,7 @@ public sealed class StrategicWorldResearchArrivalOrderTests
     [Theory]
     [InlineData(1000)]
     [InlineData(10000)]
-    public void LargeOrderedReusableListsDoNotPayForAnUnusedSort(int count)
+    public void LargeOrderedReusableListsArriveWhole(int count)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         var labels = string.Join(", ", Enumerable.Repeat("SUPPLY", count));
@@ -129,28 +104,33 @@ public sealed class StrategicWorldResearchArrivalOrderTests
         {
             var campaign = CampaignState.Restore(StrategicWorldResearchStockAlternativesTests.Snapshot(content, seed), content, new SplitMix64RandomSource(seed));
             var before = campaign.Capture();
-            long work = 940_000;
-            Assert.True(campaign.ResearchPreflight.TryForecastDailyStocks(ref work, out var forecast));
-            Assert.InRange(work, 940_000 + count * 4, 1_000_000);
-            Assert.Equal(count + 1, forecast.Arrivals[before.Bases[0].Id].Count);
-            Assert.All(forecast.Arrivals[before.Bases[0].Id], item => Assert.Equal(new KeyValuePair<string, int>("SUPPLY", 1), item));
-            long exhausted = 999_999;
-            Assert.False(campaign.ResearchPreflight.TryForecastDailyStocks(ref exhausted, out _));
-            Assert.Equivalent(before, campaign.Capture(), strict: true);
             AdvanceUnblocked(campaign, 1);
             var after = campaign.Capture();
             choices.Add(after.CompletedResearch.Contains("EQUIV_A") ? 0 : 1);
             var expected = TestFixtures.Rows(oracle.RootElement, "researchLargeReusableRows").Single(row => row[0].GetInt32() == count);
             var actual = JsonSerializer.SerializeToUtf8Bytes(new object[] { count, after.Bases[0].Items["SUPPLY"] + 1,
-                forecast.Arrivals[before.Bases[0].Id].Count, after.ResearchScores[^1] - before.ResearchScores[^1] });
+                QueuedTransfers(before, after), after.ResearchScores[^1] - before.ResearchScores[^1] });
             TestFixtures.AssertJsonEqual(expected, actual);
-            Assert.Equal(forecast.NextTransferId, after.NextIds["oxcePortTransfer"]);
             Assert.Empty(after.Bases[0].Transfers);
             Assert.True(Assert.Single(after.World.Ufos).Hunting);
             campaign = ReloadRepeatedly(content, campaign, seed, "large-reusable-research.sav", 3, after);
             if (choices.Count == 2) break;
         }
         Assert.Equal(2, choices.Count);
+    }
+
+    /// <summary>A campaign that lists the base's transfers at the start of its hour, which delivers what the day has sent.</summary>
+    private static CampaignState RestoreWatched(CampaignSnapshot initial, RuntimeContent content, ulong seed, List<string> arrivals)
+    {
+        var previous = CampaignState.TestCapabilities.Value;
+        CampaignState.TestCapabilities.Value = campaign => [new DelegatedCampaignCapability(registry =>
+            registry.Timed(CampaignTimeTrigger.OneHour, 0, "test arrivals", _ =>
+            {
+                arrivals.Clear();
+                arrivals.AddRange(campaign.Capture().Bases[0].Transfers.Select(static transfer => transfer.RuleId));
+            }))];
+        try { return CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed)); }
+        finally { CampaignState.TestCapabilities.Value = previous; }
     }
 
     internal static RuntimeContent Content(bool duplicate, bool reusable = false) =>

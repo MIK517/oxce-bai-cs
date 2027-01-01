@@ -175,6 +175,14 @@ internal static class StrategicWorldTestSupport
         Assert.Null(campaign.QueryFault());
     }
 
+    /// <summary>How many transfers a tick has sent, by the counter that numbers them above all that are held.</summary>
+    public static int QueuedTransfers(CampaignSnapshot before, CampaignSnapshot after)
+    {
+        var first = Math.Max(before.NextIds.GetValueOrDefault("oxcePortTransfer", 1),
+            before.Bases.SelectMany(static owner => owner.Transfers).Select(static transfer => transfer.Id).DefaultIfEmpty().Max() + 1);
+        return Math.Max(0, after.NextIds.GetValueOrDefault("oxcePortTransfer", 1) - first);
+    }
+
     /// <summary>
     /// The next tick's draws decide whether it meets the limit: with some of 32 seeds it is refused with <paramref name="reason"/>,
     /// with the others it plays and leaves a state for which <paramref name="within"/> holds.
@@ -336,42 +344,15 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// Asserts that the next tick is refused with <paramref name="reason"/> and changes nothing. A forecast's budget is no
-    /// refusal: the forecasts run on the shadow of a promoted tick, where the budgets are lifted (ADR 0058), so a tick that would
-    /// exhaust one plays, and leaves the state of the same tick with no promotion. A five-second tick has no forecast at all.
+    /// Asserts that the next tick is refused with <paramref name="reason"/> and changes nothing.
     /// </summary>
     public static void AssertTimeBlocked(CampaignState campaign, string reason)
     {
         var before = campaign.Capture();
-        if (ForecastLimits.IsBudgetMark(reason))
-        {
-            AssertPlaysPastABudget(campaign, before);
-            return;
-        }
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.Equal(0, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.Equal(reason, Assert.IsType<CampaignActionBlocked>(result.Events[^1]).Reason);
         Assert.Equivalent(before, campaign.Capture(), strict: true);
-    }
-
-    /// <summary>Whether the campaign promotes its next tick, by its level or by an event (ADR 0058).</summary>
-    private static bool PromotesNextTick(CampaignState campaign)
-    {
-        campaign.Time.Advance(out var level);
-        return level >= CampaignState.PromotedFrom || campaign.DueFiveSecondEvent(CampaignTimeSpeed.FiveSeconds) != FiveSecondEvent.None;
-    }
-
-    private static void AssertPlaysPastABudget(CampaignState campaign, CampaignSnapshot before)
-    {
-        var promoted = CampaignState.PromotedTicks + (PromotesNextTick(campaign) ? 1 : 0);
-        var result = campaign.Execute(new AdvanceCampaignTime(1));
-        Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
-        Assert.Equal((1, promoted), (Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount, CampaignState.PromotedTicks));
-        // A test's own random source does not go on from a snapshot's state.
-        if (campaign.Random is not SplitMix64RandomSource) return;
-        var direct = CampaignState.Restore(before, campaign.Content, new SplitMix64RandomSource(1));
-        Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(Direct(() => direct.Execute(new AdvanceCampaignTime(1))).Events[0]).Summary.TickCount);
-        AssertSameState(direct.Capture(), campaign.Capture());
     }
 
     /// <summary>
