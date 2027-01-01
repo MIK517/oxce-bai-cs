@@ -118,7 +118,8 @@ public sealed class StrategicMissionResearchTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
         Assert.Contains("diary", campaign.MissionResearch.GrantReason("CORE")!, StringComparison.Ordinal);
-        Assert.Throws<UnsupportedTickException>(() => campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
+        // The grant itself runs on a tick's shadow, and meets the limit where it is passed.
+        Assert.Throws<UnsupportedTickException>(() => campaign.CreateShadow().MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
 
         content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
@@ -167,7 +168,8 @@ public sealed class StrategicMissionResearchTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
         Assert.Equal("Mission research score exceeds the supported range.", campaign.MissionResearch.GrantReason("CORE"));
-        Assert.Throws<UnsupportedTickException>(() => campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
+        // The grant itself runs on a tick's shadow, and meets the limit where it is passed.
+        Assert.Throws<SupportedRangeException>(() => campaign.CreateShadow().MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
     }
 
@@ -213,7 +215,7 @@ public sealed class StrategicMissionResearchTests
     }
 
     [Fact]
-    public void UnsafeRandomRewardAlternativeBlocksEvenWhenOtherChoiceFits()
+    public void AnUnsafeBonusBlocksTheProofOfEveryDrawAndTheGrantThatDrawsIt()
     {
         var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], """
             research:
@@ -226,8 +228,17 @@ public sealed class StrategicMissionResearchTests
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
         var before = campaign.Capture();
         Assert.Equal("Mission research score exceeds the supported range.", campaign.MissionResearch.GrantReason("CORE"));
-        Assert.Throws<UnsupportedTickException>(() => campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY"));
         Assert.Equivalent(before, campaign.Capture(), strict: true);
+        // The grant itself refuses only the one that it draws.
+        var refused = 0;
+        for (ulong seed = 1; seed <= 12; seed++)
+        {
+            campaign = CampaignState.Restore(snapshot with { RandomState = seed }, content, new SplitMix64RandomSource(seed));
+            try { Assert.True(campaign.MissionResearch.Grant("CORE", "DEPLOY_DIARY")); }
+            catch (SupportedRangeException) { refused++; continue; }
+            Assert.Contains("SAFE", campaign.Capture().CompletedResearch);
+        }
+        Assert.InRange(refused, 1, 11);
     }
 
     [Fact]

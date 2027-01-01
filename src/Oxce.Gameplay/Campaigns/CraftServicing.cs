@@ -85,7 +85,7 @@ public static class CraftServicing
             var result = rule.Clip.Length == 0 || available > 0
                 ? RearmWeapon(weapon, rule, available, rule.Clip.Length == 0 ? 0 : rules.Items.GetRequiredValue(rule.Clip).ClipSize, random)
                 : (Weapon: weapon, ClipsUsed: 0);
-            var missing = rule.Clip.Length != 0 && (available == 0 || result.ClipsUsed == available && result.Weapon.Rearming);
+            var missing = rule.Clip.Length != 0 && (available <= 0 || result.ClipsUsed == available && result.Weapon.Rearming);
             var weapons = state.Weapons.ToArray();
             weapons[slot] = missing ? result.Weapon with { Rearming = false } : result.Weapon;
             return (state with { Weapons = Array.AsReadOnly(weapons) }, rule.Clip, result.ClipsUsed, missing);

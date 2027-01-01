@@ -31,11 +31,10 @@ public sealed class StrategicWorldSiteResearchPromotionTests
         }
     }
 
-    // A due wave's spawn zone of 257 areas (all the one point of CITY_SPAWN) is more than the forecast enumerates, so the site
-    // research cannot prove the wave's birth; a shadow plays it. The control has 256 areas, which the forecast proves (its
-    // half hour is promoted all the same, ADR 0058); the point is the same, so both end in the same state.
+    // A due wave in the half hour of the site's research: how many areas its spawn zone has does not matter, as they are all the one
+    // point of CITY_SPAWN. 256 were once the most.
     [Fact]
-    public void AWaveWhoseSpawnZoneHasMoreAreasThanTheForecastEnumeratesRunsTheSiteResearchOnAShadow()
+    public void AWaveOfAnyNumberOfSpawnAreasIsBornBesideTheSitesResearch()
     {
         var captures = new List<CampaignSnapshot>();
         foreach (var count in new[] { 256, 257 })
@@ -109,10 +108,9 @@ public sealed class StrategicWorldSiteResearchPromotionTests
         };
     }
 
-    // The same for a daily mission an alien base generates: its immediate wave's zone has 257 areas, so the research forecast
-    // cannot prove the generation. The control (256 areas) is proven.
+    // The same for the immediate wave of a daily mission that an alien base generates.
     [Fact]
-    public void ADailyGeneratedWaveWhoseSpawnZoneHasMoreAreasThanTheForecastEnumeratesRunsTheSiteResearchOnAShadow()
+    public void ADailyGeneratedWaveOfAnyNumberOfSpawnAreasIsBornBesideTheSitesResearch()
     {
         var captures = new List<CampaignSnapshot>();
         foreach (var count in new[] { 256, 257 })

@@ -7,6 +7,7 @@ internal sealed partial class CampaignWorld
     private const string OperationBaseAmbiguousReason = "Mission operation base identity is ambiguous.";
     private const string OperationBaseDeploymentReason = "Mission operation references an unavailable alien base deployment.";
 
+    /// <summary>Whether the mission can bind any base that its start may draw: the debriefing's proof, as its outcomes draw anew.</summary>
     private string? MissionOperationReason(RuntimeAlienMissionRule rule, string selectedRegion)
     {
         if (rule.OperationType is RuntimeMissionOperationType.Space or RuntimeMissionOperationType.RegionNewBase) return null;
@@ -38,10 +39,8 @@ internal sealed partial class CampaignWorld
         var (selected, spawn) = PlanMissionOperation(mission, rule);
         if (selected is not null)
         {
-            // The mission names its base by marker and id, of which AlienMission::load takes the first match (ADR 0045).
+            if (!FirstOfItsNumber(selected, _alienBases)) throw new UnsupportedTickException(OperationBaseAmbiguousReason);
             var marker = MarkerName(selected.DeploymentId);
-            if (!ReferenceEquals(_alienBases.Find(other => other.Id == selected.Id && MarkerName(other.DeploymentId) == marker), selected))
-                throw new UnsupportedTickException(OperationBaseAmbiguousReason);
             return mission with { AlienBase = new(WorldTargetKind.AlienBase, marker, selected.Id, selected.Longitude, selected.Latitude) };
         }
         if (spawn is not { } point) return mission with { Interrupted = true };
@@ -53,6 +52,21 @@ internal sealed partial class CampaignWorld
                 alienBase.Position.Longitude, alienBase.Position.Latitude),
         };
     }
+
+    /// <summary>The mission names its base by marker and id, of which AlienMission::load takes the first match (ADR 0045).</summary>
+    private bool FirstOfItsNumber(AlienBaseSnapshot selected, IEnumerable<AlienBaseSnapshot> bases)
+    {
+        var marker = MarkerName(selected.DeploymentId);
+        return ReferenceEquals(bases.First(other => other.Id == selected.Id && MarkerName(other.DeploymentId) == marker), selected);
+    }
+
+    /// <summary>AlienMission::start: the types for the whole Earth read the region only where they make a new base.</summary>
+    private static bool OperationReadsRegion(RuntimeAlienMissionRule rule, int alienBases) => rule.OperationType switch
+    {
+        RuntimeMissionOperationType.Space or RuntimeMissionOperationType.EarthExistingBase => false,
+        RuntimeMissionOperationType.EarthNewBase or RuntimeMissionOperationType.EarthNewBaseIfNecessary => alienBases == 0,
+        _ => true,
+    };
 
     /// <summary>
     /// AlienMission::start's operation base, with every random draw but no change: an existing base chosen

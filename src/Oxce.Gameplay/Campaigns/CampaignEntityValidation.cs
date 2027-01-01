@@ -44,7 +44,8 @@ public sealed partial class CampaignState
     }
 
     /// <summary>A copy of a saved craft's state with its own lists and its rule's weapon slots; <see cref="ValidateCraft"/> judges it.</summary>
-    private static CraftLogisticsState RestoreCraftLogistics(CraftLogisticsState state, string craftRuleId, RuntimeRuleCatalog rules)
+    private static CraftLogisticsState RestoreCraftLogistics(CraftLogisticsState state, string craftRuleId, RuntimeRuleCatalog rules,
+        string? vehiclesMadeHere)
     {
         ArgumentNullException.ThrowIfNull(state);
         var weapons = new CraftWeaponSnapshot?[WeaponSlots(craftRuleId, rules)];
@@ -52,11 +53,18 @@ public sealed partial class CampaignState
         return state with
         {
             Weapons = Array.AsReadOnly(weapons),
-            Vehicles = CampaignSnapshot.ReadOnly(state.Vehicles),
+            Vehicles = CampaignSnapshot.ReadOnly(state.Vehicles.Select(WithRounds)),
             Items = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>(state.Items, StringComparer.Ordinal)),
             CustomSoldierDeployment = new ReadOnlyDictionary<int, CraftDeploymentPoint>(new Dictionary<int, CraftDeploymentPoint>(state.CustomSoldierDeployment)),
             CustomVehicleDeployment = CampaignSnapshot.ReadOnly(state.CustomVehicleDeployment),
         };
+
+        // Until Phase 8 branch 6 a vehicle whose weapon has no size of its own was loaded with that number instead of its clip's rounds,
+        // though its clips left the stores. Rounds are used in battle alone, after which a vehicle is made anew.
+        CraftVehicleSnapshot WithRounds(CraftVehicleSnapshot vehicle) =>
+            vehiclesMadeHere is not null && vehicle.Ammo <= 0 && vehicle.PreservationKey.StartsWith(vehiclesMadeHere, StringComparison.Ordinal) &&
+            rules.Items.TryGet(vehicle.RuleId, out var handle) && rules.Items[handle].Value is var rule && CraftLogistics.VehicleClip(rule) is not null
+                ? vehicle with { Ammo = CraftLogistics.VehicleClipSize(rule, rules) } : vehicle;
     }
 
     private static void ValidateCraft(CraftLogisticsState state, string craftRuleId, RuntimeRuleCatalog rules)

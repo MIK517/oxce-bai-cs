@@ -510,4 +510,54 @@ public sealed class StrategicTransformationTests
         Transformed(Campaign(content, Personal() with { Armor = "PILOT_SUIT" }), "PSI_1");
         Assert.Equal(Stats, Refusal(Campaign(content, Personal() with { Armor = "HEAVY_SUIT" }), "FAST"));
     }
+
+    private const string Asked = """
+        commendations:
+          - {type: MEDAL, criteria: {totalMissions: [1]}}
+        research:
+          - {name: LEARNED, cost: 1}
+        facilities:
+          - {type: CHAMBER, mapName: LOGISTICS, provideBaseFunc: [CHANGING]}
+        soldierTransformation:
+          - {name: FIRST, allowsLiveSoldiers: true, allowedSoldierTypes: [RECRUIT]}
+          - {name: ASKS_RANK, allowsLiveSoldiers: true, allowedSoldierTypes: [RECRUIT], minRank: 2}
+          - {name: ASKS_FUNCTION, allowsLiveSoldiers: true, allowedSoldierTypes: [RECRUIT], requiresBaseFunc: [CHANGING]}
+          - {name: ASKS_BEFORE, allowsLiveSoldiers: true, allowedSoldierTypes: [RECRUIT], requiredPreviousTransformations: [FIRST]}
+          - {name: ASKS_NEVER, allowsLiveSoldiers: true, allowedSoldierTypes: [RECRUIT], forbiddenPreviousTransformations: [FIRST]}
+          - {name: ASKS_MEDAL, allowsLiveSoldiers: true, allowedSoldierTypes: [RECRUIT], requiredCommendations: {MEDAL: 1}}
+          - {name: ASKS_RESEARCH, allowsLiveSoldiers: true, allowedSoldierTypes: [RECRUIT], requires: [LEARNED]}
+
+        """;
+
+    [Theory]
+    [InlineData("ASKS_RANK", "Soldier rank is too low.")]
+    [InlineData("ASKS_FUNCTION", "Required base functions are unavailable.")]
+    [InlineData("ASKS_BEFORE", "Soldier transformation history is incompatible.")]
+    [InlineData("ASKS_NEVER", "Soldier transformation history is incompatible.")]
+    [InlineData("ASKS_MEDAL", "Required commendation is missing.")]
+    [InlineData("ASKS_RESEARCH", "Required research is not complete.")]
+    public void WhatATransformationAsksOfASoldierAndHisBaseIsJudgedAtItsLimit(string rule, string reason)
+    {
+        // Soldier::isEligibleForTransformation and SavedGame::getAvailableTransformations: one just inside and one just outside.
+        var content = StrategicReadinessTestContent.Load(["strategic-bases.rul", "strategic-events.rul"], extraRules: Asked);
+        CampaignState Made(bool inside)
+        {
+            var before = new Dictionary<string, int> { ["FIRST"] = 1 };
+            var personal = Personal() with
+            {
+                Rank = rule == "ASKS_RANK" && !inside ? 1 : 2,
+                Commendations = [new("MEDAL", "", inside ? 1 : 0)],
+                PreviousTransformations = rule == "ASKS_BEFORE" == inside ? before : new Dictionary<string, int>(),
+            };
+            var snapshot = Campaign(content, personal).Capture();
+            return CampaignState.Restore(snapshot with
+            {
+                CompletedResearch = inside ? [.. snapshot.CompletedResearch, "LEARNED"] : snapshot.CompletedResearch,
+                // One that is still being built gives no function.
+                Bases = [snapshot.Bases[0] with { Facilities = [.. snapshot.Bases[0].Facilities, new("CHAMBER", 1, 0, inside ? 0 : 1, 0, false, false, false)] }],
+            }, content, new SplitMix64RandomSource(42));
+        }
+        Assert.Equal(reason, Refusal(Made(false), rule));
+        Assert.Contains(rule, Assert.Single(Transformed(Made(true), rule).Bases[0].Soldiers).Personal!.PreviousTransformations.Keys);
+    }
 }

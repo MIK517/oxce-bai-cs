@@ -20,10 +20,8 @@ public sealed class StrategicReturnedItemsTests
           - {type: CRATE, size: 1, costBuy: 1, costSell: 1}
           - {type: CRATE_TOO, size: 1, costBuy: 1}
           - {type: TANK, fixedWeapon: true, clipSize: 3, compatibleAmmo: [CLIP]}
-          - {type: BAD_TANK, fixedWeapon: true, vehicleFixedAmmoSlot: 4}
         units:
           - {type: TANK, armor: VEHICLE_ARMOR}
-          - {type: BAD_TANK, armor: VEHICLE_ARMOR}
         craftWeapons:
           - {type: GUN, ammoMax: 10, rearmRate: 1, launcher: LOCKED, clip: CLIP}
           - {type: BAD_GUN, ammoMax: 0, rearmRate: 0, launcher: LOCKED, clip: BULKY}
@@ -42,7 +40,7 @@ public sealed class StrategicReturnedItemsTests
 
         """, extraRulesAfterOverlays: true);
 
-    private static CampaignState Campaign(RuntimeContent content, string item, int held, string weapon, string vehicle = "TANK")
+    private static CampaignState Campaign(RuntimeContent content, string item, int held, string weapon)
     {
         var snapshot = CreateSnapshot(content, "Returned items");
         var owner = snapshot.Bases[0];
@@ -54,7 +52,7 @@ public sealed class StrategicReturnedItemsTests
                 Status = "STR_READY",
                 Weapons = [null, new(weapon, weapon == "GUN" ? 4 : 0)],
                 Items = new Dictionary<string, int> { ["BULKY"] = 1 },
-                Vehicles = [new(vehicle, 3)],
+                Vehicles = [new("TANK", 3)],
             } }],
             Soldiers = [.. owner.Soldiers.Take(1).Select(static soldier => soldier with { Personal = soldier.Personal! with { CraftType = "", CraftId = 0 } })],
             Engineers = 0,
@@ -144,12 +142,11 @@ public sealed class StrategicReturnedItemsTests
 
     /// <summary>The size of the stores is asked where nothing can be refused, so clips that cannot be counted take no room.</summary>
     [Theory]
-    [InlineData("dismantle", "BAD_GUN", "TANK")]
-    [InlineData("build", "BAD_GUN", "TANK")]
-    [InlineData("dismantle", "GUN", "BAD_TANK")]
-    public void AStoreGoesWhereACraftsClipsCannotBeCounted(string kind, string weapon, string vehicle)
+    [InlineData("dismantle")]
+    [InlineData("build")]
+    public void AStoreGoesWhereACraftsClipsCannotBeCounted(string kind)
     {
-        var campaign = Campaign(Content, "SUPPLY", 5, weapon, vehicle);
+        var campaign = Campaign(Content, "SUPPLY", 5, "BAD_GUN");
         // The clips of GUN and TANK have no size.
         Assert.Equal(Campaign(Content, "SUPPLY", 5, "GUN").QueryStores(0).UsedStores, campaign.QueryStores(0).UsedStores);
         var id = campaign.Capture().Bases[0].Id;

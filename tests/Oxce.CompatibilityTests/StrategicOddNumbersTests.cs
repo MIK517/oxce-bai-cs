@@ -159,4 +159,164 @@ public sealed class StrategicOddNumbersTests
         };
         Assert.Throws<InvalidDataException>(() => CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17)));
     }
+
+    private const string Armed = """
+        items:
+          - {type: SHELLS, battleType: 2, clipSize: 30}
+          - {type: ROUNDS, battleType: 2, clipSize: 20}
+          - {type: HWP_CANNON, fixedWeapon: true, battleType: 1, compatibleAmmo: [SHELLS]}
+          - {type: HWP_BELTS, fixedWeapon: true, battleType: 1, clipSize: 60, compatibleAmmo: [ROUNDS]}
+          - {type: HWP_LASER, fixedWeapon: true, battleType: 1, clipSize: 12, vehicleFixedAmmoSlot: -1, compatibleAmmo: [SHELLS]}
+        units:
+          - {type: HWP_CANNON, armor: VEHICLE_ARMOR}
+          - {type: HWP_BELTS, armor: VEHICLE_ARMOR}
+          - {type: HWP_LASER, armor: VEHICLE_ARMOR}
+        crafts:
+          - {type: SHIP, weapons: 2, soldiers: 20, vehicles: 8, maxHWPUnitsLimit: 8}
+        craftWeapons:
+          - {type: SHELL_GUN, launcher: SUPPLY, clip: SHELLS, ammoMax: 100, rearmRate: 50}
+        facilities:
+          - {type: TURRET, mapName: LOGISTICS, defense: 10, ammoMax: 10, rearmRate: 4, ammoItem: SHELLS}
+          - {type: LAB, mapName: LOGISTICS, labs: 10}
+        research:
+          - {name: SHELLS, cost: 10, needItem: true, destroyItem: true}
+
+        """;
+
+    /// <summary>A campaign at 1:59:55, before a full hour, with the given stock.</summary>
+    private static CampaignState Stocked(RuntimeContent content, Dictionary<string, int> items, Func<BaseSnapshot, BaseSnapshot>? adjust = null)
+    {
+        var snapshot = CreateSnapshot(content, "Stock") with { Time = new CampaignTime(1, 1, 1, 1999, 1, 59, 55) };
+        var owner = snapshot.Bases[0] with { Items = items, Scientists = 5, Transfers = [], Productions = [], Research = [] };
+        return CampaignState.Restore(snapshot with { Bases = [(adjust ?? (static same => same))(owner)] }, content, new SplitMix64RandomSource(17));
+    }
+
+    private static CraftLogisticsState Ship(CampaignState campaign) =>
+        campaign.Capture().Bases[0].Crafts.First(static craft => craft.RuleId == "SHIP").Logistics!;
+
+    private static Func<BaseSnapshot, BaseSnapshot> WithShip(Func<CraftLogisticsState, CraftLogisticsState> change) => owner =>
+    {
+        var index = owner.Crafts.ToList().FindIndex(static craft => craft.RuleId == "SHIP");
+        return owner with { Crafts = [.. owner.Crafts.Select((craft, at) => at == index ? craft with { Logistics = change(craft.Logistics!) } : craft)] };
+    };
+
+    [Theory]
+    [InlineData("HWP_CANNON", "SHELLS", 30, 30)] // as the standard tanks: no size of its own
+    [InlineData("HWP_BELTS", "ROUNDS", 60, 3)]
+    [InlineData("HWP_LASER", "SHELLS", 12, 0)]
+    public void AVehicleIsLoadedWithTheRoundsOfItsClipsWhichItsBattleGets(string vehicle, string clip, int rounds, int taken)
+    {
+        // RuleItem::getVehicleClipSize and getVehicleClipsLoaded.
+        var content = Content(Armed);
+        var campaign = Stocked(content, new() { [vehicle] = 1, [clip] = 40 });
+        var craft = campaign.Capture().Bases[0].Crafts.First(static craft => craft.RuleId == "SHIP");
+        Assert.Empty(campaign.Execute(new ChangeCraftVehicle(0, "SHIP", craft.Id, vehicle, Add: true)).Events.OfType<CampaignActionBlocked>());
+        Assert.Equal(rounds, Assert.Single(Ship(campaign).Vehicles).Ammo);
+        Assert.Equal(40 - taken, campaign.Capture().Bases[0].Items[clip]);
+        Assert.Equal(rounds, Assert.Single(Ship(Reload(content, campaign, 17, "loaded-vehicle.sav")).Vehicles).Ammo);
+        Assert.Empty(campaign.Execute(new ChangeCraftVehicle(0, "SHIP", craft.Id, vehicle, Add: false)).Events.OfType<CampaignActionBlocked>());
+        Assert.Equal(40, campaign.Capture().Bases[0].Items[clip]);
+    }
+
+    [Fact]
+    public void ALoadGivesAVehicleThatThisPortLoadedWithNothingItsRounds()
+    {
+        // Before Phase 8 branch 6 S19b the command took the clips and left the vehicle empty, and the saves hold it.
+        var content = Content(Armed);
+        var made = "created:" + CreateSnapshot(content, "Stock").Identity.Id + ":vehicle:";
+        CraftVehicleSnapshot Saved(string rule, int ammo, string key) => new(rule, ammo) { Size = 1, SpaceOccupied = 1, PreservationKey = key };
+        var campaign = Stocked(content, [], WithShip(state => state with
+        {
+            Vehicles = [Saved("HWP_CANNON", 0, made + "1"), Saved("HWP_CANNON", 7, made + "2"), Saved("HWP_CANNON", 0, "loaded:3"), Saved("HWP_LASER", 0, made + "4")],
+        }));
+        var repaired = Ship(campaign).Vehicles.Select(static vehicle => vehicle.Ammo).ToArray();
+        // One that the reference saved empty stays so, and one without clips has none to lose.
+        Assert.Equal([30, 7, 0, 0], repaired);
+        AdvanceUnblocked(campaign, 130);
+        Assert.Equal(repaired, Ship(campaign).Vehicles.Select(static vehicle => vehicle.Ammo));
+    }
+
+    [Theory]
+    [InlineData(10, 10, false, -5)]
+    [InlineData(7, 2, true, 0)]
+    [InlineData(3, 0, true, 0)] // the reference goes to -2 (ADR 0045)
+    public void AFacilityWhoseAmmunitionIsOwedGivesItsRoundsBackAndTheHourPasses(int loaded, int left, bool told, int stock)
+    {
+        // BaseFacility::rearm: a full one asks for nothing; else the smaller stock is "used", and ItemContainer::removeItem erases its entry.
+        var content = Content(Armed);
+        var campaign = Stocked(content, new() { ["SHELLS"] = -5 },
+            owner => owner with { Facilities = [.. owner.Facilities, new("TURRET", 1, 0, 0, loaded, false, false, false)] });
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Empty(events.OfType<CampaignActionBlocked>());
+        Assert.Equal(told, events.OfType<FacilityServiceMessage>().Any());
+        var owner = campaign.Capture().Bases[0];
+        Assert.Equal(left, owner.Facilities.Single(static facility => facility.RuleId == "TURRET").Ammo);
+        Assert.Equal(stock != 0, owner.Items.ContainsKey("SHELLS"));
+        Assert.Equal(stock, owner.Items.GetValueOrDefault("SHELLS"));
+        AdvanceUnblocked(campaign, 1500);
+    }
+
+    [Theory]
+    [InlineData(-5)]
+    [InlineData(0)]
+    public void ACraftWhoseAmmunitionIsOwedSaysThatItIsMissingAndGoesOn(int stock)
+    {
+        // Craft::rearm: every stock not above 0 names the clip and ends the weapon's rearming.
+        var content = Content(Armed);
+        var campaign = Stocked(content, stock == 0 ? [] : new() { ["SHELLS"] = stock }, WithShip(static state => state with
+        {
+            Status = "STR_REARMING",
+            Weapons = [new CraftWeaponSnapshot("SHELL_GUN", 40, Rearming: true), null],
+        }));
+        var message = Assert.Single(campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<CraftArrivalServiceMessage>());
+        Assert.Equal(("STR_NOT_ENOUGH_ITEM_TO_REARM_CRAFT_AT_BASE", "SHELLS"), (message.Message, message.ItemId));
+        Assert.Equal(new CraftWeaponSnapshot("SHELL_GUN", 40), Ship(campaign).Weapons[0]);
+        AdvanceUnblocked(campaign, 720);
+        Assert.NotEqual("STR_REARMING", Ship(campaign).Status);
+        Assert.Equal(stock, campaign.Capture().Bases[0].Items.GetValueOrDefault("SHELLS"));
+    }
+
+    [Fact]
+    public void ResearchThatNeedsAnItemStartsFromAnyStockThatIsNotZero()
+    {
+        // ResearchInfoState asks nothing more than the list does, and removeItem(.., 1) erases an entry below 0.
+        foreach (var (stock, left) in new[] { (-3, 0), (3, 2) })
+        {
+            var campaign = Stocked(Content(Armed), new() { ["SHELLS"] = stock }, static owner => owner with { Facilities = [.. owner.Facilities, new("LAB", 1, 0, 0, 0, false, false, false)] });
+            Assert.Empty(campaign.Execute(new ConfigureResearchProject(0, "SHELLS", 1)).Events.OfType<CampaignActionBlocked>());
+            var owner = campaign.Capture().Bases[0];
+            Assert.Equal("SHELLS", Assert.Single(owner.Research).RuleId);
+            Assert.Equal((left != 0, left), (owner.Items.ContainsKey("SHELLS"), owner.Items.GetValueOrDefault("SHELLS")));
+        }
+        Assert.NotEmpty(Stocked(Content(Armed), []).Execute(new ConfigureResearchProject(0, "SHELLS", 1)).Events.OfType<CampaignActionBlocked>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASaleFromFullStoresCountsWhatIsOwedAgainstWhatACraftHolds(bool arriving)
+    {
+        // SellState adds the stores, the crafts and the arrivals, whatever their sign, and cleanUpContainer takes the sold from all three.
+        var content = Content(Armed);
+        var snapshot = Stocked(content, arriving ? [] : new() { ["SHELLS"] = -5 }, WithShip(state => state with
+        {
+            Status = "STR_READY",
+            Items = arriving ? new Dictionary<string, int> { ["BULKY"] = 100_000 } : new Dictionary<string, int> { ["SHELLS"] = 10, ["BULKY"] = 100_000 },
+        })).Capture();
+        // The same where both numbers are on their way.
+        if (arriving) snapshot = snapshot with
+        {
+            Bases = [snapshot.Bases[0] with
+            { Transfers = [new(1, 5, CampaignTransferKind.Item, "SHELLS", -5), new(2, 5, CampaignTransferKind.Item, "SHELLS", 10)] }, .. snapshot.Bases.Skip(1)],
+        };
+        var campaign = CampaignState.Restore(snapshot with { Options = snapshot.Options with { StorageLimitsEnforced = true } }, content, new SplitMix64RandomSource(17));
+        var quote = Assert.IsType<LogisticsQuoted>(Assert.Single(campaign.Execute(new PrepareLogisticsQuote(0, LogisticsOperation.Sell)).Events)).Quote;
+        var row = Assert.Single(quote.Rows, static row => row.RuleId == "SHELLS");
+        Assert.Equal((5, 5), (row.Owned, row.MaximumQuantity));
+        var bulky = Assert.Single(quote.Rows, static row => row.RuleId == "BULKY");
+        Assert.Empty(campaign.Execute(new SubmitLogisticsOrder(quote.Id, [new(row.Id, 5), new(bulky.Id, 100_000)])).Events.OfType<CampaignActionBlocked>());
+        Assert.DoesNotContain("SHELLS", campaign.Capture().Bases[0].Items.Keys);
+        Assert.DoesNotContain("SHELLS", Ship(campaign).Items.Keys);
+        Assert.Empty(campaign.Capture().Bases[0].Transfers);
+    }
 }

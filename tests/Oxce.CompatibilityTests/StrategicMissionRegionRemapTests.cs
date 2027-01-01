@@ -40,14 +40,16 @@ public sealed class StrategicMissionRegionRemapTests
     }
 
     [Fact]
-    public void UndefinedRemapBlocksBeforeRandomnessOrTableChanges()
+    public void AnUndefinedRemapBeginsTheMissionInterruptedInTheFirstRegion()
     {
         var content = Load();
         var initial = CreateSnapshot(content, "Invalid mission remap") with { MonthsPassed = 17, RandomState = 17 };
         var campaign = CampaignState.Restore(initial, content, new SplitMix64RandomSource(17));
-        var before = campaign.Capture();
-        Assert.IsType<CampaignActionBlocked>(Assert.Single(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events));
-        Assert.Equivalent(before, campaign.Capture(), strict: true);
+        Assert.Empty(campaign.Execute(new ScheduleMonthlyWorldMissions(0, 0)).Events);
+        // As AlienMission::load leaves it (ADR 0045), so a save and its load change nothing more.
+        var mission = Assert.Single(campaign.Capture().World.Missions);
+        Assert.Equal((true, content.RuntimeRules.Regions.Rules[0].Id), (mission.Interrupted, mission.RegionId));
+        Reload(content, campaign, 17, "undefined-region-remap.sav");
     }
 
     private static Oxce.Mods.Rulesets.Content.RuntimeContent Load()

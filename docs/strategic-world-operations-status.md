@@ -146,7 +146,8 @@ pursuit; 4d owns globe UI. See [the revised Phase 6 plan](phase-6-plan.md#branch
   half-hour handler scores the UFO in its first matching region and country and detects
   it through completed base radar or airborne craft radar, including a facility that finished construction earlier
   in the same daily boundary. First contact receives its reference visible marker ID and
-  pauses time for an alert. Tracked contacts lose detection when coverage disappears.
+  pauses time for an alert. Tracked contacts lose detection when radar coverage disappears (a hunting UFO
+  keeps its own until the hunt ends), with a notice where a craft or a UFO follows the contact.
   Instant-retaliation UFOs skip this pass. Craft detection uses effective radar stats
   including installed-weapon bonuses, excludes destroyed crafts, and includes a craft
   that refuels and relaunches auto-patrol earlier in the same half-hour handler (including

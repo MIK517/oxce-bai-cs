@@ -40,9 +40,9 @@ public sealed class StrategicWorldNewbornTaggedArrivalTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void RelevantPostBirthGrantLeavesTheTerminalArrivalToAShadow(bool optional)
+    public void ARelevantGrantAfterTheBirthLeavesTheTerminalArrival(bool optional)
     {
-        // The forecast cannot follow the newborn to its terminal arrival (S15e): a shadow plays the tick, which it adopts.
+        // The newborn goes to its terminal arrival in the tick of its birth.
         var content = Content(optional ? "BONUS" : "CORE", "CORE");
         AssertWaveTickPromoted(CampaignState.Restore(Snapshot(content, 17, true), content, new SplitMix64RandomSource(17)));
     }

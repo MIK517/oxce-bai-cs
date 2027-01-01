@@ -85,6 +85,13 @@ public sealed class StrategicLongerTickTests
 
         var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
         var direct = Direct(() => control.Execute(new AdvanceCampaignTime(1)).Events);
+        // After a half hour the tests' own check (VerifyAfter) asks the clock and tries an hour.
+        if (tick == "half hour")
+            foreach (var played in new[] { trace, directTrace })
+            {
+                Assert.Equal(["campaign check", "shadow run 3"], played.TakeLast(2));
+                played.RemoveRange(played.Count - 2, 2);
+            }
 
         Assert.Equal(steps, trace);
         Assert.Equal(promoted + (tick == "five seconds" ? 0 : 1), CampaignState.PromotedTicks);

@@ -48,7 +48,7 @@ public sealed class StrategicWorldSiteResearchDailyTests
         var content = Content(1);
         var initial = Snapshot(content, 1) with { ResearchDiarySequence = ulong.MaxValue - 2 };
         AssertTimeBlocked(CampaignState.Restore(initial, content, new SplitMix64RandomSource(17)),
-            "Mission research diary exceeds its supported population or identity range.");
+            "Research diary exceeds its supported population or identity range.");
     }
 
     [Fact]

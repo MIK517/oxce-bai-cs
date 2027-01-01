@@ -256,4 +256,30 @@ public sealed class StrategicEventProofTests
         // The event and its scripts, which made missions, ran on a shadow that is gone: the campaign is as it was, with its stream.
         AssertSameState(before, arena.Campaign.Capture());
     }
+
+    [Theory]
+    [InlineData("regionList: [REGION, MISSING]", true)]
+    [InlineData("regionList: [REGION, \"\"], city: true", true)]
+    [InlineData("regionList: [REGION, \"\"]", false)]
+    [InlineData("randomItemList: [SUPPLY, MISSING]", true)]
+    [InlineData("randomMultiItemList: [{SUPPLY: 1}, {MISSING: 1}]", true)]
+    [InlineData("randomMultiSoldierList: [{RECRUIT: 1}, {MISSING: 1}]", true)]
+    [InlineData("randomMultiSoldierList: [{RECRUIT: 1}, {RECRUIT: 10001}]", true)]
+    [InlineData("weightedItemList: {SUPPLY: 1000, MISSING: 1}", true)]
+    [InlineData("weightedItemList: {SUPPLY: 1000, MISSING: 0}", false)]
+    [InlineData("regionList: [REGION], city: true, randomItemList: [SUPPLY], randomMultiItemList: [{SUPPLY: 1}], randomMultiSoldierList: [{RECRUIT: 1}], weightedItemList: {SUPPLY: 1}", false)]
+    public void WhatAnEventsListsCouldDrawRefusesTheDebriefingWhateverTheTrialDraws(string lists, bool refused)
+    {
+        // The debriefing changes the campaign before the event, which then draws anew: a name that another draw finds would be met too late.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-bases.rul"], $"events: [{{name: LISTED, timer: 60, {lists}}}]\n", extraRulesAfterOverlays: true);
+        var reasons = new HashSet<string?>();
+        for (ulong seed = 1; seed <= 12; seed++)
+        {
+            var campaign = CampaignState.Restore(CreateSnapshot(content, "Listed") with { RandomState = seed }, content, new SplitMix64RandomSource(seed));
+            var before = campaign.Capture();
+            reasons.Add(campaign.InstantEventReason("LISTED"));
+            AssertSameState(before, campaign.Capture());
+        }
+        Assert.Equal(refused, Assert.Single(reasons) is not null);
+    }
 }

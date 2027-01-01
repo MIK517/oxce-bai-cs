@@ -76,7 +76,7 @@ again for each tick, so it does not matter what a command did in between.
 | Handler (order) | Promoted when |
 |---|---|
 | New targets (50) | a flying UFO has no destination; or `ProjectHunting`, called for each UFO that execution calls it for, due (the fast retarget option) or not, returns a reason or an alert: a hunt begins and may take a marker number |
-| UFO movement (100), flying | the ship arrives (`WorldGeometry.Arrives`, as in `MoveUfos`: it is within its step and the place after the step is the target's; one with a negative speed only where it already stood there), neither hunting nor escorting; or it hunts, its craft is within the step and not destroyed (`CraftLogistics.IsDestroyed`), and no UFO has an attack window open or pending; or its shield numbers are out of range |
+| UFO movement (100), flying | the ship arrives (`WorldGeometry.Arrives`, as in `MoveUfos`: it is within its step and the place after the step is the target's; one with a negative speed only where it already stood there), neither hunting nor escorting; or it hunts, its craft is within the step and not destroyed (`CraftLogistics.IsDestroyed`), and no UFO has an attack window open or pending; or its shield numbers are out of range. A hunter that reaches a destroyed craft goes on with its mission there, as at a waypoint; that tick is promoted by the craft's loss |
 | UFO movement, on the ground | it lifts in this tick (5 seconds left), or its timer is not a positive multiple of five, or it is not at ground level |
 | UFO movement, the end | a crashed ship without seconds, or a destroyed one |
 | Craft movement (200) | a craft is lost; its shield, or in flight its speed, fuel or takeoff, is out of range; it comes home, and a UFO without a valid original waypoint has it as its target; or an interception would open: its target is a flying UFO, the conditions of `ArriveAtFlyingUfo` hold, and the UFO is within the craft's step at the place where its own step puts it, which is on the globe ("Off the globe" below; for an escort by its leader's place, which has moved already if the leader comes first in the list, as in `MoveUfos`) |
@@ -205,7 +205,7 @@ gives a mission a region and a race, and interrupts it) is for a load alone: the
 copy and the adoption. Until S19 the copy asked more than the adoption, so a tick could leave a state that the next copy refused, which stops the campaign.
 Now such a tick is refused. What a direct tick, a landing, a debriefing or another command leaves is still judged by the next copy alone; the game does not
 ask after each, and a defect there stops the campaign. The tests do ask (`VerifyAfter`): after every command on a campaign without a battle the state is judged, and where time
-could go on the next tick is tried on a copy with a random stream of its own. How many of a thing a base holds or awaits is no part of it.
+could go on the next tick is tried on a copy with a random stream of its own, and so is the level of an hour. How many of a thing a base holds or awaits is no part of it.
 
 **On the way there** nothing is unchecked. S2 built the shape from the half hour with a **short check**, the preflight of a
 direct ten-minute tick, once more on the shadow after its half hour. From S5 on a direct five-second tick has had the test
@@ -273,6 +273,7 @@ but one run sees one outcome, and the stream has moved by the time of the real o
 debriefing that is half done. So `MissionScriptReason`, which looks at every choice, stays with `SiteScriptReason` and
 `ReserveOperationBaseCreation`, without what only the month gave it (runs, markers and births of the scripts before it).
 
+- With it goes a look at each entry that the event's lists may draw: its items, its regions and its soldiers (`ProveEveryDraw`, S19).
 - `InstantEventReason` asks for it, on its shadow. The real run and a tick's payload do not ask: the first was proved,
   the second runs on a shadow, where execution itself refuses.
 - Its bounds are the literals of today's game: 100,000,000 steps and 4,096 scripts. The 1,000,000 steps that the fixtures'
@@ -295,7 +296,7 @@ stays, by the same literal of 100,000,000 steps.
 The debriefing asks before it changes anything whether the mission's research can be granted, for every outcome: each
 needed item may be in the stores by then or not, and the bonus topic is random. One run on a shadow would see one bonus
 and the stores as they stand, so it proves less, and a grant that fails afterwards would leave a debriefing half done.
-So `MissionResearchForecast` stays for this caller and for `CampaignMissionResearch.Grant`, without what only a tick
+So `MissionResearchForecast` stays for this caller alone, as a grant in a tick refuses only what it draws (S19), without what only a tick
 gave it (the research, births and removals before it, sequences of grants). Its bound is a literal of 1,000,000,000
 steps, which is what the lifted budget allows today, and `RunUnbudgeted` goes. All that add to the same count compare
 with that literal: the forecast, the choice of the free topic that it hands its bound to, and

@@ -67,7 +67,7 @@ nothing. Clients refresh from viewer-scoped queries and the battle revision.
 - A command that is refused after something was written is such a defect. `BattleRuntime.RunOnLiveBattle` finds it with
   `BattleState.Changes`, a counter that moves with every mark and with every value a setter replaces, whether or not the
   rule marked it, but for the few values that `BattleChangeCounter` names (BA6); `Revision` stays the clients' number, one step for a committed command.
-- Battles have no preflight, no forecast and no per-action copy. Three commands around a battle try something on a copy first ("Trial copies", below).
+- Battles have no preflight, no forecast and no per-action copy. Two commands around a battle try something on a copy first ("Trial copies", below).
 - Since the 2026-12-13 audit: the battle's views (the aim's sight runs the visibility scripts) fault the battle the
   same way when they throw, and answer null (BA10); the next stage's port exceptions fault the battle instead of
   reading as a `battle.generation-failed` refusal (BA3); and the campaign has the same model for its own commands: a
@@ -87,7 +87,7 @@ reference goes on where the port must refuse before its first change, and no che
 
 | Trial | What it finds | Why it stays |
 |---|---|---|
-| The next stage (`BattleNextStage.Trial`), asked by `FinishBattle` | a stage that cannot be generated, where the reference throws | The stage is made twice, 41 ms on Cydonia, once a mission. The trial cannot be kept as the real one: the creation scripts write to the campaign, and the trial drops that. Both draw the same numbers. |
+| The next stage (`BattleNextStage.Trial`), asked by `FinishBattle` | a stage that cannot be generated, where the reference throws | The stage is made twice, 41 ms on Cydonia, once a mission. The trial cannot be kept as the real one: the creation scripts write to the campaign, and the trial drops that. Both draw the same numbers, unless such a script reads back a campaign, soldier, mod or skill tag that it wrote (ADR 0045). |
 | The briefing's crash check (`CampaignBattles.CrashComes`) | that no live alien is left after the casualties and the primed items' spawns | asked only when no alien is sure to live; the debriefing that the crash ends in can still refuse, before the outcome is recorded |
 | The briefing's primed spawns (`TrialSpawnRefusal`) | a unit or an item that they bring and the battle cannot play | asked only when a primed item spawns something |
 | The debriefing's shadows of the campaign | an event that the mission may end with (`CampaignState.InstantEventReason`), and the grant of its research after a lost first base (`BattleDebriefing.ResearchReason`) | a refusal later would leave the debriefing half done (ADR 0058, "The debriefing keeps its proof") |

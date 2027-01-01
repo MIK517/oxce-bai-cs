@@ -687,6 +687,9 @@ public sealed class BattleFinishTests
         var first = arena.Campaign.BaseStates[0];
         var second = new CampaignState.BaseState(9, "BASE_B", 0, 0, [], [], [], [], 0, 0);
         second.Soldiers.Add(first.Soldiers[0] with { Id = 900, Personal = first.Soldiers[0].Personal! with { Recovery = 5, CraftType = "SHIP", CraftId = 77 } });
+        // The craft stands in the base: a crew whose craft is nowhere is a state that no game has and that no copy of the campaign takes.
+        var ship = first.Crafts.First(craft => arena.Campaign.Content.RuntimeRules.Crafts.GetExternalId(craft.Rule) == "SHIP");
+        second.Crafts.Add(ship with { Id = 77, Logistics = ship.Logistics! with { Status = "STR_READY", Destination = null, InBattlescape = false } });
         arena.Campaign.BaseStates.Add(second);
         return second;
     }

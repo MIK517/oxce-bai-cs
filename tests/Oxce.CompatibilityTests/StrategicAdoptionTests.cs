@@ -62,7 +62,7 @@ public sealed class StrategicAdoptionTests
         "CampaignState._priceTime",
         "CampaignState._content", "CampaignState._random", "CampaignState._transactionGate", "CampaignState._handlers", "CampaignState.UserOptions",
         "CampaignState._timeProfile", "CampaignState._scriptTags", "CampaignState.Identity", "CampaignState.Options", "CampaignState._battleTerrainFiles",
-        "CampaignState.Difficulty", "CampaignState._actor", "CampaignState._faulted", "CampaignState._comparedShadows", "CampaignState.IsCopy", "CampaignWorld.campaign>P", "CampaignWorld._damagedBase",
+        "CampaignState.Difficulty", "CampaignState._actor", "CampaignState._faulted", "CampaignState._comparedShadows", "CampaignState._triedHours", "CampaignState.IsCopy", "CampaignWorld.campaign>P", "CampaignWorld._damagedBase",
         "CampaignWorld._destroyedBase", "CampaignWorld._followedWaypointIds", "CampaignWorld._returnedCraftTargets",
         "CampaignWorld._baseRadars", "CampaignWorld._baseRadarEnds", "CampaignWorld._percent", "CampaignWorld._detectionTime",
         "CampaignWorld._detectionShieldCapacity", "CampaignWorld._detectionDamageMaximum", "CampaignWorld._detectionScripts", "CampaignWorld._detectionDefaults",

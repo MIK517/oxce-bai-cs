@@ -406,7 +406,7 @@ public sealed class BattleDebriefingFinishTests
 
     // ---- the UFO that waited on a mission site ----
 
-    private static Arena AtMissionSite(string extra = "", UfoStatus status = UfoStatus.Landed) => Open(deployments: Deployment("DEBRIEF_ROWS", "    markerName: STR_DEBRIEF_SITE\n" + extra, 30), mission: "DEBRIEF_ROWS", adjust: snapshot =>
+    private static Arena AtMissionSite(string extra = "", UfoStatus status = UfoStatus.Landed, int? activity = null) => Open(deployments: Deployment("DEBRIEF_ROWS", "    markerName: STR_DEBRIEF_SITE\n" + extra, 30), mission: "DEBRIEF_ROWS", adjust: snapshot =>
     {
         var ufo = snapshot.World.Ufos[0] with { Status = status };
         var site = new MissionSiteSnapshot(5, "MISSION_SCOUT", "DEBRIEF_ROWS", "RACE_B", ufo.Longitude, ufo.Latitude, 3600) { Detected = true, InBattlescape = true, UfoUniqueId = ufo.UniqueId };
@@ -419,8 +419,21 @@ public sealed class BattleDebriefingFinishTests
                 MissionSites = [site],
                 DeploymentRequest = snapshot.World.DeploymentRequest! with { Target = target, MissionType = "DEBRIEF_ROWS", DeploymentId = "DEBRIEF_ROWS", Race = "RACE_B" },
             },
+            Regions = [.. snapshot.Regions.Select(region => activity is { } held ? region with { ActivityAlien = [held] } : region)],
         };
     });
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(int.MaxValue, true)]
+    public void TheScoreOfTheWaitingUfosTakeoffHasToFitBeforeTheDebriefingChangesAnything(int activity, bool refused)
+    {
+        var arena = AtMissionSite(activity: activity);
+        var before = arena.Campaign.Capture();
+        var reason = BattleDebriefing.Refusal(arena.Campaign, arena.Battle);
+        Assert.Equal(refused ? "The UFO waiting on the mission site cannot take off again." : null, reason?.Text);
+        StrategicWorldTestSupport.AssertSameState(before, arena.Campaign.Capture());
+    }
 
     [Theory]
     [InlineData(false, UfoStatus.Destroyed)]

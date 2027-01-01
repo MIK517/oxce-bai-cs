@@ -138,7 +138,10 @@ public static class CraftLogistics
         return range is >= int.MinValue and <= int.MaxValue;
     }
 
-    /// <summary>Geoscape shield stats include every installed weapon, even a disabled one.</summary>
+    /// <summary>
+    /// Geoscape shield stats include every installed weapon, even a disabled one. A capacity below 0 is one of 0, as <c>Craft::setShield</c>
+    /// holds the shield at 0 or more and nothing recharges up to such a capacity; false only for a sum past the range.
+    /// </summary>
     public static bool TryEffectiveGeoscapeShields(RuntimeCraftRule rule,
         IReadOnlyList<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules, out int capacity, out int recharge)
     {
@@ -153,7 +156,7 @@ public static class CraftLogistics
         }
         capacity = (int)Math.Clamp(maximum, 0, int.MaxValue);
         recharge = (int)Math.Clamp(rate, int.MinValue, int.MaxValue);
-        return maximum is >= 0 and <= int.MaxValue && rate is >= int.MinValue and <= int.MaxValue;
+        return IsSupportedValue(maximum) && rate is >= int.MinValue and <= int.MaxValue;
     }
 
     /// <summary>Craft::isDestroyed: damage reaches damageMax including installed-weapon bonuses.</summary>
@@ -268,7 +271,7 @@ public static class CraftLogistics
         foreach (var vehicle in state.Vehicles)
         {
             size += rules.Items.GetRequiredValue(vehicle.RuleId).Size;
-            var ammunition = CountedVehicleAmmunition(vehicle, rules) ?? ("", 0);
+            var ammunition = VehicleAmmunition(vehicle, rules);
             if (ammunition.Id.Length != 0)
                 size += rules.Items.GetRequiredValue(ammunition.Id).Size * ammunition.Count;
         }
@@ -295,20 +298,29 @@ public static class CraftLogistics
         return checked((int)Math.Floor((double)weapon.Ammo / divisor));
     }
 
-    internal static (string Id, int Count) VehicleAmmunition(CraftVehicleSnapshot vehicle, RuntimeRuleCatalog rules) =>
-        CountedVehicleAmmunition(vehicle, rules) ?? throw new InvalidDataException("Vehicle ammunition slot is outside the reference range.");
-
-    private static (string Id, int Count)? CountedVehicleAmmunition(CraftVehicleSnapshot vehicle, RuntimeRuleCatalog rules)
+    /// <summary>The clips that a vehicle takes out of the stores and gives back, or an empty name for one that loads none.</summary>
+    internal static (string Id, int Count) VehicleAmmunition(CraftVehicleSnapshot vehicle, RuntimeRuleCatalog rules)
     {
         var rule = rules.Items.GetRequiredValue(vehicle.RuleId);
-        if (rule.VehicleFixedAmmoSlot < 0) return ("", 0);
-        if (rule.VehicleFixedAmmoSlot >= rule.CompatibleAmmo.Count) return null;
-        var ammunition = rule.CompatibleAmmo[rule.VehicleFixedAmmoSlot];
-        if (ammunition.Count == 0) return ("", 0);
-        var ammo = rules.Items[ammunition[0]].Value;
-        return (rules.Items.GetExternalId(ammunition[0]),
-            rule.ClipSize > 0 && ammo.ClipSize > 0 ? rule.ClipSize / ammo.ClipSize : ammo.ClipSize);
+        return VehicleClip(rule) is { } clip ? (rules.Items.GetExternalId(clip), VehicleClipsLoaded(rule, rules)) : ("", 0);
     }
+
+    /// <summary>
+    /// <c>RuleItem::getVehicleClipAmmo</c>: the ammunition of the vehicle's fixed slot, or null for none. The mod's check leaves a vehicle
+    /// no slot but 0 and -1.
+    /// </summary>
+    internal static RuleHandle<ItemRuleFamily>? VehicleClip(RuntimeItemRule rule) =>
+        rule.VehicleFixedAmmoSlot >= 0 && rule.VehicleFixedAmmoSlot < rule.CompatibleAmmo.Count &&
+        rule.CompatibleAmmo[rule.VehicleFixedAmmoSlot] is { Count: not 0 } ammunition ? ammunition[0] : null;
+
+    /// <summary><c>RuleItem::getVehicleClipSize</c>: the rounds of a full vehicle, the weapon's own where both it and its clip have a size, else the clip's.</summary>
+    internal static int VehicleClipSize(RuntimeItemRule rule, RuntimeRuleCatalog rules) =>
+        VehicleClip(rule) is { } clip && rules.Items[clip].Value.ClipSize is var rounds && (rounds <= 0 || rule.ClipSize <= 0) ? rounds : rule.ClipSize;
+
+    /// <summary><c>RuleItem::getVehicleClipsLoaded</c>: the clips that fill a vehicle, as many as the clip has rounds where the weapon has no size; none without ammunition.</summary>
+    internal static int VehicleClipsLoaded(RuntimeItemRule rule, RuntimeRuleCatalog rules) =>
+        VehicleClip(rule) is not { } clip ? 0 :
+        rules.Items[clip].Value.ClipSize is var rounds && rounds > 0 && rule.ClipSize > 0 ? rule.ClipSize / rounds : rounds;
 
     public static bool HasNegativeCapacity(CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules)
         => HasNegativeCapacity(rule, state.Weapons, rules);

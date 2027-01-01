@@ -94,6 +94,37 @@ public sealed class StrategicBaseAttackTests
         return (content, CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11)), owner.Id);
     }
 
+    [Fact]
+    public void AHunterWhoseTargetItsFightDestroyedOverTheBaseAssaultsItAndHuntsNoMore()
+    {
+        var (content, campaign, baseId) = Create(defended: true);
+        var start = campaign.Capture();
+        var place = new WorldPosition(start.Bases[0].Longitude, start.Bases[0].Latitude);
+        start = start.WithCraft("SHIP", craft => craft with
+        {
+            Logistics = craft.Logistics! with
+            { Status = "STR_OUT", Fuel = 100, Damage = 100, Speed = 0, Longitude = place.Longitude, Latitude = place.Latitude, Destination = null },
+        });
+        var ship = start.Bases[0].Crafts.First(static craft => craft.RuleId == "SHIP");
+        start = start with
+        {
+            World = start.World with
+            {
+                Ufos = [start.World.Ufos[0] with
+                {
+                    HunterKiller = true, Hunting = true, HuntMode = 1, OriginalWaypoint = place,
+                    Destination = new(WorldTargetKind.Craft, "SHIP", ship.Id, place.Longitude, place.Latitude),
+                }],
+            },
+        };
+        campaign = CampaignState.Restore(start, content, new SplitMix64RandomSource(11));
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Empty(events.OfType<CampaignActionBlocked>());
+        Assert.Equal(baseId, Assert.Single(events.OfType<BaseDefenseStarted>()).BaseId);
+        var ufo = Assert.Single(campaign.Capture().World.Ufos);
+        Assert.Equal((false, 1), (ufo.Hunting, ufo.TrajectoryPoint));
+    }
+
     private const string RuntimeTrajectory = "__RETALIATION_ASSAULT_RUN";
 
     private static ICampaignBaseDefenseQuery Query(CampaignState campaign) => campaign.GetQuery<ICampaignBaseDefenseQuery>()!;
@@ -1020,5 +1051,36 @@ public sealed class StrategicBaseAttackTests
         handOver.BriefBaseDefense(otherId);
         handOver.BriefBaseDefense(otherId + 1000);
         Assert.True(other.Capture().Bases[0].RetaliationTarget);
+    }
+
+    [Fact]
+    public void StaffThatALostFacilitySendsBackEndsAtTheRange()
+    {
+        // No limit holds the free and the assigned staff of a base together.
+        const string More = """
+              - {type: TEST_SHOP, mapName: LOGISTICS, workshops: 10}
+
+            research: [{name: TEST_TOPIC, cost: 100}]
+            manufacture: [{name: TEST_PRODUCT, time: 100, producedItems: {SUPPLY: 1}}]
+
+            """;
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], Defense.TrimEnd() + "\n" + More);
+        var snapshot = CreateSnapshot(content, "Freed staff");
+        var campaign = CampaignState.Restore(snapshot with
+        {
+            Bases = [snapshot.Bases[0] with
+            {
+                Facilities = [Built("TEST_LIFT", 2, 2), Built("TEST_LAB", 3, 2), Built("TEST_SHOP", 2, 3)],
+                Scientists = int.MaxValue - 2,
+                Engineers = int.MaxValue - 2,
+                Crafts = [], Soldiers = [], Transfers = [],
+                Research = [new("TEST_TOPIC", 5, 0, 100)],
+                Productions = [new("TEST_PRODUCT", 5, 0, 1, false, false, false, new Dictionary<string, int>())],
+            }],
+        }, content, new SplitMix64RandomSource(11));
+        var owner = campaign.BaseStates[0];
+        campaign.DamageDemolishedFacilities(owner, [owner.Facilities[1], owner.Facilities[2]], static _ => { });
+        Assert.Equal((int.MaxValue, int.MaxValue), (owner.Scientists, owner.Engineers));
+        AdvanceUnblocked(campaign, 1);
     }
 }

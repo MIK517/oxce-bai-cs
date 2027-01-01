@@ -257,11 +257,7 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// Branch 5 S4: the tick where a craft and a UFO meet runs and opens an interception, which pauses
-    /// time. This replaces the earlier atomic interception guard at the same tick.
-    /// </summary>
-    /// <summary>
-    /// The control of a promoted wave (S15e): a tick the forecast proves plays the same on a shadow as in place. One campaign
+    /// Each tick plays the same on a shadow as in place. One campaign
     /// runs with every tick promoted, the other with none (ADR 0058); after each tick their captures are equal.
     /// </summary>
     public static void AssertShadowPlaysLikeThePlainTick(RuntimeContent content, CampaignSnapshot snapshot, ulong seed, int ticks)
@@ -329,8 +325,7 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// Branch 6 S5: a due event's payload runs inside the tick (staged, ADR 0035), where time once refused because a
-    /// forecast could not prove the event interrupted. The tick runs, and the events in <paramref name="popped"/> (when
+    /// Branch 6 S5: a due event's payload runs inside the tick. The tick runs, and the events in <paramref name="popped"/> (when
     /// given) are exactly those whose windows it opened, in order; an empty list means research interrupted them.
     /// </summary>
     public static IReadOnlyList<ICampaignEvent> AssertEventTickRuns(CampaignState campaign, string[]? popped = null)
@@ -356,19 +351,19 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// Asserts that the next tick, which a forecast could not prove once (S14), runs on a shadow and is adopted: it advances,
+    /// Asserts that the next tick runs on a shadow and is adopted: it advances,
     /// nothing blocks it, it leaves the state and the events of the same tick run directly on a campaign (ADR 0058), and the
-    /// adopted campaign captures and restores to the same state. A second control strips what the forecast could not prove (the hunters, or
-    /// what <paramref name="withoutMark"/> removes) and must leave the same funds, research and base stores.
+    /// adopted campaign captures and restores to the same state. A second control strips what may not matter to them (the hunters, or
+    /// what <paramref name="stripped"/> removes) and must leave the same funds, research and base stores.
     /// </summary>
     public static IReadOnlyList<ICampaignEvent> AssertTimePromoted(CampaignState campaign,
-        Func<CampaignSnapshot, CampaignSnapshot>? withoutMark = null)
+        Func<CampaignSnapshot, CampaignSnapshot>? stripped = null)
     {
         var promoted = CampaignState.PromotedTicks;
         var before = campaign.Capture();
         var direct = CampaignState.Restore(before, campaign.Content, new SplitMix64RandomSource(1));
         // What the production and the stocks did must be the same whether or not a hunter is there.
-        var control = CampaignState.Restore(withoutMark is not null ? withoutMark(before) : before with
+        var control = CampaignState.Restore(stripped is not null ? stripped(before) : before with
         {
             World = before.World with { Ufos = [.. before.World.Ufos.Select(static ufo => ufo with { HunterKiller = false, Hunting = false })] },
         }, campaign.Content, new SplitMix64RandomSource(1));
@@ -394,18 +389,25 @@ internal static class StrategicWorldTestSupport
     }
 
     /// <summary>
-    /// Asserts that the next tick, whose newborn waves or escorts a forecast cannot follow (S15e), runs on a shadow and is adopted:
-    /// it advances, nothing blocks it, the adopted campaign restores to the same state, and a tick later it plays like the
-    /// restored copy. The shadow's execution is the same code the plain ticks run, so the tick is judged by its round trip.
+    /// Asserts that the next tick runs on a shadow and is adopted: it advances, nothing blocks it, it leaves the state and the events of
+    /// the same tick run directly on a campaign, the adopted campaign restores to the same state, and a tick later it plays like the
+    /// restored copy.
     /// </summary>
     public static IReadOnlyList<ICampaignEvent> AssertWaveTickPromoted(CampaignState campaign)
     {
         var promoted = CampaignState.PromotedTicks;
+        // The campaign's own random source may be a scripted one, which no second campaign can share.
+        var direct = campaign.Random is SplitMix64RandomSource ? CampaignState.Restore(campaign.Capture(), campaign.Content, new SplitMix64RandomSource(1)) : null;
         var result = campaign.Execute(new AdvanceCampaignTime(1));
         Assert.DoesNotContain(result.Events, static e => e is CampaignActionBlocked);
         Assert.Equal(1, Assert.IsType<CampaignTimeAdvanced>(result.Events[0]).Summary.TickCount);
         Assert.Equal(promoted + 1, CampaignState.PromotedTicks);
         var adopted = campaign.Capture();
+        if (direct is not null)
+        {
+            Assert.Equal(Described(Direct(() => direct.Execute(new AdvanceCampaignTime(1)).Events)), Described(result.Events));
+            AssertSameState(direct.Capture(), adopted);
+        }
         var restored = CampaignState.Restore(adopted, campaign.Content, new SplitMix64RandomSource(1));
         Assert.Equivalent(adopted, restored.Capture(), strict: true);
         var next = campaign.Execute(new AdvanceCampaignTime(1)).Events;
@@ -418,8 +420,8 @@ internal static class StrategicWorldTestSupport
     /// <summary>
     /// A tick whose daily research may or may not delete an alien base that a craft follows runs on a shadow (S17a). For each of
     /// 48 seeds the promoted tick is judged by its outcome: it advances as a promoted tick, reloads to the same state, and equals the
-    /// same tick of a control whose research outcome is certain (the base code "CORE" always deletes, "" never does), which the
-    /// forecast proves without a shadow. Both outcomes must occur, so a shadow that skipped the deletion of the followers, or the
+    /// same tick of a control whose research outcome is certain (the base code "CORE" always deletes, "" never does), and which is
+    /// what makes it a control, as it runs on a shadow too. Both outcomes must occur, so a shadow that skipped the deletion of the followers, or the
     /// fuel, speed or escort result that follows from it, fails against the control of the outcome that happened.
     /// </summary>
     public static void AssertUncertainDeletionMatchesCertainOutcomes(CampaignSnapshot initial, Func<string, RuntimeContent> content,

@@ -17,12 +17,14 @@ public sealed partial class CampaignState
         if (total == 0) owner.Items.Remove(item); else owner.Items[item] = total;
     }
 
-    /// <summary><c>ItemContainer::removeItem</c> on the base's stores: the quantity leaves, and an entry that reaches zero is gone.</summary>
+    /// <summary>
+    /// <c>ItemContainer::removeItem</c> on the base's stores: the quantity leaves where the stores hold more, and the entry is gone where they
+    /// do not, one below 0 included.
+    /// </summary>
     internal static void TakeFromStores(BaseState owner, RuleHandle<ItemRuleFamily> item, int quantity)
     {
-        if (quantity <= 0) return;
-        var left = owner.Items.GetValueOrDefault(item) - (long)quantity;
-        if (left > 0) owner.Items[item] = (int)left;
+        if (!owner.Items.TryGetValue(item, out var stock)) return;
+        if (quantity < stock) owner.Items[item] = checked(stock - quantity);
         else owner.Items.Remove(item);
     }
 

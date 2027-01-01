@@ -323,6 +323,27 @@ public sealed class StrategicWorldSiteUfoTests
         AssertTimeBlocked(campaign, "UFO speed is invalid.");
     }
 
+    [Theory]
+    [InlineData("RACE_A", false)]
+    [InlineData("RACE_B", true)]
+    public void TheUfoOfASiteIsRefusedOnlyForAMaximumPastTheRange(string race, bool refused)
+    {
+        TestFixtures.LoadVerifiedManifest("strategic-site-timer");
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul", "strategic-site-timer.rul"]);
+        var snapshot = LinkedSnapshot(content, 0);
+        snapshot = snapshot with
+        {
+            World = snapshot.World with
+            {
+                Ufos = [snapshot.World.Ufos[0] with { RuleId = "UFO_OVERFLOW_LIFT_MAXIMUM", Shield = 0 }],
+                Missions = [snapshot.World.Missions[0] with { Race = race }],
+            },
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
+        if (refused) AssertTimeRefused(campaign, "Mission site UFO reactivation speed exceeds the supported range.");
+        else AdvanceUnblocked(campaign, 1);
+    }
+
     [Fact]
     public void LoadedRewritesRemoveSiteSidecarsAndPreserveTheReactivatedUfo()
     {

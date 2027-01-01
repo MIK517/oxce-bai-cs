@@ -49,7 +49,7 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
                         (long)weapon.Ammo + weaponRule.RearmRate > int.MaxValue || (long)weaponRule.AmmoMaximum + Math.Max(0, clipSize - 1) > int.MaxValue)
                         return StrategicLimitReasons.CraftWeaponServiceValuesRange;
                 }
-                if (effective!.FuelMaximum < 0 || effective.ShieldMaximum < 0 ||
+                if (effective!.FuelMaximum < 0 ||
                     (long)state.Shield + rule.ShieldRechargeAtBase is < int.MinValue or > int.MaxValue ||
                     (long)state.Fuel + rule.RefuelRate - effective.FuelMaximum + state.ExcessFuel > int.MaxValue)
                     return StrategicLimitReasons.CraftServiceCapacityRange;
@@ -96,7 +96,7 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
                 var result = FacilityServicing.Rearm(facility.Ammo, rule.AmmoMaximum, rule.RearmRate,
                     facility.BuildTime, facility.AmmoMissingReported, rule.AmmoItem is not null,
                     rule.AmmoItem is { } stockItem ? owner.Items.GetValueOrDefault(stockItem) : 0);
-                if (rule.AmmoItem is { } item && result.Used != 0) ChangeServiceStock(owner, item, -result.Used);
+                if (rule.AmmoItem is { } item && result.Used != 0) TakeFromStores(owner, item, result.Used);
                 if (result.Notify) effects.Notify(new FacilityServiceMessage(owner.Id, facility.X, facility.Y,
                     "STR_NOT_ENOUGH_ITEM_TO_REARM_FACILITY_AT_BASE")
                 {

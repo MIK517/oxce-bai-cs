@@ -85,8 +85,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
         };
         if (kind == "live")
         {
-            // The generated mission's first wave is one the forecast cannot follow; the reference creates and plays it, so a
-            // shadow does (S15e).
+            // The reference creates the generated mission's first wave in the same tick and plays it.
             AssertWaveTickPromoted(CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17)));
             return;
         }
@@ -125,7 +124,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     }
 
     [Fact]
-    public void AutoPatrolRelaunchEntersHuntingOnAShadowWhenTheForecastCannotFollowIt()
+    public void AnAutoPatrolRelaunchEntersTheHuntOfItsTick()
     {
         var content = Load();
         var snapshot = Snapshot(content, "grounded", "HUNT_UNSAFE") with { Time = new(1, 1, 1, 1999, 0, 29, 55) };
@@ -363,7 +362,7 @@ public sealed class StrategicWorldAlienBaseHuntingTests
     [InlineData(true)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void HiddenRelaunchLeaderSpeedIsLeftToAShadowWhenTheForecastCannotFollowIt(bool consumed, bool independent = false)
+    public void AHiddenRelaunchTakesItsLeadersSpeed(bool consumed, bool independent = false)
     {
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-hunting");
         Assert.Contains(TestFixtures.Rows(oracle.RootElement, "escortFuelRows"), row => row[0].GetBoolean() && row[2].GetInt32() == 20 && !row[3].GetBoolean());

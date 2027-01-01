@@ -73,8 +73,13 @@ internal sealed partial class CampaignWorld
                 _ufos[index] = ufo with { Id = markerId, LandId = landingId, Detected = true, HyperDetected = hyperwave };
                 if (alert) effects.Notify(new UfoContactDetected(ufo.UniqueId, hyperwave) { Sound = ufo.Id == 0 ? ufoRule.AlertSound : -1 });
             }
-            else if (ufo.Detected && detected == UfoDetectionResult.None)
+            // A hunting UFO stays on the globe without radar until its hunt ends.
+            else if (ufo.Detected && (detected & UfoDetectionResult.Radar) == 0 && !ufo.Hunting)
+            {
                 _ufos[index] = ufo with { Detected = false, HyperDetected = false };
+                if (HasArrivalContactFollowers(ufo))
+                    effects.Notify(new UfoContactLost(ufo.UniqueId) { MarkerId = ufo.Status == UfoStatus.Landed ? ufo.LandId : ufo.Id });
+            }
             else if (ufo.Detected && detected == UfoDetectionResult.Hyperwave && !ufo.HyperDetected)
                 _ufos[index] = ufo with { HyperDetected = true };
         }
@@ -115,6 +120,17 @@ internal sealed partial class CampaignWorld
                 country.ActivityAlien[^1] = AddActivity(country.ActivityAlien[^1], score);
                 break;
             }
+    }
+
+    private bool UfoActivityFits(UfoSnapshot ufo, long score)
+    {
+        if (ufo.RawPoint is not null) return true;
+        var rules = campaign.Content.RuntimeRules;
+        var region = campaign.RegionStates.FirstOrDefault(state => WorldGeometry.InsideRegion(rules.Regions[state.Rule].Value, ufo.Position));
+        var country = campaign.CountryStates.FirstOrDefault(state => WorldGeometry.InsideCountry(rules.Countries[state.Rule].Value, ufo.Position));
+        return Fits(region?.ActivityAlien[^1] ?? 0) && Fits(country?.ActivityAlien[^1] ?? 0);
+
+        bool Fits(int total) => total + score is >= int.MinValue and <= int.MaxValue;
     }
 
     private static int AddActivity(int total, long score) =>

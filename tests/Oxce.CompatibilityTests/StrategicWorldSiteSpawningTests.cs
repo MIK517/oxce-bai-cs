@@ -575,8 +575,8 @@ public sealed class StrategicWorldSiteSpawningTests
     [Fact]
     public void AWaveUfoWhoseUniqueIdTheMarkedSiteShiftedOntoASavedUfoIsRefusedWhereItIsBorn()
     {
-        // The zero-hour site of marker STR_UFO_UNIQUE draws unique id 1 first, so the wave UFO of the next mission draws 2:
-        // the forecast window of the UFO ids ([1, 2)) misses a saved UFO of unique id 2, which the shadow's allocation finds.
+        // The zero-hour site of marker STR_UFO_UNIQUE draws unique id 1 first, so the wave UFO of the next mission draws 2,
+        // which a saved UFO has.
         var content = LoadUfoNamespaceSite("STR_UFO_UNIQUE", "");
         var initial = Snapshot(content, "DIRECT_UFO_NAMESPACE");
         var held = new UfoSnapshot(2, "UFO_SCOUT", 6, "DIRECT_SITE", 0, 1.0, 1.0, UfoStatus.Flying, WorldAltitudes.High) { Id = 5 };
@@ -597,8 +597,8 @@ public sealed class StrategicWorldSiteSpawningTests
     [Fact]
     public void ASiteWhoseMarkerIdentityAWaveUfoShiftedOntoASavedSiteIsRefusedWhereItIsBorn()
     {
-        // The scout's wave UFO draws unique id 1 first, so the zero-hour site of marker STR_UFO_UNIQUE draws 2: the forecast
-        // reserves the site's window ([1, 2)) apart from the UFOs' and misses a saved site of that marker with id 2.
+        // The scout's wave UFO draws unique id 1 first, so the zero-hour site of marker STR_UFO_UNIQUE draws 2,
+        // which a saved site of that marker has.
         var content = LoadUfoNamespaceSite("STR_UFO_UNIQUE", "");
         var initial = Snapshot(content, "DIRECT_UFO_NAMESPACE");
         initial = initial with
@@ -798,5 +798,15 @@ public sealed class StrategicWorldSiteSpawningTests
         Assert.Equal(initial.NextIds.GetValueOrDefault("shared", 1) + 2, after.NextIds["shared"]);
         Assert.Equal(initial.NextIds.GetValueOrDefault("DIRECT_MARKER", 1) + 2, after.NextIds["DIRECT_MARKER"]);
         Assert.Equivalent(after, Reload(content, campaign, 17, "newborn-research-counters.sav").Capture(), strict: true);
+    }
+
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(100)]
+    public void ASavedAreaThatItsSpawnZoneDoesNotHaveIsRefused(int area)
+    {
+        // A save's missionSiteZone is read as it is; AlienMission::spawnUfo then reads past the zone's areas.
+        var content = Load();
+        AssertTimeRefused(CampaignState.Restore(Snapshot(content, "DIRECT_SELECTED", area), content, new QuarterChoices()), "Direct mission site area is outside its spawn zone.");
     }
 }

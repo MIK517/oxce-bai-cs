@@ -44,10 +44,10 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
                     if (FollowsCraft(ufo.Destination, type, craft.Id) && ufo.OriginalWaypoint is not { IsNormalized: true }) return HuntStateReason;
             }
         }
-        // The UFO that waited on the mission site takes off again after a failed or aborted mission: the lift needs its destination and a speed the port can work out.
+        // The UFO that waited on the mission site takes off again after a failed or aborted mission: the lift needs its destination and a speed the port can work out, and its score a place in the month's activity.
         if (_sites.Find(static site => site.InBattlescape) is { UfoUniqueId: not 0 } waiting && UfoIndex(waiting.UfoUniqueId) is var waitingIndex and >= 0 &&
             _ufos[waitingIndex] is { Status: UfoStatus.Landed or UfoStatus.IgnoreMe } waitingUfo &&
-            (waitingUfo.Destination is null || !TryLiftUfo(waitingUfo, fromSite: true, out _, out _)))
+            (waitingUfo.Destination is null || !TryLiftUfo(waitingUfo, fromSite: true, out _, out var liftScore) || !UfoActivityFits(waitingUfo, liftScore)))
             return "The UFO waiting on the mission site cannot take off again.";
         if (_ufos.Find(static ufo => ufo.InBattlescape) is not { } battleUfo) return null;
         // ~Ufo lowers its mission's live count without a guard; the port's tick takes a count past zero as corrupt, and so does the debriefing (a landed UFO that takes off stays).
@@ -58,7 +58,7 @@ internal sealed partial class CampaignWorld : ICampaignDebriefingWorld
             // The retaliation and the damage's interrupt roll run on overlays first, with the stream put back.
             return campaign.Random.WithStreamRestored(() =>
             {
-                var forecast = new InterceptionWorld(this, forecast: true, []);
+                var forecast = new InterceptionWorld(this, forecast: true, []) { DrawsMayDiffer = true };
                 var craftBase = campaign.BaseStates.FirstOrDefault(static owner => owner.Crafts.Any(static craft => craft.Logistics is { InBattlescape: true }));
                 LandedUfoLoss(forecast, LostUfo(battleUfo), craftBase?.Id ?? -1);
                 return forecast.Reason;

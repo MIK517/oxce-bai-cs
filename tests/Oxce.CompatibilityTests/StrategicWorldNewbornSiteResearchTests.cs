@@ -63,7 +63,7 @@ public sealed class StrategicWorldNewbornSiteResearchTests
         var content = StrategicWorldSiteResearchDirectBirthTests.Content(duration: 0);
         var initial = StrategicWorldSiteResearchDirectBirthTests.Snapshot(content);
         AssertTimeBlocked(CampaignState.Restore(initial with { ResearchDiarySequence = ulong.MaxValue }, content, new SplitMix64RandomSource(17)),
-            "Mission research diary exceeds its supported population or identity range.");
+            "Research diary exceeds its supported population or identity range.");
         content = StrategicWorldSiteResearchDirectBirthTests.Content(duration: 0, interrupt: "MISSING_RESEARCH");
         AssertTimeBlocked(CampaignState.Restore(StrategicWorldSiteResearchDirectBirthTests.Snapshot(content), content, new SplitMix64RandomSource(17)),
             "Alien mission interruption references undefined research.");

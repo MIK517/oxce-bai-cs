@@ -11,7 +11,6 @@ public sealed class CraftServicingTests
     [Theory]
     [InlineData(-1, 1, 1)]
     [InlineData(0, -1, 1)]
-    [InlineData(0, 1, -1)]
     public void FacilityServiceRejectsNegativeConsumedInputs(int ammo, int rate, int stock) =>
         Assert.Throws<InvalidDataException>(() => FacilityServicing.Rearm(ammo, 2, rate, 0, false, true, stock));
 

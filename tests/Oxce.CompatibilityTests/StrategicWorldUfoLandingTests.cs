@@ -244,6 +244,34 @@ public sealed class StrategicWorldUfoLandingTests
     }
 
     [Theory]
+    [InlineData(true, "craft", 12)]
+    [InlineData(false, "craft", 3)]
+    [InlineData(false, "ufo", 3)]
+    [InlineData(false, "", null)]
+    public void AContactThatIsLostIsToldOnlyWhereACraftOrAUfoFollowedIt(bool landed, string follower, int? marker)
+    {
+        // GeoscapeState::time30Minutes opens UfoLostState for a UFO with followers, by its marker's name of that moment.
+        var content = StrategicReadinessTestContent.Load("strategic-world.rul");
+        var snapshot = CreateCampaign(content, landed, halfHour: true).Capture();
+        var ufo = Assert.Single(snapshot.World.Ufos) with { Id = 3, Detected = true, LandId = landed ? 12 : 0, SecondsRemaining = landed ? 20 : 0 };
+        if (!landed) ufo = ufo with { Destination = WorldTargetReference.ForWaypoint(0, new(0.9, 0.5)) };
+        var target = new WorldTargetReference(WorldTargetKind.Ufo, WorldTargetReference.UfoType, ufo.Id, ufo.Longitude, ufo.Latitude) { UniqueId = ufo.UniqueId };
+        if (follower == "craft")
+            snapshot = snapshot.WithCraft("SHIP", craft => craft with
+            {
+                Logistics = craft.Logistics! with { Status = "STR_OUT", Fuel = 100, Speed = 100, Longitude = 1.2, Latitude = 0.5, Destination = target },
+            });
+        UfoSnapshot[] ufos = follower == "ufo"
+            ? [ufo, ufo with { UniqueId = 10, Id = 4, Detected = false, HunterKiller = true, Escorting = true, OriginalWaypoint = new(1.0, 0.6), Destination = target }]
+            : [ufo];
+        var campaign = RestoreUfos(content, snapshot, ufos);
+        var told = campaign.Execute(new AdvanceCampaignTime(1)).Events.OfType<UfoContactLost>().ToArray();
+        Assert.False(campaign.Capture().World.Ufos[0].Detected);
+        if (marker is null) Assert.Empty(told);
+        else Assert.Equal((ufo.UniqueId, marker.Value), (Assert.Single(told).UniqueId, told[0].MarkerId));
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

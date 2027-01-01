@@ -145,7 +145,7 @@ public sealed partial class CampaignState
                 {
                     if (ProducedCraft(rules.Manufacture[production.Rule].Value) is not { } craft ||
                         rules.Crafts[craft].Value.HangarType != rule.HangarType) return false;
-                    owner.Engineers += production.Assigned;
+                    owner.Engineers = FreedStaff(owner.Engineers, production.Assigned);
                     return true;
                 });
                 DeleteIf(owner.Transfers, remove, transfer =>
@@ -191,11 +191,11 @@ public sealed partial class CampaignState
                 if (project.Assigned >= toRemove)
                 {
                     owner.Research[index] = project with { Assigned = project.Assigned - (int)toRemove };
-                    owner.Scientists += (int)toRemove;
+                    owner.Scientists = FreedStaff(owner.Scientists, toRemove);
                     break;
                 }
                 toRemove -= project.Assigned;
-                owner.Scientists += project.Assigned;
+                owner.Scientists = FreedStaff(owner.Scientists, project.Assigned);
                 owner.Research[index] = project with { Assigned = 0 };
             }
         }
@@ -209,11 +209,11 @@ public sealed partial class CampaignState
                 if (production.Assigned > toRemove)
                 {
                     owner.Productions[index] = production with { Assigned = production.Assigned - (int)toRemove };
-                    owner.Engineers += (int)toRemove;
+                    owner.Engineers = FreedStaff(owner.Engineers, toRemove);
                     toRemove = 0;
                     break;
                 }
-                owner.Engineers += production.Assigned;
+                owner.Engineers = FreedStaff(owner.Engineers, production.Assigned);
                 toRemove -= production.Assigned;
                 owner.Productions.RemoveAt(index);
             }
@@ -303,4 +303,7 @@ public sealed partial class CampaignState
         }
         return result;
     }
+
+    /// <summary>The free staff with those that a lost facility sends back, up to the range: nothing else holds the two together within it.</summary>
+    private static int FreedStaff(int free, long freed) => (int)Math.Min(int.MaxValue, free + freed);
 }

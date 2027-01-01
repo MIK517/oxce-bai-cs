@@ -127,6 +127,7 @@ public sealed partial class CampaignState
     internal World.FiveSecondEvent DueFiveSecondEvent(CampaignTimeSpeed speed) => _handlers.Operation<World.IFiveSecondEvents>().DueEvent(speed);
 
     private int _comparedShadows;
+    private int _triedHours;
 
     /// <summary>
     /// Verification only (<see cref="CompareNewShadows"/>): a new shadow holds what its original holds. Every longer tick
@@ -145,6 +146,8 @@ public sealed partial class CampaignState
     /// commands change the campaign itself, and what they leave is first judged when the next promoted tick copies it, where a bad state
     /// stops the campaign and is long made. So the tests judge it at once, and where the next tick could run, the copy and its ten
     /// minutes are tried on a shadow with a stream of its own, which changes nothing. A refusal of that tick is an answer and no defect.
+    /// The hour's level is tried too, by itself, after a command and after the first half hours and longer steps of a campaign, as a state that
+    /// it cannot read holds the clock for good: invalid data is a defect there.
     /// </summary>
     private void VerifyAfter(ICampaignCommand command)
     {
@@ -154,10 +157,15 @@ public sealed partial class CampaignState
             ValidateState();
             _handlers.Validate();
             if (_handlers.Operation<World.ICampaignSaveLoad>().DanglingLink() is { } link) throw new InvalidDataException(link);
-            // The next step of time makes the copy itself, and a dogfight has hundreds of steps.
-            if (command is AdvanceCampaignTime or World.AdvanceInterceptions || Ending != 0) return;
+            if (command is World.AdvanceInterceptions || Ending != 0) return;
             var next = Time.Advance(out _);
+            var step = command is AdvanceCampaignTime;
+            // The next step of time makes the copy itself, and a dogfight has hundreds of steps.
+            if (step && (Time.Minute % 30 != 0 || Time.Second != 0 || _triedHours++ >= ComparedShadows)) return;
             if (_handlers.Preflight(next) is not null) return;
+            try { new TimeEffects(CreateShadow(ownRandom: true)).Apply(next, CampaignTimeTrigger.OneHour); }
+            catch (Exception error) when (error is UnsupportedTickException or OverflowException) { }
+            if (step) return;
             var shadow = CreateShadow(ownRandom: true);
             try
             {

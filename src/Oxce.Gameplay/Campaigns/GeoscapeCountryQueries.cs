@@ -44,6 +44,6 @@ internal static class GeoscapeCountryQueries
         "Country.getCurrentFunding" => country.Funding[^1],
         "Country.getCurrentActivityXcom" => country.ActivityXcom[^1],
         "Country.getCurrentActivityAlien" => country.ActivityAlien[^1],
-        _ => throw new InvalidOperationException($"Country provider '{name}' was not preflighted."),
+        _ => throw new UnsupportedTickException("Country script provider has no handler."),
     };
 }

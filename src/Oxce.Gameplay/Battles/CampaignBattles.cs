@@ -60,9 +60,9 @@ internal sealed class CampaignBattles(CampaignState campaign) : ICampaignCapabil
     private BattleTerrainLoader? _loader;
     private IBattleTerrainFiles? _loaderFiles;
 
-    /// <inheritdoc/>
     public bool HasBattle => _battle is not null;
 
+    /// <inheritdoc/>
     public void UseOptions(BattleOptions options)
     {
         if (_battle is null) return;

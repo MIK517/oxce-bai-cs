@@ -1,4 +1,5 @@
 using Oxce.Core.Random;
+using Oxce.Gameplay.Campaigns;
 using Oxce.Gameplay.Campaigns.World;
 using Oxce.Gameplay.Contracts;
 using Oxce.Mods.Rulesets.Runtime;
@@ -98,22 +99,11 @@ internal sealed class UnitEquipment
     /// <summary>The ammunition item RuleItem::getVehicleClipAmmo names for a vehicle weapon, or null.</summary>
     public string? VehicleClipAmmo(string vehicleItem)
     {
-        var rule = ItemRule(vehicleItem);
-        var slot = rule.VehicleFixedAmmoSlot;
-        if (slot < 0) return null;
-        if (slot >= rule.CompatibleAmmo.Count)
-            throw new MapGenerationException($"Vehicle item {vehicleItem} names ammo slot {slot}, which it does not have.");
-        return rule.CompatibleAmmo[slot].Count == 0 ? null : _rules.Items.GetExternalId(rule.CompatibleAmmo[slot][0]);
+        return CraftLogistics.VehicleClip(ItemRule(vehicleItem)) is { } clip ? _rules.Items.GetExternalId(clip) : null;
     }
 
-    /// <summary>RuleItem::getVehicleClipSize: the vehicle weapon's clip size when both it and its clip have one, else the clip's.</summary>
-    public int VehicleClipSize(string vehicleItem)
-    {
-        var weapon = ItemRule(vehicleItem).ClipSize;
-        if (VehicleClipAmmo(vehicleItem) is not { } clip) return weapon;
-        var ammo = ItemRule(clip).ClipSize;
-        return ammo > 0 && weapon > 0 ? weapon : ammo;
-    }
+    /// <summary>RuleItem::getVehicleClipSize.</summary>
+    public int VehicleClipSize(string vehicleItem) => CraftLogistics.VehicleClipSize(ItemRule(vehicleItem), _rules);
 
     public RuntimeBattleItem BattleItemRule(string itemType) => _rules.TryGetBattleItem(itemType, out var rule)
         ? rule : throw new MapGenerationException($"Item {itemType} does not exist.");

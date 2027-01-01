@@ -4,9 +4,7 @@ using Oxce.Mods.Rulesets.CampaignStart;
 namespace Oxce.Gameplay.Campaigns.World;
 
 /// <summary>
-/// AlienMission::think's half-hour countdown, ordinary airborne UFO waves, and waves
-/// without a UFO or site. Other outcomes remain guarded until their creation and script
-/// consequences have handlers.
+/// AlienMission::think's half-hour countdown and the end of a mission. What a wave makes is in the files beside this one.
 /// </summary>
 internal sealed partial class CampaignWorld
 {

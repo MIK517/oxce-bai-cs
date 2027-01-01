@@ -32,6 +32,12 @@ internal sealed partial class CampaignWorld
 
         public string? Reason { get; private set; }
 
+        /// <summary>
+        /// The debriefing's proof, whose real outcome draws anew after other changes, so that a retaliation must stand for every alien base
+        /// it may draw and not for the one of this forecast.
+        /// </summary>
+        public bool DrawsMayDiffer { get; init; }
+
         public IRandomSource Random => world.Campaign.Random;
         public CampaignInterceptionSettings Settings => Rules.Campaign.Interception;
         public int Difficulty => (int)world.Campaign.Difficulty;
@@ -381,15 +387,15 @@ internal sealed partial class CampaignWorld
             }
             // AlienMission::setRegion takes the fallback region unchecked. The reference throws where the start reads it, for an
             // operation base in the region or for a new one. Any other mission begins, and a load before its first wave interrupts it
-            // (AlienMission::load): here it begins as that load leaves it, as a promoted tick's copy does the same (ADR 0045).
+            // (AlienMission::load): here it begins as that load leaves it, so that a battle can always end (ADR 0045).
             var regionRule = Rules.Regions[regionHandle].Value;
             var undefinedRegion = regionRule.MissionRegionId.Length != 0 && regionRule.MissionRegion is null;
-            if (undefinedRegion && OperationReadsRegion(rule))
+            if (undefinedRegion && OperationReadsRegion(rule, world._alienBases.Count + _createdBases.Count))
             {
                 Fail("A retaliation region's mission region is not defined.");
                 return;
             }
-            if (rule.OperationType != RuntimeMissionOperationType.Space && world.MissionOperationReason(rule, region) is { } operationReason)
+            if (DrawsMayDiffer && rule.OperationType != RuntimeMissionOperationType.Space && world.MissionOperationReason(rule, region) is { } operationReason)
             {
                 Fail(operationReason);
                 return;
@@ -420,15 +426,6 @@ internal sealed partial class CampaignWorld
             else world._missions.Add(created);
         }
 
-        // AlienMission::start: the types for the whole Earth read the region only where they make a new base.
-        private bool OperationReadsRegion(RuntimeAlienMissionRule rule) => rule.OperationType switch
-        {
-            RuntimeMissionOperationType.Space or RuntimeMissionOperationType.EarthExistingBase => false,
-            RuntimeMissionOperationType.EarthNewBase or RuntimeMissionOperationType.EarthNewBaseIfNecessary =>
-                world._alienBases.Count + _createdBases.Count == 0,
-            _ => true,
-        };
-
         private readonly List<AlienBaseSnapshot> _createdBases = [];
         private ActivityRange[]? _baseRegionScores;
         private ActivityRange[]? _baseCountryScores;
@@ -444,14 +441,16 @@ internal sealed partial class CampaignWorld
             AlienBaseSnapshot? selected;
             WorldPosition? spawn;
             // What the live step would refuse is the forecast's answer: a deployment or a zone that the rules do not define.
-            try { (selected, spawn) = world.PlanMissionOperation(mission, rule, _createdBases); }
+            try
+            {
+                (selected, spawn) = world.PlanMissionOperation(mission, rule, _createdBases);
+                if (selected is not null)
+                    return world.FirstOfItsNumber(selected, world._alienBases.Concat(_createdBases)) ? null : OperationBaseAmbiguousReason;
+                if (spawn is null) return null;
+                if (ReserveBase() is { } reserved) return reserved;
+            }
             catch (Exception error) when (error is UnsupportedTickException or InvalidDataException) { return error.Message; }
-            if (selected is not null || spawn is not { } point) return null;
-            _baseRegionScores ??= world.Campaign.RegionStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
-            _baseCountryScores ??= world.Campaign.CountryStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
-            if (_basePopulation < 0) _basePopulation = world._alienBases.Count;
-            if (world.ReserveOperationBaseCreation([(Rules.AlienMissions.GetRequired(mission.RuleId), region)], [],
-                    _baseRegionScores, _baseCountryScores, ref _basePopulation, ref _baseWork, numbersAreDrawn: true) is { } reason) return reason;
+            var point = spawn.Value;
             var deployment = rule.OperationBaseType!.Value;
             var marker = Rules.AlienDeployments[deployment].Value.MarkerName;
             var id = NextId(marker);
@@ -459,6 +458,15 @@ internal sealed partial class CampaignWorld
             var position = WorldPosition.Create(point.Longitude, point.Latitude);
             _createdBases.Add(new(id, Rules.AlienDeployments.GetExternalId(deployment), mission.Race, position.Longitude, position.Latitude));
             return Reason;
+
+            string? ReserveBase()
+            {
+                _baseRegionScores ??= world.Campaign.RegionStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
+                _baseCountryScores ??= world.Campaign.CountryStates.Select(static state => new ActivityRange(state.ActivityAlien[^1])).ToArray();
+                if (_basePopulation < 0) _basePopulation = world._alienBases.Count;
+                return world.ReserveOperationBaseCreation([(Rules.AlienMissions.GetRequired(mission.RuleId), region)], [],
+                    _baseRegionScores, _baseCountryScores, ref _basePopulation, ref _baseWork, numbersAreDrawn: true);
+            }
         }
 
         private RuntimeAlienRaceRule? Race(string id)

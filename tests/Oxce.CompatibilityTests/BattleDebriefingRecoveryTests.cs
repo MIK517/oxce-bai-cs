@@ -276,7 +276,7 @@ public sealed class BattleDebriefingRecoveryTests
     public void AFixedWeaponOnASoldierGivesItsAmmunitionAndAVehicleLeavesItsFixedAmmunitionToTheVehicle()
     {
         var arena = Open("  - type: FIXED_GUN\n    fixedWeapon: true\n    battleType: 1\n    compatibleAmmo: [CLIP_B]\n  - type: CLIP_B\n    battleType: 2\n    clipSize: 10\n" +
-            "  - type: TANK\n    fixedWeapon: true\n    battleType: 1\n    compatibleAmmo: [TANK_CLIP, CLIP_B]\n    vehicleFixedAmmoSlot: 0\n  - type: TANK_CLIP\n    battleType: 2\n    clipSize: 20\n",
+            "  - type: TANK\n    fixedWeapon: true\n    battleType: 1\n    compatibleAmmo: [TANK_CLIP]\n    ammo: {1: {compatibleAmmo: [CLIP_B]}}\n    vehicleFixedAmmoSlot: 0\n  - type: TANK_CLIP\n    battleType: 2\n    clipSize: 20\n",
             units: "  - type: TANK\n    armor: SMALL_VEHICLE_ARMOR\n");
         var recovery = Start(arena);
         var tank = Xcom(arena, 70, 20, 21, unitType: "TANK");
@@ -633,6 +633,19 @@ public sealed class BattleDebriefingRecoveryTests
         var craft = recovery.Arena.Campaign.Capture().Bases[0].Crafts.Single(candidate => candidate.RuleId == "SHIP").Logistics!;
         Assert.Equal((1, 1, "TANK", 60), (craft.Items["GUN"], craft.Vehicles.Count, craft.Vehicles[0].RuleId, craft.Vehicles[0].Ammo));
         Assert.Equal((0, 1, 1), (recovery.Stored("GUN"), recovery.Stored("TANK"), recovery.Stored("TANK_CLIP")));
+    }
+
+    [Fact]
+    public void ACraftThatFindsAStockBelowZeroTakesNothingAndTheDebtIsGone()
+    {
+        // DebriefingState::reequipCraft removes the whole stock, whatever its sign, and ItemContainer::removeItem erases the entry.
+        var recovery = Start(Open(adjust: static snapshot => snapshot.WithCraft("SHIP", craft => craft with
+        { Logistics = craft.Logistics! with { Items = new Dictionary<string, int> { ["GUN"] = 2 } } })));
+        recovery.Base.Items[recovery.Arena.Rules.Items.GetRequired("GUN")] = -5;
+        recovery.Debriefing.ReequipCraft(recovery.Base, recovery.Base.Crafts.IndexOf(recovery.Craft!));
+        Assert.Equal(("GUN", 7), (Assert.Single(recovery.Debriefing.MissingItems).Item, recovery.Debriefing.MissingItems[0].Quantity));
+        Assert.False(recovery.Base.Items.ContainsKey(recovery.Arena.Rules.Items.GetRequired("GUN")));
+        Assert.Empty(recovery.Arena.Campaign.Capture().Bases[0].Crafts.Single(static craft => craft.RuleId == "SHIP").Logistics!.Items);
     }
 
     [Theory]

@@ -6,6 +6,11 @@ namespace Oxce.Gameplay.Campaigns;
 internal interface ICampaignMissionResearch
 {
     string? GrantReason(string id);
+
+    /// <summary>
+    /// Grants the research with its draw, and refuses only what that draw meets (ADR 0058): in a tick on a shadow, or after the
+    /// debriefing has asked <see cref="GrantReason"/> for every draw.
+    /// </summary>
     bool Grant(string id, string deploymentId);
 
     /// <summary>
@@ -76,12 +81,20 @@ public sealed partial class CampaignState : ICampaignMissionResearch
     bool ICampaignMissionResearch.Grant(string id, string deploymentId)
     {
         if (_bases.Count == 0 || !_content.RuntimeRules.Research.TryGet(id, out _)) return false;
-        if (MissionResearch.GrantReason(id) is { } reason) throw new UnsupportedTickException(reason);
+        var interruption = _handlers.Operation<ICampaignMissionResearchInterruption>();
+        var work = 0L;
+        if (interruption.ValidationReason(ref work) is { } reason) throw new UnsupportedTickException(reason);
         var discoveries = new List<string>();
-        var topics = MissionResearchSequence.Apply(_content.RuntimeRules, id, (topic, source) =>
-            RecordResearchDiary(topic, source, source == ResearchDiscoverySource.Mission ? deploymentId : id, considerDebug: false),
-            topic => AddFinishedResearch(_bases[0], topic, discoveries), SelectResearchReward);
-        _handlers.Operation<ICampaignMissionResearchInterruption>().Interrupt(topics);
+        try
+        {
+            interruption.Interrupt(MissionResearchSequence.Apply(_content.RuntimeRules, id, (topic, source) =>
+                RecordResearchDiary(topic, source, source == ResearchDiscoverySource.Mission ? deploymentId : id, considerDebug: false),
+                topic => AddFinishedResearch(_bases[0], topic, discoveries), SelectResearchReward));
+        }
+        catch (OverflowException error) when (error is not SupportedRangeException)
+        {
+            throw new SupportedRangeException(StrategicLimitReasons.MissionResearchScoreRange);
+        }
         return true;
     }
 }

@@ -128,4 +128,4 @@ that a forecast could not prove, and carries every longer tick since Phase 8 bra
 - **Cost.** One shadow copy and one adoption per promoted tick: 0.4-2.0 ms and 0.1-0.8 ms on the staged saves (Debug build,
   [status record](../battle-scripts-corpus-status.md#s12-shadow-promotion-the-mechanism-2026-12-06)). Ordinary ticks are
   unchanged. `CampaignTimeProfile` records a promoted tick's copy, handlers, validators and adoption;
-  the present numbers are in the [baselines](../performance-baselines.md#ten-minute-ticks-and-five-second-events-promoted-phase-8-branch-6-s5-2026-12-31).
+  the present numbers are in the [baselines](../performance-baselines.md#the-days-with-a-runtime-that-compiles-nothing-more-phase-8-branch-6-s18-2027-01-01).

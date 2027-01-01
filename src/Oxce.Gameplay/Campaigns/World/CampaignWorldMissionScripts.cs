@@ -106,7 +106,9 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                     throw new UnsupportedTickException(MissionScriptBoundary);
                 var rule = rules.AlienMissions[missionHandle].Value;
                 var regionRule = rules.Regions[regionHandle].Value;
-                if (regionRule.MissionRegionId.Length != 0 && regionRule.MissionRegion is null)
+                // A retaliation treats it the same (InterceptionWorld.StartRetaliation).
+                var undefinedRegion = regionRule.MissionRegionId.Length != 0 && regionRule.MissionRegion is null;
+                if (undefinedRegion && OperationReadsRegion(rule, _alienBases.Count))
                     throw new UnsupportedTickException(MissionScriptBoundary);
                 var race = script.Races.Count == 0
                     ? WorldAlienMissionGeneration.Choose(WorldAlienMissionGeneration.WeightsAt(rule.RaceWeights,
@@ -123,8 +125,9 @@ internal sealed partial class CampaignWorld : ICampaignWorldMissionScripts
                 var id = AllocateMissionId();
                 _strategy.AddMissionRun(script.VariableName);
                 var missionRegion = regionRule.MissionRegionId.Length == 0 ? region : regionRule.MissionRegionId;
-                _missions.Add(InitializeMissionOperation(
-                    new AlienMissionSnapshot(id, mission, missionRegion, race, 0, 0, countdown, 0, area), rule));
+                var created = InitializeMissionOperation(
+                    new AlienMissionSnapshot(id, mission, missionRegion, race, 0, 0, countdown, 0, area), rule);
+                _missions.Add(undefinedRegion ? RestoreMission(created, rules) : created);
                 if (script.UseTable) _strategy.RemoveMission(region, mission);
                 success = true;
             }

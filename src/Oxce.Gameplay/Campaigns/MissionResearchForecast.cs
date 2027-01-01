@@ -7,7 +7,7 @@ public sealed partial class CampaignState
     /// <summary>
     /// The proof that a mission's research can be granted, asked before anything changes (ADR 0058, "The debriefing keeps its
     /// proof of a research grant"): every bonus topic the grant may draw, with each uncertain item in the stores or not. It
-    /// never consumes RNG. A mission site's grant in a tick asks it too, for the state it is about to change.
+    /// never consumes RNG. A mission site's grant in a tick does not ask it, as that tick runs on a shadow.
     /// </summary>
     internal sealed class MissionResearchForecast
     {
@@ -147,7 +147,7 @@ public sealed partial class CampaignState
             }, ref _work, MaximumWork);
             if (!supported) _reason = WorkReason;
             if (!_campaign.ResearchDiaryCapacityFits(outcome.DiaryEntries))
-                _reason ??= "Mission research diary exceeds its supported population or identity range.";
+                _reason ??= ResearchDiaryCapacityReason;
         }
 
         private bool MayBeInStores(BaseState owner, Outcome outcome, RuleHandle<ItemRuleFamily> item) =>

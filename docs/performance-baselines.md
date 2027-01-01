@@ -727,7 +727,7 @@ dotnet run -c Release --project benchmarks/Oxce.Benchmarks -- --filter "*Interce
 
 *History:* since Phase 8 branch 6 S2 no tick of the game is staged, and `StagedTickBenchmarks` measures the same midnight tick
 promoted (its validators and adoption included) and run directly, so this table cannot be repeated. The present cost is [measured on the
-real saves](#every-half-hour-and-longer-tick-promoted-phase-8-branch-6-s2-2026-12-31).
+real saves](#the-days-with-a-runtime-that-compiles-nothing-more-phase-8-branch-6-s18-2027-01-01).
 
 `StagedTickBenchmarks` timed one midnight tick of a world with 8 or 128 flying UFOs, run directly and staged
 after its day level on a shadow copy ([ADR 0035](decisions/0035-staged-ticks-on-a-shadow-copy.md)). Windows

@@ -243,7 +243,7 @@ public sealed partial class CampaignState
                     "RuleResearch.getCost" => researchRule?.Cost ?? 0,
                     "RuleResearch.getPoints" => researchRule?.Points ?? 0,
                     _ when CampaignTimeScriptValues.Supports(name) => CampaignTimeScriptValues.Value(name, time),
-                    _ => throw new InvalidOperationException("Price provider was not preflighted."),
+                    _ => throw new UnsupportedTickException("Price script provider has no handler."),
                 });
                 break;
         }

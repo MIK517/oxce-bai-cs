@@ -120,6 +120,7 @@ internal sealed partial class CampaignWorld
             var arrives = WorldGeometry.Arrives(moved, to, speedRadian, distance);
             var raw = moved.IsNormalized ? (WorldPosition?)null : moved;
             if (raw is not null) moved = WorldPosition.Fold(moved.Longitude, moved.Latitude);
+            var missionGoesOn = !ufo.Hunting && !ufo.Escorting;
             if (ufo.Hunting && arrives)
             {
                 // A hunter-killer reached its craft: the attack starts and the UFO skips its shield recharge.
@@ -136,8 +137,12 @@ internal sealed partial class CampaignWorld
                 };
                 if (TryHunterKillerAttack(index)) continue;
                 _ufos[index] = arrived;
+                // time5Seconds attacks a craft that lives; at one destroyed in a fight the hunter's mission goes on, as at a waypoint. The
+                // craft is lost later in the tick, which promotes it (DueCraftEvent).
+                missionGoesOn = TargetCraft(ufo.Destination!) is { } hunted &&
+                    IsLostCraft(hunted.Logistics, campaign.Content.RuntimeRules.Crafts[hunted.Rule].Value);
             }
-            if (!ufo.Hunting && !ufo.Escorting && arrives)
+            if (missionGoesOn && arrives)
             {
                 var mission = RequireUfoMission(ufo);
                 var trajectory = campaign.Content.RuntimeRules.UfoTrajectories[
@@ -303,6 +308,8 @@ internal sealed partial class CampaignWorld
         return ufo with
         {
             TrajectoryPoint = nextWaypoint,
+            // Ufo::setDestination ends a hunt and keeps the waypoint that it was to return to.
+            Hunting = false,
             Longitude = position.Longitude,
             Latitude = position.Latitude,
             RawPoint = null,

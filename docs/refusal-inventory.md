@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 2, hold 18, invariant 122, bound 137, action 202, input 496; 977 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 2, hold 18, invariant 122, bound 136, action 202, input 494; 974 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -82,7 +82,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Could not compile identity price script." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
 - "Could not compile the generated {parser} script." — `Oxce.Gameplay/Battles/BattleBonusHooks.cs`
 - "Could not compile the identity script of {parser}." — `Oxce.Gameplay/Battles/BattleScriptRunner.cs`
-- "Country provider '{name}' was not preflighted." — `Oxce.Gameplay/Campaigns/GeoscapeCountryQueries.cs`
+- "Country script provider has no handler." — `Oxce.Gameplay/Campaigns/GeoscapeCountryQueries.cs`
 - "Country script requires unsupported binding {binding.Name}." — `Oxce.Gameplay/Campaigns/CampaignMonthly.cs`
 - "Craft speed range was checked before the craft changed base." — `Oxce.Gameplay/Campaigns/CampaignAirborneTransfers.cs`
 - "Craft was not found or is unresolved." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
@@ -102,7 +102,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Item {itemType} was placed in an inventory section and then reported as not placed." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
 - "Mission site {site.DeploymentId} {site.Id} belongs to a UFO that is gone." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "Only walls keep a door frame in the save." — `Oxce.Gameplay/Battles/BattleMap.cs`
-- "Price provider was not preflighted." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
+- "Price script provider has no handler." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
 - "Price script requires unsupported binding {binding.Name}." — `Oxce.Gameplay/Campaigns/CampaignPriceScripts.cs`
 - "Queries are published through interfaces." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
 - "Query '{typeof(TQuery).Name}' has more than one implementation." — `Oxce.Gameplay/Campaigns/CampaignCapabilities.cs`
@@ -234,7 +234,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Mission operation base birth sequence is exhausted." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
 - "Mission operation base creation exceeds the supported work limit." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Mission operation base population exceeds the supported limit." — `Oxce.Gameplay/Campaigns/World/CampaignWorldOperationBaseCreation.cs`
-- "Mission research diary exceeds its supported population or identity range." — `Oxce.Gameplay/Campaigns/MissionResearchForecast.cs`
 - "Mission research exceeds the supported discovery work limit." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Mission research exceeds the supported outcome limit." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
 - "Mission research score exceeds the supported range." — `Oxce.Gameplay/Campaigns/StrategicLimitReasons.cs`
@@ -1000,10 +999,8 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Unsupported extension-state JSON kind '{element.ValueKind}'." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Unsupported extension-state document schema." — `Oxce.Extensions/ExtensionStateJsonCodec.cs`
 - "Vehicle '{vehicle.RuleId}' has no vehicle armor." — `Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs`
-- "Vehicle ammunition slot is outside the reference range." — `Oxce.Gameplay/Campaigns/CraftLogistics.cs`
 - "Vehicle dimensions must be nonnegative." — `Oxce.Gameplay/Campaigns/StartingCrewAssignment.cs`
 - "Vehicle item {itemId} has no vehicle unit." — `Oxce.Gameplay/Battles/Generation/XcomDeployment.cs`
-- "Vehicle item {vehicleItem} names ammo slot {slot}, which it does not have." — `Oxce.Gameplay/Battles/Generation/UnitEquipment.cs`
 - "Waypoint IDs must be positive." — `Oxce.Gameplay/Campaigns/World/CampaignWorld.cs`
 - "What the transformation makes does not exist." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "but this host provides {ManagedExtensionApi.Current}." — `Oxce.Extensions/ManagedExtensionHost.cs`

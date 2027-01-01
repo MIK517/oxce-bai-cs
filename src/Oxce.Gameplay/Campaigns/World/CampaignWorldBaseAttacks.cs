@@ -234,6 +234,7 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         var arrived = ufo with
         {
             TrajectoryPoint = nextWaypoint,
+            Hunting = false,
             Longitude = position.Longitude,
             Latitude = position.Latitude,
             RawPoint = null,

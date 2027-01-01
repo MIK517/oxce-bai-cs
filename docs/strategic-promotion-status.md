@@ -34,7 +34,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S17 the memorial soldier's transformation, the starting base's flags | Done (2027-01-01) |
 | S18 BA7, TD8, acceptance | Done (2027-01-01) |
 | S19a branch audit: what a copy refuses | Done (2027-01-01) |
-| S19b branch audit: the other findings | Next |
+| S19b branch audit: the other findings | Done (2027-01-01) |
 
 ## S0 — Planning (2026-12-31)
 
@@ -666,12 +666,12 @@ mission that a base sends in a tick, and a UFO born in it, are checked where the
 | The four sentences of a retaliation assault (its source, its UFO, its run, a run that starts on the ground) | Moved: `SpawnWave`, same sentences |
 | The limits of a base that a generated mission builds (number, hunting timer, marker of another kind), an unavailable deployment | Moved: `SpawnMissionAlienBase` and `WorldObjectiveBaseSpawn.Deployment`, same sentences |
 | A mission that ends in its tick while a UFO or a base names it | Moved: the removal in `AdvanceMissionCountdowns`, same sentences |
-| The number of UFOs, an escort's negative speed, the length of a chain of waves | Moved: `SpawnOrdinaryUfo`, `ThinkMission`, same sentences. The length had an `InvalidOperationException`: a guard made a refusal |
+| The number of UFOs, an escort's negative speed, the length of a chain of waves | Moved: `SpawnOrdinaryUfo`, `ThinkMission`, same sentences; the speed plays since S15. The length had an `InvalidOperationException`: a guard made a refusal |
 | The outcome of a base assault by a UFO born in the tick | Refused by execution: `ReturnRemovedCraftFollower`, same sentence; a UFO that hunts one of the base's crafts without its waypoint by the forecast of its own flight, until S10 |
 | "A newborn leader's follower is not a flying escort with a waypoint, which the reference does not make." | Refused by what stays: the landed follower by "Landed UFO timer or altitude is invalid.", the flying one by `HuntStateReason` (S9 and S10 move both) |
 
 - **A UFO's negative speed** is checked where the UFO flies (`MoveUfos`), which S9 had to do: an idle escort with one plays when a
-  leader that is born in the tick gives it another, and is refused when it flies with its own.
+  leader that is born in the tick gives it another, and is refused when it flies with its own (it plays since S15).
 - **A mission of a base whose marker and number another base shares** plays when its base is the first of the two in the list,
   hunts and waves due at once included, which were refused; the mission finds that base before and after a save, as in the reference.
   The port's loader took the last of the two for the mission's position; it takes the first now.
@@ -925,7 +925,7 @@ stands, as before, so the screen can name a value that no tick uses. `Production
 | "Production personnel arrivals exceed the supported population limit.", "Production item arrivals ...", "Production craft arrivals ..." (the last two were made of the first by `Replace`) | Moved: `RequireProductionTransfers`, same sentences, for the unit that sends one: 50,000 transfers of all kinds, where it was 100,000. The reader refuses a save of more than a million nodes, which 100,000 transfers of items or staff are; one with 50,000 of them reloads. Crafts and soldiers are three to eight times larger: since S13 a campaign that could not be read is not written |
 | "Craft production ID forecasts exceed the supported population limit." | Played: a craft's own limit above |
 | "Production personnel exceed the supported population range.", "Production captive populations exceed the supported range." | Refused by the validation of the shadow: "Base personnel including incoming transfers ...", "Alien containment usage for prison type ...". Since S19 both are played |
-| "Arrival exceeds the personnel quantity range." | Nothing reaches it: that validation counts the arrivals with the base's own. The sums are checked |
+| "Arrival exceeds the personnel quantity range." | Refused by execution since S19, with the general sentence: the validation that counted the arrivals with the base's own is gone, and the sums are checked |
 | "Craft service capacity / rate ...", "Craft weapon bonuses ...", "Craft weapon service values ...", "Facility service values ...", for a tick | Refused by execution where servicing uses the value: "Craft maximum fuel cannot be negative.", the bonuses' own sentence, "Invalid craft weapon maintenance values.", "Facility service values cannot be negative.", and a rate past the range by the general sentence. A negative rate plays, and so do rounds near the end of the range while no clip is there to add any |
 | "Arrival provider was not preflighted." | A guard made a refusal: "An arrival's kind is not defined." |
 
@@ -1192,7 +1192,7 @@ refused, where the reference throws for the item (`getItem(..., true)`) and read
 
 **The starting base's `inBattlescape` and `retaliationTarget`** (`Base::load`) are taken by a new campaign, and their warnings are gone.
 
-Tests: `StrategicMemorialTransformationTests` (the dead, a second death, the starting base as the target of a wave), `StrategicTransformationTests` (the living, and every refusal with nothing changed).
+Tests: `StrategicMemorialTransformationTests` (the dead, a second death, the starting base as the target of a wave), `StrategicTransformationTests` (the living, and the refusals with nothing changed; those of a rank, a history, a medal, a base function and a research since S19b).
 
 | Sentence gone | Reason |
 |---|---|
@@ -1259,13 +1259,13 @@ adoption, and repaired what only a load repairs. [ADR 0058](decisions/0058-longe
 |---|---|
 | R8-1, two exceptions of the preflights that never mattered | `_eventWindowTick` and `_monthlyReportTick` are gone |
 | R8-2, a hangar lost under an incoming craft with a crew | The crew forgets the craft that is gone, as `Transfer::load` has it (`CampaignBaseFacilityDamage`) |
-| R8-3, an event that gives 0 or fewer of an item | Played: 0 adds nothing and keeps its row, a negative number can leave a stock below 0, which is saved, loaded, and neither sold nor moved (`AddAnyNumber`) |
+| R8-3, an event that gives 0 or fewer of an item | Played: 0 adds nothing and keeps its row, a negative number can leave a stock below 0, which is saved and loaded (`AddAnyNumber`); what reads it is S19b's |
 | R1-2 and R8-4, other exceptions of a tick | An `ArgumentException` of a step with good arguments stops the campaign, so that no half tick is saved; the session halts its clock or its dogfights for it and for a `KeyNotFoundException` |
 | R3-1 = R4-1, a mission of an empty race interrupted by the next tick | `CampaignState.IsCopy`: a copy takes missions, links, speeds and options as they are |
 | R6-4, R9-7, sums past the range | No limit on a base's people, prisoners or arriving items; a view shows the end of the range. An arrival that the stock itself cannot take still refuses its tick (S12) |
 | R9-1, a base defense that fires the last free round | The rounds set aside for the stored vehicles stay |
 | R9-2, the numbers of a starting craft | Judged when the campaign is made, with a reason, where the reference would play them; 0 of an item is no entry |
-| R9-3, nothing between a change and the next copy | `ValidateState` is the one judge, so a promoted tick is refused instead; the tests ask it after every command and try the next tick. It found no further state |
+| R9-3, nothing between a change and the next copy | `ValidateState` is the one judge, so a promoted tick is refused instead; the tests ask it after every command and try the next tick. In the classes run it found no further state; it tried no hour, which held S19a-1, and the long battle classes had not run with it. In them it then found one state, which only a test built (S19b) |
 | R9-4, research of a negative cost | Starts with a cost of 0 and ends on the next day |
 | R9-5, a rubble rule larger than one square | An error of the mod's check |
 | R9-6, a soldier's number taken twice | A new number passes those of the memorial too |
@@ -1279,6 +1279,44 @@ adoption, and repaired what only a load repairs. [ADR 0058](decisions/0058-longe
 
 Tests: `StrategicOddNumbersTests` (new); `StrategicPromotionTests`, `StrategicBaseAttackTests`, `StrategicEventPayloadTests`, `StrategicReturnedItemsTests`, `StrategicMemorialTransformationTests`,
 `StrategicWorldGeneratedVariantTests`, `HostClockTests`, `CampaignStartRuleCatalogTests`. Each new one failed on the code before the slice. Tests of the three limits now show what is played.
+
+## S19b — The branch audit: the other findings (2027-01-01)
+
+The findings of R1 to R7 that S19a left, the ten of its review (S19a-1 to S19a-10) and the test that failed in its full verify.
+
+| Finding | What closes it |
+|---|---|
+| R2-1 (High), a hunter-killer stood still over a craft that its fight destroyed | It goes on with its mission as at a waypoint, with its draws (`AlienMission::ufoReachedWaypoint`), and its hunt ends with its next destination |
+| R2-2 (High), a craft with a shield capacity below 0 stopped the clock | Played: nothing recharges and the shield that it has stays |
+| R4-2 (High), a hunting UFO dropped off the radar | It stays detected until its hunt ends. A script's answer without the radar's bit keeps no contact |
+| R6-1 (High), a vehicle put into a craft had the weapon's own clip size, 0 for the tanks of UFO and TFTD | `CraftLogistics.VehicleClipSize`. A load gives their rounds to the vehicles made before ([ADR 0045](decisions/0045-battle-script-intentional-differences.md)) |
+| S19a-1 (High), ammunition of a facility below 0 held every hour | Played: the facility gives back what is owed, down to 0, and the entry is gone |
+| S19a-2 (High), a craft stayed in rearming with a clip stock below 0 | It reports the missing clip and goes on, as with none |
+| S19a-3 (High), reequipping after a battle and the sale of an overfull base | `TakeFromStores` erases such an entry; the sale counts it against what the crafts hold |
+| The verify's failure, "Soldier refers to a craft outside its base." | A state that only the test built: its second base held the crew of a craft that it did not have. Every way that removes a craft clears its crew. The test has the craft now |
+| R5-1, R3-7, a debriefing's event or a site UFO's score that failed after the changes | Every item, region and soldier that the event may draw is asked before (`ProveEveryDraw`), and so is the score (`UfoActivityFits`) |
+| R3-2, R3-8, refusals of what was not drawn | A site's research grant and a dogfight's retaliation refuse only what they draw |
+| R5-2, a script's region that leads to one that no rule defines | The mission begins interrupted, as the retaliation's does |
+| R4-3, no window when the radar loses a UFO that something follows | `UfoContactLost` there too, for crafts and UFOs |
+| R3-4, an area far past a pole in a dogfight's step | Refused by the step's forecast, where the step itself failed |
+| R2-3, the window of a UFO that is gone | The command is refused |
+| R6-2, R6-3, a vehicle's ammunition | `RuleItem::afterLoad`'s three checks with the mod; one copy of the clip, its size and its number |
+| S19a-4, research that needs an item whose stock is below 0 | Started, as in the reference |
+| S19a-5, S19a-9, tests that showed something else than their name | Renamed, with the numbers that the event gives |
+| S19a-7, staff sums that wrapped | End at the range (`FreedStaff`) |
+| R3-3, R7-1, refusals without a test | They have one. Two sentences of a dogfight's retaliation, an undefined region and an undefined race, are reached by nothing, as a load repairs both |
+| R1-1, R1-3, R1-4, R1-6, R3-6, R4-4, R4-5, S19a-8 | Controls run directly, a dead line gone, comments and names, two guards' sentences; the inventory's tool stops on an override that no code holds (nine were there) |
+| R1-5, R3-5, R5-3, R7-2, R7-3, S19a-6, S19a-10 | Documents |
+
+**Other readers of a stock below 0** were looked at with the same question: purchase, transfer, sale, production, refuelling, armor, craft weapons and vehicles, containment, base defense, scripts, the month's costs and the save. They play it as the reference does, or refuse the player's command as with none.
+
+**The check after each command** tries the level of an hour too, after a command and after a campaign's first hours. It found nothing more in the classes run, the battle classes that finish a battle among them.
+
+**Sentences gone:** "Vehicle ammunition slot is outside the reference range.", "Vehicle item ... names ammo slot ..., which it does not have." (the mod's check), "Mission research diary exceeds its supported population or identity range." (the one of the diary itself), and the two of R4-5 in other words.
+
+Tests: `StrategicWorldFiveSecondEventTests`, `StrategicWorldCraftShieldTests`, `StrategicWorldUfoLandingTests`, `StrategicOddNumbersTests`, `StrategicEventProofTests`, `StrategicInterceptionTests`,
+`StrategicTransformationTests`, `StrategicMonthPromotionTests`, `StrategicMissionRegionRemapTests`, `StrategicBaseAttackTests`, `StrategicWorldDetectionScriptsTests`, `StrategicWorldSiteResearchTests`, `BattleDebriefingFinishTests`, `BattleDebriefingRecoveryTests`,
+`PersonnelTacticalRuleCatalogTests`. Each new one of a behaviour failed on the code before the slice; those of R3-3 and R7-1 pin what was there.
 
 ## Left to build on
 
@@ -1350,15 +1388,17 @@ From this branch:
   longer warm-up, whose record tells the methods compiled in each day.
 - **S19a:** `ValidateState`, which every new number of a base, soldier, craft or transfer joins with an `InvalidDataException`; `CampaignState.IsCopy`, which every repair of a load asks;
   `VerifyAfter` (a `CampaignVerificationException` in a test is a state that would stop the game ten minutes later; `ComparedShadows` of 0 turns it off where a test measures); `AddAnyNumber` for what an event gives.
+- **S19b:** `TakeFromStores`, the reference's `removeItem`, for whatever takes from a base's stores; `VehicleClip`, `VehicleClipSize` and `VehicleClipsLoaded`; `ProveEveryDraw`, which a new random list of an event joins.
+
+**Handed on by the branch:** to branch 8, the command that removes a base with its last lift, the craft deployment preview, the screens of the transformations and the soldier's full health in `AssignSoldierToCraft`; to branch 11, the move of a
+facility by the debug password. Branch 7's screens get `UfoContactLost` with its marker, `FacilityListRestriction` and the clock that stands at a refused tick with its reason.
 
 ## Next
 
-**S19b, the second part of the branch audit** ([plan](phase-8-plan.md#branch-6--strategic-promotion), row S19): the findings that S19a leaves, from the reports of the audit, then the reviews of the fixes of both parts.
+**The branch is complete.** What comes after it:
 
-- **R1:** R1-1 (two controls called direct), R1-3 (the auto-patrol candidates of a shadow), R1-4 (the helpers' comments), R1-5 (two documents), R1-6 (overrides of the inventory for sentences that are gone).
-- **R2:** R2-1 (High: a hunter-killer's waypoint after it destroyed its craft), R2-2 (High: a craft with a negative shield capacity stops the clock), R2-3 (the window of a UFO that is gone).
-- **R3:** R3-2 (a site's research grant), R3-3 (refusals without a test), R3-4 (an area far past a pole), R3-5 and R3-6 (documents, comments), R3-7 (the score of a site's UFO), R3-8 (a retaliation for a base not drawn).
-- **R4:** R4-2 (High: a hunting UFO drops off the radar), R4-3 (no "contact lost" window), R4-4 (a comment), R4-5 (two guards of script providers).
-- **R5:** R5-1 (a debriefing's event after its changes), R5-2 (an undefined `missionRegion`), R5-3 (three documents).
-- **R6:** R6-1 (High: a vehicle put into a craft has no ammunition), R6-2 (a load does not check a vehicle's ammunition; the check belongs in `ValidateCraft`), R6-3 (three copies of a vehicle's clip and size).
-- **R7:** R7-1 (five checks of a transformation without a test), R7-2 (a number in a document), R7-3 (the draws of a trial).
+1. An independent review of S19b and of the branch as a whole.
+2. The full verify of its last commit, in which the long battle classes run with the check after each command.
+3. The merge into `main`, by the user's word.
+
+Then [branch 7](phase-8-plan.md#branch-7--geoscape-screens), the geoscape's screens, is planned.

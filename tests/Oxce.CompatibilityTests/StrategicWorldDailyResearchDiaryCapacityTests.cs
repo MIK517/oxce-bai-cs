@@ -98,7 +98,7 @@ public sealed class StrategicWorldDailyResearchDiaryCapacityTests
         Assert.Equal(ulong.MaxValue, after.ResearchDiarySequence);
         Assert.Equivalent(after, Reload(content, campaign, 17, "daily-site-diary-capacity.sav").Capture(), strict: true);
         AssertTimeBlocked(CampaignState.Restore(initial with { ResearchDiarySequence = ulong.MaxValue - 2 }, content, new SplitMix64RandomSource(17)),
-            "Mission research diary exceeds its supported population or identity range.");
+            "Research diary exceeds its supported population or identity range.");
     }
 
     internal static RuntimeContent Content(bool lookup) =>

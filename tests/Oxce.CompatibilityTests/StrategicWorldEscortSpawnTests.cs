@@ -371,11 +371,10 @@ public sealed class StrategicWorldEscortSpawnTests
         AssertNewbornHuntRuns(CampaignState.Restore(initial, content, new SplitMix64RandomSource(81)));
     }
 
-    // S15g: a newborn escort whose hunting the forecast cannot prove (its own spawn zone has 257 areas, one more than the
-    // forecast enumerates, all the same point; its saved leader gives the origins) is played by a shadow, as every half hour is (ADR 0058). The control has 256 areas, which the forecast
-    // proves, and the same point, so the draws and the result are the same. The promoted tick completes and reloads (the open interception window the hunter's attack may leave is not saved, so there is no next-tick comparison).
+    // A newborn escort with its leader of the save: how many areas its own spawn zone has does not matter, as they are all one point. The
+    // window that the hunter's attack may leave open is not saved, so there is no next-tick comparison.
     [Fact]
-    public void NewEscortWithMoreSpawnAreasThanTheForecastEnumeratesRunsOnAShadow()
+    public void ANewEscortOfAnyNumberOfSpawnAreasIsBornBesideItsSavedLeader()
     {
         var captures = new List<CampaignSnapshot>();
         foreach (var count in new[] { 256, 257 })
@@ -396,10 +395,9 @@ public sealed class StrategicWorldEscortSpawnTests
         Assert.Equivalent(captures[0], captures[1], strict: true);
     }
 
-    // S15g, the origins' site: no saved leader, and an earlier same-tick wave (a possible leader) whose origins the forecast
-    // cannot enumerate (257 areas), so the escort's origins cannot be proven. The newborn escort's own zone is a point.
+    // The same without a leader of the save, after an earlier wave of the tick that may be it. The newborn escort's own zone is a point.
     [Fact]
-    public void NewEscortAfterAnEarlierWaveWithMoreSpawnAreasThanTheForecastEnumeratesRunsOnAShadow()
+    public void ANewEscortIsBornAfterAnEarlierWaveOfAnyNumberOfSpawnAreas()
     {
         var captures = new List<CampaignSnapshot>();
         foreach (var count in new[] { 256, 257 })

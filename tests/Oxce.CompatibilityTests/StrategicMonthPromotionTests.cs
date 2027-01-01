@@ -48,7 +48,8 @@ public sealed class StrategicMonthPromotionTests
         "region" => ("missionScripts:\n  - {type: PROMOTED, raceWeights: {0: {RACE_A: 1}}}", Boundary),
         "table" => ("missionScripts:\n  - {type: PROMOTED, regionWeights: {0: {REGION: 1}}, raceWeights: {0: {RACE_A: 1}}}",
             "Mission script strategy has no table for its selected region."),
-        "remap" => ("regions: [{type: GONE_ON, areas: [[90, 180, -20, 20]], missionRegion: MISSING}]\nmissionScripts:" + Script("", regions: "{GONE_ON: 1}"), Boundary),
+        "remap" => ("regions: [{type: GONE_ON, areas: [[90, 180, -20, 20]], missionRegion: MISSING}]\n" + Mission("ODD", OperationBase) + "\nmissionScripts:" +
+            Script("", missions: "{ODD: 1}", regions: "{GONE_ON: 1}"), Boundary),
         // The rules cannot name a mission that they do not define; a saved strategy can.
         "mission" => ("missionScripts:\n  - {type: PROMOTED, regionWeights: {0: {REGION: 1}}, raceWeights: {0: {RACE_A: 1}}}", Boundary),
         "race" => ("missionScripts:" + Script("", races: "{MISSING: 1}"), Boundary),
@@ -67,6 +68,25 @@ public sealed class StrategicMonthPromotionTests
         "event" => ("events: [{name: LATE, timerRandom: -1}]\neventScripts: [{type: PROMOTED, oneTimeSequentialEvents: [LATE]}]", ""),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
+
+    /// <summary>An operation that makes its base, for which the mission's start reads the region.</summary>
+    private const string OperationBase = "operationType: 2\n    operationSpawnZone: 1\n    operationBaseType: ALIEN_BASE_DEPLOY";
+
+    [Fact]
+    public void AMissionWhoseRegionLeadsToAnUndefinedOneBeginsInterruptedWhereItsStartReadsNoRegion()
+    {
+        // AlienMission::setRegion takes the name unchecked; the mission waits, and a load before its first wave interrupts it.
+        var content = Load("regions: [{type: GONE_ON, areas: [[90, 180, -20, 20]], missionRegion: MISSING}]\nmissionScripts:" + Script("", regions: "{GONE_ON: 1}"));
+        var campaign = CampaignState.Restore(Snapshot(content, ""), content, new SplitMix64RandomSource(17));
+        Assert.Empty(campaign.Execute(new ScheduleWorldScripts()).Events.OfType<CampaignActionBlocked>());
+        var mission = Assert.Single(campaign.Capture().World.Missions);
+        Assert.Equal((true, content.RuntimeRules.Regions.Rules[0].Id), (mission.Interrupted, mission.RegionId));
+        // In the month's own tick its half hour comes after the scripts and ends an interrupted mission.
+        campaign = CampaignState.Restore(Snapshot(content, ""), content, new SplitMix64RandomSource(17));
+        AssertTimePromoted(campaign);
+        Assert.Empty(campaign.Capture().World.Missions);
+        Assert.Equal(mission.Id + 1, campaign.Capture().NextIds["ALIEN_MISSIONS"]);
+    }
 
     private static CampaignSnapshot Snapshot(RuntimeContent content, string kind, int month = 0)
     {
@@ -140,7 +160,8 @@ public sealed class StrategicMonthPromotionTests
             "mission" => (Case("mission").Rules, Boundary),
             "race" => ("missionScripts:" + Script("", races: "{RACE_A: 1, MISSING: 1}"), Boundary),
             "delay" => ("missionScripts:" + Script("startDelay: 2147483647\n    randomDelay: 1"), Delay),
-            "region" => ("regions: [{type: GONE_ON, areas: [[90, 180, -20, 20]], missionRegion: MISSING}]\nmissionScripts:" + Script("", regions: "{REGION: 1, GONE_ON: 1}"), Boundary),
+            "region" => ("regions: [{type: GONE_ON, areas: [[90, 180, -20, 20]], missionRegion: MISSING}]\n" + Mission("ODD", OperationBase) + "\nmissionScripts:" +
+                Script("", missions: "{ODD: 1}", regions: "{REGION: 1, GONE_ON: 1}"), Boundary),
             _ => ("events: [{name: FINE, timer: 60}]\neventScripts: [{type: PROMOTED, oneTimeRandomEvents: {FINE: 1, MISSING: 1}}]",
                 "Required event 'MISSING' does not exist."),
         };
@@ -148,7 +169,7 @@ public sealed class StrategicMonthPromotionTests
         var snapshot = Snapshot(content, "");
         if (kind == "mission") snapshot = Strategy(snapshot, new("MISSION_SCOUT", 1), new("MISSING", 1));
         AssertTimeRefusedByItsDraws(content, snapshot, reason, after => kind == "event" ?
-            after.World.GeneratedEvents.ContainsKey("FINE") : Assert.Single(after.World.Missions).RuleId == "MISSION_SCOUT");
+            after.World.GeneratedEvents.ContainsKey("FINE") : Assert.Single(after.World.Missions).RuleId == (kind == "region" ? "ODD" : "MISSION_SCOUT"));
     }
 
     [Fact]

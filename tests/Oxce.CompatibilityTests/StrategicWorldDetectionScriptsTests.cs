@@ -127,6 +127,19 @@ public sealed class StrategicWorldDetectionScriptsTests
         Assert.False(Assert.Single(campaign.Capture().World.Ufos).Detected);
     }
 
+    [Theory]
+    [InlineData(2, false)] // the decoder's bit without the radar's, which only a script can answer
+    [InlineData(3, true)]
+    public void AContactStaysOnlyWithTheRadarsBitOfAScriptsAnswer(int type, bool detected)
+    {
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"], extraRules: $"ufos: [{{type: UFO_BIT, speedMax: 2200, damageMax: 50, scripts: {{detectUfoFromBase: \"return {type} 100;\"}}}}]\n");
+        var start = CreateUfoTransitCampaign(content, HalfHour, "UFO_BIT", 2200).Capture();
+        start = start with { World = start.World with { Ufos = [start.World.Ufos[0] with { Detected = true }] } };
+        var campaign = CampaignState.Restore(start, content, new SplitMix64RandomSource(94));
+        AdvanceUnblocked(campaign, 1);
+        Assert.Equal(detected, Assert.Single(campaign.Capture().World.Ufos).Detected);
+    }
+
     [Fact]
     public void AnUnsupportedBindingRefusesThePromotedTickWithNothingChanged()
     {

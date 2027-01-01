@@ -256,6 +256,72 @@ public sealed class StrategicWorldFiveSecondEventTests
     }
 
     [Theory]
+    [InlineData("TRAJ_PATROL", 0, false)]
+    [InlineData("TRAJ_PATROL", 0, true)]
+    [InlineData("TRAJ_LANDING", 0, false)]
+    [InlineData("TRAJ_LANDING", 1, false)] // the next point is on the ground
+    [InlineData("TRAJ_LANDING", 3, false)] // the last point
+    public void AHunterAtACraftThatItsFightDestroyedGoesOnWithItsMissionAsAtAWaypoint(string trajectory, int point, bool interrupted)
+    {
+        // GeoscapeState::time5Seconds: the hunter attacks a craft that lives, and at a destroyed one it falls through to ufoReachedWaypoint.
+        var content = Content();
+        var place = new WorldPosition(UfoStart.Longitude, UfoStart.Latitude + 0.5 * UfoStep);
+        var start = Flying(Start(content), place, null);
+        start = Ship(start, static state => state with { Speed = 0, Damage = 100 });
+        start = With(start, ufo => ufo with { TrajectoryId = trajectory, TrajectoryPoint = point, HunterKiller = true, HuntMode = 1 });
+        start = start with { World = start.World with { Missions = [start.World.Missions[0] with { Interrupted = interrupted }] } };
+        var campaign = Restore(content, With(start, ufo => Hunter(ufo, place) with { HuntMode = 1 }));
+        // The same UFO without the hunt, at a waypoint where the craft is.
+        var control = Restore(content, With(start, ufo => ufo with { Destination = WorldTargetReference.ForWaypoint(0, place) }));
+        foreach (var played in new[] { campaign, control })
+        {
+            var events = played.Execute(new AdvanceCampaignTime(1)).Events;
+            Assert.Empty(events.OfType<CampaignActionBlocked>());
+            Assert.Empty(events.OfType<InterceptionStarted>());
+        }
+        var (after, expected) = (campaign.Capture(), control.Capture());
+        Assert.Equal(expected.RandomState, after.RandomState);
+        Assert.Equivalent(expected.World.Missions, after.World.Missions, strict: true);
+        var ufo = Assert.Single(after.World.Ufos);
+        Assert.True(ufo.TrajectoryPoint == point + 1 || ufo.Status == UfoStatus.Destroyed);
+        // A destroyed UFO keeps its target, which nothing reads; one that flies on or lands has a waypoint again.
+        if (ufo.Status == UfoStatus.Destroyed) ufo = ufo with { Hunting = false, Destination = expected.World.Ufos[0].Destination };
+        Assert.Equivalent(Assert.Single(expected.World.Ufos), ufo with { OriginalWaypoint = null }, strict: true);
+        AdvanceUnblocked(campaign, 400);
+        Assert.DoesNotContain(campaign.Capture().Bases[0].Crafts, static craft => craft.RuleId == "SHIP");
+    }
+
+    [Fact]
+    public void AHunterStaysWithACraftThatHasNoDamageCapacity()
+    {
+        // Such a craft is neither attacked nor lost in the port (ADR 0058), so the hunt has no end and the tick no event.
+        var content = Content("crafts: [{type: SHIP, fuelMax: 1000, weapons: 2, damageMax: 0}]\n");
+        var place = new WorldPosition(UfoStart.Longitude, UfoStart.Latitude + 0.5 * UfoStep);
+        var start = With(Ship(Flying(Start(content), place, null), static state => state with { Speed = 0 }), ufo => Hunter(ufo, place) with { HuntMode = 1 });
+        var campaign = Restore(content, start);
+        Assert.Equal(FiveSecondEvent.None, Due(campaign));
+        AdvanceUnblocked(campaign, 3);
+        var ufo = Assert.Single(campaign.Capture().World.Ufos);
+        Assert.Equal((true, start.World.Ufos[0].TrajectoryPoint), (ufo.Hunting, ufo.TrajectoryPoint));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHuntingUfoStaysOnTheGlobeWithoutRadarUntilItsHuntEnds(bool hunting)
+    {
+        var content = Content("crafts: [{type: SHIP, fuelMax: 1000, weapons: 2, radarRange: 0, sightRange: 0}]\n");
+        var place = new WorldPosition(UfoStart.Longitude + 10 * UfoStep, UfoStart.Latitude);
+        var start = Flying(Start(content), place, null) with { Time = new(1, 1, 1, 1999, 1, 29, 55) };
+        start = With(start, ufo => (hunting ? Hunter(ufo, place) : ufo) with { Detected = true });
+        var campaign = Restore(content, start);
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        var ufo = Assert.Single(campaign.Capture().World.Ufos);
+        Assert.Equal((hunting, hunting), (ufo.Hunting, ufo.Detected));
+        Assert.Empty(events.OfType<UfoContactLost>());
+    }
+
+    [Theory]
     [InlineData(0.5, 3, FiveSecondEvent.HunterAttack)]
     [InlineData(3, 0.5, FiveSecondEvent.None)]
     public void AHunterIsAtItsCraftWhereTheCraftIsNowAndNotWhereTheHunterSawIt(double live, double seen, object due)
@@ -402,12 +468,16 @@ public sealed class StrategicWorldFiveSecondEventTests
             craftWeapons:
               - {type: SHIELDS, launcher: SUPPLY, ammoMax: 0, stats: {shieldCapacity: 2147483647}}
               - {type: ENGINES, launcher: SUPPLY, ammoMax: 0, stats: {speedMax: 2147483647}}
+              - {type: DRAIN, launcher: SUPPLY, ammoMax: 0, stats: {shieldCapacity: -50}}
             """);
         var docked = Start(content);
         var flying = Flying(docked, new(0.8, 0.3), null);
         AssertDirect(Restore(content, flying));
         Assert.Equal(FiveSecondEvent.CraftLoss, Due(Restore(content, Ship(docked, static state => state with { Damage = 100, Status = "STR_REPAIRS" }))));
         Assert.Equal(FiveSecondEvent.CraftNumbers, Due(Restore(content, Ship(docked, static state => state with { Weapons = [new("SHIELDS", 0), new("SHIELDS", 0)] }))));
+        // A shield capacity below 0 lasts as long as the weapon, and there is nothing to recharge.
+        foreach (var drained in new[] { docked, flying })
+            AssertDirect(Restore(content, Ship(drained, static state => state with { Weapons = [new("DRAIN", 0), null] })));
         Func<CraftLogisticsState, CraftLogisticsState>[] inFlight =
         [
             static state => state with { Weapons = [new("ENGINES", 0), null] },
@@ -518,7 +588,9 @@ public sealed class StrategicWorldFiveSecondEventTests
         var campaign = Restore(content, Flying(With(Start(content), static ufo => ufo with { Detected = true }), new(0.8, 0.3),
             Target(Start(content).World.Ufos[0])));
         for (var pass = 0; pass < 100; pass++) campaign.DueFiveSecondEvent(CampaignTimeSpeed.FiveSeconds);
-        var bytes = AllocatedBytes(() => { for (var pass = 0; pass < 1000; pass++) campaign.DueFiveSecondEvent(CampaignTimeSpeed.FiveSeconds); });
+        // The least of several, as the runtime may compile a method anew beside one of them.
+        var bytes = Enumerable.Range(0, 5).Min(_ =>
+            AllocatedBytes(() => { for (var pass = 0; pass < 1000; pass++) campaign.DueFiveSecondEvent(CampaignTimeSpeed.FiveSeconds); }));
         Assert.Equal(0, bytes);
     }
 }

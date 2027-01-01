@@ -154,10 +154,8 @@ OVERRIDES = {
     'UFO base detection requires a valid mission link.': 'input',
     'Craft logistics state is required for sale or transfer.': 'input',
     'Soldier personal state is required for transfer or dismissal.': 'input',
-    'Soldier arrival requires complete personal state.': 'input',
     'UFO dispatch requires its stable unique identity.': 'input',
     "Unsupported campaign command '{command.GetType().Name}'.": 'invariant',
-    'Guaranteed score bounds are inconsistent.': 'invariant',
     'A globe target reference has an unsupported kind.': 'invariant',
     'A {what} has an unsupported kind.': 'invariant',
     'Transfer destination is required.': 'action',
@@ -171,7 +169,6 @@ OVERRIDES = {
     'Arc research requires a headquarters base.': 'input',
     'Strategic script listing requires a nonempty timeline.': 'input',
     'Monthly world accounting requires a known soldier armor rule.': 'input',
-    'Mission site UFO reactivation requires a dormant UFO.': 'input',
     'The state of a promoted tick or a command could not be adopted.': 'invariant',
     "A tick with a battle cannot be adopted.": 'invariant',
     "The capability '{capability}' keeps state but does not register its adoption.": 'invariant',
@@ -232,7 +229,6 @@ OVERRIDES = {
     # Words of a content family on a caller invariant: reversed accounting bounds, a tile the caller took off the map, the detection
     # catalog's own query names, a base defense generated without its base; and the site script's candidate list: a read past its
     # end in the reference, and the debriefing's proof, which does not look for the generated mission's own areas.
-    'Accounting bounds are reversed.': 'invariant',
     'Item tile {position} is outside the map.': 'invariant',
     'Tile {tile} is outside the map.': 'invariant',
     'The start {start} is outside the map.': 'invariant',
@@ -240,7 +236,6 @@ OVERRIDES = {
     'Unknown damage conversion query.': 'invariant',
     'Unknown detection UFO stat.': 'invariant',
     'Unknown detection caller input.': 'invariant',
-    'Unknown detection text query.': 'invariant',
     'Site script generated a mission outside its candidate list that has no valid area.': 'input',
     # The two that only the proof of a debriefing's event still refuses; the month plays them (ADR 0045).
     'Site script generated mission is outside its candidate list.': 'bound',
@@ -262,7 +257,6 @@ OVERRIDES = {
     'Cannot spawn mission site, invalid spawn zone.': 'input',
     "Required arc research '{id}' does not exist.": 'input',
     "Required event '{candidate.Id}' does not exist.": 'input',
-    "Required event '{choice.Id}' does not exist.": 'input',
     "Required state for managed extension '{record.ExtensionId}' could not be restored.": 'input',
     'No starting-base template is available for {request.Difficulty}.': 'input',
     'Extension entry assembly was not found.': 'input',
@@ -270,8 +264,6 @@ OVERRIDES = {
     # Save checks of a loaded campaign (InvalidDataException): staff past the space, a value past its saved field or sequence, a live
     # count past zero, a mission deleted while a UFO or base still points to it (the reference deletes it and keeps the pointer,
     # GeoscapeState.cpp:1917-1923), a follower whose craft state the save lacks or that is not out.
-    'Assigned scientists exceed laboratory capacity.': 'input',
-    'Assigned production exceeds workshop capacity.': 'input',
     'Airborne craft fuel or takeoff state is out of range.': 'input',
     'Transfer hours would overflow.': 'input',
     'Alien base birth identity exceeds its saved sequence.': 'input',
@@ -289,7 +281,6 @@ OVERRIDES = {
     'The deployment request records no ammo for vehicle {vehicle}, and its craft no longer carries its vehicles.': 'input',
     "The deployment request's base {request.BaseId} no longer exists.": 'input',
     "UFO trajectory '{ufo.TrajectoryId}' has no waypoint {ufo.TrajectoryPoint}.": 'input',
-    "Alien mission '{mission.RuleId}' has no wave {mission.NextWave}.": 'input',
     'A {what} position is outside the globe coordinate range.': 'input',
     "Battle tag '{name}' has the {valueType} value type, which the content compiler never declares.": 'input',
     'Script tag names must be scalars.': 'input',
@@ -504,6 +495,8 @@ def render():
                          '\n'.join(f'  "{text}" ({places[text][0]})' for text in unclassified))
     for text in sorted(NOT_REASONS - set(places)):
         raise SystemExit('NOT_REASONS names a sentence the code does not hold: ' + text)
+    for text in sorted(OVERRIDES.keys() - places.keys()):
+        raise SystemExit('OVERRIDES names a sentence the code does not hold: ' + text)
     for text in sorted(places):
         if 'work limit' in text.lower() and text not in EXECUTION_WORK_BOUNDS:
             raise SystemExit('a work-limit sentence is no named execution bound: ' + text)

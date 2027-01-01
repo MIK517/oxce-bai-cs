@@ -324,10 +324,14 @@ public sealed class StrategicEventPayloadTests
     }
 
     [Fact]
-    public void AnInvertedEventOfZeroOrLessTakesNothing()
+    public void AnInvertedEventOfZeroOrLessGivesWhatItWouldTake()
     {
         var snapshot = World("STR_ODD_THEFT");
-        var (campaign, _, _) = Pop(snapshot, []);
+        var (campaign, window, _) = Pop(snapshot, []);
+        // GeoscapeEventState takes the smaller of the stock and the number, and removeItem(-4) adds 4: nothing is left to take elsewhere.
+        Assert.Equal(10, snapshot.Bases[0].Items["STR_ELERIUM_115"]);
+        Assert.Equal(14, campaign.Capture().Bases[0].Items["STR_ELERIUM_115"]);
+        Assert.Equal([new("STR_ELERIUM_115", 4), new("STR_RIFLE", 0)], window.Items);
         campaign.Execute(new AcknowledgeCampaignEvent());
         AdvanceUnblocked(campaign, 130);
         Assert.Equal(snapshot.Bases[1].Items.ToDictionary(), campaign.Capture().Bases[1].Items.ToDictionary());

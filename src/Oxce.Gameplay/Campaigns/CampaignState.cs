@@ -504,7 +504,9 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             rules.Regions.GetRequired(region.RuleId),
             [.. region.ActivityXcom],
             [.. region.ActivityAlien])).ToArray();
-        var bases = snapshot.Bases.Select(source => RestoreBase(source, content)).ToArray();
+        // A vehicle that this port made without rounds (ADR 0045) gets them by a load, and by no copy.
+        var madeHere = copy ? null : FormattableString.Invariant($"created:{snapshot.Identity.Id}:vehicle:");
+        var bases = snapshot.Bases.Select(source => RestoreBase(source, content, madeHere)).ToArray();
         EnsureUnique(snapshot.CompletedResearch, "completed research IDs");
         foreach (var research in snapshot.CompletedResearch) ArgumentException.ThrowIfNullOrWhiteSpace(research);
         foreach (var purchase in snapshot.MonthlyPurchaseLog)
@@ -678,7 +680,6 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             if (refused is not null) return refused;
             if (effects!.Events is { } notifications)
                 foreach (var notification in notifications) Notify(notification);
-            AutoPatrolCandidates.AddRange(effects.AutoPatrolCandidates);
             paused = shadowPaused;
             PromotedTicksInThisFlow.Value++;
             return null;
@@ -921,7 +922,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
         state.Scientists,
         state.Engineers);
 
-    private static BaseState RestoreBase(BaseSnapshot source, RuntimeContent content)
+    private static BaseState RestoreBase(BaseSnapshot source, RuntimeContent content, string? vehiclesMadeHere)
     {
         var rules = content.RuntimeRules;
         var facilities = source.Facilities.Select(facility => new FacilityState(
@@ -932,7 +933,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
             rules.Crafts.GetRequired(craft.RuleId), craft.Id)
         {
             PreservationKey = craft.PreservationKey,
-            Logistics = RestoreCraftLogistics(craft.Logistics, craft.RuleId, rules),
+            Logistics = RestoreCraftLogistics(craft.Logistics, craft.RuleId, rules, vehiclesMadeHere),
             ScriptValues = RestoreScriptValues(content, "Craft", craft.ScriptValues)
         }).ToArray();
         var soldiers = source.Soldiers.Select(soldier => new SoldierState(
@@ -959,7 +960,7 @@ public sealed partial class CampaignState : Contracts.IActorCommandTarget, ICamp
                 Soldier = transfer.Soldier is { } soldier ? soldier with { Personal = RestorePersonal(soldier.Personal) } : null,
                 Craft = transfer.Craft is { } craft ? craft with
                 {
-                    Logistics = RestoreCraftLogistics(craft.Logistics, craft.RuleId, rules),
+                    Logistics = RestoreCraftLogistics(craft.Logistics, craft.RuleId, rules, vehiclesMadeHere),
                     ScriptValues = RestoreScriptValues(content, "Craft", craft.ScriptValues)?.Capture() ?? [],
                 } : null,
             });

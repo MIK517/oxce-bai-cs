@@ -126,7 +126,8 @@ public sealed class StrategicWorldResearchArrivalOrderTests
         CampaignState.TestCapabilities.Value = campaign => [new DelegatedCampaignCapability(registry =>
             registry.Timed(CampaignTimeTrigger.OneHour, 0, "test arrivals", _ =>
             {
-                arrivals.Clear();
+                // The first hour counts: the check after a step tries the next one on a copy.
+                if (arrivals.Count != 0) return;
                 arrivals.AddRange(campaign.Capture().Bases[0].Transfers.Select(static transfer => transfer.RuleId));
             }))];
         try { return CampaignState.Restore(initial, content, new SplitMix64RandomSource(seed)); }

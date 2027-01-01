@@ -301,7 +301,7 @@ public sealed partial class CampaignState
                     .Any(vehicle => string.Equals(vehicle.PreservationKey, preservationKey, StringComparison.Ordinal))) break;
                 nextVehicleId++;
             }
-            var candidate = new CraftVehicleSnapshot(command.VehicleRuleId, item.ClipSize)
+            var candidate = new CraftVehicleSnapshot(command.VehicleRuleId, CraftLogistics.VehicleClipSize(item, _content.RuntimeRules))
             {
                 Size = checked(armor.Size * armor.Size),
                 SpaceOccupied = armor.SpaceOccupied,

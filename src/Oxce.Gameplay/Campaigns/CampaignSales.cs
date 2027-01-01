@@ -8,6 +8,7 @@ public sealed partial class CampaignState
     private ReadOnlyDictionary<string, int> SaleInventory(BaseState state)
     {
         var items = new Dictionary<string, int>(StringComparer.Ordinal);
+        // SellState adds the numbers below 0 of the stores and of the arrivals too.
         foreach (var pair in state.Items)
             Add(_content.RuntimeRules.Items.GetExternalId(pair.Key), pair.Value);
         foreach (var craft in state.Crafts)
@@ -22,10 +23,7 @@ public sealed partial class CampaignState
             foreach (var pair in CraftLogistics.UnloadedItems(logistics, _content.RuntimeRules)) Add(pair.Key, pair.Value);
         }
 
-        void Add(string id, int count)
-        {
-            if (count > 0) items[id] = checked(items.GetValueOrDefault(id) + count);
-        }
+        void Add(string id, int count) => items[id] = checked(items.GetValueOrDefault(id) + count);
     }
 
     private CampaignCommandResult CompleteSale(BaseState origin, LogisticsQuote quote, LogisticsSelection[] selections,
@@ -81,10 +79,9 @@ public sealed partial class CampaignState
     {
         var handle = _content.RuntimeRules.Items.GetRequired(id);
         var stored = state.Items.GetValueOrDefault(handle);
-        // A stock or an arrival that an event left below 0 has nothing to sell and stays.
-        var take = Math.Max(0, Math.Min(stored, count));
-        count -= take;
-        if (stored == take) state.Items.Remove(handle); else state.Items[handle] = stored - take;
+        // SellState's cleanUpContainer: what the stores lack comes out of the crafts and the arrivals, and what an event left below 0 with it.
+        TakeFromStores(state, handle, count);
+        count = stored >= count ? 0 : checked(count - stored);
         for (var i = 0; i < state.Crafts.Count && count > 0; i++)
             state.Crafts[i] = state.Crafts[i] with
             {
@@ -96,7 +93,7 @@ public sealed partial class CampaignState
         {
             var transfer = state.Transfers[i];
             if (transfer.Delivered) { i++; continue; }
-            if (transfer.Kind == CampaignTransferKind.Item && transfer.RuleId == id && transfer.Quantity > 0)
+            if (transfer.Kind == CampaignTransferKind.Item && transfer.RuleId == id)
             {
                 var removed = Math.Min(count, transfer.Quantity);
                 count -= removed;

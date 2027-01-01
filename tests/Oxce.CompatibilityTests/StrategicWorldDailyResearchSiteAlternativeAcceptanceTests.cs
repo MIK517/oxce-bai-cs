@@ -89,7 +89,7 @@ public sealed class StrategicWorldDailyResearchSiteAlternativeAcceptanceTests
         TestFixtures.LoadVerifiedManifest("strategic-hunting");
         var content = SiteContent(1);
         var initial = SiteSnapshot(content, 17) with { ResearchDiarySequence = ulong.MaxValue - 4 };
-        AssertTimeRefusedByItsDraws(content, initial, "Mission research diary exceeds its supported population or identity range.",
+        AssertTimeRefusedByItsDraws(content, initial, "Research diary exceeds its supported population or identity range.",
             static after => !after.CompletedResearch.Contains("SITE_AUTO"));
     }
 }

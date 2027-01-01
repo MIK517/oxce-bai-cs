@@ -9,8 +9,8 @@ using Xunit;
 namespace Oxce.CompatibilityTests;
 
 /// <summary>
-/// Phase 7 branch 8 S12 (ADR 0038, ADR 0035 "Promotion"): the cost of promoting a tick on every staged campaign save, measured
-/// before any forecast goes. The mechanism's own steps are timed (the shadow copy, the adoption of an unchanged shadow) and
+/// Phase 7 branch 8 S12 (ADR 0038, ADR 0035 "Promotion"): the cost of promoting a tick on every staged campaign save. The
+/// mechanism's own steps are timed (the shadow copy, the adoption of an unchanged shadow) and
 /// one hour is played on a shadow and adopted, which must leave the campaign where a control that played the hour directly is.
 /// The measurements go to artifacts/private-promotion-measurements.json.
 /// </summary>
@@ -65,12 +65,12 @@ public sealed class PrivateStrategicPromotionTests
                     // An unchanged shadow adopts to the same state.
                     StrategicWorldTestSupport.AssertSameState(control.Capture(), campaign.Capture());
 
-                    // One hour played on a shadow and adopted is the hour played directly.
+                    // One hour played on a shadow and adopted is the hour played with no tick on a shadow.
                     var time = campaign.Time;
                     var shadow = campaign.CreateShadow();
                     var hour = new AdvanceCampaignTime(720) { SelectedSpeed = CampaignTimeSpeed.OneHour };
                     var shadowResult = shadow.Execute(hour);
-                    var controlResult = control.Execute(hour);
+                    var controlResult = StrategicWorldTestSupport.Direct(() => control.Execute(hour));
                     campaign.AdoptFrom(shadow);
                     Assert.Equal(controlResult.Events.Count, shadowResult.Events.Count);
                     StrategicWorldTestSupport.AssertSameState(control.Capture(), campaign.Capture());

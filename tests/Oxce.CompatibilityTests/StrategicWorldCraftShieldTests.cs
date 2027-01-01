@@ -55,6 +55,28 @@ public sealed class StrategicWorldCraftShieldTests
     }
 
     [Theory]
+    [InlineData("STR_READY")]
+    [InlineData("STR_OUT")]
+    public void AShieldCapacityBelowZeroRechargesNothingAndStopsNoClock(string status)
+    {
+        // GeoscapeState::time5Seconds and time1Hour recharge up to the capacity alone, with a craft weapon that takes more than the craft has.
+        var content = StrategicReadinessTestContent.Load(["strategic-world.rul"],
+            "craftWeapons: [{type: DRAIN, launcher: SUPPLY, ammoMax: 0, stats: {shieldCapacity: -1000000}}]\n");
+        var snapshot = CreateSnapshot(content, "Drained shield") with { Time = new CampaignTime(1, 1, 1, 1999, 1, 50, 0) };
+        snapshot = snapshot.WithCraft("SHIP", craft => craft with
+        {
+            RuleId = "SHIELD_CRAFT",
+            Logistics = craft.Logistics! with
+            { Status = status, Fuel = 100, Shield = 3, Longitude = 0.2, Latitude = 0.1, Weapons = [new CraftWeaponSnapshot("DRAIN", 0)], Destination = null },
+        });
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
+        Assert.Null(campaign.QueryReadiness(0).ServiceLimitation);
+        AdvanceUnblocked(campaign, 130);
+        Assert.Equal(3, Shield(campaign.Capture()));
+        Reload(content, campaign, 17, "drained-shield.sav");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void TerminalUfoArrivalDefersRechargeWithinOneBatchedCommand(bool batched)

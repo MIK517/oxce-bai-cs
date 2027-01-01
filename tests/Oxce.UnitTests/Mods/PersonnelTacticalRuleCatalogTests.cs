@@ -76,6 +76,36 @@ public sealed class PersonnelTacticalRuleCatalogTests
         Assert.Contains(result.Issues, issue => issue.Property == property && issue.RelatedId == id);
     }
 
+    [Theory]
+    [InlineData("compatibleAmmo: [CLIP], clipSize: 60", null)]
+    [InlineData("compatibleAmmo: [CLIP], clipSize: -1", null)]
+    [InlineData("compatibleAmmo: [CLIP, CLIP_TOO], vehicleFixedAmmoSlot: -1", null)]
+    [InlineData("compatibleAmmo: [CLIP, CLIP_TOO], vehicleFixedAmmoSlot: 4, fixedWeapon: false", null)]
+    [InlineData("compatibleAmmo: [CLIP], vehicleFixedAmmoSlot: 1", "Vehicle primary weapon fixed ammo slot can be only 0 or -1.")]
+    [InlineData("compatibleAmmo: [CLIP], vehicleFixedAmmoSlot: -2", "Vehicle primary weapon fixed ammo slot can be only 0 or -1.")]
+    [InlineData("compatibleAmmo: [CLIP, CLIP_TOO]", "Vehicle weapons support only one ammo type.")]
+    [InlineData("compatibleAmmo: [CLIP], clipSize: 50", "Vehicle weapon clip size is not a multiple of 'CLIP' clip size.")]
+    public void AVehiclesAmmunitionIsCheckedAsTheReferenceDoesAfterTheLoad(string tank, string? message)
+    {
+        // RuleItem::afterLoad, for the fixed weapon of a unit's name alone.
+        using var fixture = new TemporaryModFixture(("fixture.rul", $$"""
+            items:
+              - {type: CORPSE, battleType: 11}
+              - {type: CLIP, battleType: 2, clipSize: 20}
+              - {type: CLIP_TOO, battleType: 2, clipSize: 20}
+              - {type: TANK, battleType: 1, {{(tank.Contains("fixedWeapon", StringComparison.Ordinal) ? "" : "fixedWeapon: true, ")}}{{tank}}}
+              - {type: OTHER, battleType: 1, fixedWeapon: true, vehicleFixedAmmoSlot: 4}
+            armors:
+              - {type: ARMOR, corpseBattle: [CORPSE]}
+            units:
+              - {type: TANK, armor: ARMOR}
+            """));
+        var plan = TestFixtures.CreatePlan(fixture.Root);
+        var issues = PersonnelTacticalRuleCatalog.Load(plan).ValidateRelationships(ItemRuleCatalog.Load(plan), EquipmentProductionRuleCatalog.Load(plan))
+            .Issues.Where(static issue => issue.Message.StartsWith("Vehicle ", StringComparison.Ordinal)).Select(static issue => issue.Message);
+        Assert.Equal(message is null ? [] : new[] { message }, issues);
+    }
+
     [Fact]
     public void ExplicitGeoscapeCorpseOverridesTheBattleCorpseDefault()
     {

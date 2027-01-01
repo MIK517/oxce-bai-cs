@@ -135,6 +135,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
     {
         var rules = _content.RuntimeRules;
         var payload = rule.Payload;
+        if (effects.ProvesAdhocMissions) ProveEveryDraw();
         if (rule.AdhocMissionScriptTags.Count != 0)
         {
             var inputs = WorldSchedulingInputs(isNewMonth: false);
@@ -155,7 +156,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
             // the cities of no region in the reference; the port refuses it (ADR 0036).
             region = OptionalRule(rules.Regions, regionId, "region");
             if (region is null && payload.CitySpecific)
-                throw new InvalidDataException("A city-specific strategic event names no region.");
+                throw new InvalidDataException(CityWithoutRegionReason);
         }
         // Even an event that is not city-specific picks a city to represent its region (and maybe a country).
         if (region is { } picked && Cities(rules.Regions[picked].Value) is { Count: > 0 } cities)
@@ -343,6 +344,28 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         return new CampaignEventWindow(ruleId, region is { } shown ? rules.Regions.GetExternalId(shown) : null, city?.Name,
             rows.AsReadOnly(), researchName, bonusName);
 
+        // The debriefing's event draws anew after its proof, so each entry that it may draw must be one that it can play.
+        void ProveEveryDraw()
+        {
+            foreach (var id in payload.Regions)
+                if (OptionalRule(rules.Regions, id, "region") is null && payload.CitySpecific)
+                    throw new InvalidDataException(CityWithoutRegionReason);
+            var every = payload.EveryMultiSoldiers.Sum(Soldiers);
+            foreach (var list in payload.RandomMultiSoldiers)
+                if (every + list.Sum(Soldiers) > MaximumEventSoldiers) throw new InvalidDataException(EventSoldierReason);
+            foreach (var id in payload.RandomItems.Concat(payload.RandomMultiItems.SelectMany(static list => list.Select(static pair => pair.Key)))
+                .Concat(payload.WeightedItems.Where(static pair => pair.Value > 0).Select(static pair => pair.Key)))
+                if (id != "STR_NONE") OptionalRule(rules.Items, id, "item");
+
+            long Soldiers(KeyValuePair<string, int> pair)
+            {
+                if (OptionalRule(rules.Soldiers, pair.Key, "soldier") is not { } handle) return 0;
+                if (pair.Value > 0 && SoldierGeneration.GenerationRestriction(rules.Soldiers[handle].Value) is { } restriction)
+                    throw new InvalidDataException(restriction);
+                return pair.Value;
+            }
+        }
+
         void AddSoldiers(KeyValuePair<string, int> pair)
         {
             if (OptionalRule(rules.Soldiers, pair.Key, "soldier") is { } handle)
@@ -358,6 +381,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         }
     }
 
+    private const string CityWithoutRegionReason = "A city-specific strategic event names no region.";
     private const string EventSoldierReason = "A strategic event payload spawns more soldiers than supported.";
 
     private static readonly Comparer<string> Utf8Order = Comparer<string>.Create(static (left, right) =>

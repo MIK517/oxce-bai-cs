@@ -109,7 +109,7 @@ public sealed class StrategicWorldSiteResearchFacilityTests
         // A current-state operation can fit; the world must reserve the automatic
         // discovery that becomes eligible only after today's construction.
         Assert.Null(campaign.MissionResearch.GrantReason("CORE"));
-        AssertTimeBlocked(campaign, diary ? "Mission research diary exceeds its supported population or identity range." :
+        AssertTimeBlocked(campaign, diary ? "Research diary exceeds its supported population or identity range." :
             "Mission research score exceeds the supported range.");
     }
 }

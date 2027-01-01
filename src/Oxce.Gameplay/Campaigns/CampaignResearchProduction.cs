@@ -136,14 +136,15 @@ public sealed partial class CampaignState : ICampaignResearchProductionQuery, IC
             if (HoldsResearchItem(rule))
             {
                 if (rule.NeededItem is null || !_content.RuntimeRules.Items.TryGet(rule.NeededItem, out var item) ||
-                    owner.Items.GetValueOrDefault(item) <= 0) return Blocked("Required research item is unavailable.");
+                    owner.Items.GetValueOrDefault(item) == 0) return Blocked("Required research item is unavailable.");
                 heldItem = item;
             }
             // ResearchInfoState: cost * RNG(50, 150) / 100, at least 1 for positive costs.
             var cost = (long)rule.Cost * _random.NextInclusive(50, 150) / 100;
             if (rule.Cost > 0) cost = Math.Max(1, cost);
             if (cost > int.MaxValue) return Blocked("Research cost exceeds the supported range.");
-            if (heldItem is { } held) ChangeStock(owner.Items, held, -1);
+            // A stock below 0 is enough for the reference, and its entry is gone then.
+            if (heldItem is { } held) TakeFromStores(owner, held, 1);
             // A negative cost ends the project on the next day, as one of 0 does.
             owner.Research.Add(new(handle, 0, 0, (int)Math.Max(0, cost)));
             index = owner.Research.Count - 1;

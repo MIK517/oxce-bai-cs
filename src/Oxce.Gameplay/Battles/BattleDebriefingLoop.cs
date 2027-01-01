@@ -156,9 +156,8 @@ internal sealed partial class BattleDebriefing
     {
         if (weapon is null) return;
         var rule = weapon.Rule;
-        if (rule.VehicleArmor is null || VehicleClipAmmo(rule) is not { } ammo) return;
-        if (rule.VehicleFixedAmmoSlot < 0 || rule.VehicleFixedAmmoSlot >= BattleItem.AmmoSlotCount ||
-            weapon.AmmoSlots[rule.VehicleFixedAmmoSlot] is not { } id || id == weapon.Id || _battle.FindItem(id) is not { } fixedAmmo || fixedAmmo.AmmoQuantity <= 0)
+        if (rule.VehicleArmor is null || CraftLogistics.VehicleClip(rule) is not { } ammo) return;
+        if (weapon.AmmoSlots[rule.VehicleFixedAmmoSlot] is not { } id || id == weapon.Id || _battle.FindItem(id) is not { } fixedAmmo || fixedAmmo.AmmoQuantity <= 0)
             return;
         var total = fixedAmmo.AmmoQuantity;
         // A weapon that holds several clips counts them; a clip with no size would divide by zero in the reference and counts none here (ADR 0044).

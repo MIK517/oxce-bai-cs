@@ -104,7 +104,7 @@ public sealed partial class CampaignState
     /// <summary>
     /// Whether the event could not be run on a copy of the campaign as it stands (a payload the port cannot bound, a full history, an ad hoc script it refuses, a city-specific event with no region): the reason,
     /// or null. The copy holds no battle and the stream is put back, so nothing changes. The debriefing asks it for every event the mission may spawn before it changes anything; the campaign the event
-    /// meets draws anew, for which its ad hoc mission scripts are proved for every draw (<see cref="TimeEffects.ProvesAdhocMissions"/>), and has the debriefing's changes (funds, stores, score), so only a failure that depends on them (an arithmetic overflow at the limit) is left to meet.
+    /// meets draws anew, for which its lists and its ad hoc mission scripts are proved for every draw (<see cref="TimeEffects.ProvesAdhocMissions"/>), and has the debriefing's changes (funds, stores, score), so only a failure that depends on them (an arithmetic overflow at the limit) is left to meet.
     /// </summary>
     internal string? InstantEventReason(string ruleId)
     {
