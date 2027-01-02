@@ -286,7 +286,15 @@ public sealed class StrategicWorldFiveSecondEventTests
         Assert.True(ufo.TrajectoryPoint == point + 1 || ufo.Status == UfoStatus.Destroyed);
         // A destroyed UFO keeps its target, which nothing reads; one that flies on or lands has a waypoint again.
         if (ufo.Status == UfoStatus.Destroyed) ufo = ufo with { Hunting = false, Destination = expected.World.Ufos[0].Destination };
-        Assert.Equivalent(Assert.Single(expected.World.Ufos), ufo with { OriginalWaypoint = null }, strict: true);
+        var like = Assert.Single(expected.World.Ufos);
+        // Ufo::think sets the speed of one that arrives to 0, but not a hunter's, whose next point on the ground then leaves it as it is.
+        if (ufo.Status == UfoStatus.Landed)
+        {
+            Assert.Equal((0, start.World.Ufos[0].Speed), (like.Speed, ufo.Speed));
+            Assert.NotEqual(0, Math.Abs(ufo.SpeedLongitude) + Math.Abs(ufo.SpeedLatitude));
+            like = like with { Speed = ufo.Speed, SpeedRadian = ufo.SpeedRadian, SpeedLongitude = ufo.SpeedLongitude, SpeedLatitude = ufo.SpeedLatitude, Direction = ufo.Direction };
+        }
+        Assert.Equivalent(like, ufo with { OriginalWaypoint = null }, strict: true);
         AdvanceUnblocked(campaign, 400);
         Assert.DoesNotContain(campaign.Capture().Bases[0].Crafts, static craft => craft.RuleId == "SHIP");
     }

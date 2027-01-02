@@ -1395,7 +1395,8 @@ defaults below).
   - `GlobalAlienContainmentState` is Phase 8's.
 
   The stores hold nothing: the debriefing's stores window exists only with `storageLimitsEnforced`, and then the geoscape's
-  hourly check raises it again (`GeoscapeState.cpp:2359-2366`), which Phase 6 ports as its storage-overfull navigation.
+  hourly check raises it again (`GeoscapeState.cpp:2359-2366`), which Phase 6 does not port: only the OK of an event's window
+  leads to full stores there. The hourly check is owned by [Phase 8 branch 7](phase-8-plan.md#hand-off-from-phase-7-and-the-audit).
 - **What the campaign gains** (the [first acceptance scenario](phase-6-status.md#first-phase-7-acceptance-scenario)'s list):
   - a mission statistics entry (S6 types it fully and writes it; until now the save carried the imported entries unchanged);
   - the soldiers' diaries, commendations, promotions, stat growth, wounds, and the dead and missing in the memorial;

@@ -243,6 +243,8 @@ public static class RuntimeRuleLinker
                 TakeoffSounds = GeoSounds(rule.Value.TakeoffSounds, "crafts", rule, "takeoffSound"),
                 Spacecraft = rule.Value.Booleans["spacecraft"],
                 FixedWeaponSlots = rule.Value.FixedWeapons,
+                WeaponTypes = Array.AsReadOnly(rule.Value.WeaponTypes.Select(static slot =>
+                    (IReadOnlyList<int>)Array.AsReadOnly(slot.Select(static type => (int)unchecked((sbyte)type)).ToArray())).ToArray()),
                 Pilots = rule.Value.Integers["pilots"],
                 MaximumSoldiers = rule.Value.Integers["maxSoldiers"],
                 MaximumVehicles = rule.Value.Integers["maxVehicles"],
@@ -335,6 +337,11 @@ public static class RuntimeRuleLinker
                 Article = rule.Value.Strings["ufopediaType"] is { Length: > 0 } article ? article : rule.Id,
                 Group = rule.Value.Integers["group"],
                 IsPilotArmor = rule.Value.Booleans["isPilotArmor"],
+                InfiniteSupply = rule.Value.InfiniteSupply,
+                SoldierTypes = rule.Value.Units,
+                Ranks = rule.Value.Ranks,
+                RequiredCommendation = rule.Value.Strings["requiresAward"] is var award and not "STR_NULL" ? award : "",
+                RequiredBonus = rule.Value.Strings["requiresBonus"] is var bonus and not "STR_NULL" ? bonus : "",
                 CorpseGeoscape = OptionalItem(itemHandles, rule.Value.Strings["corpseGeo"]),
                 Stats = rule.Value.Stats.Values,
                 Vision = new(

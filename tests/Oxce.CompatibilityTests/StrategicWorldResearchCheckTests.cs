@@ -38,6 +38,8 @@ public sealed class StrategicWorldResearchCheckTests
     public void TheEventWeightsOfATopicRefuseOnlyTheTickThatCompletesIt()
     {
         var content = Content("events: {EVENT_A: 2147483647, EVENT_B: 1}");
+        // One day's work is left after the tick, so the day that the tests try next is the refused one.
+        CampaignState.ComparedShadows = 0;
         AssertTimeRefused(Restore(content, Day(content, 9)), StrategicLimitReasons.StrategicEventWeightsRange);
         var campaign = Restore(content, Day(content, 8));
         AdvanceUnblocked(campaign, 1);

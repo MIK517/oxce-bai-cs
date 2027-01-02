@@ -35,6 +35,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S18 BA7, TD8, acceptance | Done (2027-01-01) |
 | S19a branch audit: what a copy refuses | Done (2027-01-01) |
 | S19b branch audit: the other findings | Done (2027-01-01) |
+| S20 the findings of the independent reviews | Done (2027-01-02) |
 
 ## S0 — Planning (2026-12-31)
 
@@ -1308,7 +1309,7 @@ The findings of R1 to R7 that S19a left, the ten of its review (S19a-1 to S19a-1
 | R1-1, R1-3, R1-4, R1-6, R3-6, R4-4, R4-5, S19a-8 | Controls run directly, a dead line gone, comments and names, two guards' sentences; the inventory's tool stops on an override that no code holds (nine were there) |
 | R1-5, R3-5, R5-3, R7-2, R7-3, S19a-6, S19a-10 | Documents |
 
-**Other readers of a stock below 0** were looked at with the same question: purchase, transfer, sale, production, refuelling, armor, craft weapons and vehicles, containment, base defense, scripts, the month's costs and the save. They play it as the reference does, or refuse the player's command as with none.
+**Other readers of a stock below 0** were looked at with the same question: purchase, transfer, sale, production, refuelling in a base (in flight since S20), armor, craft weapons and vehicles, containment, base defense, scripts, the month's costs and the save. They play it as the reference does, or refuse the player's command as with none.
 
 **The check after each command** tries the level of an hour too, after a command and after a campaign's first hours. It found nothing more in the classes run, the battle classes that finish a battle among them.
 
@@ -1317,6 +1318,38 @@ The findings of R1 to R7 that S19a left, the ten of its review (S19a-1 to S19a-1
 Tests: `StrategicWorldFiveSecondEventTests`, `StrategicWorldCraftShieldTests`, `StrategicWorldUfoLandingTests`, `StrategicOddNumbersTests`, `StrategicEventProofTests`, `StrategicInterceptionTests`,
 `StrategicTransformationTests`, `StrategicMonthPromotionTests`, `StrategicMissionRegionRemapTests`, `StrategicBaseAttackTests`, `StrategicWorldDetectionScriptsTests`, `StrategicWorldSiteResearchTests`, `BattleDebriefingFinishTests`, `BattleDebriefingRecoveryTests`,
 `PersonnelTacticalRuleCatalogTests`. Each new one of a behaviour failed on the code before the slice; those of R3-3 and R7-1 pin what was there.
+
+## S20 — The findings of the independent reviews (2027-01-02)
+
+The five findings of the review of S19b, and those of two reviews of the whole branch: A-1 to A-4, B-1 to B-10.
+
+| Finding | What closes it |
+|---|---|
+| S19b-1, a hunter whose next point after the craft it destroyed is on the ground lost its speed | It keeps its speed, as `Ufo::think` stops only a UFO that neither hunts nor escorts |
+| S19b-2 = B-4, a refund of fuel in flight into a stock below 0 held the clock | Added; only what is taken must be there |
+| S19b-3, the debriefing showed too few recovered items where the stock was below 0 | The battle keeps every stock that is not 0 |
+| S19b-4, S19b-5 | The command's name in ADR 0045, a documentation comment |
+| A-1, a grant refused for the items of topics that it cannot reach | Only the items that the proof asks for are tried both ways. The limit that is left is in [ADR 0058](decisions/0058-longer-ticks-on-a-shadow.md#the-debriefing-keeps-its-proof-of-a-research-grant) |
+| A-2, the window of a UFO whose retaliation mission goes with the base | Closed with the UFO, pending or open |
+| A-3, the check after each command passed over the half hour, the day and invalid data of the ten minutes | It tries a day, an hour and a half hour, each on its own copy, and invalid data fails in each. In the strategic classes it found two states that only a test built (an infiltration without a zone, a topic one day from a refusal) |
+| A-4, that check had no test that could fail | Its steps are traced, and a level with invalid data and a link to what is gone must throw |
+| B-1, a weapon changed without the craft's hull, fuel, shield and status | `Craft::addCraftStats` and `checkup`: a greater hull begins damaged, fuel above the tank goes back to the stores, the shield is cut to the capacity without the old weapon, and the craft goes into repair, rearming or refuelling |
+| B-2, a weapon changed on a craft that is out | Refused, and a vehicle and an armor too |
+| B-3, fuel and damage lost with a weapon's bonus | As B-1 |
+| B-5, what the craft's screens do not offer | Research of the launcher, the clip, the vehicle and the armor; the types of weapon that a slot takes; who may wear an armor (type, rank, medal, bonus), but for the default one, which the button gives to all; a capacity only where the weapon changes it |
+| B-8, money of an event and of the world's first day outside the month's accounts | `SetFunds`, which counts the income and the expenditure |
+| B-9, an assault that lands at its base told as a lost contact | Not told |
+| B-10, a facility that fired its rounds did not tell again that they are missing | The note is taken back with its first round |
+| B-6, B-7 | Rows of the [hand-off table](phase-8-plan.md#hand-off-from-phase-7-and-the-audit): the hour's and the day's warnings and the windows opened once for branch 7, the screen of the finances for branch 8; the wrong sentence in the Phase 7 plan corrected |
+
+**Found while the three commands were compared as a whole:** the first vehicle of its kind is taken off, where the last one was; a vehicle is small or large by the space that it takes; an armor of another size is asked for
+the limits of its own size alone; the launcher must be in the stores before the old one comes back; and the sale of a mounted launcher asks for no capacity and leaves fuel, shield, damage and status as they are, as `SellState` does.
+
+**Sentences gone:** "Removing this weapon would exceed craft capacity." (now "Changing ...", as it tells of a new weapon too) and "Selling mounted equipment would exceed craft capacity." (played). New: a slot that does not take the
+type of weapon, and an armor that the soldier cannot wear.
+
+Tests: `StrategicCraftCommandTests` (new); `StrategicWorldFiveSecondEventTests`, `StrategicBaseAttackTests`, `StrategicLongerTickTests`, `StrategicWorldCompositionTests`, `StrategicEventPayloadTests`, `StrategicReadinessFixtureTests`,
+`BattleDebriefingFinishTests`, `BattleFinishTests`. With the changes of this part undone, each finding's test failed.
 
 ## Left to build on
 
@@ -1389,6 +1422,8 @@ From this branch:
 - **S19a:** `ValidateState`, which every new number of a base, soldier, craft or transfer joins with an `InvalidDataException`; `CampaignState.IsCopy`, which every repair of a load asks;
   `VerifyAfter` (a `CampaignVerificationException` in a test is a state that would stop the game ten minutes later; `ComparedShadows` of 0 turns it off where a test measures); `AddAnyNumber` for what an event gives.
 - **S19b:** `TakeFromStores`, the reference's `removeItem`, for whatever takes from a base's stores; `VehicleClip`, `VehicleClipSize` and `VehicleClipsLoaded`; `ProveEveryDraw`, which a new random list of an event joins.
+- **S20:** `CraftLogistics.Checkup` and `HoldsItsLoadWith`, and `IsResearched` and `CanWear`, for branch 8's screens of a craft, which show what these commands refuse; `StrategicCraftCommandTests`, which a check of them joins;
+  `GrantReason` with the uncertain items.
 
 **Handed on by the branch:** to branch 8, the command that removes a base with its last lift, the craft deployment preview, the screens of the transformations and the soldier's full health in `AssignSoldierToCraft`; to branch 11, the move of a
 facility by the debug password. Branch 7's screens get `UfoContactLost` with its marker, `FacilityListRestriction` and the clock that stands at a refused tick with its reason.
@@ -1397,8 +1432,7 @@ facility by the debug password. Branch 7's screens get `UfoContactLost` with its
 
 **The branch is complete.** What comes after it:
 
-1. An independent review of S19b and of the branch as a whole.
-2. The full verify of its last commit, in which the long battle classes run with the check after each command.
-3. The merge into `main`, by the user's word.
+1. The full verify of its last commit, in which the long battle classes run with the check after each command.
+2. The merge into `main`, by the user's word.
 
 Then [branch 7](phase-8-plan.md#branch-7--geoscape-screens), the geoscape's screens, is planned.

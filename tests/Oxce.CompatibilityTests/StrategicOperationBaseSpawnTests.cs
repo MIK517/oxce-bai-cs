@@ -609,6 +609,7 @@ public sealed class StrategicOperationBaseSpawnTests
             alienMissions:
               - type: CREATE_OPERATION
                 objective: {{{objective}}}
+                {{{(objective == 1 ? "spawnZone: 1\n    siteType: OPERATION_BASE" : "")}}}
                 points: 13
                 operationType: {{{operation}}}
                 operationSpawnZone: {{{zone}}}

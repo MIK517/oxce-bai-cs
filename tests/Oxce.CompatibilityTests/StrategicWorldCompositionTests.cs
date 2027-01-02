@@ -107,7 +107,7 @@ public sealed class StrategicWorldCompositionTests
         using var oracle = TestFixtures.ReadVerifiedExpected("strategic-world-composition");
         var row = TestFixtures.Rows(oracle.RootElement, "rows").Single(entry => entry.GetProperty("case").GetString() == "initial");
         var content = StrategicReadinessTestContent.Load(
-            ["strategic-world.rul", "strategic-world-composition.rul"], "events: [{name: E, timer: 60}]");
+            ["strategic-world.rul", "strategic-world-composition.rul"], "events: [{name: E, timer: 60}]\nfacilities: [{type: STORES, monthlyCost: 30}]");
         var snapshot = CreateSnapshot(content, "Initial world entry") with
         { MonthsPassed = -1, DaysPassed = 0, RandomState = 17, Funds = [1000], ResearchScores = [0] };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(17));
@@ -119,7 +119,9 @@ public sealed class StrategicWorldCompositionTests
         Assert.Equal(row.GetProperty("runs").GetInt32(), after.World.Strategy.MissionRuns.Single(pair => pair.Key == "RUN").Value);
         Assert.Equal(row.GetProperty("events").GetInt32(), after.World.Events.Count);
         Assert.Equal(snapshot.Funds[^1] - (maintenance.Total - maintenance.Personnel), after.Funds[^1]);
-        Assert.Equal(snapshot.Expenditures, after.Expenditures); // setFunds, not an expenditure.
+        // SavedGame::setFunds counts what is paid as an expenditure.
+        Assert.Equal(snapshot.Expenditures[^1] + maintenance.Total - maintenance.Personnel, after.Expenditures[^1]);
+        Assert.Equal(snapshot.Incomes, after.Incomes);
         Assert.Equal(snapshot.Time, after.Time);
         campaign = Reload(content, campaign, 17, "initial-world-entry.sav");
         Assert.Empty(campaign.Execute(new EnterCampaignWorld()).Events);

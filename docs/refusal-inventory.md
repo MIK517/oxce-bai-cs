@@ -6,7 +6,7 @@ sentence in `src/Oxce.Gameplay`, `src/Oxce.Savegames` and `src/Oxce.Extensions`,
 class by a pattern of its words or by a reviewed override; one that neither places fails the generator and its
 `--check` (CI runs the check). Each names the first file that holds it; search for the sentence to find its line.
 The classes and their owners are in
-[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 2, hold 18, invariant 122, bound 136, action 202, input 494; 974 in all.
+[Phase 7 status](phase-7-status.md#refusal-inventory). Counts: phase8 2, hold 18, invariant 122, bound 136, action 203, input 494; 975 in all.
 
 `src/Oxce.Mods` and `src/Oxce.Scripting` are out of scope. Their sentences are not reasons a command or a load
 returns: they are structured diagnostics, each with a code (`ModDiagnosticCodes`, `ScriptDiagnosticCodes`), a
@@ -333,6 +333,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Another unit stands where the first step goes." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "Base {id} does not exist." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Changing stance would use the time units reserved for the unit's weapon or for kneeling." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
+- "Changing this weapon would exceed craft capacity." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Craft '{craftRuleId}' has {slots} weapon slots; its rule can have 0 to {MaximumCraftWeaponSlots}." — `Oxce.Gameplay/Campaigns/CampaignEntityValidation.cs`
 - "Craft production cannot be infinite." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Craft vehicle capacity is full." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
@@ -375,7 +376,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Production is hidden." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
 - "Production queue was not found." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs` (+1)
 - "Quantity exceeds the legal limit." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
-- "Removing this weapon would exceed craft capacity." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Required armor is not in stores." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Required base functions are missing." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)
 - "Required base functions are unavailable." — `Oxce.Gameplay/Campaigns/CampaignFacilities.cs` (+3)
@@ -384,7 +384,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Required craft weapon is not in stores." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Required purchase research is not complete." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "Required research is incomplete." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs`
-- "Required research is not complete." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs` (+7)
+- "Required research is not complete." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs` (+10)
 - "Required research item is unavailable." — `Oxce.Gameplay/Campaigns/CampaignResearchProduction.cs` (+1)
 - "Required vehicle ammunition is not in stores." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Required vehicle is not in stores." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
@@ -397,7 +397,6 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "Select a compatible access lift and a position inside the base." — `Oxce.Gameplay/Campaigns/CampaignBasePlacement.cs`
 - "Selected speed is invalid." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "Sell or transfer enough items to bring stores within capacity." — `Oxce.Gameplay/Campaigns/CampaignSales.cs`
-- "Selling mounted equipment would exceed craft capacity." — `Oxce.Gameplay/Campaigns/CampaignSales.cs`
 - "Soldier corpse was not recovered." — `Oxce.Gameplay/Campaigns/CampaignTransformations.cs`
 - "Soldier does not fit this craft." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "Soldier has completed physical training." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
@@ -425,7 +424,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The craft does not have enough pilots." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The craft is not airborne." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The craft is not ready to depart." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
-- "The craft is out." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
+- "The craft is out." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
 - "The craft is returning to base." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The destination kind is invalid." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "The destination no longer exists or is not visible." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
@@ -465,9 +464,10 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "The screen shows the cleanup button only for an overcrowded prison type with prisoners under interrogation or on their way that exceed its space." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The screen's OK sells the aliens when the mod lets live aliens be sold and keeps no corpses: they cannot be killed then." — `Oxce.Gameplay/Contracts/ContainmentContracts.cs`
 - "The session has no battle whose units can be commanded." — `Oxce.Gameplay/Contracts/SessionContracts.cs`
+- "The soldier cannot wear this armor." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "The soldier has no personal layout (STR_PERSONAL_EQUIPMENT_NOT_DEFINED)." — `Oxce.Gameplay/Contracts/BattleInventoryContracts.cs`
 - "The soldier is not at that base." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
-- "The soldier's craft is out." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+1)
+- "The soldier's craft is out." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs` (+2)
 - "The starting base is already placed." — `Oxce.Gameplay/Campaigns/CampaignState.cs`
 - "The target tile is not on the map." — `Oxce.Gameplay/Contracts/BattleReasons.cs`
 - "The tile to turn towards lies outside the map." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
@@ -499,6 +499,7 @@ below are about what the running game and its saves refuse. `src/Oxce.Engine` is
 - "There is no deployment request to start a battle from." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
 - "There is no path to the tile." — `Oxce.Gameplay/Contracts/BattleMovementContracts.cs`
 - "There is no such interception." — `Oxce.Gameplay/Campaigns/World/WorldCommandReasons.cs`
+- "This craft weapon slot does not take this type of weapon." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "This craft weapon slot is fixed." — `Oxce.Gameplay/Campaigns/CampaignPersonnel.cs`
 - "This item is not purchasable." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs`
 - "This quote has expired; reopen the logistics screen." — `Oxce.Gameplay/Campaigns/CampaignLogistics.cs` (+1)

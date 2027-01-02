@@ -139,6 +139,9 @@ Each item has one owner; [Phase 7 status](phase-7-status.md#what-phase-8-inherit
 | Save key `toggleNightVision`, `toggleBrightness` | 3 |
 | Save keys `globalEquipmentLayout*` (inventory templates) | 4 (done, S5) |
 | Save key `poppedResearch` | 7 |
+| The hour's `STR_STORAGE_EXCEEDED` with the sell screen and the speed set back (`GeoscapeState.cpp:2361-2402`), `STR_CONTAINMENT_EXCEEDED` once after a load, and `STR_ECONOMY_WARNING` on a month's last day (`:2973-2997`) | 7 |
+| Windows that the reference opens once: one `ItemsArrivingState` for the arrivals of all bases (`:2325-2343`), one for the trainings finished in a base (`:2802-2805`), finished facilities of a kind as `(x2)` (`:2564-2576`) | 7 |
+| The screen of the finances (the graphs' income, expenditure, maintenance, balance and score), with what `SavedGame::setFunds` counts | 8 |
 | Save keys `globalCraftLoadout*` | 8 |
 | Save key `hiddenPurchaseItems` | 9 |
 | Save keys `graph*Toggles`, `userNotes`, `ufopediaRuleStatus` | 10 |

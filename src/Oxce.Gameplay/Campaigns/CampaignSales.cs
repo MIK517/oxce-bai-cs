@@ -60,7 +60,7 @@ public sealed partial class CampaignState
         }
         catch (OverflowException) { return Blocked("Sale refunds exceed the item quantity range."); }
         // A craft whose clips cannot be counted. Only the copy has changed.
-        catch (Exception error) when (error is SaleCapabilityException or InvalidDataException) { return Blocked(error.Message); }
+        catch (InvalidDataException error) { return Blocked(error.Message); }
         if (Options.StorageLimitsEnforced && StrategicLogisticsMath.StoresOverfull(AvailableStores(planned), UsedStores(planned)))
             return Blocked("Sell or transfer enough items to bring stores within capacity.");
         origin.Items.Clear();
@@ -85,9 +85,7 @@ public sealed partial class CampaignState
         for (var i = 0; i < state.Crafts.Count && count > 0; i++)
             state.Crafts[i] = state.Crafts[i] with
             {
-                Logistics = RemoveFromCraft(state.Crafts[i].Logistics,
-                _content.RuntimeRules.Crafts[state.Crafts[i].Rule].Value,
-                _content.RuntimeRules.Crafts.GetExternalId(state.Crafts[i].Rule), state.Crafts[i].Id)
+                Logistics = RemoveFromCraft(state.Crafts[i].Logistics)
             };
         for (var i = 0; i < state.Transfers.Count && count > 0;)
         {
@@ -103,17 +101,13 @@ public sealed partial class CampaignState
             else if (transfer.Craft is { } craft)
                 state.Transfers[i] = transfer with
                 {
-                    Craft = craft with
-                    {
-                        Logistics = RemoveFromCraft(craft.Logistics,
-                    _content.RuntimeRules.Crafts.GetRequiredValue(craft.RuleId), craft.RuleId, craft.Id)
-                    }
+                    Craft = craft with { Logistics = RemoveFromCraft(craft.Logistics) }
                 };
             i++;
         }
         if (count != 0) throw new InvalidDataException("Sale quantity exceeds available inventory.");
 
-        CraftLogisticsState RemoveFromCraft(CraftLogisticsState craft, RuntimeCraftRule craftRule, string craftType, int craftId)
+        CraftLogisticsState RemoveFromCraft(CraftLogisticsState craft)
         {
             var items = new Dictionary<string, int>(craft.Items, StringComparer.Ordinal);
             var stored = items.GetValueOrDefault(id);
@@ -142,22 +136,12 @@ public sealed partial class CampaignState
                 Store(state, vehicle.RuleId, launcher.Remaining);
                 Store(state, ammunition.Id, clips.Remaining);
             }
-            var effective = CraftLogistics.EffectiveStats(craftRule, weapons, _content.RuntimeRules);
-            var assigned = state.Soldiers.Where(s => s.Personal?.CraftType == craftType && s.Personal.CraftId == craftId)
-                .Sum(s => _content.RuntimeRules.Armors.GetRequiredValue(s.Personal!.Armor).SpaceOccupied);
-            var vehicleSpace = vehicles.Sum(v => v.SpaceOccupied ?? _content.RuntimeRules.Armors[
-                _content.RuntimeRules.Items.GetRequiredValue(v.RuleId).VehicleArmor!.Value].Value.SpaceOccupied);
-            var largeSoldiers = state.Soldiers.Count(s => s.Personal?.CraftType == craftType && s.Personal.CraftId == craftId &&
-                _content.RuntimeRules.Armors.GetRequiredValue(s.Personal.Armor).Size != 1);
-            if (assigned + vehicleSpace > effective.SoldierCapacity || vehicles.Count + largeSoldiers > effective.VehicleCapacity)
-                throw new SaleCapabilityException("Selling mounted equipment would exceed craft capacity.");
+            // SellState's cleanUpCraft asks for no capacity and calls neither addCraftStats nor checkup: the crew, the fuel, the damage and the status stay.
             return craft with
             {
                 Items = new ReadOnlyDictionary<string, int>(items),
                 Weapons = Array.AsReadOnly(weapons),
                 Vehicles = vehicles.AsReadOnly(),
-                Fuel = Math.Clamp(craft.Fuel, 0, Math.Max(0, effective.FuelMaximum)),
-                Shield = Math.Clamp(craft.Shield, 0, Math.Max(0, effective.ShieldMaximum))
             };
         }
 
@@ -176,6 +160,4 @@ public sealed partial class CampaignState
         var handle = _content.RuntimeRules.Items.GetRequired(id);
         ChangeStock(state.Items, handle, count);
     }
-
-    private sealed class SaleCapabilityException(string message) : Exception(message);
 }

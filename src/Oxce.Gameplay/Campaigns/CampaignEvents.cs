@@ -170,7 +170,7 @@ public sealed partial class CampaignState : ICampaignEventWindowQuery
         }
         else _researchScores[^1] = checked(_researchScores[^1] + payload.Points);
         // 2. Funds.
-        _funds[^1] = checked(_funds[^1] + payload.Funds);
+        Ledger.SetFunds(checked(_funds[^1] + payload.Funds));
 
         // 3. Persons into the HQ: staff by transfer, or soldiers placed by the city.
         if (payload.SpawnedPersons > 0 && payload.SpawnedPersonType.Length != 0)

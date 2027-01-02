@@ -85,12 +85,12 @@ public sealed class StrategicLongerTickTests
 
         var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
         var direct = Direct(() => control.Execute(new AdvanceCampaignTime(1)).Events);
-        // After a half hour the tests' own check (VerifyAfter) asks the clock and tries an hour.
+        // After a half hour the tests' own check (VerifyAfter) asks the clock and tries a day, an hour and a half hour.
         if (tick == "half hour")
             foreach (var played in new[] { trace, directTrace })
             {
-                Assert.Equal(["campaign check", "shadow run 3"], played.TakeLast(2));
-                played.RemoveRange(played.Count - 2, 2);
+                Assert.Equal(["campaign check", "shadow run 4", "shadow run 3", "shadow run 2"], played.TakeLast(4));
+                played.RemoveRange(played.Count - 4, 4);
             }
 
         Assert.Equal(steps, trace);
@@ -100,6 +100,44 @@ public sealed class StrategicLongerTickTests
         Assert.Equal(Described(direct), Described(events));
         AssertSameState(control.Capture(), campaign.Capture());
         Assert.Equal(control.Random.State, campaign.Random.State);
+    }
+
+    [Fact]
+    public void AfterACommandTheTestsTryTheNextLevelsOnCopies()
+    {
+        // CampaignState.VerifyAfter, which the game does not run.
+        List<string> trace = [];
+        var campaign = Build(FiveSecondsEnd, trace);
+        var before = campaign.Capture();
+        campaign.Execute(new PrepareLogisticsQuote(before.Bases[0].Id, LogisticsOperation.Sell));
+        Assert.Equal(["campaign check", "shadow run 4", "shadow run 3", "shadow run 2", "shadow run 1", "shadow run 0"], trace);
+        AssertSameState(before, campaign.Capture());
+    }
+
+    [Theory]
+    [InlineData(CampaignTimeTrigger.TenMinutes)]
+    [InlineData(CampaignTimeTrigger.ThirtyMinutes)]
+    [InlineData(CampaignTimeTrigger.OneHour)]
+    [InlineData(CampaignTimeTrigger.OneDay)]
+    public void AStateThatALevelCannotReadIsADefectAfterTheCommandThatLeftIt(CampaignTimeTrigger level)
+    {
+        CampaignState Trial(Exception error) => Build(FiveSecondsEnd, register: (_, own, registry) =>
+            registry.Timed(level, 9_100, "test failure", _ => { if (!own) throw error; }));
+        static void Command(CampaignState campaign) => campaign.Execute(new PrepareLogisticsQuote(campaign.Capture().Bases[0].Id, LogisticsOperation.Sell));
+
+        Assert.Equal("Unreadable.", Assert.Throws<CampaignVerificationException>(() => Command(Trial(new InvalidDataException("Unreadable.")))).InnerException!.Message);
+        // What a tick refuses by its rules is an answer.
+        Command(Trial(new UnsupportedTickException("Unsupported.")));
+        Command(Trial(new OverflowException()));
+    }
+
+    [Fact]
+    public void ALinkToWhatIsGoneIsADefectAfterTheCommandThatLeftIt()
+    {
+        var campaign = Build(FiveSecondsEnd);
+        campaign.BaseStates[0].RetaliationMissionId = 99;
+        var error = Assert.Throws<CampaignVerificationException>(() => campaign.Execute(new PrepareLogisticsQuote(campaign.BaseStates[0].Id, LogisticsOperation.Sell)));
+        Assert.Equal($"Base {campaign.BaseStates[0].Id} has a retaliation mission that is gone.", error.InnerException!.Message);
     }
 
     [Theory]

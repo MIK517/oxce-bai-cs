@@ -390,8 +390,7 @@ internal sealed partial class BattleDebriefing
         List<RuleHandle<ItemRuleFamily>> uncertain = [];
         foreach (var entry in rules.Research.Rules)
             if (entry.Value.Cost == 0 && entry.Value.NeedItem && entry.Value.NeededItem is { } needed && rules.Items.TryGet(needed, out var item) && !uncertain.Contains(item)) uncertain.Add(item);
-        if (uncertain.Count == 0) return campaign.MissionResearch.GrantReason(research);
-        return campaign.MissionResearch.CreateForecast(uncertain).Advance(research);
+        return campaign.MissionResearch.GrantReason(research, uncertain);
     }
 
     /// <summary>The rows in <c>prepareDebriefing</c>'s order, with the abort's penalty added at once.</summary>

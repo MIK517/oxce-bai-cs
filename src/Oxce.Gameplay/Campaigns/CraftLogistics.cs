@@ -201,15 +201,7 @@ public static class CraftLogistics
     public static bool TooManyItemsOnboard(CraftLogisticsState state, RuntimeCraftRule rule,
         RuntimeRuleCatalog rules)
     {
-        long maximumItems = rule.MaximumItems;
-        double maximumStorage = rule.MaximumStorageSpace;
-        foreach (var weapon in state.Weapons)
-        {
-            if (weapon is null) continue;
-            var bonus = rules.CraftWeapons.GetRequiredValue(weapon.RuleId);
-            maximumItems += bonus.BonusStats.GetValueOrDefault("maxItems");
-            maximumStorage += bonus.BonusStorageSpace;
-        }
+        var (maximumItems, maximumStorage) = ItemCapacity(rule, state.Weapons, rules);
         long quantity = 0;
         double size = 0;
         foreach (var pair in state.Items)
@@ -219,6 +211,48 @@ public static class CraftLogistics
         }
         return quantity > Math.Max(0, maximumItems) ||
             size > Math.Max(0, maximumStorage) + 0.05;
+    }
+
+    /// <summary>Craft::getMaxItemsRaw and getMaxStorageSpaceRaw.</summary>
+    private static (long Items, double Storage) ItemCapacity(RuntimeCraftRule rule, IEnumerable<CraftWeaponSnapshot?> weapons, RuntimeRuleCatalog rules)
+    {
+        long maximumItems = rule.MaximumItems;
+        double maximumStorage = rule.MaximumStorageSpace;
+        foreach (var weapon in weapons)
+        {
+            if (weapon is null) continue;
+            var bonus = rules.CraftWeapons.GetRequiredValue(weapon.RuleId);
+            maximumItems += bonus.BonusStats.GetValueOrDefault("maxItems");
+            maximumStorage += bonus.BonusStorageSpace;
+        }
+        return (maximumItems, maximumStorage);
+    }
+
+    /// <summary>
+    /// <c>CraftWeaponsState::lstWeaponsClick</c>: whether the craft still holds its load with <paramref name="weapons"/> in place of its own. Only a
+    /// capacity that the change touches is asked for, without the limits of the rule. <paramref name="crewSpace"/> and <paramref name="largeSoldiers"/> are its crew's.
+    /// </summary>
+    internal static bool HoldsItsLoadWith(CraftLogisticsState state, IReadOnlyList<CraftWeaponSnapshot?> weapons, int crewSpace, int largeSoldiers,
+        RuntimeCraftRule rule, RuntimeRuleCatalog rules)
+    {
+        var (before, after) = (RawEffectiveStats(rule, state.Weapons, rules), RawEffectiveStats(rule, weapons, rules));
+        if (after.Soldiers != before.Soldiers && after.Soldiers < crewSpace + state.Vehicles.Sum(vehicle => (long)(vehicle.SpaceOccupied ??
+            rules.Armors[rules.Items.GetRequiredValue(vehicle.RuleId).VehicleArmor!.Value].Value.SpaceOccupied))) return false;
+        if (after.Vehicles != before.Vehicles && after.Vehicles < state.Vehicles.Count + (long)largeSoldiers) return false;
+        var (itemsBefore, itemsAfter) = (ItemCapacity(rule, state.Weapons, rules), ItemCapacity(rule, weapons, rules));
+        long quantity = 0;
+        double size = 0;
+        foreach (var pair in state.Items)
+        {
+            var item = rules.Items.GetRequiredValue(pair.Key);
+            if (item.VehicleArmor is not null) continue;
+            quantity += pair.Value;
+            size += item.Size * pair.Value;
+        }
+        if (itemsAfter.Items != itemsBefore.Items && itemsAfter.Items < quantity) return false;
+        // AreSame of the reference's fmath.h: capacities that differ by rounding alone are the same.
+        var (one, other) = (itemsAfter.Storage, itemsBefore.Storage);
+        return Math.Abs(one - other) <= Math.Pow(2, -52) * Math.Max(1, Math.Max(Math.Abs(one), Math.Abs(other))) || one - size >= 0;
     }
 
     public static int EffectiveShieldMaximum(RuntimeCraftRule rule,
@@ -414,7 +448,10 @@ public static class CraftLogistics
     }
 
     public static CraftLogisticsState Arrive(CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules,
-        double longitude, double latitude)
+        double longitude, double latitude) => Checkup(state, rule, rules) with { Longitude = longitude, Latitude = latitude };
+
+    /// <summary>Craft::checkup: what the craft needs first in its base, and which weapons wait for rounds.</summary>
+    internal static CraftLogisticsState Checkup(CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules)
     {
         var weapons = state.Weapons.ToArray();
         var allFull = true;
@@ -426,12 +463,10 @@ public static class CraftLogistics
             weapons[i] = weapon with { Rearming = true };
             allFull = false;
         }
-        // Craft::checkup only compares the capacity, so one past 32 bits needs no refusal here; burning and refuelling have one.
+        // It only compares the capacity, so one past 32 bits needs no refusal here; burning and refuelling have one.
         var fuelMaximum = RawEffectiveStats(rule, weapons, rules).Fuel;
         return state with
         {
-            Longitude = longitude,
-            Latitude = latitude,
             Weapons = Array.AsReadOnly(weapons),
             Status = state.Damage > 0 ? "STR_REPAIRS" : !allFull ? "STR_REARMING" : state.Fuel < fuelMaximum ? "STR_REFUELLING" : "STR_READY",
         };

@@ -304,6 +304,12 @@ with that literal: the forecast, the choice of the free topic that it hands its 
 refuse at 1,000,000 a grant that is taken today. (Built in S6: `MissionResearchForecast.MaximumWork`.) (`ScoreBounds` gets the count too, but returns at once below an hour;
 the call goes.) A grant that fails in a tick throws `UnsupportedTickException`.
 
+Only the items that the grant asks for are tried both ways (S20): the proof runs with the stores as they stand, looks which uncertain
+items it asked for, tries those both ways and begins again until it asks for no other. Before, every item that any topic of a
+cost of 0 needs was split, so a large mod's grant was refused for topics that it never came near. The limit that is left: each item
+that the grant does reach doubles the outcomes, and the proof keeps at most 256. With the ninth such item (fewer where bonus topics are drawn
+too) the debriefing is refused before its first change, where the reference grants.
+
 ### The test switch and the staged mode
 
 A test switch (`CampaignState.PromotedFrom`, an `AsyncLocal`) sets the level from which every tick is promoted. The game

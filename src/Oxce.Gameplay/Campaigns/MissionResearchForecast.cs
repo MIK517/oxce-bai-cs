@@ -18,6 +18,7 @@ public sealed partial class CampaignState
         private readonly CampaignState _campaign;
         private readonly RuntimeRuleCatalog _rules;
         private readonly HashSet<RuleHandle<ItemRuleFamily>>? _uncertainItems;
+        private readonly HashSet<RuleHandle<ItemRuleFamily>> _askedItems = [];
         private readonly long _functionWork;
         private List<Outcome> _outcomes;
         private long _work;
@@ -48,6 +49,9 @@ public sealed partial class CampaignState
             }
             _work += owner.Facilities.Count + campaign._countries.Count + (long)campaign._regions.Count;
         }
+
+        /// <summary>The items whose stock decided a topic, as far as the proof went.</summary>
+        public IReadOnlySet<RuleHandle<ItemRuleFamily>> AskedItems => _askedItems;
 
         /// <summary>The steps taken so far; only tests set it, to come near <see cref="MaximumWork"/>.</summary>
         public long Work { get => _work; internal set => _work = value; }
@@ -136,9 +140,11 @@ public sealed partial class CampaignState
                     (candidate.RequiredBaseFunctions.Count == 0 ? 0 : _functionWork) + 1;
                 if (eligibilityWork > MaximumWork - _work) return (false, eligibilityWork);
                 var candidateHandle = _rules.Research.GetRequired(candidateId);
+                // The stock is asked for last, so that AskedItems holds only what decides.
                 return (!owner.Research.Any(project => project.Rule == candidateHandle) &&
+                    _campaign.HasFunctions(owner, candidate.RequiredBaseFunctions) &&
                     (!candidate.NeedItem || candidate.NeededItem is { } needed && _rules.Items.TryGet(needed, out var item) &&
-                        MayBeInStores(owner, outcome, item)) && _campaign.HasFunctions(owner, candidate.RequiredBaseFunctions), eligibilityWork);
+                        MayBeInStores(owner, outcome, item)), eligibilityWork);
             }, (discovered, points, _) =>
             {
                 outcome.Score += points;
@@ -150,9 +156,12 @@ public sealed partial class CampaignState
                 _reason ??= ResearchDiaryCapacityReason;
         }
 
-        private bool MayBeInStores(BaseState owner, Outcome outcome, RuleHandle<ItemRuleFamily> item) =>
-            _uncertainItems?.Contains(item) == true ? outcome.AbsentItems?.Contains(item) != true
+        private bool MayBeInStores(BaseState owner, Outcome outcome, RuleHandle<ItemRuleFamily> item)
+        {
+            _askedItems.Add(item);
+            return _uncertainItems?.Contains(item) == true ? outcome.AbsentItems?.Contains(item) != true
                 : owner.Items.GetValueOrDefault(item) != 0;
+        }
 
         private sealed class Outcome(HashSet<string> completed, Dictionary<string, int> statuses, long score,
             long diaryEntries, IReadOnlySet<RuleHandle<ItemRuleFamily>>? absentItems = null)

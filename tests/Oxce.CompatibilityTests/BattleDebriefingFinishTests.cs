@@ -384,6 +384,24 @@ public sealed class BattleDebriefingFinishTests
         Assert.True(arena.Campaign.ArcResearch.IsResearched("AUTO_199"));
     }
 
+    [Theory]
+    [InlineData(40, false, true)] // no part of the grant, as most of a large mod's topics
+    [InlineData(8, true, true)]
+    [InlineData(9, true, false)] // 512 outcomes
+    public void AGrantIsProvedForTheItemsThatItReachesAlone(int topics, bool reached, bool taken)
+    {
+        // Finding A-1: every topic of a cost of 0 with its item was split, whether the grant came near it or not.
+        var ids = Enumerable.Range(0, topics).ToArray();
+        var research = "  - {name: FAR, cost: 1}\n" + string.Concat(ids.Select(index => $"  - {{name: NEED_{index}, cost: 0, needItem: true, dependencies: [{(reached ? "RES_WIN" : "FAR")}]}}\n"));
+        var items = string.Concat(ids.Select(static index => $"  - {{type: NEED_{index}}}\n"));
+        var arena = Open(BountyItem + items, OutcomeDeployment, "OUTCOME", more: Replaced(OutcomeRules, "events:", research + "events:"));
+        var refusal = BattleDebriefing.Refusal(arena.Campaign, arena.Battle);
+        Assert.Equal(taken, refusal is null);
+        if (!taken) return;
+        Finish(arena, false, out _);
+        Assert.True(arena.Campaign.ArcResearch.IsResearched("RES_WIN"));
+    }
+
     [Fact]
     public void ALostMissionUnlocksItsFailureResearchAndCountsItsFailureCountersAndGivesNoBounty()
     {

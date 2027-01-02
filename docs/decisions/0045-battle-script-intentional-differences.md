@@ -315,7 +315,7 @@ Reference: `TransferItemsState.cpp:171, :554-640, :974`, `ConfirmDestinationStat
 
 - *A stock below 0* (an event of a mod gives a negative number) is a state of the reference and plays as there: whoever takes from it erases the entry (`ItemContainer::removeItem`). One difference: a facility whose ammunition is owed gives its own rounds back
   until it has none, where `BaseFacility::rearm` lowers them below 0, for which the port has no state.
-- *A vehicle that the port loaded with no rounds.* Until S19 `LoadVehicle` gave it the weapon's own `clipSize`, 0 for the tanks of UFO and TFTD, and not its clip's (`RuleItem::getVehicleClipSize`), though the clips left the stores. A load gives the rounds to a vehicle that this
+- *A vehicle that the port loaded with no rounds.* Until S19 `ChangeVehicle` gave it the weapon's own `clipSize`, 0 for the tanks of UFO and TFTD, and not its clip's (`RuleItem::getVehicleClipSize`), though the clips left the stores. A load gives the rounds to a vehicle that this
   port made (its preservation key says so) and that has none; the reference saves no such vehicle outside a battle. The rounds that a deployment request had already noted before its battle are left.
 - *A vehicle's ammunition slot* is checked with the mod as in `RuleItem::afterLoad`.
 - *A rubble rule larger than one square* (`destroyedFacility`, the mod's own key) is an error of the mod. `Base.cpp:1985-1995` puts one on each square of the lost facility: inside the base they only overlap, at its edge the reference writes past the array of squares. No known mod has one.

@@ -5,7 +5,11 @@ namespace Oxce.Gameplay.Campaigns;
 /// <summary>SavedGame::handleResearchUnlockedByMissions; never applies daily primary side effects.</summary>
 internal interface ICampaignMissionResearch
 {
-    string? GrantReason(string id);
+    /// <summary>
+    /// Why the grant cannot be proved before it is due, when each of <paramref name="uncertainItems"/> may be in the first base's stores by then
+    /// or not, or null. Only those that the grant asks for are tried both ways (ADR 0058); without them the stores are as they stand.
+    /// </summary>
+    string? GrantReason(string id, IReadOnlyCollection<RuleHandle<ItemRuleFamily>>? uncertainItems = null);
 
     /// <summary>
     /// Grants the research with its draw, and refuses only what that draw meets (ADR 0058): in a tick on a shadow, or after the
@@ -68,11 +72,20 @@ public sealed partial class CampaignState : ICampaignMissionResearch
 {
     internal ICampaignMissionResearch MissionResearch => _handlers.Operation<ICampaignMissionResearch>();
 
-    string? ICampaignMissionResearch.GrantReason(string id)
+    string? ICampaignMissionResearch.GrantReason(string id, IReadOnlyCollection<RuleHandle<ItemRuleFamily>>? uncertainItems)
     {
         // Native null research/all bases lost is a no-op, even with malformed unused mission links.
         if (_bases.Count == 0 || !_content.RuntimeRules.Research.TryGet(id, out _)) return null;
-        return MissionResearch.CreateForecast().Advance(id);
+        // Each round tries the items that the one before asked for; the last one asks for no other, so it saw every outcome.
+        HashSet<RuleHandle<ItemRuleFamily>> tried = [];
+        while (true)
+        {
+            var forecast = MissionResearch.CreateForecast(tried);
+            if (forecast.Advance(id) is { } reason) return reason;
+            var found = forecast.AskedItems.Where(item => uncertainItems?.Contains(item) == true && !tried.Contains(item)).ToArray();
+            if (found.Length == 0) return null;
+            tried.UnionWith(found);
+        }
     }
 
     MissionResearchForecast ICampaignMissionResearch.CreateForecast(IReadOnlyCollection<RuleHandle<ItemRuleFamily>>? uncertainItems) =>

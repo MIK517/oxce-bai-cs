@@ -112,7 +112,8 @@ public sealed partial class CampaignState : ICampaignCraftFuelStock
     private static void ChangeServiceStock(BaseState owner, RuleHandle<ItemRuleFamily> item, int change)
     {
         var quantity = checked(owner.Items.GetValueOrDefault(item) + change);
-        if (quantity < 0) throw new InvalidDataException("Maintenance cannot consume unavailable stock.");
+        // An event may have left the stock below 0, where a refund is added all the same.
+        if (change < 0 && quantity < 0) throw new InvalidDataException("Maintenance cannot consume unavailable stock.");
         if (quantity == 0) owner.Items.Remove(item); else owner.Items[item] = quantity;
     }
 }

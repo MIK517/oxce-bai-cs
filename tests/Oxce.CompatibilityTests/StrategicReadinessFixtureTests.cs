@@ -223,9 +223,12 @@ public sealed class StrategicReadinessFixtureTests
             new PrepareLogisticsQuote(capacityBase.Id, LogisticsOperation.Sell)).Events)).Quote;
         var launcher = saleQuote.Rows.Single(row => row.RuleId == "SUPPLY");
         Assert.Equal(2, launcher.Owned);
-        Assert.IsType<CampaignActionBlocked>(Assert.Single(capacityCampaign.Execute(
+        // SellState asks for no capacity: the mounted launcher goes and the soldier in large armor stays aboard.
+        Assert.IsType<LogisticsOrderCompleted>(Assert.Single(capacityCampaign.Execute(
             new SubmitLogisticsOrder(saleQuote.Id, [new(launcher.Id, 2)])).Events));
-        Assert.Equivalent(beforeWeaponRemoval, capacityCampaign.Capture(), strict: true);
+        var afterSale = capacityCampaign.Capture().Bases.Single(b => b.Id == capacityBase.Id);
+        Assert.Null(afterSale.Crafts[0].Logistics!.Weapons[0]);
+        Assert.Equal(("CAPACITY_SHIP", "LARGE_ARMOR"), (afterSale.Soldiers[0].Personal!.CraftType, afterSale.Soldiers[0].Personal!.Armor));
     }
 
     [Fact]

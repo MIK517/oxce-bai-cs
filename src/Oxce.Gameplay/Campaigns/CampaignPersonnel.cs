@@ -130,9 +130,17 @@ public sealed partial class CampaignState
         var owner = FindBase(command.BaseId);
         var index = owner.Soldiers.FindIndex(s => s.Id == command.SoldierId);
         if (index < 0 || owner.Soldiers[index].Personal is not { } personal) return Blocked("Soldier was not found or is unresolved.");
+        // CraftArmorState and SoldierInfoState open no window for a soldier whose craft is out.
+        if (CraftIndex(owner, personal.CraftId, personal.CraftType) is >= 0 and var worn && IsAirborne(owner.Crafts[worn])) return Blocked("The soldier's craft is out.");
         var armorHandle = _content.RuntimeRules.Armors.GetRequired(command.ArmorRuleId);
         var next = _content.RuntimeRules.Armors[armorHandle].Value;
         var previous = _content.RuntimeRules.Armors.GetRequiredValue(personal.Armor);
+        // The default armor is put on without these questions too (CraftArmorState::btnDeequipAllArmorClick).
+        if (armorHandle != _content.RuntimeRules.Soldiers[owner.Soldiers[index].Rule].Value.Armor)
+        {
+            if (next.Script.RequiredResearch is { } research && !IsResearched([research])) return Blocked("Required research is not complete.");
+            if (!next.InfiniteSupply && next.StoreItem is null || !CanWear(owner.Soldiers[index].Rule, personal, next)) return Blocked("The soldier cannot wear this armor.");
+        }
         if (next.StoreItem is { } nextItem && nextItem != previous.StoreItem && owner.Items.GetValueOrDefault(nextItem) <= 0)
             return Blocked("Required armor is not in stores.");
         if (personal.CraftType.Length != 0)
@@ -153,6 +161,20 @@ public sealed partial class CampaignState
         if (personal.CraftType.Length != 0 && previous.Size < next.Size)
             ResetCustomDeployment(owner, CraftIndex(owner, personal.CraftId, personal.CraftType));
         return new([new CampaignPersonnelChanged(owner.Id, command.SoldierId)]);
+    }
+
+    /// <summary>SavedGame::isResearched for the requirements of an item or an armor.</summary>
+    private bool IsResearched(IEnumerable<RuleHandle<ResearchRuleFamily>> requirements) =>
+        _debugMode || requirements.All(requirement => _completedResearch.Contains(_content.RuntimeRules.Research.GetExternalId(requirement)));
+
+    /// <summary>Armor::getCanBeUsedBy.</summary>
+    private bool CanWear(RuleHandle<SoldierRuleFamily> type, SoldierPersonalState soldier, RuntimeArmorRule armor)
+    {
+        var rules = _content.RuntimeRules;
+        return (armor.SoldierTypes.Count == 0 || armor.SoldierTypes.Contains(rules.Soldiers.GetExternalId(type), StringComparer.Ordinal)) &&
+            (armor.Ranks.Count == 0 || armor.Ranks.Contains(soldier.Rank)) &&
+            (armor.RequiredCommendation.Length == 0 || soldier.Commendations.Any(commendation => commendation.RuleId == armor.RequiredCommendation)) &&
+            (armor.RequiredBonus.Length == 0 || SoldierBonuses(soldier, rules).Contains(rules.SoldierBonuses.GetRequired(armor.RequiredBonus)));
     }
 
     /// <summary>Craft::resetCustomDeployment.</summary>
@@ -180,20 +202,23 @@ public sealed partial class CampaignState
             _content.RuntimeRules.Armors.GetRequired(s.Personal!.Armor)].Value.SpaceOccupied);
         var vehicleSpace = craft.Logistics.Vehicles.Sum(v => v.SpaceOccupied ?? _content.RuntimeRules.Armors[
             _content.RuntimeRules.Items.GetRequiredValue(v.RuleId).VehicleArmor!.Value].Value.SpaceOccupied);
-        if (!CraftLogistics.TryEffectiveUnitCapacities(rule, craft.Logistics.Weapons, _content.RuntimeRules, out var effective))
-            return false;
-        if (previous.Size < next.Size && occupied + vehicleSpace + next.Size - previous.Size > effective.SoldierCapacity) return false;
         var smallSoldiers = otherCrew.Count(s => _content.RuntimeRules.Armors[
             _content.RuntimeRules.Armors.GetRequired(s.Personal!.Armor)].Value.Size == 1);
-        var largeSoldiers = otherCrew.Length - smallSoldiers;
         var smallVehicles = craft.Logistics.Vehicles.Count(v => (v.Size ?? _content.RuntimeRules.Armors[
             _content.RuntimeRules.Items.GetRequiredValue(v.RuleId).VehicleArmor!.Value].Value.Size) == 1);
+        // Craft::validateArmorChange asks a larger armor for the limits of the large and a smaller one for those of the small alone.
+        if (next.Size < previous.Size)
+            return (rule.MaximumSmallSoldiers < 0 || smallSoldiers < rule.MaximumSmallSoldiers) &&
+                (rule.MaximumSmallUnits < 0 || smallSoldiers + smallVehicles < rule.MaximumSmallUnits);
+        if (!CraftLogistics.TryEffectiveUnitCapacities(rule, craft.Logistics.Weapons, _content.RuntimeRules, out var effective))
+            return false;
+        // The soldier himself counts where his armor is large already.
+        var largeSoldiers = crew.Count(s => _content.RuntimeRules.Armors.GetRequiredValue(s.Personal!.Armor).Size > 1);
         var largeVehicles = craft.Logistics.Vehicles.Count - smallVehicles;
-        return (rule.MaximumSmallSoldiers < 0 || smallSoldiers + (next.Size == 1 ? 1 : 0) <= rule.MaximumSmallSoldiers) &&
-            (rule.MaximumLargeSoldiers < 0 || largeSoldiers + (next.Size == 1 ? 0 : 1) <= rule.MaximumLargeSoldiers) &&
-            (rule.MaximumSmallUnits < 0 || smallSoldiers + smallVehicles + (next.Size == 1 ? 1 : 0) <= rule.MaximumSmallUnits) &&
-            (rule.MaximumLargeUnits < 0 || largeSoldiers + largeVehicles + (next.Size == 1 ? 0 : 1) <= rule.MaximumLargeUnits) &&
-            (next.Size == 1 || largeSoldiers + largeVehicles < effective.VehicleCapacity);
+        return occupied + vehicleSpace + next.Size - previous.Size <= effective.SoldierCapacity &&
+            largeSoldiers + craft.Logistics.Vehicles.Count < effective.VehicleCapacity &&
+            (rule.MaximumLargeSoldiers < 0 || largeSoldiers < rule.MaximumLargeSoldiers) &&
+            (rule.MaximumLargeUnits < 0 || largeSoldiers + largeVehicles < rule.MaximumLargeUnits);
     }
 
     private CampaignCommandResult EquipWeapon(EquipCraftWeapon command)
@@ -201,55 +226,64 @@ public sealed partial class CampaignState
         var owner = FindBase(command.BaseId);
         var index = CraftIndex(owner, command.CraftId, command.CraftRuleId);
         if (index < 0) return Blocked("Craft was not found or is unresolved.");
+        // CraftsState::lstCraftsClick opens no window for one that is out.
+        if (IsAirborne(owner.Crafts[index])) return Blocked("The craft is out.");
         var logistics = owner.Crafts[index].Logistics;
         if ((uint)command.Slot >= (uint)logistics.Weapons.Count) return Blocked("Craft weapon slot is outside its range.");
-        var craftRule = _content.RuntimeRules.Crafts[owner.Crafts[index].Rule].Value;
+        var rules = _content.RuntimeRules;
+        var craftRule = rules.Crafts[owner.Crafts[index].Rule].Value;
         if (command.Slot < craftRule.FixedWeaponSlots.Count && craftRule.FixedWeaponSlots[command.Slot].Length != 0)
             return Blocked("This craft weapon slot is fixed.");
+        var next = command.WeaponRuleId.Length == 0 ? null : rules.CraftWeapons.GetRequiredValue(command.WeaponRuleId);
+        if (next is not null)
+        {
+            // The list of CraftWeaponsState, made before the old weapon goes to the stores.
+            var launcher = rules.Items.GetRequired(next.Launcher);
+            if (!IsResearched(rules.Items[launcher].Value.Requirements) ||
+                next.Clip.Length != 0 && !IsResearched(rules.Items.GetRequiredValue(next.Clip).Requirements)) return Blocked("Required research is not complete.");
+            if (command.Slot < craftRule.WeaponTypes.Count && !craftRule.WeaponTypes[command.Slot].Contains(next.WeaponType))
+                return Blocked("This craft weapon slot does not take this type of weapon.");
+            if (owner.Items.GetValueOrDefault(launcher) <= 0) return Blocked("Required craft weapon is not in stores.");
+        }
         var weapons = logistics.Weapons.ToArray();
+        var changed = logistics;
         var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
-        if (weapons[command.Slot] is { } old && PlanRefusal("the change of a craft's weapon", () =>
+        if (PlanRefusal("the change of a craft's weapon", () =>
         {
-            var oldRule = _content.RuntimeRules.CraftWeapons.GetRequiredValue(old.RuleId);
-            if (oldRule.Launcher.Length != 0) ChangeStock(stock, _content.RuntimeRules.Items.GetRequired(oldRule.Launcher), 1);
-            var clips = CraftLogistics.WeaponClipCount(old, _content.RuntimeRules);
-            if (clips != 0 && oldRule.Clip.Length != 0) ChangeStock(stock, _content.RuntimeRules.Items.GetRequired(oldRule.Clip), clips);
-        }) is { } refusal) return Blocked(refusal);
-        if (command.WeaponRuleId.Length == 0) weapons[command.Slot] = null;
-        else
-        {
-            var weaponRule = _content.RuntimeRules.CraftWeapons.GetRequiredValue(command.WeaponRuleId);
-            var launcher = _content.RuntimeRules.Items.GetRequired(weaponRule.Launcher);
-            if (stock.GetValueOrDefault(launcher) <= 0) return Blocked("Required craft weapon is not in stores.");
-            ChangeStock(stock, launcher, -1);
-            weapons[command.Slot] = new(command.WeaponRuleId, 0, true);
-        }
-        CraftEffectiveStats effective;
-        try
-        {
-            effective = CraftLogistics.EffectiveStats(craftRule, weapons, _content.RuntimeRules);
-        }
-        catch (OverflowException) { return Blocked(StrategicLimitReasons.CraftWeaponBonusesCapacityRange); }
-        var crewSpace = Crew(owner, command.CraftRuleId, command.CraftId).Sum(s =>
-            _content.RuntimeRules.Armors.GetRequiredValue(s.Personal!.Armor).SpaceOccupied);
-        var vehicleSpace = logistics.Vehicles.Sum(v => v.SpaceOccupied ?? _content.RuntimeRules.Armors[
-            _content.RuntimeRules.Items.GetRequiredValue(v.RuleId).VehicleArmor!.Value].Value.SpaceOccupied);
-        var largeSoldiers = Crew(owner, command.CraftRuleId, command.CraftId).Count(s =>
-            _content.RuntimeRules.Armors.GetRequiredValue(s.Personal!.Armor).Size != 1);
-        if (crewSpace + vehicleSpace > effective.SoldierCapacity || logistics.Vehicles.Count + largeSoldiers > effective.VehicleCapacity)
-            return Blocked("Removing this weapon would exceed craft capacity.");
-        ReplaceStock(owner, stock);
-        owner.Crafts[index] = owner.Crafts[index] with
-        {
-            Logistics = logistics with
+            if (weapons[command.Slot] is { } old)
             {
-                Weapons = Array.AsReadOnly(weapons),
-                Status = "STR_REARMING",
-                Fuel = Math.Clamp(logistics.Fuel, 0, Math.Max(0, effective.FuelMaximum)),
-                Shield = Math.Clamp(logistics.Shield, 0, Math.Max(0, effective.ShieldMaximum))
+                var rule = rules.CraftWeapons.GetRequiredValue(old.RuleId);
+                if (rule.Launcher.Length != 0) ChangeStock(stock, rules.Items.GetRequired(rule.Launcher), 1);
+                var clips = CraftLogistics.WeaponClipCount(old, rules);
+                if (clips != 0 && rule.Clip.Length != 0) ChangeStock(stock, rules.Items.GetRequired(rule.Clip), clips);
+                Mount(null, -(long)rule.BonusStats.GetValueOrDefault("damageMax"));
+                // The shield is cut before the new weapon adds to its capacity.
+                changed = changed with { Shield = Math.Clamp(changed.Shield, 0, Math.Max(0, CraftLogistics.EffectiveShieldMaximum(craftRule, weapons, rules))) };
             }
-        };
+            if (next is not null)
+            {
+                ChangeStock(stock, rules.Items.GetRequired(next.Launcher), -1);
+                Mount(new(command.WeaponRuleId, 0), next.BonusStats.GetValueOrDefault("damageMax"));
+            }
+            // A capacity past the range, which Craft::_stats cannot hold.
+            _ = CraftLogistics.EffectiveStats(craftRule, weapons, rules);
+            changed = CraftLogistics.Checkup(changed, craftRule, rules);
+        }) is { } refusal) return Blocked(refusal);
+        var crew = Crew(owner, command.CraftRuleId, command.CraftId).Select(s => rules.Armors.GetRequiredValue(s.Personal!.Armor)).ToArray();
+        if (!CraftLogistics.HoldsItsLoadWith(logistics, weapons, crew.Sum(static armor => armor.SpaceOccupied), crew.Count(static armor => armor.Size > 1), craftRule, rules))
+            return Blocked("Changing this weapon would exceed craft capacity.");
+        ReplaceStock(owner, stock);
+        owner.Crafts[index] = owner.Crafts[index] with { Logistics = changed };
         return new([new CampaignPersonnelChanged(owner.Id, 0)]);
+
+        // Craft::addCraftStats: a greater hull begins damaged and a smaller tank gives its fuel back.
+        void Mount(CraftWeaponSnapshot? weapon, long hull)
+        {
+            weapons[command.Slot] = weapon;
+            changed = changed with { Weapons = Array.AsReadOnly(weapons.ToArray()), Damage = checked((int)Math.Max(0, changed.Damage + hull)) };
+            (changed, var refund) = CraftLogistics.SetFuel(changed, craftRule, rules, changed.Fuel);
+            if (refund != 0) ChangeStock(stock, craftRule.RefuelItem!.Value, refund);
+        }
     }
 
     private CampaignCommandResult ChangeVehicle(ChangeCraftVehicle command)
@@ -257,10 +291,13 @@ public sealed partial class CampaignState
         var owner = FindBase(command.BaseId);
         var index = CraftIndex(owner, command.CraftId, command.CraftRuleId);
         if (index < 0) return Blocked("Craft was not found or is unresolved.");
+        if (IsAirborne(owner.Crafts[index])) return Blocked("The craft is out.");
         var logistics = owner.Crafts[index].Logistics;
         var itemHandle = _content.RuntimeRules.Items.GetRequired(command.VehicleRuleId);
         var item = _content.RuntimeRules.Items[itemHandle].Value;
         if (item.VehicleArmor is not { } armorHandle) return Blocked("Item is not a craft vehicle.");
+        // CraftEquipmentState lists nothing that is not researched, on the craft or not.
+        if (!IsResearched(item.Requirements)) return Blocked("Required research is not complete.");
         var armor = _content.RuntimeRules.Armors[armorHandle].Value;
         var vehicles = logistics.Vehicles.ToList();
         var stock = new Dictionary<RuleHandle<ItemRuleFamily>, int>(owner.Items);
@@ -280,13 +317,15 @@ public sealed partial class CampaignState
             var smallVehicles = vehicles.Count(v => (v.Size ?? _content.RuntimeRules.Armors[
                 _content.RuntimeRules.Items.GetRequiredValue(v.RuleId).VehicleArmor!.Value].Value.Size) == 1);
             var largeVehicles = vehicles.Count - smallVehicles;
+            // Craft::validateAddingVehicles asks for the limits by the space that the vehicle takes, not by its size.
+            var small = armor.SpaceOccupied == 1;
             if (vehicles.Count + crew.Length - smallSoldiers >= effective.VehicleCapacity ||
                 crewSpace + occupied + armor.SpaceOccupied > effective.SoldierCapacity ||
                 craft.MaximumVehicles >= 0 && vehicles.Count >= craft.MaximumVehicles ||
-                craft.MaximumSmallVehicles >= 0 && armor.Size == 1 && smallVehicles >= craft.MaximumSmallVehicles ||
-                craft.MaximumLargeVehicles >= 0 && armor.Size != 1 && largeVehicles >= craft.MaximumLargeVehicles ||
-                craft.MaximumSmallUnits >= 0 && armor.Size == 1 && smallSoldiers + smallVehicles >= craft.MaximumSmallUnits ||
-                craft.MaximumLargeUnits >= 0 && armor.Size != 1 && crew.Length - smallSoldiers + largeVehicles >= craft.MaximumLargeUnits)
+                craft.MaximumSmallVehicles >= 0 && small && smallVehicles >= craft.MaximumSmallVehicles ||
+                craft.MaximumLargeVehicles >= 0 && !small && largeVehicles >= craft.MaximumLargeVehicles ||
+                craft.MaximumSmallUnits >= 0 && small && smallSoldiers + smallVehicles >= craft.MaximumSmallUnits ||
+                craft.MaximumLargeUnits >= 0 && !small && crew.Length - smallSoldiers + largeVehicles >= craft.MaximumLargeUnits)
                 return Blocked("Craft vehicle capacity is full.");
             if (stock.GetValueOrDefault(itemHandle) <= 0) return Blocked("Required vehicle is not in stores.");
             var nextVehicleId = _nextIds.GetValueOrDefault("oxcePortVehicle", 1);
@@ -317,7 +356,8 @@ public sealed partial class CampaignState
         }
         else
         {
-            var vehicleIndex = vehicles.FindLastIndex(v => v.RuleId == command.VehicleRuleId);
+            // Collections::deleteIf takes the first one.
+            var vehicleIndex = vehicles.FindIndex(v => v.RuleId == command.VehicleRuleId);
             if (vehicleIndex < 0) return Blocked("Vehicle is not loaded on this craft.");
             var vehicle = vehicles[vehicleIndex];
             if (PlanRefusal("the change of a craft's vehicles", () =>

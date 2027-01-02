@@ -34,7 +34,7 @@ public sealed partial class CampaignState : ICampaignInitialWorldCalendar
         DaysPassed = entry.Days;
     }
 
-    void ICampaignInitialWorldCalendar.Finish(InitialWorldEntry entry) => _funds[^1] = entry.Funds;
+    void ICampaignInitialWorldCalendar.Finish(InitialWorldEntry entry) => Ledger.SetFunds(entry.Funds);
 
     void ICampaignInitialWorldCalendar.ExpireQuotes() => _quotes.Clear();
 }

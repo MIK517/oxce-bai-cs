@@ -451,6 +451,90 @@ public sealed class StrategicBaseAttackTests
     }
 
     [Fact]
+    public void AMissileThatDestroysABaseTakesTheWindowsOfItsMissionsUfosWithIt()
+    {
+        // The hunter is a UFO of the retaliation mission, which goes with the base; its craft is another base's and stays (finding A-2).
+        var (content, created, baseId) = Create(defended: false, ufoRules: Missiles(-1));
+        var snapshot = created.Capture();
+        var missile = snapshot.World.Ufos[0];
+        var first = snapshot.Bases[0];
+        var ship = first.Crafts.First(static craft => craft.RuleId == "SHIP");
+        ship = ship with
+        {
+            Logistics = ship.Logistics! with { Status = "STR_OUT", Fuel = 100, Speed = 0, Longitude = 0.8, Latitude = 0.3, Destination = null },
+        };
+        snapshot = snapshot with
+        {
+            Bases =
+            [
+                first with { Crafts = [], Soldiers = [] },
+                first with { Id = baseId + 1, Name = "Beta", Longitude = 0.5, Latitude = -0.3, Crafts = [ship], Soldiers = [], Transfers = [] },
+            ],
+            World = snapshot.World with
+            {
+                Ufos = [missile with
+                {
+                    UniqueId = 10, Id = 4, RuleId = "UFO_SCOUT", TrajectoryId = "TRAJ_PATROL", Longitude = 0.8, Latitude = 0.3, Hunting = true, OriginalWaypoint = new(1.0, 0.6),
+                    Destination = new(WorldTargetKind.Craft, "SHIP", ship.Id, 0.8, 0.3),
+                }, missile],
+            },
+        };
+        var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
+        var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Equal(baseId, Assert.Single(events.OfType<BaseDestroyed>()).BaseId);
+        Assert.Empty(events.OfType<InterceptionStarted>());
+        Assert.Empty(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions());
+        Assert.Empty(campaign.Capture().World.Ufos);
+        Assert.Equal("STR_OUT", Assert.Single(Assert.Single(campaign.Capture().Bases).Crafts).Logistics!.Status);
+        AdvanceUnblocked(campaign, 1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAssaultThatLandsAtItsBaseIsNoLostContact(bool defended)
+    {
+        // GeoscapeState::time5Seconds names UfoLostState only where the UFO is gone for another reason (finding B-9).
+        var (content, campaign, _) = Create(defended);
+        var snapshot = campaign.Capture();
+        var ufo = snapshot.World.Ufos[0] with { Detected = true };
+        var target = new WorldTargetReference(WorldTargetKind.Ufo, WorldTargetReference.UfoType, ufo.Id, ufo.Longitude, ufo.Latitude) { UniqueId = ufo.UniqueId };
+        snapshot = (snapshot with { World = snapshot.World with { Ufos = [ufo] } }).WithCraft("SHIP", craft => craft with
+        { Logistics = craft.Logistics! with { Status = "STR_OUT", Fuel = 100, Longitude = craft.Logistics.Longitude + 0.5, Destination = target } });
+        var events = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11)).Execute(new AdvanceCampaignTime(1)).Events;
+        Assert.Equal(defended, events.OfType<BaseDefenseStarted>().Any());
+        Assert.Equal(!defended, events.OfType<DeploymentRequested>().Any());
+        Assert.Empty(events.OfType<UfoContactLost>());
+    }
+
+    [Theory]
+    [InlineData(5, false)] // its own rounds: resetAmmoMissingReported
+    [InlineData(0, true)] // nothing fired
+    public void AFacilityThatFiresItsRoundsMayTellAgainThatTheyAreMissing(int ammo, bool told)
+    {
+        // Finding B-10.
+        var (content, campaign, baseId) = Create(defended: false, facilities: """
+              - type: DEF_SHELLS
+                mapName: LOGISTICS
+                defense: 1
+                hitRatio: 0
+                ammoMax: 5
+                ammoNeeded: 5
+                rearmRate: 1
+                ammoItem: BULKY
+
+            """);
+        var snapshot = campaign.Capture();
+        var owner = snapshot.Bases[0];
+        campaign = CampaignState.Restore(snapshot with
+        { Bases = [owner with { Facilities = [.. owner.Facilities, new("DEF_SHELLS", 3, 3, 0, ammo, true, false, false)] }, .. snapshot.Bases.Skip(1)] }, content, new SplitMix64RandomSource(11));
+        campaign.Execute(new AdvanceCampaignTime(1));
+        campaign.Execute(new ResolveBaseDefense(baseId, Fire: true));
+        var after = campaign.Capture().Bases[0].Facilities.Single(static facility => facility.RuleId == "DEF_SHELLS");
+        Assert.Equal((0, told), (after.Ammo, after.AmmoMissingReported));
+    }
+
+    [Fact]
     public void AMissileThatDestroysTheBaseOfACraftUnderAttackInTheSameTickLeavesNoWindow()
     {
         // The hunter comes first in the pass of the UFOs, so its window waits to open when the craft goes with its base. The

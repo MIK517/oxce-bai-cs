@@ -215,6 +215,9 @@ public sealed class StrategicEventPayloadTests
             (after.Regions[0].ActivityXcom[^1], after.Regions[1].ActivityXcom[^1]));
         Assert.Equal(expected.GetProperty("researchScore").GetInt32(), after.ResearchScores[^1]);
         Assert.Equal(expected.GetProperty("funds").GetInt64(), after.Funds[^1]);
+        // SavedGame::setFunds counts the change as the month's income or expenditure.
+        var change = after.Funds[^1] - 100_000;
+        Assert.Equal((Math.Max(0, change), Math.Max(0, -change)), (after.Incomes[^1], after.Expenditures[^1]));
         var stores = expected.GetProperty("stores").EnumerateArray().ToArray();
         for (var index = 0; index < 2; index++)
             Assert.Equal(Map(stores[index]), Items(after.Bases[index].Items));

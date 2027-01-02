@@ -333,6 +333,9 @@ public sealed record RuntimeCraftRule(
     public bool Spacecraft { get; init; }
     public bool AutoPatrol { get; init; }
     public IReadOnlyList<string> FixedWeaponSlots { get; init; } = [];
+
+    /// <summary>RuleCraft::isValidWeaponSlot: the types of weapon that each slot takes, in the reference's 8 bits.</summary>
+    public IReadOnlyList<IReadOnlyList<int>> WeaponTypes { get; init; } = [];
     public int Pilots { get; init; }
     public int MaximumSoldiers { get; init; } = -1;
     public int MaximumVehicles { get; init; } = -1;
@@ -452,6 +455,15 @@ public sealed record RuntimeArmorRule(
     public RuntimeArmorVision Vision { get; init; } = RuntimeArmorVision.Default;
     public RuleHandle<ItemRuleFamily>? CorpseGeoscape { get; init; }
     public int Group { get; init; }
+
+    /// <summary>Armor::hasInfiniteSupply: every soldier may have it without an item of the stores. One with neither is no soldier's armor (Mod::getArmorsForSoldiers).</summary>
+    public bool InfiniteSupply { get; init; }
+
+    /// <summary>Armor::getCanBeUsedBy: the soldier types and ranks that may wear it, none for all, and the commendation and bonus that it needs, "" for none.</summary>
+    public IReadOnlyList<string> SoldierTypes { get; init; } = [];
+    public IReadOnlyList<int> Ranks { get; init; } = [];
+    public string RequiredCommendation { get; init; } = "";
+    public string RequiredBonus { get; init; } = "";
 
     /// <summary>Armor::isPilotArmor: its statistics count as a bonus of the soldier.</summary>
     public bool IsPilotArmor { get; init; }

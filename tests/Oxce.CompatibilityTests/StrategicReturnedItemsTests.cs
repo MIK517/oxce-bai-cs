@@ -20,6 +20,8 @@ public sealed class StrategicReturnedItemsTests
           - {type: CRATE, size: 1, costBuy: 1, costSell: 1}
           - {type: CRATE_TOO, size: 1, costBuy: 1}
           - {type: TANK, fixedWeapon: true, clipSize: 3, compatibleAmmo: [CLIP]}
+        armors:
+          - {type: VEHICLE_ARMOR, storeItem: STR_NONE}
         units:
           - {type: TANK, armor: VEHICLE_ARMOR}
         craftWeapons:
@@ -75,7 +77,7 @@ public sealed class StrategicReturnedItemsTests
             "weapon" => new EquipCraftWeapon(owner.Id, "SHIP", craft, 1, ""),
             "vehicle" => new ChangeCraftVehicle(owner.Id, "SHIP", craft, "TANK", Add: false),
             "sell" => new PrepareLogisticsQuote(owner.Id, LogisticsOperation.Sell),
-            // VEHICLE_ARMOR has no item, so the old armor's returns.
+            // VEHICLE_ARMOR needs no item, so the old armor's returns.
             "armor" => new EquipSoldierArmor(owner.Id, owner.Soldiers[0].Id, "VEHICLE_ARMOR"),
             "dismantle" => new DismantleCampaignFacility(owner.Id, 0, 1),
             _ => new BuildCampaignFacility(owner.Id, "OVER", 0, 1),

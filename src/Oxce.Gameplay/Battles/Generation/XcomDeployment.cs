@@ -78,9 +78,9 @@ internal sealed class XcomDeployment
             RunBaseDefense(campaign, owner);
             return;
         }
-        // The base's storage, for the debriefing (before disabled vehicles and items go back to it).
+        // The base's storage, for the debriefing, with what an event left below 0 (before disabled vehicles and items go back to it).
         _battle.BaseStorageItems = _rules.Items.Rules.Select(rule => (rule.Id, Quantity: owner.Items.GetValueOrDefault(_rules.Items.GetRequired(rule.Id))))
-            .Where(static pair => pair.Quantity > 0).ToDictionary(static pair => pair.Id, static pair => pair.Quantity, StringComparer.Ordinal).AsReadOnly();
+            .Where(static pair => pair.Quantity != 0).ToDictionary(static pair => pair.Id, static pair => pair.Quantity, StringComparer.Ordinal).AsReadOnly();
         _craftType = request.CraftTypeId;
         _craft = campaign.CraftById(owner, request.CraftId, request.CraftTypeId)?.Logistics;
         // Craft::resetTemporaryCustomVehicleDeploymentFlags.
@@ -144,7 +144,7 @@ internal sealed class XcomDeployment
         {
             var handle = _rules.Items.GetRequired(rule.Id);
             var quantity = owner.Items.GetValueOrDefault(handle) - taken.GetValueOrDefault(handle);
-            if (quantity > 0) storage[rule.Id] = quantity;
+            if (quantity != 0) storage[rule.Id] = quantity;
         }
         _battle.BaseStorageItems = storage.AsReadOnly();
         foreach (var (handle, quantity) in taken) _battle.TakeFromBase(_rules.Items.GetExternalId(handle), quantity);

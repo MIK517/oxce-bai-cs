@@ -248,8 +248,8 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
             SpeedLatitude = vector.Latitude,
             Direction = WorldAltitudes.Direction(vector.Longitude, vector.Latitude),
         };
-        // UfoLostState for a contact that disappeared from its followers' screens.
-        if (ufo.Detected && HasArrivalContactFollowers(ufo))
+        // UfoLostState for a contact that disappeared from its followers' screens; time5Seconds tells none of an assault that has landed.
+        if (owner is null && ufo.Detected && HasArrivalContactFollowers(ufo))
             effects.Notify(new UfoContactLost(ufo.UniqueId) { MarkerId = ufo.Id });
         _ufos[index] = arrived;
         // Only spawn mission if the base is still there.
@@ -337,7 +337,11 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
 
         // The rounds' effects: ammunition, stores and the UFO.
         foreach (var defense in defenses)
-            owner.Facilities[defense.FacilityIndex] = owner.Facilities[defense.FacilityIndex] with { Ammo = defense.Ammo };
+        {
+            var facility = owner.Facilities[defense.FacilityIndex];
+            // BaseDefenseState calls resetAmmoMissingReported with each round of the facility's own.
+            owner.Facilities[defense.FacilityIndex] = facility with { Ammo = defense.Ammo, AmmoMissingReported = facility.AmmoMissingReported && defense.Ammo == facility.Ammo };
+        }
         foreach (var handle in owner.Items.Keys.ToArray())
             if (!storage.ContainsKey(rules.Items.GetExternalId(handle)))
             {
@@ -477,9 +481,14 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         {
             _ufos.RemoveAll(ufo => ufo.MissionId == mission.Id);
             ClearLinksToRemovedUfos();
+            // The reference keeps the windows with a dangling pointer. One in which the UFO attacks would not end by itself.
+            _interceptions.RemoveAll(UfoIsGone);
+            _pendingInterceptions.RemoveAll(UfoIsGone);
             _missions.RemoveAll(candidate => candidate.Id == mission.Id);
         }
         owner.RetaliationMissionId = null;
+
+        bool UfoIsGone(Dogfight dogfight) => UfoIndex((int)dogfight.Ufo.Key) < 0;
     }
 
     /// <summary>

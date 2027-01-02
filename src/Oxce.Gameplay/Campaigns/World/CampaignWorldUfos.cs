@@ -302,7 +302,8 @@ internal sealed partial class CampaignWorld
         // The ground branch still assigns the landing timer and marker to a crashed UFO.
         var crashed = landed && !conversion &&
             IsCrashed(ufo, ufoRule, ufoRule.StatsForRace(mission.Race).DamageMaximum);
-        var speed = landed ? 0 : trajectory.Speed(nextWaypoint, ufoRule.StatsForRace(mission.Race).SpeedMaximum);
+        // Ufo::think stops a UFO at a waypoint, but no hunter, which keeps its speed where it lands at the place of its target.
+        var speed = landed ? ufo.Hunting ? ufo.Speed : 0 : trajectory.Speed(nextWaypoint, ufoRule.StatsForRace(mission.Race).SpeedMaximum);
         var speedRadian = WorldGeometry.RadianSpeed(speed);
         var vector = WorldGeometry.SpeedVector(position, nextPosition, speedRadian);
         return ufo with

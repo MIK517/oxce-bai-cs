@@ -646,6 +646,19 @@ public sealed class BattleFinishTests
         Assert.Equal(sellsAliens ? [("ZULU", 3), ("CAPTIVE", 3), ("ALPHA", 3)] : [("ZULU", 3), ("ALPHA", 3)], recovered);
     }
 
+    /// <summary>SavedBattleGame::getBaseStorageItems holds what an event left below 0 as well, so the page shows all that came home.</summary>
+    [Fact]
+    public void WhatCameHomeIntoAStockThatWasOwedIsShownInFull()
+    {
+        var arena = Landed(rules: static rules => Replaced(rules + "\n" + Soldiers, "  - type: AMP\n    battleType: 9\n", "  - type: AMP\n    battleType: 9\n  - {type: JUNK}\n"),
+            adjust: static snapshot => snapshot with
+            { Bases = [snapshot.Bases[0] with { Items = new Dictionary<string, int>(snapshot.Bases[0].Items) { ["JUNK"] = -5 } }, .. snapshot.Bases.Skip(1)] });
+        for (var index = 0; index < 10; index++) PutItem(arena, "JUNK");
+        Win(arena);
+        Assert.Equal(10, Report(arena.Campaign.Execute(new FinishBattle())).RecoveredItems.Single(static item => item.Item == "JUNK").Quantity);
+        Assert.Equal(5, arena.Campaign.Capture().Bases[0].Items["JUNK"]);
+    }
+
     /// <summary>The page's own colour is for what is shown as ammunition: a clip, or an item without a use in battle that has rounds.</summary>
     [Fact]
     public void TheReportTellsWhichOfTheRecoveredItemsAreAmmunition()
