@@ -474,13 +474,14 @@ internal sealed partial class CampaignWorld : ICampaignBaseDefenseQuery
         return mission;
     }
 
-    // SavedGame::deleteRetaliationMission: the mission and its UFOs go.
+    // SavedGame::deleteRetaliationMission: the mission and its UFOs go, and the crafts that follow one of them go home.
     private void DeleteRetaliationMission(AlienMissionSnapshot? mission, CampaignState.BaseState owner)
     {
         if (mission is not null)
         {
-            _ufos.RemoveAll(ufo => ufo.MissionId == mission.Id);
-            ClearLinksToRemovedUfos();
+            for (var index = 0; index < _ufos.Count;)
+                if (_ufos[index].MissionId == mission.Id) DeleteUfo(index);
+                else index++;
             // The reference keeps the windows with a dangling pointer. One in which the UFO attacks would not end by itself.
             _interceptions.RemoveAll(UfoIsGone);
             _pendingInterceptions.RemoveAll(UfoIsGone);

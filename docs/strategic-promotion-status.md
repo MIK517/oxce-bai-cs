@@ -36,6 +36,7 @@ Phase 8 branch 6 (`claude/strategic-promotion`), from `main` after PR #104 (`dc0
 | S19a branch audit: what a copy refuses | Done (2027-01-01) |
 | S19b branch audit: the other findings | Done (2027-01-01) |
 | S20 the findings of the independent reviews | Done (2027-01-02) |
+| S20b the findings of the review of S20 | Done (2027-01-02) |
 
 ## S0 — Planning (2026-12-31)
 
@@ -1333,9 +1334,9 @@ The five findings of the review of S19b, and those of two reviews of the whole b
 | A-2, the window of a UFO whose retaliation mission goes with the base | Closed with the UFO, pending or open |
 | A-3, the check after each command passed over the half hour, the day and invalid data of the ten minutes | It tries a day, an hour and a half hour, each on its own copy, and invalid data fails in each. In the strategic classes it found two states that only a test built (an infiltration without a zone, a topic one day from a refusal) |
 | A-4, that check had no test that could fail | Its steps are traced, and a level with invalid data and a link to what is gone must throw |
-| B-1, a weapon changed without the craft's hull, fuel, shield and status | `Craft::addCraftStats` and `checkup`: a greater hull begins damaged, fuel above the tank goes back to the stores, the shield is cut to the capacity without the old weapon, and the craft goes into repair, rearming or refuelling |
-| B-2, a weapon changed on a craft that is out | Refused, and a vehicle and an armor too |
-| B-3, fuel and damage lost with a weapon's bonus | As B-1 |
+| B-3, a weapon changed without the craft's hull, fuel, shield and status | `Craft::addCraftStats` and `checkup`: a greater hull begins damaged, fuel above the tank goes back to the stores, the shield is cut to the capacity without the old weapon, and the craft goes into repair, rearming or refuelling |
+| B-1, a weapon changed on a craft that is out | Refused, and a vehicle and an armor too |
+| B-2, a craft that was never repaired after a change of its weapon | `checkup`, as in B-3 |
 | B-5, what the craft's screens do not offer | Research of the launcher, the clip, the vehicle and the armor; the types of weapon that a slot takes; who may wear an armor (type, rank, medal, bonus), but for the default one, which the button gives to all; a capacity only where the weapon changes it |
 | B-8, money of an event and of the world's first day outside the month's accounts | `SetFunds`, which counts the income and the expenditure |
 | B-9, an assault that lands at its base told as a lost contact | Not told |
@@ -1349,7 +1350,27 @@ the limits of its own size alone; the launcher must be in the stores before the 
 type of weapon, and an armor that the soldier cannot wear.
 
 Tests: `StrategicCraftCommandTests` (new); `StrategicWorldFiveSecondEventTests`, `StrategicBaseAttackTests`, `StrategicLongerTickTests`, `StrategicWorldCompositionTests`, `StrategicEventPayloadTests`, `StrategicReadinessFixtureTests`,
-`BattleDebriefingFinishTests`, `BattleFinishTests`. With the changes of this part undone, each finding's test failed.
+`BattleDebriefingFinishTests`, `BattleFinishTests`. With the changes of this part undone, each finding's test failed (but for half of A-2 and of S19b-3: S20b).
+
+### S20b — The review of S20 (2027-01-02)
+
+| Finding | What closes it |
+|---|---|
+| S20-1, the sale of a mounted hull weapon could take the craft and its crew | The craft keeps at least one point of its own hull; [ADR 0045](decisions/0045-battle-script-intentional-differences.md#stocks-vehicles-and-rubble-phase-8-branch-6-s19) has the difference |
+| S20-2, the interim keys `o` and `e` stood still at the first refusal | They go on to the next choice that the command takes. `v` has another form: it puts the first vehicle of the list on or off and never went through a list |
+| S20-3, no test for an open window | The test of A-2 has a minimized window too, that of a craft which chases the UFO. One in which the UFO attacks cannot be minimized, and holds the clock |
+| S20-4, no test of the owed stock in a base defense | `BaseDefenseDeploymentTests`, and a save and load in the landing's test |
+| S20-5, S20-7, S20-9 | The numbers of B-1 to B-3 above, two comments, the row in the plan |
+| S20-6, a vehicle that the screen hides | Refused (`ignoreInCraftEquip`), put on or taken off |
+| S20-8, a tank below 0 between two weapons | Played as `Craft::setFuel` does; one that stays below 0 is refused as before |
+
+**Found by the test of S20-3:** a craft that followed a UFO which went with its retaliation mission kept its destination, a state that the check after each command refuses and that would have stopped the campaign. The mission's UFOs now go by
+`DeleteUfo`, which sends the crafts home as `Target::~Target` does.
+
+**Found by the full verify of S20:** the kept save `tftd-base-defense` had no expenditure for the first day, which the reference enters (B-8). Its two files were written anew and its four oracles captured again:
+in the saves only the expenditure differs, in the oracles the same and what the reference leaves to chance (memory that it does not set, the order of the stores in the generated battle).
+
+Tests: `StrategicCraftCommandTests`, `StrategicBaseAttackTests`, `BaseDefenseDeploymentTests`, `BattleFinishTests`. Each new test of a behaviour failed without its change.
 
 ## Left to build on
 

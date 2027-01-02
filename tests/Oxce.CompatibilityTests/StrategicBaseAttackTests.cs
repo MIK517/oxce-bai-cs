@@ -450,8 +450,10 @@ public sealed class StrategicBaseAttackTests
         Assert.Empty(captured.World.Ufos);
     }
 
-    [Fact]
-    public void AMissileThatDestroysABaseTakesTheWindowsOfItsMissionsUfosWithIt()
+    [Theory]
+    [InlineData(false)] // the window opens in the tick of the missile
+    [InlineData(true)] // the craft's own, opened and minimized before the missile arrives: a window in which the UFO attacks cannot be minimized, and holds the clock
+    public void AMissileThatDestroysABaseTakesTheWindowsOfItsMissionsUfosWithIt(bool open)
     {
         // The hunter is a UFO of the retaliation mission, which goes with the base; its craft is another base's and stays (finding A-2).
         var (content, created, baseId) = Create(defended: false, ufoRules: Missiles(-1));
@@ -463,6 +465,8 @@ public sealed class StrategicBaseAttackTests
         {
             Logistics = ship.Logistics! with { Status = "STR_OUT", Fuel = 100, Speed = 0, Longitude = 0.8, Latitude = 0.3, Destination = null },
         };
+        if (open)
+            ship = ship with { Logistics = ship.Logistics! with { Speed = 6000, Destination = new(WorldTargetKind.Ufo, WorldTargetReference.UfoType, 4, 0.8, 0.3) { UniqueId = 10 } } };
         snapshot = snapshot with
         {
             Bases =
@@ -474,18 +478,29 @@ public sealed class StrategicBaseAttackTests
             {
                 Ufos = [missile with
                 {
-                    UniqueId = 10, Id = 4, RuleId = "UFO_SCOUT", TrajectoryId = "TRAJ_PATROL", Longitude = 0.8, Latitude = 0.3, Hunting = true, OriginalWaypoint = new(1.0, 0.6),
-                    Destination = new(WorldTargetKind.Craft, "SHIP", ship.Id, 0.8, 0.3),
-                }, missile],
+                    UniqueId = 10, Id = 4, RuleId = "UFO_SCOUT", TrajectoryId = "TRAJ_PATROL", Longitude = 0.8, Latitude = 0.3, Hunting = !open, OriginalWaypoint = new(1.0, 0.6), Detected = open,
+                    Destination = open ? WorldTargetReference.ForWaypoint(0, new(1.0, 0.6)) : new(WorldTargetKind.Craft, "SHIP", ship.Id, 0.8, 0.3),
+                }, open ? missile with { Longitude = first.Longitude - 0.002 } : missile],
             },
         };
         var campaign = CampaignState.Restore(snapshot, content, new SplitMix64RandomSource(11));
         var events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+        if (open)
+        {
+            Assert.Empty(campaign.Execute(new MinimizeInterception(Assert.Single(events.OfType<InterceptionStarted>()).Interception)).Events);
+            for (var tick = 0; tick < 20 && !events.OfType<BaseDestroyed>().Any(); tick++)
+            {
+                Assert.True(Assert.Single(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions()).Minimized);
+                events = campaign.Execute(new AdvanceCampaignTime(1)).Events;
+            }
+        }
         Assert.Equal(baseId, Assert.Single(events.OfType<BaseDestroyed>()).BaseId);
         Assert.Empty(events.OfType<InterceptionStarted>());
         Assert.Empty(campaign.GetQuery<ICampaignInterceptionQuery>()!.QueryInterceptions());
         Assert.Empty(campaign.Capture().World.Ufos);
-        Assert.Equal("STR_OUT", Assert.Single(Assert.Single(campaign.Capture().Bases).Crafts).Logistics!.Status);
+        var left = Assert.Single(Assert.Single(campaign.Capture().Bases).Crafts).Logistics!;
+        // Target::~Target sends the craft that flew to the UFO home.
+        Assert.Equal(("STR_OUT", open ? WorldTargetKind.Base : null), (left.Status, left.Destination?.Kind));
         AdvanceUnblocked(campaign, 1);
     }
 

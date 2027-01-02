@@ -7,6 +7,9 @@ namespace Oxce.CompatibilityTests;
 
 internal static class StrategicReadinessTestContent
 {
+    /// <summary>The vehicles of strategic-bases.rul, which have no battleType, on the craft's equipment screen.</summary>
+    public const string EquippableVehicles = "items:\n  - {type: VEHICLE, ignoreInCraftEquip: false}\n  - {type: VEHICLE_B, ignoreInCraftEquip: false}\n";
+
     public static RuntimeContent Load(string overlay = "strategic-bases.rul")
         => Load([overlay]);
 

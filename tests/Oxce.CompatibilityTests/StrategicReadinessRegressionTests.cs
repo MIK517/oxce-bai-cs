@@ -116,7 +116,7 @@ public sealed class StrategicReadinessRegressionTests
     [Fact]
     public void VehicleAdditionBlocksRelevantCapacityOverflowAtomically()
     {
-        var content = StrategicReadinessTestContent.Load();
+        var content = StrategicReadinessTestContent.Load(["strategic-bases.rul"], StrategicReadinessTestContent.EquippableVehicles, extraRulesAfterOverlays: true);
         var rules = content.RuntimeRules;
         var logistics = CraftLogistics.Purchase(rules.Crafts[rules.Crafts.GetRequired("SHIP")].Value, rules, 0, 0) with
         { Weapons = [new("SOLDIER_OVERFLOW_WEAPON", 0), null] };

@@ -379,19 +379,22 @@ public static class CraftLogistics
         };
     }
 
-    /// <summary>Craft::setFuel, including excess item-fuel refunds after capacity changes.</summary>
+    /// <summary>
+    /// Craft::setFuel, including excess item-fuel refunds after capacity changes. <paramref name="between"/>: between two weapons of a slot, where
+    /// a tank below 0 is played as there, with a fuel of its size until the next weapon is mounted.
+    /// </summary>
     public static (CraftLogisticsState State, int FuelItemChange) SetFuel(
-        CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules, int fuel)
+        CraftLogisticsState state, RuntimeCraftRule rule, RuntimeRuleCatalog rules, int fuel, bool between = false)
     {
         if (!TryEffectiveFuelMaximum(rule, state.Weapons, rules, out var maximum))
             throw new SupportedRangeException("Craft weapon bonuses exceed the supported fuel capacity range.");
-        return SetFuel(state, rule, maximum, fuel);
+        return SetFuel(state, rule, maximum, fuel, between);
     }
 
     private static (CraftLogisticsState State, int FuelItemChange) SetFuel(
-        CraftLogisticsState state, RuntimeCraftRule rule, int maximum, int fuel)
+        CraftLogisticsState state, RuntimeCraftRule rule, int maximum, int fuel, bool between = false)
     {
-        if (maximum < 0) throw new InvalidDataException("Craft maximum fuel cannot be negative.");
+        if (maximum < 0 && !between) throw new InvalidDataException("Craft maximum fuel cannot be negative.");
         var itemChange = 0;
         var excess = state.ExcessFuel;
         if (fuel > maximum && rule.RefuelItem is not null)
@@ -404,7 +407,7 @@ public static class CraftLogistics
                 excess = overflow % rule.RefuelRate;
             }
         }
-        fuel = Math.Clamp(fuel, 0, maximum);
+        fuel = Math.Min(Math.Max(fuel, 0), maximum);
         return (state.Fuel == fuel && state.ExcessFuel == excess ? state : state with { Fuel = fuel, ExcessFuel = excess }, itemChange);
     }
 

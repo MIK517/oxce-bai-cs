@@ -498,7 +498,7 @@ public sealed class StrategicReadinessFixtureTests
     private static (RuntimeContent Content, CampaignState Campaign, CampaignSnapshot State,
         BaseSnapshot Base) CreateReadinessScenario()
     {
-        var content = StrategicReadinessTestContent.Load();
+        var content = StrategicReadinessTestContent.Load(["strategic-bases.rul"], StrategicReadinessTestContent.EquippableVehicles, extraRulesAfterOverlays: true);
         var original = TestFixtures.CreateLogisticsCampaign(content, "Bases");
         var initial = original.Capture();
         var prepared = initial.Bases[0] with

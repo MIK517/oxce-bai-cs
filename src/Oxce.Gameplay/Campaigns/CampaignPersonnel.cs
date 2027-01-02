@@ -256,7 +256,7 @@ public sealed partial class CampaignState
                 if (rule.Launcher.Length != 0) ChangeStock(stock, rules.Items.GetRequired(rule.Launcher), 1);
                 var clips = CraftLogistics.WeaponClipCount(old, rules);
                 if (clips != 0 && rule.Clip.Length != 0) ChangeStock(stock, rules.Items.GetRequired(rule.Clip), clips);
-                Mount(null, -(long)rule.BonusStats.GetValueOrDefault("damageMax"));
+                Mount(null, -(long)rule.BonusStats.GetValueOrDefault("damageMax"), between: next is not null);
                 // The shield is cut before the new weapon adds to its capacity.
                 changed = changed with { Shield = Math.Clamp(changed.Shield, 0, Math.Max(0, CraftLogistics.EffectiveShieldMaximum(craftRule, weapons, rules))) };
             }
@@ -277,11 +277,11 @@ public sealed partial class CampaignState
         return new([new CampaignPersonnelChanged(owner.Id, 0)]);
 
         // Craft::addCraftStats: a greater hull begins damaged and a smaller tank gives its fuel back.
-        void Mount(CraftWeaponSnapshot? weapon, long hull)
+        void Mount(CraftWeaponSnapshot? weapon, long hull, bool between = false)
         {
             weapons[command.Slot] = weapon;
             changed = changed with { Weapons = Array.AsReadOnly(weapons.ToArray()), Damage = checked((int)Math.Max(0, changed.Damage + hull)) };
-            (changed, var refund) = CraftLogistics.SetFuel(changed, craftRule, rules, changed.Fuel);
+            (changed, var refund) = CraftLogistics.SetFuel(changed, craftRule, rules, changed.Fuel, between);
             if (refund != 0) ChangeStock(stock, craftRule.RefuelItem!.Value, refund);
         }
     }
@@ -295,7 +295,7 @@ public sealed partial class CampaignState
         var logistics = owner.Crafts[index].Logistics;
         var itemHandle = _content.RuntimeRules.Items.GetRequired(command.VehicleRuleId);
         var item = _content.RuntimeRules.Items[itemHandle].Value;
-        if (item.VehicleArmor is not { } armorHandle) return Blocked("Item is not a craft vehicle.");
+        if (item.VehicleArmor is not { } armorHandle || item.Battle.IgnoreInCraftEquip) return Blocked("Item is not a craft vehicle.");
         // CraftEquipmentState lists nothing that is not researched, on the craft or not.
         if (!IsResearched(item.Requirements)) return Blocked("Required research is not complete.");
         var armor = _content.RuntimeRules.Armors[armorHandle].Value;

@@ -19,7 +19,7 @@ public sealed class StrategicReturnedItemsTests
           - {type: CLIP, clipSize: 1, costBuy: 1}
           - {type: CRATE, size: 1, costBuy: 1, costSell: 1}
           - {type: CRATE_TOO, size: 1, costBuy: 1}
-          - {type: TANK, fixedWeapon: true, clipSize: 3, compatibleAmmo: [CLIP]}
+          - {type: TANK, fixedWeapon: true, ignoreInCraftEquip: false, clipSize: 3, compatibleAmmo: [CLIP]}
         armors:
           - {type: VEHICLE_ARMOR, storeItem: STR_NONE}
         units:

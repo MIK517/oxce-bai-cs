@@ -294,7 +294,7 @@ internal sealed partial class CampaignWorld : ICampaignInterceptionQuery, ICampa
         var (_, craft) = FindInterceptionCraft((InterceptionCraftKey)dogfight.Craft.Key);
         var rule = campaign.Content.RuntimeRules.Crafts[craft.Rule].Value;
         var state = craft.Logistics;
-        // The next step ends the window of a UFO that is gone, as one deleted with its mission.
+        // No known way leads here: whatever takes a UFO off the globe closes its window too.
         if (UfoIndex((int)dogfight.Ufo.Key) is var ufoIndex && ufoIndex < 0) return Blocked(WorldCommandReasons.NoInterception);
         var ufo = _ufos[ufoIndex];
         if (rule.IsWaterOnly && WorldAltitudes.Index(ufo.Altitude) > rule.MaximumAltitude)

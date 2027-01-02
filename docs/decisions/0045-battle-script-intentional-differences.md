@@ -315,6 +315,8 @@ Reference: `TransferItemsState.cpp:171, :554-640, :974`, `ConfirmDestinationStat
 
 - *A stock below 0* (an event of a mod gives a negative number) is a state of the reference and plays as there: whoever takes from it erases the entry (`ItemContainer::removeItem`). One difference: a facility whose ammunition is owed gives its own rounds back
   until it has none, where `BaseFacility::rearm` lowers them below 0, for which the port has no state.
+- *The sale of a mounted weapon that strengthens the craft* (S20). `SellState` deletes the weapon and leaves `Craft::_stats` with its bonus until the next load, which computes them anew and may find the craft destroyed. The port derives the stats from the mounted weapons, so the bonus goes at once.
+  A craft whose damage is more than its own hull bears keeps one point of it, so that no sale takes a craft and its crew. Fuel above its own tank goes back to the stores in the next flight, where the reference keeps the greater tank until a load.
 - *A vehicle that the port loaded with no rounds.* Until S19 `ChangeVehicle` gave it the weapon's own `clipSize`, 0 for the tanks of UFO and TFTD, and not its clip's (`RuleItem::getVehicleClipSize`), though the clips left the stores. A load gives the rounds to a vehicle that this
   port made (its preservation key says so) and that has none; the reference saves no such vehicle outside a battle. The rounds that a deployment request had already noted before its battle are left.
 - *A vehicle's ammunition slot* is checked with the mod as in `RuleItem::afterLoad`.

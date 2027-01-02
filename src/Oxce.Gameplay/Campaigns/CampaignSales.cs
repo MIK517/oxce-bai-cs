@@ -85,7 +85,7 @@ public sealed partial class CampaignState
         for (var i = 0; i < state.Crafts.Count && count > 0; i++)
             state.Crafts[i] = state.Crafts[i] with
             {
-                Logistics = RemoveFromCraft(state.Crafts[i].Logistics)
+                Logistics = RemoveFromCraft(state.Crafts[i].Logistics, _content.RuntimeRules.Crafts[state.Crafts[i].Rule].Value)
             };
         for (var i = 0; i < state.Transfers.Count && count > 0;)
         {
@@ -101,13 +101,13 @@ public sealed partial class CampaignState
             else if (transfer.Craft is { } craft)
                 state.Transfers[i] = transfer with
                 {
-                    Craft = craft with { Logistics = RemoveFromCraft(craft.Logistics) }
+                    Craft = craft with { Logistics = RemoveFromCraft(craft.Logistics, _content.RuntimeRules.Crafts.GetRequiredValue(craft.RuleId)) }
                 };
             i++;
         }
         if (count != 0) throw new InvalidDataException("Sale quantity exceeds available inventory.");
 
-        CraftLogisticsState RemoveFromCraft(CraftLogisticsState craft)
+        CraftLogisticsState RemoveFromCraft(CraftLogisticsState craft, RuntimeCraftRule rule)
         {
             var items = new Dictionary<string, int>(craft.Items, StringComparer.Ordinal);
             var stored = items.GetValueOrDefault(id);
@@ -118,12 +118,12 @@ public sealed partial class CampaignState
             for (var slot = 0; slot < weapons.Length && count > 0; slot++)
             {
                 if (weapons[slot] is not { } weapon) continue;
-                var rule = _content.RuntimeRules.CraftWeapons.GetRequiredValue(weapon.RuleId);
-                var launcher = Take(rule.Launcher, 1);
-                var clips = Take(rule.Clip, CraftLogistics.WeaponClipCount(weapon, _content.RuntimeRules));
+                var sold = _content.RuntimeRules.CraftWeapons.GetRequiredValue(weapon.RuleId);
+                var launcher = Take(sold.Launcher, 1);
+                var clips = Take(sold.Clip, CraftLogistics.WeaponClipCount(weapon, _content.RuntimeRules));
                 if (!launcher.Changed && !clips.Changed) continue;
-                Store(state, rule.Launcher, launcher.Remaining);
-                Store(state, rule.Clip, clips.Remaining);
+                Store(state, sold.Launcher, launcher.Remaining);
+                Store(state, sold.Clip, clips.Remaining);
                 weapons[slot] = null;
             }
             var vehicles = new List<CraftVehicleSnapshot>();
@@ -137,12 +137,16 @@ public sealed partial class CampaignState
                 Store(state, ammunition.Id, clips.Remaining);
             }
             // SellState's cleanUpCraft asks for no capacity and calls neither addCraftStats nor checkup: the crew, the fuel, the damage and the status stay.
-            return craft with
+            var left = craft with
             {
                 Items = new ReadOnlyDictionary<string, int>(items),
                 Weapons = Array.AsReadOnly(weapons),
                 Vehicles = vehicles.AsReadOnly(),
             };
+            // There the hull of the sold weapon stays until the next load. Here it goes at once, and never takes the craft with it (ADR 0045).
+            return CraftLogistics.IsDestroyed(left, rule, _content.RuntimeRules) && !CraftLogistics.IsDestroyed(craft, rule, _content.RuntimeRules)
+                ? left with { Damage = (int)Math.Max(0, CraftLogistics.EffectiveDamageMaximum(left, rule, _content.RuntimeRules) - 1) }
+                : left;
         }
 
         (bool Changed, int Remaining) Take(string type, int quantity)

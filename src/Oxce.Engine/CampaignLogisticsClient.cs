@@ -380,8 +380,7 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                     }
                     else if (key == 'o' && state.Armors.Count > 0)
                     {
-                        var armor = state.Armors[(state.Armors.ToList().IndexOf(soldier.Armor) + 1) % state.Armors.Count];
-                        Feedback(_session.Commands.Execute(new EquipSoldierArmor(overview.Bases[_baseIndex].Id, soldier.Id, armor)));
+                        TakeNext(state.Armors, soldier.Armor, armor => new EquipSoldierArmor(overview.Bases[_baseIndex].Id, soldier.Id, armor));
                     }
                 }
             }
@@ -394,10 +393,8 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
                 {
                     var slot = readiness.Crafts[0].Weapons.Count - 1;
                     var current = readiness.Crafts[0].Weapons[slot]?.RuleId ?? "";
-                    var position = choices.ToList().IndexOf(current) + 1;
-                    var next = (position + 1) % (choices.Count + 1);
-                    Feedback(_session.Commands.Execute(new EquipCraftWeapon(overview.Bases[_baseIndex].Id,
-                        readiness.Crafts[0].RuleId, readiness.Crafts[0].Id, slot, next == 0 ? "" : choices[next - 1])));
+                    TakeNext(["", .. choices], current, weapon => new EquipCraftWeapon(overview.Bases[_baseIndex].Id,
+                        readiness.Crafts[0].RuleId, readiness.Crafts[0].Id, slot, weapon));
                 }
             }
             else if (_view == CampaignView.Readiness && key == 'v' && _session.Readiness is { } vehicleEquipment)
@@ -453,6 +450,29 @@ public sealed class CampaignLogisticsClient : IIndexedLoopClient
 
     /// <summary>A port string (<see cref="PortStrings.Get"/>) in the client's language.</summary>
     private string T(string key, params object?[] arguments) => PortStrings.Get(_text, key, arguments);
+
+    /// <summary>
+    /// Gives the command the choices after the current one, around the list, until it takes one: what the reference's screens do not list is refused
+    /// by the command. Where it takes none, the first refusal is shown.
+    /// </summary>
+    private void TakeNext(IReadOnlyList<string> choices, string current, Func<string, ICampaignCommand> command)
+    {
+        CampaignCommandResult? refused = null;
+        var position = choices.ToList().IndexOf(current);
+        for (var step = 1; step <= choices.Count; step++)
+        {
+            var choice = choices[(position + step) % choices.Count];
+            if (choice == current) break;
+            var result = _session.Commands.Execute(command(choice));
+            if (!result.Events.OfType<CampaignActionBlocked>().Any())
+            {
+                Feedback(result);
+                return;
+            }
+            refused ??= result;
+        }
+        if (refused is not null) Feedback(refused);
+    }
 
     private void Feedback(CampaignCommandResult result)
     {

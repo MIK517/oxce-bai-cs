@@ -1410,7 +1410,7 @@ public sealed class StrategicInterceptionTests
     [Fact]
     public void AMinimizedWindowWhoseUfoIsGoneIsNotRestored()
     {
-        // The window closes with the next step; until then its UFO cannot be looked up, and the craft is on its way home.
+        // A state that only a test builds, as a window closes with its UFO: the command refuses it instead of failing.
         var (_, campaign, world) = Create();
         var number = Start(campaign, world);
         campaign.Execute(new MinimizeInterception(number));

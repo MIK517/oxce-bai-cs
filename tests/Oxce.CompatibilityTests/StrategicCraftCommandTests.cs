@@ -1,4 +1,6 @@
 using Oxce.Core.Random;
+using Oxce.Engine;
+using Oxce.Engine.Input;
 using Oxce.Gameplay.Campaigns;
 using Oxce.Mods.Rulesets.Content;
 using Xunit;
@@ -20,13 +22,15 @@ public sealed class StrategicCraftCommandTests
           - {type: GUN_ITEM, costSell: 1}
           - {type: POD_ITEM, costSell: 1}
           - {type: SECRET_ITEM, requires: [SECRET]}
-          - {type: HWP, fixedWeapon: true, clipSize: 9}
-          - {type: HWP_THIN, fixedWeapon: true}
-          - {type: HWP_SECRET, fixedWeapon: true, requires: [SECRET]}
+          - {type: HWP, fixedWeapon: true, ignoreInCraftEquip: false, clipSize: 9}
+          - {type: HWP_THIN, fixedWeapon: true, ignoreInCraftEquip: false}
+          - {type: HWP_SECRET, fixedWeapon: true, ignoreInCraftEquip: false, requires: [SECRET]}
+          - {type: HWP_HIDDEN, fixedWeapon: true, ignoreInCraftEquip: true}
         units:
           - {type: HWP, armor: SMALL_VEHICLE_ARMOR}
           - {type: HWP_THIN, armor: THIN_ARMOR}
           - {type: HWP_SECRET, armor: SMALL_VEHICLE_ARMOR}
+          - {type: HWP_HIDDEN, armor: SMALL_VEHICLE_ARMOR}
         armors:
           - {type: ARMOR, requires: SECRET}
           - {type: THIN_ARMOR, size: 2, spaceOccupied: 1, corpseBattle: [CORPSE, CORPSE, CORPSE, CORPSE], corpseGeo: CORPSE, loftempsSet: [0, 0, 0, 0]}
@@ -45,6 +49,7 @@ public sealed class StrategicCraftCommandTests
         craftWeapons:
           - {type: GUN, launcher: GUN_ITEM, ammoMax: 100, clip: GOO, rearmRate: 50}
           - {type: POD, launcher: POD_ITEM, ammoMax: 0, stats: {damageMax: 30, shieldCapacity: 20, fuelMax: 50, soldiers: 2, maxItems: 5}}
+          - {type: LEAK, launcher: GUN_ITEM, ammoMax: 0, stats: {fuelMax: -120}}
           - {type: NARROW, launcher: GUN_ITEM, ammoMax: 0, stats: {soldiers: -1}}
           - {type: FEW, launcher: GUN_ITEM, ammoMax: 0, stats: {maxItems: -5}}
           - {type: SECRET_GUN, launcher: SECRET_ITEM, ammoMax: 0}
@@ -171,13 +176,25 @@ public sealed class StrategicCraftCommandTests
     }
 
     [Fact]
-    public void ASaleOfAMountedLauncherTakesTheWeaponAlone()
+    public void AWeaponIsChangedWhereTheTankBetweenTheTwoIsBelowZero()
+    {
+        // Craft::setFuel takes the fuel down to the tank of -20 between the weapons and gives the 50 back; the next weapon begins with an empty one.
+        var campaign = Done(Campaign(ship: static ship => ship with { Weapons = Weapons("POD", "LEAK"), Fuel = 30 }, items: new() { ["POD_ITEM"] = 1 }), Mount("POD"));
+        Assert.Equal((0, 5, 1), (Ship(campaign).Fuel, Stores(campaign)["GOO"], Stores(campaign)["POD_ITEM"]));
+        // A tank that stays below 0 is refused as before.
+        Assert.Single(Campaign(ship: static ship => ship with { Weapons = Weapons("POD", "LEAK"), Fuel = 30 }).Execute(Mount("")).Events.OfType<CampaignActionBlocked>());
+    }
+
+    [Theory]
+    [InlineData(50, 50)]
+    [InlineData(120, 99)] // the sold hull held the craft together, which keeps one point of its own (ADR 0045)
+    public void ASaleOfAMountedLauncherTakesTheWeaponAlone(int damage, int left)
     {
         // SellState::cleanUpCraft deletes the weapon and asks nothing of the craft's stats, load or service.
-        var campaign = Campaign(ship: static ship => ship with
+        var campaign = Campaign(ship: ship => ship with
         {
             Weapons = Weapons("POD"),
-            Damage = 50,
+            Damage = damage,
             Fuel = 145,
             Shield = 25,
             Status = "STR_REPAIRS",
@@ -190,9 +207,11 @@ public sealed class StrategicCraftCommandTests
         var before = Ship(campaign);
         var quote = Assert.IsType<LogisticsQuoted>(Assert.Single(campaign.Execute(new PrepareLogisticsQuote(0, LogisticsOperation.Sell)).Events)).Quote;
         Done(campaign, new SubmitLogisticsOrder(quote.Id, [new(Row("POD_ITEM"), 1), new(Row("BULKY"), 100_000)]));
-        Assert.Equivalent(before with { Weapons = Weapons(), Items = new Dictionary<string, int>() }, Ship(campaign), strict: true);
+        Assert.Equivalent(before with { Weapons = Weapons(), Damage = left, Items = new Dictionary<string, int>() }, Ship(campaign), strict: true);
         int Row(string id) => quote.Rows.Single(row => row.RuleId == id).Id;
         AdvanceUnblocked(campaign, 720);
+        Assert.Single(campaign.Capture().Bases[0].Crafts);
+        Assert.Single(campaign.Capture().Bases[0].Soldiers);
     }
 
     [Fact]
@@ -209,8 +228,9 @@ public sealed class StrategicCraftCommandTests
     [Fact]
     public void AVehicleNeedsACraftAtHomeAndItsResearch()
     {
-        Dictionary<string, int> all = new() { ["HWP"] = 1, ["HWP_SECRET"] = 1 };
+        Dictionary<string, int> all = new() { ["HWP"] = 1, ["HWP_SECRET"] = 1, ["HWP_HIDDEN"] = 1 };
         AssertBlocked(Campaign(ship: Out, items: all), new ChangeCraftVehicle(0, "JET", 1, "HWP", Add: true), "The craft is out.");
+        AssertBlocked(Campaign(items: all), new ChangeCraftVehicle(0, "JET", 1, "HWP_HIDDEN", Add: true), "Item is not a craft vehicle.");
         AssertBlocked(Campaign(items: all), new ChangeCraftVehicle(0, "JET", 1, "HWP_SECRET", Add: true), "Required research is not complete.");
         Done(Campaign(items: all, researched: ["SECRET"]), new ChangeCraftVehicle(0, "JET", 1, "HWP_SECRET", Add: true));
     }
@@ -276,5 +296,31 @@ public sealed class StrategicCraftCommandTests
         { Vehicles = [new("HWP", 9) { Size = 1, SpaceOccupied = 1 }, new("HWP_THIN", 0) { Size = 2, SpaceOccupied = 1 }] }, soldier: one => one with { Armor = worn });
         var blocked = campaign.Execute(new EquipSoldierArmor(0, campaign.Capture().Bases[0].Soldiers[0].Id, next)).Events.OfType<CampaignActionBlocked>();
         Assert.Equal(refused, blocked.Any());
+    }
+
+    // ---- the keys of the interim screen ----
+
+    [Fact]
+    public void TheArmorKeyGoesAroundTheArmorsThatTheSoldierMayWear()
+    {
+        var campaign = Campaign(items: new() { ["SUPPLY"] = 1 });
+        Assert.Equal(["BIG_ARMOR", "ARMOR", "LARGE_ARMOR", "FREE_ARMOR", "BIG_ARMOR"], Pressed(campaign, 'u', 'o', 5, static campaign => campaign.Capture().Bases[0].Soldiers[0].Personal!.Armor));
+    }
+
+    [Fact]
+    public void TheWeaponKeyGoesAroundTheWeaponsThatTheSlotTakesAndComesBackToNone()
+    {
+        // The last slot takes type 5 alone, and every weapon before it in the list shares its launcher.
+        var campaign = Campaign(items: new() { ["GUN_ITEM"] = 1, ["POD_ITEM"] = 1, ["SECRET_ITEM"] = 1 });
+        Assert.Equal(["TURRET_GUN", "", "TURRET_GUN"], Pressed(campaign, 'r', 'e', 3, static campaign => Ship(campaign).Weapons[2]?.RuleId ?? ""));
+    }
+
+    private static string[] Pressed(CampaignState campaign, uint view, uint key, int times, Func<CampaignState, string> read)
+    {
+        var client = new CampaignLogisticsClient(new(campaign, campaign));
+        Press(view);
+        return [.. Enumerable.Range(0, times).Select(_ => { Press(key); return read(campaign); })];
+
+        void Press(uint code) => client.HandleInput(GameInputEvent.Key(GameInputEventKind.KeyPressed, 0, 0, 0, code, InputKeyModifiers.None));
     }
 }

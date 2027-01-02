@@ -654,6 +654,10 @@ public sealed class BattleFinishTests
             adjust: static snapshot => snapshot with
             { Bases = [snapshot.Bases[0] with { Items = new Dictionary<string, int>(snapshot.Bases[0].Items) { ["JUNK"] = -5 } }, .. snapshot.Bases.Skip(1)] });
         for (var index = 0; index < 10; index++) PutItem(arena, "JUNK");
+        // The number below 0 is saved and loaded with the battle.
+        var options = new OxceSaveLoadOptions(arena.Campaign.Identity.MasterId, arena.Campaign.Identity.ActiveMods.ToHashSet(StringComparer.Ordinal)) { BattleTerrainFiles = BattleScenario.TerrainFiles(WithAreas) };
+        var loaded = OxceSaveAdapter.Load(OxceSaveAdapter.EmitNewCampaign(arena.Campaign.Capture()), "owed.sav", arena.Campaign.Content, new SplitMix64RandomSource(5), options).Campaign;
+        Assert.Equal(-5, loaded.Capture().Battle!.BaseItems["JUNK"]);
         Win(arena);
         Assert.Equal(10, Report(arena.Campaign.Execute(new FinishBattle())).RecoveredItems.Single(static item => item.Item == "JUNK").Quantity);
         Assert.Equal(5, arena.Campaign.Capture().Bases[0].Items["JUNK"]);
